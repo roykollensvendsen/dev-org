@@ -360,7 +360,9 @@ def ask_report_script(data: bytes) -> str:
     """The shell that asks the guest kernel for a fresh report with ``data``.
 
     Uses the kernel's configfs-tsm interface, removes the report directory
-    afterwards, and returns the report and its certificate table as base64.
+    afterwards, and returns the report, its certificate table, and the
+    provider name ("sev_guest" for AMD, "tdx_guest" for Intel) as base64.
+    The provider tells the caller which verifier to use.
     """
     encoded = base64.b64encode(data).decode()
     return (
@@ -369,6 +371,7 @@ def ask_report_script(data: bytes) -> str:
         'S=; [ "$(id -u)" = 0 ] || S=sudo\n'
         '$S mkdir "$d"\n'
         f'echo {encoded} | base64 -d | $S tee "$d/inblob" > /dev/null\n'
+        'echo "provider $($S cat "$d/provider" 2>/dev/null | tr -d "\\n" | base64 -w0)"\n'
         'echo "report $($S base64 -w0 "$d/outblob")"\n'
         'echo "table $($S base64 -w0 "$d/auxblob" 2>/dev/null || true)"\n'
         '$S rmdir "$d"\n'
