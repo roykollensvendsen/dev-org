@@ -31,16 +31,22 @@ $ dev-org init
 dev-org init: not implemented yet; issue #4 defines the startup contract
 ```
 
-`dev-org deliver` runs one live delivery — a real issue to a real PR — using
-the GitHub App credentials in `~/.config/dev-org/` and OpenCode as the
-engine. The runnable example is a dry run (it opens nothing):
+`dev-org deliver` runs one live delivery: it takes a real issue, has the
+OpenCode engine work on it in a fresh working copy, and turns the result into
+a real PR. Use it when an issue is ready and you want it delivered end to end.
+A real run opens a PR; `--dry-run` only prints what would be built and opens
+nothing. The runnable example below is the safe dry run:
 
 ```console
 $ dev-org deliver --issue 77 --dry-run
 dev-org deliver: would deliver GH-77 on roykollensvendsen/dev-org (dry run, no PR)
 ```
 
-<!-- not run: needs the GitHub App id and key, and opens a real PR -->
+A real (non-dry) run needs GitHub App credentials in `~/.config/dev-org/`:
+the app id as `GITHUB_APP_ID=...` in `keys.env` and the app's private key as
+`dev-org-app.pem`. Without them the run refuses to start.
+
+<!-- not run: needs the GitHub App id and key above, and opens a real PR -->
 ```bash
 dev-org deliver --issue 77
 # -> dev-org deliver: GH-77 -> PR #78 on devorg-t-GH-77-fix
