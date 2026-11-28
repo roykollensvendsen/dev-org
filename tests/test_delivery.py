@@ -168,3 +168,52 @@ def test_a_repeat_delivery_reuses_the_same_pr(workspace: pathlib.Path) -> None:
 
     assert first["pr"] == second["pr"] == "PR-1"
     assert len(git.prs) == 1  # idempotent: one PR for the branch
+
+
+def test_a_delivery_rebases_its_branch_onto_a_moved_main(
+    tmp_path: pathlib.Path,
+) -> None:
+    """When main moves while the engine works, dev-org rebases before the PR.
+
+    The working copy has an origin whose main is ahead; the engine commits on
+    a file main did not touch, so the rebase is clean and the branch ends up
+    on the new main instead of being left BEHIND.
+    """
+    # A bare origin that main has advanced on.
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "--bare", "-b", "main", str(origin))
+
+    workspace = tmp_path / "work"
+    workspace.mkdir()
+    _git(workspace, "init", "-b", "main")
+    _git(workspace, "config", "user.email", "test@dev-org.local")
+    _git(workspace, "config", "user.name", "dev-org test")
+    _git(workspace, "remote", "add", "origin", str(origin))
+    (workspace / "docs").mkdir()
+    (workspace / "docs" / "README.md").write_text("Docs root.\n")
+    _git(workspace, "add", ".")
+    _git(workspace, "commit", "-m", "init")
+    _git(workspace, "push", "-u", "origin", "main")
+
+    # Main advances on the origin while the delivery is about to happen.
+    origin_main = tmp_path / "origin-checkout"
+    _git(tmp_path, "clone", str(origin), str(origin_main))
+    _git(origin_main, "config", "user.email", "test@dev-org.local")
+    _git(origin_main, "config", "user.name", "dev-org test")
+    (origin_main / "docs" / "OTHER.md").write_text("Main moved.\n")
+    _git(origin_main, "add", ".")
+    _git(origin_main, "commit", "-m", "main moved under the delivery")
+    _git(origin_main, "push", "origin", "main")
+
+    runner, _git_double = _make_runner(workspace)
+    result = runner.deliver(external_id="GH-80")
+
+    # The branch is now on the moved main: it is not behind it.
+    assert result["pr"] == "PR-1"
+    ancestor = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", "origin/main", "HEAD"],
+        cwd=workspace,
+        capture_output=True,
+        check=False,
+    )
+    assert ancestor.returncode == 0  # up to date: the rebase happened

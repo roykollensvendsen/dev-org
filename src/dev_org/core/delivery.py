@@ -104,6 +104,10 @@ class DeliveryRunner:
         self._ensure_clean_workspace(branch)
         self._run_engine(task=task, attempt=attempt, mandate=str(issue.get("body") or ""))
         commit = self._wait_for_commit(base_branch="main")
+        # Main may have moved while the engine worked; dev-org rebases its own
+        # branch before opening the PR, so the delivery is never left BEHIND.
+        # A conflict is documented, not force-resolved.
+        self._rebase_onto_main(branch=branch)
         self._push(branch=branch)
         pr_number = self.gateway.open_pr(
             actor="worker-1",
@@ -168,6 +172,44 @@ class DeliveryRunner:
             self._git("checkout", branch)
         else:
             self._git("checkout", "-b", branch)
+
+    def _rebase_onto_main(self, *, branch: str) -> None:
+        """Rebase the working branch on the latest main before opening the PR.
+
+        dev-org owns this coordination: it fetches main, checks whether the
+        branch is behind, and rebases it when it is, so the delivery is not
+        left BEHIND for someone to fix later. A rebase conflict is a
+        documented blockage, never force-resolved: the engine's work must
+        not be silently rewritten.
+        """
+        if not self._git("remote").strip():
+            return  # a local working copy (a test) has no main to move under it
+        self._git("fetch", "origin")
+        # merge-base --is-ancestor exits 0 when already up to date (no rebase
+        # needed) and 1 when the branch is behind main.
+        ancestor = subprocess.run(  # noqa: S603 - git with our own arguments
+            [self._git_bin(), "merge-base", "--is-ancestor", "origin/main", "HEAD"],
+            cwd=self.workspace,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        if ancestor.returncode == 0:
+            return  # already up to date; nothing to rebase
+        done = subprocess.run(  # noqa: S603 - git with our own arguments
+            [self._git_bin(), "rebase", "origin/main"],
+            cwd=self.workspace,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        if done.returncode != 0:
+            self._git("rebase", "--abort")
+            detail = done.stderr.strip()[-200:]
+            message = f"rebase of {branch} onto main conflicted; documented, not force-resolved: {detail}"
+            raise DeliveryError(message)
 
     def _push(self, *, branch: str) -> None:
         """Push the branch to origin so the PR has a head.
