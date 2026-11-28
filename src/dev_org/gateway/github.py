@@ -156,8 +156,13 @@ class GitHubAdapter:
         ]
 
     def read_issue(self, external_id: str) -> dict[str, object]:
-        """Return one issue with its dependencies in the common work model."""
-        issue = self._api("GET", f"/repos/{self.repo}/issues/{external_id}")
+        """Return one issue with its dependencies in the common work model.
+
+        The external id may be a bare number ("78") or a prefixed one
+        ("GH-78"); the API wants the number alone.
+        """
+        number = external_id.removeprefix("GH-")
+        issue = self._api("GET", f"/repos/{self.repo}/issues/{number}")
         return {
             "external_id": str(issue["number"]),
             "revision": str(issue.get("updated_at", "")),
@@ -170,7 +175,8 @@ class GitHubAdapter:
         """Update only the owned fields of an issue."""
         body = {key: value for key, value in fields.items() if key in {"state", "labels", "body"}}
         if body:
-            self._api("PATCH", f"/repos/{self.repo}/issues/{external_id}", body=body)
+            number = external_id.removeprefix("GH-")
+            self._api("PATCH", f"/repos/{self.repo}/issues/{number}", body=body)
 
     # -- GitPrAdapter contract (section 4) -----------------------------------
 

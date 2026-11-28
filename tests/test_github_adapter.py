@@ -56,3 +56,34 @@ def test_the_jwt_is_signed_with_the_app_id():
 def test_an_invalid_private_key_path_is_a_concrete_error():
     with pytest.raises(FileNotFoundError):
         make_adapter("/does/not/exist.pem").make_jwt()
+
+
+def test_read_issue_strips_the_gh_prefix(monkeypatch):
+    """A prefixed external id (GH-78) is sent to the API as the bare number."""
+    adapter = make_adapter()
+    seen: list[str] = []
+
+    def fake_api(method, path, **kwargs):
+        del method, kwargs
+        seen.append(path)
+        return {"number": 78, "title": "T", "state": "open", "body": ""}
+
+    monkeypatch.setattr(adapter, "_api", fake_api)
+    issue = adapter.read_issue("GH-78")
+    assert issue["external_id"] == "78"
+    assert seen == ["/repos/owner/repo/issues/78"]
+
+
+def test_update_issue_strips_the_gh_prefix(monkeypatch):
+    """The prefixed id is stripped for PATCH too."""
+    adapter = make_adapter()
+    seen: list[str] = []
+
+    def fake_api(method, path, **kwargs):
+        del method, kwargs
+        seen.append(path)
+        return {}
+
+    monkeypatch.setattr(adapter, "_api", fake_api)
+    adapter.update_issue("GH-78", {"state": "closed"})
+    assert seen == ["/repos/owner/repo/issues/78"]
