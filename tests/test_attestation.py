@@ -29,14 +29,13 @@ from cryptography.x509.oid import NameOID
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-from dev_org.providers.attestation import (
+from dev_org.providers.attestation import AttestationError, verify
+from dev_org.providers.attestation.amd import (
     DEBUG_BIT,
     ECDSA_P384,
     REPORT_SIZE,
     SIGNED_BODY,
-    AttestationError,
     parse,
-    verify,
 )
 
 REPORT_DATA = b"the-bytes-we-sent" + b"\x00" * (64 - len(b"the-bytes-we-sent"))
@@ -174,19 +173,19 @@ def test_parse_refuses_a_short_report() -> None:
 def test_a_stale_report_that_lacks_our_bytes_is_refused() -> None:
     raw = _raw_report(report_data=b"\x00" * 64)
     with pytest.raises(AttestationError, match="not fresh"):
-        verify(raw, REPORT_DATA)
+        verify("amd-snp", evidence=raw, expected=REPORT_DATA)
 
 
 def test_a_wrong_signature_algorithm_is_refused() -> None:
     raw = _raw_report(signature_algo=7)
     with pytest.raises(AttestationError, match="signature algorithm"):
-        verify(raw, REPORT_DATA)
+        verify("amd-snp", evidence=raw, expected=REPORT_DATA)
 
 
 def test_a_debug_enabled_guest_is_refused() -> None:
     raw = _raw_report(policy=DEBUG_BIT)
     with pytest.raises(AttestationError, match="debugging"):
-        verify(raw, REPORT_DATA)
+        verify("amd-snp", evidence=raw, expected=REPORT_DATA)
 
 
 # 3. The chain holds or it does not ----------------------------------------
@@ -196,7 +195,10 @@ def test_a_report_signed_by_its_vcek_passes_the_full_chain() -> None:
     vcek_key, chip, ask, ark, fingerprint = _make_chain()
     raw = _signed_report(vcek_key)
     result = verify(
-        raw, REPORT_DATA, get=_kds_getter(chip, ask, ark), expected_fingerprints={"Genoa": fingerprint}
+        "amd-snp",
+        evidence=raw,
+        expected=REPORT_DATA,
+        options={"get": _kds_getter(chip, ask, ark), "expected_fingerprints": {"Genoa": fingerprint}},
     )
     assert result["product"] == "Genoa"
     assert str(result["source"]).startswith("AMD KDS")
@@ -208,7 +210,10 @@ def test_a_report_not_signed_by_its_vcek_is_refused() -> None:
     raw = _signed_report(other)  # signed by a key that is not in the chain
     with pytest.raises(AttestationError, match="signed by the chip key"):
         verify(
-            raw, REPORT_DATA, get=_kds_getter(chip, ask, ark), expected_fingerprints={"Genoa": _fingerprint}
+            "amd-snp",
+            evidence=raw,
+            expected=REPORT_DATA,
+            options={"get": _kds_getter(chip, ask, ark), "expected_fingerprints": {"Genoa": _fingerprint}},
         )
 
 
@@ -216,7 +221,12 @@ def test_a_wrong_ark_fingerprint_is_refused() -> None:
     vcek_key, chip, ask, ark, _fingerprint = _make_chain()
     raw = _signed_report(vcek_key)
     with pytest.raises(AttestationError, match="pinned root"):
-        verify(raw, REPORT_DATA, get=_kds_getter(chip, ask, ark), expected_fingerprints={"Genoa": "0" * 64})
+        verify(
+            "amd-snp",
+            evidence=raw,
+            expected=REPORT_DATA,
+            options={"get": _kds_getter(chip, ask, ark), "expected_fingerprints": {"Genoa": "0" * 64}},
+        )
 
 
 def _kds_getter(chip: bytes, ask: bytes, ark: bytes) -> Callable[[str], bytes]:
@@ -260,6 +270,10 @@ def test_synthetic_chain_certificates_are_used() -> None:
 
     raw = _signed_report(vcek_key)
     result = verify(
-        raw, REPORT_DATA, aux=build_aux(), get=_fail, expected_fingerprints={"Genoa": fingerprint}
+        "amd-snp",
+        evidence=raw,
+        expected=REPORT_DATA,
+        aux=build_aux(),
+        options={"get": _fail, "expected_fingerprints": {"Genoa": fingerprint}},
     )
     assert str(result["source"]) == "host table"
