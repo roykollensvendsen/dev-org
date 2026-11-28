@@ -16,6 +16,7 @@ from dev_org.core.change_frame import (
     PromotionService,
 )
 from dev_org.core.ci_waiting import CiWaiter
+from dev_org.core.delivery import DeliveryError, DeliveryRunner
 from dev_org.core.evaluation import CountingCi, ReplayEvaluator, ReplayEvent, ReplayReport
 from dev_org.core.extensions import Extension, ExtensionLifecycle
 from dev_org.core.handover import HandoverError, HandoverService
@@ -53,6 +54,8 @@ __all__ = [
     "CiWaiter",
     "ContractChange",
     "CountingCi",
+    "DeliveryError",
+    "DeliveryRunner",
     "Diff",
     "Extension",
     "ExtensionLifecycle",
