@@ -47,15 +47,24 @@ def _make_key() -> ec.EllipticCurvePrivateKey:
 
 
 def _cert(
-    key: ec.EllipticCurvePrivateKey, *, issuer_key: ec.EllipticCurvePrivateKey | None, name: str
+    key: ec.EllipticCurvePrivateKey,
+    *,
+    issuer_key: ec.EllipticCurvePrivateKey | None,
+    name: str,
+    issuer_name: str,
 ) -> x509.Certificate:
-    """A self-signed (issuer None) or issuer-signed certificate for the chain."""
+    """A self-signed (issuer None) or issuer-signed certificate for the chain.
+
+    ``issuer_name`` is the CN of the issuer, so the chain's subject/issuer
+    names line up (required by certificate validation).
+    """
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+    issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, issuer_name)])
     now = dt.datetime.now(dt.UTC)
     builder = (
         x509.CertificateBuilder()
         .subject_name(subject)
-        .issuer_name(subject if issuer_key is None else _subject_of(issuer_key, name))
+        .issuer_name(subject if issuer_key is None else issuer)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
         .not_valid_before(now - dt.timedelta(minutes=1))
@@ -65,21 +74,15 @@ def _cert(
     return builder.sign(signer, hashes.SHA384())
 
 
-def _subject_of(key: ec.EllipticCurvePrivateKey, name: str) -> x509.Name:
-    """A stable subject name for a key (the chain's names are fixed)."""
-    del key, name
-    return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "issuer")])
-
-
 def _make_chain() -> tuple[ec.EllipticCurvePrivateKey, bytes, bytes, bytes, str]:
     """A synthetic ARK/ASK/VCEK chain; returns (vcek_key, chip, ask, ark, ark_fingerprint)."""
     ark_key = _make_key()
     ask_key = _make_key()
     vcek_key = _make_key()
 
-    ark = _cert(ark_key, issuer_key=None, name="test-ark")
-    ask = _cert(ask_key, issuer_key=ark_key, name="test-ask")
-    vcek = _cert(vcek_key, issuer_key=ask_key, name="test-vcek")
+    ark = _cert(ark_key, issuer_key=None, name="test-ark", issuer_name="test-ark")
+    ask = _cert(ask_key, issuer_key=ark_key, name="test-ask", issuer_name="test-ark")
+    vcek = _cert(vcek_key, issuer_key=ask_key, name="test-vcek", issuer_name="test-ask")
 
     def der(cert: x509.Certificate) -> bytes:
         return cert.public_bytes(serialization.Encoding.DER)
