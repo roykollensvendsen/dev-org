@@ -137,8 +137,10 @@ class _Hippius:
         except (HTTPError, URLError, TimeoutError, OSError) as error:
             message = f"Hippius {method} {path}: {error}"
             raise TrialError(message) from None
-        parsed = json.loads(raw) if raw.strip() else None
-        assert parsed is not None
+        # A successful DELETE (or another 204-style answer) has an empty body.
+        if not raw.strip():
+            return {}
+        parsed = json.loads(raw)
         return parsed if isinstance(parsed, (dict, list)) else {}
 
     def launch(self, *, name: str, ssh_key_id: int) -> str:
@@ -209,6 +211,31 @@ def _own_key() -> pathlib.Path:
     return private
 
 
+def _pin_host_key(*, target: _SshTarget) -> bool:
+    """Write the machine's host key into the per-VM known-hosts file.
+
+    ``ssh-keyscan`` is used because it writes deterministically, unlike
+    ssh's accept-new which can silently skip writing in some setups. The
+    file lives in the per-VM ``hosts/`` folder and is dropped on teardown.
+    """
+    (SSH_FOLDER / "hosts").mkdir(parents=True, exist_ok=True)
+    try:
+        scanned = subprocess.run(  # ssh-keyscan with our own arguments
+            ["ssh-keyscan", "-p", str(target.port), "-t", "ed25519,ecdsa,rsa", target.ip],
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+    except (subprocess.TimeoutExpired, OSError) as error:
+        message = f"ssh-keyscan failed for {target.ip}: {error}"
+        raise TrialError(message) from None
+    if scanned.returncode != 0 or not scanned.stdout.strip():
+        return False
+    target.host_key_file.write_bytes(scanned.stdout)
+    target.host_key_file.chmod(0o600)
+    return True
+
+
 @dataclasses.dataclass(frozen=True)
 class _SshTarget:
     """One machine's ssh endpoint and the pinned host-key file."""
@@ -225,10 +252,12 @@ def _ssh(
     *,
     data: bytes = b"",
     timeout_s: int = 60,
-    first: bool = False,
 ) -> subprocess.CompletedProcess[bytes]:
-    """An isolated ssh call: no config, no forwarding, host key pinned."""
-    check = "accept-new" if first else "yes"
+    """An isolated ssh call: no config, no forwarding, host key held strictly.
+
+    The host key was pinned into the per-VM known-hosts file by
+    ``_pin_host_key`` first; every call holds it strictly (``yes``).
+    """
     argv = [
         "ssh",
         *ISOLATED,
@@ -241,9 +270,7 @@ def _ssh(
         "-o",
         "IdentitiesOnly=yes",
         "-o",
-        "HostKeyAlgorithms=ssh-ed25519",
-        "-o",
-        f"StrictHostKeyChecking={check}",
+        "StrictHostKeyChecking=yes",
         "-o",
         f"UserKnownHostsFile={target.host_key_file}",
         "-o",
@@ -262,17 +289,38 @@ def _ssh(
         raise TrialError(message) from error
 
 
-def _wait_running(hippius: _Hippius, vm_id: str) -> dict[str, object]:
-    """Wait until the VM runs and answers on ssh; the state, else TrialError."""
+def _wait_ssh_ready(*, hippius: _Hippius, vm_id: str, key: pathlib.Path) -> _SshTarget:
+    """Wait until the VM runs, answers on ssh, and its host key is pinned.
+
+    ``running`` alone is not enough: sshd may still be starting. Poll the
+    first ssh (accept-new pins the host key) until it answers, within the
+    ready window, like survivor-agent's ``_up``. Returns the target.
+    """
     deadline = time.monotonic() + READY_S
+    last_state = ""
     while time.monotonic() < deadline:
         state = hippius.vm(vm_id)
         status = str(state.get("status", "")).lower()
         ip = state.get("public_ip")
         if status == "running" and ip:
-            return state
+            target = _SshTarget(
+                key=key,
+                host_key_file=SSH_FOLDER / "hosts" / vm_id,
+                ip=str(ip),
+                port=int(str(state.get("ssh_port") or 22)),
+            )
+            try:
+                if _pin_host_key(target=target):
+                    done = _ssh(target, "true", timeout_s=30)
+                    if done.returncode == 0:
+                        return target
+                    last_state = done.stderr.decode(errors="replace").strip()[-200:]
+                else:
+                    last_state = "host key not offered yet"
+            except TrialError:
+                last_state = "ssh not answering yet"
         time.sleep(POLL_EVERY_S)
-    message = f"VM {vm_id} did not become reachable in {READY_S // 60} minutes"
+    message = f"VM {vm_id} did not answer on ssh in {READY_S // 60} minutes: {last_state}"
     raise TrialError(message)
 
 
@@ -287,7 +335,9 @@ def _ask_report(target: _SshTarget) -> tuple[bytes, bytes, bytes]:
             k, _, v = line.partition(" ")
             said[k] = v
     if done.returncode != 0 or not said.get("report"):
-        message = f"the machine gave no report (code {done.returncode})"
+        out = done.stdout.decode(errors="replace").strip()[-300:]
+        err = done.stderr.decode(errors="replace").strip()[-300:]
+        message = f"the machine gave no report (code {done.returncode}): out={out!r} err={err!r}"
         raise TrialError(message)
     return base64.b64decode(said["report"]), base64.b64decode(said.get("table", "")), nonce
 
@@ -307,20 +357,13 @@ def _run_trial() -> dict[str, object]:
     started = False
     try:
         vm_id = hippius.launch(name=f"devorg-trial-{int(time.time())}", ssh_key_id=ssh_key_id)
-        state = _wait_running(hippius, vm_id)
         started = True
         hippius.firewall(vm_id)
-        target = _SshTarget(
-            key=key,
-            host_key_file=SSH_FOLDER / "known_hosts",
-            ip=str(state["public_ip"]),
-            port=int(str(state.get("ssh_port") or 22)),
-        )
+        target = _wait_ssh_ready(hippius=hippius, vm_id=vm_id, key=key)
 
-        # Pin the host key on first ssh, then attest before anything is sent.
-        _ssh(target, "true", timeout_s=30, first=True)
+        # The host key is now pinned; ask for a fresh report and verify it.
         raw, aux, nonce = _ask_report(target)
-        attested = verify(raw, nonce, aux, get=fetch)
+        attested = verify("amd-snp", evidence=raw, expected=nonce, aux=aux, options={"get": fetch})
 
         # Only an attested machine is used; the command is harmless.
         done = _ssh(target, "uname -a", timeout_s=60)
@@ -344,6 +387,9 @@ def _run_trial() -> dict[str, object]:
             except TrialError as error:
                 if started:
                     print(f"trial: delete failed ({error}); reaper must clean up")  # noqa: T201
+            # The pinned host key belongs to this VM alone; drop it with the VM.
+            with contextlib.suppress(OSError):
+                (SSH_FOLDER / "hosts" / vm_id).unlink()
 
 
 @pytest.mark.live

@@ -269,18 +269,16 @@ def _chain_holds(
 
 
 def _issuer_signed(*, leaf: bytes, issuer: bytes) -> None:
-    """Whether a certificate is signed by the issuer's EC key."""
+    """Whether a certificate is directly signed by the issuer's key.
+
+    AMD's ASK/ARK are RSA-4096 (rsassaPss) while the VCEK is EC (ECDSA
+    P-384). ``verify_directly_issued_by`` validates the signature with the
+    certificate's own algorithm and key type, so both kinds verify.
+    """
     leaf_cert = x509.load_der_x509_certificate(leaf)
-    issuer_public = x509.load_der_x509_certificate(issuer).public_key()
-    if not isinstance(issuer_public, ec.EllipticCurvePublicKey):
-        message = "issuer key is not an EC key"
-        raise AttestationError(message)
+    issuer_cert = x509.load_der_x509_certificate(issuer)
     try:
-        issuer_public.verify(
-            leaf_cert.signature,
-            leaf_cert.tbs_certificate_bytes,
-            ec.ECDSA(hashes.SHA384()),
-        )
+        leaf_cert.verify_directly_issued_by(issuer_cert)
     except Exception as error:  # noqa: BLE001 - any verification failure is a refusal
         message = f"certificate is not signed by its issuer: {error}"
         raise AttestationError(message) from None
