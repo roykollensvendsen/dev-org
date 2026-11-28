@@ -49,8 +49,22 @@ the app id as `GITHUB_APP_ID=...` in `keys.env` and the app's private key as
 <!-- not run: needs the GitHub App id and key above, and opens a real PR -->
 ```bash
 dev-org deliver --issue 77
-# -> dev-org deliver: GH-77 -> PR #78 on devorg-t-GH-77-fix
+# -> dev-org deliver: GH-77 -> PR #78 on devorg-t-GH-78-fix
 ```
+
+`dev-org work` is the loop's selection step: it reads the open issues,
+picks the highest-priority clear delivery (no blockers, no open PR, no
+human decision needed), and delivers it. A dry run shows the shape of the
+choice and opens nothing:
+
+```console
+$ dev-org work --dry-run
+dev-org work: would pick the next clear eligible issue from the board.
+dev-org work: dry run, no PR opened.
+```
+
+A real run reads the board, chooses, and delivers — it needs the GitHub
+App credentials above and opens a real PR.
 
 <!-- not run: setup instructions for a fresh clone -->
 ```bash

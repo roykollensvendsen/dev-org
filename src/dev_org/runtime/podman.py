@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -93,6 +94,10 @@ class PodmanBackend:
     def create(self, profile: dict[str, object]) -> str:
         """Create a container from a validated profile and return its ID."""
         rt = RuntimeProfile.from_mapping(profile)
+        # podman cannot mount a volume whose host path does not exist; the
+        # backend creates the workspace so a caller may pass a not-yet-created
+        # directory (e.g. a pytest tmp_path that has not been written to).
+        Path(rt.workspace).mkdir(parents=True, exist_ok=True)
         run_args: list[str] = ["run", "--detach", "--name", self._name(rt.workspace)]
         run_args += ["--volume", f"{rt.workspace}:/workspace:Z"]
         run_args += ["--network", "none" if not rt.network else "default"]
@@ -128,5 +133,11 @@ class PodmanBackend:
         self._run(["rm", "--force", runtime_id])
 
     def _name(self, workspace: str) -> str:
-        """A stable, filesystem-safe container name from the workspace path."""
-        return "devorg-" + Path(workspace).name.replace("_", "-")
+        """A unique, filesystem-safe container name for one run.
+
+        The workspace name plus a short id, so a container left behind by a
+        crashed previous run can never block a new one (podman run --name
+        fails with 125 when the name is in use).
+        """
+        base = Path(workspace).name.replace("_", "-")
+        return f"devorg-{base}-{uuid.uuid4().hex[:8]}"
