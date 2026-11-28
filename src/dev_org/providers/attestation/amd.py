@@ -40,6 +40,8 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from dev_org.providers.attestation.common import AttestationError, VerificationLevel
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -76,10 +78,6 @@ ARK_FINGERPRINTS = {
     "Genoa": "429a69c9422aa258ee4d8db5fcda9c6470ef15f8cd5a9cebd6cbc7d90b863831",
     "Turin": "4f125410563a2ab9a50356f9243f6fe0b6f73de98603f53f90339c70e9d7ad08",
 }
-
-
-class AttestationError(RuntimeError):
-    """The machine's report did not hold up; nothing of ours may go there."""
 
 
 @dataclass(frozen=True)
@@ -347,6 +345,8 @@ def verify(
                 pinned = fingerprints.get(product) or ""
                 _chain_holds(report=report, chip=chip, ask=ask, ark=ark, expected_fingerprint=pinned)
                 return {
+                    "family": "amd-snp",
+                    "level": VerificationLevel.CRYPTOGRAPHIC.value,
                     "product": product,
                     "source": source,
                     "measurement": report.measurement[:16].hex(),
@@ -393,6 +393,7 @@ __all__ = [
     "KDS_VLEK",
     "AttestationError",
     "Report",
+    "VerificationLevel",
     "ask_report_script",
     "fetch",
     "parse",

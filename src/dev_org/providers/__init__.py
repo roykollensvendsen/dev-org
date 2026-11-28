@@ -3,17 +3,23 @@
 Provider-neutral contracts (ExecutionProfile, ExecutionBackend,
 WorkerPoolProvider, DecentralizedWorkProvider) plus in-memory simulators
 make section 7.2's acceptance tests deterministic. Concrete providers sit
-behind these contracts only when a need is documented. The AMD SEV-SNP
-attestation module verifies a rented machine is a genuine TEE before
-anything is sent to it.
+behind these contracts only when a need is documented. Attestation
+verifies a rented machine is a genuine TEE of the profile's family
+(AMD SEV-SNP, Intel TDX, or NVIDIA confidential compute) before anything
+is sent to it.
 """
 
 from dev_org.providers.attestation import (
     ARK_FINGERPRINTS,
+    FAMILIES,
     AttestationError,
+    VerificationLevel,
     ask_report_script,
-    parse,
+    parse_amd,
+    parse_tdx,
     verify,
+    verify_gpu,
+    verify_quote,
 )
 from dev_org.providers.contracts import (
     DEFAULT_CAPABILITIES,
@@ -45,6 +51,7 @@ from dev_org.providers.worker_pool import (
 __all__ = [
     "ARK_FINGERPRINTS",
     "DEFAULT_CAPABILITIES",
+    "FAMILIES",
     "AttestationError",
     "CapabilityReport",
     "CloudWorkerPoolProvider",
@@ -58,12 +65,16 @@ __all__ = [
     "Organization",
     "OrganizationFactory",
     "TargonDecentralizedWorkProvider",
+    "VerificationLevel",
     "Vm",
     "WorkDispatcher",
     "WorkerPoolProvider",
     "WorkerPoolSpec",
     "ask_report_script",
-    "parse",
+    "parse_amd",
+    "parse_tdx",
     "verify",
+    "verify_gpu",
+    "verify_quote",
     "verify_result",
 ]
