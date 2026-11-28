@@ -1,0 +1,66 @@
+name: update-pr-branches
+
+# Keeps open pull request branches rebased on main, so a PR opened before
+# main moved is never left BEHIND and needing a manual rebase before merge.
+#
+# The repo allows only rebase merges (no merge commits), so a PR whose base
+# moved is not mergeable until its branch is rebased. Rather than doing that
+# by hand each time (fetch, rebase, force-push, wait for CI), this workflow
+# rebases every open PR branch onto the new main on every push to main and
+# force-pushes it, so the PR stays ready. It acts only on branches of this
+# repository (never forks) and only when the rebase is clean; a PR whose
+# rebase conflicts is left untouched and shows a merge conflict normally.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  rebase-open-prs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Rebase every open PR branch on the new main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+          echo "main advanced; rebasing open PR branches."
+          # Only this repository's own branches: a fork's PR cannot be
+          # force-pushed from here and is left for its author.
+          prs=$(gh pr list --repo "$repo" --state open --json number,headRefName,isCrossRepository \
+            -q '[.[] | select(.isCrossRepository == false) | "\(.number) \(.headRefName)"]')
+          if [ -z "$prs" ]; then
+            echo "no open PRs from this repository's branches; nothing to do."
+            exit 0
+          fi
+          # Clone once, shallow on main, and rebase each branch on it.
+          git clone --quiet --filter=blob:none "https://x-access-token:${GH_TOKEN}@github.com/${repo}.git" work
+          cd work
+          git config user.name "dev-org-bot"
+          git config user.email "dev-org-bot@users.noreply.github.com"
+          while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            number=${line%% *}
+            branch=${line##* }
+            echo "rebase PR #$number ($branch) on main"
+            git fetch --quiet origin "$branch" || { echo "skip #$number: cannot fetch $branch"; continue; }
+            if git merge-base --is-ancestor origin/main "origin/$branch"; then
+              echo "PR #$number is already up to date; skip."
+              continue
+            fi
+            git checkout --quiet -B "$branch" "origin/$branch"
+            if git rebase origin/main; then
+              git push --force-with-lease origin "$branch"
+              echo "PR #$number rebased and pushed."
+            else
+              echo "PR #$number has a rebase conflict; left as is (merge conflict shows on GitHub)."
+              git rebase --abort
+            fi
+            git checkout --quiet main  # leave the work tree usable for the next branch
+          done <<< "$prs"
+          echo "done."
