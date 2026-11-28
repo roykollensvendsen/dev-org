@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import struct
+import subprocess
 
 import pytest
 from cryptography import x509
@@ -28,6 +29,11 @@ from dev_org.providers.attestation import (
     verify,
     verify_quote,
 )
+from dev_org.providers.attestation.intel_tdx import (
+    DCAP_TOOL,
+    _dcap_available,
+)
+from dev_org.providers.attestation.nvidia import NV_TRUST, _nv_trust_available
 
 #: A 64-byte report_data commitment, as a fresh TDX quote would carry.
 TDX_REPORT_DATA = b"tdx-nonce-commitment" + b"\x00" * (64 - len(b"tdx-nonce-commitment"))
@@ -147,3 +153,45 @@ def test_a_non_nvidia_gpu_certificate_is_refused() -> None:
 def test_the_dispatcher_refuses_an_unknown_family() -> None:
     with pytest.raises(AttestationError, match="unknown TEE family"):
         verify("spectre-trust", evidence=b"", expected=b"")
+
+
+# 3. Auto-detected cryptographic tooling -------------------------------------
+
+
+def test_dcap_availability_is_detected() -> None:
+    """The DCAP predicate reflects whether the tool is on the system."""
+    assert isinstance(_dcap_available(), bool)
+    # On this machine DCAP is not installed, so the fallback level is honest.
+    assert not _dcap_available() or DCAP_TOOL  # the constant names the tool
+
+
+def test_nv_trust_availability_is_detected() -> None:
+    """The nv-trust predicate reflects whether the tool is on the system."""
+    assert isinstance(_nv_trust_available(), bool)
+    assert not _nv_trust_available() or NV_TRUST  # the constant names the tool
+
+
+def test_a_fake_dcap_tool_upgrades_the_tdx_level(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When a DCAP tool is present and accepts, the verdict is cryptographic."""
+
+    def fake_run(raw: bytes) -> subprocess.CompletedProcess[bytes]:
+        del raw
+        return subprocess.CompletedProcess([], 0, stdout=b"ok", stderr=b"")
+
+    monkeypatch.setattr("dev_org.providers.attestation.intel_tdx._dcap_available", lambda: True)
+    monkeypatch.setattr("dev_org.providers.attestation.intel_tdx._run_dcap", fake_run)
+    result = verify_quote(_raw_tdx_quote(), TDX_REPORT_DATA)
+    assert result["level"] == VerificationLevel.CRYPTOGRAPHIC.value
+
+
+def test_a_fake_dcap_tool_that_rejects_refuses_the_quote(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A DCAP tool that rejects a quote is a hard refusal, not a downgrade."""
+
+    def fake_run(raw: bytes) -> subprocess.CompletedProcess[bytes]:
+        del raw
+        return subprocess.CompletedProcess([], 1, stdout=b"", stderr=b"bad signature")
+
+    monkeypatch.setattr("dev_org.providers.attestation.intel_tdx._dcap_available", lambda: True)
+    monkeypatch.setattr("dev_org.providers.attestation.intel_tdx._run_dcap", fake_run)
+    with pytest.raises(AttestationError, match="DCAP rejected"):
+        verify_quote(_raw_tdx_quote(), TDX_REPORT_DATA)

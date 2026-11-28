@@ -1,12 +1,13 @@
 """Intel TDX quote verification (shape + nonce, per the TDX v4 ABI).
 
-Verifies an Intel TDX v4 quote's structure and freshness at the level the
-public tooling supports: the header (version, attestation key type, tee
-type must be TDX), the 584-byte TD report body, and the ``report_data``
-commitment. Full cryptographic validation of the quote's ECDSA signature
-and the Intel DCAP certificate chain is a separate step that needs the
-Intel DCAP tooling installed; this module states that limit rather than
-claiming a crypto verdict it did not run (no silent weakening).
+Verifies an Intel TDX v4 quote's structure and freshness: the header
+(version, attestation key type, tee type must be TDX), the 584-byte TD
+report body, and the ``report_data`` commitment. When the Intel DCAP
+quote-verification tool (``sgx-dcap-quote-verify``) is on the system, the
+quote is additionally validated against the DCAP chain and the verdict is
+reported as cryptographic; without it, the module reports shape+nonce
+honestly rather than claiming a crypto verdict it did not run (no silent
+weakening).
 
 The offsets follow the TDX v4 quote ABI as probed by chutes-tee (header 48
 bytes, TD report body 584 bytes, then a 4-byte auth-data size).
@@ -14,7 +15,9 @@ bytes, TD report body 584 bytes, then a 4-byte auth-data size).
 
 from __future__ import annotations
 
+import shutil
 import struct
+import subprocess
 from dataclasses import dataclass
 
 from dev_org.providers.attestation.common import AttestationError, VerificationLevel
@@ -26,6 +29,8 @@ TD_BODY_SIZE = 584
 TEE_TYPE_TDX = 0x81
 #: Attestation key type 2 is ECDSA P-256, the only one TDX v4 quotes use.
 ATT_KEY_ECDSA_P256 = 2
+#: The Intel DCAP quote-verification CLI, when installed.
+DCAP_TOOL = "sgx-dcap-quote-verify"
 
 
 @dataclass(frozen=True)
@@ -59,13 +64,34 @@ def parse(raw: bytes) -> TdxQuote:
     )
 
 
+def _dcap_available() -> bool:
+    """Whether the Intel DCAP quote-verification tool is installed."""
+    return shutil.which(DCAP_TOOL) is not None
+
+
+def _dcap_verify(raw: bytes) -> None:
+    """Validate the quote against the DCAP chain; an error when it fails."""
+    done = _run_dcap(raw)
+    if done.returncode != 0:
+        message = f"DCAP rejected the quote: {done.stderr.decode(errors='replace').strip()[-200:]}"
+        raise AttestationError(message)
+
+
+def _run_dcap(raw: bytes) -> subprocess.CompletedProcess[bytes]:
+    """Run the DCAP verifier on the quote; separated so tests can stub it."""
+    return subprocess.run(  # noqa: S603 - DCAP CLI with a fixed name, local bytes
+        [DCAP_TOOL], input=raw, capture_output=True, timeout=30, check=False
+    )
+
+
 def verify_quote(raw: bytes, expected: bytes) -> dict[str, object]:
     """Check a TDX v4 quote's structure and freshness.
 
     ``expected`` is the 64-byte report_data commitment we asked for. The
-    quote must be TDX, carry ECDSA P-256, and commit to our bytes; the
-    signature and DCAP chain are not validated here (they need the Intel
-    DCAP tooling). The level is reported honestly.
+    quote must be TDX, carry ECDSA P-256, and commit to our bytes. When
+    Intel DCAP is installed the quote is also validated against the chain
+    and the level is reported as cryptographic; otherwise the level is
+    shape+nonce and the module says so.
     """
     quote = parse(raw)
     if quote.tee_type != TEE_TYPE_TDX:
@@ -77,9 +103,14 @@ def verify_quote(raw: bytes, expected: bytes) -> dict[str, object]:
     if quote.report_data != expected:
         message = "the quote does not commit to the report_data we sent; it is not fresh"
         raise AttestationError(message)
+    if _dcap_available():
+        _dcap_verify(quote.raw)
+        level = VerificationLevel.CRYPTOGRAPHIC
+    else:
+        level = VerificationLevel.SHAPE_NONCE
     return {
         "family": "intel-tdx",
-        "level": VerificationLevel.SHAPE_NONCE.value,
+        "level": level.value,
         "version": quote.version,
         "mr_td": quote.mr_td.hex(),
         "rt_mr0": quote.rt_mr0.hex(),
