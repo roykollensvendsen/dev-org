@@ -1,0 +1,140 @@
+"""Board loop: pick a clear eligible issue and deliver it, one at a time.
+
+Issue #104's loop (src/dev_org/core/board_loop.py) periodically fetches the
+open issues, chooses one clear eligible delivery, and runs it through the
+delivery runner — never two starts for the same issue, and auditable through
+events. Those guarantees are proven here with a double fetch/select/deliver,
+so the rhythm and the safety are verified without any external dependency.
+"""
+
+from __future__ import annotations
+
+from dev_org.core.board import BoardIssue
+from dev_org.core.board_loop import BoardLoop
+
+
+def issue(number: str, **kwargs: object) -> BoardIssue:
+    """A board issue with the given fields, defaults for the rest."""
+    return BoardIssue(
+        external_id=number,
+        title=f"issue {number}",
+        labels=frozenset(kwargs.get("labels", ())),  # type: ignore[arg-type]
+        has_open_pr=bool(kwargs.get("has_open_pr", False)),
+        has_branch=bool(kwargs.get("has_branch", False)),
+    )
+
+
+class Recorded:
+    """A deliver double that records which issues it started and the events."""
+
+    def __init__(self) -> None:
+        """Start with no deliveries and no events."""
+        self.started: list[str] = []
+        self.events: list[tuple[str, dict[str, object]]] = []
+
+    def deliver(self, chosen: BoardIssue) -> str:
+        """Record the delivery and return a fake PR number."""
+        self.started.append(chosen.external_id)
+        return f"PR-{chosen.external_id}"
+
+    def on_event(self, event_type: str, payload: dict[str, object]) -> None:
+        """Record one loop event."""
+        self.events.append((event_type, payload))
+
+
+def make_loop(issues: list[BoardIssue]) -> tuple[BoardLoop, Recorded, list[float]]:
+    """A loop over a fixed board, with recorded deliveries, events, and sleeps."""
+    recorded = Recorded()
+    sleeps: list[float] = []
+    loop = BoardLoop(
+        fetch=lambda: list(issues),
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+    )
+    return loop, recorded, sleeps
+
+
+def run_with(loop: BoardLoop, sleeps: list[float], *, max_cycles: int) -> int:
+    """Run the loop with an injected recording sleep and return deliveries."""
+    return loop.run(max_cycles=max_cycles, sleep=sleeps.append, interval_s=60)
+
+
+def test_the_loop_picks_and_delivers_the_one_clear_issue():
+    loop, recorded, sleeps = make_loop([issue("1", labels=("type:delivery",))])
+
+    deliveries = run_with(loop, sleeps, max_cycles=1)
+
+    assert deliveries == 1
+    assert recorded.started == ["1"]
+
+
+def test_the_loop_leaves_an_ineligible_issue_for_later():
+    """An epic or an issue with an open PR has no clear next action: not started."""
+    loop, recorded, sleeps = make_loop([issue("1", labels=("type:epic",)), issue("2", has_open_pr=True)])
+
+    deliveries = run_with(loop, sleeps, max_cycles=1)
+
+    assert deliveries == 0
+    assert recorded.started == []
+
+
+def test_the_loop_never_starts_a_second_owner_for_the_same_issue():
+    """An issue already started this run is not picked again (A05, in-process)."""
+    loop, recorded, sleeps = make_loop([issue("7", labels=("type:delivery",))])
+
+    # Two passes over the same single-issue board: the second must not re-run it.
+    run_with(loop, sleeps, max_cycles=2)
+
+    assert recorded.started == ["7"]  # delivered exactly once
+
+
+def test_a_crash_or_restart_does_not_restart_an_issue_with_a_branch_or_pr():
+    """The board is the durable lease: a branch or PR marks the issue owned.
+
+    A restart fetches a fresh board where the issue now shows the branch (or
+    PR) the interrupted run left behind; the loop must not pick it again.
+    """
+    before, recorded_a, sleeps_a = make_loop([issue("8", labels=("type:delivery",))])
+    assert run_with(before, sleeps_a, max_cycles=1) == 1
+
+    # The board is re-fetched after the crash; the issue now has a branch.
+    after_restart, recorded_b, sleeps_b = make_loop([issue("8", labels=("type:delivery",), has_branch=True)])
+
+    run_with(after_restart, sleeps_b, max_cycles=1)
+
+    assert recorded_a.started == ["8"]
+    assert recorded_b.started == []  # no second owner on restart
+
+
+def test_the_loop_records_choices_and_results_as_events():
+    loop, recorded, sleeps = make_loop(
+        [issue("3", labels=("type:delivery",), has_open_pr=True), issue("4", labels=("type:delivery",))]
+    )
+
+    run_with(loop, sleeps, max_cycles=1)
+
+    kinds = [kind for kind, _ in recorded.events]
+    assert "loop.picked" in kinds  # the choice is visible (A28)
+    assert "loop.delivered" in kinds  # the result is visible (A28)
+    # The owned issue was not picked, so it is still on the open board.
+    picked = [p["external_id"] for k, p in recorded.events if k == "loop.picked"]
+    assert picked == ["4"]
+
+
+def test_the_loop_writes_an_event_when_nothing_is_eligible():
+    loop, recorded, sleeps = make_loop([issue("5", labels=("type:epic",))])
+
+    run_with(loop, sleeps, max_cycles=1)
+
+    assert any(kind == "loop.no_eligible" for kind, _ in recorded.events)
+    assert recorded.started == []
+
+
+def test_the_loop_sleeps_between_periodic_rounds():
+    """The periodic re-fetch waits the interval between cycles."""
+    loop, recorded, sleeps = make_loop([issue("6", labels=("type:delivery",))])
+
+    run_with(loop, sleeps, max_cycles=3)
+
+    assert recorded.started == ["6"]  # one clear issue: delivered once, then skipped
+    assert len(sleeps) == 2  # waited after the first two of three cycles

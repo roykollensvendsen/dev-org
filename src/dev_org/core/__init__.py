@@ -7,6 +7,8 @@ target directly.
 """
 
 from dev_org.core.activation import ActivationGates, ActivationRefusedError, ActivationService, ActiveVersion
+from dev_org.core.board import BoardIssue, eligible, select
+from dev_org.core.board_loop import BoardLoop
 from dev_org.core.candidate import CandidateEnvironment, CandidateSnapshot
 from dev_org.core.change_frame import (
     ChangeDecision,
@@ -57,6 +59,8 @@ __all__ = [
     "ActivationService",
     "ActiveVersion",
     "AgentCard",
+    "BoardIssue",
+    "BoardLoop",
     "CandidateEnvironment",
     "CandidateSnapshot",
     "ChangeDecision",
@@ -112,4 +116,6 @@ __all__ = [
     "WorkerNode",
     "Workspace",
     "WorkspaceConflictError",
+    "eligible",
+    "select",
 ]
