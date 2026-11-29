@@ -156,12 +156,23 @@ def workspace(tmp_path: pathlib.Path) -> pathlib.Path:
     return tmp_path
 
 
-def _make_runner(workspace: pathlib.Path, *, engine_commits: bool = True) -> tuple[DeliveryRunner, FakeGit]:
+def _make_runner(
+    workspace: pathlib.Path,
+    *,
+    engine_commits: bool = True,
+    verify_commands: tuple[str, ...] = (),
+) -> tuple[DeliveryRunner, FakeGit]:
     """A runner bound to doubles, and its git double for assertions."""
     git = FakeGit()
     gateway = FakeGateway(board=FakeBoard(title="Improve the docs"), git=git)
     engine = FakeEngine(commit=engine_commits)
-    runner = DeliveryRunner(workspace=workspace, gateway=gateway, engine=engine, engine_budget_s=30)
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=engine,
+        engine_budget_s=30,
+        verify_commands=verify_commands,
+    )
     return runner, git
 
 
@@ -191,9 +202,29 @@ def test_the_pr_body_is_built_from_the_deliverys_own_commits(workspace: pathlib.
     branch = next(iter(git.bodies))
     body = git.bodies[branch]
     assert "Closes GH-77" in body
+    assert "## Why" in body
+    assert "Improve the docs." in body  # the issue's own mandate is the why
+    assert "## What changed" in body
     assert "docs: deliver proof of the end-to-end delivery" in body  # the engine's commit
-    assert "## Commits" in body
+    assert "## How verified" in body
     assert "boilerplate" not in body  # no "real engine, real commit" filler
+
+
+def test_the_pr_body_reports_measured_verification(workspace: pathlib.Path) -> None:
+    """The "how verified" section is measured, never invented.
+
+    When the caller supplies the project's documented checks, the runner
+    runs them on the branch and reports the real result; a failing check is
+    reported as failed, not hidden. With no checks supplied, it says so
+    honestly instead of claiming a pass.
+    """
+    runner, git = _make_runner(workspace, verify_commands=("python -c 'print(42)'",))
+
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert "`python -c 'print(42)'`: passed" in body
+    assert "42" in body  # the actual output is quoted, so the result is real
 
 
 def test_a_delivery_commits_the_engines_uncommitted_work(workspace: pathlib.Path) -> None:

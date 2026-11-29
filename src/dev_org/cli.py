@@ -288,7 +288,16 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     # the delivery runs; it is an observability sink, not the store (#90).
     trace = CONFIG_DIR / "follow.jsonl"
     engine = OpenCodeApcAdapter(trace_path=trace)
-    runner = DeliveryRunner(workspace=workspace, gateway=gateway, engine=engine)
+    # The host project's own documented gates, run on the delivery branch so
+    # the PR body's "how verified" is measured, not claimed. dev-org checks
+    # itself with its own check command; the runner runs whatever the caller
+    # supplies, so a different project would supply its own gates.
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=engine,
+        verify_commands=("uv run dev-org check",),
+    )
     try:
         result = runner.deliver(external_id=external_id)
     except DeliveryError as error:
