@@ -91,6 +91,65 @@ def test_claude_code_adapter_reports_the_pinned_version_and_honest_capabilities(
     assert caps.resume == "supported"
 
 
+def test_acp_follow_run_reports_observed_progress_never_fabricates():
+    """follow_run turns the working tree the adapter actually saw into events.
+
+    ACP engines do not stream heartbeats yet, so the honest progress source
+    is what the adapter observed: the files the engine touched while it
+    waited. follow_run must return that observed work as normalized
+    ``task.progress`` events, and must return nothing when nothing changed —
+    an absent heartbeat is unmarked progress, never a fake completion
+    (section 4.2 "follow run", section 8.1).
+    """
+    adapter = OpenCodeApcAdapter(command="opencode", version="2.0.29")
+    attempt = Attempt(id="a-1", task_id="t-1")
+
+    # No work observed yet: nothing to report, and none fabricated.
+    assert adapter.follow_run(attempt) == []
+
+    # The poll loop observed the engine touching two files in the workspace.
+    adapter._record_progress("t-1", "/tmp", " M src/x.py\n?? new.py")  # noqa: S108, SLF001 - scratch path + private method, both intended
+    attempted = adapter.follow_run(attempt)
+
+    assert len(attempted) == 1
+    event = attempted[0]
+    assert event.event_type == "task.progress"
+    assert event.task_id == "t-1"
+    assert event.attempt_id == "a-1"
+    assert event.source == "acp"
+    assert event.schema_version == "dev-org.event.v1"
+    assert event.payload["files_changed"] == 2
+    assert event.payload["files"] == ["src/x.py", "new.py"]
+
+    # A second observed change is a second honest event.
+    adapter._record_progress("t-1", "/tmp", " A done.py")  # noqa: S108, SLF001 - scratch path + private method, both intended
+    assert len(adapter.follow_run(attempt)) == 2
+
+
+def test_acp_follow_run_writes_an_appendonly_trace(tmp_path) -> None:
+    """When a trace file is set, observed progress is appended as one JSON line.
+
+    The trace is an observability sink for ``dev-org follow``: each observed
+    change is one JSON line carrying the normalized task/source/occurred_at,
+    and a write failure never fails the delivery it reports on (best effort).
+    """
+    trace = tmp_path / "follow.jsonl"
+    adapter = OpenCodeApcAdapter(command="opencode", version="2.0.29", trace_path=trace)
+    adapter._record_progress("t-1", "/tmp", " M src/x.py")  # noqa: S108, SLF001 - scratch path + private method
+
+    lines = trace.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    record = json.loads(lines[0])
+    assert record["event_type"] == "task.progress"
+    assert record["task_id"] == "t-1"
+    assert record["source"] == "opencode"
+    assert "occurred_at" in record
+
+    # A second observed change appends a second line; nothing is overwritten.
+    adapter._record_progress("t-1", "/tmp", " A done.py")  # noqa: S108, SLF001
+    assert len(trace.read_text(encoding="utf-8").splitlines()) == 2
+
+
 def test_http_start_work_creates_a_session():
     """The HTTP adapter creates a real session and binds it to the attempt."""
     adapter = OpenCodeHttpAdapter(command="opencode", version="2.0.29")
