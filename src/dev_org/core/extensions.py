@@ -15,7 +15,10 @@ module, not here.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from dev_org.core.manifest import ExtensionManifest
 
 #: The extension lifecycle statuses (A58), in order.
 ExtensionStatus = Literal["experimental", "qualified", "recommended", "deprecated"]
@@ -52,6 +55,23 @@ class ExtensionLifecycle:
             name=name, publisher=publisher, version=version, contracts=contracts, maintainer=maintainer
         )
         self._extensions[name] = extension
+        return extension
+
+    def install(self, manifest: ExtensionManifest) -> Extension:
+        """Register a validated manifest's extension with its declared status (A57).
+
+        The manifest is the machine-readable surface (issue #88); it was
+        already gated by the loader for compatibility, so this only carries
+        its identity, contracts, and qualification status into the lifecycle.
+        """
+        extension = Extension(
+            name=manifest.name,
+            publisher=manifest.publisher,
+            version=manifest.version,
+            status=manifest.qualification,
+            contracts=sorted(requirement.name for requirement in manifest.contracts),
+        )
+        self._extensions[manifest.name] = extension
         return extension
 
     def promote(self, name: str, to: ExtensionStatus) -> Extension:
