@@ -115,10 +115,11 @@ class DeliveryRunner:
         # returns the commit sha the delivery produced. The core never polls
         # git or knows the engine's internals.
         try:
+            body = str(issue.get("body") or "")
             commit = self.engine.deliver_issue(
                 task=task,
                 attempt=attempt,
-                mandate=str(issue.get("body") or ""),
+                mandate=f"{body}{self.architecture_directive()}",
                 budget=f"{self.engine_budget_s}s",
                 workspace=str(self.workspace),
             )
@@ -146,6 +147,30 @@ class DeliveryRunner:
             "commit": commit,
             "pr": pr_number,
         }
+
+    # -- the mandate -------------------------------------------------------
+
+    def architecture_directive(self) -> str:
+        """The architecture procedure added to every delivery mandate.
+
+        This is engine-agnostic and project-agnostic: whatever repository the
+        engine works in, the host project's own conventions govern, and the
+        core's architecture questions apply before a boundary-crossing
+        change. It lives in the core because it is a delivery-quality rule,
+        not an engine fact; the adapter adds engine-specific conventions
+        (such as the ACP commit directive) on top.
+        """
+        return (
+            "\n\nFollow this repository's own architecture conventions "
+            "(AGENTS.md, CONTRIBUTING, decisions/) before designing. Before a "
+            "change that crosses a module or layer boundary, ask: which part "
+            "owns this decision, and does the core (or the project's center) "
+            "know only the contract, never how a specific engine or adapter "
+            "works? Do not create a new abstraction without at least two real "
+            "users. If a choice would cost more to reverse than to take, write "
+            "it down as a decision record in the project's decisions/ before "
+            "building on it."
+        )
 
     # -- git plumbing ------------------------------------------------------
 
