@@ -148,6 +148,54 @@ def test_source_without_the_flag_is_not_progress_even_from_a_known_engine() -> N
     assert row["engine"] == ""  # no self-claimed progress, no engine inferred
 
 
+def test_a_commit_the_engine_made_is_shown_as_progress() -> None:
+    """A commit journaled by the engine appears as its own verified step.
+
+    The ACP adapter journals commits the engine made itself (#117); the view
+    shows the intent-first subject as the last verified progress.
+    """
+    event = Event(
+        id="ev-commit-1",
+        event_type="task.progress",
+        organization_id="o-1",
+        project_id="p-1",
+        task_id="t-1",
+        attempt_id="a-t-1",
+        source="opencode",
+        occurred_at=datetime.now(UTC),
+        recorded_at=datetime.now(UTC),
+        payload={
+            "commit": "abc123",
+            "commit_subject": "feat: shape issues into the export format",
+            "agent_reported": True,
+        },
+    )
+    store = _store_with([(_attempt("t-1"), [event])])
+    row = WorkView(store=store).snapshot()[0]
+    assert row["engine"] == "opencode"
+    assert row["last_verified_progress"] == "committed: feat: shape issues into the export format"
+
+
+def test_a_started_session_shows_starting_instead_of_nothing() -> None:
+    """A session that just started is visible, not a black box (#118)."""
+    event = Event(
+        id="ev-session-1",
+        event_type="session.started",
+        organization_id="o-1",
+        project_id="p-1",
+        task_id="t-1",
+        attempt_id="a-t-1",
+        source="opencode",
+        occurred_at=datetime.now(UTC),
+        recorded_at=datetime.now(UTC),
+        payload={"session_started": True, "agent_reported": True},
+    )
+    store = _store_with([(_attempt("t-1"), [event])])
+    row = WorkView(store=store).snapshot()[0]
+    assert row["last_verified_progress"] == "starting session"
+    assert row["progress_is_agent_reported"] is True
+
+
 def test_a_row_older_than_the_freshness_window_is_stale() -> None:
     """A task idle past STALE_AFTER is shown stale, never current (8.2)."""
     old = datetime.now(UTC) - (STALE_AFTER + timedelta(minutes=5))
