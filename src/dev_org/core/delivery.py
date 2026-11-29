@@ -22,7 +22,6 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.agents.acp_adapter import OpenCodeApcAdapter
 from dev_org.agents.protocol import EngineError
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state.models import Attempt, Task
@@ -75,13 +74,18 @@ class DeliveryRunner:
         *,
         workspace: pathlib.Path,
         gateway: DeliveryGateway,
-        engine: EngineAdapter | None = None,
+        engine: EngineAdapter,
         engine_budget_s: int = ENGINE_BUDGET_S,
     ) -> None:
-        """Bind the runner to the workspace, gateway, and engine."""
+        """Bind the runner to the workspace, gateway, and engine.
+
+        The engine is required: choosing which engine to run is the caller's
+        job (an adapter-selection concern), never the core's. The core only
+        knows the EngineAdapter contract (section 4.1).
+        """
         self.workspace = workspace
         self.gateway = gateway
-        self.engine = engine or OpenCodeApcAdapter()
+        self.engine = engine
         self.engine_budget_s = engine_budget_s
 
     # -- the delivery ------------------------------------------------------

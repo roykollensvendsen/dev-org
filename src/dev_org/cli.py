@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 
+from dev_org.agents.acp_adapter import OpenCodeApcAdapter
 from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
 from dev_org.gateway.github import GitHubAdapter
@@ -166,7 +167,10 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
 
     adapter = GitHubAdapter(app_id=int(app_id), private_key_path=PEM_FILE, repo=args.repo)
     gateway = GatewayService(board=adapter, git=adapter, policy=make_policy(), ownership=lambda: True)
-    runner = DeliveryRunner(workspace=workspace, gateway=gateway)
+    # Choosing the engine is the caller's job (adapter selection), never the
+    # core's: the runner only knows the EngineAdapter contract.
+    engine = OpenCodeApcAdapter()
+    runner = DeliveryRunner(workspace=workspace, gateway=gateway, engine=engine)
     try:
         result = runner.deliver(external_id=external_id)
     except DeliveryError as error:
