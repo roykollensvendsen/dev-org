@@ -10,6 +10,7 @@ from dev_org.state.models import (
     Reservation,
     Task,
 )
+from dev_org.state.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore, Store
 
 __all__ = [
@@ -21,6 +22,7 @@ __all__ = [
     "KnowledgeRecord",
     "Message",
     "MessageInbox",
+    "PostgresStore",
     "Reservation",
     "Store",
     "Task",
