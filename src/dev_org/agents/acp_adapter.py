@@ -15,24 +15,29 @@ mirror those operations.
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import shutil
 import subprocess as sp
 import time
+import uuid
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from acp.client.connection import Client, TextContentBlock  # type: ignore[attr-defined]  # SDK does not export these in __all__
 from acp.stdio import spawn_agent_process
 
 from dev_org.agents.protocol import Capabilities, EngineError
+from dev_org.state.models import Event
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
+    from pathlib import Path
 
     from acp.client.connection import ClientSideConnection
 
-    from dev_org.state.models import Attempt, Checkpoint, Event, Task
+    from dev_org.state.models import Attempt, Checkpoint, Task
 
 #: The pinned engine/adapter version pairs (section 4.1: registered together).
 OPENCODE_VERSION = "2.0.29"
@@ -108,11 +113,29 @@ class AcpAdapter:
     #: The pinned engine version for this adapter (section 4.1).
     engine_version = "0.0.0"
 
-    def __init__(self, *, command: str, version: str | None = None, acp_args: tuple[str, ...] = ()) -> None:
-        """Bind the adapter to the engine command, optional ACP args, and version."""
+    def __init__(
+        self,
+        *,
+        command: str,
+        version: str | None = None,
+        acp_args: tuple[str, ...] = (),
+        trace_path: Path | None = None,
+    ) -> None:
+        """Bind the adapter to the engine command, optional ACP args, and version.
+
+        ``trace_path`` is an optional append-only JSONL file: when set, every
+        observed progress event is also appended there, so a separate
+        ``dev-org follow`` process can read it. It is an observability sink,
+        not the authoritative store (issue #90 owns that); nothing is ever
+        read back through it for decisions.
+        """
         self.command = command
         self.acp_args = acp_args
         self.version = version or self.engine_version
+        self.trace_path = trace_path
+        #: Observed working-tree progress per task id, recorded while the
+        #: adapter waits. follow_run reads this journal; it never fabricates.
+        self._progress: dict[str, list[dict[str, object]]] = {}  #: task_id -> snapshots
 
     def report_capabilities(self) -> Capabilities:
         """What this ACP engine supports, emulates, or lacks (section 4.1).
@@ -238,6 +261,9 @@ class AcpAdapter:
                 return head  # the engine committed on its own
             status = git("status", "--porcelain").strip()
             if status:
+                # Record the observed change so follow_run can report honest,
+                # source-verified progress: the files the engine has touched.
+                self._record_progress(task.id, workspace, status)
                 # Safety net: the engine left work uncommitted; commit it so
                 # the delivery is not lost. The engine's own logical commits
                 # are the expected path, so this is the exception.
@@ -256,9 +282,69 @@ class AcpAdapter:
         asyncio.run(self._prompt(recipient, f"[{sender}] {payload}"))
 
     def follow_run(self, attempt: Attempt) -> list[Event]:
-        """Yield normalized events for status, progress, and blockage."""
-        msg = "session/update streaming arrives with issue #10"
-        raise NotImplementedError(msg)
+        """Yield normalized events for verified progress from the working tree.
+
+        ACP engines do not yet stream session/update heartbeats (that lands
+        with issue #10), so the honest source of progress is what the engine
+        has actually produced: the files the adapter observed changing while
+        it waited. Each observed change becomes a ``task.progress`` event, so
+        status comes from the real working tree, never fabricated (section
+        4.2 "follow run", section 8.1). No change observed means no event:
+        an absent heartbeat is unmarked progress, not a fake completion.
+        """
+        snapshots = self._progress.get(attempt.task_id, [])
+        return [
+            _event(
+                "task.progress",
+                attempt,
+                {
+                    "files_changed": snapshot["files_changed"],
+                    "files": snapshot["files"],
+                    "observed_at": snapshot["observed_at"],
+                },
+            )
+            for snapshot in snapshots
+        ]
+
+    def _record_progress(self, task_id: str, workspace: str, status: str) -> None:
+        """Journal one observed working-tree snapshot for a task.
+
+        Only files the engine actually touched are kept; the listing is
+        bounded so a journal cannot grow without limit while a long delivery
+        waits. When a trace file is set, the event is also appended there as
+        one JSON line, so a separate follow process can read it.
+        """
+        files = [line.split()[-1] if line.split() else "" for line in status.splitlines() if line.strip()]
+        snapshots = self._progress.setdefault(task_id, [])
+        observed_at = datetime.now(UTC)
+        snapshot = {
+            "files_changed": len(files),
+            "files": files[:20],  # bounded: the journal stays small
+            "observed_at": observed_at.isoformat(),
+            "workspace": workspace,
+        }
+        snapshots.append(snapshot)
+        if self.trace_path is not None:
+            self._append_trace(
+                self.trace_path,
+                {
+                    "event_type": "task.progress",
+                    "task_id": task_id,
+                    "source": self.engine_name,
+                    "occurred_at": observed_at.isoformat(),
+                    "payload": {"files_changed": snapshot["files_changed"], "files": snapshot["files"]},
+                },
+            )
+
+    def _append_trace(self, path: Path, record: dict[str, object]) -> None:
+        """Append one JSON line to the trace file, creating it if needed."""
+        try:
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(record) + "\n")
+        except OSError:
+            # The trace is best-effort observability: a write failure must
+            # never fail the delivery it is only reporting on.
+            return
 
     def interrupt_and_end(self, attempt: Attempt) -> None:
         """Confirm actual stop, what is secured, and what still runs."""
@@ -282,9 +368,15 @@ class OpenCodeApcAdapter(AcpAdapter):
     engine_name = "opencode"
     engine_version = OPENCODE_VERSION
 
-    def __init__(self, *, command: str = "opencode", version: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        command: str = "opencode",
+        version: str | None = None,
+        trace_path: Path | None = None,
+    ) -> None:
         """Bind the adapter to the OpenCode command and the pinned version."""
-        super().__init__(command=command, version=version, acp_args=("acp",))
+        super().__init__(command=command, version=version, acp_args=("acp",), trace_path=trace_path)
 
 
 class HermesApcAdapter(AcpAdapter):
@@ -293,9 +385,31 @@ class HermesApcAdapter(AcpAdapter):
     engine_name = "hermes"
     engine_version = HERMES_VERSION
 
-    def __init__(self, *, command: str = "hermes-acp", version: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        command: str = "hermes-acp",
+        version: str | None = None,
+        trace_path: Path | None = None,
+    ) -> None:
         """Bind the adapter to the Hermes ACP command and the pinned version."""
-        super().__init__(command=command, version=version)
+        super().__init__(command=command, version=version, trace_path=trace_path)
+
+
+def _event(event_type: str, attempt: Attempt, payload: dict[str, object]) -> Event:
+    """Build one normalized event tied to the attempt (event schema v1)."""
+    return Event(
+        id=f"ev-{uuid.uuid4().hex[:12]}",
+        event_type=event_type,
+        organization_id="",
+        project_id="",
+        task_id=attempt.task_id,
+        attempt_id=attempt.id,
+        source="acp",
+        occurred_at=datetime.now(UTC),
+        recorded_at=datetime.now(UTC),
+        payload=payload,
+    )
 
 
 __all__ = [
