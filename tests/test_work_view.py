@@ -74,16 +74,22 @@ def _progress(
 
 
 def test_the_work_view_lists_one_row_per_active_attempt() -> None:
-    """Two running tasks become two rows, longest-waiting first."""
+    """Two running tasks become two rows, longest-idle first."""
     now = datetime.now(UTC)
     store = _store_with(
         [
-            (_attempt("t-1", started_at=now - timedelta(minutes=10)), [_progress("t-1", where="src/x.py")]),
-            (_attempt("t-2", started_at=now - timedelta(minutes=2)), [_progress("t-2", where="docs/y.md")]),
+            (
+                _attempt("t-1", started_at=now - timedelta(minutes=10)),
+                [_progress("t-1", where="src/x.py", at=now - timedelta(minutes=10))],
+            ),
+            (
+                _attempt("t-2", started_at=now - timedelta(minutes=2)),
+                [_progress("t-2", where="docs/y.md", at=now - timedelta(minutes=2))],
+            ),
         ]
     )
     rows = WorkView(store=store).snapshot()
-    assert [row["task_id"] for row in rows] == ["t-1", "t-2"]  # same priority, longest in state first
+    assert [row["task_id"] for row in rows] == ["t-1", "t-2"]  # same priority, longest idle first
     assert all(row["status"] == "running" for row in rows)
 
 
