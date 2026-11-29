@@ -136,9 +136,7 @@ class DeliveryRunner:
             task_id=task.id,
             branch=branch,
             title=f"{title} (delivered by dev-org)",
-            body=(
-                f"Closes {external_id}\n\nDelivered end to end by dev-org: real engine, real commit, real CI."
-            ),
+            body=self._pr_body(external_id=external_id, branch=branch, title=title),
         )
         return {
             "task_id": task.id,
@@ -237,6 +235,26 @@ class DeliveryRunner:
         if not self._git("remote").strip():
             return
         self._git("push", "-u", "origin", branch)
+
+    def _pr_body(self, *, external_id: str, branch: str, title: str) -> str:
+        """The pull request body: what the delivery actually did.
+
+        The engine writes one intent-first commit per logical step (the
+        adapter's mandate), so the honest body is built from the commit
+        subjects on the branch — a newcomer can see what changed and why —
+        followed by the closing line. A branch with no commits of its own
+        (nothing to say) still closes the issue rather than pretending.
+        """
+        subjects: list[str] = []
+        try:
+            log = self._git("log", f"main..{branch}", "--format=%s").strip()
+            subjects = [line.strip() for line in log.splitlines() if line.strip()]
+        except DeliveryError:
+            subjects = []  # a test worktree may not resolve the range; stay honest
+        parts = [f"Closes {external_id}", "", f"{title} — delivered end to end by dev-org."]
+        if subjects:
+            parts.extend(["", "## Commits", *[f"- {s}" for s in subjects]])
+        return "\n".join(parts)
 
     def _git(self, *args: str) -> str:
         """Run git in the workspace; stdout, or an error on failure."""

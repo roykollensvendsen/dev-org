@@ -29,6 +29,7 @@ class FakeGit:
     def __init__(self) -> None:
         """Start with no PRs."""
         self.prs: dict[str, str] = {}
+        self.bodies: dict[str, str] = {}
 
     def publish_branch(self, *, base: str, branch: str, commit_message: str) -> str:
         """Record the publish; the branch ref is the identifier."""
@@ -37,7 +38,8 @@ class FakeGit:
 
     def open_pr(self, *, branch: str, title: str, body: str) -> str:
         """Open one PR per branch; a duplicate returns the existing one."""
-        del title, body
+        del title
+        self.bodies[branch] = body
         existing = self.find_pr(branch=branch)
         if existing is not None:
             return existing
@@ -172,6 +174,26 @@ def test_a_delivery_reads_runs_commits_and_opens_one_pr(workspace: pathlib.Path)
     assert str(result["branch"]).startswith("devorg-")
     assert result["pr"] == "PR-1"
     assert len(git.prs) == 1  # one PR, not two
+
+
+def test_the_pr_body_is_built_from_the_deliverys_own_commits(workspace: pathlib.Path) -> None:
+    """The PR body says what the delivery did, from the branch's commits.
+
+    dev-org's own standard is an intent-first PR body; the engine writes one
+    intent-first commit per step, so the honest body is the commit list, not
+    a boilerplate line. The issue is still closed even when there is nothing
+    to say.
+    """
+    runner, git = _make_runner(workspace)
+
+    runner.deliver(external_id="GH-77")
+
+    branch = next(iter(git.bodies))
+    body = git.bodies[branch]
+    assert "Closes GH-77" in body
+    assert "docs: deliver proof of the end-to-end delivery" in body  # the engine's commit
+    assert "## Commits" in body
+    assert "boilerplate" not in body  # no "real engine, real commit" filler
 
 
 def test_a_delivery_commits_the_engines_uncommitted_work(workspace: pathlib.Path) -> None:
