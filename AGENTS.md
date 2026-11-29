@@ -18,3 +18,35 @@ These are short, repository-specific working rules. The requirements on architec
 - Use the [skill for parallel dev-org work](skills/dev-org-parallel-work/SKILL.md) for tasks across modules or work done at the same time by several agents.
 - Use the [skill for documentation maintenance](skills/dev-org-doc-maintenance/SKILL.md) when you change the specification, acceptance requirements, work protocols, or architecture diagrams.
 - Use the [skill for backlog and epic management](skills/dev-org-backlog/SKILL.md) when splitting an epic, closing an issue another issue names as its epic, or writing any plan that describes future issues. The board is authoritative; the plan is never restated as a parallel task list in Git.
+- Use the [skill for architecture decisions](skills/dev-org-architecture/SKILL.md) when a change crosses a layer boundary, introduces an adapter/port/service, moves code between modules, or asks whether a design is well-placed.
+
+## Architecture: check before you build
+
+The rules below are enforced mechanically by `tests/test_architecture.py` and
+recorded in ADR-DEV-011 and ADR-DEV-012. They fail CI on every push, so a
+violation is a red test, not a review comment.
+
+- **Placement follows responsibility, never the issue or delivery group**
+  (ADR-DEV-011): a concrete adapter belongs in `gateway/` or `agents/`,
+  never in `core/`. `core/` holds lifecycle and policy services, and may
+  define adapter *protocols*.
+- **The core depends on contracts, never on concrete adapters**
+  (ADR-DEV-012): `core/` may import `agents.protocol` or `gateway.protocol`,
+  never `agents.acp_adapter` or `gateway.github`. Choosing which engine or
+  adapter to run is the caller's job (the CLI, a config, a factory). The
+  module graph has no import cycles.
+- **A new abstraction needs a documented need and real consumers**
+  (specification 3.3): do not create a port, service, or adapter for one
+  hypothetical user.
+
+Ask these questions before every change, and stop if any answer is unclear:
+
+1. Does this change cross a layer boundary (core <-> agents <-> gateway
+   <-> state)? Which layer owns the decision it makes?
+2. Does the core now know *how* an engine or adapter works, or only *what*
+   it must offer?
+3. Is this coordination in the place that has the context for it — or did
+   it land next to the code it touched, like the adapter that sat in core/
+   because it shared an issue?
+4. Is this a new abstraction with at least two real or simulated users, or
+   a premature port?

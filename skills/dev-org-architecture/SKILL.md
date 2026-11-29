@@ -1,0 +1,84 @@
+---
+name: dev-org-architecture
+description: Evaluate architecture decisions in dev-org before and during a change: which layer owns the decision, whether the core depends only on contracts, whether a new abstraction has real consumers, and when a decision becomes an ADR. Use when a change crosses a module/layer boundary, introduces an adapter, port, or service, moves code between modules, or asks whether a design is well-placed.
+---
+
+# Architecture decisions in dev-org
+
+The repository's architecture is governed by the [system specification](../../dev-org-specification.md)
+(section 3: architecture and data ownership), recorded decisions in
+[`decisions/`](../../decisions/README.md) (ADRs), and the mechanical guards
+in [`tests/test_architecture.py`](../../tests/test_architecture.py). This
+skill is the operating procedure for the work that touches those boundaries;
+the specification and ADRs are authoritative.
+
+## The layer map
+
+```
+state (lowest)  <- policy, agents, gateway, runtime  <- core (highest)
+```
+
+- `state/` — domain models, events, the store. Lowest layer; nothing below it.
+- `policy/` — the policy engine. Depends on state only.
+- `agents/` — engine adapters and the adapter *protocols* (protocol.py).
+- `gateway/` — board/Git adapters and the gateway service, plus protocols.
+- `runtime/` — sandbox/execution backends.
+- `core/` — lifecycle, policy, planning, the delivery runner. Highest layer.
+
+## The three rules (enforced mechanically)
+
+1. **Placement follows responsibility** (ADR-DEV-011): a concrete adapter
+   belongs in `gateway/` or `agents/`, never in `core/`. `core/` holds
+   lifecycle and policy services and may define adapter *protocols*.
+2. **The core depends on contracts, never on concrete adapters**
+   (ADR-DEV-012): `core/` may import `agents.protocol` or `gateway.protocol`,
+   never `agents.acp_adapter`, `gateway.github`, etc. Choosing which engine
+   or adapter to run is a caller's job (the CLI, a config, a factory). The
+   module graph has no import cycles.
+3. **A new abstraction needs documented need and real consumers**
+   (specification 3.3): no port, service, or adapter for one hypothetical
+   user. Before creating one, name at least two real or simulated users.
+
+`tests/test_architecture.py` fails CI on any violation. If you are about to
+add a rule to this file, add the test for it in the same change.
+
+## When to stop and evaluate
+
+Ask these questions before a change that crosses a boundary, and stop if
+any answer is unclear:
+
+1. **Which layer owns this decision?** The layer that has the context for
+   it. A crash-recovery decision belongs in the core's delivery flow; a
+   "does this engine commit itself" decision belongs in the engine adapter.
+   Coordination lands where the context is, not next to the code it touched.
+2. **Does the core know *how* or only *what*?** If the core reads an
+   adapter's internals (a capability via `getattr`, a concrete import, a
+   git-poll it could not see), the how has leaked upward. The core should
+   only know the contract.
+3. **Is this an engine- or adapter-specific workaround?** If a change makes
+   the core do something because *one* engine behaves a certain way, that
+   behaviour belongs in that engine's adapter — not in a core branch. An
+   adapter that cannot deliver raises its contract error; the core wraps it,
+   never guesses around it.
+4. **Is this a premature port?** A new Protocol, service, or adapter with
+   one user is a guess with a name. Either find the second user or wait.
+
+## When a decision becomes an ADR
+
+A decision that costs more to reverse than to take is an ADR **before** the
+code that rests on it, in `decisions/ADR-DEV-NNN-short-title.md` with the
+form in [`decisions/README.md`](../../decisions/README.md): Status, Context,
+Options considered, Decision, Consequences, Related. Add a row to the index
+in the same change. The guards in `tests/test_architecture.py` are the
+mechanism for the rule the ADR records; the ADR is what a reviewer reads.
+
+## The commonest failure and its fix
+
+The commonest failure is a workaround landing in the wrong layer because it
+was next to the code being touched: the A2A adapter in `core/extensions.py`
+(shared an issue with the lifecycle), the engine capability read with
+`getattr` in the delivery runner (the engine's commit behaviour leaked into
+the core), the external force-push workflow (coordination with no context).
+Each was fixed by moving the responsibility to the layer that owns it and
+adding a guard so it cannot recur. When you catch yourself writing a
+workaround, move it to the owner, and add the guard in the same change.

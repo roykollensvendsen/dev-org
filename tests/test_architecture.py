@@ -1,21 +1,21 @@
-"""Architecture guard: concrete adapters live in gateway/ or agents/, never in core/.
+"""Architecture guards: placement, import direction, and no cycles.
 
-The A2A adapter was first written into core/extensions.py because it shared
-an issue with the extension lifecycle; that was a delivery convenience, not
-an architecture decision. A concrete adapter talks to something outside the
-core (a board, an external agent, an engine) and belongs with the other
-adapters: gateway/ for external side effects, agents/ for engines. core/
-holds lifecycle and policy services.
+Three rules, each with a mechanical check so a mistake turns CI red
+instead of passing silently:
 
-core/ may still define adapter *ports* — abstract Protocol definitions that
-name what an external adapter must offer, such as the CI status contract in
-ci_waiting.py (CiAdapter) and the startup surface in startup.py
-(StartupAdapter). The concrete engines implement those ports from agents/.
-This test therefore flags a class in core/ whose name ends in ``Adapter``
-or ``Client`` and that is not declared as a Protocol.
+1. Concrete adapters live in gateway/ or agents/, never in core/ (the A2A
+   adapter that started this guard was written into core/extensions.py as
+   a delivery convenience).
+2. core/ may import adapter *protocols* (agents.protocol, gateway.protocol)
+   but never a concrete adapter module (agents.acp_adapter, gateway.github,
+   ...). Choosing an engine or adapter is a caller's job; the core only
+   knows the contracts (section 4.1, ADR-DEV-012).
+3. The module graph has no import cycles: each module depends only on
+   layers below it (state <- policy/agents/gateway <- core), so a change
+   in one module cannot ripple backward.
 
-This test is the mechanism for the rule "concrete adapters live outside
-core".
+This file is the mechanism for the rules, so they are enforced on every
+push rather than carried in a reviewer's memory.
 """
 
 from __future__ import annotations
@@ -28,12 +28,24 @@ from dev_org.core import ExtensionLifecycle
 from dev_org.gateway import A2AAdapter, GitHubAdapter, RedmineAdapter
 
 ROOT = pathlib.Path(__file__).parent.parent
-CORE = ROOT / "src" / "dev_org" / "core"
+SRC = ROOT / "src" / "dev_org"
+CORE = SRC / "core"
 
 #: A class declaration whose name ends in Adapter or Client.
 #: Group 1 is the name. The whole match covers the rest of the declaration
 #: line so we can decide from the full declaration whether it is a Protocol.
 ADAPTER_CLASS = re.compile(r"^class ([A-Za-z0-9_]+(?:Adapter|Client))\b(.*)$", re.MULTILINE)
+
+#: Concrete adapter modules the core must never import (rule 2).
+CONCRETE_MODULES = ("dev_org.agents.acp_adapter", "dev_org.gateway.github", "dev_org.gateway.redmine")
+#: The adapter protocol modules the core may import (rule 2).
+PROTOCOL_MODULES = ("dev_org.agents.protocol", "dev_org.gateway.protocol")
+
+
+def _imports(path: pathlib.Path) -> list[str]:
+    """Every ``from dev_org...`` / ``import dev_org...`` target in a module."""
+    text = path.read_text()
+    return re.findall(r"^(?:from|import) (dev_org\.[a-z_.]+)", text, re.MULTILINE)
 
 
 def test_no_concrete_adapter_classes_live_in_the_core_module():
@@ -60,3 +72,59 @@ def test_the_guard_recognizes_real_adapter_names():
         assert ADAPTER_CLASS.match(f"class {cls.__name__}") is not None
     # A lifecycle service must not be flagged.
     assert ADAPTER_CLASS.match(f"class {ExtensionLifecycle.__name__}") is None
+
+
+def test_core_imports_only_adapter_protocols_never_concretes():
+    """The core depends on contracts, not on any engine or adapter.
+
+    Choosing which engine or board adapter to run is a caller's job (the
+    CLI, a config, a factory). If core/ imports a concrete adapter module,
+    it leaks knowledge of that adapter into the core and makes engines
+    non-interchangeable (section 4.1, ADR-DEV-012).
+    """
+    offenders: list[str] = []
+    for path in CORE.glob("*.py"):
+        for target in _imports(path):
+            if target in CONCRETE_MODULES:
+                offenders.append(f"{path.name}: imports {target}")
+                continue
+            if target.startswith(("dev_org.agents.", "dev_org.gateway.")) and not any(
+                target == proto or target.startswith(proto + ".") for proto in PROTOCOL_MODULES
+            ):
+                offenders.append(f"{path.name}: imports {target} (not a protocol)")
+    assert not offenders, "core/ may import adapter protocols only, never concrete adapters: " + ", ".join(
+        offenders
+    )
+
+
+def test_the_module_graph_has_no_import_cycles():
+    """The module graph is acyclic: each module depends only on lower layers.
+
+    A cycle means a change in one module can ripple backward into the
+    module that should own the decision. The layers are state (lowest),
+    then policy/agents/gateway/runtime, then core (highest); an import must
+    never point from a higher layer back into a higher one it already
+    depends on in the other direction.
+    """
+    # Build the module -> imports graph over src/dev_org.
+    modules: dict[str, set[str]] = {}
+    for path in SRC.rglob("*.py"):
+        if "__pycache__" in path.parts:
+            continue
+        rel = str(path.relative_to(SRC)).replace("/", ".")[:-3]
+        modules[rel] = set()
+        for target in _imports(path):
+            # Only intra-package edges matter for cycles.
+            if target.startswith("dev_org."):
+                modules[rel].add(target.removeprefix("dev_org."))
+
+    # Kahn's algorithm: repeatedly remove a module with no incoming edges
+    # from remaining modules; if any remain, there is a cycle.
+    remaining = dict(modules)
+    while True:
+        removable = [name for name, deps in remaining.items() if not (deps & set(remaining))]
+        if not removable:
+            break
+        for name in removable:
+            del remaining[name]
+    assert not remaining, "import cycle in the module graph: " + ", ".join(sorted(remaining))
