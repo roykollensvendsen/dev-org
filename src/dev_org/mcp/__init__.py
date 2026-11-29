@@ -6,14 +6,26 @@ from dev_org.mcp.identity import (
     PrincipalContext,
     verify_identity,
 )
+from dev_org.mcp.registry import (
+    AccessLevel,
+    Tool,
+    ToolGroup,
+    ToolRegistry,
+    role_access_level,
+)
 from dev_org.mcp.server import McpServer
 from dev_org.mcp.service import McpService
 
 __all__ = [
+    "AccessLevel",
     "ActorType",
     "IdentityDeniedError",
     "McpServer",
     "McpService",
     "PrincipalContext",
+    "Tool",
+    "ToolGroup",
+    "ToolRegistry",
+    "role_access_level",
     "verify_identity",
 ]
