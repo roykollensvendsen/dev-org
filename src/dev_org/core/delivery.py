@@ -101,6 +101,7 @@ class DeliveryRunner:
         attempt = Attempt(id=f"a-{task.id}", task_id=task.id)
 
         branch = self._branch_for(task)
+        self._task_id = task.id
         self._ensure_clean_workspace(branch)
         self._run_engine(task=task, attempt=attempt, mandate=str(issue.get("body") or ""))
         commit = self._wait_for_commit(base_branch="main")
@@ -139,21 +140,36 @@ class DeliveryRunner:
         )
 
     def _wait_for_commit(self, *, base_branch: str) -> str:
-        """Wait for the engine to make a commit on top of the base branch.
+        """Wait for the engine's work, then commit it on the working branch.
 
-        Polls the working copy's git history for a new commit (the engine's
-        own HEAD). This stands in for the ACP follow_run channel that is not
-        built yet (issue #10); the limit is documented in the module docstring.
+        Two ways the engine signals done: it makes a commit itself (HEAD
+        moves), or it leaves changes in the working tree without committing
+        (the usual OpenCode-over-ACP behaviour — it writes, a human commits).
+        The runner accepts both: when the working tree has changes, it
+        commits them as the engine's delivery. If neither happens within the
+        budget, nothing is opened.
         """
         base_sha = self._git("rev-parse", base_branch).strip()
         deadline = time.monotonic() + self.engine_budget_s
         while time.monotonic() < deadline:
             head = self._git("rev-parse", "HEAD").strip()
             if head != base_sha:
-                return head
+                return head  # the engine committed on its own
+            if self._working_tree_changed():
+                message = f"delivering issue {self._task_id or ''}"
+                self._git("add", "-A")
+                self._git("commit", "-m", f"feat: deliver {self._task_id or 'the issue'}")
+                return self._git("rev-parse", "HEAD").strip()
             time.sleep(POLL_EVERY_S)
-        message = f"engine made no commit in {self.engine_budget_s // 60} minutes; nothing opened"
+        message = f"engine made no change in {self.engine_budget_s // 60} minutes; nothing opened"
         raise DeliveryError(message)
+
+    def _working_tree_changed(self) -> bool:
+        """Whether the working tree differs from HEAD (the engine wrote files)."""
+        status = self._git("status", "--porcelain")
+        return bool(status.strip())
+
+    _task_id: str | None = None  # set by deliver; used in the commit message
 
     # -- git plumbing ------------------------------------------------------
 
