@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from dev_org import cli
 from dev_org.cli import _ANSI, _event_from_trace, _tmux_colour
 from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.state.models import Attempt, Event, Task
@@ -72,6 +73,17 @@ def test_the_ansi_colours_are_defined_for_every_state() -> None:
     """The colour map covers every status the work view can emit."""
     for state in ("green", "yellow", "red", "off"):
         assert state in _ANSI
+
+
+def test_apply_tmux_view_is_best_effort_and_silent_on_no_trace(tmp_path, monkeypatch) -> None:
+    """With no trace, the automatic tmux view does nothing and never fails.
+
+    A delivery must never be blocked or noisy because tmux insight cannot
+    run (no trace, no tmux, no work). The helper returns quietly.
+    """
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    cli._apply_tmux_view()  # noqa: SLF001 - direct helper test; no trace -> no-op
+    assert True  # reached without raising
 
 
 def test_a_stale_trace_row_is_yellow_end_to_end() -> None:
