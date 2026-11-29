@@ -66,6 +66,16 @@ dev-org work: dry run, no PR opened.
 A real run reads the board, chooses, and delivers — it needs the GitHub
 App credentials above and opens a real PR.
 
+`dev-org follow` is the live work view: it reads the append-only progress
+trace that a delivery writes while its engine runs, and shows one row per
+task — which engine is working, its last verified progress, and whether the
+row is stale. With nothing in flight it is quiet and honest:
+
+```console
+$ dev-org follow
+dev-org follow: no progress in flight right now.
+```
+
 <!-- not run: setup instructions for a fresh clone -->
 ```bash
 git clone https://github.com/roykollensvendsen/dev-org.git

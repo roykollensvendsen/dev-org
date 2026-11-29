@@ -1,0 +1,157 @@
+"""Work view: read the event log and show who is doing what.
+
+Implements issue #112 on top of the specification's work view (section 3:
+"the work view reads events and shows who is doing what"; section 8.2: it
+must show what is happening now and the last verified progress, distinguish
+agent-reported progress from verified results, and not appear current when
+stale).
+
+Each task with an attempt becomes one row: its current status, the engine
+that is (or last) ran it, the last verified progress the engine reported,
+how long the issue has been in its current state, and when the view's data
+was last updated. A row whose latest data is older than a freshness window
+is shown as stale, never current.
+
+The view reads events through the Store port, so when the durable store
+(issue #90) lands it reads the same authoritative log without a change.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from dev_org.state.models import Attempt, Event, Task
+    from dev_org.state.store import Store
+
+#: A row whose newest data is older than this is "stale", not "in progress".
+STALE_AFTER = timedelta(minutes=30)
+
+#: Event sources that report progress a worker itself claims. Sources that
+#: record verified results (a gateway, board, or CI service) are not in this
+#: set, so the view never sells an agent's own words as a verified result.
+#: The ACP adapters write their engine's real name (opencode, hermes) plus
+#: the generic "acp"; the HTTP/Claude Code/Codex engines use their own tags.
+#: New agents/ engines that report their own progress must register here too.
+AGENT_SOURCES = frozenset({"acp", "opencode", "hermes", "http", "claude-code", "codex"})
+
+
+class WorkView:
+    """A read-only, deterministic view of active work from the event log."""
+
+    def __init__(self, *, store: Store, now: datetime | None = None) -> None:
+        """Bind the view to the authoritative store and a clock (injectable)."""
+        self.store = store
+        self._now = now or datetime.now(UTC)
+
+    def snapshot(self) -> list[dict[str, object]]:
+        """Every task with an attempt, as one work-view row per task.
+
+        The rows come from the event log and the stored attempts, not from
+        hand-maintained numbers (section 9): priority is the task's own, the
+        engine is the source of the latest attempt's agent events, and the
+        "last verified progress" is exactly what the engine reported last.
+        """
+        rows: list[dict[str, object]] = []
+        for attempt in self._attempts():
+            task = self.store.get_task(attempt.task_id)
+            if task is None:
+                continue
+            events = sorted(
+                self.store.events_for_task(task.id),
+                key=lambda e: e.recorded_at or e.occurred_at,
+            )
+            rows.append(self._row(task=task, attempt=attempt, events=events))
+        # The client's priority order first, then the longest-waiting first so
+        # an operator notices the work that has sat in its state the longest.
+        rows.sort(key=_row_key)
+        return rows
+
+    def _attempts(self) -> list[Attempt]:
+        """Every stored attempt, most recent first (any project)."""
+        attempts = [a for t in self.store.all_tasks() for a in self.store.attempts_for_task(t.id)]
+        attempts.sort(key=lambda a: a.started_at, reverse=True)
+        return attempts
+
+    def _row(self, *, task: Task, attempt: Attempt, events: list[Event]) -> dict[str, object]:
+        """One work-view row for a task from its data on file."""
+        latest = self._latest(events)
+        in_state = self._in_state(attempt)
+        return {
+            "task_id": task.id,
+            "external_id": task.external_id or "",
+            "title": task.title,
+            "priority": task.priority,
+            "status": attempt.status,
+            "engine": self._engine(events),
+            "actor": "",  # filled by the caller when identity is available
+            "last_verified_progress": latest["progress"],
+            "progress_is_agent_reported": latest["agent_reported"],
+            "in_state_seconds": int(in_state.total_seconds()),
+            "data_updated_at": latest["recorded_at"],
+            "stale": in_state > STALE_AFTER,
+        }
+
+    def _engine(self, events: list[Event]) -> str:
+        """The engine behind the most recent agent-reported progress."""
+        for event in reversed(events):
+            if event.source in AGENT_SOURCES:
+                return event.source
+        return ""
+
+    def _latest(self, events: list[Event]) -> dict[str, object]:
+        """The latest reported progress and when it was recorded.
+
+        The ``payload`` of the newest agent-reported event is the last thing
+        the engine verified it did; a row with no agent events carries no
+        fabricated progress.
+        """
+        agent = [e for e in events if e.source in AGENT_SOURCES and e.event_type == "task.progress"]
+        if not agent:
+            return {"progress": None, "agent_reported": False, "recorded_at": None}
+        last = agent[-1]
+        payload = last.payload if isinstance(last.payload, dict) else {}
+        return {
+            "progress": _describe(payload),
+            "agent_reported": True,
+            "recorded_at": (last.recorded_at or last.occurred_at).isoformat(),
+        }
+
+    def _in_state(self, attempt: Attempt) -> timedelta:
+        """How long the issue has been in its current state."""
+        started = attempt.started_at if attempt.started_at is not None else self._now
+        return max(self._now - started, timedelta(0))
+
+
+def _row_key(row: dict[str, object]) -> tuple[object, int]:
+    """The sort key for one work-view row: priority, then longest in state."""
+    seconds = row["in_state_seconds"] if isinstance(row["in_state_seconds"], int) else 0
+    return (row["priority"], -seconds)
+
+
+def _describe(payload: dict[str, object]) -> str:
+    """A short human phrase for a progress payload.
+
+    Prefers the most concrete evidence the engine recorded (files touched),
+    then any free text, then a file count; never passes a number off as a
+    statement of work.
+    """
+    files = payload.get("files")
+    if isinstance(files, list):
+        names = [str(f) for f in files[:3]]
+        if names:
+            return f"touched {', '.join(names)}"
+    text = payload.get("text")
+    if isinstance(text, str) and text.strip():
+        return text.strip()[:160]
+    prompt = payload.get("prompt")
+    if isinstance(prompt, str) and prompt.strip():
+        return f"asked: {prompt.strip()[:120]}"
+    count = payload.get("files_changed")
+    if isinstance(count, int):
+        return f"{count} file(s) changed"
+    return ""
+
+
+__all__ = ["AGENT_SOURCES", "STALE_AFTER", "WorkView"]
