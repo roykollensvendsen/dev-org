@@ -182,6 +182,11 @@ class AcpAdapter:
             async with self._connection() as conn:
                 new = await conn.new_session(cwd=workspace)
                 attempt.engine_session_id = new.session_id
+                # Journal the session as started before the first prompt, so
+                # follow_run can show "starting session" instead of nothing:
+                # the ACP startup is minutes long and was otherwise a black
+                # box (#118).
+                self._record_session(task, workspace)
                 prompt = f"Start task {task.id}: {task.title}\nMandate: {mandate}\nBudget: {budget}"
                 await conn.prompt(
                     session_id=new.session_id, prompt=[TextContentBlock(type="text", text=prompt)]
@@ -259,7 +264,12 @@ class AcpAdapter:
         while time.monotonic() < deadline:
             head = git("rev-parse", "HEAD").strip()
             if head != base_sha:
-                return head  # the engine committed on its own
+                # The engine committed on its own — the expected path. Journal
+                # the commit as verified progress so follow_run shows the
+                # delivery moving; before this, the whole success path was
+                # invisible (#117).
+                self._record_commit(task, workspace, commit_sha=head)
+                return head
             status = git("status", "--porcelain").strip()
             if status:
                 # Record the observed change so follow_run can report honest,
@@ -294,21 +304,49 @@ class AcpAdapter:
         an absent heartbeat is unmarked progress, not a fake completion.
         """
         snapshots = self._progress.get(attempt.task_id, [])
-        return [
-            _event(
-                "task.progress",
-                attempt,
-                {
-                    "files_changed": snapshot["files_changed"],
-                    "files": snapshot["files"],
-                    "observed_at": snapshot["observed_at"],
-                    # The engine claims this itself; the view must present it
-                    # as agent-reported, never as a verified result (§8.2).
-                    "agent_reported": True,
-                },
-            )
-            for snapshot in snapshots
-        ]
+        events: list[Event] = []
+        for snapshot in snapshots:
+            if snapshot.get("session_started"):
+                events.append(
+                    _event(
+                        "session.started",
+                        attempt,
+                        {
+                            "session_started": True,
+                            "observed_at": snapshot["observed_at"],
+                            "agent_reported": True,
+                        },
+                    )
+                )
+            elif "commit" in snapshot:
+                events.append(
+                    _event(
+                        "task.progress",
+                        attempt,
+                        {
+                            "commit": snapshot["commit"],
+                            "commit_subject": snapshot["commit_subject"],
+                            "observed_at": snapshot["observed_at"],
+                            "agent_reported": True,
+                        },
+                    )
+                )
+            else:
+                events.append(
+                    _event(
+                        "task.progress",
+                        attempt,
+                        {
+                            "files_changed": snapshot["files_changed"],
+                            "files": snapshot["files"],
+                            "observed_at": snapshot["observed_at"],
+                            # The engine claims this itself; the view must present
+                            # it as agent-reported, never as a verified result (§8.2).
+                            "agent_reported": True,
+                        },
+                    )
+                )
+        return events
 
     def _record_progress(self, task: Task, workspace: str, status: str) -> None:
         """Journal one observed working-tree snapshot for a task.
@@ -346,6 +384,90 @@ class AcpAdapter:
                         "files": snapshot["files"],
                         # The engine claims this itself; the view must present
                         # it as agent-reported, never as verified (§8.2).
+                        "agent_reported": True,
+                    },
+                },
+            )
+
+    def _record_session(self, task: Task, workspace: str) -> None:
+        """Journal the session as started, so startup is not a black box.
+
+        The ACP session takes minutes to begin working; before #118 there
+        was no signal between "engine starting" and "engine dead". This
+        marker makes the very start visible, and the trace carries it for a
+        separate follow process.
+        """
+        observed_at = datetime.now(UTC)
+        snapshots = self._progress.setdefault(task.id, [])
+        snapshots.append(
+            {
+                "session_started": True,
+                "observed_at": observed_at.isoformat(),
+                "workspace": workspace,
+            }
+        )
+        if self.trace_path is not None:
+            self._append_trace(
+                self.trace_path,
+                {
+                    "event_type": "session.started",
+                    "task_id": task.id,
+                    "title": task.title,
+                    "organization_id": task.organization_id,
+                    "project_id": task.project_id,
+                    "source": self.engine_name,
+                    "occurred_at": observed_at.isoformat(),
+                    "payload": {"session_started": True, "agent_reported": True},
+                },
+            )
+
+    def _record_commit(self, task: Task, workspace: str, *, commit_sha: str) -> None:
+        """Journal one commit the engine made itself, as verified progress.
+
+        The engine committing on its own is the expected path, but until
+        #117 nothing was journaled on it, so follow_run reported no progress
+        on exactly the deliveries that worked. The commit subject is the
+        engine's own intent-first words, and the sha is the verified fact.
+        """
+        subject = ""
+        try:
+            found = shutil.which("git")
+            if found is not None:
+                done = sp.run(  # noqa: S603 - git with our own arguments
+                    [found, "log", "-1", "--format=%s", commit_sha],
+                    cwd=workspace,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    check=False,
+                )
+                subject = done.stdout.strip()
+        except OSError:
+            subject = ""  # a best-effort label; the sha is still the fact
+        observed_at = datetime.now(UTC)
+        snapshots = self._progress.setdefault(task.id, [])
+        snapshots.append(
+            {
+                "commit": commit_sha,
+                "commit_subject": subject or commit_sha[:12],
+                "observed_at": observed_at.isoformat(),
+                "workspace": workspace,
+            }
+        )
+        if self.trace_path is not None:
+            self._append_trace(
+                self.trace_path,
+                {
+                    "event_type": "task.progress",
+                    "task_id": task.id,
+                    "title": task.title,
+                    "organization_id": task.organization_id,
+                    "project_id": task.project_id,
+                    "source": self.engine_name,
+                    "occurred_at": observed_at.isoformat(),
+                    "payload": {
+                        "commit": commit_sha,
+                        "commit_subject": subject or commit_sha[:12],
                         "agent_reported": True,
                     },
                 },

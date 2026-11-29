@@ -108,10 +108,19 @@ class WorkView:
 
         The ``payload`` of the newest ``task.progress`` event the engine
         marked as its own is the last thing it verified it did; a task with
-        no agent-flagged progress carries no fabricated progress.
+        no agent-flagged progress carries no fabricated progress. A session
+        that only just started shows "starting" rather than nothing.
         """
         agent = [e for e in events if e.event_type == "task.progress" and _agent_reported(e)]
         if not agent:
+            started = [e for e in events if e.event_type == "session.started" and _agent_reported(e)]
+            if started:
+                last = started[-1]
+                return {
+                    "progress": "starting session",
+                    "agent_reported": True,
+                    "recorded_at": (last.recorded_at or last.occurred_at).isoformat(),
+                }
             return {"progress": None, "agent_reported": False, "recorded_at": None}
         last = agent[-1]
         payload = last.payload if isinstance(last.payload, dict) else {}
@@ -147,10 +156,13 @@ def _agent_reported(event: Event) -> bool:
 def _describe(payload: dict[str, object]) -> str:
     """A short human phrase for a progress payload.
 
-    Prefers the most concrete evidence the engine recorded (files touched),
-    then any free text, then a file count; never passes a number off as a
-    statement of work.
+    Prefers the most concrete evidence the engine recorded (a commit it made,
+    then files touched), then any free text, then a file count; never passes
+    a number off as a statement of work.
     """
+    commit = payload.get("commit_subject")
+    if isinstance(commit, str) and commit.strip():
+        return f"committed: {commit.strip()[:140]}"
     files = payload.get("files")
     if isinstance(files, list):
         names = [str(f) for f in files[:3]]

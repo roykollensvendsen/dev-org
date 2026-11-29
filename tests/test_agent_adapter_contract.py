@@ -158,6 +158,63 @@ def test_acp_follow_run_writes_an_appendonly_trace(tmp_path) -> None:
     assert len(trace.read_text(encoding="utf-8").splitlines()) == 2
 
 
+def test_acp_follow_run_journals_a_commit_the_engine_made_itself() -> None:
+    """A commit the engine made itself is reported as progress (#117).
+
+    The engine committing on its own is the expected path, but before #117
+    nothing was journaled there, so follow_run reported no progress on
+    exactly the deliveries that worked. A recorded commit becomes a
+    task.progress event with the sha and the engine's intent-first subject.
+    """
+    adapter = OpenCodeApcAdapter(command="opencode", version="2.0.29")
+    attempt = Attempt(id="a-1", task_id="t-1")
+    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
+
+    adapter._record_commit(task, "/tmp", commit_sha="c0ffee")  # noqa: S108, SLF001 - scratch path + private method
+    events = adapter.follow_run(attempt)
+
+    assert len(events) == 1
+    event = events[0]
+    assert event.event_type == "task.progress"
+    assert event.payload["commit"] == "c0ffee"
+    assert event.payload["agent_reported"] is True
+    # The subject is best-effort from git; when git cannot resolve it (a
+    # scratch dir that is not a repo), the sha prefix is the honest label.
+    assert event.payload["commit_subject"] == "c0ffee"
+
+
+def test_acp_follow_run_reports_a_started_session_before_any_progress() -> None:
+    """A started session is visible immediately, not a black box (#118).
+
+    The ACP session takes minutes to begin working; the session-started
+    marker makes the very start visible, so follow_run shows "starting"
+    instead of nothing, and a separate follow process can read it from the
+    trace.
+    """
+    trace = Path("/tmp") / "follow-session.jsonl"  # noqa: S108 - scratch path
+    try:
+        adapter = OpenCodeApcAdapter(command="opencode", version="2.0.29", trace_path=trace)
+        attempt = Attempt(id="a-1", task_id="t-1")
+        task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
+
+        adapter._record_session(task, "/tmp")  # noqa: S108, SLF001 - scratch path + private method
+        events = adapter.follow_run(attempt)
+
+        assert len(events) == 1
+        event = events[0]
+        assert event.event_type == "session.started"
+        assert event.payload["session_started"] is True
+        assert event.payload["agent_reported"] is True
+
+        line = trace.read_text(encoding="utf-8").splitlines()[0]
+        record = json.loads(line)
+        assert record["event_type"] == "session.started"
+        assert record["payload"]["session_started"] is True
+    finally:
+        if trace.exists():
+            trace.unlink()
+
+
 def test_http_start_work_creates_a_session():
     """The HTTP adapter creates a real session and binds it to the attempt."""
     adapter = OpenCodeHttpAdapter(command="opencode", version="2.0.29")
