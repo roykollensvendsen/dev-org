@@ -117,6 +117,9 @@ class GatewayService:
         pr_number = self.git.open_pr(branch=branch, title=title, body=body)
         operation.status = "done"
         operation.external_ref = pr_number
+        # The durable journal holds a copy, not a reference: re-record the
+        # finished operation so a restart sees the outcome (A39).
+        self.journal.record(operation)
         self.board.update_issue(task_id, {"pr_link": pr_number, "status": "In review"})
         return pr_number
 

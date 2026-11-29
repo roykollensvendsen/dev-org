@@ -1,0 +1,216 @@
+"""Restart recovery: the operations journal survives a crash (A39).
+
+Issue #91's durable half: the gateway's journal used to live in memory, so
+after a crash a recorded external operation (a branch pushed, a PR opened)
+was gone and a retry could open a duplicate. A journal persisted in the
+PostgreSQL store is found again after a "restart" (a fresh connection), so
+the gateway's idempotency has a durable basis.
+
+These tests run against a real PostgreSQL (the same container as
+test_pg_store.py) and are skipped when none is reachable.
+"""
+
+from __future__ import annotations
+
+import os
+
+import psycopg
+import pytest
+
+from dev_org.gateway.service import GatewayService
+from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
+from dev_org.state import PostgresOperationJournal, PostgresStore
+from dev_org.state.backup import STORE_TABLES
+
+DSN = os.environ.get("DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg")
+
+
+def _wipe() -> None:
+    """Empty every store table so a test starts and ends clean."""
+    with psycopg.connect(DSN) as conn, conn.cursor() as cur:
+        for table in (*STORE_TABLES, "devorg_operations"):
+            cur.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed internal table names only
+
+
+@pytest.fixture
+def store() -> PostgresStore:
+    """A PostgresStore on a fresh connection; tables empty."""
+    try:
+        conn = psycopg.connect(DSN)
+    except Exception:  # noqa: BLE001 - no database reachable
+        pytest.skip("PostgreSQL is not reachable; skipping restart-recovery evidence")
+    try:
+        store = PostgresStore(conn)
+        _wipe()
+        yield store
+    finally:
+        _wipe()
+        conn.close()
+
+
+def _operation(
+    *, key: str = "pr-t-1-abc123", status: str = "done", external_ref: str = "PR-7"
+) -> dict[str, object]:
+    """A recorded open_pr operation, as the gateway's journal stores it."""
+    return {
+        "operation_key": key,
+        "actor": "worker-1",
+        "operation": "open_pr",
+        "payload": {"task_id": "t-1", "branch": "devorg-t-GH-77-fix", "title": "Fix it"},
+        "status": status,
+        "external_ref": external_ref,
+    }
+
+
+def test_the_journal_survives_a_restart(store: PostgresStore) -> None:
+    """A recorded operation is found again after a fresh connection.
+
+    The crash scenario: the gateway records its intent (a PR being opened),
+    the process dies, and a new process starts with a new connection. The
+    durable journal must return the recorded operation — this is what stops
+    a retry from opening a duplicate PR (A39, A01).
+    """
+    journal = PostgresOperationJournal(store=store)
+    journal.record(_operation())
+
+    # "Restart": a brand-new connection reads the same database.
+    conn2 = psycopg.connect(DSN)
+    try:
+        store2 = PostgresStore(conn2)
+        journal2 = PostgresOperationJournal(store=store2)
+        found = journal2.get("pr-t-1-abc123")
+        assert found is not None
+        assert found["operation"] == "open_pr"
+        assert found["external_ref"] == "PR-7"
+        assert found["status"] == "done"
+    finally:
+        conn2.close()
+
+
+def test_recorded_lists_operations_of_one_kind_after_restart(store: PostgresStore) -> None:
+    """recorded() finds every open_pr operation after a restart (A39)."""
+    journal = PostgresOperationJournal(store=store)
+    journal.record(_operation(key="pr-t-1-a", external_ref="PR-7"))
+    journal.record(_operation(key="pr-t-2-b", external_ref="PR-8"))
+
+    conn2 = psycopg.connect(DSN)
+    try:
+        store2 = PostgresStore(conn2)
+        journal2 = PostgresOperationJournal(store=store2)
+        prs = journal2.recorded("open_pr")
+        assert {p["operation_key"] for p in prs} == {"pr-t-1-a", "pr-t-2-b"}
+        assert all(p["operation"] == "open_pr" for p in prs)
+    finally:
+        conn2.close()
+
+
+def test_a_retry_updates_the_record_instead_of_duplicating(store: PostgresStore) -> None:
+    """Recording the same key twice replaces, never duplicates (A73)."""
+    journal = PostgresOperationJournal(store=store)
+    journal.record(_operation(key="pr-t-1-k", status="pending", external_ref=None))
+    journal.record(_operation(key="pr-t-1-k", status="done", external_ref="PR-9"))
+
+    found = journal.get("pr-t-1-k")
+    assert found is not None
+    assert found["status"] == "done"  # the later record won
+    assert len(journal.recorded("open_pr")) == 1  # no duplicate
+
+
+def test_the_journal_rejects_a_record_without_a_key(store: PostgresStore) -> None:
+    """An operation with no stable key cannot be journaled (A39 idempotency)."""
+    journal = PostgresOperationJournal(store=store)
+    with pytest.raises(ValueError, match="operation_key"):
+        journal.record({"operation": "open_pr"})
+
+
+class FakeBoard:
+    """A board double with one issue to update."""
+
+    def __init__(self) -> None:
+        """Start with one issue."""
+        self.issues: dict[str, dict[str, object]] = {"GH-77": {"title": "Fix it"}}
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Read through the board double."""
+        return {"external_id": external_id, "title": "Fix it", "body": "The mandate"}
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Record the update, creating the entry if it is not known."""
+        self.issues.setdefault(external_id, {"title": external_id}).update(fields)
+
+
+class FakeGit:
+    """A Git/PR double: opens one PR per branch."""
+
+    def __init__(self) -> None:
+        """Start with no PRs."""
+        self.prs: dict[str, str] = {}
+
+    def publish_branch(self, *, base: str, branch: str, commit_message: str) -> str:
+        """Record the publish; the branch ref is the identifier."""
+        del base, commit_message
+        return branch
+
+    def open_pr(self, *, branch: str, title: str, body: str) -> str:
+        """Open one PR per branch; a duplicate returns the existing one."""
+        del title, body
+        existing = self.find_pr(branch=branch)
+        if existing is not None:
+            return existing
+        number = f"PR-{len(self.prs) + 1}"
+        self.prs[branch] = number
+        return number
+
+    def find_pr(self, *, branch: str) -> str | None:
+        """The PR for a branch, or None."""
+        return self.prs.get(branch)
+
+
+def test_a_pr_is_not_reopened_after_a_restart(store: PostgresStore) -> None:
+    """After a restart the gateway finds the PR and opens no duplicate.
+
+    The end-to-end A39 scenario: a PR is opened with the durable journal,
+    the process "dies", and a fresh gateway on a new connection is asked to
+    open the same branch again. It must return the existing PR (via the
+    durable journal + the branch check), not open a second one.
+    """
+    policy = PolicyEngine(
+        version="1.0",
+        rules=[
+            Rule(CREATE_PR, "allow", roles=frozenset({"worker"}), reason="opening a PR is in the mandate")
+        ],
+    )
+    board = FakeBoard()
+    git = FakeGit()
+
+    # First process: open the PR with the durable journal.
+    gateway1 = GatewayService(
+        board=board,
+        git=git,
+        policy=policy,
+        journal=PostgresOperationJournal(store=store),
+        ownership=lambda: True,
+    )
+    first = gateway1.open_pr(
+        actor="worker-1", task_id="t-1", branch="devorg-t-GH-77-fix", title="Fix it", body="b"
+    )
+    assert first == "PR-1"
+
+    # "Restart": a fresh connection and a fresh gateway over the same store.
+    conn2 = psycopg.connect(DSN)
+    try:
+        store2 = PostgresStore(conn2)
+        gateway2 = GatewayService(
+            board=board,
+            git=git,
+            policy=policy,
+            journal=PostgresOperationJournal(store=store2),
+            ownership=lambda: True,
+        )
+        again = gateway2.open_pr(
+            actor="worker-1", task_id="t-1", branch="devorg-t-GH-77-fix", title="Fix it", body="b"
+        )
+        assert again == "PR-1"  # the same PR, never a duplicate
+        assert len(git.prs) == 1  # only one PR exists
+    finally:
+        conn2.close()

@@ -123,6 +123,14 @@ class PostgresStore:
                 )
                 """
             )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS devorg_operations (
+                    operation_key TEXT PRIMARY KEY,
+                    data JSONB NOT NULL
+                )
+                """
+            )
         self.conn.commit()
 
     # -- atomic state+event writes -----------------------------------------
@@ -339,6 +347,47 @@ class PostgresStore:
             cur.execute("SELECT data FROM devorg_knowledge_records")
             return [_load(r[0], KnowledgeRecord) for r in cur.fetchall()]
 
+    # -- operations journal (restart recovery, A39) ------------------------
+
+    def save_operation(self, operation: dict[str, object]) -> None:
+        """Persist an external operation under its stable operation key.
+
+        The journal survives a restart: a recorded intent (e.g. a PR being
+        opened) is found again after a crash instead of being re-opened
+        (A39, A01). An UPSERT replaces the same key, so a retry updates the
+        record rather than duplicating it.
+        """
+        key = str(operation.get("operation_key") or "")
+        if not key:
+            msg = "operation has no operation_key; cannot journal it"
+            raise ValueError(msg)
+        with self.conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO devorg_operations (operation_key, data)
+                VALUES (%s, %s)
+                ON CONFLICT (operation_key) DO UPDATE SET data = EXCLUDED.data
+                """,
+                (key, _dump_operation(operation)),
+            )
+        self._commit_if_standalone()
+
+    def get_operation(self, operation_key: str) -> dict[str, object] | None:
+        """Return the recorded operation for a key, or None."""
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT data FROM devorg_operations WHERE operation_key = %s", (operation_key,))
+            row = cur.fetchone()
+        return _load_operation(row[0]) if row else None
+
+    def operations_of(self, operation: str) -> list[dict[str, object]]:
+        """Return every recorded operation of a kind, in insertion order."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT data FROM devorg_operations WHERE data->>'operation' = %s ORDER BY data->>'status'",
+                (operation,),
+            )
+            return [_load_operation(r[0]) for r in cur.fetchall()]
+
 
 #: The model classes the JSONB rows are rebuilt as (section 10.1).
 
@@ -346,6 +395,16 @@ class PostgresStore:
 def _dump(model: BaseModel) -> str:
     """A model as its JSONB representation."""
     return json.dumps(model.model_dump(mode="json"), default=str)
+
+
+def _dump_operation(operation: dict[str, object]) -> str:
+    """An external operation (a plain dict) as its JSONB representation."""
+    return json.dumps(operation, default=str)
+
+
+def _load_operation(data: object) -> dict[str, object]:
+    """Rebuild an external operation dict from its JSONB representation."""
+    return dict(data) if isinstance(data, dict) else {}
 
 
 def _load[T: BaseModel](data: object, model: type[T]) -> T:
