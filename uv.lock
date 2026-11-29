@@ -356,6 +356,7 @@ source = { editable = "." }
 dependencies = [
     { name = "agent-client-protocol" },
     { name = "claude-agent-sdk" },
+    { name = "mcp" },
     { name = "pydantic" },
     { name = "pyjwt" },
 ]
@@ -380,6 +381,7 @@ dev = [
 requires-dist = [
     { name = "agent-client-protocol", specifier = ">=1.1.0" },
     { name = "claude-agent-sdk", specifier = ">=0.2.175" },
+    { name = "mcp", specifier = ">=2.3.0,<3" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.11" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'store-pg'", specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.10" },
