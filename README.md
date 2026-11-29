@@ -85,6 +85,16 @@ $ dev-org tmux
 dev-org tmux: no deliveries in flight right now.
 ```
 
+`dev-org tmux --apply` goes one step further: it creates or updates a real
+`devorg-<task>` tmux session per active delivery, so the group is visible in
+`tmux list-sessions` itself (a view over the work view; the engine's own
+process is never moved into tmux, because ACP needs its stdio channel):
+
+```console
+$ dev-org tmux --apply
+dev-org tmux: no deliveries in flight right now.
+```
+
 <!-- not run: setup instructions for a fresh clone -->
 ```bash
 git clone https://github.com/roykollensvendsen/dev-org.git

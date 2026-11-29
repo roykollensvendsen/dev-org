@@ -17,6 +17,7 @@ from dev_org.agents.acp_adapter import OpenCodeApcAdapter
 from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
+from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.service import GatewayService
@@ -221,8 +222,12 @@ def tmux(args: argparse.Namespace) -> int:
     ``devorg-`` so an operator can view the group together
     (``tmux list-sessions | grep devorg-``) — the same grouping idea as
     claude-voice's per-programme sessions, from dev-org's own data.
+
+    With ``--apply``, real ``devorg-<task>`` tmux sessions are created or
+    updated for each active delivery (issue #139), so the group is visible
+    in ``tmux list-sessions`` itself — a view over the work view; the ACP
+    engine's stdio channel is never touched.
     """
-    del args
     trace = CONFIG_DIR / "follow.jsonl"
     store = InMemoryStore()
     loaded = _load_trace(trace, store)
@@ -232,6 +237,10 @@ def tmux(args: argparse.Namespace) -> int:
     rows = WorkView(store=store).snapshot()
     if not rows:
         print(f"dev-org tmux: read {loaded} trace events but no work rows; nothing to show")  # noqa: T201
+        return 0
+    if args.apply:
+        names = TmuxSessions().apply(rows)
+        print(f"dev-org tmux: created/updated {len(names)} session(s): {', '.join(names)}")  # noqa: T201
         return 0
     print(f"dev-org tmux: {len(rows)} delivery(s) in the dev-org group")  # noqa: T201
     for row in rows:
@@ -419,6 +428,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - a command dis
     parser.add_argument(
         "--dry-run", action="store_true", help="show what would be delivered without opening a PR"
     )
+    parser.add_argument("--apply", action="store_true", help="tmux: create or update real devorg- sessions")
     args = parser.parse_args(argv)
     if args.command == "check":
         return check(args)
