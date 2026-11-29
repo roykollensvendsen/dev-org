@@ -112,6 +112,16 @@ class FakeEngine:
             _git(where, "commit", "-m", "docs: deliver proof of the end-to-end delivery")
 
 
+class WritesWithoutCommit:
+    """An engine that writes files but never commits them, like OpenCode over ACP."""
+
+    def start_work(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> None:
+        """Write a change and leave it uncommitted for the runner to commit."""
+        del task, attempt, mandate, budget
+        where = pathlib.Path(workspace)
+        (where / "docs" / "engine-wrote.md").write_text("Written by the engine, committed by the runner.\n")
+
+
 def _git(where: pathlib.Path, *args: str) -> None:
     """Run git in the working copy; a failure is a test error."""
     done = subprocess.run(["git", *args], cwd=where, capture_output=True, text=True, check=False)
@@ -151,10 +161,37 @@ def test_a_delivery_reads_runs_commits_and_opens_one_pr(workspace: pathlib.Path)
     assert len(git.prs) == 1  # one PR, not two
 
 
+def test_a_delivery_commits_the_engines_uncommitted_work(workspace: pathlib.Path) -> None:
+    """The runner commits an engine's uncommitted work and completes the delivery.
+
+    OpenCode over ACP writes files but does not commit them; the runner
+    must commit that work, or the delivery stalls with nothing opened.
+    """
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=WritesWithoutCommit(),
+        engine_budget_s=30,
+    )
+
+    result = runner.deliver(external_id="GH-81")
+
+    assert result["pr"] == "PR-1"
+    # The engine's file was committed and pushed to the branch.
+    log = subprocess.run(
+        ["git", "log", "--oneline", "-1"],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "deliver" in log.stdout
+
+
 def test_a_delivery_with_no_engine_commit_opens_no_pr(workspace: pathlib.Path) -> None:
     runner, git = _make_runner(workspace, engine_commits=False)
 
-    with pytest.raises(DeliveryError, match="no commit"):
+    with pytest.raises(DeliveryError, match="no change"):
         runner.deliver(external_id="GH-78")
 
     assert len(git.prs) == 0  # nothing was opened
