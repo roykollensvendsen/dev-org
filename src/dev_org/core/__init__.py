@@ -19,6 +19,7 @@ from dev_org.core.change_frame import (
 )
 from dev_org.core.ci_waiting import CiWaiter
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.epic_bootstrap import MARKER, DuplicateEpicError, EpicBoard, EpicBootstrap
 from dev_org.core.evaluation import CountingCi, ReplayEvaluator, ReplayEvent, ReplayReport
 from dev_org.core.extensions import Extension, ExtensionLifecycle
 from dev_org.core.handover import HandoverError, HandoverService
@@ -51,6 +52,7 @@ from dev_org.state.models import Reservation, Task
 
 __all__ = [
     "MANIFEST_VERSION",
+    "MARKER",
     "PROGRAM_VERSION",
     "SNAPSHOT_SCHEMA",
     "STALE_AFTER",
@@ -74,6 +76,9 @@ __all__ = [
     "DeliveryError",
     "DeliveryRunner",
     "Diff",
+    "DuplicateEpicError",
+    "EpicBoard",
+    "EpicBootstrap",
     "Extension",
     "ExtensionLifecycle",
     "ExtensionManifest",
