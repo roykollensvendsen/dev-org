@@ -11,15 +11,20 @@ import subprocess
 import sys
 import uuid
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from dev_org.agents.acp_adapter import OpenCodeApcAdapter
-from dev_org.core.board import BoardIssue, eligible, select
+from dev_org.core.board import BoardIssue, eligible
+from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
 from dev_org.core.work_view import WorkView
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.service import GatewayService
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.store import InMemoryStore
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 #: Every verb this command has. The documentation test requires each one to
 #: appear in a worked example, so a verb cannot be added without one.
@@ -89,6 +94,9 @@ def work(args: argparse.Namespace) -> int:
     highest-priority eligible one (a delivery, no blockers, no open PR,
     no human decision needed), and run one delivery on it. A guard limits
     it to one delivery per run, and it refuses when no issue is clear.
+    This runs one pass of the BoardLoop service (issue #104), so the same
+    choice-and-deliver logic and its audit events are shared with a
+    periodic loop.
     """
     if args.dry_run:
         # The documented dry run must work without a board read (e.g. in
@@ -97,16 +105,56 @@ def work(args: argparse.Namespace) -> int:
         print("dev-org work: would pick the next clear eligible issue from the board.")  # noqa: T201
         print("dev-org work: dry run, no PR opened.")  # noqa: T201
         return 0
-    issues = _fetch_open_issues(args.repo)
-    chosen = select(issues)
+
+    def deliver(issue: BoardIssue) -> object:
+        return _run_delivery(args, external_id=f"GH-{issue.external_id}")
+
+    loop = BoardLoop(
+        fetch=lambda: _fetch_open_issues(args.repo),
+        deliver=deliver,
+        on_event=_loop_event_sink(),
+    )
+    chosen = loop.run_once()
     if chosen is None:
+        issues = _fetch_open_issues(args.repo)
         reasons = [f"#{i.external_id}: {eligible(i)}" for i in issues]
         print("dev-org work: no clear eligible issue to deliver right now.")  # noqa: T201
         for reason in reasons:
             print(f"  {reason}")  # noqa: T201
         return 1
-    print(f"dev-org work: picked #{chosen.external_id} — {chosen.title}")  # noqa: T201
-    return _run_delivery(args, external_id=f"GH-{chosen.external_id}")
+    return 0
+
+
+def _loop_event_sink() -> Callable[[str, dict[str, object]], None]:
+    """An audit sink for BoardLoop events: append each to the follow trace.
+
+    Loop choices and results are events (A28); appending them to the same
+    trace that ``dev-org follow`` reads keeps the loop's work observable
+    with the deliveries. The sink is best-effort: a trace write failure
+    never fails the loop.
+    """
+    trace = CONFIG_DIR / "follow.jsonl"
+
+    def sink(event_type: str, payload: dict[str, object]) -> None:
+        try:
+            with trace.open("a", encoding="utf-8") as handle:
+                handle.write(
+                    json.dumps(
+                        {
+                            "event_type": event_type,
+                            "task_id": str(payload.get("external_id") or ""),
+                            "title": str(payload.get("title") or ""),
+                            "source": "dev-org-loop",
+                            "occurred_at": datetime.now(UTC).isoformat(),
+                            "payload": payload,
+                        }
+                    )
+                    + "\n"
+                )
+        except OSError:
+            return
+
+    return sink
 
 
 def follow(args: argparse.Namespace) -> int:
