@@ -41,7 +41,7 @@ decision nobody writes down.
 | [ADR-DEV-010](ADR-DEV-010-scheduler-classes-budgeted-throttling.md) | Scheduler classes and budgeted throttling, after the Linux kernel | Accepted |
 | [ADR-DEV-011](ADR-DEV-011-module-placement-follows-responsibility.md) | Module placement follows responsibility, not issue grouping | Accepted |
 | [ADR-DEV-012](ADR-DEV-012-core-depends-on-contracts-not-concretes.md) | The core depends on contracts, never on concrete adapters | Accepted |
-| [ADR-DEV-011](ADR-DEV-011-module-placement-follows-responsibility.md) | Module placement follows responsibility, not issue grouping | Accepted |
+| [ADR-DEV-013](ADR-DEV-013-mcp-server-composition.md) | The MCP server is a top-level composition root, not a gateway adapter | Accepted |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing

@@ -13,6 +13,7 @@ dynamic = ["version"]
 dependencies = [
     "agent-client-protocol>=1.1.0",
     "claude-agent-sdk>=0.2.175",
+    "mcp>=2.3.0,<3",
     "pydantic>=2.10",
     "pyjwt>=2.15.1",
 ]
