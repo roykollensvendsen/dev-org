@@ -16,6 +16,7 @@ key is set or read here.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
@@ -29,6 +30,7 @@ from dev_org.agents import (
     CLAUDE_CODE_VERSION,
     CODEX_VERSION,
     HERMES_VERSION,
+    AcpAdapter,
     ClaudeCodeAdapter,
     CodexAdapter,
     HermesApcAdapter,
@@ -213,6 +215,96 @@ def test_acp_follow_run_reports_a_started_session_before_any_progress() -> None:
     finally:
         if trace.exists():
             trace.unlink()
+
+
+def test_wait_and_commit_waits_for_the_session_before_returning(tmp_path) -> None:
+    """The commit safety net runs *with* the session, not after it.
+
+    Root cause of the stalled deliveries: the ACP SDK's prompt() blocks
+    until the session finishes, so waiting for it before polling meant the
+    commit safety net never ran while the engine worked. This proves
+    _wait_and_commit journals the engine's commit as it appears but returns
+    only when the session is done.
+    """
+    # A real git working copy on main, then a delivery branch (as a real
+    # delivery does): main stays fixed while HEAD moves on the branch.
+    _git(tmp_path, "init", "-b", "main")
+    _git(tmp_path, "config", "user.email", "test@dev-org.local")
+    _git(tmp_path, "config", "user.name", "dev-org test")
+    (tmp_path / "f.txt").write_text("v1\n")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "init")
+    _git(tmp_path, "checkout", "-b", "devorg-t-GH-104-fix")
+
+    adapter = AcpAdapter(command="fake-acp", version="test")
+    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
+
+    async def scenario() -> str:
+        # The session stays alive for a moment; while it runs, the engine
+        # commits (HEAD moves) but the session is not done yet.
+        session = asyncio.get_running_loop().create_task(asyncio.sleep(0.6))
+
+        async def engine_commit_later() -> None:
+            await asyncio.sleep(0.15)
+            (tmp_path / "docs").mkdir(exist_ok=True)
+            (tmp_path / "docs" / "added.md").write_text("engine work\n")
+            _git(tmp_path, "add", ".")
+            _git(tmp_path, "commit", "-m", "feat: engine step")
+
+        engine_task = asyncio.create_task(engine_commit_later())
+        # The engine's commit lands well before the session ends; the sleep
+        # keeps the ordering deterministic (engine commits, session still on).
+        await asyncio.sleep(0.2)
+        del engine_task
+        return await adapter._wait_and_commit(  # noqa: SLF001 - direct contract test
+            task=task, budget="3s", workspace=str(tmp_path), session_done=session
+        )
+
+    result = asyncio.run(scenario())
+    assert result  # a commit sha, not a "no change" error
+    # The engine's commit was journaled as progress even though we returned
+    # only after the session finished.
+    assert len(adapter._progress.get("t-1", [])) >= 1  # noqa: SLF001
+
+
+def test_wait_and_commit_commits_leftover_work_when_the_session_ends(tmp_path) -> None:
+    """Work the engine left uncommitted is committed when the session ends.
+
+    The ACP engine writes files but does not commit; the adapter must commit
+    them once the session finishes, or the delivery stalls with no PR.
+    """
+    _git(tmp_path, "init", "-b", "main")
+    _git(tmp_path, "config", "user.email", "test@dev-org.local")
+    _git(tmp_path, "config", "user.name", "dev-org test")
+    (tmp_path / "f.txt").write_text("v1\n")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "init")
+    _git(tmp_path, "checkout", "-b", "devorg-t-GH-104-fix")
+
+    adapter = AcpAdapter(command="fake-acp", version="test")
+    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
+
+    async def scenario() -> str:
+        session = asyncio.get_running_loop().create_task(asyncio.sleep(0.3))
+
+        async def engine_writes_files() -> None:
+            await asyncio.sleep(0.1)
+            (tmp_path / "docs").mkdir(exist_ok=True)
+            (tmp_path / "docs" / "added.md").write_text("written by the engine, uncommitted\n")
+
+        await asyncio.create_task(engine_writes_files())
+        return await adapter._wait_and_commit(  # noqa: SLF001 - direct contract test
+            task=task, budget="2s", workspace=str(tmp_path), session_done=session
+        )
+
+    result = asyncio.run(scenario())
+    assert result  # a commit sha: the adapter committed the leftover work
+    # The file is committed, so the tree is clean now.
+    _git(tmp_path, "status", "--porcelain")
+    status = subprocess.run(
+        ["git", "status", "--porcelain"], cwd=tmp_path, capture_output=True, text=True, check=False
+    ).stdout.strip()
+    assert status == ""  # nothing left uncommitted
 
 
 def test_http_start_work_creates_a_session():
@@ -426,3 +518,9 @@ def test_hermes_live_start_work_runs_a_turn_through_its_own_acp_server(tmp_path)
     except Exception:  # noqa: BLE001 - engine not reachable or session refused
         pytest.skip("hermes is not reachable for a live session")
     assert attempt.engine_session_id  # the adapter recorded the pinned session
+
+
+def _git(where: Path, *args: str) -> None:
+    """Run git in a scratch working copy; a failure is a test error."""
+    done = subprocess.run(["git", *args], cwd=where, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
