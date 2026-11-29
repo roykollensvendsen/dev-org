@@ -1,13 +1,19 @@
 """Board migration: move issues between boards with mapping and priority.
 
-Implements issue #59 (acceptance test A09): move an in-progress issue from
-Redmine to GitHub Projects, preserving mapping and priority, with one
-active issue, one PR, and zero extra builds as a result of the change.
+Implements issues #59 (A09) and #102 (A72). A project can move between
+boards and back with conflicts and unmapped fields surfaced before any write
+(section 4):
 
-The migration is explicit export and previewable import (section 4), not
-continuous two-way synchronization: nothing is overwritten without an
-explicit choice, and the import report states what was created, changed,
-and omitted, plus any lost or adapted fields.
+- export from one board in the versioned format,
+- preview an import: what would be created, changed, and omitted, which
+  fields have no target mapping (they are reported, never silently dropped),
+  and which existing issues the import would overwrite (a conflict),
+- import only with an explicit choice, preserving internal IDs and priority.
+
+The migration is explicit export and previewable import, not continuous
+two-way synchronization: nothing is overwritten without an explicit choice,
+and the import report states what was created, changed, omitted, and lost
+or adapted.
 """
 
 from __future__ import annotations
@@ -15,10 +21,31 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, TypedDict
 
-from dev_org.gateway.redmine import WORK_V1
-
 if TYPE_CHECKING:
     from dev_org.gateway.protocol import BoardAdapter
+
+
+#: The versioned export format for board migration (section 4).
+WORK_V1 = "dev-org.work.v1"
+
+#: Source export fields that map onto a target board's owned fields, with the
+#: target-side name each one is written as. Source fields absent from this map
+#: (and not identity metadata) have no local mapping and are reported as lost.
+MAPTABLE: dict[str, str] = {
+    "title": "title",
+    "status": "state",
+    "priority": "priority",
+    "labels": "labels",
+    "body": "body",
+}
+
+#: Export fields that identify an issue or link it to its origin; these are
+#: preserved as references, never written as target board content.
+IDENTITY_FIELDS = frozenset({"external_id", "internal_id"})
+
+#: Owned fields every board exposes a current value for; divergence here is a
+#: conflict (the target changed after the export).
+_COMPARABLE_FIELDS = ("title", "state", "body")
 
 
 class ExportedIssue(TypedDict, total=False):
@@ -44,12 +71,16 @@ class WorkExport(TypedDict, total=False):
 
 @dataclass
 class MigrationReport:
-    """What an import did: created, changed, omitted, and lost fields."""
+    """What an import did or would do: created, changed, conflicts, lost fields."""
 
     created: list[str] = field(default_factory=list)
     changed: list[str] = field(default_factory=list)
     omitted: list[str] = field(default_factory=list)
-    lost_fields: list[str] = field(default_factory=list)
+    #: Issues already present whose current content differs from the import:
+    #: importing would overwrite a concurrent change (section 4).
+    conflicts: list[str] = field(default_factory=list)
+    #: Fields with no mapping on the target, per issue, so none is dropped silently.
+    lost_fields: dict[str, list[str]] = field(default_factory=dict)
 
     def summary(self) -> dict[str, object]:
         """The report as a plain dict."""
@@ -57,6 +88,7 @@ class MigrationReport:
             "created": self.created,
             "changed": self.changed,
             "omitted": self.omitted,
+            "conflicts": self.conflicts,
             "lost_fields": self.lost_fields,
         }
 
@@ -72,22 +104,23 @@ class BoardMigration:
     def preview(self, exported: WorkExport) -> MigrationReport:
         """Preview an import without writing: what would happen.
 
-        The preview names the issues that would be created, which fields
-        would be lost (no counterpart on the target), and which issues are
-        omitted (e.g. already present). Nothing is written (section 4:
-        import must first be previewable).
+        The preview names the issues that would be created, which existing
+        issues a write would overwrite (conflicts), which fields have no
+        mapping on the target (lost_fields), and which issues are omitted.
+        Nothing is written (section 4: import must first be previewable).
         """
+        self._check_schema(exported.get("schema"))
         report = MigrationReport()
-        if exported.get("schema") != WORK_V1:
-            msg = f"unsupported export schema {exported.get('schema')}"
-            raise ValueError(msg)
         for issue in exported.get("issues", []):
-            external_id = str(issue["external_id"])
-            existing = self._target_has(external_id)
-            if existing:
-                report.changed.append(external_id)
-            else:
+            plain: dict[str, object] = dict(issue.items())
+            external_id = str(plain["external_id"])
+            report.lost_fields[external_id] = self._lost_fields(plain)
+            if not self._target_has(external_id):
                 report.created.append(external_id)
+                continue
+            report.changed.append(external_id)
+            if self._conflicts(plain, external_id):
+                report.conflicts.append(external_id)
         return report
 
     def import_(self, exported: WorkExport, *, confirm: bool) -> MigrationReport:
@@ -96,14 +129,13 @@ class BoardMigration:
         Refuses unless ``confirm`` is true: nothing is overwritten without
         an explicit choice (section 4). Preserves mapping and priority from
         the export, and never creates a second active issue or orders a
-        build by itself (A09: one active issue, zero extra builds).
+        build by itself (A09: one active issue, zero extra builds). Fields
+        with no target mapping are reported, never silently dropped (A72).
         """
         if not confirm:
             msg = "import refused: pass confirm=True to overwrite the target"
             raise ValueError(msg)
-        if exported.get("schema") != WORK_V1:
-            msg = f"unsupported export schema {exported.get('schema')}"
-            raise ValueError(msg)
+        self._check_schema(exported.get("schema"))
         report = self.preview(exported)
         for issue in exported.get("issues", []):
             external_id = str(issue["external_id"])
@@ -113,8 +145,45 @@ class BoardMigration:
                 "priority": issue.get("priority", "P2"),
                 "body": issue.get("body", ""),
             }
+            if issue.get("labels"):
+                fields["labels"] = issue["labels"]
             self.target.update_issue(external_id, fields)
         return report
+
+    # -- helpers ------------------------------------------------------------
+
+    def _check_schema(self, schema: object) -> None:
+        """Refuse an export format this migration does not understand."""
+        if schema != WORK_V1:
+            msg = f"unsupported export schema {schema}"
+            raise ValueError(msg)
+
+    def _lost_fields(self, issue: dict[str, object]) -> list[str]:
+        """Fields the export carries but the target has no mapping for.
+
+        Identity and reference fields are preserved, not lost; every other
+        present field that is not in the mapping is reported so it is never
+        dropped silently (A72).
+        """
+        present = {name for name, value in issue.items() if value not in (None, "", [])}
+        unmapped = present - IDENTITY_FIELDS - set(MAPTABLE)
+        return sorted(unmapped)
+
+    def _conflicts(self, issue: dict[str, object], external_id: str) -> bool:
+        """Whether the issue already on the target differs from the import.
+
+        A field that both the export and the target hold, and whose values
+        disagree, means the target changed after the export: importing would
+        overwrite a concurrent change, so it is surfaced as a conflict.
+        """
+        for name in _COMPARABLE_FIELDS:
+            incoming = issue.get(name)
+            if incoming in (None, ""):
+                continue
+            existing = self.target.read_issue(external_id).get(name)
+            if str(existing) != str(incoming):
+                return True
+        return False
 
     def _target_has(self, external_id: str) -> bool:
         """Whether the target board already holds the issue (by external id)."""
@@ -126,4 +195,4 @@ class BoardMigration:
             return True
 
 
-__all__ = ["BoardMigration", "MigrationReport"]
+__all__ = ["WORK_V1", "BoardMigration", "ExportedIssue", "MigrationReport", "WorkExport"]

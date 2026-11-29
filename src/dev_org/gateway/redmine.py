@@ -17,8 +17,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Protocol, runtime_checkable
 
-#: The versioned export format for board migration (section 4).
-WORK_V1 = "dev-org.work.v1"
+from dev_org.gateway.migration import WORK_V1  # the shared export format
 
 
 @runtime_checkable
