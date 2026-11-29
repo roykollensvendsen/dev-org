@@ -33,6 +33,7 @@ STORE_TABLES = (
     "devorg_wait_conditions",
     "devorg_events",
     "devorg_knowledge_records",
+    "devorg_operations",
 )
 
 
