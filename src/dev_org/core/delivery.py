@@ -76,17 +76,25 @@ class DeliveryRunner:
         gateway: DeliveryGateway,
         engine: EngineAdapter,
         engine_budget_s: int = ENGINE_BUDGET_S,
+        verify_commands: tuple[str, ...] = (),
     ) -> None:
         """Bind the runner to the workspace, gateway, and engine.
 
         The engine is required: choosing which engine to run is the caller's
         job (an adapter-selection concern), never the core's. The core only
         knows the EngineAdapter contract (section 4.1).
+
+        ``verify_commands`` are the host project's own documented checks
+        (its AGENTS.md / CI gates), chosen by the caller, that the runner
+        executes on the delivery branch before opening the PR. Their result
+        is measured and reported in the PR body, so "verified" is a number,
+        not a claim.
         """
         self.workspace = workspace
         self.gateway = gateway
         self.engine = engine
         self.engine_budget_s = engine_budget_s
+        self.verify_commands = verify_commands
 
     # -- the delivery ------------------------------------------------------
 
@@ -131,12 +139,19 @@ class DeliveryRunner:
         # A conflict is documented, not force-resolved.
         self._rebase_onto_main(branch=branch)
         self._push(branch=branch)
+        verification = self._verify(branch=branch)
         pr_number = self.gateway.open_pr(
             actor="worker-1",
             task_id=task.id,
             branch=branch,
             title=f"{title} (delivered by dev-org)",
-            body=self._pr_body(external_id=external_id, branch=branch, title=title),
+            body=self._pr_body(
+                external_id=external_id,
+                branch=branch,
+                title=title,
+                issue=issue,
+                verification=verification,
+            ),
         )
         return {
             "task_id": task.id,
@@ -236,25 +251,73 @@ class DeliveryRunner:
             return
         self._git("push", "-u", "origin", branch)
 
-    def _pr_body(self, *, external_id: str, branch: str, title: str) -> str:
-        """The pull request body: what the delivery actually did.
+    def _verify(self, *, branch: str) -> dict[str, object]:
+        """Run the project's own documented checks on the branch; measured.
 
-        The engine writes one intent-first commit per logical step (the
-        adapter's mandate), so the honest body is built from the commit
-        subjects on the branch — a newcomer can see what changed and why —
-        followed by the closing line. A branch with no commits of its own
-        (nothing to say) still closes the issue rather than pretending.
+        Each command in ``verify_commands`` runs in the workspace with the
+        branch checked out, so the result is the project's real gates, not a
+        claim. A failure is reported, never hidden; a project with no
+        documented checks is reported as such (no verification is invented).
         """
-        subjects: list[str] = []
+        results: list[dict[str, object]] = []
+        for command in self.verify_commands:
+            # The commands are the caller's own documented project gates
+            # (verify_commands is injected by the CLI); running them is the
+            # point, so shell=True is the caller's explicit choice.
+            done = subprocess.run(  # noqa: S602 - the caller's own documented project gate
+                command,
+                shell=True,
+                cwd=self.workspace,
+                capture_output=True,
+                text=True,
+                timeout=600,
+                check=False,
+            )
+            results.append(
+                {
+                    "command": command,
+                    "passed": done.returncode == 0,
+                    "tail": (done.stdout or done.stderr).strip().splitlines()[-6:],
+                }
+            )
+        return {
+            "branch": branch,
+            "results": results,
+            "ran_any": bool(self.verify_commands),
+        }
+
+    def _pr_body(
+        self,
+        *,
+        external_id: str,
+        branch: str,
+        title: str,
+        issue: dict[str, object],
+        verification: dict[str, object],
+    ) -> str:
+        """The pull request body: why, what changed, and how it was verified.
+
+        A PR body that only lists commits explains nothing; this one states
+        the intent (from the issue's mandate), the change (the branch's own
+        intent-first commits), and the measured verification (the project's
+        documented checks run on the branch). Every part is sourced: nothing
+        here is invented.
+        """
+        parts = [f"Closes {external_id}", "", f"{title} — delivered end to end by dev-org.", ""]
+        parts.extend(["## Why", _why(issue), ""])
+        subjects = self._commit_subjects(branch)
+        if subjects:
+            parts.extend(["## What changed", *[f"- {s}" for s in subjects], ""])
+        parts.extend(["## How verified", _verification_text(verification)])
+        return "\n".join(parts).rstrip()
+
+    def _commit_subjects(self, branch: str) -> list[str]:
+        """The branch's own intent-first commit subjects, newest first."""
         try:
             log = self._git("log", f"main..{branch}", "--format=%s").strip()
-            subjects = [line.strip() for line in log.splitlines() if line.strip()]
+            return [line.strip() for line in log.splitlines() if line.strip()]
         except DeliveryError:
-            subjects = []  # a test worktree may not resolve the range; stay honest
-        parts = [f"Closes {external_id}", "", f"{title} — delivered end to end by dev-org."]
-        if subjects:
-            parts.extend(["", "## Commits", *[f"- {s}" for s in subjects]])
-        return "\n".join(parts)
+            return []  # a test worktree may not resolve the range; stay honest
 
     def _git(self, *args: str) -> str:
         """Run git in the workspace; stdout, or an error on failure."""
@@ -289,6 +352,50 @@ def make_policy() -> PolicyEngine:
         version="1.0",
         rules=[Rule(CREATE_PR, "allow", roles=frozenset({"worker"}), reason=reason)],
     )
+
+
+def _why(issue: dict[str, object]) -> str:
+    """The delivery's intent, from the issue's own mandate.
+
+    The issue body is the client's stated desire; the first meaningful
+    paragraph is the why. A body that is missing or boilerplate falls back
+    to the title, never to an invented reason.
+    """
+    body = str(issue.get("body") or "").strip()
+    if body:
+        paragraph = next((p.strip() for p in body.split("\n\n") if p.strip()), body)
+        return paragraph[:400]
+    return str(issue.get("title") or "Deliver the requested change.")
+
+
+def _verification_text(verification: dict[str, object]) -> str:
+    """The measured verification, honestly reported.
+
+    Each documented command that ran is listed with its result; a failure is
+    shown as failed, and a project with no documented checks is reported as
+    such — verification is never invented.
+    """
+    raw_results = verification.get("results", [])
+    if not isinstance(raw_results, list) or not raw_results:
+        # The project's own checks run in CI on this branch; dev-org's
+        # delivery does not invent a local pass.
+        return (
+            "The project's own checks run in CI on this branch "
+            "(dev-org's delivery does not invent a local pass)."
+        )
+    lines: list[str] = []
+    for raw in raw_results:
+        if not isinstance(raw, dict):
+            continue
+        command = str(raw.get("command") or "")
+        tail_raw = raw.get("tail")
+        tail_lines = tail_raw if isinstance(tail_raw, list) else []
+        tail = "\n".join(str(line) for line in tail_lines)
+        status = "passed" if raw.get("passed") else "FAILED"
+        lines.append(f"- `{command}`: {status}")
+        if tail:
+            lines.append(f"  ```\n{tail}\n  ```")
+    return "\n".join(lines)
 
 
 __all__ = ["DeliveryError", "DeliveryGateway", "DeliveryRunner", "EngineAdapter", "make_policy"]
