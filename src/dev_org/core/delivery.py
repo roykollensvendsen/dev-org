@@ -130,35 +130,55 @@ class DeliveryRunner:
     # -- engine ------------------------------------------------------------
 
     def _run_engine(self, *, task: Task, attempt: Attempt, mandate: str) -> None:
-        """Start the engine in the workspace with a clear mandate and budget."""
+        """Start the engine in the workspace with a clear mandate and budget.
+
+        The mandate includes the commit discipline: the engine works in
+        logical steps and commits each one itself with a descriptive
+        message, instead of leaving all its work uncommitted for the runner
+        to sweep up in one commit (ADR-DEV-001, the repo's write-commit
+        discipline). The runner still commits leftover work as a safety net,
+        but the engine's own commits are the expected path.
+        """
+        directive = (
+            "\n\nWork in small logical steps. After each step, commit it yourself "
+            "with a descriptive message: `git add <the files you changed>` then "
+            '`git commit -m "<intent-first, what and why>"`. Make one commit per '
+            "logical change, not one giant commit at the end. Do not use `git add -A`; "
+            "stage only the files that belong to this step. Follow the repository's "
+            "commit style: start with a type (feat:/fix:/docs:/test:/refactor:), then "
+            "an intent-first subject a newcomer could follow. Leave the tree clean "
+            "when you are done: every change committed with its own message."
+        )
         self.engine.start_work(
             task=task,
             attempt=attempt,
-            mandate=mandate or "Improve the documentation of this repository.",
+            mandate=f"{mandate or 'Improve this repository.'}{directive}",
             budget=f"{self.engine_budget_s}s",
             workspace=str(self.workspace),
         )
 
     def _wait_for_commit(self, *, base_branch: str) -> str:
-        """Wait for the engine's work, then commit it on the working branch.
+        """Wait for the engine's work, then ensure it is committed.
 
-        Two ways the engine signals done: it makes a commit itself (HEAD
-        moves), or it leaves changes in the working tree without committing
-        (the usual OpenCode-over-ACP behaviour — it writes, a human commits).
-        The runner accepts both: when the working tree has changes, it
-        commits them as the engine's delivery. If neither happens within the
-        budget, nothing is opened.
+        The engine is instructed to commit each logical step itself (see
+        _run_engine). The runner accepts either: a commit the engine made
+        (HEAD moves), or leftover uncommitted changes, which the runner
+        commits as a safety net so the engine's work is never lost. If
+        neither happens within the budget, nothing is opened.
         """
         base_sha = self._git("rev-parse", base_branch).strip()
         deadline = time.monotonic() + self.engine_budget_s
         while time.monotonic() < deadline:
             head = self._git("rev-parse", "HEAD").strip()
             if head != base_sha:
-                return head  # the engine committed on its own
+                return head  # the engine committed on its own (the expected path)
             if self._working_tree_changed():
-                message = f"delivering issue {self._task_id or ''}"
+                # Safety net: the engine left work uncommitted; sweep it up
+                # rather than losing it. The engine's own logical commits
+                # are the expected path, so this is the exception.
+                message = f"feat: deliver {self._task_id or 'the issue'}"
                 self._git("add", "-A")
-                self._git("commit", "-m", f"feat: deliver {self._task_id or 'the issue'}")
+                self._git("commit", "-m", message)
                 return self._git("rev-parse", "HEAD").strip()
             time.sleep(POLL_EVERY_S)
         message = f"engine made no change in {self.engine_budget_s // 60} minutes; nothing opened"
