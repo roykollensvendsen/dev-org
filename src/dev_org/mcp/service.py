@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core.queue_insight import QueueInsight
+from dev_org.mcp.registry import Tool, ToolGroup, ToolRegistry, role_access_level
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
@@ -25,19 +26,40 @@ if TYPE_CHECKING:
 
 
 class McpService:
-    """The MCP-facing use cases: insight and action, both identity-scoped.
+    """The MCP-facing use cases: insight, action, and the tool registry.
 
     ``insight`` is read-only. ``perform_action`` evaluates the concrete action
     with the caller's verified role against the same ``PolicyEngine`` the API
     and gateway use; every call is re-evaluated against current policy, and a
-    refusal is logged as an audit event tied to the caller.
+    refusal is logged as an audit event tied to the caller. The tool registry
+    (A75) decides which tool groups a client is shown: only enabled, qualified
+    groups whose required access the client's level reaches.
     """
 
-    def __init__(self, *, store: Store, policy: PolicyEngine) -> None:
-        """Bind the service to the store, the policy engine, and an audit log."""
+    def __init__(self, *, store: Store, policy: PolicyEngine, registry: ToolRegistry | None = None) -> None:
+        """Bind the service to the store, the policy engine, and the tool registry."""
         self.store = store
         self.policy = policy
+        self.registry = registry or ToolRegistry()
         self._insight = QueueInsight(store=store)
+
+    def register_group(self, group: ToolGroup) -> None:
+        """Register a qualified tool group so it is offered to eligible clients."""
+        self.registry.register(group)
+
+    def deactivate_group(self, group_id: str) -> None:
+        """Deactivate a tool group so it is offered to no client anymore."""
+        self.registry.deactivate(group_id)
+
+    def tools_visible_to(self, principal: PrincipalContext) -> tuple[Tool, ...]:
+        """The tools offered to a verified client: only its level, gated.
+
+        The client's access level comes from its verified role, and the
+        registry returns only the tools of groups that are enabled, qualified,
+        and whose required access the level reaches. This is a profile filter,
+        not an authorization: the ``PolicyEngine`` still decides each call.
+        """
+        return self.registry.tools_for(role_access_level(principal.role))
 
     def queue_delay(self, *, principal: PrincipalContext, task_id: str) -> dict[str, Any]:
         """The reason for a queue delay, within the client's project scope.

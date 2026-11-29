@@ -49,6 +49,21 @@ class McpServer:
             msg = f"identity denied: {error}"
             raise PermissionError(msg) from None
 
+    def list_tools_for(self, claims: dict[str, Any]) -> list[dict[str, str]]:
+        """The tools offered to one client, filtered by its access level (A75).
+
+        Only enabled and qualified tool groups whose required access the
+        caller's verified role reaches are advertised, so a read client sees
+        only read-level tools and a work or administrator client sees its own
+        level too. The list is a profile the client may use; the
+        ``PolicyEngine`` still decides every actual action.
+        """
+        principal = self._principal(claims)
+        return [
+            {"name": tool.name, "description": tool.description}
+            for tool in self.service.tools_visible_to(principal)
+        ]
+
     def queue_delay(self, claims: dict[str, Any], task_id: str) -> dict[str, Any]:
         """Insight tool: the reason for a queue delay, within project scope."""
         principal = self._principal(claims)
