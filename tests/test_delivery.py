@@ -13,13 +13,13 @@ step; this file is deterministic and always runs.
 
 from __future__ import annotations
 
-import contextlib
 import pathlib
 import subprocess
 
 import pytest
 
-from dev_org.agents.protocol import Capabilities
+from dev_org.agents.acp_adapter import AcpAdapter
+from dev_org.agents.protocol import EngineError
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
 
 
@@ -91,64 +91,54 @@ class FakeGateway:
 
 
 class FakeEngine:
-    """An engine double: writes a commit to the working copy on start."""
+    """An engine double: commits to the working copy and returns the sha."""
 
     def __init__(self, *, commit: bool = True) -> None:
         """Whether the engine should actually make a commit."""
         self.commit = commit
 
-    def start_work(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> None:
-        """Write a small change and commit it, when the fake is set to.
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        """Write a small change and commit it, returning the sha.
 
-        A repeat start (the same delivery again) commits nothing new: the
+        A repeat delivery (the same issue again) commits nothing new: the
         change is already in the branch, like a real engine idling.
         """
         del task, attempt, mandate, budget
         if not self.commit:
-            return
+            return "noop-sha"  # the runner still opens a PR for the branch
         where = pathlib.Path(workspace)
         marker = where / "docs" / "delivery-proof.md"
         if not marker.exists():
             marker.write_text("Proof of a real delivery.\n")
             _git(where, "add", "docs/delivery-proof.md")
             _git(where, "commit", "-m", "docs: deliver proof of the end-to-end delivery")
+        return _git_out(where, "rev-parse", "HEAD").strip()
 
 
-class WritesWithoutCommit:
-    """An engine that writes files but never commits them, like OpenCode over ACP."""
+class AcpLikeEngine:
+    """An engine that writes but does not commit; its adapter commits (like ACP)."""
 
-    def start_work(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> None:
-        """Write a change and leave it uncommitted for the runner to commit."""
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        """Write a change and commit it as the ACP adapter would (safety net)."""
         del task, attempt, mandate, budget
         where = pathlib.Path(workspace)
-        (where / "docs" / "engine-wrote.md").write_text("Written by the engine, committed by the runner.\n")
-
-
-class RecordingEngine:
-    """An engine that captures the mandate it was given."""
-
-    def __init__(self, *, commits_itself: bool = False) -> None:
-        """Whether the engine commits its own work (reported as a capability)."""
-        self.mandate: str | None = None
-        self._commits_itself = commits_itself
-
-    def report_capabilities(self) -> Capabilities:
-        """A minimal capability report the runner asks for."""
-        return Capabilities(
-            version="test",
-            commits_itself="supported" if self._commits_itself else "unavailable",
-        )
-
-    def start_work(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> None:
-        """Record the mandate; the runner's commit safety net handles the rest."""
-        del task, attempt, budget, workspace
-        self.mandate = mandate
+        (where / "docs" / "engine-wrote.md").write_text("Written by the engine, committed by its adapter.\n")
+        _git(where, "add", "-A")
+        _git(where, "commit", "-m", "feat: deliver the issue")
+        return _git_out(where, "rev-parse", "HEAD").strip()
 
 
 def _git(where: pathlib.Path, *args: str) -> None:
     """Run git in the working copy; a failure is a test error."""
     done = subprocess.run(["git", *args], cwd=where, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
+
+
+def _git_out(where: pathlib.Path, *args: str) -> str:
+    """Run git in the working copy and return stdout."""
+    done = subprocess.run(["git", *args], cwd=where, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
 
 
 @pytest.fixture
@@ -185,22 +175,22 @@ def test_a_delivery_reads_runs_commits_and_opens_one_pr(workspace: pathlib.Path)
 
 
 def test_a_delivery_commits_the_engines_uncommitted_work(workspace: pathlib.Path) -> None:
-    """The runner commits an engine's uncommitted work and completes the delivery.
+    """The engine's adapter commits uncommitted work, so the delivery completes.
 
-    OpenCode over ACP writes files but does not commit them; the runner
-    must commit that work, or the delivery stalls with nothing opened.
+    OpenCode over ACP writes files but does not commit them; the ACP
+    adapter commits that work (its own job), or the delivery stalls.
     """
     runner = DeliveryRunner(
         workspace=workspace,
         gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
-        engine=WritesWithoutCommit(),
+        engine=AcpLikeEngine(),
         engine_budget_s=30,
     )
 
     result = runner.deliver(external_id="GH-81")
 
     assert result["pr"] == "PR-1"
-    # The engine's file was committed and pushed to the branch.
+    # The engine's file was committed (by the adapter) and is in the branch.
     log = subprocess.run(
         ["git", "log", "--oneline", "-1"],
         cwd=workspace,
@@ -211,59 +201,43 @@ def test_a_delivery_commits_the_engines_uncommitted_work(workspace: pathlib.Path
     assert "deliver" in log.stdout
 
 
-def test_the_engine_is_instructed_to_make_logical_commits(workspace: pathlib.Path) -> None:
-    """The engine is told to commit each logical step itself.
+def test_the_acp_adapter_sends_the_commit_convention_in_its_mandate() -> None:
+    """The ACP adapter's own directive carries the project's commit convention.
 
-    A delivery is not one giant commit swept up by the runner; the mandate
-    instructs the engine to commit its own logical steps.
+    The convention is the adapter's job now (section 4.1: the engine is
+    interchangeable, so how it is told to commit is adapter-specific), not
+    something the core knows.
     """
-    engine = RecordingEngine(commits_itself=False)
-    runner = DeliveryRunner(
-        workspace=workspace,
-        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
-        engine=engine,
-        engine_budget_s=5,
-    )
-
-    # A delivery starts the engine; use a short budget so the safety net
-    # kicks in after the engine records the mandate without writing.
-    with contextlib.suppress(DeliveryError):
-        runner.deliver(external_id="GH-82")
-
-    assert engine.mandate is not None
-    assert "git commit" in engine.mandate
-    assert "one commit per logical change" in engine.mandate
-    assert "never `git add -A`" in engine.mandate  # never stage everything
-    assert "readable.py" in engine.mandate  # the project's own convention
-
-
-def test_an_engine_that_commits_itself_is_not_told_how_to_commit(
-    workspace: pathlib.Path,
-) -> None:
-    """An engine that commits itself gets no commit directive.
-
-    The project's convention is its own job (section 4.1).
-    """
-    engine = RecordingEngine(commits_itself=True)
-    runner = DeliveryRunner(
-        workspace=workspace,
-        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
-        engine=engine,
-        engine_budget_s=5,
-    )
-
-    with contextlib.suppress(DeliveryError):
-        runner.deliver(external_id="GH-83")
-
-    assert engine.mandate is not None
-    assert "git commit" not in engine.mandate  # no commit directive
-    assert "Improve the docs" in engine.mandate  # the task mandate is intact
+    adapter = AcpAdapter(command="fake-acp", version="test")
+    mandate = adapter.delivery_directive()
+    assert "git commit" in mandate
+    assert "one commit per logical change" in mandate
+    assert "never `git add -A`" in mandate
+    assert "readable.py" in mandate  # the project's own convention
 
 
 def test_a_delivery_with_no_engine_commit_opens_no_pr(workspace: pathlib.Path) -> None:
-    runner, git = _make_runner(workspace, engine_commits=False)
+    """An adapter that produces no commit blocks the delivery and opens no PR."""
 
-    with pytest.raises(DeliveryError, match="no change"):
+    class NoWorkEngine:
+        """An adapter that reports the engine produced nothing."""
+
+        def deliver_issue(
+            self, task: object, attempt: object, mandate: str, budget: str, workspace: str
+        ) -> str:
+            del task, attempt, mandate, budget, workspace
+            message = "the engine made no change"
+            raise EngineError(message)
+
+    git = FakeGit()
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=NoWorkEngine(),
+        engine_budget_s=5,
+    )
+
+    with pytest.raises(DeliveryError, match="engine could not deliver"):
         runner.deliver(external_id="GH-78")
 
     assert len(git.prs) == 0  # nothing was opened

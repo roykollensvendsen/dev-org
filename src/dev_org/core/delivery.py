@@ -2,17 +2,17 @@
 
 This is the "full delivery loop in practice" the pilot describes: read a
 real issue from the board, run a qualified engine in a local working copy,
-and open a real PR once the engine has made a commit. It binds the real
-pieces together — GitHubAdapter (board + Git), an ACP engine adapter, and
+and open a real PR once the engine has produced a commit. It binds the real
+pieces together — GitHubAdapter (board + Git), an engine adapter, and
 GatewayService (mandate, ownership, journal, idempotency) — instead of the
 deterministic doubles.
 
-Known boundary, stated honestly: the ACP adapter's follow_run and
-deliver_result are not built yet (issue #10/#11), so the runner polls the
-working copy's git history for a commit the engine made, rather than
-receiving a normalized "done" event. It documents this limit rather than
-pretending the engine's result channel exists. The engine is given a clear
-mandate and a time budget, and the runner refuses to open a PR with no
+The engine adapter owns how its engine really works (section 4.1: engines
+are interchangeable). ACP engines write files but do not commit; CLI/SDK
+engines commit themselves. The adapter translates "deliver this issue"
+into the engine's reality and returns the commit sha, so the core never
+polls git or knows the engine's internals. The runner rebases its own
+branch onto main before opening the PR, and refuses to open a PR with no
 commit.
 """
 
@@ -20,10 +20,10 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-import time
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.agents.acp_adapter import OpenCodeApcAdapter
+from dev_org.agents.protocol import EngineError
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state.models import Attempt, Task
 
@@ -32,8 +32,6 @@ if TYPE_CHECKING:
 
 #: How long the engine may work before the runner gives up.
 ENGINE_BUDGET_S = 15 * 60
-#: How often the runner checks whether the engine made a commit.
-POLL_EVERY_S = 5
 
 
 @runtime_checkable
@@ -51,10 +49,17 @@ class DeliveryGateway(Protocol):
 
 @runtime_checkable
 class EngineAdapter(Protocol):
-    """What the runner needs from an engine: start one attempt in a workspace."""
+    """Run a delivery in a workspace and return the commit it produced.
 
-    def start_work(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> None:
-        """Start one attempt; a repeated start must not create a second owner."""
+    The adapter owns how its engine really works: an ACP engine writes
+    files but does not commit, a CLI engine commits itself. The adapter
+    translates "deliver this issue" into the engine's reality and returns
+    the commit sha the delivery produced, so the core never needs to know
+    the engine's internals (section 4.1: engines are interchangeable).
+    """
+
+    def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
+        """Run the engine to completion in ``workspace``; return the commit sha."""
         ...
 
 
@@ -101,10 +106,21 @@ class DeliveryRunner:
         attempt = Attempt(id=f"a-{task.id}", task_id=task.id)
 
         branch = self._branch_for(task)
-        self._task_id = task.id
         self._ensure_clean_workspace(branch)
-        self._run_engine(task=task, attempt=attempt, mandate=str(issue.get("body") or ""))
-        commit = self._wait_for_commit(base_branch="main")
+        # The engine adapter owns how its engine works (commit or not); it
+        # returns the commit sha the delivery produced. The core never polls
+        # git or knows the engine's internals.
+        try:
+            commit = self.engine.deliver_issue(
+                task=task,
+                attempt=attempt,
+                mandate=str(issue.get("body") or ""),
+                budget=f"{self.engine_budget_s}s",
+                workspace=str(self.workspace),
+            )
+        except EngineError as error:
+            message = f"the engine could not deliver: {error}"
+            raise DeliveryError(message) from None
         # Main may have moved while the engine worked; dev-org rebases its own
         # branch before opening the PR, so the delivery is never left BEHIND.
         # A conflict is documented, not force-resolved.
@@ -126,89 +142,6 @@ class DeliveryRunner:
             "commit": commit,
             "pr": pr_number,
         }
-
-    # -- engine ------------------------------------------------------------
-
-    def _engine_commits_itself(self) -> bool:
-        """Whether the engine commits its own work.
-
-        ACP engines (OpenCode, Hermes) write files but leave committing to a
-        human, so they report commits_itself as unavailable; SDK/CLI engines
-        (Claude Code, Codex) can commit and report it as supported. The
-        default is unavailable (conservative): the runner instructs the
-        engine to commit, which an engine that commits itself can ignore.
-        """
-        report = getattr(self.engine, "report_capabilities", None)
-        if report is None:
-            return False
-        value: object = report().commits_itself
-        return value == "supported"
-
-    def _run_engine(self, *, task: Task, attempt: Attempt, mandate: str) -> None:
-        """Start the engine in the workspace with a clear mandate and budget.
-
-        The mandate carries the project's commit discipline — intent first,
-        small logical commits, English, readable (AGENTS.md, scripts/
-        readable.py) — when the engine does not commit itself (ACP engines).
-        An engine that commits its own work is not told how to commit. The
-        runner still sweeps up leftover work as a safety net.
-        """
-        directive = ""
-        if not self._engine_commits_itself():
-            directive = (
-                "\n\nWork in small logical steps and commit each one yourself with "
-                "`git commit`, following this repository's commit convention "
-                "(AGENTS.md, scripts/readable.py): start with a type (feat:/fix:/"
-                "docs:/test:/refactor:), then an intent-first subject in English "
-                "that states what the change is for and where it stood before, in "
-                "words a newcomer could follow. Do not name a file or setting "
-                "before that sentence is explained. Keep every sentence under 30 "
-                "words (the readable.py limit) and the whole message under 80 "
-                "words. Stage only the files of the current step with "
-                "`git add <files>` — never `git add -A` — and make one commit per "
-                "logical change. Leave the tree clean when you are done."
-            )
-        self.engine.start_work(
-            task=task,
-            attempt=attempt,
-            mandate=f"{mandate or 'Improve this repository.'}{directive}",
-            budget=f"{self.engine_budget_s}s",
-            workspace=str(self.workspace),
-        )
-
-    def _wait_for_commit(self, *, base_branch: str) -> str:
-        """Wait for the engine's work, then ensure it is committed.
-
-        The engine is instructed to commit each logical step itself (see
-        _run_engine). The runner accepts either: a commit the engine made
-        (HEAD moves), or leftover uncommitted changes, which the runner
-        commits as a safety net so the engine's work is never lost. If
-        neither happens within the budget, nothing is opened.
-        """
-        base_sha = self._git("rev-parse", base_branch).strip()
-        deadline = time.monotonic() + self.engine_budget_s
-        while time.monotonic() < deadline:
-            head = self._git("rev-parse", "HEAD").strip()
-            if head != base_sha:
-                return head  # the engine committed on its own (the expected path)
-            if self._working_tree_changed():
-                # Safety net: the engine left work uncommitted; sweep it up
-                # rather than losing it. The engine's own logical commits
-                # are the expected path, so this is the exception.
-                message = f"feat: deliver {self._task_id or 'the issue'}"
-                self._git("add", "-A")
-                self._git("commit", "-m", message)
-                return self._git("rev-parse", "HEAD").strip()
-            time.sleep(POLL_EVERY_S)
-        message = f"engine made no change in {self.engine_budget_s // 60} minutes; nothing opened"
-        raise DeliveryError(message)
-
-    def _working_tree_changed(self) -> bool:
-        """Whether the working tree differs from HEAD (the engine wrote files)."""
-        status = self._git("status", "--porcelain")
-        return bool(status.strip())
-
-    _task_id: str | None = None  # set by deliver; used in the commit message
 
     # -- git plumbing ------------------------------------------------------
 
