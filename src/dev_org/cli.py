@@ -378,6 +378,28 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
     return result
 
 
+def _apply_tmux_view() -> None:
+    """Create or update devorg- tmux sessions from the current work view.
+
+    Best-effort: a delivery that just started appears as a real
+    ``devorg-<task>`` tmux session (issue #139), so an operator sees the
+    dev-org group in ``tmux list-sessions`` and ``ctrl+b w`` while the
+    delivery runs. A failure (no trace, no tmux) is silent — it never
+    stops the delivery.
+    """
+    try:
+        trace = CONFIG_DIR / "follow.jsonl"
+        store = InMemoryStore()
+        if not _load_trace(trace, store):
+            return
+        rows = WorkView(store=store).snapshot()
+        if not rows:
+            return
+        TmuxSessions().apply(rows)
+    except OSError:
+        return
+
+
 def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     """Shared delivery setup and run; the exit code."""
     #: /tmp/opencode is the harness-approved scratch area for this machine.
@@ -408,6 +430,9 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
         engine=engine,
         verify_commands=("uv run dev-org check",),
     )
+    # Surface the delivery as a devorg- tmux session before it starts, so an
+    # operator sees the group while it runs (best-effort; never blocks).
+    _apply_tmux_view()
     try:
         result = runner.deliver(external_id=external_id)
     except DeliveryError as error:
