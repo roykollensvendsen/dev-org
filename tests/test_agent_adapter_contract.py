@@ -307,6 +307,54 @@ def test_wait_and_commit_commits_leftover_work_when_the_session_ends(tmp_path) -
     assert status == ""  # nothing left uncommitted
 
 
+def test_wait_and_commit_rescues_work_when_the_budget_runs_out(tmp_path) -> None:
+    """Work left when the budget expires is committed, never lost.
+
+    The observed failure: an engine that worked longer than the budget was
+    killed by a timeout, and its written files were left uncommitted —
+    "engine made no change" was a lie, because there *were* changes. When
+    the budget runs out with uncommitted work, the adapter commits it as a
+    last rescue so the delivery is not lost.
+    """
+    _git(tmp_path, "init", "-b", "main")
+    _git(tmp_path, "config", "user.email", "test@dev-org.local")
+    _git(tmp_path, "config", "user.name", "dev-org test")
+    (tmp_path / "f.txt").write_text("v1\n")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "init")
+    _git(tmp_path, "checkout", "-b", "devorg-t-GH-93-fix")
+
+    adapter = AcpAdapter(command="fake-acp", version="test")
+    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
+
+    async def scenario() -> str:
+        # The session never finishes: it stays alive past the whole budget.
+        session = asyncio.get_running_loop().create_task(asyncio.sleep(30))
+
+        async def engine_writes_then_keeps_working() -> None:
+            await asyncio.sleep(0.2)
+            (tmp_path / "src").mkdir(exist_ok=True)
+            (tmp_path / "src" / "work.py").write_text("written after the budget starts\n")
+
+        engine_task = asyncio.create_task(engine_writes_then_keeps_working())
+        # Let the engine write before the 1s budget runs out, then wait for
+        # the budget end while the session stays alive.
+        await asyncio.sleep(0.3)
+        del engine_task
+        # A short budget: the deadline arrives while the session still runs.
+        return await adapter._wait_and_commit(  # noqa: SLF001 - direct contract test
+            task=task, budget="1s", workspace=str(tmp_path), session_done=session
+        )
+
+    result = asyncio.run(scenario())
+    assert result  # a commit sha: the adapter rescued the work at the budget end
+    # The engine's file is committed, not left behind.
+    status = subprocess.run(
+        ["git", "status", "--porcelain"], cwd=tmp_path, capture_output=True, text=True, check=False
+    ).stdout.strip()
+    assert status == ""  # nothing left uncommitted
+
+
 def test_http_start_work_creates_a_session():
     """The HTTP adapter creates a real session and binds it to the attempt."""
     adapter = OpenCodeHttpAdapter(command="opencode", version="2.0.29")

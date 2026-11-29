@@ -293,6 +293,17 @@ class AcpAdapter:
                 # No live session (a test double): poll on a fixed cadence.
                 await asyncio.sleep(5)
             return self._finalize(task, workspace, git, base_sha=base_sha)
+        # The budget ran out while the engine was still working. If it left
+        # work behind, commit it as a last rescue so the delivery is not
+        # lost; only a truly empty tree is "no change".
+        final_head = git("rev-parse", "HEAD").strip()
+        if final_head != base_sha:
+            return final_head
+        final_status = git("status", "--porcelain").strip()
+        if final_status:
+            git("add", "-A")
+            git("commit", "-m", f"feat: deliver {task.id} (budget reached)")
+            return git("rev-parse", "HEAD").strip()
         message = f"engine made no change in {budget_s // 60} minutes; nothing opened"
         raise EngineError(message)
 
