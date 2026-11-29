@@ -21,6 +21,15 @@ from dev_org.core.evaluation import CountingCi, ReplayEvaluator, ReplayEvent, Re
 from dev_org.core.extensions import Extension, ExtensionLifecycle
 from dev_org.core.handover import HandoverError, HandoverService
 from dev_org.core.lifecycle import TaskLifecycle
+from dev_org.core.manifest import (
+    MANIFEST_VERSION,
+    ContractRequirement,
+    ExtensionManifest,
+    HealthCheck,
+    ManifestKind,
+    ManifestLoader,
+    ManifestRefusedError,
+)
 from dev_org.core.node_lease import LeaseRefusedError, LeaseState, NodeLeaseService
 from dev_org.core.node_status import NodeStatusService, NodeStatusView
 from dev_org.core.nodes import NodeRegistry, NodeStatus, TaskRequirements, WorkerNode
@@ -39,6 +48,7 @@ from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.state.models import Reservation, Task
 
 __all__ = [
+    "MANIFEST_VERSION",
     "PROGRAM_VERSION",
     "SNAPSHOT_SCHEMA",
     "STALE_AFTER",
@@ -55,17 +65,23 @@ __all__ = [
     "CheckReuse",
     "CiWaiter",
     "ContractChange",
+    "ContractRequirement",
     "CountingCi",
     "DeliveryError",
     "DeliveryRunner",
     "Diff",
     "Extension",
     "ExtensionLifecycle",
+    "ExtensionManifest",
     "HandoverError",
     "HandoverService",
+    "HealthCheck",
     "ImprovementBudget",
     "LeaseRefusedError",
     "LeaseState",
+    "ManifestKind",
+    "ManifestLoader",
+    "ManifestRefusedError",
     "MutationPlan",
     "NodeLeaseService",
     "NodeRegistry",
