@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 #: Every verb this command has. The documentation test requires each one to
 #: appear in a worked example, so a verb cannot be added without one.
-COMMANDS: tuple[str, ...] = ("check", "deliver", "follow", "init", "work")
+COMMANDS: tuple[str, ...] = ("check", "deliver", "follow", "init", "tmux", "work")
 
 #: dev-org's own config, where the GitHub App id and the repo live.
 CONFIG_DIR = pathlib.Path.home() / ".config" / "dev-org"
@@ -195,6 +195,56 @@ def follow(args: argparse.Namespace) -> int:
     return 0
 
 
+#: tmux status colours: green = working, yellow = stale/waiting, red = stopped.
+_ANSI = {"green": "\033[32m", "yellow": "\033[33m", "red": "\033[31m", "off": "\033[0m"}
+
+
+def _tmux_colour(row: dict[str, object]) -> str:
+    """The tmux status colour for one work-view row, from its own data.
+
+    A finished or failed attempt is red (stopped); a row whose last activity
+    is older than the freshness window is yellow (waiting/stale); anything
+    still moving is green. The colour is derived from WorkView's own status
+    and staleness, never guessed (section 8.2).
+    """
+    if row["status"] in ("completed", "failed", "interrupted"):
+        return "red"
+    return "yellow" if row["stale"] else "green"
+
+
+def tmux(args: argparse.Namespace) -> int:
+    """Show dev-org's deliveries as a tmux group with status colours.
+
+    Reads the same progress trace as ``dev-org follow``, but renders each
+    active delivery as one row of a "dev-org" group with a colour: green =
+    working, yellow = stale/waiting, red = stopped. Every row is prefixed
+    ``devorg-`` so an operator can view the group together
+    (``tmux list-sessions | grep devorg-``) — the same grouping idea as
+    claude-voice's per-programme sessions, from dev-org's own data.
+    """
+    del args
+    trace = CONFIG_DIR / "follow.jsonl"
+    store = InMemoryStore()
+    loaded = _load_trace(trace, store)
+    if not loaded:
+        print("dev-org tmux: no deliveries in flight right now.")  # noqa: T201
+        return 0
+    rows = WorkView(store=store).snapshot()
+    if not rows:
+        print(f"dev-org tmux: read {loaded} trace events but no work rows; nothing to show")  # noqa: T201
+        return 0
+    print(f"dev-org tmux: {len(rows)} delivery(s) in the dev-org group")  # noqa: T201
+    for row in rows:
+        colour = _tmux_colour(row)
+        name = f"devorg-{row['task_id']}"
+        status = row["status"]
+        progress = row["last_verified_progress"] or "no verified progress yet"
+        print(  # noqa: T201
+            f"{_ANSI[colour]}  {name} [{status}]{_ANSI['off']}\n      {row['title']}\n      {progress}"
+        )
+    return 0
+
+
 def _load_trace(trace: pathlib.Path, store: InMemoryStore) -> int:
     """Load every JSON line of the trace into the store; return the count.
 
@@ -248,6 +298,7 @@ def _event_from_trace(record: dict[str, object], *, task_id: str, attempt_id: st
     """The Event model for one trace record (schema dev-org.event.v1)."""
     payload = record.get("payload")
     occurred = record.get("occurred_at")
+    occurred_at = _parse_ts(occurred) if occurred else datetime.now(UTC)
     return Event(
         id=f"ev-{uuid.uuid4().hex[:12]}",
         event_type=str(record.get("event_type") or "task.progress"),
@@ -256,8 +307,10 @@ def _event_from_trace(record: dict[str, object], *, task_id: str, attempt_id: st
         task_id=task_id,
         attempt_id=attempt_id,
         source=str(record.get("source") or "acp"),
-        occurred_at=_parse_ts(occurred) if occurred else datetime.now(UTC),
-        recorded_at=datetime.now(UTC),
+        occurred_at=occurred_at,
+        # The trace replays what happened; "recorded" is the event's own time,
+        # not when this file was read, so staleness reflects real activity.
+        recorded_at=occurred_at,
         payload=payload if isinstance(payload, dict) else {},
     )
 
@@ -355,7 +408,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - a command dispatch: one return per verb
     """Parse arguments and dispatch. Returns a process exit code."""
     parser = argparse.ArgumentParser(prog="dev-org", description=__doc__)
     if COMMANDS:
@@ -377,6 +430,8 @@ def main(argv: list[str] | None = None) -> int:
         return work(args)
     if args.command == "follow":
         return follow(args)
+    if args.command == "tmux":
+        return tmux(args)
     if args.command == "init":
         return init(args)
     sys.stdout.write("dev-org: nothing to do yet; try 'dev-org check', 'dev-org work', or 'dev-org init'\n")

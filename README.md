@@ -76,6 +76,15 @@ $ dev-org follow
 dev-org follow: no progress in flight right now.
 ```
 
+`dev-org tmux` is the same work view rendered as a "dev-org" group for tmux:
+one row per delivery, each prefixed `devorg-` and coloured by its own status
+(green = working, yellow = stale/waiting, red = stopped):
+
+```console
+$ dev-org tmux
+dev-org tmux: no deliveries in flight right now.
+```
+
 <!-- not run: setup instructions for a fresh clone -->
 ```bash
 git clone https://github.com/roykollensvendsen/dev-org.git

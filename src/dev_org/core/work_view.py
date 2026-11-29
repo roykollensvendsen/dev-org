@@ -76,7 +76,7 @@ class WorkView:
     def _row(self, *, task: Task, attempt: Attempt, events: list[Event]) -> dict[str, object]:
         """One work-view row for a task from its data on file."""
         latest = self._latest(events)
-        in_state = self._in_state(attempt)
+        in_state = self._in_state(attempt, events)
         return {
             "task_id": task.id,
             "external_id": task.external_id or "",
@@ -130,10 +130,19 @@ class WorkView:
             "recorded_at": (last.recorded_at or last.occurred_at).isoformat(),
         }
 
-    def _in_state(self, attempt: Attempt) -> timedelta:
-        """How long the issue has been in its current state."""
-        started = attempt.started_at if attempt.started_at is not None else self._now
-        return max(self._now - started, timedelta(0))
+    def _in_state(self, attempt: Attempt, events: list[Event]) -> timedelta:
+        """How long the issue has been idle: since its last activity.
+
+        The freshest evidence of activity is the newest event's recorded time
+        (a trace row's own timestamp, not just the attempt's start), so a
+        task whose events are old is stale even when the attempt record is
+        fresh.
+        """
+        last_activity = max(
+            (e.recorded_at or e.occurred_at for e in events),
+            default=attempt.started_at if attempt.started_at is not None else self._now,
+        )
+        return max(self._now - last_activity, timedelta(0))
 
 
 def _row_key(row: dict[str, object]) -> tuple[object, int]:
