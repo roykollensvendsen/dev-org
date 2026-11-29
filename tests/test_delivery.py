@@ -216,6 +216,47 @@ def test_the_acp_adapter_sends_the_commit_convention_in_its_mandate() -> None:
     assert "readable.py" in mandate  # the project's own convention
 
 
+def test_the_runner_adds_the_architecture_procedure_to_every_delivery_mandate(
+    workspace: pathlib.Path,
+) -> None:
+    """The core sends its architecture questions to the engine, in any project.
+
+    Unlike the adapter's commit directive (engine- and ACP-specific), the
+    architecture procedure is a delivery-quality rule that applies in every
+    repository dev-org works on, through every engine. It is added by the
+    core where the mandate is composed, so no engine or host project can be
+    skipped (section 3.3, ADR-DEV-012: the core owns delivery policy).
+    """
+    seen: dict[str, str] = {}
+
+    class RecordingEngine:
+        """An engine that records the mandate it was handed."""
+
+        def deliver_issue(
+            self, task: object, attempt: object, mandate: str, budget: str, workspace: str
+        ) -> str:
+            del task, attempt, budget, workspace
+            seen["mandate"] = mandate
+            return "deadbeef"
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=RecordingEngine(),
+        engine_budget_s=5,
+    )
+
+    # Paths through a real delivery so the directive must be attached to the
+    # mandate the engine actually receives, not a method body that is skipped.
+    runner.deliver(external_id="GH-78")
+
+    mandate = seen["mandate"]
+    assert "architecture" in mandate
+    assert "boundary" in mandate
+    assert "at least two real users" in mandate
+    assert "decision record" in mandate
+
+
 def test_a_delivery_with_no_engine_commit_opens_no_pr(workspace: pathlib.Path) -> None:
     """An adapter that produces no commit blocks the delivery and opens no PR."""
 
