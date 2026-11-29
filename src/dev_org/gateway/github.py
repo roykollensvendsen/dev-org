@@ -13,14 +13,58 @@ import json
 import time
 import urllib.error
 import urllib.request
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import jwt
 
+from dev_org.gateway.migration import WORK_V1
+
 #: GitHub's REST API returns dynamically shaped JSON; internally we treat it
 #: as Any and shape it into the contract's dict[str, object] at the edge.
 JSON = dict[str, Any]
+
+
+def export_work_v1(raw_issues: list[dict[str, Any]]) -> dict[str, Any]:
+    """Shape GitHub API issue rows into the dev-org.work.v1 export format.
+
+    A pure helper so the migration's export path is testable without a live
+    GitHub call. GitHub-specific fields are preserved as named metadata
+    (``milestone``), so an import into a board without them can report loss.
+    """
+    issues = [
+        {
+            "external_id": str(issue["number"]),
+            "internal_id": None,
+            "title": issue.get("title", ""),
+            "status": issue.get("state", ""),
+            "priority": _priority_from_labels(issue.get("labels") or []),
+            "labels": [label.get("name", "") for label in (issue.get("labels") or [])],
+            "body": issue.get("body") or "",
+            "milestone": (issue.get("milestone") or {}).get("title", ""),
+        }
+        for issue in raw_issues
+    ]
+    return {
+        "schema": WORK_V1,
+        "project_id": "/repos",
+        "exported_at": datetime.now(UTC).isoformat(),
+        "issues": issues,
+    }
+
+
+def _priority_from_labels(labels: list[dict[str, Any]]) -> str:
+    """The ``prio:N`` label as a P-priority, or the default P2 when absent."""
+    for label in labels:
+        name = str(label.get("name", ""))
+        if not name.startswith("prio:"):
+            continue
+        stripped = name.removeprefix("prio:")
+        if stripped.isdigit():
+            return f"P{int(stripped)}"
+        return "P2"
+    return "P2"
 
 
 class GitHubAdapter:
@@ -177,6 +221,19 @@ class GitHubAdapter:
         if body:
             number = external_id.removeprefix("GH-")
             self._api("PATCH", f"/repos/{self.repo}/issues/{number}", body=body)
+
+    # -- export (section 4: dev-org.work.v1) -------------------------------
+
+    def export_work_v1(self) -> dict[str, object]:
+        """Export every issue in the versioned format, including GitHub fields.
+
+        Reads all issues, not only the open ones, so a project moves whole.
+        GitHub-specific fields with no common counterpart (here ``milestone``)
+        are carried as named metadata so an import can report them as lost
+        rather than drop them silently (A72).
+        """
+        raw = self._api_list("GET", f"/repos/{self.repo}/issues?state=all&per_page=100")
+        return export_work_v1(raw)
 
     # -- GitPrAdapter contract (section 4) -----------------------------------
 
