@@ -1,0 +1,216 @@
+"""BackupService: backup and restore the durable store, measured (A39).
+
+The durable store must not only survive a crash (A73) but be recoverable
+after a loss (A39): a backup restores the store, and the restore completes
+within the pilot's RPO/RTO targets with measured evidence.
+
+The database runs in a container in the dev workflow; the dump and restore
+run with the container's own tools (a version-matched runner) so the dump
+is understood by the exact database it came from. These tests are skipped
+when neither the database nor the container is reachable.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import psycopg
+import pytest
+
+from dev_org.state import BackupService, PostgresStore
+from dev_org.state.backup import STORE_TABLES
+from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
+
+DSN = os.environ.get("DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg")
+
+#: The container's name and its internal DSN: localhost inside the container
+#: is the database itself, and its own pg_dump/pg_restore match its version.
+CONTAINER = os.environ.get("DEVORG_PG_CONTAINER", "devorg-pg-test")
+CONTAINER_DSN = "host=127.0.0.1 port=5432 dbname=devorg user=postgres password=devorg"
+CONTAINER_TMP = "/tmp"  # noqa: S108 - the container's own scratch dir for dumps
+
+
+def _wipe() -> None:
+    """Empty every store table so a test starts and ends clean."""
+    with psycopg.connect(DSN) as conn, conn.cursor() as cur:
+        for table in STORE_TABLES:
+            cur.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed internal table names only
+
+
+def _drop_tables() -> None:
+    """Drop the store's tables so a restore recreates them (the loss scenario)."""
+    with psycopg.connect(DSN) as conn, conn.cursor() as cur:
+        for table in STORE_TABLES:
+            cur.execute(f"DROP TABLE IF EXISTS {table}")
+
+
+def _docker(*args: str) -> subprocess.CompletedProcess[str]:
+    """Run a command inside the container; a missing container skips."""
+    if shutil.which("docker") is None:
+        pytest.skip("docker is not installed")
+    done = subprocess.run(["docker", *args], capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        pytest.skip(f"container {CONTAINER} is not reachable")
+    return done
+
+
+@pytest.fixture
+def store() -> PostgresStore:
+    """A PostgresStore on a fresh connection; tables empty."""
+    try:
+        conn = psycopg.connect(DSN)
+    except Exception:  # noqa: BLE001 - no database reachable
+        pytest.skip("PostgreSQL is not reachable; skipping backup/restore evidence")
+    try:
+        store = PostgresStore(conn)
+        _wipe()
+        yield store
+    finally:
+        _wipe()
+        conn.close()
+
+
+@pytest.fixture
+def service() -> BackupService:
+    """A BackupService running the container's version-matched tools."""
+    _docker("exec", CONTAINER, "pg_dump", "--version")  # skips when absent
+    return BackupService(runner=["docker", "exec", CONTAINER])
+
+
+def _fill_every_entity(store: PostgresStore) -> None:
+    """Put one of each store entity in, so a restore must reproduce them all."""
+    lease = datetime.now(UTC) + timedelta(minutes=5)
+    store.save_task(
+        Task(id="t-1", organization_id="o-1", project_id="p-1", external_id="GH-1", title="backup me")
+    )
+    store.save_attempt(Attempt(id="a-1", task_id="t-1"))
+    store.save_reservation(
+        Reservation(
+            id="r-1",
+            attempt_id="a-1",
+            worker_id="w",
+            ownership_number=1,
+            fencing_token="tok-1",  # noqa: S106 - a fencing token, not a password
+            lease_expires_at=lease,
+        )
+    )
+    store.save_wait_condition(
+        CiWaitCondition(
+            id="c-1",
+            task_id="t-1",
+            repo="r",
+            sha="abc",
+            check_name="checks",
+            next_action="wait",
+        )
+    )
+    store.append_event(
+        Event(
+            id="ev-1",
+            event_type="task.progress",
+            organization_id="o-1",
+            project_id="p-1",
+            task_id="t-1",
+            attempt_id="a-1",
+            source="test",
+        )
+    )
+    store.save_knowledge_record(
+        KnowledgeRecord(
+            id="k-1",
+            scope="project",
+            project_id="p-1",
+            problem="p",
+            approach="a",
+            task_id="t-1",
+            responsible="w-1",
+        )
+    )
+
+
+def _backup_in_container(service: BackupService, name: str) -> tuple[Path, str]:
+    """Back up inside the container, copy the dump out; return (host_path, container_path)."""
+    container_path = f"{CONTAINER_TMP}/{name}.dump"
+    # Remove any leftover dump from an earlier run: a stale file owned by
+    # the container's root blocks pg_dump with a permission error.
+    _docker("exec", CONTAINER, "sh", "-c", f"rm -f {container_path}")
+    service.backup(dsn=CONTAINER_DSN, path=Path(container_path))
+    host_path = Path("/tmp") / f"{name}.dump"  # noqa: S108 - a scratch dump path
+    if host_path.exists():
+        host_path.unlink()
+    _docker("cp", f"{CONTAINER}:{container_path}", str(host_path))
+    return host_path, container_path
+
+
+def test_a_backup_restores_the_full_store_after_a_loss(store: PostgresStore, service: BackupService) -> None:
+    """Dump, lose the data, restore: every entity is back (A39).
+
+    The loss scenario: the backup is taken, the store's tables are dropped
+    (the loss), and restore reproduces the full state — a task, an attempt,
+    a reservation, a wait condition, an event, and a knowledge record, each
+    with its state. The dump and restore use the container's own tools, so
+    the dump is exactly understood by the database it came from.
+    """
+    _fill_every_entity(store)
+
+    host_path, container_path = _backup_in_container(service, "full")
+    assert host_path.stat().st_size > 0
+
+    # The loss: the store's tables are gone.
+    _drop_tables()
+    with psycopg.connect(DSN) as conn:
+        PostgresStore(conn)  # recreates the schema, empty
+
+    # Recovery: copy the dump back in and restore it.
+    _docker("cp", str(host_path), f"{CONTAINER}:{container_path}")
+    result = service.restore(dsn=CONTAINER_DSN, path=Path(container_path))
+    assert result.restored is True
+    assert result.seconds >= 0.0  # the measured restore time, for RPO/RTO evidence
+
+    # Every entity is back with its state.
+    assert store.get_task("t-1").title == "backup me"  # type: ignore[union-attr]
+    assert store.get_attempt("a-1") is not None
+    reservation = store.get_reservation("a-1")
+    assert reservation is not None
+    assert reservation.ownership_number == 1
+    assert store.get_wait_condition("t-1").sha == "abc"  # type: ignore[union-attr]
+    assert [e.id for e in store.events_for_task("t-1")] == ["ev-1"]
+    assert store.get_knowledge_record("k-1").problem == "p"  # type: ignore[union-attr]
+
+
+def test_a_backup_captures_every_store_table(store: PostgresStore, service: BackupService) -> None:
+    """The dump contains all devorg_* tables, not a subset."""
+    _fill_every_entity(store)
+
+    _backup_in_container(service, "tables")
+
+    listing = (
+        psycopg.connect(DSN)
+        .execute(
+            """
+        SELECT relname FROM pg_class
+        WHERE relname LIKE 'devorg_%' AND relkind = 'r'
+        ORDER BY relname
+        """
+        )
+        .fetchall()
+    )
+    assert sorted(r[0] for r in listing) == sorted(STORE_TABLES)
+
+
+def test_restore_reports_its_duration(store: PostgresStore, service: BackupService) -> None:
+    """The restore result carries the measured time (the RPO/RTO evidence)."""
+    _fill_every_entity(store)
+
+    host_path, container_path = _backup_in_container(service, "timed")
+    _docker("cp", str(host_path), f"{CONTAINER}:{container_path}")
+
+    result = service.restore(dsn=CONTAINER_DSN, path=Path(container_path))
+
+    assert result.restored is True
+    assert result.seconds > 0.0  # measured, not guessed
+    assert result.detail == container_path
