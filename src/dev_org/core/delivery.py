@@ -119,6 +119,7 @@ class DeliveryRunner:
 
         branch = self._branch_for(task)
         self._ensure_clean_workspace(branch)
+        self._check_no_aborted_work(branch)
         # The engine adapter owns how its engine works (commit or not); it
         # returns the commit sha the delivery produced. The core never polls
         # git or knows the engine's internals.
@@ -202,6 +203,26 @@ class DeliveryRunner:
             self._git("checkout", branch)
         else:
             self._git("checkout", "-b", branch)
+
+    def _check_no_aborted_work(self, branch: str) -> None:
+        """Refuse to start a fresh delivery over uncommitted work on the branch.
+
+        An aborted delivery leaves work uncommitted in the tree. Starting a
+        new session over it would silently overwrite or confuse it, so the
+        delivery stops with a concrete message naming the branch and the
+        choice (resume and finish the work, or discard the branch) instead.
+        """
+        status = self._git("status", "--porcelain").strip()
+        if not status:
+            return
+        files = [line.split()[-1] if line.split() else line for line in status.splitlines() if line.strip()]
+        listing = ", ".join(files[:10])
+        message = (
+            f"branch {branch} has uncommitted work from an aborted delivery "
+            f"({listing}); refusing to start a fresh session over it. Resume "
+            "and finish the work, or discard the branch, then retry."
+        )
+        raise DeliveryError(message)
 
     def _rebase_onto_main(self, *, branch: str) -> None:
         """Rebase the working branch on the latest main before opening the PR.

@@ -254,6 +254,36 @@ def test_a_delivery_commits_the_engines_uncommitted_work(workspace: pathlib.Path
     assert "deliver" in log.stdout
 
 
+def test_a_delivery_refuses_to_overwrite_aborted_work_on_the_branch(
+    workspace: pathlib.Path,
+) -> None:
+    """Uncommitted work from an aborted delivery stops the delivery.
+
+    Starting a fresh session over uncommitted work would silently overwrite
+    it. The runner checks the worktree before the engine starts, stops with a
+    concrete message naming the branch and the choice (resume or discard),
+    and opens nothing (issues #119/#121).
+    """
+    runner, git = _make_runner(workspace)
+    # First delivery creates the branch with work committed.
+    runner.deliver(external_id="GH-77")
+
+    # Simulate an aborted delivery: the branch now carries uncommitted work.
+    (workspace / "docs" / "aborted.md").write_text("left by an aborted delivery\n")
+    subprocess.run(
+        ["git", "add", "docs/aborted.md"],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    with pytest.raises(DeliveryError, match="uncommitted work from an aborted delivery"):
+        runner.deliver(external_id="GH-77")
+
+    assert len(git.prs) == 1  # the first delivery's PR only; no second was opened
+
+
 def test_the_acp_adapter_sends_the_commit_convention_in_its_mandate() -> None:
     """The ACP adapter's own directive carries the project's commit convention.
 
