@@ -129,26 +129,45 @@ class DeliveryRunner:
 
     # -- engine ------------------------------------------------------------
 
+    def _engine_commits_itself(self) -> bool:
+        """Whether the engine commits its own work.
+
+        ACP engines (OpenCode, Hermes) write files but leave committing to a
+        human, so they report commits_itself as unavailable; SDK/CLI engines
+        (Claude Code, Codex) can commit and report it as supported. The
+        default is unavailable (conservative): the runner instructs the
+        engine to commit, which an engine that commits itself can ignore.
+        """
+        report = getattr(self.engine, "report_capabilities", None)
+        if report is None:
+            return False
+        value: object = report().commits_itself
+        return value == "supported"
+
     def _run_engine(self, *, task: Task, attempt: Attempt, mandate: str) -> None:
         """Start the engine in the workspace with a clear mandate and budget.
 
-        The mandate includes the commit discipline: the engine works in
-        logical steps and commits each one itself with a descriptive
-        message, instead of leaving all its work uncommitted for the runner
-        to sweep up in one commit (ADR-DEV-001, the repo's write-commit
-        discipline). The runner still commits leftover work as a safety net,
-        but the engine's own commits are the expected path.
+        The mandate carries the project's commit discipline — intent first,
+        small logical commits, English, readable (AGENTS.md, scripts/
+        readable.py) — when the engine does not commit itself (ACP engines).
+        An engine that commits its own work is not told how to commit. The
+        runner still sweeps up leftover work as a safety net.
         """
-        directive = (
-            "\n\nWork in small logical steps. After each step, commit it yourself "
-            "with a descriptive message: `git add <the files you changed>` then "
-            '`git commit -m "<intent-first, what and why>"`. Make one commit per '
-            "logical change, not one giant commit at the end. Do not use `git add -A`; "
-            "stage only the files that belong to this step. Follow the repository's "
-            "commit style: start with a type (feat:/fix:/docs:/test:/refactor:), then "
-            "an intent-first subject a newcomer could follow. Leave the tree clean "
-            "when you are done: every change committed with its own message."
-        )
+        directive = ""
+        if not self._engine_commits_itself():
+            directive = (
+                "\n\nWork in small logical steps and commit each one yourself with "
+                "`git commit`, following this repository's commit convention "
+                "(AGENTS.md, scripts/readable.py): start with a type (feat:/fix:/"
+                "docs:/test:/refactor:), then an intent-first subject in English "
+                "that states what the change is for and where it stood before, in "
+                "words a newcomer could follow. Do not name a file or setting "
+                "before that sentence is explained. Keep every sentence under 30 "
+                "words (the readable.py limit) and the whole message under 80 "
+                "words. Stage only the files of the current step with "
+                "`git add <files>` — never `git add -A` — and make one commit per "
+                "logical change. Leave the tree clean when you are done."
+            )
         self.engine.start_work(
             task=task,
             attempt=attempt,
