@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from dev_org.core import WorkView
-from dev_org.core.work_view import AGENT_SOURCES, STALE_AFTER
+from dev_org.core.work_view import STALE_AFTER
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.store import InMemoryStore
 
@@ -48,8 +48,17 @@ def _attempt(task_id: str, *, status: str = "running", started_at: datetime | No
     )
 
 
-def _progress(task_id: str, *, where: str, source: str = "acp", at: datetime | None = None) -> Event:
-    """An agent-reported working-tree progress event for a task."""
+def _progress(
+    task_id: str, *, where: str, source: str = "acp", at: datetime | None = None, agent: bool = True
+) -> Event:
+    """A progress event for a task; agent-reported unless told otherwise.
+
+    ``agent=False`` builds a same-source event the engine did *not* mark as
+    its own claim, so the view must not treat it as progress.
+    """
+    payload: dict[str, object] = {"files_changed": 1, "files": [where]}
+    if agent:
+        payload["agent_reported"] = True
     return Event(
         id=f"ev-{task_id}-{where}",
         event_type="task.progress",
@@ -60,7 +69,7 @@ def _progress(task_id: str, *, where: str, source: str = "acp", at: datetime | N
         source=source,
         occurred_at=at or datetime.now(UTC),
         recorded_at=at or datetime.now(UTC),
-        payload={"files_changed": 1, "files": [where]},
+        payload=payload,
     )
 
 
@@ -116,6 +125,29 @@ def test_a_verified_source_is_not_agent_reported() -> None:
     assert row["last_verified_progress"] is None  # no agent progress to report
 
 
+def test_an_unknown_engine_is_still_recognized_when_it_marks_its_work() -> None:
+    """The view needs no engine-name register: the adapter's own flag suffices.
+
+    A brand-new engine that no release has seen marks its progress
+    ``agent_reported`` and the view shows it, even though the source name is
+    only now appearing. This is the property that keeps a new adapter from
+    requiring a change in core (ADR-DEV-012).
+    """
+    store = _store_with([(_attempt("t-1"), [_progress("t-1", where="m", source="brand-new-engine-v0")])])
+    row = WorkView(store=store).snapshot()[0]
+    assert row["engine"] == "brand-new-engine-v0"
+    assert row["last_verified_progress"] == "touched m"
+
+
+def test_source_without_the_flag_is_not_progress_even_from_a_known_engine() -> None:
+    """Same engine name, no self-flag: not agent-reported (a verified result)."""
+    store = _store_with([(_attempt("t-1"), [_progress("t-1", where="m", source="acp", agent=False)])])
+    row = WorkView(store=store).snapshot()[0]
+    assert row["progress_is_agent_reported"] is False
+    assert row["last_verified_progress"] is None
+    assert row["engine"] == ""  # no self-claimed progress, no engine inferred
+
+
 def test_a_row_older_than_the_freshness_window_is_stale() -> None:
     """A task idle past STALE_AFTER is shown stale, never current (8.2)."""
     old = datetime.now(UTC) - (STALE_AFTER + timedelta(minutes=5))
@@ -125,10 +157,3 @@ def test_a_row_older_than_the_freshness_window_is_stale() -> None:
     rows = WorkView(store=store).snapshot()[0]
     assert rows["stale"] is True
     assert rows["in_state_seconds"] > STALE_AFTER.total_seconds()
-
-
-def test_the_agent_source_register_listed_in_the_work_view_contract() -> None:
-    """The sources the view treats as agent-reported are the documented set."""
-    assert "acp" in AGENT_SOURCES  # the engine the self-building loop runs on
-    assert "opencode" in AGENT_SOURCES  # the OpenCode ACP adapter's real engine name
-    assert "gateway" not in AGENT_SOURCES  # verified results stay separate

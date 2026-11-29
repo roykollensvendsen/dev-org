@@ -125,9 +125,10 @@ class AcpAdapter:
 
         ``trace_path`` is an optional append-only JSONL file: when set, every
         observed progress event is also appended there, so a separate
-        ``dev-org follow`` process can read it. It is an observability sink,
-        not the authoritative store (issue #90 owns that); nothing is ever
-        read back through it for decisions.
+        ``dev-org follow`` process can read it. It is a temporary observability
+        sink, not the authoritative store: issue #90 owns the durable event
+        log, and this trace is the stopgap until then. Nothing is ever read
+        back through it for decisions.
         """
         self.command = command
         self.acp_args = acp_args
@@ -263,7 +264,7 @@ class AcpAdapter:
             if status:
                 # Record the observed change so follow_run can report honest,
                 # source-verified progress: the files the engine has touched.
-                self._record_progress(task.id, workspace, status)
+                self._record_progress(task, workspace, status)
                 # Safety net: the engine left work uncommitted; commit it so
                 # the delivery is not lost. The engine's own logical commits
                 # are the expected path, so this is the exception.
@@ -301,21 +302,26 @@ class AcpAdapter:
                     "files_changed": snapshot["files_changed"],
                     "files": snapshot["files"],
                     "observed_at": snapshot["observed_at"],
+                    # The engine claims this itself; the view must present it
+                    # as agent-reported, never as a verified result (§8.2).
+                    "agent_reported": True,
                 },
             )
             for snapshot in snapshots
         ]
 
-    def _record_progress(self, task_id: str, workspace: str, status: str) -> None:
+    def _record_progress(self, task: Task, workspace: str, status: str) -> None:
         """Journal one observed working-tree snapshot for a task.
 
         Only files the engine actually touched are kept; the listing is
         bounded so a journal cannot grow without limit while a long delivery
         waits. When a trace file is set, the event is also appended there as
-        one JSON line, so a separate follow process can read it.
+        one JSON line, so a separate follow process can read it. The trace
+        carries the task's real organization and project ids, so the view
+        never fabricates scope.
         """
         files = [line.split()[-1] if line.split() else "" for line in status.splitlines() if line.strip()]
-        snapshots = self._progress.setdefault(task_id, [])
+        snapshots = self._progress.setdefault(task.id, [])
         observed_at = datetime.now(UTC)
         snapshot = {
             "files_changed": len(files),
@@ -329,10 +335,19 @@ class AcpAdapter:
                 self.trace_path,
                 {
                     "event_type": "task.progress",
-                    "task_id": task_id,
+                    "task_id": task.id,
+                    "title": task.title,
+                    "organization_id": task.organization_id,
+                    "project_id": task.project_id,
                     "source": self.engine_name,
                     "occurred_at": observed_at.isoformat(),
-                    "payload": {"files_changed": snapshot["files_changed"], "files": snapshot["files"]},
+                    "payload": {
+                        "files_changed": snapshot["files_changed"],
+                        "files": snapshot["files"],
+                        # The engine claims this itself; the view must present
+                        # it as agent-reported, never as verified (§8.2).
+                        "agent_reported": True,
+                    },
                 },
             )
 

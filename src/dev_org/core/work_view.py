@@ -28,17 +28,16 @@ if TYPE_CHECKING:
 #: A row whose newest data is older than this is "stale", not "in progress".
 STALE_AFTER = timedelta(minutes=30)
 
-#: Event sources that report progress a worker itself claims. Sources that
-#: record verified results (a gateway, board, or CI service) are not in this
-#: set, so the view never sells an agent's own words as a verified result.
-#: The ACP adapters write their engine's real name (opencode, hermes) plus
-#: the generic "acp"; the HTTP/Claude Code/Codex engines use their own tags.
-#: New agents/ engines that report their own progress must register here too.
-AGENT_SOURCES = frozenset({"acp", "opencode", "hermes", "http", "claude-code", "codex"})
-
 
 class WorkView:
-    """A read-only, deterministic view of active work from the event log."""
+    """A read-only, deterministic view of active work from the event log.
+
+    The engines own how they label their own progress: each agent adapter
+    marks its ``task.progress`` events ``payload["agent_reported"] = True``
+    (the ACP adapter, Claude Code, and Codex do). This view never keeps a
+    list of engine names to decide what is agent-reported, so a new engine
+    needs no change here — it only has to mark its own claims.
+    """
 
     def __init__(self, *, store: Store, now: datetime | None = None) -> None:
         """Bind the view to the authoritative store and a clock (injectable)."""
@@ -94,20 +93,24 @@ class WorkView:
         }
 
     def _engine(self, events: list[Event]) -> str:
-        """The engine behind the most recent agent-reported progress."""
+        """The engine behind the most recent agent-reported progress.
+
+        The source tag on the newest agent-flagged event is the engine that
+        claimed it; a new engine names itself, so no register here changes.
+        """
         for event in reversed(events):
-            if event.source in AGENT_SOURCES:
+            if _agent_reported(event):
                 return event.source
         return ""
 
     def _latest(self, events: list[Event]) -> dict[str, object]:
         """The latest reported progress and when it was recorded.
 
-        The ``payload`` of the newest agent-reported event is the last thing
-        the engine verified it did; a row with no agent events carries no
-        fabricated progress.
+        The ``payload`` of the newest ``task.progress`` event the engine
+        marked as its own is the last thing it verified it did; a task with
+        no agent-flagged progress carries no fabricated progress.
         """
-        agent = [e for e in events if e.source in AGENT_SOURCES and e.event_type == "task.progress"]
+        agent = [e for e in events if e.event_type == "task.progress" and _agent_reported(e)]
         if not agent:
             return {"progress": None, "agent_reported": False, "recorded_at": None}
         last = agent[-1]
@@ -128,6 +131,17 @@ def _row_key(row: dict[str, object]) -> tuple[object, int]:
     """The sort key for one work-view row: priority, then longest in state."""
     seconds = row["in_state_seconds"] if isinstance(row["in_state_seconds"], int) else 0
     return (row["priority"], -seconds)
+
+
+def _agent_reported(event: Event) -> bool:
+    """Whether the engine itself marked the event as its own claim.
+
+    The adapters set ``payload["agent_reported"]`` on their progress events;
+    a source with no such flag (a gateway, board, or CI service) is a
+    verified result, not an agent's word.
+    """
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    return payload.get("agent_reported") is True
 
 
 def _describe(payload: dict[str, object]) -> str:
@@ -154,4 +168,4 @@ def _describe(payload: dict[str, object]) -> str:
     return ""
 
 
-__all__ = ["AGENT_SOURCES", "STALE_AFTER", "WorkView"]
+__all__ = ["STALE_AFTER", "WorkView"]

@@ -157,9 +157,9 @@ class CodexAdapter:
             if event_type == "agent_message":
                 text = event.get("text")
                 if isinstance(text, str) and text.strip():
-                    events.append(_event("task.progress", attempt, {"text": text}))
+                    events.append(_event("task.progress", attempt, {"text": text, "agent_reported": True}))
             elif event_type == "item.completed":
-                events.append(_event("task.progress", attempt, {"completed": "item"}))
+                events.append(_event("task.progress", attempt, {"completed": "item", "agent_reported": True}))
         return events
 
     def interrupt_and_end(self, attempt: Attempt) -> None:
