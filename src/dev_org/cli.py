@@ -116,6 +116,11 @@ def follow(args: argparse.Namespace) -> int:
     delivery writes while an engine runs, rebuilds the work view from it, and
     prints one row per task. It is a read-only view (section 3, 8.2): nothing
     here changes the board, the store, or the work.
+
+    The trace is a temporary observability sink, not the authoritative event
+    log — issue #90 (the durable store) owns that, and the WorkView reads the
+    same Store port whether the events come from a database or, until #90, the
+    trace. Nothing here is ever read back for a decision.
     """
     del args
     trace = CONFIG_DIR / "follow.jsonl"
@@ -177,9 +182,10 @@ def _ingest_trace_record(record: dict[str, object], store: InMemoryStore) -> int
         store.save_task(
             Task(
                 id=task_id,
-                organization_id="o-1",
-                project_id="p-1",
-                title=f"{task_id} (from trace)",
+                # The trace carries the task's own scope; nothing is invented.
+                organization_id=str(record.get("organization_id") or ""),
+                project_id=str(record.get("project_id") or ""),
+                title=str(record.get("title") or task_id),
                 priority="P2",
             )
         )

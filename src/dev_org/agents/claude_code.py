@@ -216,7 +216,7 @@ class ClaudeCodeAdapter:
             if message.type == "user":
                 text = _prompt_text(content)
                 if text:
-                    events.append(_event("task.progress", attempt, {"prompt": text}))
+                    events.append(_event("task.progress", attempt, {"prompt": text, "agent_reported": True}))
             elif message.type == "assistant" and isinstance(content, list):
                 for block in content:
                     if block.get("type") == "tool_use":
@@ -228,7 +228,9 @@ class ClaudeCodeAdapter:
                             )
                         )
                     elif block.get("type") == "text" and block.get("text"):
-                        events.append(_event("task.progress", attempt, {"text": block["text"]}))
+                        events.append(
+                            _event("task.progress", attempt, {"text": block["text"], "agent_reported": True})
+                        )
         return events
 
     def interrupt_and_end(self, attempt: Attempt) -> None:

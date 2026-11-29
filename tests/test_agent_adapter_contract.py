@@ -107,8 +107,10 @@ def test_acp_follow_run_reports_observed_progress_never_fabricates():
     # No work observed yet: nothing to report, and none fabricated.
     assert adapter.follow_run(attempt) == []
 
+    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
+
     # The poll loop observed the engine touching two files in the workspace.
-    adapter._record_progress("t-1", "/tmp", " M src/x.py\n?? new.py")  # noqa: S108, SLF001 - scratch path + private method, both intended
+    adapter._record_progress(task, "/tmp", " M src/x.py\n?? new.py")  # noqa: S108, SLF001 - scratch path + private method, both intended
     attempted = adapter.follow_run(attempt)
 
     assert len(attempted) == 1
@@ -120,9 +122,10 @@ def test_acp_follow_run_reports_observed_progress_never_fabricates():
     assert event.schema_version == "dev-org.event.v1"
     assert event.payload["files_changed"] == 2
     assert event.payload["files"] == ["src/x.py", "new.py"]
+    assert event.payload["agent_reported"] is True  # the engine claims its own work
 
     # A second observed change is a second honest event.
-    adapter._record_progress("t-1", "/tmp", " A done.py")  # noqa: S108, SLF001 - scratch path + private method, both intended
+    adapter._record_progress(task, "/tmp", " A done.py")  # noqa: S108, SLF001 - scratch path + private method, both intended
     assert len(adapter.follow_run(attempt)) == 2
 
 
@@ -135,18 +138,23 @@ def test_acp_follow_run_writes_an_appendonly_trace(tmp_path) -> None:
     """
     trace = tmp_path / "follow.jsonl"
     adapter = OpenCodeApcAdapter(command="opencode", version="2.0.29", trace_path=trace)
-    adapter._record_progress("t-1", "/tmp", " M src/x.py")  # noqa: S108, SLF001 - scratch path + private method
+    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="A real task")
+    adapter._record_progress(task, "/tmp", " M src/x.py")  # noqa: S108, SLF001 - scratch path + private method
 
     lines = trace.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 1
     record = json.loads(lines[0])
     assert record["event_type"] == "task.progress"
     assert record["task_id"] == "t-1"
+    assert record["title"] == "A real task"
+    assert record["organization_id"] == "o-1"
+    assert record["project_id"] == "p-1"
     assert record["source"] == "opencode"
     assert "occurred_at" in record
+    assert record["payload"]["agent_reported"] is True
 
     # A second observed change appends a second line; nothing is overwritten.
-    adapter._record_progress("t-1", "/tmp", " A done.py")  # noqa: S108, SLF001
+    adapter._record_progress(task, "/tmp", " A done.py")  # noqa: S108, SLF001
     assert len(trace.read_text(encoding="utf-8").splitlines()) == 2
 
 
