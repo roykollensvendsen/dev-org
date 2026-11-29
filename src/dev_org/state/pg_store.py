@@ -1,0 +1,356 @@
+"""PostgreSQL durable store: the Store contract against a real database.
+
+Implements issue #90 (acceptance test A73, specification 10.1): a durable
+store that persists the delivery path so a crash cannot split state from
+events. The in-memory store is a test double, not evidence of multi-worker
+capacity (A73 says so explicitly); this adapter is the real one.
+
+Design:
+
+- One table per entity; rows are the models' JSONB representations plus the
+  stable ``id`` (and the natural key columns for the lookups the contract
+  needs: task_id, attempt_id, project_id). This keeps the schema thin and
+  lets the Pydantic models stay the single source of shape (section 10.1).
+- ``save_*`` is an UPSERT on the stable id, so a retry replaces the row
+  rather than duplicating it — idempotent under concurrent or repeated
+  claims (A73). Events are append-only with a unique id, so a duplicate
+  event is refused rather than double-consumed.
+- ``atomic()`` is the transaction boundary: state writes and event writes
+  made inside it land in one database transaction, so a crash cannot split
+  them (A73). The Store contract's individual methods each commit
+  independently, exactly like the in-memory store; callers that need
+  state+event to land together use ``atomic()``.
+"""
+
+from __future__ import annotations
+
+import json
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any
+
+from pydantic import BaseModel
+
+from dev_org.state.models import (
+    Attempt,
+    CiWaitCondition,
+    Event,
+    KnowledgeRecord,
+    Reservation,
+    Task,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from psycopg import Connection
+
+
+class PostgresStore:
+    """The Store contract backed by PostgreSQL.
+
+    ``conn`` is an open psycopg connection (or a factory returning one); the
+    adapter creates the schema on first use. Every public method is a
+    single, autocommitted transaction, so reads are consistent and writes
+    idempotent; ``atomic()`` groups several writes into one transaction.
+    """
+
+    def __init__(self, conn: Connection[Any]) -> None:
+        """Bind the store to an open psycopg connection."""
+        self.conn = conn
+        #: Depth of active atomic() blocks. Individual save_* methods commit
+        #: only when this is 0; inside atomic() they join its transaction,
+        #: and the outermost block owns the commit/rollback (A73).
+        self._tx_depth = 0
+        self._ensure_schema()
+
+    # -- schema ------------------------------------------------------------
+
+    def _ensure_schema(self) -> None:
+        """Create the tables if they do not exist (idempotent)."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS devorg_tasks (
+                    id TEXT PRIMARY KEY,
+                    data JSONB NOT NULL,
+                    project_id TEXT NOT NULL,
+                    status TEXT NOT NULL
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS devorg_attempts (
+                    id TEXT PRIMARY KEY,
+                    data JSONB NOT NULL,
+                    task_id TEXT NOT NULL
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS devorg_reservations (
+                    id TEXT PRIMARY KEY,
+                    data JSONB NOT NULL,
+                    attempt_id TEXT NOT NULL
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS devorg_wait_conditions (
+                    id TEXT PRIMARY KEY,
+                    data JSONB NOT NULL,
+                    task_id TEXT NOT NULL
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS devorg_events (
+                    id TEXT PRIMARY KEY,
+                    data JSONB NOT NULL,
+                    task_id TEXT,
+                    seq BIGSERIAL UNIQUE
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS devorg_knowledge_records (
+                    id TEXT PRIMARY KEY,
+                    data JSONB NOT NULL
+                )
+                """
+            )
+        self.conn.commit()
+
+    # -- atomic state+event writes -----------------------------------------
+
+    @contextmanager
+    def atomic(self) -> Iterator[None]:
+        """One transaction: writes inside land together (A73).
+
+        A crash between a state write and an event write cannot split them
+        when both are made inside this block. The outermost block owns the
+        commit; an exception rolls back every write made inside it.
+        """
+        outer = self._tx_depth == 0
+        self._tx_depth += 1
+        try:
+            yield
+        except BaseException:
+            if outer:
+                self.conn.rollback()
+            raise
+        finally:
+            self._tx_depth -= 1
+        if outer:
+            self.conn.commit()
+
+    def _commit_if_standalone(self) -> None:
+        """Commit the write when it is not inside an atomic() block."""
+        if self._tx_depth == 0:
+            self.conn.commit()
+
+    # -- tasks -------------------------------------------------------------
+
+    def save_task(self, task: Task) -> None:
+        """Persist a task, replacing any previous version of the same ID."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO devorg_tasks (id, data, project_id, status)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (id) DO UPDATE
+                  SET data = EXCLUDED.data, project_id = EXCLUDED.project_id, status = EXCLUDED.status
+                """,
+                (task.id, _dump(task), task.project_id, task.status),
+            )
+        self._commit_if_standalone()
+
+    def get_task(self, task_id: str) -> Task | None:
+        """Return the task with that ID, or None if it is not stored."""
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT data FROM devorg_tasks WHERE id = %s", (task_id,))
+            row = cur.fetchone()
+        return _load(row[0], Task) if row else None
+
+    def all_tasks(self) -> list[Task]:
+        """Return every task in the store, in no guaranteed order."""
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT data FROM devorg_tasks")
+            return [_load(r[0], Task) for r in cur.fetchall()]
+
+    def ready_tasks(self, project_id: str) -> list[Task]:
+        """Return the ready tasks for a project, most urgent first (A03)."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT data FROM devorg_tasks
+                WHERE project_id = %s AND status = 'Ready'
+                ORDER BY data->>'priority' ASC, data->>'created_at' ASC
+                """,
+                (project_id,),
+            )
+            return [_load(r[0], Task) for r in cur.fetchall()]
+
+    # -- attempts ----------------------------------------------------------
+
+    def save_attempt(self, attempt: Attempt) -> None:
+        """Persist an attempt, replacing any previous version of the same ID."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO devorg_attempts (id, data, task_id)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (id) DO UPDATE
+                  SET data = EXCLUDED.data, task_id = EXCLUDED.task_id
+                """,
+                (attempt.id, _dump(attempt), attempt.task_id),
+            )
+        self._commit_if_standalone()
+
+    def get_attempt(self, attempt_id: str) -> Attempt | None:
+        """Return the stored attempt, or None."""
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT data FROM devorg_attempts WHERE id = %s", (attempt_id,))
+            row = cur.fetchone()
+        return _load(row[0], Attempt) if row else None
+
+    def attempts_for_task(self, task_id: str) -> list[Attempt]:
+        """Return every attempt recorded for a task, oldest first."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT data FROM devorg_attempts WHERE task_id = %s ORDER BY data->>'started_at' ASC",
+                (task_id,),
+            )
+            return [_load(r[0], Attempt) for r in cur.fetchall()]
+
+    # -- reservations ------------------------------------------------------
+
+    def save_reservation(self, reservation: Reservation) -> None:
+        """Persist the current reservation for an attempt, replacing the old one."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO devorg_reservations (id, data, attempt_id)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (id) DO UPDATE
+                  SET data = EXCLUDED.data, attempt_id = EXCLUDED.attempt_id
+                """,
+                (reservation.id, _dump(reservation), reservation.attempt_id),
+            )
+        self._commit_if_standalone()
+
+    def get_reservation(self, attempt_id: str) -> Reservation | None:
+        """Return the current reservation for an attempt, or None."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT data FROM devorg_reservations WHERE attempt_id = %s "
+                "ORDER BY data->>'created_at' DESC LIMIT 1",
+                (attempt_id,),
+            )
+            row = cur.fetchone()
+        return _load(row[0], Reservation) if row else None
+
+    # -- events ------------------------------------------------------------
+
+    def append_event(self, event: Event) -> None:
+        """Append an event to the append-only log.
+
+        The event's stable id is the primary key, so a duplicate append is
+        refused rather than double-consumed (A73): a retry of the same event
+        cannot create a second copy, and the refusal does not abort the
+        connection's transaction.
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO devorg_events (id, data, task_id) VALUES (%s, %s, %s) "
+                "ON CONFLICT (id) DO NOTHING",
+                (event.id, _dump(event), event.task_id),
+            )
+            if cur.rowcount == 0:
+                msg = f"event {event.id} already appended; refusing a duplicate"
+                raise ValueError(msg)
+        self._commit_if_standalone()
+
+    def events_for_task(self, task_id: str) -> list[Event]:
+        """Return every event recorded for a task, in order."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT data FROM devorg_events WHERE task_id = %s ORDER BY seq ASC",
+                (task_id,),
+            )
+            return [_load(r[0], Event) for r in cur.fetchall()]
+
+    # -- wait conditions ---------------------------------------------------
+
+    def save_wait_condition(self, condition: CiWaitCondition) -> None:
+        """Persist a wait condition, replacing any previous version for its task."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO devorg_wait_conditions (id, data, task_id)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (id) DO UPDATE
+                  SET data = EXCLUDED.data, task_id = EXCLUDED.task_id
+                """,
+                (condition.id, _dump(condition), condition.task_id),
+            )
+        self._commit_if_standalone()
+
+    def get_wait_condition(self, task_id: str) -> CiWaitCondition | None:
+        """Return the stored wait condition for a task, or None."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT data FROM devorg_wait_conditions WHERE task_id = %s "
+                "ORDER BY data->>'created_at' DESC LIMIT 1",
+                (task_id,),
+            )
+            row = cur.fetchone()
+        return _load(row[0], CiWaitCondition) if row else None
+
+    # -- knowledge records -------------------------------------------------
+
+    def save_knowledge_record(self, record: KnowledgeRecord) -> None:
+        """Persist a knowledge record, replacing any previous version of its ID."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO devorg_knowledge_records (id, data)
+                VALUES (%s, %s)
+                ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data
+                """,
+                (record.id, _dump(record)),
+            )
+        self._commit_if_standalone()
+
+    def get_knowledge_record(self, record_id: str) -> KnowledgeRecord | None:
+        """Return the knowledge record with that ID, or None."""
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT data FROM devorg_knowledge_records WHERE id = %s", (record_id,))
+            row = cur.fetchone()
+        return _load(row[0], KnowledgeRecord) if row else None
+
+    def all_knowledge_records(self) -> list[KnowledgeRecord]:
+        """Return every knowledge record in the store."""
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT data FROM devorg_knowledge_records")
+            return [_load(r[0], KnowledgeRecord) for r in cur.fetchall()]
+
+
+#: The model classes the JSONB rows are rebuilt as (section 10.1).
+
+
+def _dump(model: BaseModel) -> str:
+    """A model as its JSONB representation."""
+    return json.dumps(model.model_dump(mode="json"), default=str)
+
+
+def _load[T: BaseModel](data: object, model: type[T]) -> T:
+    """Rebuild a model from its JSONB representation."""
+    return model.model_validate(data)
+
+
+__all__ = ["PostgresStore"]

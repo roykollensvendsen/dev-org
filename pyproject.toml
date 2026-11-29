@@ -19,6 +19,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.13", "mypy>=1.11"]
+store-pg = [
+    "psycopg[binary]>=3.2",
+]
 
 [project.scripts]
 dev-org = "dev_org.cli:main"

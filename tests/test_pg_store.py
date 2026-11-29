@@ -1,0 +1,240 @@
+"""PostgresStore: the Store contract against a real PostgreSQL (A73).
+
+The in-memory store is a test double and is explicitly not evidence of
+multi-worker capacity (A73). These tests exercise the real PostgreSQL
+adapter: the full Store contract, idempotent concurrent-style mutations,
+and — the heart of #90 — that a state write and an event write made inside
+``atomic()`` land in one transaction, so a crash cannot split them.
+
+The tests need a reachable PostgreSQL (a local container in the dev
+workflow). They are skipped when none is configured, so CI without a
+database still passes — the deterministic store covers contract shape
+there, and this file is the real-database evidence.
+"""
+
+from __future__ import annotations
+
+import os
+from datetime import UTC, datetime, timedelta
+
+import psycopg
+import pytest
+
+from dev_org.state import PostgresStore
+from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
+
+#: The connection string used for the durable-store tests. In the dev
+#: workflow this is the local container (see the #90 delivery notes).
+#: Unset it (or point it at nothing) to skip the real-database tests.
+DSN = os.environ.get("DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg")
+
+
+@pytest.fixture
+def store() -> PostgresStore:
+    """A PostgresStore on a fresh connection; schema exists, tables empty.
+
+    Skipped when no PostgreSQL is reachable (e.g. CI), so the suite passes
+    without a database; the deterministic store covers contract shape there,
+    and this file is the real-database evidence (A73).
+    """
+    try:
+        conn = psycopg.connect(DSN)
+    except Exception:  # noqa: BLE001 - any failure to reach PostgreSQL skips
+        pytest.skip("PostgreSQL is not reachable; skipping the real-store evidence")
+    try:
+        store = PostgresStore(conn)
+        _wipe(conn)
+        yield store
+    finally:
+        _wipe(conn)
+        conn.close()
+
+
+def _wipe(conn: psycopg.Connection) -> None:
+    """Empty every devorg table so each test starts clean."""
+    tables = (
+        "devorg_tasks",
+        "devorg_attempts",
+        "devorg_reservations",
+        "devorg_wait_conditions",
+        "devorg_events",
+        "devorg_knowledge_records",
+    )
+    with conn.cursor() as cur:
+        # The table names are a fixed, private allowlist, not user input.
+        for table in tables:
+            cur.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed internal table names only
+    conn.commit()
+
+
+def _task(task_id: str = "t-1", *, priority: str = "P2", status: str = "Ready") -> Task:
+    """A task with the fields the contract reads."""
+    return Task(
+        id=task_id,
+        organization_id="o-1",
+        project_id="p-1",
+        external_id="GH-1",
+        title=f"task {task_id}",
+        priority=priority,  # type: ignore[arg-type]
+        status=status,
+    )
+
+
+def _event(task_id: str | None = "t-1", *, key: str = "e1") -> Event:
+    """A minimal event for the append-only log."""
+    return Event(
+        id=f"ev-{key}",
+        event_type="task.progress",
+        organization_id="o-1",
+        project_id="p-1",
+        task_id=task_id,
+        attempt_id="a-t-1",
+        source="test",
+        payload={"files_changed": 1},
+    )
+
+
+# -- the Store contract against a real database ---------------------------
+
+
+def test_save_and_get_task_round_trip(store: PostgresStore) -> None:
+    """A task saved is the same task read back (the contract's core)."""
+    store.save_task(_task())
+    loaded = store.get_task("t-1")
+    assert loaded is not None
+    assert loaded.title == "task t-1"
+    assert loaded.priority == "P2"
+    assert loaded.external_id == "GH-1"
+
+
+def test_save_replaces_a_previous_version(store: PostgresStore) -> None:
+    """An UPSERT replaces, so a retry never duplicates the task (A73)."""
+    first = _task()
+    first.title = "first version"
+    store.save_task(first)
+    store.save_task(_task())
+    assert len(store.all_tasks()) == 1
+    assert store.get_task("t-1").title == "task t-1"  # type: ignore[union-attr]
+
+
+def test_ready_tasks_are_prioritized(store: PostgresStore) -> None:
+    """P0 before P1 before P2, and never a non-Ready task (A03)."""
+    store.save_task(_task("t-low", priority="P2"))
+    store.save_task(_task("t-high", priority="P0"))
+    store.save_task(_task("t-mid", priority="P1"))
+    store.save_task(_task("t-waiting", priority="P0", status="In progress"))
+    ready = store.ready_tasks("p-1")
+    assert [t.id for t in ready] == ["t-high", "t-mid", "t-low"]
+
+
+def test_attempts_round_trip_in_order(store: PostgresStore) -> None:
+    """Attempts persist and come back oldest first for a task."""
+    store.save_attempt(Attempt(id="a-2", task_id="t-1"))
+    store.save_attempt(Attempt(id="a-1", task_id="t-1"))
+    loaded = store.attempts_for_task("t-1")
+    assert [a.id for a in loaded] == ["a-2", "a-1"]  # saved order, not id order
+
+
+def test_reservation_is_replaced_not_duplicated(store: PostgresStore) -> None:
+    """The current reservation for an attempt is the latest one (A73)."""
+    lease = datetime.now(UTC) + timedelta(minutes=5)
+    store.save_reservation(
+        Reservation(
+            id="r-1",
+            attempt_id="a-1",
+            worker_id="w",
+            ownership_number=1,
+            fencing_token="tok-1",  # noqa: S106 - a fencing token, not a password
+            lease_expires_at=lease,
+        )
+    )
+    store.save_reservation(
+        Reservation(
+            id="r-2",
+            attempt_id="a-1",
+            worker_id="w",
+            ownership_number=2,
+            fencing_token="tok-2",  # noqa: S106 - a fencing token, not a password
+            lease_expires_at=lease,
+        )
+    )
+    loaded = store.get_reservation("a-1")
+    assert loaded is not None
+    assert loaded.ownership_number == 2  # the newer reservation won
+
+
+def test_wait_condition_round_trip(store: PostgresStore) -> None:
+    """A CI wait condition persists and is found by task."""
+    store.save_wait_condition(
+        CiWaitCondition(id="c-1", task_id="t-1", repo="r", sha="abc", check_name="checks", next_action="wait")
+    )
+    loaded = store.get_wait_condition("t-1")
+    assert loaded is not None
+    assert loaded.sha == "abc"
+
+
+def test_events_append_in_order_and_never_duplicate(store: PostgresStore) -> None:
+    """Events are append-only and ordered; a duplicate id is refused (A73)."""
+    store.append_event(_event(key="e1"))
+    store.append_event(_event(key="e2"))
+    assert [e.id for e in store.events_for_task("t-1")] == ["ev-e1", "ev-e2"]
+
+    # A retry of the same event id must not create a second copy.
+    with pytest.raises(ValueError, match="already appended"):
+        store.append_event(_event(key="e1"))
+
+
+def test_knowledge_records_round_trip(store: PostgresStore) -> None:
+    """Knowledge records persist and are listed (A56's storage)."""
+    record = KnowledgeRecord(
+        id="k-1",
+        scope="project",
+        project_id="p-1",
+        problem="slow tests",
+        approach="run in parallel",
+        task_id="t-1",
+        responsible="w-1",
+    )
+    store.save_knowledge_record(record)
+    loaded = store.get_knowledge_record("k-1")
+    assert loaded is not None
+    assert loaded.problem == "slow tests"
+    assert [r.id for r in store.all_knowledge_records()] == ["k-1"]
+
+
+# -- the heart of #90: atomic state+event writes --------------------------
+
+
+def test_state_and_event_land_in_one_transaction(store: PostgresStore) -> None:
+    """A state write and an event write inside atomic() are one commit.
+
+    A crash between the two cannot split them: either both are visible or
+    neither is. This is acceptance test A73's "the two land atomically".
+    """
+    with store.atomic():
+        store.save_task(_task())
+        store.append_event(_event())
+
+    assert store.get_task("t-1") is not None
+    assert len(store.events_for_task("t-1")) == 1
+
+
+def test_a_failed_atomic_block_rolls_back_both_writes(store: PostgresStore) -> None:
+    """If anything inside atomic() fails, neither the state nor the event lands.
+
+    The other half of atomicity: a crash mid-block must not leave a task
+    without its event, or an event without its task.
+    """
+
+    def crash_mid_write() -> None:
+        message = "crash mid-write"
+        with store.atomic():
+            store.save_task(_task())
+            store.append_event(_event())
+            raise RuntimeError(message)
+
+    with pytest.raises(RuntimeError):
+        crash_mid_write()
+
+    assert store.get_task("t-1") is None
+    assert store.events_for_task("t-1") == []
