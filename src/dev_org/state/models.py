@@ -124,6 +124,36 @@ class Checkpoint(DomainModel):
     created_at: datetime = Field(default_factory=UTCNOW)
 
 
+class KnowledgeRecord(DomainModel):
+    """A small, durable, searchable experience record (specification 8.6).
+
+    Experience memory, not conversation history: one record holds a scoped
+    lesson with its scope, source task, evidence, custodian, and status. The
+    scope names the knowledge space (organization, role, project, component,
+    or worker working note); the status distinguishes proposal, checked, and
+    refuted. Where the experience can go stale, the record names the relevant
+    code/tool/policy/environment version and when it should be reassessed.
+    """
+
+    scope: Literal["organization", "role", "project", "component", "worker"]
+    #: The scope-specific owner. Exactly one of these identifies where the
+    #: record lives; the others stay unset for that scope.
+    role_id: str | None = None
+    project_id: str | None = None
+    component: str | None = None
+    worker_id: str | None = None
+    problem: str  # problem or context the record answers
+    approach: str  # recommended approach or pitfall
+    task_id: str  # the source task the lesson came from
+    evidence: list[str] = Field(default_factory=list)
+    responsible: str  # who curates the record
+    status: Literal["proposal", "checked", "refuted"] = "proposal"
+    version_info: str | None = None  # relevant code/tool/policy/environment version
+    reassess_at: datetime | None = None  # when it should be reviewed again
+    target_audience: str | None = None  # stated target audience for sharing
+    registered_at: datetime = Field(default_factory=UTCNOW)
+
+
 class Event(DomainModel):
     """An append-only, versioned record of what happened.
 

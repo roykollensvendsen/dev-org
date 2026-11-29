@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Attempt, CiWaitCondition, Event, Reservation, Task
+    from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
 
 
 @runtime_checkable
@@ -78,6 +78,18 @@ class Store(Protocol):
         """Return the ready tasks for a project."""
         ...
 
+    def save_knowledge_record(self, record: KnowledgeRecord) -> None:
+        """Persist a knowledge record, replacing any previous version of its ID."""
+        ...
+
+    def get_knowledge_record(self, record_id: str) -> KnowledgeRecord | None:
+        """Return the knowledge record with that ID, or None."""
+        ...
+
+    def all_knowledge_records(self) -> list[KnowledgeRecord]:
+        """Return every knowledge record in the store."""
+        ...
+
 
 #: Dispatch order for the queue, most urgent first (specification section 1).
 PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2}
@@ -96,6 +108,7 @@ class InMemoryStore:
     attempts: dict[str, Attempt] = field(default_factory=dict)
     reservations: dict[str, Reservation] = field(default_factory=dict)
     wait_conditions: dict[str, CiWaitCondition] = field(default_factory=dict)
+    knowledge_records: dict[str, KnowledgeRecord] = field(default_factory=dict)
     events: list[Event] = field(default_factory=list)
 
     def save_task(self, task: Task) -> None:
@@ -157,3 +170,15 @@ class InMemoryStore:
         ready = [t for t in self.tasks.values() if t.project_id == project_id and t.status == "Ready"]
         ready.sort(key=lambda t: (PRIORITY_ORDER.get(t.priority, 3), t.created_at))
         return ready
+
+    def save_knowledge_record(self, record: KnowledgeRecord) -> None:
+        """Store a knowledge record under its ID."""
+        self.knowledge_records[record.id] = record
+
+    def get_knowledge_record(self, record_id: str) -> KnowledgeRecord | None:
+        """Return the stored knowledge record, or None."""
+        return self.knowledge_records.get(record_id)
+
+    def all_knowledge_records(self) -> list[KnowledgeRecord]:
+        """Return every stored knowledge record."""
+        return list(self.knowledge_records.values())
