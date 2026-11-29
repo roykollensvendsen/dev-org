@@ -35,11 +35,14 @@ from dev_org.core.snapshot import (
 )
 from dev_org.core.startup import ProjectMapping, RepoFacts, StartupAdapter, StartupOperation
 from dev_org.core.test_planner import CheckReuse, Diff, MutationPlan, SelectionPlanner, TestSelection
+from dev_org.core.work_view import AGENT_SOURCES, STALE_AFTER, WorkView
 from dev_org.state.models import Reservation, Task
 
 __all__ = [
+    "AGENT_SOURCES",
     "PROGRAM_VERSION",
     "SNAPSHOT_SCHEMA",
+    "STALE_AFTER",
     "ActivationGates",
     "ActivationRefusedError",
     "ActivationService",
@@ -90,6 +93,7 @@ __all__ = [
     "TaskLifecycle",
     "TaskRequirements",
     "TestSelection",
+    "WorkView",
     "WorkerNode",
     "Workspace",
     "WorkspaceConflictError",

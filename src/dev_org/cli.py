@@ -9,16 +9,21 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import uuid
+from datetime import UTC, datetime
 
 from dev_org.agents.acp_adapter import OpenCodeApcAdapter
 from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
+from dev_org.core.work_view import WorkView
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.service import GatewayService
+from dev_org.state.models import Attempt, Event, Task
+from dev_org.state.store import InMemoryStore
 
 #: Every verb this command has. The documentation test requires each one to
 #: appear in a worked example, so a verb cannot be added without one.
-COMMANDS: tuple[str, ...] = ("check", "deliver", "init", "work")
+COMMANDS: tuple[str, ...] = ("check", "deliver", "follow", "init", "work")
 
 #: dev-org's own config, where the GitHub App id and the repo live.
 CONFIG_DIR = pathlib.Path.home() / ".config" / "dev-org"
@@ -104,6 +109,110 @@ def work(args: argparse.Namespace) -> int:
     return _run_delivery(args, external_id=f"GH-{chosen.external_id}")
 
 
+def follow(args: argparse.Namespace) -> int:
+    """Show what the workers are doing now, from the progress trace.
+
+    Reads the append-only trace ``~/.config/dev-org/follow.jsonl`` that a
+    delivery writes while an engine runs, rebuilds the work view from it, and
+    prints one row per task. It is a read-only view (section 3, 8.2): nothing
+    here changes the board, the store, or the work.
+    """
+    del args
+    trace = CONFIG_DIR / "follow.jsonl"
+    store = InMemoryStore()
+    loaded = _load_trace(trace, store)
+    if not loaded:
+        print("dev-org follow: no progress in flight right now.")  # noqa: T201
+        return 0
+    rows = WorkView(store=store).snapshot()
+    if not rows:
+        print(f"dev-org follow: read {loaded} trace events but no work rows; nothing to show")  # noqa: T201
+        return 0
+    print(f"dev-org follow: {len(rows)} task(s) in progress (events read: {loaded})")  # noqa: T201
+    for row in rows:
+        status = row["status"]
+        engine = row["engine"] or "?"
+        progress = row["last_verified_progress"] or "no verified progress yet"
+        stale_mark = "  [STALE]" if row["stale"] else ""
+        print(  # noqa: T201
+            f"  {row['priority']} {row['task_id']} [{status}] engine={engine}{stale_mark}\n"
+            f"      {row['title']}\n"
+            f"      last: {progress}"
+        )
+    return 0
+
+
+def _load_trace(trace: pathlib.Path, store: InMemoryStore) -> int:
+    """Load every JSON line of the trace into the store; return the count.
+
+    A line carrying task/progress data becomes a Task (if new) and an
+    Attempt (if new) plus one Event, so the work view has the objects it
+    reads (section 8.2). Malformed or unknown lines are skipped, never
+    treated as a fabricated result.
+    """
+    if not trace.exists():
+        return 0
+    count = 0
+    try:
+        lines = trace.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return 0
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict):
+            continue
+        count += _ingest_trace_record(record, store)
+    return count
+
+
+def _ingest_trace_record(record: dict[str, object], store: InMemoryStore) -> int:
+    """Load one trace record into the store; 1 when it added an event."""
+    task_id = str(record.get("task_id") or "")
+    if not task_id:
+        return 0
+    if store.get_task(task_id) is None:
+        store.save_task(
+            Task(
+                id=task_id,
+                organization_id="o-1",
+                project_id="p-1",
+                title=f"{task_id} (from trace)",
+                priority="P2",
+            )
+        )
+    attempt = store.attempts_for_task(task_id)
+    if not attempt:
+        store.save_attempt(Attempt(id=f"a-{task_id}", task_id=task_id, status="running"))
+    store.append_event(_event_from_trace(record, task_id=task_id, attempt_id=f"a-{task_id}"))
+    return 1
+
+
+def _event_from_trace(record: dict[str, object], *, task_id: str, attempt_id: str) -> Event:
+    """The Event model for one trace record (schema dev-org.event.v1)."""
+    payload = record.get("payload")
+    occurred = record.get("occurred_at")
+    return Event(
+        id=f"ev-{uuid.uuid4().hex[:12]}",
+        event_type=str(record.get("event_type") or "task.progress"),
+        organization_id="o-1",
+        project_id="p-1",
+        task_id=task_id,
+        attempt_id=attempt_id,
+        source=str(record.get("source") or "acp"),
+        occurred_at=_parse_ts(occurred) if occurred else datetime.now(UTC),
+        recorded_at=datetime.now(UTC),
+        payload=payload if isinstance(payload, dict) else {},
+    )
+
+
+def _parse_ts(value: object) -> datetime:
+    """A datetime from an ISO string the trace wrote (UTC)."""
+    return datetime.fromisoformat(str(value))
+
+
 def _gh() -> str:
     """The gh executable's absolute path (S607: no partial path)."""
     found = shutil.which("gh")
@@ -168,8 +277,11 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     adapter = GitHubAdapter(app_id=int(app_id), private_key_path=PEM_FILE, repo=args.repo)
     gateway = GatewayService(board=adapter, git=adapter, policy=make_policy(), ownership=lambda: True)
     # Choosing the engine is the caller's job (adapter selection), never the
-    # core's: the runner only knows the EngineAdapter contract.
-    engine = OpenCodeApcAdapter()
+    # core's: the runner only knows the EngineAdapter contract. The ACP engine
+    # writes an append-only progress trace that `dev-org follow` reads while
+    # the delivery runs; it is an observability sink, not the store (#90).
+    trace = CONFIG_DIR / "follow.jsonl"
+    engine = OpenCodeApcAdapter(trace_path=trace)
     runner = DeliveryRunner(workspace=workspace, gateway=gateway, engine=engine)
     try:
         result = runner.deliver(external_id=external_id)
@@ -200,6 +312,8 @@ def main(argv: list[str] | None = None) -> int:
         return deliver(args)
     if args.command == "work":
         return work(args)
+    if args.command == "follow":
+        return follow(args)
     if args.command == "init":
         return init(args)
     sys.stdout.write("dev-org: nothing to do yet; try 'dev-org check', 'dev-org work', or 'dev-org init'\n")
