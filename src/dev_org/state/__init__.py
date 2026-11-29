@@ -1,6 +1,7 @@
 """State and events module: durable state, checkpoints, and the event log."""
 
 from dev_org.state.backup import STORE_TABLES, BackupError, BackupService, RestoreResult
+from dev_org.state.log_exporter import ExportFailure, ExportReport, LogExporter
 from dev_org.state.messages import Message, MessageInbox
 from dev_org.state.models import (
     Attempt,
@@ -23,8 +24,11 @@ __all__ = [
     "Checkpoint",
     "CiWaitCondition",
     "Event",
+    "ExportFailure",
+    "ExportReport",
     "InMemoryStore",
     "KnowledgeRecord",
+    "LogExporter",
     "Message",
     "MessageInbox",
     "PostgresOperationJournal",
