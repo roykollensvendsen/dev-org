@@ -2,9 +2,10 @@
 
 from dev_org.gateway.a2a import A2A_PROTOCOL, A2AAdapter, AgentCard
 from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.migration import BoardMigration, MigrationReport
+from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.gateway.migration import WORK_V1, BoardMigration, MigrationReport
 from dev_org.gateway.protocol import BoardAdapter, Gateway, GitPrAdapter
-from dev_org.gateway.redmine import WORK_V1, InMemoryRedmine, RedmineAdapter
+from dev_org.gateway.redmine import InMemoryRedmine, RedmineAdapter
 from dev_org.gateway.service import ExternalOperation, GatewayService, OperationJournal
 
 __all__ = [
@@ -20,6 +21,8 @@ __all__ = [
     "GitHubAdapter",
     "GitPrAdapter",
     "InMemoryRedmine",
+    "LocalBoard",
+    "LocalBoardAdapter",
     "MigrationReport",
     "OperationJournal",
     "RedmineAdapter",
