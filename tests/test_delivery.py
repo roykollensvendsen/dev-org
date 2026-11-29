@@ -13,6 +13,7 @@ step; this file is deterministic and always runs.
 
 from __future__ import annotations
 
+import contextlib
 import pathlib
 import subprocess
 
@@ -122,6 +123,19 @@ class WritesWithoutCommit:
         (where / "docs" / "engine-wrote.md").write_text("Written by the engine, committed by the runner.\n")
 
 
+class RecordingEngine:
+    """An engine that captures the mandate it was given."""
+
+    def __init__(self) -> None:
+        """Start with no captured mandate."""
+        self.mandate: str | None = None
+
+    def start_work(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> None:
+        """Record the mandate; the runner's commit safety net handles the rest."""
+        del task, attempt, budget, workspace
+        self.mandate = mandate
+
+
 def _git(where: pathlib.Path, *args: str) -> None:
     """Run git in the working copy; a failure is a test error."""
     done = subprocess.run(["git", *args], cwd=where, capture_output=True, text=True, check=False)
@@ -186,6 +200,31 @@ def test_a_delivery_commits_the_engines_uncommitted_work(workspace: pathlib.Path
         check=False,
     )
     assert "deliver" in log.stdout
+
+
+def test_the_engine_is_instructed_to_make_logical_commits(workspace: pathlib.Path) -> None:
+    """The engine is told to commit each logical step itself.
+
+    A delivery is not one giant commit swept up by the runner; the mandate
+    instructs the engine to commit its own logical steps.
+    """
+    engine = RecordingEngine()
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=engine,
+        engine_budget_s=5,
+    )
+
+    # A delivery starts the engine; use a short budget so the safety net
+    # kicks in after the engine records the mandate without writing.
+    with contextlib.suppress(DeliveryError):
+        runner.deliver(external_id="GH-82")
+
+    assert engine.mandate is not None
+    assert "git commit" in engine.mandate
+    assert "one commit per logical change" in engine.mandate
+    assert "Do not use `git add -A`" in engine.mandate  # never stage everything
 
 
 def test_a_delivery_with_no_engine_commit_opens_no_pr(workspace: pathlib.Path) -> None:
