@@ -19,6 +19,7 @@ import subprocess
 
 import pytest
 
+from dev_org.agents.protocol import Capabilities
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
 
 
@@ -126,9 +127,17 @@ class WritesWithoutCommit:
 class RecordingEngine:
     """An engine that captures the mandate it was given."""
 
-    def __init__(self) -> None:
-        """Start with no captured mandate."""
+    def __init__(self, *, commits_itself: bool = False) -> None:
+        """Whether the engine commits its own work (reported as a capability)."""
         self.mandate: str | None = None
+        self._commits_itself = commits_itself
+
+    def report_capabilities(self) -> Capabilities:
+        """A minimal capability report the runner asks for."""
+        return Capabilities(
+            version="test",
+            commits_itself="supported" if self._commits_itself else "unavailable",
+        )
 
     def start_work(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> None:
         """Record the mandate; the runner's commit safety net handles the rest."""
@@ -208,7 +217,7 @@ def test_the_engine_is_instructed_to_make_logical_commits(workspace: pathlib.Pat
     A delivery is not one giant commit swept up by the runner; the mandate
     instructs the engine to commit its own logical steps.
     """
-    engine = RecordingEngine()
+    engine = RecordingEngine(commits_itself=False)
     runner = DeliveryRunner(
         workspace=workspace,
         gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
@@ -224,7 +233,31 @@ def test_the_engine_is_instructed_to_make_logical_commits(workspace: pathlib.Pat
     assert engine.mandate is not None
     assert "git commit" in engine.mandate
     assert "one commit per logical change" in engine.mandate
-    assert "Do not use `git add -A`" in engine.mandate  # never stage everything
+    assert "never `git add -A`" in engine.mandate  # never stage everything
+    assert "readable.py" in engine.mandate  # the project's own convention
+
+
+def test_an_engine_that_commits_itself_is_not_told_how_to_commit(
+    workspace: pathlib.Path,
+) -> None:
+    """An engine that commits itself gets no commit directive.
+
+    The project's convention is its own job (section 4.1).
+    """
+    engine = RecordingEngine(commits_itself=True)
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=engine,
+        engine_budget_s=5,
+    )
+
+    with contextlib.suppress(DeliveryError):
+        runner.deliver(external_id="GH-83")
+
+    assert engine.mandate is not None
+    assert "git commit" not in engine.mandate  # no commit directive
+    assert "Improve the docs" in engine.mandate  # the task mandate is intact
 
 
 def test_a_delivery_with_no_engine_commit_opens_no_pr(workspace: pathlib.Path) -> None:

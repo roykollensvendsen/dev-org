@@ -127,6 +127,7 @@ class AcpAdapter:
             resume="supported",
             delegation="unavailable",
             usage_measurement="unavailable",
+            commits_itself="unavailable",  # ACP writes files but leaves committing to a human
         )
 
     @asynccontextmanager
