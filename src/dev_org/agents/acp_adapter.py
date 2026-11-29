@@ -15,13 +15,17 @@ mirror those operations.
 from __future__ import annotations
 
 import asyncio
+import re
+import shutil
+import subprocess as sp
+import time
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any
 
 from acp.client.connection import Client, TextContentBlock  # type: ignore[attr-defined]  # SDK does not export these in __all__
 from acp.stdio import spawn_agent_process
 
-from dev_org.agents.protocol import Capabilities
+from dev_org.agents.protocol import Capabilities, EngineError
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -160,6 +164,89 @@ class AcpAdapter:
                 )
 
         asyncio.run(_start())
+
+    def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
+        """Run one delivery to completion in ``workspace``; return the commit sha.
+
+        ACP engines write files but leave committing to a human, so this
+        adapter owns the whole translation: it starts the session with the
+        project's commit convention in the mandate, waits for the engine's
+        work (the ACP follow_run channel is not built yet, so it polls the
+        working tree), and commits leftover work itself rather than losing
+        it. The core never needs to know any of this (section 4.1).
+        """
+        self.start_work(
+            task=task,
+            attempt=attempt,
+            mandate=f"{mandate or 'Improve this repository.'}{self.delivery_directive()}",
+            budget=budget,
+            workspace=workspace,
+        )
+        return self._wait_and_commit(task=task, budget=budget, workspace=workspace)
+
+    def delivery_directive(self) -> str:
+        """The commit convention this adapter adds to every delivery mandate.
+
+        ACP engines are told to commit each logical step themselves; the
+        convention is the project's real one (AGENTS.md, scripts/readable.py),
+        not a guessed variant. The adapter owns this, so the core stays
+        engine-agnostic.
+        """
+        return (
+            "\n\nWork in small logical steps and commit each one yourself with "
+            "`git commit`, following this repository's commit convention "
+            "(AGENTS.md, scripts/readable.py): start with a type (feat:/fix:/"
+            "docs:/test:/refactor:), then an intent-first subject in English "
+            "that states what the change is for and where it stood before, in "
+            "words a newcomer could follow. Do not name a file or setting "
+            "before that sentence is explained. Keep every sentence under 30 "
+            "words (the readable.py limit) and the whole message under 80 "
+            "words. Stage only the files of the current step with "
+            "`git add <files>` — never `git add -A` — and make one commit per "
+            "logical change. Leave the tree clean when you are done."
+        )
+
+    def _wait_and_commit(self, *, task: Task, budget: str, workspace: str) -> str:
+        """Wait for the engine's work, then ensure it is committed.
+
+        ACP engines write files but do not commit, so the adapter waits for
+        the working tree to change and commits the work itself, with the
+        project's convention in the message. If the engine made a commit on
+        its own (HEAD moved), that is returned. A clean tree within the
+        budget means nothing was produced.
+        """
+        budget_s = int(re.sub(r"\D", "", budget) or 300)
+        deadline = time.monotonic() + budget_s
+
+        def git(*args: str) -> str:
+            found = shutil.which("git")
+            if not found:
+                message = "git is not installed"
+                raise EngineError(message)
+            done = sp.run(  # noqa: S603 - git with our own arguments
+                [found, *args], cwd=workspace, capture_output=True, text=True, timeout=60, check=False
+            )
+            if done.returncode != 0:
+                message = f"git {' '.join(args)} failed: {done.stderr.strip()[-200:]}"
+                raise EngineError(message)
+            return done.stdout
+
+        base_sha = git("rev-parse", "main").strip()
+        while time.monotonic() < deadline:
+            head = git("rev-parse", "HEAD").strip()
+            if head != base_sha:
+                return head  # the engine committed on its own
+            status = git("status", "--porcelain").strip()
+            if status:
+                # Safety net: the engine left work uncommitted; commit it so
+                # the delivery is not lost. The engine's own logical commits
+                # are the expected path, so this is the exception.
+                git("add", "-A")
+                git("commit", "-m", f"feat: deliver {task.id}")
+                return git("rev-parse", "HEAD").strip()
+            time.sleep(5)
+        message = f"engine made no change in {budget_s // 60} minutes; nothing opened"
+        raise EngineError(message)
 
     def deliver_message(
         self, message_id: str, sender: str, recipient: str, task_id: str, payload: str

@@ -36,6 +36,16 @@ class Capabilities:
         return f"Capabilities(version={self.version})"
 
 
+class EngineError(RuntimeError):
+    """An engine adapter could not complete its work.
+
+    The adapter raises this when its engine produced nothing or failed in
+    a way the delivery must treat as a blockage. It lives in the adapter
+    contract so a core module can catch it without depending on any one
+    engine's adapter.
+    """
+
+
 @runtime_checkable
 class AgentAdapter(Protocol):
     """The common agent adapter contract (section 4.1)."""
@@ -71,4 +81,4 @@ class AgentAdapter(Protocol):
         ...
 
 
-__all__ = ["AgentAdapter", "Capabilities"]
+__all__ = ["AgentAdapter", "Capabilities", "EngineError"]
