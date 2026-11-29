@@ -32,7 +32,7 @@ from dev_org.agents.protocol import Capabilities, EngineError
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Callable
     from pathlib import Path
 
     from acp.client.connection import ClientSideConnection
@@ -203,15 +203,31 @@ class AcpAdapter:
         work (the ACP follow_run channel is not built yet, so it polls the
         working tree), and commits leftover work itself rather than losing
         it. The core never needs to know any of this (section 4.1).
+
+        The ACP SDK's ``prompt()`` blocks until the session is finished, so
+        the prompt runs as a background task on the same connection while
+        ``_wait_and_commit`` polls and journals concurrently. Waiting for
+        the prompt *before* polling was the root cause of stalled
+        deliveries: the commit safety net never ran while the engine worked.
         """
-        self.start_work(
-            task=task,
-            attempt=attempt,
-            mandate=f"{mandate or 'Improve this repository.'}{self.delivery_directive()}",
-            budget=budget,
-            workspace=workspace,
-        )
-        return self._wait_and_commit(task=task, budget=budget, workspace=workspace)
+
+        async def _deliver() -> str:
+            async with self._connection() as conn:
+                new = await conn.new_session(cwd=workspace)
+                attempt.engine_session_id = new.session_id
+                self._record_session(task, workspace)
+                text = f"Start task {task.id}: {task.title}\nMandate: {mandate}\nBudget: {budget}"
+                prompt_task = asyncio.create_task(
+                    conn.prompt(
+                        session_id=new.session_id,
+                        prompt=[TextContentBlock(type="text", text=text)],
+                    )
+                )
+                return await self._wait_and_commit(
+                    task=task, budget=budget, workspace=workspace, session_done=prompt_task
+                )
+
+        return asyncio.run(_deliver())
 
     def delivery_directive(self) -> str:
         """The commit convention this adapter adds to every delivery mandate.
@@ -235,17 +251,54 @@ class AcpAdapter:
             "logical change. Leave the tree clean when you are done."
         )
 
-    def _wait_and_commit(self, *, task: Task, budget: str, workspace: str) -> str:
-        """Wait for the engine's work, then ensure it is committed.
+    async def _wait_and_commit(
+        self,
+        *,
+        task: Task,
+        budget: str,
+        workspace: str,
+        session_done: asyncio.Task[object] | None = None,
+    ) -> str:
+        """Wait for the engine's work while its session runs, then ensure commit.
 
-        ACP engines write files but do not commit, so the adapter waits for
-        the working tree to change and commits the work itself, with the
-        project's convention in the message. If the engine made a commit on
-        its own (HEAD moved), that is returned. A clean tree within the
-        budget means nothing was produced.
+        The ACP SDK's ``prompt()`` blocks until the session finishes, so the
+        session runs as a background task and this polls the working tree
+        *concurrently* — that is what makes the commit safety net reachable
+        (the stalled-delivery root cause). Commits and file changes are
+        journaled as they appear (follow shows the delivery moving); when the
+        session ends, leftover uncommitted work is committed or the engine's
+        own commit is returned. A clean tree at session end means nothing was
+        produced.
         """
         budget_s = int(re.sub(r"\D", "", budget) or 300)
         deadline = time.monotonic() + budget_s
+        git = self._git_runner(workspace)
+        base_sha = git("rev-parse", "main").strip()
+        while time.monotonic() < deadline:
+            head = git("rev-parse", "HEAD").strip()
+            status = git("status", "--porcelain").strip()
+            if head != base_sha:
+                # The engine committed on its own — the expected path. Journal
+                # the commit as verified progress, but do not return yet: the
+                # session may still be working, and returning would cancel it.
+                self._record_commit(task, workspace, commit_sha=head)
+            if status:
+                # Record the observed change so follow_run can report honest,
+                # source-verified progress: the files the engine has touched.
+                self._record_progress(task, workspace, status)
+            if session_done is not None:
+                if await self._session_still_running(session_done):
+                    continue  # the engine is still working; keep polling
+            else:
+                # No live session (a test double): poll on a fixed cadence.
+                await asyncio.sleep(5)
+            return self._finalize(task, workspace, git, base_sha=base_sha)
+        message = f"engine made no change in {budget_s // 60} minutes; nothing opened"
+        raise EngineError(message)
+
+    @staticmethod
+    def _git_runner(workspace: str) -> Callable[..., str]:
+        """A git runner bound to the workspace, raising EngineError on failure."""
 
         def git(*args: str) -> str:
             found = shutil.which("git")
@@ -260,29 +313,43 @@ class AcpAdapter:
                 raise EngineError(message)
             return done.stdout
 
-        base_sha = git("rev-parse", "main").strip()
-        while time.monotonic() < deadline:
-            head = git("rev-parse", "HEAD").strip()
-            if head != base_sha:
-                # The engine committed on its own — the expected path. Journal
-                # the commit as verified progress so follow_run shows the
-                # delivery moving; before this, the whole success path was
-                # invisible (#117).
-                self._record_commit(task, workspace, commit_sha=head)
-                return head
-            status = git("status", "--porcelain").strip()
-            if status:
-                # Record the observed change so follow_run can report honest,
-                # source-verified progress: the files the engine has touched.
-                self._record_progress(task, workspace, status)
-                # Safety net: the engine left work uncommitted; commit it so
-                # the delivery is not lost. The engine's own logical commits
-                # are the expected path, so this is the exception.
-                git("add", "-A")
-                git("commit", "-m", f"feat: deliver {task.id}")
-                return git("rev-parse", "HEAD").strip()
-            time.sleep(5)
-        message = f"engine made no change in {budget_s // 60} minutes; nothing opened"
+        return git
+
+    @staticmethod
+    async def _session_still_running(session_done: asyncio.Task[object]) -> bool:
+        """Whether the session is still working; a failed session is EngineError.
+
+        Returns True when the session has not finished yet (keep polling).
+        A session that raised is surfaced as EngineError; a finished one
+        returns False so the caller finalizes the delivery.
+        """
+        try:
+            await asyncio.wait_for(asyncio.shield(session_done), timeout=5)
+        except TimeoutError:
+            return True  # still working
+        except Exception as error:  # noqa: BLE001 - every session failure is a delivery failure
+            msg = f"the engine session failed: {error}"
+            raise EngineError(msg) from None
+        return False
+
+    def _finalize(self, task: Task, workspace: str, git: Callable[..., str], *, base_sha: str) -> str:
+        """The session is done: prefer the engine's own commit, else commit work.
+
+        Returns the commit sha that ends the delivery. The engine's own
+        commit is journaled here too, because the session may finish between
+        polls — the final head is progress even if no poll saw it move. A
+        clean tree at session end is "no change": nothing was produced.
+        """
+        final_head = git("rev-parse", "HEAD").strip()
+        if final_head != base_sha:
+            self._record_commit(task, workspace, commit_sha=final_head)
+            return final_head
+        final_status = git("status", "--porcelain").strip()
+        if final_status:
+            git("add", "-A")
+            git("commit", "-m", f"feat: deliver {task.id}")
+            return git("rev-parse", "HEAD").strip()
+        message = "engine made no change; nothing opened"
         raise EngineError(message)
 
     def deliver_message(
