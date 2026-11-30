@@ -138,12 +138,17 @@ def _loop_event_sink() -> Callable[[str, dict[str, object]], None]:
 
     def sink(event_type: str, payload: dict[str, object]) -> None:
         try:
+            # The same task id the delivery runner builds (t-GH-<number>), so
+            # the loop's events merge with the engine's into one work-view
+            # row instead of a duplicate (#94 vs t-GH-94).
+            number = str(payload.get("external_id") or "")
+            task_id = f"t-GH-{number}" if number else ""
             with trace.open("a", encoding="utf-8") as handle:
                 handle.write(
                     json.dumps(
                         {
                             "event_type": event_type,
-                            "task_id": str(payload.get("external_id") or ""),
+                            "task_id": task_id,
                             "title": str(payload.get("title") or ""),
                             "source": "dev-org-loop",
                             "occurred_at": datetime.now(UTC).isoformat(),
