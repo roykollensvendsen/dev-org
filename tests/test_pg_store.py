@@ -64,6 +64,8 @@ def _wipe(conn: psycopg.Connection) -> None:
         "devorg_wait_conditions",
         "devorg_events",
         "devorg_knowledge_records",
+        "devorg_operations",
+        "devorg_sessions",
     )
     with conn.cursor() as cur:
         # The table names are a fixed, private allowlist, not user input.

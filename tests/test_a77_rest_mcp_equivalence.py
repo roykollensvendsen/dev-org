@@ -26,6 +26,7 @@ from datetime import UTC, datetime
 import psycopg
 import pytest
 
+from dev_org.core.session_registry import SessionRegistry
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
 from dev_org.identity import IdentityDeniedError, verify_identity
 from dev_org.mcp import McpServer, McpService
@@ -166,6 +167,53 @@ def test_identity_is_one_shared_function_not_two_copies():
 
     assert via_mcp is canonical
     assert via_rest is canonical
+
+
+def test_the_mcp_server_refuses_a_revoked_session():
+    """A76: with a session registry bound, a revoked session is denied.
+
+    The same human registers one session per client; revoking the MCP
+    session denies the next MCP call immediately, while another client's
+    session (the dashboard's) stays live. An unregistered session id is
+    denied too.
+    """
+    _, mcp = make_pair()
+    store = InMemoryStore()
+    registry = SessionRegistry(store=store)
+    server = McpServer(service=mcp, sessions=registry)
+    mcp_session = registry.register(
+        actor_id="human-1",
+        actor_type="human",
+        client_type="mcp",
+        organization_id="o-1",
+        project_id="p-1",
+        role="observer",
+    )
+    dashboard_session = registry.register(
+        actor_id="human-1",
+        actor_type="human",
+        client_type="dashboard",
+        organization_id="o-1",
+        project_id="p-1",
+        role="observer",
+    )
+    live = dict(HUMAN, session_id=mcp_session.id)
+
+    # A live session verifies.
+    assert server.queue_delay(claims=live, task_id="t-1")["found"] is True
+
+    # Revoking the MCP session denies the next call immediately.
+    assert registry.revoke(mcp_session.id) is True
+    with pytest.raises(PermissionError, match="revoked"):
+        server.queue_delay(claims=live, task_id="t-1")
+
+    # The dashboard session is untouched and still verifies.
+    dashboard_live = dict(HUMAN, session_id=dashboard_session.id)
+    assert server.queue_delay(claims=dashboard_live, task_id="t-1")["found"] is True
+
+    # An unregistered session id is denied.
+    with pytest.raises(PermissionError, match="not registered"):
+        server.queue_delay(claims=dict(HUMAN, session_id="ses-none"), task_id="t-1")
 
 
 # 2. The WorkTracking and Persistence contracts against two adapters --------

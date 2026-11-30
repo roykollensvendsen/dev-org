@@ -156,6 +156,17 @@ $ DEVORG_PG_DSN="host=localhost port=1" dev-org message --task t-GH-999 --from w
 dev-org message: durable log unreachable; nothing to send.
 ```
 
+`dev-org sessions` manages the client sessions an actor holds across
+dashboard, MCP, and voice (issue #96, A76): each registration issues one
+fresh, separately revocable session id; revoking one denies the next call
+immediately. With the durable log unreachable it says so honestly (the
+fallback shown below is the same on every machine):
+
+```console
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org sessions
+dev-org sessions: durable log unreachable.
+```
+
 `dev-org tmux` is the work view rendered as a "dev-org" group for tmux:
 one row per delivery, each prefixed `devorg-` and coloured by its own status
 (green = working, yellow = stale/waiting, red = stopped):

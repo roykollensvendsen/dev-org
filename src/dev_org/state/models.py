@@ -181,3 +181,24 @@ class Event(DomainModel):
     causation_id: str | None = None
     idempotency_key: str | None = None  # for side effects
     payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class ClientSession(DomainModel):
+    """One revocable client session for an actor (issue #96, A76).
+
+    The same human keeps one identity across dashboard, MCP, and voice
+    clients, but each client gets its own session that can be revoked
+    separately (A76). ``client_type`` names the entry (dashboard, mcp,
+    voice); a revoked session is refused immediately by the session
+    registry, so access applies only to live sessions.
+    """
+
+    actor_id: str
+    actor_type: str  # human | agent | integration
+    client_type: str  # dashboard | mcp | voice
+    organization_id: str
+    project_id: str
+    role: str
+    revoked: bool = False
+    created_at: datetime = Field(default_factory=UTCNOW)
+    revoked_at: datetime | None = None
