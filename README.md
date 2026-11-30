@@ -70,11 +70,13 @@ App credentials above and opens a real PR.
 event log (PostgreSQL, issue #90) and prints every event with its timestamp —
 event type, time, task, and source — so an operator sees a trace of what the
 organisation does. When the durable log is unreachable it falls back to the
-temporary trace and says so. With no events it is quiet and honest:
+temporary trace and says so. With neither available it is quiet and honest
+(here the durable log is made unreachable on purpose, so the example is the
+same on every machine):
 
 ```console
-$ dev-org follow
-dev-org follow: the event log is empty.
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org follow
+dev-org follow: no events yet (durable log unreachable, trace empty).
 ```
 
 `dev-org tmux` is the work view rendered as a "dev-org" group for tmux:
