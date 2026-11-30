@@ -97,6 +97,31 @@ def test_core_imports_only_adapter_protocols_never_concretes():
     )
 
 
+def test_core_modules_do_not_touch_the_engine_s_own_store():
+    """The core never reads or writes a specific engine's storage directly.
+
+    A concrete engine service — like the session-history reader that lived
+    in core/ and named opencode's own tables — belongs in agents/ (or
+    gateway/), never core/: the core depends on contracts, not on how a
+    specific engine stores or serves its data (ADR-DEV-011). Two markers
+    are enough to catch this class of mistake: opening a SQLite store
+    (``sqlite3``) or making HTTP calls (``urllib``) from a core module.
+    Neither appears in any legitimate core module today; if one ever does,
+    it is a placement mistake to fix, not a rule to widen.
+    """
+    offenders: list[str] = []
+    for path in CORE.glob("*.py"):
+        text = path.read_text()
+        markers = (
+            ("import sqlite3", "sqlite3 (engine store)"),
+            ("import urllib", "urllib (http client)"),
+        )
+        for marker, name in markers:
+            if marker in text:
+                offenders.append(f"{path.name}: {name}")
+    assert not offenders, "core/ never touches a specific engine's store or http: " + ", ".join(offenders)
+
+
 def test_the_module_graph_has_no_import_cycles():
     """The module graph is acyclic: each module depends only on lower layers.
 

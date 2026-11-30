@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import sqlite3
 
-from dev_org.core.session_history import SessionHistory, SqliteSessionStore
+from dev_org.agents.session_history import SessionHistory, SqliteSessionStore
 
 
 class FakeStore:
