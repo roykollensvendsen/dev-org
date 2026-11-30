@@ -106,6 +106,19 @@ $ dev-org session --task t-GH-999
 dev-org session: no engine session recorded for task t-GH-999.
 ```
 
+`dev-org steer` talks to a running delivery session: it sends the
+operator's text into the engine session for a task through opencode's own
+HTTP synthetic-input API (delivery `steer`), so an operator can debug, ask,
+or steer a live delivery without a second ACP connection (which opencode
+refuses while a prompt is active). The session id comes from the durable
+log; with no recorded session it says so honestly, and a refused or
+unreachable steer names the concrete cause:
+
+```console
+$ dev-org steer --task t-GH-999 --text "check the failing test"
+dev-org steer: no engine session recorded for task t-GH-999.
+```
+
 `dev-org tmux` is the work view rendered as a "dev-org" group for tmux:
 one row per delivery, each prefixed `devorg-` and coloured by its own status
 (green = working, yellow = stale/waiting, red = stopped):

@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 import psycopg
 
 from dev_org.agents.acp_adapter import OpenCodeApcAdapter
+from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
@@ -33,7 +34,17 @@ if TYPE_CHECKING:
 
 #: Every verb this command has. The documentation test requires each one to
 #: appear in a worked example, so a verb cannot be added without one.
-COMMANDS: tuple[str, ...] = ("check", "deliver", "follow", "init", "reconstruct", "session", "tmux", "work")
+COMMANDS: tuple[str, ...] = (
+    "check",
+    "deliver",
+    "follow",
+    "init",
+    "reconstruct",
+    "session",
+    "steer",
+    "tmux",
+    "work",
+)
 
 #: dev-org's own config, where the GitHub App id and the repo live.
 CONFIG_DIR = pathlib.Path.home() / ".config" / "dev-org"
@@ -299,6 +310,34 @@ def session(args: argparse.Namespace) -> int:
     history = SessionHistory(store=store)
     for line in history.render(session_id):
         print(line)  # noqa: T201
+    return 0
+
+
+def steer(args: argparse.Namespace) -> int:
+    """Send a prompt into a running delivery session to debug and steer (#156).
+
+    Delivers the operator's text to the engine session for a task through
+    opencode's own HTTP synthetic-input API (delivery ``steer``) — the same
+    in-band channel the engine itself uses — so the running session receives
+    it without a second ACP connection (which opencode refuses while a
+    prompt is active). The session id comes from the durable log's
+    ``session.started`` event; the message is reported by its admitted id,
+    or the concrete failure is named. Nothing here touches the engine's ACP
+    stdio.
+    """
+    task_id = args.task_id or ""
+    text = args.text or ""
+    del args
+    session_id = _engine_session_id_for_task(task_id)
+    if not session_id:
+        print(f"dev-org steer: no engine session recorded for task {task_id}.")  # noqa: T201
+        return 0
+    try:
+        message_id = SessionSteer().steer(session_id=session_id, text=text)
+    except SteerError as error:
+        print(f"dev-org steer: {error}")  # noqa: T201
+        return 1
+    print(f"dev-org steer: delivered to {session_id} (message {message_id}).")  # noqa: T201
     return 0
 
 
@@ -702,6 +741,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--task", dest="task_id", default=None, help="the task id whose engine session to show"
     )
+    parser.add_argument("--text", default=None, help="steer: the text to send into the task's engine session")
     parser.add_argument(
         "--dry-run", action="store_true", help="show what would be delivered without opening a PR"
     )
@@ -716,6 +756,7 @@ def main(argv: list[str] | None = None) -> int:
         "init": init,
         "reconstruct": reconstruct,
         "session": session,
+        "steer": steer,
         "tmux": tmux,
         "work": work,
     }
