@@ -56,7 +56,14 @@ def init(args: argparse.Namespace) -> int:
 
 
 def check(args: argparse.Namespace) -> int:
-    """Run the repository's fast checks: the same lines CI runs."""
+    """Run the repository's fast checks: the same lines CI runs.
+
+    The progress trace that a running delivery writes must not make the
+    check fail (issue #147): the documented-commands tests read it, so a
+    live delivery's own trace would turn a sound check red. The trace is
+    moved aside for the run and restored afterwards, so the check is
+    deterministic whether or not a delivery is in flight.
+    """
     del args
     gates = ["uv run ruff check . && uv run ruff format --check .", "uv run mypy src"]
     # When this command runs inside pytest (a documented-command test calls
@@ -64,13 +71,22 @@ def check(args: argparse.Namespace) -> int:
     # us. So the pytest gate is added only outside a test run.
     if "PYTEST_CURRENT_TEST" not in os.environ:
         gates.append("uv run pytest -q")
-    for gate in gates:
-        result = subprocess.run(gate, shell=True, capture_output=True, text=True, check=False)  # noqa: S602
-        if result.returncode:
-            print("checks failed; run the gates to see the errors")  # noqa: T201
-            return 1
-    print("All checks passed!")  # noqa: T201
-    return 0
+    trace = CONFIG_DIR / "follow.jsonl"
+    backup = CONFIG_DIR / "follow.jsonl.check-bak"
+    had_trace = trace.exists()
+    if had_trace:
+        trace.rename(backup)  # isolate the live trace; restored below
+    try:
+        for gate in gates:
+            result = subprocess.run(gate, shell=True, capture_output=True, text=True, check=False)  # noqa: S602
+            if result.returncode:
+                print("checks failed; run the gates to see the errors")  # noqa: T201
+                return 1
+        print("All checks passed!")  # noqa: T201
+        return 0
+    finally:
+        if had_trace and backup.exists():
+            backup.rename(trace)
 
 
 def deliver(args: argparse.Namespace) -> int:

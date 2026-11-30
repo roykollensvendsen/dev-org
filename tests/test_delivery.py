@@ -20,7 +20,7 @@ import pytest
 
 from dev_org.agents.acp_adapter import AcpAdapter
 from dev_org.agents.protocol import EngineError
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery import DeliveryError, DeliveryRunner, _why
 
 
 class FakeGit:
@@ -225,6 +225,31 @@ def test_the_pr_body_reports_measured_verification(workspace: pathlib.Path) -> N
     body = git.bodies[next(iter(git.bodies))]
     assert "`python -c 'print(42)'`: passed" in body
     assert "42" in body  # the actual output is quoted, so the result is real
+
+
+def test_the_pr_body_why_skips_bootstrap_comments() -> None:
+    """The Why section is the first real paragraph, never a bootstrap comment.
+
+    The #95 delivery opened a PR whose Why was empty because the issue body
+    began with the `<!-- dev-org-bootstrap:... -->` marker. _why must skip
+    HTML comments and blank paragraphs and show the actual mandate.
+    """
+    issue = {
+        "title": "REST and MCP",
+        "body": "<!-- dev-org-bootstrap:rest-mcp -->\n\n"
+        "REST and MCP must share one identity and the same use cases.\n\n"
+        "## Goal\nMake them equivalent.",
+    }
+    why = _why(issue)
+    assert "bootstrap" not in why  # the comment is gone
+    assert "share one identity" in why  # the real mandate is shown
+    assert "<!--" not in why
+
+
+def test_the_pr_body_why_falls_back_to_the_title() -> None:
+    """A body with no meaningful paragraph falls back to the title."""
+    assert _why({"title": "Fix it", "body": "<!-- only a comment -->"}) == "Fix it"
+    assert _why({"title": "Fix it", "body": ""}) == "Fix it"
 
 
 def test_a_delivery_commits_the_engines_uncommitted_work(workspace: pathlib.Path) -> None:

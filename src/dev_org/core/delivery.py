@@ -379,14 +379,28 @@ def _why(issue: dict[str, object]) -> str:
     """The delivery's intent, from the issue's own mandate.
 
     The issue body is the client's stated desire; the first meaningful
-    paragraph is the why. A body that is missing or boilerplate falls back
-    to the title, never to an invented reason.
+    paragraph is the why. HTML comments (such as the ``dev-org-bootstrap``
+    marker) and blank lines are skipped, so the actual mandate is shown,
+    never a comment or nothing. A body with no meaningful paragraph falls
+    back to the title, never to an invented reason.
     """
     body = str(issue.get("body") or "").strip()
     if body:
-        paragraph = next((p.strip() for p in body.split("\n\n") if p.strip()), body)
-        return paragraph[:400]
+        for paragraph in body.split("\n\n"):
+            text = _strip_comments(paragraph).strip()
+            if text:
+                return text[:400]
     return str(issue.get("title") or "Deliver the requested change.")
+
+
+def _strip_comments(paragraph: str) -> str:
+    """Remove HTML comments (``<!-- ... -->``) from a paragraph."""
+    cleaned = paragraph
+    while "<!--" in cleaned and "-->" in cleaned:
+        start = cleaned.index("<!--")
+        end = cleaned.index("-->", start) + 3
+        cleaned = cleaned[:start] + cleaned[end:]
+    return cleaned
 
 
 def _verification_text(verification: dict[str, object]) -> str:
