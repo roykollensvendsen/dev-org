@@ -210,8 +210,9 @@ class AcpAdapter:
                 # Journal the session as started before the first prompt, so
                 # follow_run can show "starting session" instead of nothing:
                 # the ACP startup is minutes long and was otherwise a black
-                # box (#118).
-                self._record_session(task, workspace)
+                # box (#118). The engine session id travels with the event so
+                # the durable log owns the task -> session mapping (#155).
+                self._record_session(task, workspace, session_id=new.session_id)
                 prompt = f"Start task {task.id}: {task.title}\nMandate: {mandate}\nBudget: {budget}"
                 await conn.prompt(
                     session_id=new.session_id, prompt=[TextContentBlock(type="text", text=prompt)]
@@ -490,13 +491,17 @@ class AcpAdapter:
             },
         )
 
-    def _record_session(self, task: Task, workspace: str) -> None:
+    def _record_session(self, task: Task, workspace: str, *, session_id: str | None = None) -> None:
         """Journal the session as started, so startup is not a black box.
 
         The ACP session takes minutes to begin working; before #118 there
         was no signal between "engine starting" and "engine dead". This
         marker makes the very start visible, and the trace carries it for a
         separate follow process.
+
+        ``session_id`` is the engine's own session id (issue #155): carried
+        in the event payload, it is the durable task -> session mapping the
+        drill-in view reads to show the engine's own history.
         """
         observed_at = datetime.now(UTC)
         snapshots = self._progress.setdefault(task.id, [])
@@ -507,6 +512,9 @@ class AcpAdapter:
                 "workspace": workspace,
             }
         )
+        payload: dict[str, object] = {"session_started": True, "agent_reported": True}
+        if session_id:
+            payload["engine_session_id"] = session_id
         self._record_event(
             {
                 "event_type": "session.started",
@@ -516,7 +524,7 @@ class AcpAdapter:
                 "project_id": task.project_id,
                 "source": self.engine_name,
                 "occurred_at": observed_at.isoformat(),
-                "payload": {"session_started": True, "agent_reported": True},
+                "payload": payload,
             }
         )
 

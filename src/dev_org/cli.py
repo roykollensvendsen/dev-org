@@ -19,6 +19,7 @@ from dev_org.agents.acp_adapter import OpenCodeApcAdapter
 from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
+from dev_org.core.session_history import SessionHistory, SqliteSessionStore
 from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.gateway.github import GitHubAdapter
@@ -32,7 +33,7 @@ if TYPE_CHECKING:
 
 #: Every verb this command has. The documentation test requires each one to
 #: appear in a worked example, so a verb cannot be added without one.
-COMMANDS: tuple[str, ...] = ("check", "deliver", "follow", "init", "reconstruct", "tmux", "work")
+COMMANDS: tuple[str, ...] = ("check", "deliver", "follow", "init", "reconstruct", "session", "tmux", "work")
 
 #: dev-org's own config, where the GitHub App id and the repo live.
 CONFIG_DIR = pathlib.Path.home() / ".config" / "dev-org"
@@ -272,6 +273,54 @@ def reconstruct(args: argparse.Namespace) -> int:
         f"({total - appended} already present, skipped)"
     )
     return 0
+
+
+def session(args: argparse.Namespace) -> int:
+    """Drill into one delivery's engine session and see its history (#155).
+
+    Reads the engine's own session store (opencode.db) read-only and prints
+    the session's transcript — the user mandate, the assistant's text, the
+    tool calls — so an operator sees the delivery the way the engine
+    experienced it, scrollable back. The session id for a task comes from
+    the durable log's ``session.started`` event payload (``engine_session_id``,
+    the authoritative task -> session mapping); the store is opened read-only,
+    so the engine's ACP stdio is never disturbed.
+
+    It is a read-only view (section 3): nothing here changes the board, the
+    store, or the work.
+    """
+    task_id = args.task_id or ""
+    del args
+    session_id = _engine_session_id_for_task(task_id)
+    if not session_id:
+        print(f"dev-org session: no engine session recorded for task {task_id}.")  # noqa: T201
+        return 0
+    store = SqliteSessionStore(pathlib.Path.home() / ".local/share/opencode/opencode.db")
+    history = SessionHistory(store=store)
+    for line in history.render(session_id):
+        print(line)  # noqa: T201
+    return 0
+
+
+def _engine_session_id_for_task(task_id: str) -> str | None:
+    """The engine session id recorded for a task, from the durable log.
+
+    Reads the newest ``session.started`` event for the task and returns its
+    ``engine_session_id`` payload (issue #155). None when the durable log is
+    unreachable or the task has no recorded session — the caller reports that
+    honestly instead of guessing.
+    """
+    events = _durable_events()
+    if not events:
+        return None
+    for event in reversed(events):
+        if event.event_type != "session.started" or event.task_id != task_id:
+            continue
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        session_id = payload.get("engine_session_id")
+        if isinstance(session_id, str) and session_id:
+            return session_id
+    return None
 
 
 def _read_trace_records(trace: pathlib.Path) -> list[dict[str, object]]:
@@ -530,7 +579,11 @@ def _apply_tmux_view() -> None:
             return
         # The pane shows the live work view; the engine keeps its stdio.
         view = "while true; do clear; dev-org follow 2>/dev/null; sleep 5; done"
-        TmuxSessions(view_command=view).apply(rows)
+        # A second pane shows the engine's own session history for the task
+        # (issue #155): the operator switches panes to drill into the
+        # delivery and scroll back through the transcript.
+        history = "while true; do clear; dev-org session --task {task_id} 2>/dev/null; sleep 5; done"
+        TmuxSessions(view_command=view, history_command=history).apply(rows)
     except OSError:
         return
 
@@ -638,7 +691,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - a command dispatch: one return per verb
+def main(argv: list[str] | None = None) -> int:
     """Parse arguments and dispatch. Returns a process exit code."""
     parser = argparse.ArgumentParser(prog="dev-org", description=__doc__)
     if COMMANDS:
@@ -647,26 +700,28 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - a command dis
     parser.add_argument("--issue", default=None, help="the issue number to deliver")
     parser.add_argument("--workspace", default=None, help="the working copy for the engine")
     parser.add_argument(
+        "--task", dest="task_id", default=None, help="the task id whose engine session to show"
+    )
+    parser.add_argument(
         "--dry-run", action="store_true", help="show what would be delivered without opening a PR"
     )
     parser.add_argument("--apply", action="store_true", help="tmux: create or update real devorg- sessions")
     args = parser.parse_args(argv)
-    if args.command == "check":
-        return check(args)
-    if args.command == "deliver":
-        if not args.issue:
-            parser.error("deliver needs --issue <number>")
-        return deliver(args)
-    if args.command == "work":
-        return work(args)
-    if args.command == "follow":
-        return follow(args)
-    if args.command == "reconstruct":
-        return reconstruct(args)
-    if args.command == "tmux":
-        return tmux(args)
-    if args.command == "init":
-        return init(args)
+    if args.command == "deliver" and not args.issue:
+        parser.error("deliver needs --issue <number>")
+    dispatch = {
+        "check": check,
+        "deliver": deliver,
+        "follow": follow,
+        "init": init,
+        "reconstruct": reconstruct,
+        "session": session,
+        "tmux": tmux,
+        "work": work,
+    }
+    handler = dispatch.get(args.command)
+    if handler is not None:
+        return handler(args)
     sys.stdout.write("dev-org: nothing to do yet; try 'dev-org check', 'dev-org work', or 'dev-org init'\n")
     return 0
 

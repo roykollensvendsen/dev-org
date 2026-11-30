@@ -45,18 +45,29 @@ class TmuxSessions:
         *,
         run: Callable[[list[str]], TmuxResult] | None = None,
         view_command: str | None = None,
+        history_command: str | None = None,
     ) -> None:
-        """Bind the service to a tmux runner and the pane's live view command."""
+        """Bind the service to a tmux runner and the pane's live view command.
+
+        ``view_command`` is the first pane's live view of the delivery (the
+        work view). ``history_command`` is an optional second pane showing
+        the engine's own session history for the task (issue #155): a
+        template containing ``{task_id}`` is rendered per row, so selecting
+        the session and switching panes shows the engine's transcript,
+        scrollable back, while the engine keeps its stdio.
+        """
         self.run = run or self._run
         self.view_command = view_command
+        self.history_command = history_command
 
     def apply(self, rows: list[dict[str, object]]) -> list[str]:
         """Create or update one session per active row; return the names.
 
         A session already running is updated (its window retitled); a new
-        one is created (its pane runs the live view command). The list of
-        session names is returned so the caller can reconcile (mark or
-        remove) sessions whose deliveries ended.
+        one is created (its first pane runs the live view command, and when
+        a history command is set, a second pane runs it for the row's
+        task). The list of session names is returned so the caller can
+        reconcile (mark or remove) sessions whose deliveries ended.
         """
         names: list[str] = []
         for row in rows:
@@ -71,6 +82,18 @@ class TmuxSessions:
                 if self.view_command:
                     command.append(self.view_command)
                 self.run(command)
+                if self.history_command:
+                    rendered = self.history_command.replace("{task_id}", str(row["task_id"]))
+                    self.run(
+                        [
+                            "tmux",
+                            "split-window",
+                            "-t",
+                            f"{name}:0",
+                            "-h",
+                            rendered,
+                        ]
+                    )
             names.append(name)
         return names
 
