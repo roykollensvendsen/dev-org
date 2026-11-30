@@ -91,3 +91,31 @@ def test_the_window_title_carries_status_and_progress() -> None:
     assert "devorg-t-GH-95" in title
     assert "[running]" in title
     assert "touched a.py" in title
+
+
+def test_a_new_session_pane_runs_the_live_view_command() -> None:
+    """With a view command set, the new session's pane shows the work.
+
+    Selecting the session must show the delivery's live view, not an empty
+    shell — the engine keeps its stdio, so the pane runs the follow loop.
+    """
+    tmux = FakeTmux()
+    view = "while true; do clear; dev-org follow 2>/dev/null; sleep 5; done"
+    service = TmuxSessions(run=tmux.run, view_command=view)
+
+    service.apply([_row("t-GH-95")])
+
+    created = [c for c in tmux.commands if c[0:2] == ["tmux", "new-session"]]
+    assert len(created) == 1
+    assert created[0][7] == view  # the pane command comes after the title
+
+
+def test_without_a_view_command_the_pane_is_left_to_the_shell() -> None:
+    """No view command means a plain session; the service does not force one."""
+    tmux = FakeTmux()
+    service = TmuxSessions(run=tmux.run)
+
+    service.apply([_row("t-GH-95")])
+
+    created = [c for c in tmux.commands if c[0:2] == ["tmux", "new-session"]]
+    assert len(created[0]) == 7  # no command after the title

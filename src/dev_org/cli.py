@@ -384,8 +384,10 @@ def _apply_tmux_view() -> None:
     Best-effort: a delivery that just started appears as a real
     ``devorg-<task>`` tmux session (issue #139), so an operator sees the
     dev-org group in ``tmux list-sessions`` and ``ctrl+b w`` while the
-    delivery runs. A failure (no trace, no tmux) is silent — it never
-    stops the delivery.
+    delivery runs. A new session's pane runs a live ``dev-org follow``
+    loop, so selecting the session shows the work instead of an empty
+    shell. A failure (no trace, no tmux) is silent — it never stops the
+    delivery.
     """
     try:
         trace = CONFIG_DIR / "follow.jsonl"
@@ -395,7 +397,9 @@ def _apply_tmux_view() -> None:
         rows = WorkView(store=store).snapshot()
         if not rows:
             return
-        TmuxSessions().apply(rows)
+        # The pane shows the live work view; the engine keeps its stdio.
+        view = "while true; do clear; dev-org follow 2>/dev/null; sleep 5; done"
+        TmuxSessions(view_command=view).apply(rows)
     except OSError:
         return
 
