@@ -572,3 +572,51 @@ def _git(where: Path, *args: str) -> None:
     """Run git in a scratch working copy; a failure is a test error."""
     done = subprocess.run(["git", *args], cwd=where, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
+
+
+def test_start_work_sends_the_configured_model_to_new_session(monkeypatch) -> None:
+    """The adapter passes the model as config_options, never the free default.
+
+    Without a model, a delivery session falls back to OpenCode's free
+    default and hits the "Free usage limit reached" bug (issue #151). With
+    one set, new_session receives it as an InitialSessionConfigOption.
+    """
+    captured: dict[str, object] = {}
+
+    class FakeConn:
+        """A connection double that records the new_session call."""
+
+        async def new_session(self, *, cwd: str, config_options: list[object] | None = None) -> object:
+            del cwd
+            captured["config_options"] = config_options
+            return type("NewSession", (), {"session_id": "sid-1"})()
+
+        async def prompt(self, *, session_id: str, prompt: list[object]) -> None:
+            del session_id, prompt
+
+    class FakeCtx:
+        """An async context manager yielding the fake connection."""
+
+        async def __aenter__(self) -> FakeConn:
+            return FakeConn()
+
+        async def __aexit__(self, *exc: object) -> None:
+            del exc
+
+    adapter = AcpAdapter(command="fake-acp", version="test", model="engy/deepseek-v4-flash-0731")
+
+    def fake_connection() -> FakeCtx:
+        return FakeCtx()
+
+    monkeypatch.setattr(adapter, "_connection", fake_connection)
+    attempt = Attempt(id="a-1", task_id="t-1")
+    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
+
+    adapter.start_work(task=task, attempt=attempt, mandate="m", budget="1s", workspace="/tmp/opencode")  # noqa: S108 - the harness-approved scratch dir
+
+    options = captured["config_options"]
+    assert options is not None
+    assert len(options) == 1
+    assert options[0].config_id == "model"  # type: ignore[union-attr]
+    assert options[0].value == "engy/deepseek-v4-flash-0731"  # type: ignore[union-attr]
+    assert attempt.engine_session_id == "sid-1"

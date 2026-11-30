@@ -495,6 +495,30 @@ def _durable_event_sink() -> Callable[[dict[str, object]], None] | None:
     return sink
 
 
+def _engine_model() -> str | None:
+    """The engine model for delivery sessions, from the OpenCode config.
+
+    Reads ``model`` from the OpenCode configuration OpenCode itself uses
+    (the operator's own windows point at ``engy/deepseek-v4-flash-0731``);
+    without it, a delivery session falls back to the free default and hits
+    the "Free usage limit reached" bug (issue #151). None means the caller
+    leaves the engine's own default in place.
+    """
+    scratch = pathlib.Path("/tmp/opencode/opencode.jsonc")  # noqa: S108 - the harness-approved delivery config
+    for candidate in (scratch, pathlib.Path.home() / ".config/opencode/opencode.jsonc"):
+        try:
+            text = candidate.read_text(encoding="utf-8")
+            # Strip //-comments (the config is JSONC, not JSON).
+            clean = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("//"))
+            config = json.loads(clean)
+            model = config.get("model")
+            if isinstance(model, str) and model:
+                return model
+        except OSError, ValueError:
+            continue
+    return None
+
+
 def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     """Shared delivery setup and run; the exit code."""
     #: /tmp/opencode is the harness-approved scratch area for this machine.
@@ -515,7 +539,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     # the delivery runs; it is an observability sink, not the store (#90). The
     # engine also appends each event to the durable log when it is reachable.
     trace = CONFIG_DIR / "follow.jsonl"
-    engine = OpenCodeApcAdapter(trace_path=trace, event_sink=_durable_event_sink())
+    engine = OpenCodeApcAdapter(trace_path=trace, event_sink=_durable_event_sink(), model=_engine_model())
     # The host project's own documented gates, run on the delivery branch so
     # the PR body's "how verified" is measured, not claimed. dev-org checks
     # itself with its own check command; the runner runs whatever the caller
