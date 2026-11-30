@@ -33,18 +33,30 @@ class TmuxSessions:
     is injected so tests can fake it. Each active row becomes one session
     named ``devorg-<task>`` whose single window is titled with the
     delivery's status and last progress.
+
+    A new session's pane runs ``view_command`` (a live view of the delivery,
+    e.g. a ``dev-org follow`` loop) instead of an empty shell, so selecting
+    the session shows the work — the engine itself stays on its stdio
+    channel (ACP), so the pane is a view, never the engine's tty.
     """
 
-    def __init__(self, *, run: Callable[[list[str]], TmuxResult] | None = None) -> None:
-        """Bind the service to a tmux runner (real ``subprocess`` by default)."""
+    def __init__(
+        self,
+        *,
+        run: Callable[[list[str]], TmuxResult] | None = None,
+        view_command: str | None = None,
+    ) -> None:
+        """Bind the service to a tmux runner and the pane's live view command."""
         self.run = run or self._run
+        self.view_command = view_command
 
     def apply(self, rows: list[dict[str, object]]) -> list[str]:
         """Create or update one session per active row; return the names.
 
         A session already running is updated (its window retitled); a new
-        one is created. The list of session names is returned so the caller
-        can reconcile (mark or remove) sessions whose deliveries ended.
+        one is created (its pane runs the live view command). The list of
+        session names is returned so the caller can reconcile (mark or
+        remove) sessions whose deliveries ended.
         """
         names: list[str] = []
         for row in rows:
@@ -55,7 +67,10 @@ class TmuxSessions:
             if self._exists(name):
                 self.run(["tmux", "rename-window", "-t", f"{name}:0", title])
             else:
-                self.run(["tmux", "new-session", "-d", "-s", name, "-n", title])
+                command = ["tmux", "new-session", "-d", "-s", name, "-n", title]
+                if self.view_command:
+                    command.append(self.view_command)
+                self.run(command)
             names.append(name)
         return names
 
