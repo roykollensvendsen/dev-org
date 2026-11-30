@@ -22,6 +22,7 @@ from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
 from dev_org.core.message_channel import MessageChannel
+from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.gateway.github import GitHubAdapter
@@ -44,6 +45,7 @@ COMMANDS: tuple[str, ...] = (
     "message",
     "reconstruct",
     "session",
+    "sessions",
     "steer",
     "tmux",
     "work",
@@ -358,6 +360,53 @@ def message(args: argparse.Namespace) -> int:
     else:
         event = channel.ask(task=task, from_role=sender, to_role=recipient, text=text)
     print(f"dev-org message: {event.event_type} for {task_id} ({event.id}).")  # noqa: T201
+    return 0
+
+
+def sessions_cmd(args: argparse.Namespace) -> int:
+    """Register or revoke a client session (issue #96, A76).
+
+    ``dev-org sessions register --actor <id> --client <type>`` issues one
+    new session for the actor and client (dashboard, mcp, or voice) and
+    prints its id; ``dev-org sessions revoke --session <id>`` revokes it so
+    later calls are denied immediately. Each registration is a fresh session
+    id, so one actor on several clients has separately revocable sessions.
+    """
+    action = args.sessions_action or "list"
+    actor_id = args.actor_id or ""
+    client_type = args.client_type or ""
+    session_id = args.session_id or ""
+    del args
+    store = _durable_store()
+    if store is None:
+        print("dev-org sessions: durable log unreachable.")  # noqa: T201
+        return 0
+    registry = SessionRegistry(store=store)
+    if action == "register":
+        session = registry.register(
+            actor_id=actor_id or "human-1",
+            actor_type="human",
+            client_type=client_type or "mcp",
+            organization_id="o-1",
+            project_id="p-1",
+            role="owner",
+        )
+        print(f"dev-org sessions: registered {session.client_type} session {session.id}")  # noqa: T201
+        return 0
+    if action == "revoke":
+        revoked = registry.revoke(session_id)
+        if revoked:
+            print(f"dev-org sessions: revoked {session_id}")  # noqa: T201
+        else:
+            print(f"dev-org sessions: no live session {session_id}")  # noqa: T201
+        return 0
+    rows = registry.sessions_for(actor_id)
+    if not rows:
+        print(f"dev-org sessions: no sessions for {actor_id}")  # noqa: T201
+        return 0
+    for s in rows:
+        state = "revoked" if s.revoked else "live"
+        print(f"  {s.id} {s.client_type} {state}")  # noqa: T201
     return 0
 
 
@@ -905,6 +954,16 @@ def main(argv: list[str] | None = None) -> int:
         "--reply-to", dest="reply_to", default=None, help="message: the question's message id"
     )
     parser.add_argument(
+        "--sessions-action", dest="sessions_action", default=None, help="sessions: register, revoke, or list"
+    )
+    parser.add_argument("--actor", dest="actor_id", default=None, help="sessions: the actor id")
+    parser.add_argument(
+        "--client", dest="client_type", default=None, help="sessions: dashboard, mcp, or voice"
+    )
+    parser.add_argument(
+        "--session", dest="session_id", default=None, help="sessions: the session id to revoke"
+    )
+    parser.add_argument(
         "--dry-run", action="store_true", help="show what would be delivered without opening a PR"
     )
     parser.add_argument("--apply", action="store_true", help="tmux: create or update real devorg- sessions")
@@ -920,6 +979,7 @@ def main(argv: list[str] | None = None) -> int:
         "message": message,
         "reconstruct": reconstruct,
         "session": session,
+        "sessions": sessions_cmd,
         "steer": steer,
         "tmux": tmux,
         "work": work,

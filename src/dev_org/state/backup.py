@@ -34,6 +34,7 @@ STORE_TABLES = (
     "devorg_events",
     "devorg_knowledge_records",
     "devorg_operations",
+    "devorg_sessions",
 )
 
 

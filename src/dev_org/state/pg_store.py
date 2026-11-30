@@ -33,6 +33,7 @@ from pydantic import BaseModel
 from dev_org.state.models import (
     Attempt,
     CiWaitCondition,
+    ClientSession,
     Event,
     KnowledgeRecord,
     Reservation,
@@ -129,6 +130,15 @@ class PostgresStore:
                 CREATE TABLE IF NOT EXISTS devorg_operations (
                     operation_key TEXT PRIMARY KEY,
                     data JSONB NOT NULL
+                )
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS devorg_sessions (
+                    id TEXT PRIMARY KEY,
+                    data JSONB NOT NULL,
+                    actor_id TEXT NOT NULL
                 )
                 """
             )
@@ -461,6 +471,41 @@ class PostgresStore:
                 (operation,),
             )
             return [_load_operation(r[0]) for r in cur.fetchall()]
+
+    # -- client sessions ---------------------------------------------------
+
+    def save_session(self, session: ClientSession) -> None:
+        """Persist a client session under its stable id (issue #96, A76).
+
+        An UPSERT replaces the same id, so re-registering a session updates
+        its record (e.g. a revocation) rather than duplicating it.
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO devorg_sessions (id, data, actor_id)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, actor_id = EXCLUDED.actor_id
+                """,
+                (session.id, _dump(session), session.actor_id),
+            )
+        self._commit_if_standalone()
+
+    def get_session(self, session_id: str) -> ClientSession | None:
+        """Return the stored client session, or None."""
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT data FROM devorg_sessions WHERE id = %s", (session_id,))
+            row = cur.fetchone()
+        return _load(row[0], ClientSession) if row else None
+
+    def sessions_for_actor(self, actor_id: str) -> list[ClientSession]:
+        """Every session registered for an actor, in creation order."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT data FROM devorg_sessions WHERE actor_id = %s ORDER BY data->>'created_at'",
+                (actor_id,),
+            )
+            return [_load(r[0], ClientSession) for r in cur.fetchall()]
 
 
 #: The model classes the JSONB rows are rebuilt as (section 10.1).

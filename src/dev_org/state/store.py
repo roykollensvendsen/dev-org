@@ -19,7 +19,15 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
+    from dev_org.state.models import (
+        Attempt,
+        CiWaitCondition,
+        ClientSession,
+        Event,
+        KnowledgeRecord,
+        Reservation,
+        Task,
+    )
 
 
 @runtime_checkable
@@ -66,6 +74,18 @@ class Store(Protocol):
         """Return every event recorded for a task, in order."""
         ...
 
+    def save_session(self, session: ClientSession) -> None:
+        """Persist a client session, replacing any previous version of the same ID."""
+        ...
+
+    def get_session(self, session_id: str) -> ClientSession | None:
+        """Return the stored client session, or None."""
+        ...
+
+    def sessions_for_actor(self, actor_id: str) -> list[ClientSession]:
+        """Return every session registered for an actor, in creation order."""
+        ...
+
     def save_wait_condition(self, condition: CiWaitCondition) -> None:
         """Persist a wait condition, replacing any previous version for its task."""
         ...
@@ -109,6 +129,7 @@ class InMemoryStore:
     reservations: dict[str, Reservation] = field(default_factory=dict)
     wait_conditions: dict[str, CiWaitCondition] = field(default_factory=dict)
     knowledge_records: dict[str, KnowledgeRecord] = field(default_factory=dict)
+    sessions: dict[str, ClientSession] = field(default_factory=dict)
     events: list[Event] = field(default_factory=list)
 
     def save_task(self, task: Task) -> None:
@@ -158,6 +179,21 @@ class InMemoryStore:
     def events_for_task(self, task_id: str) -> list[Event]:
         """Return every event stored for a task."""
         return [e for e in self.events if e.task_id == task_id]
+
+    def save_session(self, session: ClientSession) -> None:
+        """Store a client session under its ID (issue #96, A76)."""
+        self.sessions[session.id] = session
+
+    def get_session(self, session_id: str) -> ClientSession | None:
+        """Return the stored client session, or None."""
+        return self.sessions.get(session_id)
+
+    def sessions_for_actor(self, actor_id: str) -> list[ClientSession]:
+        """Every session registered for an actor, in creation order."""
+        return sorted(
+            (s for s in self.sessions.values() if s.actor_id == actor_id),
+            key=lambda s: s.created_at,
+        )
 
     def ready_tasks(self, project_id: str) -> list[Task]:
         """Return the ready tasks for a project, most urgent first.

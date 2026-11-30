@@ -17,6 +17,7 @@ from mcp.server.mcpserver import MCPServer
 from dev_org.mcp.identity import IdentityDeniedError, PrincipalContext, verify_identity
 
 if TYPE_CHECKING:
+    from dev_org.core.session_registry import SessionRegistry
     from dev_org.mcp.service import McpService
 
 
@@ -28,9 +29,16 @@ class McpServer:
     first and refuses a client that grants nothing.
     """
 
-    def __init__(self, *, service: McpService) -> None:
-        """Bind the server to the service that owns insight and policy."""
+    def __init__(self, *, service: McpService, sessions: SessionRegistry | None = None) -> None:
+        """Bind the server to the service and the session registry.
+
+        ``sessions`` is optional: when supplied, each call verifies the
+        presented session against the registry (a revoked session is denied
+        immediately, A76); without it the server verifies identity only, as
+        before.
+        """
         self.service = service
+        self.sessions = sessions
         self.server = MCPServer(name="dev-org", version="0.1.0")
         self.server.tool(
             name="insight.queue_delay",
@@ -42,8 +50,15 @@ class McpServer:
         )(self.perform_action)
 
     def _principal(self, claims: dict[str, Any] | None) -> PrincipalContext:
-        """Verify the presented identity claims or deny understandably."""
+        """Verify the presented identity + session or deny understandably.
+
+        When a session registry is bound, a call must present a live session
+        (A76): a missing, unknown, or revoked session is denied immediately.
+        Without a registry, identity claims alone are verified as before.
+        """
         try:
+            if self.sessions is not None:
+                return self.sessions.verify(claims)
             return verify_identity(claims)
         except IdentityDeniedError as error:
             msg = f"identity denied: {error}"
