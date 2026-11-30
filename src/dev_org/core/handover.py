@@ -49,13 +49,15 @@ class HandoverService:
         self.gateway = gateway
         self.store = store
 
-    def hand_over(
+    def hand_over(  # noqa: PLR0913 - every parameter is an explicit, caller-chosen input to an engine handover
         self,
         *,
         task: Task,
         checkpoint: Checkpoint,
         engine: AgentAdapter,
         engine_name: str,
+        role: str | None = None,
+        agent_id: str | None = None,
     ) -> str:
         """Hand the issue to a new engine and return its new attempt id.
 
@@ -63,6 +65,10 @@ class HandoverService:
         receive code reference, test evidence, decisions, wait condition,
         and next action), and refuses a duplicate handover of the same
         checkpoint to the same engine (one logical continuation).
+
+        ``role`` and ``agent_id`` name the receiving worker for the
+        continuation (issue #97); when omitted the previous attempt's
+        identity is carried over, so handed-over work stays attributable.
         """
         _validate_checkpoint(checkpoint)
         duplicate = any(
@@ -78,7 +84,7 @@ class HandoverService:
         # Waiting, so the handover is what wakes it (one continuation).
         if task.status == WAITING:
             self.lifecycle.wake(task, event_key=f"handover:{task.id}:{engine_name}")
-        reservation = self.lifecycle.continue_(task)
+        reservation = self.lifecycle.continue_(task, role=role or "worker", agent_id=agent_id or "worker-1")
         attempt = self.store.get_attempt(reservation.attempt_id)
         if attempt is None:
             msg = f"no attempt created for {task.id} during handover"

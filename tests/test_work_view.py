@@ -38,12 +38,21 @@ def _store_with(pending: list[tuple[Attempt, list[Event]]]) -> InMemoryStore:
     return store
 
 
-def _attempt(task_id: str, *, status: str = "running", started_at: datetime | None = None) -> Attempt:
+def _attempt(
+    task_id: str,
+    *,
+    status: str = "running",
+    started_at: datetime | None = None,
+    role: str = "worker",
+    agent_id: str = "worker-1",
+) -> Attempt:
     """An attempt, by default one that started just now."""
     return Attempt(
         id=f"a-{task_id}",
         task_id=task_id,
         status=status,
+        role=role,
+        agent_id=agent_id,
         started_at=started_at or datetime.now(UTC),
     )
 
@@ -211,3 +220,77 @@ def test_a_row_older_than_the_freshness_window_is_stale() -> None:
     rows = WorkView(store=store).snapshot()[0]
     assert rows["stale"] is True
     assert rows["in_state_seconds"] > STALE_AFTER.total_seconds()
+
+
+def test_a_row_carries_its_role_and_agent() -> None:
+    """The work-view row names the role and agent that run the attempt."""
+    store = _store_with(
+        [
+            (
+                _attempt("t-1", role="maintainer", agent_id="node-abc"),
+                [_progress("t-1", where="src/a.py")],
+            )
+        ]
+    )
+    row = WorkView(store=store).snapshot()[0]
+    assert row["role"] == "maintainer"
+    assert row["agent_id"] == "node-abc"
+    assert row["actor"] == "node-abc"
+
+
+def test_workload_groups_several_agents_sharing_a_role() -> None:
+    """A30: several agents under one role each get their own workload row."""
+    store = _store_with(
+        [
+            (_attempt("t-1", role="worker", agent_id="worker-1"), []),
+            (_attempt("t-2", role="worker", agent_id="worker-2"), []),
+            (_attempt("t-3", role="maintainer", agent_id="worker-1"), []),
+        ]
+    )
+    rows = WorkView(store=store).workload()
+    assert len(rows) == 3
+    by_key = {(row["role"], row["agent_id"]): row for row in rows}
+    assert set(by_key) == {("worker", "worker-1"), ("worker", "worker-2"), ("maintainer", "worker-1")}
+    # Two agents share the worker role; one agent holds two roles.
+    assert by_key[("worker", "worker-1")]["total"] == 1
+    assert by_key[("worker", "worker-2")]["total"] == 1
+    assert by_key[("maintainer", "worker-1")]["total"] == 1
+
+
+def test_workload_counts_each_status_separately() -> None:
+    """A30: received/started/completed/interrupted work is separated."""
+    store = _store_with(
+        [
+            (_attempt("t-1", status="running"), []),
+            (_attempt("t-2", status="completed"), []),
+            (_attempt("t-3", status="interrupted"), []),
+            (_attempt("t-4", status="waiting"), []),
+        ]
+    )
+    rows = WorkView(store=store).workload()
+    assert len(rows) == 1  # all default worker/worker-1
+    statuses = rows[0]["statuses"]
+    assert statuses["running"] == 1
+    assert statuses["completed"] == 1
+    assert statuses["interrupted"] == 1
+    assert statuses["waiting"] == 1
+    assert rows[0]["total"] == 4
+
+
+def test_workload_counts_a_handed_over_issue_under_the_receiving_agent() -> None:
+    """A30: a later attempt of the same task is counted as handed over."""
+    now = datetime.now(UTC)
+    first = _attempt("t-1", role="worker", agent_id="worker-1", started_at=now - timedelta(minutes=5))
+    first.id = "a-t-1-first"  # distinct attempts of the same task
+    second = _attempt("t-1", role="maintainer", agent_id="node-9", started_at=now)
+    second.id = "a-t-1-second"
+    store = _store_with([(first, []), (second, [])])
+    rows = WorkView(store=store).workload()
+    by_key = {(row["role"], row["agent_id"]): row for row in rows}
+    # The first attempt was handed over (a later attempt exists); the
+    # receiving attempt is not itself handed over.
+    assert by_key[("worker", "worker-1")]["handed_over"] == 1
+    assert by_key[("maintainer", "node-9")]["handed_over"] == 0
+    # Completed work counts once per attempt, never twice.
+    assert by_key[("worker", "worker-1")]["total"] == 1
+    assert by_key[("maintainer", "node-9")]["total"] == 1
