@@ -21,6 +21,7 @@ from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
+from dev_org.core.message_channel import MessageChannel
 from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.gateway.github import GitHubAdapter
@@ -40,6 +41,7 @@ COMMANDS: tuple[str, ...] = (
     "deliver",
     "follow",
     "init",
+    "message",
     "reconstruct",
     "session",
     "steer",
@@ -316,6 +318,61 @@ def compare(args: argparse.Namespace) -> int:
         print(f"  {' | '.join(parts)}")  # noqa: T201
     print(f"  basis: {rows[0]['basis']}")  # noqa: T201
     return 0
+
+
+def message(args: argparse.Namespace) -> int:
+    """Send a question, answer, or handover through the worker channel (#99).
+
+    Writes the message to the task's event log (A53: it appears on the
+    task's timeline) and delivers it to the recipient's session through the
+    engine's ``deliver_message`` contract. ``--kind`` is ``question``,
+    ``answer``, or ``handover``; an answer takes ``--reply-to`` (the
+    question's message id) so the thread is traceable. A delivery failure
+    never fails the channel: the event is the record.
+    """
+    task_id = args.task_id or ""
+    sender = args.from_role or "operator"
+    recipient = args.to_role or "worker"
+    text = args.text or ""
+    kind = args.kind or "question"
+    reply_to = args.reply_to
+    del args
+    store = _durable_store()
+    if store is None:
+        print("dev-org message: durable log unreachable; nothing to send.")  # noqa: T201
+        return 0
+    task = store.get_task(task_id)
+    if task is None:
+        print(f"dev-org message: no task {task_id} in the durable log.")  # noqa: T201
+        return 0
+    channel = MessageChannel(store=store, sink=_delivery_sink())
+    if kind == "answer" and reply_to:
+        event = channel.answer(
+            task=task, from_role=sender, to_role=recipient, text=text, question_id=reply_to
+        )
+    elif kind == "handover":
+        print(  # noqa: T201
+            "dev-org message: a handover needs the receiving engine; use the handover command"
+        )
+        return 1
+    else:
+        event = channel.ask(task=task, from_role=sender, to_role=recipient, text=text)
+    print(f"dev-org message: {event.event_type} for {task_id} ({event.id}).")  # noqa: T201
+    return 0
+
+
+def _delivery_sink() -> OpenCodeApcAdapter | None:
+    """The delivery sink for channel messages (best-effort).
+
+    The engine adapter's ``deliver_message`` carries a message to a running
+    session (OpenCode via steer); the caller (the CLI) chooses the engine,
+    per ADR-DEV-012. The adapter needs no session id at construction: the
+    channel passes the recipient's session id as ``recipient``.
+    """
+    try:
+        return OpenCodeApcAdapter(model=_engine_model())
+    except Exception:  # noqa: BLE001 - a missing sink never fails the channel
+        return None
 
 
 def _durable_store() -> PostgresStore | None:
@@ -839,6 +896,14 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="compare: comma-separated measures to hide (volume,priority,wait,complexity,quality)",
     )
+    parser.add_argument("--from", dest="from_role", default=None, help="message: the sender's role")
+    parser.add_argument("--to", dest="to_role", default=None, help="message: the recipient's role")
+    parser.add_argument(
+        "--kind", default=None, help="message: question, answer, or handover (default question)"
+    )
+    parser.add_argument(
+        "--reply-to", dest="reply_to", default=None, help="message: the question's message id"
+    )
     parser.add_argument(
         "--dry-run", action="store_true", help="show what would be delivered without opening a PR"
     )
@@ -852,6 +917,7 @@ def main(argv: list[str] | None = None) -> int:
         "deliver": deliver,
         "follow": follow,
         "init": init,
+        "message": message,
         "reconstruct": reconstruct,
         "session": session,
         "steer": steer,

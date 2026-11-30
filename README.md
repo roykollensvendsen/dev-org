@@ -143,6 +143,19 @@ $ DEVORG_PG_DSN="host=localhost port=1" dev-org compare
 dev-org compare: durable log unreachable; nothing to show.
 ```
 
+`dev-org message` sends a question, answer, or handover through the
+worker-to-worker channel (issue #99): it writes the message to the task's
+event log (A53: it appears on the task's timeline) and delivers it to the
+recipient's session through the engine's `deliver_message` contract. An
+answer takes `--reply-to` so the thread is traceable; a delivery failure
+never fails the channel, because the event is the record (the fallback
+shown below is the same on every machine):
+
+```console
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org message --task t-GH-999 --from worker --to maintainer --text "question?"
+dev-org message: durable log unreachable; nothing to send.
+```
+
 `dev-org tmux` is the work view rendered as a "dev-org" group for tmux:
 one row per delivery, each prefixed `devorg-` and coloured by its own status
 (green = working, yellow = stale/waiting, red = stopped):
