@@ -294,3 +294,90 @@ def test_workload_counts_a_handed_over_issue_under_the_receiving_agent() -> None
     # Completed work counts once per attempt, never twice.
     assert by_key[("worker", "worker-1")]["total"] == 1
     assert by_key[("maintainer", "node-9")]["total"] == 1
+
+
+def test_compare_reports_volume_priority_and_wait_per_actor() -> None:
+    """A31: actors differ by volume, priority, and queue wait."""
+    now = datetime.now(UTC)
+    created = now - timedelta(hours=2)  # waited 2h before starting
+    busy = Task(
+        id="t-1",
+        organization_id="o-1",
+        project_id="p-1",
+        external_id="GH-1",
+        title="busy",
+        priority="P0",
+        created_at=created,
+    )
+    quiet = Task(
+        id="t-2",
+        organization_id="o-1",
+        project_id="p-1",
+        external_id="GH-2",
+        title="quiet",
+        priority="P2",
+        created_at=created,
+    )
+    store = InMemoryStore()
+    for task in (busy, quiet):
+        store.save_task(task)
+    store.save_attempt(
+        Attempt(id="a-1", task_id="t-1", agent_id="worker-1", started_at=now, status="completed")
+    )
+    store.save_attempt(
+        Attempt(id="a-2", task_id="t-2", agent_id="worker-2", started_at=now, status="running")
+    )
+    rows = WorkView(store=store).compare()
+    by_agent = {row["agent_id"]: row for row in rows}
+    assert by_agent["worker-1"]["volume"] == 1
+    assert by_agent["worker-1"]["by_priority"]["P0"] == 1
+    assert by_agent["worker-1"]["wait_seconds"] == 2 * 3600  # 2h queue wait
+    assert by_agent["worker-2"]["volume"] == 1
+    assert by_agent["worker-2"]["by_priority"]["P2"] == 1
+    assert by_agent["worker-2"]["wait_seconds"] == 2 * 3600
+
+
+def test_compare_separates_activity_from_quality() -> None:
+    """A31: volume is activity; done vs fail/interrupt is quality."""
+    now = datetime.now(UTC)
+    store = InMemoryStore()
+    for i, status in enumerate(("completed", "completed", "failed", "interrupted"), start=1):
+        task = Task(
+            id=f"t-{i}",
+            organization_id="o-1",
+            project_id="p-1",
+            external_id=f"GH-{i}",
+            title=f"task {i}",
+            priority="P1",
+            created_at=now - timedelta(minutes=30),
+        )
+        store.save_task(task)
+        store.save_attempt(
+            Attempt(id=f"a-{i}", task_id=f"t-{i}", agent_id="worker-1", started_at=now, status=status)
+        )
+    row = WorkView(store=store).compare()[0]
+    assert row["volume"] == 4  # activity
+    assert row["completed"] == 2  # quality: done
+    assert row["failed_or_interrupted"] == 2  # quality: rework
+    assert "activity" in row["basis"]  # the basis states activity separately
+    assert "quality" in row["basis"]
+
+
+def test_compare_shows_missing_data_as_unknown_not_zero() -> None:
+    """A31: an actor with no progress claims has unknown complexity, not zero."""
+    now = datetime.now(UTC)
+    store = InMemoryStore()
+    task = Task(
+        id="t-1",
+        organization_id="o-1",
+        project_id="p-1",
+        external_id="GH-1",
+        title="no progress",
+        priority="P2",
+        created_at=now - timedelta(minutes=30),
+    )
+    store.save_task(task)
+    store.save_attempt(Attempt(id="a-1", task_id="t-1", agent_id="worker-1", started_at=now))
+    row = WorkView(store=store).compare()[0]
+    assert row["files_per_issue"] is None  # no progress events: unknown, not 0
+    assert row["wait_seconds"] is not None  # the task's creation is known

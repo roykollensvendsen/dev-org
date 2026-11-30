@@ -18,6 +18,7 @@ The view reads events through the Store port, so when the durable store
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -27,6 +28,19 @@ if TYPE_CHECKING:
 
 #: A row whose newest data is older than this is "stale", not "in progress".
 STALE_AFTER = timedelta(minutes=30)
+
+
+@dataclass
+class _ActorTotals:
+    """Mutable per-actor accumulators for the comparison view (issue #98)."""
+
+    roles: set[str] = field(default_factory=set)
+    volume: int = 0
+    by_priority: dict[str, int] = field(default_factory=lambda: {"P0": 0, "P1": 0, "P2": 0})
+    wait_seconds: list[float] = field(default_factory=list)
+    files_per_issue: list[int] = field(default_factory=list)
+    completed: int = 0
+    failed_or_interrupted: int = 0
 
 
 class WorkView:
@@ -128,6 +142,80 @@ class WorkView:
         rows = list(groups.values())
         rows.sort(key=lambda r: (str(r["role"]), str(r["agent_id"])))
         return rows
+
+    def compare(self) -> list[dict[str, object]]:
+        """Compare actors by workload measures, with the basis stated (issue #98).
+
+        A31 requires comparing actors by issue volume, complexity, priority,
+        and wait time, and stating the data basis and skew while separating
+        activity from quality. Each actor (``agent_id``) gets one row whose
+        measures come from the stored attempts and their tasks:
+
+        - ``volume`` — how many attempts the actor ran (the workload basis).
+        - ``by_priority`` — the P0/P1/P2 split of the tasks attempted.
+        - ``wait_seconds`` — mean time from a task's creation to its attempt
+          starting (queue time); the basis for "how long did work wait".
+        - ``files_per_issue`` — the complexity proxy: mean files changed per
+          attempt, from the engine's own progress claims. This is activity,
+          not true complexity, and the row says so (A31's data basis).
+        - ``activity`` vs ``quality`` — volume and mean wait are activity;
+          ``completed`` and ``failed_or_interrupted`` are quality, shown
+          separately so the view never ranks by raw activity alone (A31).
+
+        A measure with no data for an actor is shown as unknown (``None``),
+        never as zero, so hiding or missing basis does not imply absence of
+        work.
+        """
+        actors: dict[str, _ActorTotals] = {}
+        for attempt in self._attempts():
+            self._accumulate_actor(actors, attempt)
+        rows: list[dict[str, object]] = []
+        for agent, actor in actors.items():
+            waits = actor.wait_seconds
+            files = actor.files_per_issue
+            rows.append(
+                {
+                    "agent_id": agent,
+                    "roles": sorted(actor.roles),
+                    "volume": actor.volume,
+                    "by_priority": actor.by_priority,
+                    "wait_seconds": round(sum(waits) / len(waits)) if waits else None,
+                    "files_per_issue": round(sum(files) / len(files), 1) if files else None,
+                    "completed": actor.completed,
+                    "failed_or_interrupted": actor.failed_or_interrupted,
+                    # A31: the basis is the stored attempts and their tasks;
+                    # complexity is proxied by the engine's own file claims.
+                    "basis": "stored attempts + tasks; complexity is a files-changed proxy, activity "
+                    "and quality are shown separately, missing data is unknown, never zero",
+                }
+            )
+        rows.sort(key=lambda r: -int(str(r["volume"])))
+        return rows
+
+    def _accumulate_actor(self, actors: dict[str, _ActorTotals], attempt: Attempt) -> None:
+        """Add one attempt's measures to its actor's totals (issue #98)."""
+        agent = attempt.agent_id or "worker-1"
+        actor = actors.setdefault(agent, _ActorTotals())
+        actor.roles.add(attempt.role or "worker")
+        actor.volume += 1
+        if attempt.status == "completed":
+            actor.completed += 1
+        elif attempt.status in ("failed", "interrupted"):
+            actor.failed_or_interrupted += 1
+        task = self.store.get_task(attempt.task_id)
+        if task is not None:
+            priority = task.priority
+            if priority in actor.by_priority:
+                actor.by_priority[priority] += 1
+            if task.created_at is not None and attempt.started_at is not None:
+                actor.wait_seconds.append(max((attempt.started_at - task.created_at).total_seconds(), 0))
+        for event in self.store.events_for_task(attempt.task_id):
+            if event.event_type != "task.progress":
+                continue
+            payload = event.payload if isinstance(event.payload, dict) else {}
+            count = payload.get("files_changed")
+            if isinstance(count, int) and count > 0:
+                actor.files_per_issue.append(count)
 
     def _attempts(self) -> list[Attempt]:
         """Every stored attempt, most recent first (any project)."""

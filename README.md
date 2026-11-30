@@ -131,6 +131,18 @@ $ DEVORG_PG_DSN="host=localhost port=1" dev-org workload
 dev-org workload: durable log unreachable; nothing to show.
 ```
 
+`dev-org compare` compares actors by workload measures — volume, priority
+split, mean queue wait, and a complexity proxy (files changed per issue) —
+stating the data basis and separating activity from quality (issue #98,
+A31). `--hide` drops a measure from every row without implying it is zero,
+and missing data is shown as unknown, never zero (the fallback shown below
+is the same on every machine):
+
+```console
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org compare
+dev-org compare: durable log unreachable; nothing to show.
+```
+
 `dev-org tmux` is the work view rendered as a "dev-org" group for tmux:
 one row per delivery, each prefixed `devorg-` and coloured by its own status
 (green = working, yellow = stale/waiting, red = stopped):
