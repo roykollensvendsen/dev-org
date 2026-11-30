@@ -52,6 +52,12 @@ class Attempt(DomainModel):
     task_id: str
     engine_session_id: str | None = None  # the engine's conversation/session ID
     status: Literal["running", "waiting", "completed", "failed", "interrupted"] = "running"
+    #: Who runs this attempt: the role (a shared responsibility, e.g. "worker")
+    #: and the agent id (the specific worker node). Set by the caller when
+    #: dispatching or handing over (issue #97); the defaults preserve the
+    #: pre-identity behaviour where every delivery ran as worker-1/worker.
+    role: str = "worker"
+    agent_id: str = "worker-1"
     started_at: datetime = Field(default_factory=UTCNOW)
     ended_at: datetime | None = None
 

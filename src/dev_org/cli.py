@@ -44,6 +44,7 @@ COMMANDS: tuple[str, ...] = (
     "steer",
     "tmux",
     "work",
+    "workload",
 )
 
 #: dev-org's own config, where the GitHub App id and the repo live.
@@ -236,6 +237,49 @@ def follow(args: argparse.Namespace) -> int:
         task = event.task_id or "-"
         print(f"  {time}  {event.event_type:<20} task={task:<12} src={event.source}")  # noqa: T201
     return 0
+
+
+def workload(args: argparse.Namespace) -> int:
+    """Show workload by role and by agent, from the durable log (issue #97).
+
+    Groups every stored attempt under its role and agent (set by the caller
+    on dispatch and handover) and counts each status, so an operator sees
+    how much work several agents sharing a role carry, and what one agent
+    with several roles holds — including handed-over work. The rows come
+    from the stored attempts' own role, agent, and status (issue #97's data
+    basis), never from guessing; an unknown identity keeps its defaults and
+    is shown as such.
+    """
+    del args
+    store = _durable_store()
+    if store is None:
+        print("dev-org workload: durable log unreachable; nothing to show.")  # noqa: T201
+        return 0
+    rows = WorkView(store=store).workload()
+    if not rows:
+        print("dev-org workload: no attempts recorded yet.")  # noqa: T201
+        return 0
+    print(f"dev-org workload: {len(rows)} role/agent group(s)")  # noqa: T201
+    for row in rows:
+        statuses = row["statuses"]
+        counts = " ".join(f"{k}={v}" for k, v in statuses.items()) if isinstance(statuses, dict) else ""
+        print(  # noqa: T201
+            f"  {row['role']}/{row['agent_id']:<12} total={row['total']} "
+            f"handed_over={row['handed_over']} [{counts}]"
+        )
+    return 0
+
+
+def _durable_store() -> PostgresStore | None:
+    """A PostgresStore on the durable log; None when it is unreachable."""
+    try:
+        dsn = os.environ.get(
+            "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
+        )
+        conn = psycopg.connect(dsn)
+        return PostgresStore(conn)
+    except Exception:  # noqa: BLE001 - no durable log reachable
+        return None
 
 
 def reconstruct(args: argparse.Namespace) -> int:
@@ -759,6 +803,7 @@ def main(argv: list[str] | None = None) -> int:
         "steer": steer,
         "tmux": tmux,
         "work": work,
+        "workload": workload,
     }
     handler = dispatch.get(args.command)
     if handler is not None:

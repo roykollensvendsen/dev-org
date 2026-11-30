@@ -119,6 +119,18 @@ $ dev-org steer --task t-GH-999 --text "check the failing test"
 dev-org steer: no engine session recorded for task t-GH-999.
 ```
 
+`dev-org workload` shows workload by role and by agent: it groups every
+stored attempt under its role and agent (set by the caller on dispatch and
+handover, issue #97) and counts each status, so an operator sees how much
+work several agents sharing a role carry, and what one agent with several
+roles holds — including handed-over work. With no attempts recorded it says
+so honestly (the fallback shown below is the same on every machine):
+
+```console
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org workload
+dev-org workload: durable log unreachable; nothing to show.
+```
+
 `dev-org tmux` is the work view rendered as a "dev-org" group for tmux:
 one row per delivery, each prefixed `devorg-` and coloured by its own status
 (green = working, yellow = stale/waiting, red = stopped):

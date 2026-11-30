@@ -65,17 +65,33 @@ class TaskLifecycle:
 
     # -- transitions ---------------------------------------------------
 
-    def dispatch(self, task: Task, *, worker_id: str = "worker-1") -> Reservation:
+    def dispatch(
+        self,
+        task: Task,
+        *,
+        worker_id: str = "worker-1",
+        role: str = "worker",
+        agent_id: str | None = None,
+    ) -> Reservation:
         """Move a ready task to in progress and reserve it for a worker.
 
         ``worker_id`` is injectable so a candidate can run under its own
         identity (issue #36, A43) instead of the active worker's; the
-        default keeps the existing behaviour for ordinary work.
+        default keeps the existing behaviour for ordinary work. ``role`` and
+        ``agent_id`` name who runs this attempt (issue #97): the role is a
+        shared responsibility and the agent is the specific worker, defaulted
+        to the pre-identity behaviour (worker/worker-1) unless the caller
+        names them.
         """
         if task.status != READY:
             msg = f"cannot dispatch a task in state {task.status}"
             raise ValueError(msg)
-        attempt = Attempt(id=_new_id("attempt"), task_id=task.id)
+        attempt = Attempt(
+            id=_new_id("attempt"),
+            task_id=task.id,
+            role=role,
+            agent_id=agent_id or worker_id,
+        )
         reservation = Reservation(
             id=_new_id("reservation"),
             attempt_id=attempt.id,
@@ -155,16 +171,33 @@ class TaskLifecycle:
             )
         )
 
-    def continue_(self, task: Task) -> Reservation:
-        """Create one continuation from ready-for-reprocessing to in progress."""
+    def continue_(
+        self,
+        task: Task,
+        *,
+        worker_id: str = "worker-1",
+        role: str = "worker",
+        agent_id: str | None = None,
+    ) -> Reservation:
+        """Create one continuation from ready-for-reprocessing to in progress.
+
+        ``role`` and ``agent_id`` name who runs the continuation (issue
+        #97); a handover passes the receiving worker's identity, and the
+        defaults keep the pre-identity behaviour.
+        """
         if task.status != READY_FOR_REPROCESSING:
             msg = f"cannot continue from state {task.status}"
             raise ValueError(msg)
-        attempt = Attempt(id=_new_id("attempt"), task_id=task.id)
+        attempt = Attempt(
+            id=_new_id("attempt"),
+            task_id=task.id,
+            role=role,
+            agent_id=agent_id or worker_id,
+        )
         reservation = Reservation(
             id=_new_id("reservation"),
             attempt_id=attempt.id,
-            worker_id="worker-1",
+            worker_id=worker_id,
             ownership_number=next(self._ownership),
             fencing_token=_new_id("token"),
             lease_expires_at=self.clock() + timedelta(minutes=30),

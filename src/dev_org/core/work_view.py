@@ -67,6 +67,68 @@ class WorkView:
         rows.sort(key=_row_key)
         return rows
 
+    def workload(self) -> list[dict[str, object]]:
+        """Workload by role, then by agent, with status counts (issue #97).
+
+        A30 requires seeing workload for several agents sharing a role, and
+        for one agent with several roles, including handed-over work. Each
+        stored attempt is grouped under its ``role`` and ``agent_id`` (set
+        by the caller on dispatch and handover); the status counts come
+        from the attempt's own status, so received, started, completed,
+        interrupted, and handed-over work are separated by the data that
+        recorded them. ``handed_over`` counts how many later attempts of the
+        same task exist after this one (a handover created them, issue #97).
+
+        The rows carry ``total`` and ``handed_over`` so a reader can see a
+        role or agent's load at a glance; unknown identity keeps its
+        defaults (worker/worker-1) and is shown as such, never guessed.
+        """
+        groups: dict[tuple[str, str], dict[str, object]] = {}
+        for attempt in self._attempts():
+            role = attempt.role or "worker"
+            agent = attempt.agent_id or "worker-1"
+            key = (role, agent)
+            if key not in groups:
+                groups[key] = {
+                    "role": role,
+                    "agent_id": agent,
+                    "statuses": {
+                        "running": 0,
+                        "waiting": 0,
+                        "completed": 0,
+                        "failed": 0,
+                        "interrupted": 0,
+                    },
+                    "handed_over": 0,
+                    "total": 0,
+                }
+            group = groups[key]
+            group_statuses = group["statuses"]
+            if isinstance(group_statuses, dict):
+                status = attempt.status
+                if status in group_statuses:
+                    group_statuses[status] += 1
+            total = group["total"]
+            group["total"] = (total + 1) if isinstance(total, int) else 1
+            # A later attempt of the same task means this one was handed
+            # over: compare by the attempt's start time, which is always
+            # present on a stored attempt (issue #97).
+            later = [
+                a
+                for t in self.store.all_tasks()
+                if t.id == attempt.task_id
+                for a in self.store.attempts_for_task(t.id)
+                if a.started_at is not None
+                and attempt.started_at is not None
+                and a.started_at > attempt.started_at
+            ]
+            if later:
+                handed = group["handed_over"]
+                group["handed_over"] = (handed + 1) if isinstance(handed, int) else 1
+        rows = list(groups.values())
+        rows.sort(key=lambda r: (str(r["role"]), str(r["agent_id"])))
+        return rows
+
     def _attempts(self) -> list[Attempt]:
         """Every stored attempt, most recent first (any project)."""
         attempts = [a for t in self.store.all_tasks() for a in self.store.attempts_for_task(t.id)]
@@ -84,7 +146,9 @@ class WorkView:
             "priority": task.priority,
             "status": attempt.status,
             "engine": self._engine(events),
-            "actor": "",  # filled by the caller when identity is available
+            "role": attempt.role,
+            "agent_id": attempt.agent_id,
+            "actor": attempt.agent_id,
             "last_verified_progress": latest["progress"],
             "progress_is_agent_reported": latest["agent_reported"],
             "in_state_seconds": int(in_state.total_seconds()),
