@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import pathlib
 import shutil
 import subprocess
 import sys
-import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
 #: Every verb this command has. The documentation test requires each one to
 #: appear in a worked example, so a verb cannot be added without one.
-COMMANDS: tuple[str, ...] = ("check", "deliver", "follow", "init", "tmux", "work")
+COMMANDS: tuple[str, ...] = ("check", "deliver", "follow", "init", "reconstruct", "tmux", "work")
 
 #: dev-org's own config, where the GitHub App id and the repo live.
 CONFIG_DIR = pathlib.Path.home() / ".config" / "dev-org"
@@ -226,6 +226,71 @@ def follow(args: argparse.Namespace) -> int:
     return 0
 
 
+def reconstruct(args: argparse.Namespace) -> int:
+    """Re-append events from the JSONL trace into the durable log (#154).
+
+    Restores or completes an operator's scrollback. The durable event log is
+    append-only (a DELETE is refused at the storage layer), so the only way
+    history returns once lost is by re-reading its source and appending. The
+    trace is re-read and each event appended with a stable id, so the command
+    is idempotent: running it again never duplicates an event already in the
+    log. It never deletes anything; reconstruction only adds.
+
+    It is an operator recovery action (section 3): it only appends to the
+    durable log and never touches the board or the work.
+    """
+    del args
+    trace = CONFIG_DIR / "follow.jsonl"
+    try:
+        dsn = os.environ.get(
+            "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
+        )
+        conn = psycopg.connect(dsn)
+    except Exception:  # noqa: BLE001 - no durable log reachable
+        print(  # noqa: T201
+            "dev-org reconstruct: durable log unreachable; nothing could be reconstructed"
+        )
+        return 0
+    try:
+        store = PostgresStore(conn)
+        records = _read_trace_records(trace)
+        events = [
+            _event_from_trace(r, task_id=str(r.get("task_id") or ""), attempt_id="")
+            for r in records
+            if r.get("task_id") is not None
+        ]
+        appended = store.reconstruct_events(events)
+        total = len(events)
+    except Exception:  # noqa: BLE001 - a reconstruction must never crash the CLI
+        conn.close()
+        print("dev-org reconstruct: could not read the trace; nothing reconstructed")  # noqa: T201
+        return 0
+    else:
+        conn.close()
+    print(  # noqa: T201
+        f"dev-org reconstruct: appended {appended} event(s) from {total} trace record(s) "
+        f"({total - appended} already present, skipped)"
+    )
+    return 0
+
+
+def _read_trace_records(trace: pathlib.Path) -> list[dict[str, object]]:
+    """Every well-formed JSONL record in the trace; malformed lines are skipped."""
+    records: list[dict[str, object]] = []
+    try:
+        lines = trace.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return records
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict):
+            records.append(record)
+    return records
+
+
 def _durable_events() -> list[Event] | None:
     """Every event in the durable log, in order; None when unreachable.
 
@@ -359,12 +424,23 @@ def _ingest_trace_record(record: dict[str, object], store: InMemoryStore) -> int
 
 
 def _event_from_trace(record: dict[str, object], *, task_id: str, attempt_id: str) -> Event:
-    """The Event model for one trace record (schema dev-org.event.v1)."""
+    """The Event model for one trace record (schema dev-org.event.v1).
+
+    The id is derived deterministically from the record's identity (event
+    type, task, attempt, source, occurrence time), so re-reading the same
+    trace yields the same id. That makes reconstruction idempotent (issue
+    #154): a reconstruct re-append of an event already in the durable log is
+    skipped by the stable primary key rather than created twice.
+    """
     payload = record.get("payload")
     occurred = record.get("occurred_at")
     occurred_at = _parse_ts(occurred) if occurred else datetime.now(UTC)
+    identity = (
+        f"{record.get('event_type')}|{task_id}|{attempt_id}|{record.get('source')}|{occurred_at.isoformat()}"
+    )
+    stable = hashlib.sha1(identity.encode(), usedforsecurity=False).hexdigest()[:12]
     return Event(
-        id=f"ev-{uuid.uuid4().hex[:12]}",
+        id=f"ev-{stable}",
         event_type=str(record.get("event_type") or "task.progress"),
         organization_id="o-1",
         project_id="p-1",
@@ -585,6 +661,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911 - a command dis
         return work(args)
     if args.command == "follow":
         return follow(args)
+    if args.command == "reconstruct":
+        return reconstruct(args)
     if args.command == "tmux":
         return tmux(args)
     if args.command == "init":

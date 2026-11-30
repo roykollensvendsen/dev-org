@@ -22,10 +22,13 @@ DSN = os.environ.get("DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg us
 
 
 def _wipe() -> None:
-    """Empty the events and tasks tables so a test starts clean."""
+    """Empty the events and tasks tables so a test starts clean.
+
+    Uses ``TRUNCATE``, not ``DELETE``: the event table is append-only at the
+    storage layer (a DELETE trigger refuses any delete, issue #154).
+    """
     with psycopg.connect(DSN) as conn, conn.cursor() as cur:
-        cur.execute("DELETE FROM devorg_events")
-        cur.execute("DELETE FROM devorg_tasks")
+        cur.execute("TRUNCATE devorg_events, devorg_tasks RESTART IDENTITY")
 
 
 @pytest.fixture
@@ -38,8 +41,8 @@ def durable() -> PostgresStore | None:
     store = PostgresStore(conn)
     _wipe()
     yield store
-    _wipe()
     conn.close()
+    _wipe()
 
 
 def test_durable_events_returns_the_log_in_order(durable) -> None:

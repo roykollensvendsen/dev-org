@@ -79,6 +79,20 @@ $ DEVORG_PG_DSN="host=localhost port=1" dev-org follow
 dev-org follow: no events yet (durable log unreachable, trace empty).
 ```
 
+`dev-org reconstruct` restores an operator's scrollback: it re-appends
+events from the temporary trace into the durable log. The durable event log
+is append-only — a DELETE is refused at the storage layer (issue #154) — so
+the only way lost history comes back is by re-reading its source and
+appending; reconstruction never deletes anything and is idempotent (running
+it again never doubles an event already in the log). The honest fallback
+when the durable log is unreachable is shown below (the same on every
+machine):
+
+```console
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org reconstruct
+dev-org reconstruct: durable log unreachable; nothing could be reconstructed
+```
+
 `dev-org tmux` is the work view rendered as a "dev-org" group for tmux:
 one row per delivery, each prefixed `devorg-` and coloured by its own status
 (green = working, yellow = stale/waiting, red = stopped):

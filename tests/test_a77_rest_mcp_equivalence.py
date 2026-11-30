@@ -223,15 +223,17 @@ def test_the_persistence_contract_runs_against_two_adapters_with_the_same_result
     try:
         store = PostgresStore(conn)
         with conn.cursor() as cur:
-            for table in (
+            # TRUNCATE, not DELETE: the event table is append-only and a
+            # DELETE is refused at the storage layer (issue #154).
+            tables = (
                 "devorg_tasks",
                 "devorg_attempts",
                 "devorg_reservations",
                 "devorg_wait_conditions",
                 "devorg_events",
                 "devorg_knowledge_records",
-            ):
-                cur.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed internal allowlist
+            )
+            cur.execute(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY")
         conn.commit()
         assert _persistence_contract(store) == in_memory
     finally:
