@@ -25,7 +25,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from acp.client.connection import Client, TextContentBlock  # type: ignore[attr-defined]  # SDK does not export these in __all__
+from acp.client.connection import Client, InitialSessionConfigOption2, TextContentBlock  # type: ignore[attr-defined]  # SDK does not export these in __all__
 from acp.stdio import spawn_agent_process
 
 from dev_org.agents.protocol import Capabilities, EngineError
@@ -121,6 +121,7 @@ class AcpAdapter:
         acp_args: tuple[str, ...] = (),
         trace_path: Path | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
+        model: str | None = None,
     ) -> None:
         """Bind the adapter to the engine command, optional ACP args, and version.
 
@@ -135,12 +136,19 @@ class AcpAdapter:
         event record so the caller can persist it to the durable log (#90);
         the adapter never names a store, only a sink. A failure in either
         sink never fails the delivery.
+
+        ``model`` is the engine model to use for each new session (for
+        example ``engy/deepseek-v4-flash-0731``). It is sent as
+        ``config_options`` to ``new_session``; without it, OpenCode falls
+        back to its free default, which is the "Free usage limit reached"
+        bug. The caller chooses the model; the adapter only passes it.
         """
         self.command = command
         self.acp_args = acp_args
         self.version = version or self.engine_version
         self.trace_path = trace_path
         self.event_sink = event_sink
+        self.model = model
         #: Observed working-tree progress per task id, recorded while the
         #: adapter waits. follow_run reads this journal; it never fabricates.
         self._progress: dict[str, list[dict[str, object]]] = {}  #: task_id -> snapshots
@@ -187,7 +195,14 @@ class AcpAdapter:
 
         async def _start() -> None:
             async with self._connection() as conn:
-                new = await conn.new_session(cwd=workspace)
+                # Send the configured model (if any) so the session does not
+                # fall back to OpenCode's free default ("Free usage limit
+                # reached" bug); the caller chooses the model, the adapter
+                # only passes it (issue #151).
+                config_options: list[Any] | None = None
+                if self.model:
+                    config_options = [InitialSessionConfigOption2(config_id="model", value=self.model)]
+                new = await conn.new_session(cwd=workspace, config_options=config_options)
                 attempt.engine_session_id = new.session_id
                 # Journal the session as started before the first prompt, so
                 # follow_run can show "starting session" instead of nothing:
@@ -606,10 +621,16 @@ class OpenCodeApcAdapter(AcpAdapter):
         version: str | None = None,
         trace_path: Path | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
+        model: str | None = None,
     ) -> None:
         """Bind the adapter to the OpenCode command and the pinned version."""
         super().__init__(
-            command=command, version=version, acp_args=("acp",), trace_path=trace_path, event_sink=event_sink
+            command=command,
+            version=version,
+            acp_args=("acp",),
+            trace_path=trace_path,
+            event_sink=event_sink,
+            model=model,
         )
 
 
@@ -626,9 +647,12 @@ class HermesApcAdapter(AcpAdapter):
         version: str | None = None,
         trace_path: Path | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
+        model: str | None = None,
     ) -> None:
         """Bind the adapter to the Hermes ACP command and the pinned version."""
-        super().__init__(command=command, version=version, trace_path=trace_path, event_sink=event_sink)
+        super().__init__(
+            command=command, version=version, trace_path=trace_path, event_sink=event_sink, model=model
+        )
 
 
 def _event(event_type: str, attempt: Attempt, payload: dict[str, object]) -> Event:
