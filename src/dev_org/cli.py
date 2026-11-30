@@ -16,11 +16,11 @@ from typing import TYPE_CHECKING
 import psycopg
 
 from dev_org.agents.acp_adapter import OpenCodeApcAdapter
+from dev_org.agents.session_history import SessionHistory, SqliteSessionStore
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
-from dev_org.core.session_history import SessionHistory, SqliteSessionStore
 from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.gateway.github import GitHubAdapter
