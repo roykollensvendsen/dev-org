@@ -29,6 +29,7 @@ from acp.client.connection import Client, InitialSessionConfigOption2, TextConte
 from acp.stdio import spawn_agent_process
 
 from dev_org.agents.protocol import Capabilities, EngineError
+from dev_org.agents.session_steer import SessionSteer
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
@@ -392,9 +393,16 @@ class AcpAdapter:
     def deliver_message(
         self, message_id: str, sender: str, recipient: str, task_id: str, payload: str
     ) -> None:
-        """Deliver a message tied to the task, distinct from a result."""
-        del message_id, task_id  # the ACP prompt carries the content; IDs are logged by the core
-        asyncio.run(self._prompt(recipient, f"[{sender}] {payload}"))
+        """Deliver a message tied to the task, distinct from a result.
+
+        The message goes to the recipient's live session through opencode's
+        HTTP synthetic-input API (delivery ``steer``, issue #156) — not a
+        second ACP prompt, which opencode refuses while a prompt is active
+        (measured in #156). ``recipient`` is the engine session id; the
+        message id and task id are logged by the core.
+        """
+        del message_id, task_id  # the core logs ids; the steer carries the text
+        SessionSteer().steer(session_id=recipient, text=f"[{sender}] {payload}")
 
     def follow_run(self, attempt: Attempt) -> list[Event]:
         """Yield normalized events for verified progress from the working tree.
