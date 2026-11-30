@@ -119,3 +119,37 @@ def test_without_a_view_command_the_pane_is_left_to_the_shell() -> None:
 
     created = [c for c in tmux.commands if c[0:2] == ["tmux", "new-session"]]
     assert len(created[0]) == 7  # no command after the title
+
+
+def test_a_history_command_adds_a_drill_in_pane_per_task() -> None:
+    """With a history command set, each new session gets a second pane.
+
+    The second pane runs the engine's session history for that task (issue
+    #155): the template's ``{task_id}`` is rendered per row, so selecting
+    the session and switching panes drills into the engine's own transcript
+    while the engine keeps its stdio.
+    """
+    tmux = FakeTmux()
+    history = "while true; do clear; dev-org session --task {task_id} 2>/dev/null; sleep 5; done"
+    service = TmuxSessions(run=tmux.run, view_command="dev-org follow", history_command=history)
+
+    service.apply([_row("t-GH-95")])
+
+    splits = [c for c in tmux.commands if c[0:2] == ["tmux", "split-window"]]
+    assert len(splits) == 1
+    assert splits[0][3] == "devorg-t-GH-95:0"  # inside this session's window
+    assert "dev-org session --task t-GH-95" in splits[0][5]
+
+
+def test_history_is_not_duplicated_on_update() -> None:
+    """An existing session is retitled, never given a second history pane."""
+    tmux = FakeTmux()
+    history = "dev-org session --task {task_id}"
+    service = TmuxSessions(run=tmux.run, view_command="dev-org follow", history_command=history)
+    service.apply([_row("t-GH-95")])  # creates session + history pane
+    tmux.commands.clear()
+
+    service.apply([_row("t-GH-95", status="waiting")])  # update only
+
+    splits = [c for c in tmux.commands if c[0:2] == ["tmux", "split-window"]]
+    assert splits == []  # no second history pane on an existing session

@@ -1,0 +1,194 @@
+"""SessionHistory: read-only transcript of one engine session (issue #155).
+
+The reader renders the engine's own history — the user mandate, the
+assistant's text, the tool calls — from a session store opened read-only.
+The store is a protocol, so the renderer is proven against a fake store;
+the SQLite adapter's read-only behaviour is proven against a scratch
+database file. Nothing here ever connects to the engine through ACP.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+
+from dev_org.core.session_history import SessionHistory, SqliteSessionStore
+
+
+class FakeStore:
+    """A session store double: scripted existence, messages, and parts."""
+
+    def __init__(
+        self,
+        *,
+        exists: bool = True,
+        title: str | None = "My delivery",
+        messages: list[dict[str, object]] | None = None,
+        parts: list[dict[str, object]] | None = None,
+    ) -> None:
+        """Script the store's answers."""
+        self._exists = exists
+        self._title = title
+        self._messages = messages or []
+        self._parts = parts or []
+
+    def session_exists(self, session_id: str) -> bool:
+        del session_id
+        return self._exists
+
+    def session_title(self, session_id: str) -> str | None:
+        del session_id
+        return self._title
+
+    def messages(self, session_id: str) -> list[dict[str, object]]:
+        del session_id
+        return list(self._messages)
+
+    def parts(self, session_id: str) -> list[dict[str, object]]:
+        del session_id
+        return list(self._parts)
+
+
+def _msg(message_id: str, mtype: str, **data: object) -> dict[str, object]:
+    """One message row as the store returns it."""
+    return {"id": message_id, "type": mtype, "data": json.dumps(data)}
+
+
+def _part(message_id: str, ptype: str, **data: object) -> dict[str, object]:
+    """One part row as the store returns it."""
+    return {"message_id": message_id, "type": ptype, "data": json.dumps(data)}
+
+
+def test_an_unknown_session_renders_one_honest_line() -> None:
+    """No session means no fabricated transcript, just a clear message."""
+    history = SessionHistory(store=FakeStore(exists=False))
+
+    lines = history.render("ses_missing")
+
+    assert lines == ["dev-org session: no history for session ses_missing."]
+
+
+def test_a_session_renders_its_mandate_and_text() -> None:
+    """The user mandate and assistant text appear in the transcript."""
+    store = FakeStore(
+        title="GH-151 delivery engine model",
+        messages=[
+            _msg("m1", "user", text="Start task t-GH-151: fix the model"),
+            _msg("m2", "assistant"),
+            _msg("m3", "system", text="tool catalog changed"),
+        ],
+        parts=[_part("m2", "text", text="Let me explore the adapter.")],
+    )
+    history = SessionHistory(store=store)
+
+    lines = history.render("ses_abc")
+
+    assert lines[0] == "session: GH-151 delivery engine model"
+    assert "session id: ses_abc" in lines
+    assert "user> Start task t-GH-151: fix the model" in lines
+    assert "  Let me explore the adapter." in lines
+    assert "system> tool catalog changed" in lines
+
+
+def test_tool_calls_and_reasoning_are_rendered_compactly(tmp_path) -> None:
+    """The transcript shows what the engine did: tools and reasoning."""
+    store = FakeStore(
+        messages=[_msg("m1", "assistant"), _msg("m2", "assistant")],
+        parts=[
+            _part("m1", "reasoning", text="Let me check the adapter first."),
+            _part(
+                "m2",
+                "tool",
+                name="read",
+                state={"input": {"path": str(tmp_path / "acp_adapter.py")}},
+            ),
+            _part("m2", "tool", name="grep", state={"input": {"pattern": "model"}}),
+        ],
+    )
+    history = SessionHistory(store=store)
+
+    lines = history.render("ses_abc")
+
+    assert "  [reasoning] Let me check the adapter first." in lines
+    assert any("[tool:read]" in line for line in lines)
+    assert any("[tool:grep]" in line for line in lines)
+
+
+def test_long_tool_input_is_truncated() -> None:
+    """A long input stays scannable in the scrollback."""
+    long_input = {"path": "/x/" + "y" * 200}
+    store = FakeStore(
+        messages=[_msg("m1", "assistant")],
+        parts=[_part("m1", "tool", name="read", state={"input": long_input})],
+    )
+    history = SessionHistory(store=store)
+
+    line = next(line for line in history.render("ses_abc") if "[tool:read]" in line)
+
+    assert line.endswith("...")
+    assert len(line) < 130
+
+
+def test_parts_are_grouped_per_message_not_duplicated() -> None:
+    """Two assistant messages with parts render each part exactly once."""
+    store = FakeStore(
+        messages=[_msg("m1", "assistant"), _msg("m2", "assistant")],
+        parts=[
+            _part("m1", "text", text="first step"),
+            _part("m2", "text", text="second step"),
+        ],
+    )
+    history = SessionHistory(store=store)
+
+    lines = history.render("ses_abc")
+
+    assert lines.count("  first step") == 1
+    assert lines.count("  second step") == 1
+
+
+def test_the_sqlite_store_opens_read_only(tmp_path) -> None:
+    """The SQLite adapter reads a scratch database without writing to it.
+
+    The connection uses ``mode=ro``: nothing in the reader can modify the
+    engine's own store. A scratch database is created, filled with one
+    session, and the reader renders it; the file's mtime does not change,
+    which is the read-only proof.
+    """
+    db = tmp_path / "opencode.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE session_v2 (id TEXT PRIMARY KEY, title TEXT)")
+    conn.execute(
+        "CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, "
+        "type TEXT, seq INTEGER, data TEXT)"
+    )
+    conn.execute(
+        "CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, data TEXT)"
+    )
+    conn.execute("INSERT INTO session_v2 (id, title) VALUES ('ses_x', 'scratch session')")
+    conn.execute(
+        "INSERT INTO session_message (id, session_id, type, seq, data) VALUES ('m1', 'ses_x', 'user', 0, ?)",
+        (json.dumps({"text": "do the thing"}),),
+    )
+    conn.commit()
+    before = db.stat().st_mtime_ns
+    conn.close()
+
+    store = SqliteSessionStore(db)
+    history = SessionHistory(store=store)
+    lines = history.render("ses_x")
+
+    assert any("do the thing" in line for line in lines)
+    # The reader never wrote: the file is byte-identical (same size, mtime).
+    assert db.stat().st_size > 0
+    assert db.stat().st_mtime_ns == before
+    assert store.session_exists("ses_x")
+    assert not store.session_exists("ses_nope")
+
+
+def test_a_missing_sqlite_store_renders_empty(tmp_path) -> None:
+    """No database file means an empty store, never an error."""
+    store = SqliteSessionStore(tmp_path / "missing.db")
+
+    assert store.session_exists("ses_abc") is False
+    assert store.messages("ses_abc") == []
+    assert store.parts("ses_abc") == []

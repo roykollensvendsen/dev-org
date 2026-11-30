@@ -93,6 +93,19 @@ $ DEVORG_PG_DSN="host=localhost port=1" dev-org reconstruct
 dev-org reconstruct: durable log unreachable; nothing could be reconstructed
 ```
 
+`dev-org session` drills into one delivery's engine session: it reads the
+engine's own session store (opencode.db) read-only and prints the session's
+transcript — the mandate, the assistant's text, the tool calls — so an
+operator sees the delivery the way the engine experienced it, scrollable
+back. The session id comes from the durable log's `session.started` event;
+with no recorded session it says so honestly (the fallback shown below is
+the same on every machine):
+
+```console
+$ dev-org session --task t-GH-999
+dev-org session: no engine session recorded for task t-GH-999.
+```
+
 `dev-org tmux` is the work view rendered as a "dev-org" group for tmux:
 one row per delivery, each prefixed `devorg-` and coloured by its own status
 (green = working, yellow = stale/waiting, red = stopped):
