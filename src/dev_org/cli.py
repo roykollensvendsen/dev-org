@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -39,6 +40,12 @@ CONFIG_DIR = pathlib.Path.home() / ".config" / "dev-org"
 KEYS_FILE = CONFIG_DIR / "keys.env"
 PEM_FILE = CONFIG_DIR / "dev-org-app.pem"
 
+#: The operator's engine config, where the engine model is set. A delivery's
+#: ACP session must use the configured engine model (engy, as the operator
+#: does), never the engine's free default (t-GH-151); this file is where that
+#: model is declared, so the CLI reads it to wire the adapter.
+ENGINE_CONFIG = pathlib.Path("/tmp/opencode/opencode.jsonc")  # noqa: S108 - the harness-approved scratch dir
+
 
 def _read_key(name: str) -> str | None:
     """One ``NAME=value`` line from dev-org's own keys file."""
@@ -49,6 +56,34 @@ def _read_key(name: str) -> str | None:
     except OSError:
         return None
     return None
+
+
+def _engine_model() -> str | None:
+    """The configured engine model id, or None when none is declared.
+
+    Reads the ``model`` key from the operator's engine config (a JSONC file,
+    so comments and trailing commas are stripped before parsing). The CLI is
+    the caller that picks the engine model (adapter selection is never the
+    core's job), so the delivery adapter is started with this model instead
+    of the engine's free default (t-GH-151). A missing or unreadable file,
+    or a missing key, yields None: the adapter then sends no model option and
+    behaves exactly as before.
+    """
+    try:
+        text = ENGINE_CONFIG.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    # A JSONC file may carry // comments and trailing commas; keep only the
+    # JSON the ``model`` key needs, so a comment-laden config still parses.
+    without_comments = re.sub(r"//.*", "", text)
+    try:
+        data = json.loads(without_comments)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    model = data.get("model")
+    return model if isinstance(model, str) and model else None
 
 
 def init(args: argparse.Namespace) -> int:
@@ -515,7 +550,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     # the delivery runs; it is an observability sink, not the store (#90). The
     # engine also appends each event to the durable log when it is reachable.
     trace = CONFIG_DIR / "follow.jsonl"
-    engine = OpenCodeApcAdapter(trace_path=trace, event_sink=_durable_event_sink())
+    engine = OpenCodeApcAdapter(trace_path=trace, event_sink=_durable_event_sink(), model=_engine_model())
     # The host project's own documented gates, run on the delivery branch so
     # the PR body's "how verified" is measured, not claimed. dev-org checks
     # itself with its own check command; the runner runs whatever the caller

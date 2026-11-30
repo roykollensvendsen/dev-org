@@ -21,10 +21,12 @@ import json
 import os
 import shutil
 import subprocess
+import types
 import uuid
 from pathlib import Path
 
 import pytest
+from acp.client.connection import InitialSessionConfigOption2  # type: ignore[attr-defined]
 
 from dev_org.agents import (
     CLAUDE_CODE_VERSION,
@@ -91,6 +93,79 @@ def test_claude_code_adapter_reports_the_pinned_version_and_honest_capabilities(
     assert caps.usage_measurement == "unavailable"
     assert caps.start == "supported"
     assert caps.resume == "supported"
+
+
+class _RecordingAcpConnection:
+    """An ACP connection double that records the new_session config_options.
+
+    Used to prove that a delivery starts its ACP session with the configured
+    engine model, without ever spawning a real engine or burning model tokens
+    (t-GH-151).
+    """
+
+    def __init__(self) -> None:
+        self.config_options: list[object] = []
+
+    async def new_session(self, cwd: str, config_options: list[object] | None = None, **_: object) -> object:
+        del cwd
+        self.config_options.append(config_options)
+        return types.SimpleNamespace(session_id="sess-1")
+
+    async def prompt(self, session_id: str, prompt: object, **_: object) -> None:
+        del session_id, prompt  # start_work only needs a no-op prompt
+
+
+class _RecordingAcpConnectionCtx:
+    """The async-context wrapper around a recording ACP connection."""
+
+    def __init__(self, conn: _RecordingAcpConnection) -> None:
+        self._conn = conn
+
+    async def __aenter__(self) -> _RecordingAcpConnection:
+        return self._conn
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+
+def test_acp_start_work_passes_the_configured_model_as_config_options() -> None:
+    """A delivery session is started on the configured engine model, not the default.
+
+    The free-limit bug (t-GH-151) came from ``new_session`` being called
+    without a model, so OpenCode fell back to its free default and failed
+    with "Free usage limit reached" even though the operator uses engy. The
+    adapter must send the configured model to ``new_session`` as the ACP
+    ``model`` configuration option; the CLI wires that model in.
+    """
+    adapter = OpenCodeApcAdapter(command="opencode", version="2.0.29", model="engy/deepseek-v4-flash-0731")
+    conn = _RecordingAcpConnection()
+    adapter._connection = lambda: _RecordingAcpConnectionCtx(conn)  # noqa: SLF001 - direct contract test
+    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="Fix the title helper")
+    attempt = Attempt(id="a-1", task_id="t-1")
+
+    adapter.start_work(task=task, attempt=attempt, mandate="M", budget="1m", workspace="/tmp")  # noqa: S108
+
+    assert len(conn.config_options) == 1
+    options = conn.config_options[0]
+    assert options == [InitialSessionConfigOption2(config_id="model", value="engy/deepseek-v4-flash-0731")]
+
+
+def test_acp_start_work_sends_no_model_option_when_none_configured() -> None:
+    """Without a configured model, the adapter sends no model option.
+
+    The change must not disturb the existing behaviour: an adapter with no
+    model leaves ``config_options`` unset, so the engine keeps using its own
+    default exactly as before (a model is only requested when one is given).
+    """
+    adapter = OpenCodeApcAdapter(command="opencode", version="2.0.29")
+    conn = _RecordingAcpConnection()
+    adapter._connection = lambda: _RecordingAcpConnectionCtx(conn)  # noqa: SLF001 - direct contract test
+    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="Fix the title helper")
+    attempt = Attempt(id="a-1", task_id="t-1")
+
+    adapter.start_work(task=task, attempt=attempt, mandate="M", budget="1m", workspace="/tmp")  # noqa: S108
+
+    assert conn.config_options == [None]  # no model option sent
 
 
 def test_acp_follow_run_reports_observed_progress_never_fabricates():

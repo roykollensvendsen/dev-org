@@ -25,7 +25,12 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from acp.client.connection import Client, TextContentBlock  # type: ignore[attr-defined]  # SDK does not export these in __all__
+from acp.client.connection import (  # type: ignore[attr-defined]  # SDK does not export these in __all__
+    Client,
+    InitialSessionConfigOption1,
+    InitialSessionConfigOption2,
+    TextContentBlock,
+)
 from acp.stdio import spawn_agent_process
 
 from dev_org.agents.protocol import Capabilities, EngineError
@@ -119,10 +124,18 @@ class AcpAdapter:
         command: str,
         version: str | None = None,
         acp_args: tuple[str, ...] = (),
+        model: str | None = None,
         trace_path: Path | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
     ) -> None:
         """Bind the adapter to the engine command, optional ACP args, and version.
+
+        ``model`` is the engine model id (for example ``engy/deepseek-v4-flash-0731``)
+        to request for every session this adapter starts. It is passed to
+        ``new_session`` as the ACP ``model`` configuration option, so a delivery
+        runs on the configured engine model rather than the engine's free
+        default (t-GH-151). When it is omitted, no configuration option is sent
+        and the engine's own default is used, as before.
 
         ``trace_path`` is an optional append-only JSONL file: when set, every
         observed progress event is also appended there, so a separate
@@ -139,6 +152,7 @@ class AcpAdapter:
         self.command = command
         self.acp_args = acp_args
         self.version = version or self.engine_version
+        self.model = model
         self.trace_path = trace_path
         self.event_sink = event_sink
         #: Observed working-tree progress per task id, recorded while the
@@ -165,6 +179,19 @@ class AcpAdapter:
             commits_itself="unavailable",  # ACP writes files but leaves committing to a human
         )
 
+    def _model_config_options(self) -> list[InitialSessionConfigOption1 | InitialSessionConfigOption2] | None:
+        """The ACP ``model`` configuration option for ``new_session``, if any.
+
+        OpenCode names its model selector ``model`` (a select configuration
+        option; ACP `config-option.ts` exposes it as config id ``model`` with
+        the model id as its value). When no model is configured the list is
+        ``None``, so ``new_session`` keeps the SDK's default and the engine
+        picks its own model exactly as before the change.
+        """
+        if self.model is None:
+            return None
+        return [InitialSessionConfigOption2(config_id="model", value=self.model)]
+
     @asynccontextmanager
     async def _connection(self) -> AsyncIterator[ClientSideConnection]:
         """A connected, initialized ACP session with the agent subprocess."""
@@ -187,7 +214,7 @@ class AcpAdapter:
 
         async def _start() -> None:
             async with self._connection() as conn:
-                new = await conn.new_session(cwd=workspace)
+                new = await conn.new_session(cwd=workspace, config_options=self._model_config_options())
                 attempt.engine_session_id = new.session_id
                 # Journal the session as started before the first prompt, so
                 # follow_run can show "starting session" instead of nothing:
@@ -220,7 +247,7 @@ class AcpAdapter:
 
         async def _deliver() -> str:
             async with self._connection() as conn:
-                new = await conn.new_session(cwd=workspace)
+                new = await conn.new_session(cwd=workspace, config_options=self._model_config_options())
                 attempt.engine_session_id = new.session_id
                 self._record_session(task, workspace)
                 text = f"Start task {task.id}: {task.title}\nMandate: {mandate}\nBudget: {budget}"
@@ -604,12 +631,18 @@ class OpenCodeApcAdapter(AcpAdapter):
         *,
         command: str = "opencode",
         version: str | None = None,
+        model: str | None = None,
         trace_path: Path | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
     ) -> None:
         """Bind the adapter to the OpenCode command and the pinned version."""
         super().__init__(
-            command=command, version=version, acp_args=("acp",), trace_path=trace_path, event_sink=event_sink
+            command=command,
+            version=version,
+            acp_args=("acp",),
+            model=model,
+            trace_path=trace_path,
+            event_sink=event_sink,
         )
 
 
@@ -624,11 +657,18 @@ class HermesApcAdapter(AcpAdapter):
         *,
         command: str = "hermes-acp",
         version: str | None = None,
+        model: str | None = None,
         trace_path: Path | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
     ) -> None:
         """Bind the adapter to the Hermes ACP command and the pinned version."""
-        super().__init__(command=command, version=version, trace_path=trace_path, event_sink=event_sink)
+        super().__init__(
+            command=command,
+            version=version,
+            model=model,
+            trace_path=trace_path,
+            event_sink=event_sink,
+        )
 
 
 def _event(event_type: str, attempt: Attempt, payload: dict[str, object]) -> Event:
