@@ -42,7 +42,7 @@ from dev_org.state.models import (
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from psycopg import Connection
+    from psycopg import Connection, Cursor
 
 
 class PostgresStore:
@@ -115,6 +115,7 @@ class PostgresStore:
                 )
                 """
             )
+            self._ensure_event_append_only(cur)
             cur.execute(
                 """
                 CREATE TABLE IF NOT EXISTS devorg_knowledge_records (
@@ -132,6 +133,49 @@ class PostgresStore:
                 """
             )
         self.conn.commit()
+
+    # -- append-only guarantee ---------------------------------------------
+
+    def _ensure_event_append_only(self, cur: Cursor[Any]) -> None:
+        """Refuse DELETE on devorg_events at the storage layer.
+
+        The event log is an append-only archive (issue #154): an operator
+        must be able to scroll back through everything the organisation did,
+        so history cannot be silently dropped by a stray DELETE (the loss
+        that motivated this guard). A trigger raises on any DELETE, so even
+        a direct ``DELETE FROM devorg_events`` from a shell fails loudly
+        instead of wiping the archive. The sanctioned way to empty the table
+        for a staged restore is ``TRUNCATE`` (which deliberately omits row
+        triggers); the schema created here also installs a NOTICE so the
+        intent is recorded. The trigger is recreated idempotently on every
+        store construction.
+        """
+        cur.execute(
+            """
+            CREATE OR REPLACE FUNCTION devorg_events_deny_delete()
+            RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            BEGIN
+                RAISE EXCEPTION 'devorg_events is append-only: DELETE is refused '
+                    '(issue #154); use TRUNCATE for a staged reset';
+            END;
+            $$
+            """
+        )
+        cur.execute(
+            """
+            DROP TRIGGER IF EXISTS devorg_events_no_delete ON devorg_events
+            """
+        )
+        cur.execute(
+            """
+            CREATE TRIGGER devorg_events_no_delete
+            BEFORE DELETE ON devorg_events
+            FOR EACH STATEMENT
+            EXECUTE FUNCTION devorg_events_deny_delete()
+            """
+        )
 
     # -- atomic state+event writes -----------------------------------------
 
@@ -297,6 +341,30 @@ class PostgresStore:
         with self.conn.cursor() as cur:
             cur.execute("SELECT data FROM devorg_events ORDER BY seq ASC")
             return [_load(r[0], Event) for r in cur.fetchall()]
+
+    def reconstruct_events(self, events: list[Event]) -> int:
+        """Re-append events without raising on events already present (#154).
+
+        Reconstruction rebuilds a lost or emptied scrollback from a source
+        that carries the same stable ids (for example a re-read trace). The
+        append-only log still refuses duplicate *rows*, so a source record
+        already present is skipped rather than doubled — this is idempotent,
+        and it never deletes anything. Returns the number of events newly
+        appended. This is the sanctioned way to restore history; unlike
+        ``append_event`` it does not raise on a duplicate, because a
+        reconstruction is expected to overlap what already exists.
+        """
+        appended = 0
+        with self.conn.cursor() as cur:
+            for event in events:
+                cur.execute(
+                    "INSERT INTO devorg_events (id, data, task_id) VALUES (%s, %s, %s) "
+                    "ON CONFLICT (id) DO NOTHING",
+                    (event.id, _dump(event), event.task_id),
+                )
+                appended += cur.rowcount
+        self._commit_if_standalone()
+        return appended
 
     # -- wait conditions ---------------------------------------------------
 

@@ -175,11 +175,15 @@ class BackupService:
 
 
 def _wipe(dsn: str) -> None:
-    """Empty every store table (used by tests to stage a clean state)."""
+    """Empty every store table (used by tests to stage a clean state).
+
+    Uses ``TRUNCATE``, not ``DELETE``: the event table is append-only at the
+    storage layer (a DELETE trigger refuses any delete, issue #154), and
+    TRUNCATE is the sanctioned path for a staged reset.
+    """
     with psycopg.connect(dsn) as conn, conn.cursor() as cur:
         # The table names are a fixed, private allowlist, not user input.
-        for table in STORE_TABLES:
-            cur.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed internal table names only
+        cur.execute(f"TRUNCATE {', '.join(STORE_TABLES)} RESTART IDENTITY")
 
 
 def _drop_tables(dsn: str) -> None:

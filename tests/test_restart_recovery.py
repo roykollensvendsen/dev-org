@@ -26,10 +26,13 @@ DSN = os.environ.get("DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg us
 
 
 def _wipe() -> None:
-    """Empty every store table so a test starts and ends clean."""
+    """Empty every store table so a test starts and ends clean.
+
+    Uses ``TRUNCATE``, not ``DELETE``: the event table is append-only at the
+    storage layer (a DELETE trigger refuses any delete, issue #154).
+    """
     with psycopg.connect(DSN) as conn, conn.cursor() as cur:
-        for table in (*STORE_TABLES, "devorg_operations"):
-            cur.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed internal table names only
+        cur.execute(f"TRUNCATE {', '.join((*STORE_TABLES, 'devorg_operations'))} RESTART IDENTITY")
 
 
 @pytest.fixture
@@ -44,8 +47,8 @@ def store() -> PostgresStore:
         _wipe()
         yield store
     finally:
-        _wipe()
         conn.close()
+        _wipe()
 
 
 def _operation(

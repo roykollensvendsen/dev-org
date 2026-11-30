@@ -51,7 +51,12 @@ def store() -> PostgresStore:
 
 
 def _wipe(conn: psycopg.Connection) -> None:
-    """Empty every devorg table so each test starts clean."""
+    """Empty every devorg table so each test starts clean.
+
+    Uses ``TRUNCATE``, not ``DELETE``: the event table is append-only at the
+    storage layer (a DELETE trigger refuses any delete, issue #154), and
+    TRUNCATE is the sanctioned path for a staged reset.
+    """
     tables = (
         "devorg_tasks",
         "devorg_attempts",
@@ -62,8 +67,7 @@ def _wipe(conn: psycopg.Connection) -> None:
     )
     with conn.cursor() as cur:
         # The table names are a fixed, private allowlist, not user input.
-        for table in tables:
-            cur.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed internal table names only
+        cur.execute(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY")
     conn.commit()
 
 
@@ -184,6 +188,27 @@ def test_events_append_in_order_and_never_duplicate(store: PostgresStore) -> Non
         store.append_event(_event(key="e1"))
 
 
+def test_events_cannot_be_deleted(store: PostgresStore) -> None:
+    """A raw DELETE on the event log is refused by the storage layer (#154).
+
+    The event log is an append-only archive an operator scrolls back through;
+    a stray DELETE (the exact loss that motivated the guard) must fail loudly
+    rather than silently wipe history. TRUNCATE is the only sanctioned reset
+    (it omits row triggers) and is used by the backup/test staging path.
+    """
+    store.append_event(_event(key="e1"))
+    assert len(store.events_for_task("t-1")) == 1
+
+    with store.conn.cursor() as cur:
+        with pytest.raises(Exception, match="append-only"):
+            cur.execute("DELETE FROM devorg_events")
+        store.conn.rollback()
+
+    # The event survives; neither the refused DELETE nor the rollback lost it.
+    assert len(store.events_for_task("t-1")) == 1
+    assert store.events_for_task("t-1")[0].id == "ev-e1"
+
+
 def test_knowledge_records_round_trip(store: PostgresStore) -> None:
     """Knowledge records persist and are listed (A56's storage)."""
     record = KnowledgeRecord(
@@ -200,6 +225,33 @@ def test_knowledge_records_round_trip(store: PostgresStore) -> None:
     assert loaded is not None
     assert loaded.problem == "slow tests"
     assert [r.id for r in store.all_knowledge_records()] == ["k-1"]
+
+
+def test_reconstruction_is_idempotent(store: PostgresStore) -> None:
+    """Re-appending the same events never duplicates them and never deletes.
+
+    The event log is an append-only archive (issue #154): an operator's
+    scrollback is restored by re-reading its source. Events carry a stable id
+    derived from their own identity, so re-constructing the same records
+    appends each event once and skips what is already present — running the
+    reconstruction twice leaves the exact same log, and nothing that was
+    there is lost.
+    """
+    first = _event(key="e1")
+    second = _event(key="e2")
+
+    # First reconstruction appends both.
+    assert store.reconstruct_events([first, second]) == 2
+    assert [e.id for e in store.events_for_task("t-1")] == ["ev-e1", "ev-e2"]
+
+    # A second reconstruction of the same events appends nothing new.
+    assert store.reconstruct_events([first, second]) == 0
+    assert [e.id for e in store.events_for_task("t-1")] == ["ev-e1", "ev-e2"]
+
+    # A reconstruction that overlaps plus introduces a new event only adds it.
+    third = _event(key="e3")
+    assert store.reconstruct_events([second, third]) == 1
+    assert [e.id for e in store.events_for_task("t-1")] == ["ev-e1", "ev-e2", "ev-e3"]
 
 
 # -- the heart of #90: atomic state+event writes --------------------------

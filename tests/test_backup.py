@@ -35,10 +35,14 @@ CONTAINER_TMP = "/tmp"  # noqa: S108 - the container's own scratch dir for dumps
 
 
 def _wipe() -> None:
-    """Empty every store table so a test starts and ends clean."""
+    """Empty every store table so a test starts and ends clean.
+
+    Uses ``TRUNCATE``, not ``DELETE``: the event table is append-only at the
+    storage layer (a DELETE trigger refuses any delete, issue #154), and
+    TRUNCATE is the sanctioned path for a staged reset.
+    """
     with psycopg.connect(DSN) as conn, conn.cursor() as cur:
-        for table in STORE_TABLES:
-            cur.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed internal table names only
+        cur.execute(f"TRUNCATE {', '.join(STORE_TABLES)} RESTART IDENTITY")
 
 
 def _drop_tables() -> None:
@@ -70,8 +74,8 @@ def store() -> PostgresStore:
         _wipe()
         yield store
     finally:
-        _wipe()
         conn.close()
+        _wipe()
 
 
 @pytest.fixture
