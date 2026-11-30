@@ -40,7 +40,10 @@ if TYPE_CHECKING:
     from dev_org.state.models import Attempt, Checkpoint, Task
 
 #: The pinned engine/adapter version pairs (section 4.1: registered together).
-OPENCODE_VERSION = "2.0.29"
+#: OpenCode 2.4.3 fixes the ACP hang that left deliveries idle ("Free usage
+#: limit" was a symptom of the old 2.0.29 falling back to free; the hang was
+#: the engine not answering its session).
+OPENCODE_VERSION = "2.4.3"
 HERMES_VERSION = "0.21.3"
 
 
