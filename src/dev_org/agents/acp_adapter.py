@@ -120,6 +120,7 @@ class AcpAdapter:
         version: str | None = None,
         acp_args: tuple[str, ...] = (),
         trace_path: Path | None = None,
+        event_sink: Callable[[dict[str, object]], None] | None = None,
     ) -> None:
         """Bind the adapter to the engine command, optional ACP args, and version.
 
@@ -129,11 +130,17 @@ class AcpAdapter:
         sink, not the authoritative store: issue #90 owns the durable event
         log, and this trace is the stopgap until then. Nothing is ever read
         back through it for decisions.
+
+        ``event_sink`` is an optional callable that receives every observed
+        event record so the caller can persist it to the durable log (#90);
+        the adapter never names a store, only a sink. A failure in either
+        sink never fails the delivery.
         """
         self.command = command
         self.acp_args = acp_args
         self.version = version or self.engine_version
         self.trace_path = trace_path
+        self.event_sink = event_sink
         #: Observed working-tree progress per task id, recorded while the
         #: adapter waits. follow_run reads this journal; it never fabricates.
         self._progress: dict[str, list[dict[str, object]]] = {}  #: task_id -> snapshots
@@ -446,26 +453,24 @@ class AcpAdapter:
             "workspace": workspace,
         }
         snapshots.append(snapshot)
-        if self.trace_path is not None:
-            self._append_trace(
-                self.trace_path,
-                {
-                    "event_type": "task.progress",
-                    "task_id": task.id,
-                    "title": task.title,
-                    "organization_id": task.organization_id,
-                    "project_id": task.project_id,
-                    "source": self.engine_name,
-                    "occurred_at": observed_at.isoformat(),
-                    "payload": {
-                        "files_changed": snapshot["files_changed"],
-                        "files": snapshot["files"],
-                        # The engine claims this itself; the view must present
-                        # it as agent-reported, never as verified (§8.2).
-                        "agent_reported": True,
-                    },
+        self._record_event(
+            {
+                "event_type": "task.progress",
+                "task_id": task.id,
+                "title": task.title,
+                "organization_id": task.organization_id,
+                "project_id": task.project_id,
+                "source": self.engine_name,
+                "occurred_at": observed_at.isoformat(),
+                "payload": {
+                    "files_changed": snapshot["files_changed"],
+                    "files": snapshot["files"],
+                    # The engine claims this itself; the view must present
+                    # it as agent-reported, never as verified (§8.2).
+                    "agent_reported": True,
                 },
-            )
+            },
+        )
 
     def _record_session(self, task: Task, workspace: str) -> None:
         """Journal the session as started, so startup is not a black box.
@@ -484,20 +489,18 @@ class AcpAdapter:
                 "workspace": workspace,
             }
         )
-        if self.trace_path is not None:
-            self._append_trace(
-                self.trace_path,
-                {
-                    "event_type": "session.started",
-                    "task_id": task.id,
-                    "title": task.title,
-                    "organization_id": task.organization_id,
-                    "project_id": task.project_id,
-                    "source": self.engine_name,
-                    "occurred_at": observed_at.isoformat(),
-                    "payload": {"session_started": True, "agent_reported": True},
-                },
-            )
+        self._record_event(
+            {
+                "event_type": "session.started",
+                "task_id": task.id,
+                "title": task.title,
+                "organization_id": task.organization_id,
+                "project_id": task.project_id,
+                "source": self.engine_name,
+                "occurred_at": observed_at.isoformat(),
+                "payload": {"session_started": True, "agent_reported": True},
+            }
+        )
 
     def _record_commit(self, task: Task, workspace: str, *, commit_sha: str) -> None:
         """Journal one commit the engine made itself, as verified progress.
@@ -532,24 +535,37 @@ class AcpAdapter:
                 "workspace": workspace,
             }
         )
-        if self.trace_path is not None:
-            self._append_trace(
-                self.trace_path,
-                {
-                    "event_type": "task.progress",
-                    "task_id": task.id,
-                    "title": task.title,
-                    "organization_id": task.organization_id,
-                    "project_id": task.project_id,
-                    "source": self.engine_name,
-                    "occurred_at": observed_at.isoformat(),
-                    "payload": {
-                        "commit": commit_sha,
-                        "commit_subject": subject or commit_sha[:12],
-                        "agent_reported": True,
-                    },
+        self._record_event(
+            {
+                "event_type": "task.progress",
+                "task_id": task.id,
+                "title": task.title,
+                "organization_id": task.organization_id,
+                "project_id": task.project_id,
+                "source": self.engine_name,
+                "occurred_at": observed_at.isoformat(),
+                "payload": {
+                    "commit": commit_sha,
+                    "commit_subject": subject or commit_sha[:12],
+                    "agent_reported": True,
                 },
-            )
+            }
+        )
+
+    def _record_event(self, record: dict[str, object]) -> None:
+        """Record one observed event to every configured sink.
+
+        The JSONL trace (temporary) and the durable event sink (issue #90)
+        both receive the same record. Each sink is best-effort: a write
+        failure must never fail the delivery it is only reporting on.
+        """
+        if self.trace_path is not None:
+            self._append_trace(self.trace_path, record)
+        if self.event_sink is not None:
+            try:
+                self.event_sink(record)
+            except Exception:  # noqa: BLE001 - a durable-log failure never fails the delivery
+                return
 
     def _append_trace(self, path: Path, record: dict[str, object]) -> None:
         """Append one JSON line to the trace file, creating it if needed."""
@@ -589,9 +605,12 @@ class OpenCodeApcAdapter(AcpAdapter):
         command: str = "opencode",
         version: str | None = None,
         trace_path: Path | None = None,
+        event_sink: Callable[[dict[str, object]], None] | None = None,
     ) -> None:
         """Bind the adapter to the OpenCode command and the pinned version."""
-        super().__init__(command=command, version=version, acp_args=("acp",), trace_path=trace_path)
+        super().__init__(
+            command=command, version=version, acp_args=("acp",), trace_path=trace_path, event_sink=event_sink
+        )
 
 
 class HermesApcAdapter(AcpAdapter):
@@ -606,9 +625,10 @@ class HermesApcAdapter(AcpAdapter):
         command: str = "hermes-acp",
         version: str | None = None,
         trace_path: Path | None = None,
+        event_sink: Callable[[dict[str, object]], None] | None = None,
     ) -> None:
         """Bind the adapter to the Hermes ACP command and the pinned version."""
-        super().__init__(command=command, version=version, trace_path=trace_path)
+        super().__init__(command=command, version=version, trace_path=trace_path, event_sink=event_sink)
 
 
 def _event(event_type: str, attempt: Attempt, payload: dict[str, object]) -> Event:

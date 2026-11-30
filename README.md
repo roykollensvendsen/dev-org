@@ -66,17 +66,18 @@ dev-org work: dry run, no PR opened.
 A real run reads the board, chooses, and delivers — it needs the GitHub
 App credentials above and opens a real PR.
 
-`dev-org follow` is the live work view: it reads the append-only progress
-trace that a delivery writes while its engine runs, and shows one row per
-task — which engine is working, its last verified progress, and whether the
-row is stale. With nothing in flight it is quiet and honest:
+`dev-org follow` is the organisation's event stream: it reads the durable
+event log (PostgreSQL, issue #90) and prints every event with its timestamp —
+event type, time, task, and source — so an operator sees a trace of what the
+organisation does. When the durable log is unreachable it falls back to the
+temporary trace and says so. With no events it is quiet and honest:
 
 ```console
 $ dev-org follow
-dev-org follow: no progress in flight right now.
+dev-org follow: the event log is empty.
 ```
 
-`dev-org tmux` is the same work view rendered as a "dev-org" group for tmux:
+`dev-org tmux` is the work view rendered as a "dev-org" group for tmux:
 one row per delivery, each prefixed `devorg-` and coloured by its own status
 (green = working, yellow = stale/waiting, red = stopped):
 

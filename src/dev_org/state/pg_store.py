@@ -292,6 +292,12 @@ class PostgresStore:
             )
             return [_load(r[0], Event) for r in cur.fetchall()]
 
+    def all_events(self) -> list[Event]:
+        """Return every event in the log, in insertion order."""
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT data FROM devorg_events ORDER BY seq ASC")
+            return [_load(r[0], Event) for r in cur.fetchall()]
+
     # -- wait conditions ---------------------------------------------------
 
     def save_wait_condition(self, condition: CiWaitCondition) -> None:

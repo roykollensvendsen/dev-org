@@ -13,6 +13,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+import psycopg
+
 from dev_org.agents.acp_adapter import OpenCodeApcAdapter
 from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.board_loop import BoardLoop
@@ -22,6 +24,7 @@ from dev_org.core.work_view import WorkView
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.service import GatewayService
 from dev_org.state.models import Attempt, Event, Task
+from dev_org.state.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
@@ -180,41 +183,72 @@ def _loop_event_sink() -> Callable[[str, dict[str, object]], None]:
 
 
 def follow(args: argparse.Namespace) -> int:
-    """Show what the workers are doing now, from the progress trace.
+    """Show the organisation's event stream, timestamped, from the durable log.
 
-    Reads the append-only trace ``~/.config/dev-org/follow.jsonl`` that a
-    delivery writes while an engine runs, rebuilds the work view from it, and
-    prints one row per task. It is a read-only view (section 3, 8.2): nothing
-    here changes the board, the store, or the work.
+    Reads the authoritative event log (PostgreSQL, issue #90) and prints the
+    events in order — event type, time, task, source — so an operator sees a
+    timestamped trace of everything the organisation does. When the durable
+    log is unreachable, it falls back to the temporary JSONL trace and says
+    so honestly; it never claims a full history it does not have.
 
-    The trace is a temporary observability sink, not the authoritative event
-    log — issue #90 (the durable store) owns that, and the WorkView reads the
-    same Store port whether the events come from a database or, until #90, the
-    trace. Nothing here is ever read back for a decision.
+    It is a read-only view (section 3, 8.2): nothing here changes the board,
+    the store, or the work.
     """
     del args
-    trace = CONFIG_DIR / "follow.jsonl"
-    store = InMemoryStore()
-    loaded = _load_trace(trace, store)
-    if not loaded:
-        print("dev-org follow: no progress in flight right now.")  # noqa: T201
+    events = _durable_events()
+    if events is None:
+        # No durable log: fall back to the temporary trace and say so.
+        trace = CONFIG_DIR / "follow.jsonl"
+        store = InMemoryStore()
+        loaded = _load_trace(trace, store)
+        if not loaded:
+            print("dev-org follow: no events yet (durable log unreachable, trace empty).")  # noqa: T201
+            return 0
+        print("dev-org follow: durable log unreachable; showing the temporary trace (partial history).")  # noqa: T201
+        rows = WorkView(store=store).snapshot()
+        if not rows:
+            print(f"dev-org follow: read {loaded} trace events but no work rows; nothing to show")  # noqa: T201
+            return 0
+        for row in rows:
+            print(  # noqa: T201
+                f"  {row['task_id']} [{row['status']}] {row['last_verified_progress'] or 'no progress'}"
+            )
         return 0
-    rows = WorkView(store=store).snapshot()
-    if not rows:
-        print(f"dev-org follow: read {loaded} trace events but no work rows; nothing to show")  # noqa: T201
+    if not events:
+        print("dev-org follow: the event log is empty.")  # noqa: T201
         return 0
-    print(f"dev-org follow: {len(rows)} task(s) in progress (events read: {loaded})")  # noqa: T201
-    for row in rows:
-        status = row["status"]
-        engine = row["engine"] or "?"
-        progress = row["last_verified_progress"] or "no verified progress yet"
-        stale_mark = "  [STALE]" if row["stale"] else ""
-        print(  # noqa: T201
-            f"  {row['priority']} {row['task_id']} [{status}] engine={engine}{stale_mark}\n"
-            f"      {row['title']}\n"
-            f"      last: {progress}"
-        )
+    print(f"dev-org follow: {len(events)} event(s) in the organisation log")  # noqa: T201
+    for event in events:
+        at = event.occurred_at or event.recorded_at
+        time = at.strftime("%H:%M:%S") if at else "??:??:??"
+        task = event.task_id or "-"
+        print(f"  {time}  {event.event_type:<20} task={task:<12} src={event.source}")  # noqa: T201
     return 0
+
+
+def _durable_events() -> list[Event] | None:
+    """Every event in the durable log, in order; None when unreachable.
+
+    The durable log (issue #90) is the authoritative history. When the
+    database cannot be reached, None is returned so the caller falls back
+    honestly instead of pretending to a full history.
+    """
+    try:
+        dsn = os.environ.get(
+            "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
+        )
+        conn = psycopg.connect(dsn)
+        store = PostgresStore(conn)
+    except Exception:  # noqa: BLE001 - no durable log reachable
+        return None
+    try:
+        events = store.all_events()
+    except Exception:  # noqa: BLE001 - a read failure is a fallback, not an error
+        conn.close()
+        return None
+    else:
+        conn.close()
+        return events
 
 
 #: tmux status colours: green = working, yellow = stale/waiting, red = stopped.
@@ -425,6 +459,42 @@ def _apply_tmux_view() -> None:
         return
 
 
+def _durable_event_sink() -> Callable[[dict[str, object]], None] | None:
+    """A sink that appends each observed event to the durable log (#90).
+
+    Best-effort and silent: if PostgreSQL is unreachable, events go only to
+    the JSONL trace and the delivery continues. The sink returns None (no
+    durable write) when the database cannot be reached, so the caller never
+    depends on it.
+    """
+    try:
+        dsn = os.environ.get(
+            "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
+        )
+        conn = psycopg.connect(dsn)
+    except Exception:  # noqa: BLE001 - no durable log reachable
+        return None
+    store = PostgresStore(conn)
+
+    def sink(record: dict[str, object]) -> None:
+        try:
+            task_id = str(record.get("task_id") or "")
+            if task_id and store.get_task(task_id) is None:
+                store.save_task(
+                    Task(
+                        id=task_id,
+                        organization_id=str(record.get("organization_id") or ""),
+                        project_id=str(record.get("project_id") or ""),
+                        title=str(record.get("title") or task_id),
+                    )
+                )
+            store.append_event(_event_from_trace(record, task_id=task_id, attempt_id=""))
+        except Exception:  # noqa: BLE001 - a durable-log write never fails the delivery
+            return
+
+    return sink
+
+
 def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     """Shared delivery setup and run; the exit code."""
     #: /tmp/opencode is the harness-approved scratch area for this machine.
@@ -442,9 +512,10 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     # Choosing the engine is the caller's job (adapter selection), never the
     # core's: the runner only knows the EngineAdapter contract. The ACP engine
     # writes an append-only progress trace that `dev-org follow` reads while
-    # the delivery runs; it is an observability sink, not the store (#90).
+    # the delivery runs; it is an observability sink, not the store (#90). The
+    # engine also appends each event to the durable log when it is reachable.
     trace = CONFIG_DIR / "follow.jsonl"
-    engine = OpenCodeApcAdapter(trace_path=trace)
+    engine = OpenCodeApcAdapter(trace_path=trace, event_sink=_durable_event_sink())
     # The host project's own documented gates, run on the delivery branch so
     # the PR body's "how verified" is measured, not claimed. dev-org checks
     # itself with its own check command; the runner runs whatever the caller
