@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, cast
 import psycopg
 
 from dev_org.agents.acp_adapter import OpenCodeApcAdapter
+from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.agents.session_history import (
     SessionHistory,
     opencode_session_store,
@@ -30,6 +31,7 @@ from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import (
     DeliveryError,
     DeliveryRunner,
+    EngineAdapter,
     delivery_branch,
     make_policy,
 )
@@ -1606,6 +1608,7 @@ def _record_session_start(start: dict[str, object]) -> None:
     stops the delivery.
     """
     trace = CONFIG_DIR / "follow.jsonl"
+    node_id = str(start.get("node") or "")
     record = {
         "event_type": "session.started",
         "task_id": str(start["task_id"]),
@@ -1623,6 +1626,7 @@ def _record_session_start(start: dict[str, object]) -> None:
             "agent_reported": True,
             "model": str(start.get("model") or "default"),
             "attempt_id": str(start.get("attempt_id") or "a-" + str(start["task_id"])),
+            **({"node": node_id} if node_id else {}),
         },
     }
     try:
@@ -1742,16 +1746,31 @@ def _durable_operation_journal() -> OperationJournal | PostgresOperationJournal:
         return OperationJournal()
 
 
+def _remote_engine(*, delegate: EngineAdapter, node_id: str) -> EngineAdapter | None:
+    """Wrap an engine adapter so its session runs on a remote node (issue #201).
+
+    Returns a ``RemoteEngine`` bound to the given delegate engine and node, or
+    None when the node cannot be dispatched (no usable ssh transport), so the
+    delivery entry can report a concrete blockage instead of silently running
+    locally. Choosing whether to run remote is the caller's job; the core
+    runner still only knows the EngineAdapter contract.
+    """
+    try:
+        return RemoteEngine(delegate=delegate, transport=SSHRemoteTransport(), node_id=node_id)
+    except Exception:  # noqa: BLE001 - an unavailable transport is a blockage, not a silent fallback
+        return None
+
+
 def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     """Shared delivery setup and run; the exit code."""
     #: /tmp/opencode is the harness-approved scratch area for this machine.
     workspace = pathlib.Path(args.workspace or "/tmp/opencode/dev-org-delivery")  # noqa: S108
     app_id = _read_key("GITHUB_APP_ID")
-    if not app_id:
-        print("dev-org deliver: GITHUB_APP_ID is missing from ~/.config/dev-org/keys.env")  # noqa: T201
-        return 1
-    if not PEM_FILE.exists():
-        print("dev-org deliver: dev-org-app.pem is missing from ~/.config/dev-org")  # noqa: T201
+    if not app_id or not PEM_FILE.exists():
+        if not app_id:
+            print("dev-org deliver: GITHUB_APP_ID is missing from ~/.config/dev-org/keys.env")  # noqa: T201
+        if not PEM_FILE.exists():
+            print("dev-org deliver: dev-org-app.pem is missing from ~/.config/dev-org")  # noqa: T201
         return 1
 
     adapter = GitHubAdapter(app_id=int(app_id), private_key_path=PEM_FILE, repo=args.repo)
@@ -1786,7 +1805,28 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     # the delivery runs; it is an observability sink, not the store (#90). The
     # engine also appends each event to the durable log when it is reachable.
     trace = CONFIG_DIR / "follow.jsonl"
-    engine = OpenCodeApcAdapter(trace_path=trace, event_sink=_durable_event_sink(), model=_engine_model())
+    engine: EngineAdapter = OpenCodeApcAdapter(
+        trace_path=trace, event_sink=_durable_event_sink(), model=_engine_model()
+    )
+    # Named remote-node dispatch (issue #201, ADR-DEV-018): when the caller
+    # names a node on the delivery verbs, the engine session is routed to that
+    # remote node through a RemoteEngine adapter. The durable lease above is
+    # untouched — it is keyed by the issue, not by a node — so a remote run
+    # holds the exact same single-owner guarantee and is pushed and verified
+    # identically (the runner and its verification are unchanged). A node name
+    # that cannot be dispatched (no ssh) makes this a concrete blockage, never
+    # a silent local run.
+    node_id = getattr(args, "node", None)
+    if node_id:
+        dispatched = _remote_engine(delegate=engine, node_id=node_id)
+        if dispatched is None:
+            print(  # noqa: T201
+                f"dev-org deliver: node {node_id} is not available for a remote dispatch; "
+                "no ssh transport or no delegated engine; not running locally instead."
+            )
+            journal.release(claim_key)
+            return 1
+        engine = dispatched
     # The host project's own documented gates, run on the delivery branch so
     # the PR body's "how verified" is measured, not claimed. dev-org checks
     # itself with its own check command; the runner runs whatever the caller
@@ -1817,6 +1857,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
         "engine": engine_name,
         "model": _engine_model() or "default",
         "attempt_id": attempt_id,
+        "node": node_id or None,
     }
     _record_session_start(start)
     _apply_tmux_view(start=start)
@@ -1848,6 +1889,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", default="roykollensvendsen/dev-org", help="the GitHub repository")
     parser.add_argument("--issue", default=None, help="the issue number to deliver")
     parser.add_argument("--workspace", default=None, help="the working copy for the engine")
+    parser.add_argument(
+        "--node",
+        default=None,
+        help="deliver/work: run the engine session on this remote worker node instead of locally (#201)",
+    )
     parser.add_argument(
         "--task", dest="task_id", default=None, help="the task id whose engine session to show"
     )
