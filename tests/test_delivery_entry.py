@@ -17,11 +17,13 @@ and a restart or concurrent worker cannot start a second delivery.
 
 from __future__ import annotations
 
+import argparse
 import pathlib
 import subprocess
 
 import pytest
 
+from dev_org import cli
 from dev_org.cli import _delivery_lease
 from dev_org.core.delivery import DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
@@ -273,6 +275,55 @@ def test_a_lost_answer_retry_by_the_same_run_re_finds_its_pr(
     assert again is not None
     assert again["pr"] == first["pr"] == "PR-1"
     assert len(git.prs) == 1
+
+
+def test_a_non_delivery_error_releases_the_lease_so_a_retry_can_run(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A non-DeliveryError failure still releases the durable lease (issue #190).
+
+    The live #183 delivery failed inside open_pr with a gateway RuntimeError
+    (not a DeliveryError). The old handler released the lease only in the
+    ``except DeliveryError`` branch, so the run's claim stayed in the journal
+    and every retry was refused as "already started by another worker". This
+    test runs the real ``_run_delivery`` exception path and proves a generic
+    failure gives the lease back, so a genuinely new run can retry.
+    """
+    journal = OperationJournal()
+
+    class FailingRunner(DeliveryRunner):
+        def deliver(self, *, external_id: str) -> dict[str, object]:
+            del external_id
+            failure = "gateway timeout on open_pr"
+            raise RuntimeError(failure)  # not a DeliveryError
+
+    class HybridAdapter(FakeGit, FakeBoard):
+        pass
+
+    # Point _run_delivery at deterministic doubles.
+    pem = tmp_path / "dev-org-app.pem"
+    pem.write_text("pem")
+    monkeypatch.setattr(cli, "PEM_FILE", pem)
+    app_id = "1234"
+    monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: app_id))
+    monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
+    monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
+    monkeypatch.setattr(cli, "OpenCodeApcAdapter", staticmethod(lambda **_: object()))
+    monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
+    monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: None))
+    monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda: None))
+    monkeypatch.setattr(cli, "DeliveryRunner", FailingRunner)
+
+    args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
+    code = cli._run_delivery(args, external_id="GH-77")  # noqa: SLF001 - direct test of the entry
+    assert code == 1
+
+    # The lease was released by the failure path: a fresh run on the same
+    # issue is not refused (issue #190 — before the fix, the stale claim
+    # blocked every retry as "already started by another worker").
+    _, claim = _delivery_lease(external_id="GH-77", run_token=_tok("new"))
+    assert journal.claim(claim) is True
 
 
 def test_the_verified_head_is_the_branchs_post_rebase_head(

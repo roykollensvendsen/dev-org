@@ -1037,6 +1037,14 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
         journal.release(claim_key)
         print(f"dev-org deliver: {error}")  # noqa: T201
         return 1
+    except Exception as error:  # noqa: BLE001 - any failure must give the lease back
+        # A failure that is not a DeliveryError (e.g. a gateway RuntimeError
+        # on open_pr) must still release the durable lease, or the issue is
+        # stuck on the board — a retry is refused as "already started by
+        # another worker" (issue #190). Release, surface, and fail.
+        journal.release(claim_key)
+        print(f"dev-org deliver: {error}")  # noqa: T201
+        return 1
     print(f"dev-org deliver: {result['external_id']} -> PR #{result['pr']} on {result['branch']}")  # noqa: T201
     return 0
 
