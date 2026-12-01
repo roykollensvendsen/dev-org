@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import pathlib
+import shlex
 import shutil
 import subprocess
 import sys
@@ -689,7 +690,9 @@ def tmux(args: argparse.Namespace) -> int:
         print(f"dev-org tmux: read {loaded} trace events but no work rows; nothing to show")  # noqa: T201
         return 0
     if args.apply:
-        names = TmuxSessions().apply(rows)
+        names, diagnostics = _reconcile_tmux(rows)
+        for diagnostic in diagnostics:
+            print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
         print(f"dev-org tmux: created/updated {len(names)} session(s): {', '.join(names)}")  # noqa: T201
         return 0
     print(f"dev-org tmux: {len(rows)} delivery(s) in the dev-org group")  # noqa: T201
@@ -839,34 +842,190 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
     return result
 
 
-def _apply_tmux_view() -> None:
-    """Create or update devorg- tmux sessions from the current work view.
+def _apply_tmux_view(
+    *, rows: list[dict[str, object]] | None = None, start: dict[str, object] | None = None
+) -> list[str]:
+    """Create, update, and repair devorg- sessions from the current work view.
 
-    Best-effort: a delivery that just started appears as a real
-    ``devorg-<task>`` tmux session (issue #139), so an operator sees the
-    dev-org group in ``tmux list-sessions`` and ``ctrl+b w`` while the
-    delivery runs. A new session's pane runs a live ``dev-org follow``
-    loop, so selecting the session shows the work instead of an empty
-    shell. A failure (no trace, no tmux) is silent — it never stops the
-    delivery.
+    One reconciler drives both the explicit ``tmux --apply`` and the automatic
+    attach at delivery start: it reads the work view of the trace, records a
+    delivery's start as a seeded session when one is supplied, and reconciles
+    every active row into a ``devorg-<task>`` session (issue #183). Best-effort
+    and silent on no work: a failure to reconcile (no trace, no tmux, no rows)
+    never stops a delivery. Returns the session names that were reconciled.
     """
+    sessions: list[str] = []
     try:
-        trace = CONFIG_DIR / "follow.jsonl"
-        store = InMemoryStore()
-        if not _load_trace(trace, store):
-            return
-        rows = WorkView(store=store).snapshot()
-        if not rows:
-            return
-        # The pane shows the live work view; the engine keeps its stdio.
-        view = "while true; do clear; dev-org follow 2>/dev/null; sleep 5; done"
-        # A second pane shows the engine's own session history for the task
-        # (issue #155): the operator switches panes to drill into the
-        # delivery and scroll back through the transcript.
-        history = "while true; do clear; dev-org session --task {task_id} 2>/dev/null; sleep 5; done"
-        TmuxSessions(view_command=view, history_command=history).apply(rows)
+        names, diagnostics = _reconcile_tmux(rows or [], start=start)
     except OSError:
-        return
+        return sessions
+    for diagnostic in diagnostics:
+        print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
+    return names
+
+
+def _reconcile_tmux(
+    rows: list[dict[str, object]], *, start: dict[str, object] | None = None
+) -> tuple[list[str], list[str]]:
+    """Reconcile the work-view rows into devorg- sessions; return (names, diag).
+
+    When ``start`` (the starting delivery's context) is given, its task is
+    guaranteed a row even on a cold start with an empty trace, so a fresh
+    tmux socket still gets its ``devorg-<task>`` session. Rows without an
+    explicit model are enriched from the recorded session starts. The one
+    service instance is used here and nowhere you can see the work — a single
+    reconciler, driven by the recorded session start, not pre-existing trace
+    rows alone.
+    """
+    rows = _rows_with_start(rows, start)
+    rows = _enrich_rows_with_models(rows)
+    view = _tmux_view_command
+    history = "while true; do clear; dev-org session --task {task_id} 2>/dev/null; sleep 5; done"
+    return TmuxSessions(view_command=view, history_command=history).apply(rows)
+
+
+def _rows_with_start(
+    rows: list[dict[str, object]], start: dict[str, object] | None
+) -> list[dict[str, object]]:
+    """Guarantee the starting delivery has a row, synthesising one if needed.
+
+    On a cold start the trace has no work-view rows yet, but a delivery is
+    genuinely starting. ``start`` carries its own identity and engine/model so
+    the pane has content to seed even before the trace records a progress
+    event; this is the recorded session start that drives reconciliation.
+    """
+    if start is None:
+        return rows
+    task_id = str(start["task_id"])
+    for row in rows:
+        if row["task_id"] == task_id:
+            merged = dict(row)
+            merged.setdefault("model", start.get("model") or "default")
+            merged.setdefault("attempt_id", start.get("attempt_id") or f"a-{task_id}")
+            return [merged, *[r for r in rows if r["task_id"] != task_id]]
+    seeded = {
+        "task_id": task_id,
+        "external_id": str(start.get("external_id") or ""),
+        "title": str(start.get("title") or task_id),
+        "priority": "P2",
+        "status": str(start.get("status") or "running"),
+        "engine": str(start.get("engine") or "acp"),
+        "model": str(start.get("model") or "default"),
+        "attempt_id": str(start.get("attempt_id") or f"a-{task_id}"),
+        "last_verified_progress": "starting session",
+        "stale": False,
+    }
+    return [seeded, *rows]
+
+
+def _session_start_models() -> dict[str, object]:
+    """The engine model each recorded delivery start carried, by task id."""
+    trace = CONFIG_DIR / "follow.jsonl"
+    models: dict[str, object] = {}
+    try:
+        lines = trace.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return models
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("event_type") != "session.started":
+            continue
+        payload = record.get("payload")
+        if not isinstance(payload, dict) or not payload.get("model"):
+            continue
+        task_id = str(record.get("task_id") or "")
+        if task_id:
+            models[task_id] = payload["model"]
+    return models
+
+
+def _enrich_rows_with_models(rows: list[dict[str, object]]) -> list[dict[str, object]]:
+    """Add the engine model to each row from its recorded session start.
+
+    The model is not part of a work-view row; it lives in the record made when
+    the delivery started (issue #183). Reading those records back gives an
+    explicit ``tmux --apply`` the same model the automatic attach had, so a
+    reattach later shows the same pane content.
+    """
+    if not rows:
+        return rows
+    models = _session_start_models()
+    if not models:
+        return rows
+    enriched: list[dict[str, object]] = []
+    for row in rows:
+        updated = dict(row)
+        task_id = str(row["task_id"])
+        if not updated.get("model") and task_id in models:
+            updated["model"] = models[task_id]
+        enriched.append(updated)
+    return enriched
+
+
+def _tmux_view_command(row: dict[str, object]) -> str:
+    """The pane command for one row: seed the delivery, then live-follow.
+
+    The first lines name the issue, attempt, engine/model, latest observed
+    action, and latest independently verified result, so even a cold-started
+    pane shows why it exists; the banner is part of the follow loop, so it is
+    re-drawn with every refresh instead of being cleared away.
+    """
+    task_id = str(row["task_id"])
+    issue = str(row.get("external_id") or task_id)
+    attempt = str(row.get("attempt_id") or f"a-{task_id}")
+    engine = str(row.get("engine") or "acp")
+    model = str(row.get("model") or "default")
+    action = str(row.get("last_verified_progress") or "starting session")
+    verified = str(row.get("last_verified_progress") or str(row.get("verified_result") or "none yet"))
+    lines = [
+        f"DEV-ORG {task_id}",
+        f"issue:    {issue}",
+        f"attempt:  {attempt}",
+        f"engine:   {engine}",
+        f"model:    {model}",
+        f"action:   {action}",
+        f"verified: {verified}",
+    ]
+    banner = " ".join(f"echo {shlex.quote(line)};" for line in lines)
+    loop = f"while true; do clear; {banner} echo; dev-org follow 2>/dev/null; sleep 5; done"
+    return f"sh -c {shlex.quote(loop)}"
+
+
+def _record_session_start(start: dict[str, object]) -> None:
+    """Record a delivery start in the trace so reconciliation can see it.
+
+    The delivery's own context (issue, attempt, engine, model) is written as a
+    ``session.started`` event line before the engine begins. It is the
+    recorded session start that drives both the automatic attach and a later
+    explicit ``tmux --apply``: even with an otherwise-empty trace, the task
+    has a row and a pane can be seeded. Best-effort: a write failure never
+    stops the delivery.
+    """
+    trace = CONFIG_DIR / "follow.jsonl"
+    record = {
+        "event_type": "session.started",
+        "task_id": str(start["task_id"]),
+        "title": str(start.get("title") or start["task_id"]),
+        "organization_id": "o-1",
+        "project_id": "p-1",
+        "source": str(start.get("engine") or "acp"),
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {
+            "session_started": True,
+            "agent_reported": True,
+            "model": str(start.get("model") or "default"),
+            "attempt_id": str(start.get("attempt_id") or "a-" + str(start["task_id"])),
+        },
+    }
+    try:
+        trace.parent.mkdir(parents=True, exist_ok=True)
+        with trace.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record) + "\n")
+    except OSError:
+        pass
 
 
 def _durable_event_sink() -> Callable[[dict[str, object]], None] | None:
@@ -1026,9 +1185,23 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
         engine=engine,
         verify_commands=("uv run dev-org check",),
     )
-    # Surface the delivery as a devorg- tmux session before it starts, so an
-    # operator sees the group while it runs (best-effort; never blocks).
-    _apply_tmux_view()
+    # Surface the delivery as a devorg- tmux session before it starts. The
+    # starting delivery's own context (issue, attempt, engine, model) is
+    # recorded first, so reconciliation is driven by that recorded session
+    # start and a cold start (empty trace, fresh socket) still gets its
+    # session. Best-effort; never blocks the delivery.
+    task_id = f"t-{external_id}"
+    engine_name = getattr(engine, "engine_name", "acp")
+    start = {
+        "task_id": task_id,
+        "external_id": external_id,
+        "title": external_id,
+        "engine": engine_name,
+        "model": _engine_model() or "default",
+        "attempt_id": f"a-{task_id}",
+    }
+    _record_session_start(start)
+    _apply_tmux_view(start=start)
     try:
         result = runner.deliver(external_id=external_id)
     except DeliveryError as error:

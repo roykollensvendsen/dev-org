@@ -27,7 +27,7 @@ TmuxResult = tuple[int, str]
 
 
 class TmuxSessions:
-    """Create and update ``devorg-`` tmux sessions from work-view rows.
+    """Create, update, and repair ``devorg-`` tmux sessions from work-view rows.
 
     ``run`` executes tmux commands and returns ``(returncode, output)``; it
     is injected so tests can fake it. Each active row becomes one session
@@ -37,65 +37,122 @@ class TmuxSessions:
     A new session's pane runs ``view_command`` (a live view of the delivery,
     e.g. a ``dev-org follow`` loop) instead of an empty shell, so selecting
     the session shows the work — the engine itself stays on its stdio
-    channel (ACP), so the pane is a view, never the engine's tty.
+    channel (ACP), so the pane is a view, never the engine's tty. The
+    service *reconciles*: it creates a missing session, retitles a live one,
+    and brings back a view pane that died, so an operator who removes a pane
+    gets it back on the next reconciliation. A tmux failure is returned as a
+    diagnostic, never raised, so the delivery keeps running (issue #183).
     """
 
     def __init__(
         self,
         *,
         run: Callable[[list[str]], TmuxResult] | None = None,
-        view_command: str | None = None,
-        history_command: str | None = None,
+        view_command: str | Callable[[dict[str, object]], str] | None = None,
+        history_command: str | Callable[[dict[str, object]], str] | None = None,
     ) -> None:
         """Bind the service to a tmux runner and the pane's live view command.
 
         ``view_command`` is the first pane's live view of the delivery (the
-        work view). ``history_command`` is an optional second pane showing
-        the engine's own session history for the task (issue #155): a
-        template containing ``{task_id}`` is rendered per row, so selecting
-        the session and switching panes shows the engine's transcript,
-        scrollable back, while the engine keeps its stdio.
+        work view). It is either a fixed command string or a callable that
+        renders a per-row command from one work-view row, so a delivery's own
+        context (issue, attempt, engine, model) can be seeded even when the
+        trace is empty. ``history_command`` is an optional second pane showing
+        the engine's own session history for the task (issue #155); it is a
+        template containing ``{task_id}`` (or a callable), rendered per row so
+        the operator switches panes to the transcript while the engine keeps
+        its stdio.
         """
         self.run = run or self._run
         self.view_command = view_command
         self.history_command = history_command
 
-    def apply(self, rows: list[dict[str, object]]) -> list[str]:
-        """Create or update one session per active row; return the names.
+    def apply(self, rows: list[dict[str, object]]) -> tuple[list[str], list[str]]:
+        """Reconcile one session per active row; return ``(names, diagnostics)``.
 
-        A session already running is updated (its window retitled); a new
-        one is created (its first pane runs the live view command, and when
-        a history command is set, a second pane runs it for the row's
-        task). The list of session names is returned so the caller can
-        reconcile (mark or remove) sessions whose deliveries ended.
+        For every row the session is created when absent (its first pane runs
+        the live view, plus a history pane when set), retitled when present,
+        and its view pane is repaired when it died. A change that could not be
+        made is reported in ``diagnostics`` — visibly, without interrupting the
+        delivery. The names are returned so the caller can drop sessions whose
+        deliveries ended.
         """
         names: list[str] = []
+        diagnostics: list[str] = []
         for row in rows:
             name = f"devorg-{row['task_id']}"
             status = str(row["status"])
-            progress = str(row["last_verified_progress"] or "no verified progress yet")
+            progress = str(row.get("last_verified_progress") or "no verified progress yet")
             title = f"{name} [{status}] {progress}"
+            view_cmd = self._render_view(row)
             if self._exists(name):
                 self.run(["tmux", "rename-window", "-t", f"{name}:0", title])
+                alive, repaired, note = self._ensure_view_pane(name, view_cmd)
+                if repaired or not alive:
+                    diagnostics.append(f"{name}: {note}")
             else:
                 command = ["tmux", "new-session", "-d", "-s", name, "-n", title]
-                if self.view_command:
-                    command.append(self.view_command)
-                self.run(command)
+                if view_cmd is not None:
+                    command.append(view_cmd)
+                code, out = self.run(command)
+                if code != 0:
+                    diagnostics.append(f"{name}: cannot create session: {out.strip()}")
+                    names.append(name)
+                    continue
                 if self.history_command:
-                    rendered = self.history_command.replace("{task_id}", str(row["task_id"]))
-                    self.run(
-                        [
-                            "tmux",
-                            "split-window",
-                            "-t",
-                            f"{name}:0",
-                            "-h",
-                            rendered,
-                        ]
-                    )
+                    rendered = self._render_history(row)
+                    code, out = self.run(["tmux", "split-window", "-t", f"{name}:0", "-h", rendered])
+                    if code != 0:
+                        diagnostics.append(f"{name}: cannot create history pane: {out.strip()}")
             names.append(name)
-        return names
+        return names, diagnostics
+
+    def _render_view(self, row: dict[str, object]) -> str | None:
+        """The view command for one row: fixed command or rendered per row."""
+        view = self.view_command
+        if isinstance(view, str):
+            return view
+        if view is not None:
+            return view(row)
+        return None
+
+    def _render_history(self, row: dict[str, object]) -> str:
+        """The history command for one row from its ``{task_id}`` or callable."""
+        history = self.history_command
+        if history is None:
+            return ""
+        if isinstance(history, str):
+            return history.replace("{task_id}", str(row["task_id"]))
+        return history(row)
+
+    def _ensure_view_pane(self, name: str, view_cmd: str | None) -> tuple[bool, bool, str]:
+        """Whether the first pane still shows the view; repair it if it is gone.
+
+        A pane that was removed or failed no longer runs the live view. The
+        first pane's dead flag and start command are read together: if it is
+        dead, or it should be running the live view but is running something
+        else instead, the view command is respawned into it so a removed pane
+        is brought back (issue #183). Returns ``(alive, repaired, note)``.
+        """
+        target = f"{name}:0.0"
+        code, out = self.run(
+            ["tmux", "display-message", "-t", target, "-p", "#{pane_dead}#{pane_start_command}"]
+        )
+        if code == 0:
+            dead = out.startswith("1")
+            start = out[1:]
+            view_expected = view_cmd is not None and "dev-org follow" in view_cmd
+            missing = dead or (view_expected and "dev-org follow" not in start)
+        else:
+            missing = True
+        if not missing:
+            return True, False, ""
+        if view_cmd is None:
+            return False, False, f"{name}: view pane is gone but there is no view command"
+        code, out = self.run(["tmux", "respawn-pane", "-t", target, "-k", view_cmd])
+        if code == 0:
+            return True, True, f"{name}: repaired the view pane"
+        return False, False, f"{name}: pane respawn failed: {out.strip()}"
 
     def _exists(self, name: str) -> bool:
         """Whether a tmux session with this name is running."""

@@ -12,9 +12,28 @@ from datetime import UTC, datetime, timedelta
 
 from dev_org import cli
 from dev_org.cli import _ANSI, _event_from_trace, _tmux_colour
+from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.store import InMemoryStore
+
+
+class FakeTmux:
+    """A tmux double: records commands and simulates has-session/creation."""
+
+    def __init__(self) -> None:
+        """Start with no sessions."""
+        self.sessions: set[str] = set()
+        self.commands: list[list[str]] = []
+
+    def run(self, command: list[str]) -> tuple[int, str]:
+        """Answer like tmux: has-session/new-session are the only state."""
+        self.commands.append(command)
+        if command[0:2] == ["tmux", "has-session"]:
+            return (0, "") if command[3] in self.sessions else (1, "no session")
+        if command[0:2] == ["tmux", "new-session"]:
+            self.sessions.add(command[4])
+        return (0, "")
 
 
 def _row(status: str, *, stale: bool = False) -> dict[str, object]:
@@ -101,3 +120,78 @@ def test_a_stale_trace_row_is_yellow_end_to_end() -> None:
     )
     assert event.recorded_at == event.occurred_at  # the trace's own time, not now
     assert event.recorded_at < datetime.now(UTC) - STALE_AFTER
+
+
+def _start() -> dict[str, object]:
+    """A starting delivery's recorded session-start context."""
+    return {
+        "task_id": "t-GH-95",
+        "external_id": "GH-95",
+        "title": "fix things",
+        "engine": "opencode",
+        "model": "acme/m1",
+        "attempt_id": "a-t-GH-95",
+    }
+
+
+def test_recorded_session_start_drives_a_row_on_a_cold_trace(tmp_path, monkeypatch) -> None:
+    """The recorded session start alone yields a work-view row.
+
+    On a cold start there are no trace rows yet, so reconciliation must be
+    driven by the delivery's recorded start, not pre-existing trace rows. That
+    record alone must make the task visible (as "starting session").
+    """
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    cli._record_session_start(_start())  # noqa: SLF001 - direct helper test
+
+    store = InMemoryStore()
+    loaded = cli._load_trace(tmp_path / "follow.jsonl", store)  # noqa: SLF001
+    assert loaded == 1
+    row = WorkView(store=store).snapshot()[0]
+    assert row["task_id"] == "t-GH-95"
+    assert row["engine"] == "opencode"
+    assert row["last_verified_progress"] == "starting session"
+
+
+def test_a_cold_start_start_row_is_seeded_with_the_delivery_context() -> None:
+    """A delivery with no work-view rows still gets a seeded row to reconcile."""
+    rows = cli._rows_with_start([], _start())  # noqa: SLF001
+    assert len(rows) == 1
+    assert rows[0]["external_id"] == "GH-95"
+    assert rows[0]["engine"] == "opencode"
+    assert rows[0]["model"] == "acme/m1"
+    assert rows[0]["attempt_id"] == "a-t-GH-95"
+
+
+def test_the_pane_command_seeds_the_deliverys_context() -> None:
+    """The pane names issue, attempt, engine, model, action, and verified result."""
+    row = cli._rows_with_start([], _start())[0]  # noqa: SLF001
+    panel = cli._tmux_view_command(row)  # noqa: SLF001
+    assert "t-GH-95" in panel
+    assert "GH-95" in panel  # the issue / external id
+    assert "a-t-GH-95" in panel  # the attempt
+    assert "opencode" in panel  # the engine
+    assert "acme/m1" in panel  # the model
+    assert "starting session" in panel  # the latest observed action
+    assert "verified:" in panel  # the independently verified result line
+
+
+def test_one_reconciler_creates_a_seeded_session_on_cold_start(tmp_path, monkeypatch) -> None:
+    """A fresh socket and empty trace still get a devorg- session, from the start.
+
+    The automatic attach drives the same reconciler as ``tmux --apply``; given
+    a recorded session start it creates the session whose pane is seeded with
+    the delivery's context even though no progress has been traced yet.
+    """
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    fake = FakeTmux()
+    monkeypatch.setattr(cli, "TmuxSessions", lambda **kw: TmuxSessions(run=fake.run, **kw))
+
+    names = cli._apply_tmux_view(start=_start())  # noqa: SLF001 - direct helper test
+
+    assert names == ["devorg-t-GH-95"]
+    assert "devorg-t-GH-95" in fake.sessions
+    created = [c for c in fake.commands if c[0:2] == ["tmux", "new-session"]]
+    assert len(created) == 1
+    assert "opencode" in created[0][7]
+    assert "acme/m1" in created[0][7]
