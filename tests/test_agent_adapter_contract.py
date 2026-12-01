@@ -362,6 +362,79 @@ def test_wait_and_commit_rescues_work_when_the_budget_runs_out(tmp_path) -> None
     assert subject.startswith("feat: Deliver ")
 
 
+def test_stale_local_main_does_not_drop_engine_work(tmp_path) -> None:
+    """A stale local main must not be mistaken for an engine commit (issue #188).
+
+    The delivery branch is created from origin/main, never by resetting local
+    main (issue #173). But git resolves ``origin/main`` remotely; if the
+    adapter compared against a *local* main that lags origin/main, the branch
+    head would differ from the baseline at session start and the adapter would
+    journal the base commit as the engine's own and return it, dropping the
+    engine's working-tree changes. This test pins the fix: the baseline is
+    origin/main, so a stale local main still yields the rescue commit.
+    """
+    # A bare "origin" that is one commit ahead of local main.
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "--bare", "-b", "main", origin)
+    _git(tmp_path, "init", "-b", "main")
+    _git(tmp_path, "config", "user.email", "test@dev-org.local")
+    _git(tmp_path, "config", "user.name", "dev-org test")
+    (tmp_path / "base.txt").write_text("base\n")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "init")
+    _git(tmp_path, "remote", "add", "origin", str(origin))
+    _git(tmp_path, "push", "-u", "origin", "main")
+    # origin/main moves ahead; local main stays behind (the old base).
+    (tmp_path / "new.txt").write_text("new\n")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "docs: Move origin/main ahead of local main")
+    _git(tmp_path, "push", "origin", "main")
+    # The delivery branch is created from origin/main (delivery.py) while the
+    # local `main` ref lags behind it — the exact regression condition.
+    _git(tmp_path, "checkout", "-b", "devorg-t-GH-188-fix", "origin/main")
+    _git(tmp_path, "branch", "-f", "main", "main~1")
+
+    adapter = AcpAdapter(command="fake-acp", version="test")
+    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
+
+    async def scenario() -> str:
+        async def session_done() -> object:
+            return None  # a finished session; the adapter finalizes
+
+        # The engine writes a file but never commits; the session is done.
+        (tmp_path / "work.txt").write_text("engine work\n")
+        return await adapter._wait_and_commit(  # noqa: SLF001 - direct contract test
+            task=task, budget="5s", workspace=str(tmp_path), session_done=asyncio.create_task(session_done())
+        )
+
+    result = asyncio.run(scenario())
+    assert result  # a commit sha
+    # The engine's file is committed as the rescue, not dropped.
+    status = subprocess.run(
+        ["git", "status", "--porcelain"], cwd=tmp_path, capture_output=True, text=True, check=False
+    ).stdout.strip()
+    assert status == ""
+    tree = subprocess.run(
+        ["git", "ls-tree", "-r", "--name-only", "HEAD"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    assert "work.txt" in tree
+    # The rescue is a commit on top of origin/main, not a no-op on local main.
+    assert (
+        subprocess.run(
+            ["git", "rev-list", "--count", "origin/main..HEAD"],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.strip()
+        == "1"
+    )
+
+
 def test_http_start_work_creates_a_session():
     """The HTTP adapter creates a real session and binds it to the attempt."""
     adapter = OpenCodeHttpAdapter(command="opencode", version="2.0.29")
