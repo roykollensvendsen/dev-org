@@ -455,6 +455,104 @@ def test_rescue_subject_stays_within_the_commit_length_limit(tmp_path) -> None:
             assert checked.returncode == 0, checked.stderr
 
 
+def test_engine_commit_subjects_are_normalized_before_push(tmp_path: Path) -> None:
+    """The engine's own commits are normalized before the delivery is pushed.
+
+    The rescue-commit fix (#185, #204) covers only the commit the adapter
+    makes itself. The engine is told to commit each logical step directly, and
+    a lowercase or over-long subject it writes itself still fails the
+    delivery's commits CI check and blocks its own PR (issue #227). This
+    proves both are normalized deterministically, with the change preserved.
+    """
+    _git(tmp_path, "init", "-b", "main")
+    _git(tmp_path, "config", "user.email", "test@dev-org.local")
+    _git(tmp_path, "config", "user.name", "dev-org test")
+    (tmp_path / "f.txt").write_text("v1\n")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "init")
+    _git(tmp_path, "checkout", "-b", "devorg-t-GH-227-fix")
+
+    # The engine commits two logical steps itself: one with a lowercase first
+    # word (the #199 live failure) and one whose subject overflows the 72-char
+    # committed limit (#204).
+    overlong = (
+        "feat: This subject is intentionally made much longer than seventy two "
+        "characters so committed and CI reject and block the whole PR"
+    )
+    _git(tmp_path, "add", ".")
+    (tmp_path / "a.txt").write_text("engine step one\n")
+    _git(tmp_path, "add", "a.txt")
+    _git(tmp_path, "commit", "-m", "feat: make dev-org follow a truthful, throttled, backward-lookable log")
+    (tmp_path / "b.txt").write_text("engine step two\n")
+    _git(tmp_path, "add", "b.txt")
+    _git(tmp_path, "commit", "-m", overlong)
+
+    base = _git_rev(tmp_path, "main")
+    tree_before = _git_rev(tmp_path, "HEAD^{tree}")
+    adapter = AcpAdapter(command="fake-acp", version="test")
+    head = adapter._normalize_engine_subjects(str(tmp_path))  # noqa: SLF001 - direct contract test
+    assert head  # a commit sha
+    # The change is preserved: rewriting messages never touches the trees.
+    assert _git_rev(tmp_path, "HEAD^{tree}") == tree_before
+    status = subprocess.run(
+        ["git", "status", "--porcelain"], cwd=tmp_path, capture_output=True, text=True, check=False
+    ).stdout.strip()
+    assert status == ""  # nothing lost, nothing left uncommitted
+
+    # Both engine subjects are now committed-compliant (capitalized, ≤72).
+    subjects = [
+        line.split("\t", 1)[1]
+        for line in subprocess.run(
+            ["git", "log", f"{base}..HEAD", "--format=%h\t%s"],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+    ]
+    assert len(subjects) == 2
+    for subject in subjects:
+        assert len(subject) <= 72, subject
+        assert not subject.split(": ", 1)[-1][0].islower(), subject
+        if committed_bin := shutil.which("committed"):
+            checked = subprocess.run(
+                [
+                    committed_bin,
+                    "--config",
+                    str(Path(__file__).parent.parent / "committed.toml"),
+                    "--commit-file",
+                    "-",
+                    "--no-merge-commit",
+                ],
+                input=f"{subject}\n",
+                cwd=tmp_path,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert checked.returncode == 0, f"{subject}: {checked.stderr}"
+    # Deterministic and idempotent: a second pass churns no shas.
+    assert head == adapter._normalize_engine_subjects(str(tmp_path))  # noqa: SLF001
+
+
+def test_normalize_subject_capitalizes_and_truncates() -> None:
+    """The normalizer fixes a lowercase word and an over-long subject, alone."""
+    capitalized = AcpAdapter._normalize_subject(  # noqa: SLF001
+        "feat: make dev-org follow a truthful, throttled, backward-lookable log"
+    )
+    assert capitalized == "feat: Make dev-org follow a truthful, throttled, backward-lookable log"
+    long = "feat: " + "word " * 30
+    truncated = AcpAdapter._normalize_subject(long)  # noqa: SLF001
+    assert len(truncated) <= 72
+    assert truncated.startswith("feat: ")  # the type token survives
+    # A compliant subject is reported compliant and left untouched.
+    assert AcpAdapter._subject_is_compliant(capitalized)  # noqa: SLF001
+    assert not AcpAdapter._subject_is_compliant(  # noqa: SLF001
+        "feat: lowercase first word"
+    )
+    assert not AcpAdapter._subject_is_compliant(capitalized + " and a tail that pushes it past seventy two")  # noqa: SLF001
+
+
 def _git_rev(where: Path, ref: str) -> str:
     """The resolved revision for a ref in the scratch copy."""
     done = subprocess.run(["git", "rev-parse", ref], cwd=where, capture_output=True, text=True, check=False)
