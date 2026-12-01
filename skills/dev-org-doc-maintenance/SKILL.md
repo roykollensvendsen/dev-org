@@ -1,6 +1,7 @@
 ---
 name: dev-org-doc-maintenance
 description: Maintain dev-org's specification, acceptance criteria, operational documentation, and architecture diagrams as one consistent source set. Use for documentation or diagram changes in this repository, not for ordinary code-only work.
+last_reviewed: 2026-12-01 (operator-insight review round, issue #214)
 ---
 
 # Maintain dev-org documentation

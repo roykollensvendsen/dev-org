@@ -1,6 +1,7 @@
 ---
 name: dev-org-architecture
 description: Evaluate architecture decisions in dev-org before and during a change: which layer owns the decision, whether the core depends only on contracts, whether a new abstraction has real consumers, and when a decision becomes an ADR. Use when a change crosses a module/layer boundary, introduces an adapter, port, or service, moves code between modules, or asks whether a design is well-placed.
+last_reviewed: 2026-12-01 (operator-insight review round, issue #214)
 ---
 
 # Architecture decisions in dev-org

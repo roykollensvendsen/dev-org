@@ -48,3 +48,7 @@ Follow at least:
 - wait time on scarce workers, test environments, and external quotas.
 
 Use the measurements to reduce WIP, clarify ownership, or improve the relevant boundary/test. Do not increase the number of parallel workers before the observed bottleneck tolerates more work. The number of agents, commits, or open PRs is not in itself a measure of progress.
+
+## Keep the skills current after each review
+
+After each review round (operator-insight, follow-up, or a delivery retrospective), check the affected skills under `skills/`, update them with the concrete lessons, and mark the `last_reviewed` line (date + which review). A review whose lessons are only in the review log — not in the skill the next worker reads — has not closed the loop. This is issue #214.
