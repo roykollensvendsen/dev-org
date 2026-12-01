@@ -1,6 +1,7 @@
 ---
 name: dev-org-parallel-work
 description: Plan and integrate parallel or cross-module development in the dev-org repository. Use when work spans shared contracts, multiple components, or concurrent agents; skip for isolated edits with no shared boundary.
+last_reviewed: 2026-12-01 (operator-insight review round, issue #214)
 ---
 
 # Parallel work in dev-org
@@ -27,5 +28,16 @@ Use this skill to keep concurrent repository work independent, testable, and eas
 Verify the affected component and contract, then verify the actual combined change with the repository's documented checks. Do not claim a check ran unless it did. Report changed behavior, shared contracts, verification evidence, remaining blockers, and integration risks. Use observed queue time, conflict/rework rate, integration failures, and CI wait to identify the next bottleneck; do not use agent count as a proxy for throughput.
 
 After a merge, delete the branch locally and run `git fetch --prune` so a stale `origin/<branch>` reference does not linger: GitHub may already have removed the branch, but the local remote-tracking reference outlives it and `git branch -r` will keep showing it until pruned. A merged branch left behind is dead weight the next worker has to tell apart from live work.
+
+## When parallel deliveries touch the same read path
+
+Two independent deliveries can still conflict when both change the same module, even if they touch *different* features. Observed live (overnight self-delivery, #169 × #193): both added read-path behaviour to `store.py`/`cli.py` (bounded observer reads and per-attempt selection), so the rebase conflicted and git could not auto-merge. The fixes were complementary, but the merge still needed an operator to keep BOTH and update the affected tests.
+
+Follow this when overlapping read/state paths are in flight:
+
+1. If two deliveries touch the same module or its tests, call out the shared surface when splitting the work, and decide a merge order or a temporary owner for that file before both run.
+2. When integrating a conflicted but complementary change, resolve by keeping both behaviours and their tests — do not pick one side. A forced "ours/theirs" that drops a behaviour is a silent regression.
+3. Verify the combined change with the repository's checks (including the other delivery's tests), not just the new one.
+4. Prefer the low-level primitives and one-contract principle (issues #208–#211) so concurrent work composes instead of colliding at the same helper.
 
 If advice in this skill conflicts with the system specification, follow the specification and report the mismatch for correction.

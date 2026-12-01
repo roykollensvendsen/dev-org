@@ -1,6 +1,7 @@
 ---
 name: dev-org-backlog
 description: Manage dev-org's backlog and epics as board-authoritative work: break epics into concrete issues on the board, keep an epic open until its children are closed, and never restate the plan as a parallel task list in the repository. Use when splitting an epic, closing an issue that another issue names as its epic, or writing any plan that describes future issues.
+last_reviewed: 2026-12-01 (operator-insight review round, issue #214)
 ---
 
 # Backlog and epic management in dev-org
