@@ -8,6 +8,20 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The specification is now a buildable artifact: section 9.3 (Generational
+  bootstrapping) defines a "generation" as a whole dev-org instance produced
+  from the specification, requires that generation N+1 be validated against
+  generation N on the same task set, evaluator version, and reporting
+  measures (quality, check failures, resource usage, failed attempts,
+  uncertainty) per section 8.3, and requires each generation to record the
+  specification version it was built from, the baseline generation it was
+  compared against, and the measured deltas. A generation that cannot be
+  built from its recorded specification version, or that loses to its
+  baseline on a mandatory invariant, is not activated; the current
+  generation continues under the previous valid specification version.
+  Specification version 0.38 -> 0.39. New acceptance test A84 exercises the
+  generation record and the mandatory-invariant gate (t-GH-206, epic #198
+  phases 7-8). The bootstrap implementation is a later phase-8 delivery.
 - Cross-engine and cross-node session exchange is verified, not assumed
   (t-GH-200): a channel message now records the node each session runs on
   (sender_node/recipient_node) on both the inbox message and the durable event,
