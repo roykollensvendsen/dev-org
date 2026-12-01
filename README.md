@@ -99,7 +99,11 @@ transcript — the mandate, the assistant's text, the tool calls — so an
 operator sees the delivery the way the engine experienced it, scrollable
 back. The session id comes from the durable log's `session.started` event;
 with no recorded session it says so honestly (the fallback shown below is
-the same on every machine):
+the same on every machine). A real read is scoped to the caller's identity
+and project (`--actor`, `--project`, `--org`, `--role`): a caller outside
+the task's project scope is denied. Sensitive tool inputs and any embedded
+credentials are redacted before they are shown, and an engine with no
+transcript surface reports that as unavailable rather than an empty success:
 
 ```console
 $ dev-org session --task t-GH-999

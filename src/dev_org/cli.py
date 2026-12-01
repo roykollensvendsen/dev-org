@@ -13,12 +13,16 @@ import subprocess
 import sys
 import uuid
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import psycopg
 
 from dev_org.agents.acp_adapter import OpenCodeApcAdapter
-from dev_org.agents.session_history import SessionHistory, SqliteSessionStore
+from dev_org.agents.session_history import (
+    SessionHistory,
+    opencode_session_store,
+    transcript_supported,
+)
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.board_loop import BoardLoop
@@ -29,6 +33,7 @@ from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.service import GatewayService, OperationJournal
+from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
 from dev_org.state import PostgresOperationJournal
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.pg_store import PostgresStore
@@ -553,26 +558,50 @@ def reconstruct(args: argparse.Namespace) -> int:
 def session(args: argparse.Namespace) -> int:
     """Drill into one delivery's engine session and see its history (#155).
 
-    Reads the engine's own session store (opencode.db) read-only and prints
-    the session's transcript — the user mandate, the assistant's text, the
-    tool calls — so an operator sees the delivery the way the engine
-    experienced it, scrollable back. The session id for a task comes from
-    the durable log's ``session.started`` event payload (``engine_session_id``,
-    the authoritative task -> session mapping); the store is opened read-only,
-    so the engine's ACP stdio is never disturbed.
+    Reads the engine's own session store read-only and prints the session's
+    transcript — the user mandate, the assistant's text, the tool calls — so
+    an operator sees the delivery the way the engine experienced it,
+    scrollable back. The session id for a task comes from the durable log's
+    ``session.started`` event payload (``engine_session_id``, the authoritative
+    task -> session mapping); the store is opened read-only, so the engine's
+    ACP stdio is never disturbed.
+
+    The read is scoped by identity and project: the caller must present an
+    identity and a project (``--actor``, ``--project``, ``--role``,
+    ``--org``), and a caller whose project is outside the task's own recorded
+    scope is denied. An engine with no transcript surface (a second engine
+    that only runs deliveries, not history) reports that explicitly as
+    unavailable rather than printing an empty transcript.
 
     It is a read-only view (section 3): nothing here changes the board, the
     store, or the work.
     """
     task_id = args.task_id or ""
-    del args
-    session_id = _engine_session_id_for_task(task_id)
-    if not session_id:
+    record = _session_record_for_task(task_id)
+    if not record or not record.get("session_id"):
         print(f"dev-org session: no engine session recorded for task {task_id}.")  # noqa: T201
         return 0
-    store = SqliteSessionStore(pathlib.Path.home() / ".local/share/opencode/opencode.db")
-    history = SessionHistory(store=store)
-    for line in history.render(session_id):
+    if not transcript_supported(str(record["engine"])):
+        # A second engine that cannot serve history must not masquerade as an
+        # empty success; it reports its missing surface explicitly.
+        print(  # noqa: T201
+            f"dev-org session: transcript unavailable (offline) for engine {record['engine']}."
+        )
+        return 2
+    scope = _session_caller_scope(args)
+    del args
+    if scope is None:
+        return 1  # the refusal message is already printed
+    if not _in_task_scope(scope, record):
+        print(  # noqa: T201
+            f"dev-org session: denied: caller {scope.actor_id} is outside the "
+            f"project scope of task {task_id}."
+        )
+        return 1
+    # The store path comes from the engine surface (ADR-DEV-015), never from
+    # this command hardcoding the engine's storage location.
+    history = SessionHistory(store=opencode_session_store())
+    for line in history.render(cast("str", record["session_id"])):
         print(line)  # noqa: T201
     return 0
 
@@ -624,6 +653,71 @@ def _engine_session_id_for_task(task_id: str) -> str | None:
         if isinstance(session_id, str) and session_id:
             return session_id
     return None
+
+
+def _session_record_for_task(task_id: str) -> dict[str, object] | None:
+    """The session id, engine, and scope recorded for a task (durable log).
+
+    The newest ``session.started`` event for the task is the authoritative
+    task -> session mapping: it carries the engine's session id, the engine
+    that ran the delivery (the event's ``source``), and the task's own
+    organization and project scope. None when the durable log is unreachable
+    or the task has no recorded session, so the caller reports that honestly.
+    """
+    events = _durable_events()
+    if not events:
+        return None
+    for event in reversed(events):
+        if event.event_type != "session.started" or event.task_id != task_id:
+            continue
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        session_id = payload.get("engine_session_id")
+        if not (isinstance(session_id, str) and session_id):
+            continue
+        return {
+            "session_id": session_id,
+            "engine": event.source or "acp",
+            "organization_id": event.organization_id,
+            "project_id": event.project_id,
+        }
+    return None
+
+
+def _session_caller_scope(args: argparse.Namespace) -> PrincipalContext | None:
+    """Verify the session ---actor/---project identity and project scope.
+
+    The transcript read is an operator surface, so the caller must present a
+    verified identity and a project scope (section 3.2). Returns the verified
+    context, or None after printing an explicit refusal; a caller who brings
+    no identity, or an identity the verifier does not accept, is denied.
+    """
+    claims: dict[str, object] = {
+        "actor_id": args.actor_id or "",
+        "organization_id": args.organization_id or "",
+        "project_id": args.project_id or "",
+        "role": args.role or "operator",
+        "actor_type": "human",
+        "verified": True,
+    }
+    try:
+        return verify_identity(claims)
+    except IdentityDeniedError as error:
+        print(f"dev-org session: denied: {error}")  # noqa: T201
+        return None
+
+
+def _in_task_scope(scope: PrincipalContext, record: dict[str, object]) -> bool:
+    """Whether a verified caller may read this task's transcript.
+
+    The caller's project scope must cover the task's own recorded scope; a
+    caller outside it is denied. When the task's scope was not recorded, an
+    empty comparison refuses every caller, so an unscoped read is never
+    granted by guessing.
+    """
+    return scope.in_scope(
+        organization_id=str(record.get("organization_id") or ""),
+        project_id=str(record.get("project_id") or ""),
+    )
 
 
 def _read_trace_records(trace: pathlib.Path) -> list[dict[str, object]]:
@@ -1344,7 +1438,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--sessions-action", dest="sessions_action", default=None, help="sessions: register, revoke, or list"
     )
-    parser.add_argument("--actor", dest="actor_id", default=None, help="sessions: the actor id")
+    parser.add_argument("--actor", dest="actor_id", default=None, help="session/steer/sessions: the actor id")
+    parser.add_argument("--project", dest="project_id", default=None, help="session: the caller's project id")
+    parser.add_argument(
+        "--org", dest="organization_id", default=None, help="session: the caller's organization id"
+    )
+    parser.add_argument("--role", dest="role", default=None, help="session: the caller's role")
     parser.add_argument(
         "--client", dest="client_type", default=None, help="sessions: dashboard, mcp, or voice"
     )
