@@ -52,3 +52,13 @@ Use the measurements to reduce WIP, clarify ownership, or improve the relevant b
 ## Keep the skills current after each review
 
 After each review round (operator-insight, follow-up, or a delivery retrospective), check the affected skills under `skills/`, update them with the concrete lessons, and mark the `last_reviewed` line (date + which review). A review whose lessons are only in the review log — not in the skill the next worker reads — has not closed the loop. This is issue #214.
+
+## Trace problems to the source
+
+When a delivery fails or a review finds a problem, the first question is where the root cause lives: code, protocol/skill, or specification. Classify it before fixing:
+
+- **Specification cause** (the spec is ambiguous, incomplete, or contradicted by the implementation): change the specification in the same delivery — a normative update with an acceptance case, per `dev-org-doc-maintenance`. A code-only patch for a spec-level gap lets the next implementation repeat the mistake; the specification is the source and must stay buildable (#206).
+- **Protocol/skill cause** (no rule said what to do): change the protocol or skill in the same delivery, and mark `last_reviewed` (#214).
+- **Code cause** (the spec was correct, the implementation broke it): fix the code and note that the spec requirement was right, so no spec churn happens for a code bug.
+
+One rule from the registry applies here: a delivery that adds or removes an acceptance test must update the backlog pilot statement in the same PR (#217). This discipline is issue #219.
