@@ -105,6 +105,66 @@ def test_apply_tmux_view_is_best_effort_and_silent_on_no_trace(tmp_path, monkeyp
     assert True  # reached without raising
 
 
+def test_reconcile_removes_sessions_whose_deliveries_ended(tmp_path, monkeypatch) -> None:
+    """The reconciler kills devorg- sessions that are no longer active rows.
+
+    The leak (issue #216): a finished delivery left its tmux session behind,
+    so the next reconcile showed it as "in flight". _reconcile_tmux applies
+    the active rows and then removes every devorg- session not among them —
+    so an ended delivery's session is gone, not shown forever.
+    """
+    real_run = TmuxSessions().run  # the real runner, for list/kill plumbing
+
+    class RecordingTmux(TmuxSessions):
+        """A TmuxSessions whose runner records what was created and killed."""
+
+        def __init__(self, **kwargs: object) -> None:
+            super().__init__(**kwargs)
+            self.seen: list[list[str]] = []
+            self.sessions: set[str] = set()
+
+            def record(command: list[str]) -> tuple[int, str]:
+                self.seen.append(command)
+                kind = command[:2]
+                if kind == ["tmux", "new-session"]:
+                    self.sessions.add(command[4])
+                    return (0, "")
+                if kind == ["tmux", "list-sessions"]:
+                    return (0, "\n".join(sorted(self.sessions)) + ("\n" if self.sessions else ""))
+                if kind == ["tmux", "kill-session"]:
+                    self.sessions.discard(command[3])
+                    return (0, "")
+                if kind == ["tmux", "has-session"]:
+                    return (0, "") if command[3] in self.sessions else (1, "no session")
+                return real_run(command)
+
+            self.run = record
+
+    shared = RecordingTmux(view_command="dev-org follow")
+
+    def make_tmux(**kwargs: object) -> RecordingTmux:
+        del kwargs
+        return shared
+
+    monkeypatch.setattr(cli, "TmuxSessions", make_tmux)
+    monkeypatch.setattr(cli, "_tmux_view_command", "dev-org follow")
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+
+    active = {
+        "task_id": "t-GH-95",
+        "status": "running",
+        "title": "T",
+        "last_verified_progress": "touched a.py",
+    }
+    names, _ = cli._reconcile_tmux([active])  # noqa: SLF001 - direct reconciler test
+    assert names == ["devorg-t-GH-95"]  # created while active
+
+    # The delivery ended: reconcile with no active rows; the session is removed.
+    cli._reconcile_tmux([])  # noqa: SLF001
+    assert "devorg-t-GH-95" not in shared.sessions
+    assert any(cmd[:2] == ["tmux", "kill-session"] for cmd in shared.seen)
+
+
 def test_a_stale_trace_row_is_yellow_end_to_end() -> None:
     """A trace row with old activity becomes a yellow (stale) row.
 
