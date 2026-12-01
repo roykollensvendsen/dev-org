@@ -41,7 +41,7 @@ def store(pg_test_dsn: str | None) -> PostgresStore:
         pytest.skip("PostgreSQL is not reachable; skipping the real-store evidence")
     try:
         store = PostgresStore(conn)
-        _pg.wipe_connection(conn)
+        _pg.wipe_connection(conn, expected=_pg.dbname_of(pg_test_dsn))
         yield store
     finally:
         conn.close()

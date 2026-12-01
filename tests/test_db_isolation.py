@@ -77,3 +77,35 @@ def test_no_pg_module_defaults_to_the_operational_database() -> None:
         "a PostgreSQL test module still hard-codes the operational database in "
         "a connection string: " + ", ".join(offenders)
     )
+
+
+def test_a_destructive_helper_refuses_a_database_it_was_not_given() -> None:
+    """The wipe/drop guards accept only the database provisioned for the run.
+
+    The follow-up review noted the guard accepts arbitrary other names rather
+    than requiring the database provisioned for this run. A destructive helper
+    with an explicit ``expected`` (the provisioned database) must refuse any
+    other database, protected or not.
+    """
+    with pytest.raises(RuntimeError, match="not the disposable database"):
+        _pg.refuse_operational("some_other_db", action="TRUNCATE", expected="devorg_test_abc")
+    # The provisioned database itself is accepted.
+    _pg.refuse_operational("devorg_test_abc", action="TRUNCATE", expected="devorg_test_abc")
+
+
+def test_provisioning_failure_raises_when_a_base_dsn_is_configured(monkeypatch) -> None:
+    """A misconfigured integration lane fails visibly, not by silent skip.
+
+    With DEVORG_PG_DSN set explicitly, a provisioning failure raises
+    ProvisioningError instead of returning None, so a required database
+    integration job cannot silently drop its evidence. Without the variable
+    the call returns None (the pre-existing skip path).
+    """
+    monkeypatch.setenv("DEVORG_PG_DSN", "host=127.0.0.1 port=1 dbname=devorg user=x password=x")
+    monkeypatch.setattr(_pg, "base_dsn", lambda: "host=127.0.0.1 port=1 dbname=devorg user=x password=x")
+    with pytest.raises(_pg.ProvisioningError, match="could not be provisioned"):
+        _pg.create_disposable_dsn()
+
+    monkeypatch.delenv("DEVORG_PG_DSN")
+    monkeypatch.setattr(_pg, "base_dsn", lambda: "host=127.0.0.1 port=1 dbname=devorg user=x password=x")
+    assert _pg.create_disposable_dsn() is None

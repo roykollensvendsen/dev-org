@@ -77,25 +77,45 @@ class OperationalDatabaseError(RuntimeError):
     """A destructive setup step was refused because it targets a protected database.
 
     Raised (instead of wiping) when a TRUNCATE / DROP would reach the
-    operational ``devorg`` database or a server system database. A test whose
-    DSN resolves to one of these fails loudly here, never silently destroying
-    pilot history.
+    operational ``devorg`` database or a server system database, or when a
+    destructive helper is pointed at a database other than the one provisioned
+    for this run. A test whose DSN resolves to one of these fails loudly here,
+    never silently destroying pilot history.
     """
 
 
-def refuse_operational(dbname: str, *, action: str) -> None:
-    """Raise when ``action`` (TRUNCATE / DROP) would touch a protected database.
+class ProvisioningError(RuntimeError):
+    """A required database integration lane could not be provisioned.
+
+    Raised instead of a silent skip when the operator explicitly configured a
+    base DSN (``DEVORG_PG_DSN``): a misconfigured integration lane must fail
+    visibly rather than quietly drop the durable-store evidence. Without an
+    explicit DSN the tests skip as they always have.
+    """
+
+
+def refuse_operational(dbname: str, *, action: str, expected: str | None = None) -> None:
+    """Raise when ``action`` (TRUNCATE / DROP) would touch a non-disposable database.
 
     The heart of the guard: a destructive step that reaches the operational
     database ``devorg`` or a server database by name is an error, not a
-    silent wipe. A test whose DSN resolves to one of these fails loudly here
-    instead of destroying history.
+    silent wipe. When ``expected`` is given (the database provisioned for this
+    run), the destructive step must target exactly it: any other database is
+    refused, so a test pointed at an unlisted but non-disposable database
+    fails loudly instead of wiping it.
     """
     if dbname in PROTECTED_DBNAMES:
         message = (
             f"refusing to {action}: {dbname!r} is protected. "
             f"Verification uses its own disposable database and must not {action} "
             f"the operational {OPERATIONAL_DBNAME!r} history or a server database."
+        )
+        raise OperationalDatabaseError(message)
+    if expected is not None and dbname != expected:
+        message = (
+            f"refusing to {action}: {dbname!r} is not the disposable database "
+            f"provisioned for this run ({expected!r}). A destructive helper accepts "
+            f"only the database it was given."
         )
         raise OperationalDatabaseError(message)
 
@@ -106,10 +126,12 @@ def create_disposable_dsn() -> str | None:
     Created from the base DSN's server with a fresh, unique test-database
     name; the database is never the operational ``devorg``. ``None`` is
     returned when the server is unreachable so the caller skips, exactly as
-    the durable-store tests skip without a database. The name never collides
-    with a previous or a parallel worker run, so a stale disposable database
-    from a crashed run cannot be reached and another worker's data is
-    untouched. The caller owns teardown (drop_disposable_dsn).
+    the durable-store tests skip without a database — but only when no base
+    DSN was configured explicitly. With ``DEVORG_PG_DSN`` set, a provisioning
+    failure raises ``ProvisioningError`` instead of silently skipping, so a
+    misconfigured integration lane fails visibly. The name never collides
+    with a previous or a parallel worker run. The caller owns teardown
+    (drop_disposable_dsn).
     """
     name = f"devorg_test_{os.getpid()}_{secrets.token_hex(3)}"
     # CREATE DATABASE cannot run inside a transaction block, so the admin
@@ -118,8 +140,11 @@ def create_disposable_dsn() -> str | None:
     try:
         with psycopg.connect(_with_dbname(base_dsn(), "postgres"), autocommit=True) as conn:
             conn.execute(f'CREATE DATABASE "{name}"')
-    except Exception:  # noqa: BLE001 - any failure to reach the server skips
-        # A retry in the same run is no help; the caller skips the test.
+    except Exception as error:  # noqa: BLE001 - any failure to reach the server
+        if os.environ.get("DEVORG_PG_DSN"):
+            msg = f"required database integration could not be provisioned: {error}"
+            raise ProvisioningError(msg) from None
+        # Without an explicit DSN the caller skips, as it always has.
         return None
     return _with_dbname(base_dsn(), name)
 
@@ -147,17 +172,23 @@ def wipe(dsn: str) -> None:
     Uses ``TRUNCATE``, not ``DELETE``: the event table is append-only at the
     storage layer (a DELETE trigger refuses any delete, issue #154), and
     TRUNCATE is the sanctioned path for a staged reset — on the disposable
-    database. The guard refuses the operational database before any TRUNCATE.
+    database. The guard refuses the operational database and any database
+    other than the one the DSN names before any TRUNCATE.
     """
-    refuse_operational(dbname_of(dsn), action="TRUNCATE")
+    refuse_operational(dbname_of(dsn), action="TRUNCATE", expected=dbname_of(dsn))
     with psycopg.connect(dsn) as conn, conn.cursor() as cur:
         # The table names are a fixed, private allowlist, not user input.
         cur.execute(f"TRUNCATE {', '.join(STORE_TABLES)} RESTART IDENTITY")
 
 
-def wipe_connection(conn: psycopg.Connection) -> None:
-    """Empty every store table on an already-open connection (through the guard)."""
-    refuse_operational(str(conn.info.dbname), action="TRUNCATE")
+def wipe_connection(conn: psycopg.Connection, *, expected: str | None = None) -> None:
+    """Empty every store table on an already-open connection (through the guard).
+
+    ``expected`` is the disposable database this run provisioned; when given,
+    the connection must be to exactly that database, so a helper pointed at an
+    unlisted but non-disposable database fails loudly.
+    """
+    refuse_operational(str(conn.info.dbname), action="TRUNCATE", expected=expected)
     with conn.cursor() as cur:
         # The table names are a fixed, private allowlist, not user input.
         cur.execute(f"TRUNCATE {', '.join(STORE_TABLES)} RESTART IDENTITY")
@@ -169,9 +200,9 @@ def drop_tables(dsn: str) -> None:
 
     The A39 "after a loss" scenario: the tables are gone and a restore brings
     them back. Only ever on the disposable database; the guard refuses the
-    operational one first.
+    operational one and any other database first.
     """
-    refuse_operational(dbname_of(dsn), action="DROP TABLE")
+    refuse_operational(dbname_of(dsn), action="DROP TABLE", expected=dbname_of(dsn))
     with psycopg.connect(dsn) as conn, conn.cursor() as cur:
         # The table names are a fixed, private allowlist, not user input.
         for table in STORE_TABLES:
