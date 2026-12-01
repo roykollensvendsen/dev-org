@@ -1520,7 +1520,7 @@ def _rows_with_start(
     for row in rows:
         if row["task_id"] == task_id:
             merged = dict(row)
-            merged.setdefault("model", start.get("model") or "default")
+            merged.setdefault("model", start.get("model") or "unknown")
             merged.setdefault("attempt_id", start.get("attempt_id") or f"a-{task_id}")
             return [merged, *[r for r in rows if r["task_id"] != task_id]]
     seeded = {
@@ -1530,7 +1530,7 @@ def _rows_with_start(
         "priority": "P2",
         "status": str(start.get("status") or "running"),
         "engine": str(start.get("engine") or "acp"),
-        "model": str(start.get("model") or "default"),
+        "model": str(start.get("model") or "unknown"),
         "attempt_id": str(start.get("attempt_id") or f"a-{task_id}"),
         "last_verified_progress": "starting session",
         "stale": False,
@@ -1597,7 +1597,10 @@ def _tmux_view_command(row: dict[str, object]) -> str:
     issue = str(row.get("external_id") or task_id)
     attempt = str(row.get("attempt_id") or f"a-{task_id}")
     engine = str(row.get("engine") or "acp")
-    model = str(row.get("model") or "default")
+    # Never a silent "default": a delivery whose model is not recorded is shown
+    # honestly as unknown (t-GH-233), so a reattach after the trace is cleared
+    # cannot masquerade a missing value as the engine's real choice.
+    model = str(row.get("model") or "unknown")
     action = str(row.get("last_verified_progress") or "starting session")
     verified = str(row.get("last_verified_progress") or str(row.get("verified_result") or "none yet"))
     lines = [
@@ -1872,7 +1875,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
         "external_id": external_id,
         "title": external_id,
         "engine": engine_name,
-        "model": _engine_model() or "default",
+        "model": _engine_model(),
         "attempt_id": attempt_id,
         "node": node_id or None,
     }
