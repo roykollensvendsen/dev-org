@@ -183,13 +183,21 @@ def deliver(args: argparse.Namespace) -> int:
 def work(args: argparse.Namespace) -> int:
     """Choose the next clear issue from the board and deliver it.
 
-    The loop's selection step: read the open issues, pick the
-    highest-priority eligible one (a delivery, no blockers, no open PR,
-    no human decision needed), and run one delivery on it. A guard limits
-    it to one delivery per run, and it refuses when no issue is clear.
-    This runs one pass of the BoardLoop service (issue #104), so the same
-    choice-and-deliver logic and its audit events are shared with a
-    periodic loop.
+    By default this is the loop's selection step: read the open issues,
+    pick the highest-priority eligible one (a delivery, no blockers, no
+    open PR, no human decision needed), and run one delivery on it. A
+    guard limits it to one delivery per run, and it refuses when no issue
+    is clear. This runs one pass of the BoardLoop service (issue #104),
+    so the same choice-and-deliver logic and its audit events are shared
+    with the periodic loop.
+
+    With ``--loop`` the same BoardLoop keeps running: it re-fetches the
+    board, chooses, and delivers one issue per cycle, sleeping
+    ``--interval`` seconds between cycles, until interrupted or
+    ``--max-cycles`` is reached (issue #212). The loop's events land on
+    the same follow trace, so a continuously running dev-org is as
+    observable as a one-pass run. ``--interval 0`` is allowed for tests
+    and scheduled runs.
     """
     if args.dry_run:
         # The documented dry run must work without a board read (e.g. in
@@ -207,6 +215,14 @@ def work(args: argparse.Namespace) -> int:
         deliver=deliver,
         on_event=_loop_event_sink(),
     )
+    if getattr(args, "loop", False):
+        # A periodic run: the BoardLoop itself paces the re-fetch, so dev-org
+        # runs continuously instead of one pass per process invocation.
+        delivered = loop.run(max_cycles=args.max_cycles, interval_s=args.interval)
+        if delivered == 0:
+            print("dev-org work: no clear eligible issue delivered in this loop run.")  # noqa: T201
+            return 1
+        return 0
     chosen = loop.run_once()
     if chosen is None:
         issues = _fetch_open_issues(args.repo)
@@ -1527,6 +1543,23 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--dry-run", action="store_true", help="show what would be delivered without opening a PR"
+    )
+    parser.add_argument(
+        "--loop",
+        action="store_true",
+        help="work: keep choosing and delivering one issue per cycle until interrupted (issue #212)",
+    )
+    parser.add_argument(
+        "--interval",
+        type=float,
+        default=60,
+        help="work --loop: seconds between cycles (default 60; 0 allowed for tests and scheduled runs)",
+    )
+    parser.add_argument(
+        "--max-cycles",
+        type=int,
+        default=None,
+        help="work --loop: stop after this many cycles (default: run until interrupted)",
     )
     parser.add_argument("--apply", action="store_true", help="tmux: create or update real devorg- sessions")
     args = parser.parse_args(argv)
