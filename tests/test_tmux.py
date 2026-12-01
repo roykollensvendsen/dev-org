@@ -159,10 +159,60 @@ def test_reconcile_removes_sessions_whose_deliveries_ended(tmp_path, monkeypatch
     names, _ = cli._reconcile_tmux([active])  # noqa: SLF001 - direct reconciler test
     assert names == ["devorg-t-GH-95"]  # created while active
 
-    # The delivery ended: reconcile with no active rows; the session is removed.
-    cli._reconcile_tmux([])  # noqa: SLF001
+    # The delivery ended (no longer an active row): reconcile with a different
+    # active set; the ended session is removed while the active one stays.
+    other = {
+        "task_id": "t-GH-96",
+        "status": "running",
+        "title": "U",
+        "last_verified_progress": "touched b.py",
+    }
+    cli._reconcile_tmux([other])  # noqa: SLF001
     assert "devorg-t-GH-95" not in shared.sessions
+    assert "devorg-t-GH-96" in shared.sessions
     assert any(cmd[:2] == ["tmux", "kill-session"] for cmd in shared.seen)
+
+
+def test_reconcile_with_no_known_rows_does_not_kill_active_sessions(tmp_path, monkeypatch) -> None:
+    """An empty row list means "unknown", never "empty": nothing is killed.
+
+    A regression from the live #217 observation: the operator cleared the
+    trace, the next automatic reconcile saw no rows and remove_stale killed
+    the active delivery's session. With no known active set the reconciler
+    must leave sessions alone; the explicit manual `tmux --apply` path is
+    where an operator asks to clean up.
+    """
+    real_run = TmuxSessions().run
+
+    class RecordingTmux(TmuxSessions):
+        def __init__(self, **kwargs: object) -> None:
+            super().__init__(**kwargs)
+            self.seen: list[list[str]] = []
+            self.sessions: set[str] = {"devorg-t-GH-95"}
+
+            def record(command: list[str]) -> tuple[int, str]:
+                self.seen.append(command)
+                kind = command[:2]
+                if kind == ["tmux", "list-sessions"]:
+                    return (0, "devorg-t-GH-95\n")
+                if kind == ["tmux", "kill-session"]:
+                    self.sessions.discard(command[3])
+                    return (0, "")
+                if kind == ["tmux", "has-session"]:
+                    return (0, "") if command[3] in self.sessions else (1, "no session")
+                return real_run(command)
+
+            self.run = record
+
+    shared = RecordingTmux(view_command="dev-org follow")
+    monkeypatch.setattr(cli, "TmuxSessions", lambda **_: shared)
+    monkeypatch.setattr(cli, "_tmux_view_command", "dev-org follow")
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+
+    cli._reconcile_tmux([])  # noqa: SLF001 - empty rows, unknown active set
+
+    assert "devorg-t-GH-95" in shared.sessions  # not killed on unknown
+    assert not any(cmd[:2] == ["tmux", "kill-session"] for cmd in shared.seen)
 
 
 def test_a_stale_trace_row_is_yellow_end_to_end() -> None:
