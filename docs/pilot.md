@@ -43,10 +43,20 @@ step-to-test map is parsed from the specification's own "From step" rows
 derived from it, every step list may only cite tests the A-table defines,
 and the bootstrap backlog, when present, must carry exactly the spec's
 step-1 statement. This is what would catch a transcription like "A50" where
-the spec says "A80" in any later step. Each step-1 test maps to either a
-test that runs in this suite or a clearly marked live test with where and
-how to run it. The registry fails if a non-live entry names nothing real,
-so a renamed or deleted test cannot leave a stale claim.
+the spec says "A80" in any later step.
+
+The step-1 mandatory statement includes A81-A83, the three insight
+capabilities from specification sections 8.8/8.9 (organizational history,
+authorized transcript access, and operator input), so the backlog pilot
+statement lists the same acceptance tests as the specification. A delivery
+that adds or removes an acceptance test must update the backlog pilot
+statement in the same PR (work protocol "Trace problems to the source");
+the registry test below is what fails when that step is skipped.
+
+Each step-1 test maps to either a test that runs in this suite or a clearly
+marked live test with where and how to run it. The registry fails if a
+non-live entry names nothing real, so a renamed or deleted test cannot
+leave a stale claim.
 
 ## Measured time and cost limits
 
