@@ -47,6 +47,11 @@ if TYPE_CHECKING:
 OPENCODE_VERSION = "2.4.3"
 HERMES_VERSION = "0.21.3"
 
+#: Conventional-commits subject limit (committed.toml ``subject_length = 72``).
+#: A rescue subject may never exceed it, or the delivery's own commits CI check
+#: blocks the PR (issue #204).
+_SUBJECT_LIMIT = 72
+
 
 class _Client(Client):
     """A minimal ACP client: no-ops for the agent-initiated methods.
@@ -351,11 +356,44 @@ class AcpAdapter:
             # Conventional-commits (crate-ci/committed) requires a capitalized
             # subject; a lowercase "deliver" fails the commits CI check and
             # blocks the PR (issue #185). The subject names the issue, not a
-            # bare verb, so it reads as a feat and passes the lint.
-            git("commit", "-m", f"feat: Deliver {task.id} (budget reached)")
+            # bare verb, so it reads as a feat and passes the lint. It is also
+            # kept within the 72-char subject limit so a long issue title never
+            # blocks the delivery's own PR (issue #204).
+            git("commit", "-m", self._rescue_subject(task, budget_reached=True))
             return git("rev-parse", "HEAD").strip()
         message = f"engine made no change in {budget_s // 60} minutes; nothing opened"
         raise EngineError(message)
+
+    @staticmethod
+    def _rescue_subject(task: Task, *, budget_reached: bool = False) -> str:
+        """A deterministic rescue-commit subject within the 72-char limit.
+
+        Conventional-commits (committed.toml, ``subject_length = 72``) rejects
+        a subject longer than 72 characters; the acceptance-criteria regression
+        is that a long-titled issue must not block the delivery's own commits
+        CI check (issue #204). The subject always names the delivered issue so
+        it reads as a real feat, but when the title is long it is truncated at
+        a word boundary instead of being used whole. The task id is always
+        kept, so the issue identity is never lost however short the subject
+        is.
+        """
+        head = f"feat: Deliver {task.id}"
+        if budget_reached:
+            head = f"{head} (budget reached)"
+        title = task.title.strip()
+        sep = ": "
+        if not title:
+            return head
+        full = f"{head}{sep}{title}"
+        if len(full) <= _SUBJECT_LIMIT:
+            return full
+        # Only the title can push the subject over: leave room for the head
+        # and the separator, then cut the title at the last whole word.
+        room = _SUBJECT_LIMIT - len(head) - len(sep)
+        cut = title[:room]
+        if " " in cut:
+            cut = cut.rsplit(" ", 1)[0]
+        return f"{head}{sep}{cut}" if cut else head
 
     @staticmethod
     def _git_runner(workspace: str) -> Callable[..., str]:
@@ -410,8 +448,10 @@ class AcpAdapter:
             git("add", "-A")
             # Conventional-commits (crate-ci/committed) requires a capitalized
             # subject; a lowercase "deliver" fails the commits CI check and
-            # blocks the PR (issue #185).
-            git("commit", "-m", f"feat: Deliver {task.id}")
+            # blocks the PR (issue #185). The subject stays within the 72-char
+            # limit so a long issue title never blocks the delivery's own PR
+            # (issue #204).
+            git("commit", "-m", self._rescue_subject(task))
             return git("rev-parse", "HEAD").strip()
         message = "engine made no change; nothing opened"
         raise EngineError(message)

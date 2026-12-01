@@ -362,6 +362,105 @@ def test_wait_and_commit_rescues_work_when_the_budget_runs_out(tmp_path) -> None
     assert subject.startswith("feat: Deliver ")
 
 
+# The long issue title that triggered the report: naming the issue in the
+# subject made it longer than conventional-commits' 72 chars, failing the
+# delivery's own commits CI check.
+_LONG_TITLE = "Scope and redact transcript reads instead of printing engine inputs directly"
+
+
+def test_rescue_subject_stays_within_the_commit_length_limit(tmp_path) -> None:
+    """A long-titled issue yields a ≤72-char rescue subject on both paths.
+
+    When the issue title is long, the rescue subject must stay within the
+    conventional-commits subject limit (committed.toml subject_length=72),
+    or the delivery's own commits check blocks the PR (issue #204). The
+    subject names the issue but truncates the title at a word boundary; the
+    task id is always kept, so the issue identity is not lost.
+    """
+    # The full-title subject really would overflow, so the truncation matters.
+    assert len(f"feat: Deliver t-GH-204: {_LONG_TITLE}") > 72
+
+    def run_scenario(budget_reached_path: bool) -> str:
+        # The scratch git copy is reused across both scenarios, so reset it
+        # before each so the second run starts from a fresh bare init.
+        for child in tmp_path.iterdir():
+            if child.is_dir():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+        _git(tmp_path, "init", "-b", "main")
+        _git(tmp_path, "config", "user.email", "test@dev-org.local")
+        _git(tmp_path, "config", "user.name", "dev-org test")
+        (tmp_path / "f.txt").write_text("v1\n")
+        _git(tmp_path, "add", ".")
+        _git(tmp_path, "commit", "-m", "init")
+        _git(tmp_path, "checkout", "-b", "devorg-t-GH-204-fix")
+
+        adapter = AcpAdapter(command="fake-acp", version="test")
+        task = Task(
+            id="t-GH-204", organization_id="o-1", project_id="p-1", title=_LONG_TITLE
+        )
+        (tmp_path / "src").mkdir(exist_ok=True)
+        (tmp_path / "src" / "work.py").write_text("written, never committed\n")
+
+        async def scenario() -> str:
+            if budget_reached_path:
+                # Budget-end rescue (_wait_and_commit): the session stays alive
+                # past the whole budget, leaving uncommitted work to be rescued.
+                session = asyncio.get_running_loop().create_task(asyncio.sleep(30))
+                return await adapter._wait_and_commit(  # noqa: SLF001 - direct contract test
+                    task=task, budget="1s", workspace=str(tmp_path), session_done=session
+                )
+            # Finalize rescue (_finalize): a finished session with leftover work.
+            return "finalize-path"
+
+        if budget_reached_path:
+            return asyncio.run(scenario())
+        return adapter._finalize(  # noqa: SLF001 - direct contract test
+            task,
+            str(tmp_path),
+            adapter._git_runner(str(tmp_path)),  # noqa: SLF001
+            base_sha=_git_rev(tmp_path, "main"),
+        )
+
+    # Both rescue-commit paths produce a commit whose subject fits the limit.
+    for budget_reached_path in (True, False):
+        result = run_scenario(budget_reached_path)
+        assert result  # a commit sha the rescue produced
+        subject = subprocess.run(
+            ["git", "log", "-1", "--format=%s"], cwd=tmp_path, capture_output=True, text=True, check=False
+        ).stdout.strip()
+        assert subject.startswith("feat: Deliver ")
+        assert len(subject) <= 72, subject
+        assert "t-GH-204" in subject  # the issue identity is never lost
+        if shutil.which("committed"):
+            # The same linter CI runs accepts the subject: the length and
+            # capitalization rules are what keep a delivery's own commits
+            # check green (issues #185, #204). Point it at the repo's config,
+            # since the scratch git copy has no committed.toml of its own.
+            config = Path(__file__).parent.parent / "committed.toml"
+            checked = subprocess.run(
+                [
+                    shutil.which("committed"),
+                    "--config", str(config),
+                    "--commit-file", "-",
+                    "--no-merge-commit",
+                ],
+                input=f"{subject}\n\nA rescue commit.\n",
+                cwd=tmp_path, capture_output=True, text=True, check=False,
+            )
+            assert checked.returncode == 0, checked.stderr
+
+
+def _git_rev(where: Path, ref: str) -> str:
+    """The resolved revision for a ref in the scratch copy."""
+    done = subprocess.run(
+        ["git", "rev-parse", ref], cwd=where, capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
 def test_stale_local_main_does_not_drop_engine_work(tmp_path) -> None:
     """A stale local main must not be mistaken for an engine commit (issue #188).
 
