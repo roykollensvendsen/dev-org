@@ -353,6 +353,13 @@ def test_wait_and_commit_rescues_work_when_the_budget_runs_out(tmp_path) -> None
         ["git", "status", "--porcelain"], cwd=tmp_path, capture_output=True, text=True, check=False
     ).stdout.strip()
     assert status == ""  # nothing left uncommitted
+    # The rescue commit subject satisfies conventional-commits (capitalized,
+    # crate-ci/committed), so the delivery's commits check does not fail on
+    # the engine's own rescue (issue #185).
+    subject = subprocess.run(
+        ["git", "log", "-1", "--format=%s"], cwd=tmp_path, capture_output=True, text=True, check=False
+    ).stdout.strip()
+    assert subject.startswith("feat: Deliver ")
 
 
 def test_http_start_work_creates_a_session():
