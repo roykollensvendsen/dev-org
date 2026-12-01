@@ -1,6 +1,6 @@
 # dev-org – system specification
 
-**Version 0.38 · 01 December 2026 · Implementation specification for the MVP**
+**Version 0.39 · 02 December 2026 · Implementation specification for the MVP**
 
 ## 1. Purpose and delivery
 
@@ -521,6 +521,14 @@ Before the candidate version is activated, it is tried with interruption, priori
 
 The first own improvement issue after a successful pilot should reduce the number of reconciliation calls without weakening the wake-up deadline or the protection against double continuations. Measure before and after per section 8.3, link measurements and event traces to the issue, and require that existing acceptance tests still pass.
 
+### 9.3 Generational bootstrapping
+
+The specification is a buildable artifact: a qualified reader shall be able to produce a dev-org instance from it, and a produced instance is a *generation*. Generation N+1 is activated only after it is validated against generation N on the same task set, evaluator version, and reporting measures (quality, check failures, resource usage, failed attempts, uncertainty), per section 8.3. The comparison uses the fixed regression and security suite of section 9.1; a generation is not accepted just because it is cheaper or faster.
+
+Generational comparison is versioned. Each generation records the specification version it was built from, the baseline generation it was compared against, and the measured deltas. A generation that cannot be built from its recorded specification version, or that loses to its baseline on any mandatory invariant, is not activated; the current generation continues under the previous valid specification version.
+
+The specification's own readability and completeness are part of the bootstrap contract: any change that would prevent a qualified reader from producing a working instance from the specification is a normative change and is rejected without a buildable demo of the next generation. Acceptance test A84 exercises the generation record and the mandatory-invariant gate.
+
 ## 10. MVP decisions
 
 This section closes the open technical and operational choices for the first implementable delivery. The choices are binding for the MVP, not for all future installations. Changes are documented as an ADR with consequence, migration path, and updated acceptance tests.
@@ -719,6 +727,7 @@ Queue, policy, and the state machine are tested deterministically with a simulat
 | A81 | Start the pilot on a clean workspace, identify the next board item and its selection reason, attach during a real delivery, identify the engine and configured model, and see the last observed action and last independently verified result separately. Detach and reattach while delivery continues. | The operator identifies the item and its selection reason, attaches without disturbing the worker, reads the engine and configured model, and keeps the last observed action and last verified result as separate facts through detach and reattach while the delivery continues. |
 | A82 | Let the worker exit and restart the control plane while a delivery attempt is unfinished. Found the same attempt again. Then run the organization with zero workers and read history, distinguish an idle organization from an unavailable event source, and let a failed observer read while a delivery runs. | The restarted control plane shows the same attempt with its outcome, wait reason, and PR or failure evidence without the engine's internal conversation. History is readable with zero workers. An idle organization is shown as idle and an unreadable source as unavailable or unknown, never as empty. A failed observer shows its own diagnostic and the delivery continues. |
 | A83 | Demonstrate the three insight capabilities (organizational history, authorized transcript access, operator input). Send a steer into a running session as an authorized operator, observe its admission and consumption, and attempt to steer from a read-only client. | Receipt of a successful engine response proves admission; a distinct event or subsequent visible response proves consumption. A read-only client can use history and transcript but cannot steer. Authorized input preserves actor, attempt, disposition, and timestamp. Steering is not activated in a shared organization before this acceptance evidence is demonstrated. |
+| A84 | Build a dev-org instance from the recorded specification version, record its specification version and baseline generation, and attempt to activate a next generation that cannot be built from its recorded version or that loses a mandatory invariant to its baseline on the same versioned task set and mandatory regression/security suite. | The instance records the specification version it was built from, the baseline generation it was compared against, and the versioned measured deltas. A generation that cannot be built from its recorded specification version, or that loses to its baseline on any mandatory invariant, is not activated; the current generation continues under the previous valid specification version. |
 
 The following tests are mandatory from each step and kept in later steps. A test requiring several engines or backends runs against all that are then qualified; simulation covers ownership changes before several physical nodes are introduced.
 
