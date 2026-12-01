@@ -12,43 +12,35 @@ test_pg_store.py) and are skipped when none is reachable.
 
 from __future__ import annotations
 
-import os
-
+import _pg
 import psycopg
 import pytest
 
 from dev_org.gateway.service import GatewayService
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state import PostgresOperationJournal, PostgresStore
-from dev_org.state.backup import STORE_TABLES
-
-DSN = os.environ.get("DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg")
-
-
-def _wipe() -> None:
-    """Empty every store table so a test starts and ends clean.
-
-    Uses ``TRUNCATE``, not ``DELETE``: the event table is append-only at the
-    storage layer (a DELETE trigger refuses any delete, issue #154).
-    """
-    with psycopg.connect(DSN) as conn, conn.cursor() as cur:
-        cur.execute(f"TRUNCATE {', '.join((*STORE_TABLES, 'devorg_operations'))} RESTART IDENTITY")
 
 
 @pytest.fixture
-def store() -> PostgresStore:
-    """A PostgresStore on a fresh connection; tables empty."""
+def store(pg_test_dsn: str | None) -> PostgresStore:
+    """A PostgresStore on a fresh connection; tables empty.
+
+    Runs on the run's disposable database (never the operational ``devorg``,
+    t-GH-166), skipped when none is reachable.
+    """
+    if pg_test_dsn is None:
+        pytest.skip("PostgreSQL is not reachable; skipping restart-recovery evidence")
     try:
-        conn = psycopg.connect(DSN)
+        conn = psycopg.connect(pg_test_dsn)
     except Exception:  # noqa: BLE001 - no database reachable
         pytest.skip("PostgreSQL is not reachable; skipping restart-recovery evidence")
     try:
         store = PostgresStore(conn)
-        _wipe()
+        _pg.wipe(pg_test_dsn)
         yield store
     finally:
         conn.close()
-        _wipe()
+        _pg.wipe(pg_test_dsn)
 
 
 def _operation(
@@ -65,7 +57,7 @@ def _operation(
     }
 
 
-def test_the_journal_survives_a_restart(store: PostgresStore) -> None:
+def test_the_journal_survives_a_restart(store: PostgresStore, pg_test_dsn: str | None) -> None:
     """A recorded operation is found again after a fresh connection.
 
     The crash scenario: the gateway records its intent (a PR being opened),
@@ -73,11 +65,12 @@ def test_the_journal_survives_a_restart(store: PostgresStore) -> None:
     durable journal must return the recorded operation — this is what stops
     a retry from opening a duplicate PR (A39, A01).
     """
+    assert pg_test_dsn is not None  # the store fixture already skipped if None
     journal = PostgresOperationJournal(store=store)
     journal.record(_operation())
 
-    # "Restart": a brand-new connection reads the same database.
-    conn2 = psycopg.connect(DSN)
+    # "Restart": a brand-new connection reads the same disposable database.
+    conn2 = psycopg.connect(pg_test_dsn)
     try:
         store2 = PostgresStore(conn2)
         journal2 = PostgresOperationJournal(store=store2)
@@ -90,13 +83,16 @@ def test_the_journal_survives_a_restart(store: PostgresStore) -> None:
         conn2.close()
 
 
-def test_recorded_lists_operations_of_one_kind_after_restart(store: PostgresStore) -> None:
+def test_recorded_lists_operations_of_one_kind_after_restart(
+    store: PostgresStore, pg_test_dsn: str | None
+) -> None:
     """recorded() finds every open_pr operation after a restart (A39)."""
+    assert pg_test_dsn is not None  # the store fixture already skipped if None
     journal = PostgresOperationJournal(store=store)
     journal.record(_operation(key="pr-t-1-a", external_ref="PR-7"))
     journal.record(_operation(key="pr-t-2-b", external_ref="PR-8"))
 
-    conn2 = psycopg.connect(DSN)
+    conn2 = psycopg.connect(pg_test_dsn)
     try:
         store2 = PostgresStore(conn2)
         journal2 = PostgresOperationJournal(store=store2)
@@ -169,7 +165,7 @@ class FakeGit:
         return self.prs.get(branch)
 
 
-def test_a_pr_is_not_reopened_after_a_restart(store: PostgresStore) -> None:
+def test_a_pr_is_not_reopened_after_a_restart(store: PostgresStore, pg_test_dsn: str | None) -> None:
     """After a restart the gateway finds the PR and opens no duplicate.
 
     The end-to-end A39 scenario: a PR is opened with the durable journal,
@@ -177,6 +173,7 @@ def test_a_pr_is_not_reopened_after_a_restart(store: PostgresStore) -> None:
     open the same branch again. It must return the existing PR (via the
     durable journal + the branch check), not open a second one.
     """
+    assert pg_test_dsn is not None  # the store fixture already skipped if None
     policy = PolicyEngine(
         version="1.0",
         rules=[
@@ -199,8 +196,8 @@ def test_a_pr_is_not_reopened_after_a_restart(store: PostgresStore) -> None:
     )
     assert first == "PR-1"
 
-    # "Restart": a fresh connection and a fresh gateway over the same store.
-    conn2 = psycopg.connect(DSN)
+    # "Restart": a fresh connection and a fresh gateway over the same disposable database.
+    conn2 = psycopg.connect(pg_test_dsn)
     try:
         store2 = PostgresStore(conn2)
         gateway2 = GatewayService(

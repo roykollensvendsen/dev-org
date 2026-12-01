@@ -14,63 +14,37 @@ there, and this file is the real-database evidence.
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime, timedelta
 
+import _pg
 import psycopg
 import pytest
 
 from dev_org.state import PostgresStore
 from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
 
-#: The connection string used for the durable-store tests. In the dev
-#: workflow this is the local container (see the #90 delivery notes).
-#: Unset it (or point it at nothing) to skip the real-database tests.
-DSN = os.environ.get("DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg")
-
 
 @pytest.fixture
-def store() -> PostgresStore:
+def store(pg_test_dsn: str | None) -> PostgresStore:
     """A PostgresStore on a fresh connection; schema exists, tables empty.
 
-    Skipped when no PostgreSQL is reachable (e.g. CI), so the suite passes
-    without a database; the deterministic store covers contract shape there,
-    and this file is the real-database evidence (A73).
+    Runs on the run's disposable database (never the operational ``devorg``,
+    t-GH-166). Skipped when no PostgreSQL is reachable (e.g. CI), so the
+    suite passes without a database; the deterministic store covers contract
+    shape there, and this file is the real-database evidence (A73).
     """
+    if pg_test_dsn is None:
+        pytest.skip("PostgreSQL is not reachable; skipping the real-store evidence")
     try:
-        conn = psycopg.connect(DSN)
+        conn = psycopg.connect(pg_test_dsn)
     except Exception:  # noqa: BLE001 - any failure to reach PostgreSQL skips
         pytest.skip("PostgreSQL is not reachable; skipping the real-store evidence")
     try:
         store = PostgresStore(conn)
-        _wipe(conn)
+        _pg.wipe_connection(conn)
         yield store
     finally:
-        _wipe(conn)
         conn.close()
-
-
-def _wipe(conn: psycopg.Connection) -> None:
-    """Empty every devorg table so each test starts clean.
-
-    Uses ``TRUNCATE``, not ``DELETE``: the event table is append-only at the
-    storage layer (a DELETE trigger refuses any delete, issue #154), and
-    TRUNCATE is the sanctioned path for a staged reset.
-    """
-    tables = (
-        "devorg_tasks",
-        "devorg_attempts",
-        "devorg_reservations",
-        "devorg_wait_conditions",
-        "devorg_events",
-        "devorg_knowledge_records",
-        "devorg_operations",
-        "devorg_sessions",
-    )
-    with conn.cursor() as cur:
-        # The table names are a fixed, private allowlist, not user input.
-        cur.execute(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY")
-    conn.commit()
 
 
 def _task(task_id: str = "t-1", *, priority: str = "P2", status: str = "Ready") -> Task:

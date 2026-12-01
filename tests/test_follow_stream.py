@@ -8,9 +8,9 @@ to the temporary trace and says so, never pretending to a full history.
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime
 
+import _pg
 import psycopg
 import pytest
 
@@ -18,35 +18,34 @@ from dev_org import cli
 from dev_org.state import PostgresStore
 from dev_org.state.models import Event
 
-DSN = os.environ.get("DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg")
-
-
-def _wipe() -> None:
-    """Empty the events and tasks tables so a test starts clean.
-
-    Uses ``TRUNCATE``, not ``DELETE``: the event table is append-only at the
-    storage layer (a DELETE trigger refuses any delete, issue #154).
-    """
-    with psycopg.connect(DSN) as conn, conn.cursor() as cur:
-        cur.execute("TRUNCATE devorg_events, devorg_tasks RESTART IDENTITY")
-
 
 @pytest.fixture
-def durable() -> PostgresStore | None:
-    """A durable store on the real database; skipped when unreachable."""
+def durable(pg_test_dsn: str | None) -> PostgresStore | None:
+    """A durable store on the disposable database; skipped when unreachable.
+
+    Never the operational ``devorg`` (t-GH-166): the fixture connects to the
+    run's disposable database, so ``TRUNCATE`` and the events it reads cannot
+    reach pilot history.
+    """
+    if pg_test_dsn is None:
+        pytest.skip("PostgreSQL is not reachable")
     try:
-        conn = psycopg.connect(DSN)
+        conn = psycopg.connect(pg_test_dsn)
     except Exception:  # noqa: BLE001 - no database reachable
         pytest.skip("PostgreSQL is not reachable")
     store = PostgresStore(conn)
-    _wipe()
+    _pg.wipe(pg_test_dsn)
     yield store
     conn.close()
-    _wipe()
+    _pg.wipe(pg_test_dsn)
 
 
-def test_durable_events_returns_the_log_in_order(durable) -> None:
+def test_durable_events_returns_the_log_in_order(durable, monkeypatch, pg_test_dsn: str | None) -> None:
     """_durable_events reads the durable log, in insertion order."""
+    assert pg_test_dsn is not None  # the fixture already skipped if None
+    # Point the CLI's own DSN at the disposable database so the helper reads
+    # the same isolated log the fixture wrote — not the operational one.
+    monkeypatch.setenv("DEVORG_PG_DSN", pg_test_dsn)
     at = datetime.now(UTC)
     durable.append_event(
         Event(

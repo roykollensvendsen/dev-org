@@ -18,11 +18,11 @@ test A77 in three acceptance criteria, one group below:
 
 from __future__ import annotations
 
-import os
 import pathlib
 import tempfile
 from datetime import UTC, datetime
 
+import _pg
 import psycopg
 import pytest
 
@@ -257,32 +257,21 @@ def _persistence_contract(store) -> dict[str, object]:
     }
 
 
-def test_the_persistence_contract_runs_against_two_adapters_with_the_same_result():
+def test_the_persistence_contract_runs_against_two_adapters_with_the_same_result(pg_test_dsn: str | None):
     """The Store contract yields the same result on the in-memory adapter and PostgreSQL."""
     in_memory = _persistence_contract(InMemoryStore())
-    dsn = os.environ.get(
-        "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
-    )
+    if pg_test_dsn is None:
+        pytest.skip("PostgreSQL is not reachable; skipping the persistence second-adapter arm")
     try:
-        conn = psycopg.connect(dsn)
+        conn = psycopg.connect(pg_test_dsn)
     except Exception:  # noqa: BLE001 - a missing database skips the PostgreSQL arm
         pytest.skip("PostgreSQL is not reachable; skipping the persistence second-adapter arm")
 
     try:
         store = PostgresStore(conn)
-        with conn.cursor() as cur:
-            # TRUNCATE, not DELETE: the event table is append-only and a
-            # DELETE is refused at the storage layer (issue #154).
-            tables = (
-                "devorg_tasks",
-                "devorg_attempts",
-                "devorg_reservations",
-                "devorg_wait_conditions",
-                "devorg_events",
-                "devorg_knowledge_records",
-            )
-            cur.execute(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY")
-        conn.commit()
+        # TRUNCATE goes through the guard and runs only on the disposable
+        # database, never the operational devorg (t-GH-166).
+        _pg.wipe_connection(conn)
         assert _persistence_contract(store) == in_memory
     finally:
         conn.close()
