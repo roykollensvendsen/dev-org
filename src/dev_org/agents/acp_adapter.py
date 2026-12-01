@@ -156,6 +156,11 @@ class AcpAdapter:
         #: Observed working-tree progress per task id, recorded while the
         #: adapter waits. follow_run reads this journal; it never fabricates.
         self._progress: dict[str, list[dict[str, object]]] = {}  #: task_id -> snapshots
+        #: The run identity of the attempt this adapter is delivering (issue
+        #: #193). Set when a delivery/attempt starts; carried on every event
+        #: the adapter records so the durable log attributes that attempt's
+        #: history to its own run instead of sharing the task's id.
+        self._current_attempt_id: str | None = None
 
     def report_capabilities(self) -> Capabilities:
         """What this ACP engine supports, emulates, or lacks (section 4.1).
@@ -200,6 +205,9 @@ class AcpAdapter:
 
         async def _start() -> None:
             async with self._connection() as conn:
+                # The attempt's own run identity, so every event this session
+                # journals is attributed to this attempt (issue #193).
+                self._current_attempt_id = attempt.id
                 # Send the configured model (if any) so the session does not
                 # fall back to OpenCode's free default ("Free usage limit
                 # reached" bug); the caller chooses the model, the adapter
@@ -241,6 +249,9 @@ class AcpAdapter:
 
         async def _deliver() -> str:
             async with self._connection() as conn:
+                # The attempt's own run identity: every event journaled by
+                # this delivery is attributed to this attempt (issue #193).
+                self._current_attempt_id = attempt.id
                 new = await conn.new_session(cwd=workspace)
                 attempt.engine_session_id = new.session_id
                 self._record_session(task, workspace)
@@ -607,7 +618,13 @@ class AcpAdapter:
         The JSONL trace (temporary) and the durable event sink (issue #90)
         both receive the same record. Each sink is best-effort: a write
         failure must never fail the delivery it is only reporting on.
+
+        The record is stamped with the running attempt's own identity when
+        one is active (issue #193), so the trace and the durable log can
+        attribute the event to its specific run instead of the whole task.
         """
+        if self._current_attempt_id and not record.get("attempt_id"):
+            record["attempt_id"] = self._current_attempt_id
         if self.trace_path is not None:
             self._append_trace(self.trace_path, record)
         if self.event_sink is not None:

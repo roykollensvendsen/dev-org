@@ -358,6 +358,20 @@ class PostgresStore:
             )
             return [_load(r[0], Event) for r in cur.fetchall()]
 
+    def events_for_attempt(self, attempt_id: str) -> list[Event]:
+        """Return every event recorded for one attempt's run, in order.
+
+        The attempt's run identity (issue #193) lives in the event's own data;
+        only events tagged with it are returned, so a task's retries keep
+        their distinct, non-mixed history.
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT data FROM devorg_events WHERE data->>'attempt_id' = %s ORDER BY seq ASC",
+                (attempt_id,),
+            )
+            return [_load(r[0], Event) for r in cur.fetchall()]
+
     def all_events(self) -> list[Event]:
         """Return every event in the log, in insertion order."""
         with self.conn.cursor() as cur:

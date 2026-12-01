@@ -93,6 +93,16 @@ class Store(Protocol):
         """
         ...
 
+    def events_for_attempt(self, attempt_id: str) -> list[Event]:
+        """Return every event recorded for one attempt's run, in order.
+
+        Each delivery attempt carries its own run identity (issue #193); this
+        read returns only the events attributed to that attempt, so a task's
+        retries never mix their trustworthy history. (Reconciled with #169's
+        bounded observer reads: both live here.)
+        """
+        ...
+
     def save_session(self, session: ClientSession) -> None:
         """Persist a client session, replacing any previous version of the same ID."""
         ...
@@ -215,6 +225,10 @@ class InMemoryStore:
         strictly greater than ``after_seq`` are returned.
         """
         return [e for i, e in enumerate(self.events) if i + 1 > after_seq][:limit]
+
+    def events_for_attempt(self, attempt_id: str) -> list[Event]:
+        """Return every event stored for one attempt's run identity."""
+        return [e for e in self.events if e.attempt_id == attempt_id]
 
     def save_session(self, session: ClientSession) -> None:
         """Store a client session under its ID (issue #96, A76)."""

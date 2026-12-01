@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import uuid
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.agents.protocol import EngineError
@@ -98,12 +99,19 @@ class DeliveryRunner:
 
     # -- the delivery ------------------------------------------------------
 
-    def deliver(self, *, external_id: str) -> dict[str, object]:
+    def deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
         """Deliver one issue: read it, run the engine, open the PR.
 
         Returns a summary: the task, the branch, the PR number, and the
         commit the engine made. Raises DeliveryError when the engine made
         no commit within the budget (nothing is opened then).
+
+        ``attempt_id`` is this run's own identity, distinct from the task id
+        and from any earlier attempt of the same issue (issue #193). When the
+        caller supplies one (the delivery entry records the same id in the
+        session-start trace), every event the engine journals is attributed
+        to that run and a later retry or restart cannot mix its history with
+        this one. When omitted, the runner mints a fresh identity itself.
         """
         issue = self.gateway.read_issue(external_id)
         title = str(issue.get("title") or external_id)
@@ -115,7 +123,7 @@ class DeliveryRunner:
             title=title,
             priority="P2",
         )
-        attempt = Attempt(id=f"a-{task.id}", task_id=task.id)
+        attempt = Attempt(id=attempt_id or new_attempt_id(task.id), task_id=task.id)
 
         branch = self._branch_for(task)
         # The unfinished-work guard runs inside _ensure_clean_workspace,
@@ -420,6 +428,19 @@ def delivery_branch(task_id: str) -> str:
     return f"devorg-{task_id}-fix"
 
 
+def new_attempt_id(task_id: str) -> str:
+    """A fresh, distinct run identity for one attempt of a task (issue #193).
+
+    Distinct from the task id and from any earlier attempt of the same issue
+    (the random suffix is minted per run), so a retry or a restart each get
+    their own stable identity and their own attributable history. The task
+    prefix keeps the id readable in the work view and the transcript selector;
+    the random part is what keeps it from ever colliding, even for two tasks
+    with the same external issue number in different projects.
+    """
+    return f"a-{task_id}-{uuid.uuid4().hex[:10]}"
+
+
 def _why(issue: dict[str, object]) -> str:
     """The delivery's intent, from the issue's own mandate.
 
@@ -485,4 +506,5 @@ __all__ = [
     "EngineAdapter",
     "delivery_branch",
     "make_policy",
+    "new_attempt_id",
 ]
