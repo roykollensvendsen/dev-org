@@ -19,3 +19,7 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   proves consumption, and a read-only client cannot steer. Steering must not
   be activated in a shared organization before this acceptance condition is
   demonstrated. New acceptance tests A81-A83 (t-GH-171).
+- The backlog pilot statement is aligned with the A81-A83 acceptance tests:
+  the step-1 mandatory statement includes the three insight capabilities and
+  a delivery that adds or removes an acceptance test must update the backlog
+  pilot statement in the same PR (t-GH-217).
