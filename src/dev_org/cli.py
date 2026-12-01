@@ -1151,9 +1151,15 @@ def _reconcile_tmux(
     names, diagnostics = service.apply(rows)
     # Sessions whose deliveries ended must not linger and look "in flight"
     # (issue #216): remove every devorg- session that is not an active row.
-    stale = service.remove_stale(names)
-    for name in stale:
-        diagnostics.append(f"{name}: delivery ended; session removed")
+    # Only do this when we actually know the active set: with no rows at all
+    # (an empty trace — e.g. an operator cleared it, or check reset it) the
+    # list is "unknown", not "empty", and killing everything would drop an
+    # active delivery's session (observed live on #217). So the guard is
+    # `rows` truthy, not the reconciled names.
+    if rows:
+        stale = service.remove_stale(names)
+        for name in stale:
+            diagnostics.append(f"{name}: delivery ended; session removed")
     return names, diagnostics
 
 
