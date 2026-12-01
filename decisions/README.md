@@ -45,6 +45,7 @@ decision nobody writes down.
 | [ADR-DEV-014](ADR-DEV-014-rest-shares-identity-and-use-cases.md) | The REST entry shares identity and use cases with MCP at the top level | Accepted |
 | [ADR-DEV-015](ADR-DEV-015-insight-and-steering-through-engine-surfaces.md) | Insight and steering go through the engine's own supported surfaces, not through ACP | Accepted |
 | [ADR-DEV-016](ADR-DEV-016-delivery-entry-durable-lease.md) | Ownership at the delivery entry is a durable per-issue lease | Accepted |
+| [ADR-DEV-017](ADR-DEV-017-delivery-scaling-ordering-and-ownership.md) | Deliveries scale only after trustworthy storage and one proven replay | Accepted |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing
