@@ -23,6 +23,10 @@ def _args(**overrides: object) -> argparse.Namespace:
         "organization_id": "o-1",
         "project_id": "p-1",
         "role": "operator",
+        # The session/steer commands take an optional prior-attempt selector
+        # (issue #193); the CLI always supplies the attribute, so tests must
+        # too.
+        "attempt_id": "",
     }
     base.update(overrides)
     return argparse.Namespace(**base)  # type: ignore[arg-type]
