@@ -250,16 +250,22 @@ def follow(args: argparse.Namespace) -> int:
 
     Reads the authoritative event log (PostgreSQL, issue #90) and prints the
     events in order — event type, time, task, source — so an operator sees a
-    timestamped trace of everything the organisation does. When the durable
-    log is unreachable, it falls back to the temporary JSONL trace and says
-    so honestly; it never claims a full history it does not have.
+    timestamped trace of everything the organisation does. It is a read-only
+    view (section 3, 8.2): nothing here changes the board, the store, or the
+    work.
 
-    It is a read-only view (section 3, 8.2): nothing here changes the board,
-    the store, or the work.
+    The stream is bounded and cursor-based (issue #169): each refresh fetches
+    at most ``_FOLLOW_LIMIT`` events after the last sequence number it streamed,
+    so re-running it never re-reads the whole history and keeps the operator's
+    earlier output (and scroll position) on screen. The first refresh, or one
+    after the log was reset, shows the recent tail as the seed. When the
+    durable log is unreachable it falls back to the temporary JSONL trace and
+    says so honestly; it never claims a full history it does not have.
     """
     del args
-    events = _durable_events()
-    if events is None:
+    cursor = _read_follow_cursor()
+    batch = _durable_follow_batch(cursor)
+    if batch is None:
         # No durable log: fall back to the temporary trace and say so.
         trace = CONFIG_DIR / "follow.jsonl"
         store = InMemoryStore()
@@ -277,15 +283,23 @@ def follow(args: argparse.Namespace) -> int:
                 f"  {row['task_id']} [{row['status']}] {row['last_verified_progress'] or 'no progress'}"
             )
         return 0
-    if not events:
-        print("dev-org follow: the event log is empty.")  # noqa: T201
+    events, latest, started_fresh = batch
+    if started_fresh:
+        if not events:
+            print("dev-org follow: the event log is empty.")  # noqa: T201
+            return 0
+        print(f"dev-org follow: {len(events)} event(s) in the organisation log")  # noqa: T201
+    elif not events:
+        print("dev-org follow: no new events.")  # noqa: T201
         return 0
-    print(f"dev-org follow: {len(events)} event(s) in the organisation log")  # noqa: T201
+    else:
+        print(f"dev-org follow: {len(events)} new event(s) since the last refresh")  # noqa: T201
     for event in events:
         at = event.occurred_at or event.recorded_at
         time = at.strftime("%H:%M:%S") if at else "??:??:??"
         task = event.task_id or "-"
         print(f"  {time}  {event.event_type:<20} task={task:<12} src={event.source}")  # noqa: T201
+    _write_follow_cursor(latest)
     return 0
 
 
@@ -301,7 +315,7 @@ def workload(args: argparse.Namespace) -> int:
     is shown as such.
     """
     del args
-    store = _durable_store()
+    store = _durable_store(read_only=True)
     if store is None:
         print("dev-org workload: durable log unreachable; nothing to show.")  # noqa: T201
         return 0
@@ -332,7 +346,7 @@ def compare(args: argparse.Namespace) -> int:
     """
     hide = args.hide.split(",") if args.hide else []
     del args
-    store = _durable_store()
+    store = _durable_store(read_only=True)
     if store is None:
         print("dev-org compare: durable log unreachable; nothing to show.")  # noqa: T201
         return 0
@@ -469,14 +483,21 @@ def _delivery_sink() -> OpenCodeApcAdapter | None:
         return None
 
 
-def _durable_store() -> PostgresStore | None:
-    """A PostgresStore on the durable log; None when it is unreachable."""
+def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
+    """A PostgresStore on the durable log; None when it is unreachable.
+
+    ``read_only`` (true for the pure observer commands ``workload`` and
+    ``compare``) constructs a store that performs no DDL, so the read path
+    never creates tables or recreates the append-only trigger — reads do not
+    mutate the schema (issue #169). A write path keeps the default and owns
+    schema initialization on its fresh connection.
+    """
     try:
         dsn = os.environ.get(
             "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
         )
         conn = psycopg.connect(dsn)
-        return PostgresStore(conn)
+        return PostgresStore(conn, read_only=read_only)
     except Exception:  # noqa: BLE001 - no durable log reachable
         return None
 
@@ -634,7 +655,7 @@ def _durable_events() -> list[Event] | None:
             "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
         )
         conn = psycopg.connect(dsn)
-        store = PostgresStore(conn)
+        store = PostgresStore(conn, read_only=True)
     except Exception:  # noqa: BLE001 - no durable log reachable
         return None
     try:
@@ -645,6 +666,79 @@ def _durable_events() -> list[Event] | None:
     else:
         conn.close()
         return events
+
+
+#: The largest number of events one ``follow`` refresh fetches (issue #169).
+#: Bounding the batch keeps an observer refresh constant as history grows,
+#: instead of re-reading the whole log on every render.
+_FOLLOW_LIMIT = 200
+
+#: Where ``follow`` remembers the last sequence number it streamed, so the
+#: next refresh continues from the cursor rather than from the start.
+_FOLLOW_CURSOR = CONFIG_DIR / "follow-cursor"
+
+
+def _read_follow_cursor() -> int | None:
+    """The last streamed sequence number; None on first run or a bad cursor.
+
+    A missing or unreadable cursor file means the operator has not streamed
+    yet (or the log was reset), so ``follow`` seeds itself with the recent
+    tail instead of reprinting the whole history.
+    """
+    try:
+        text = _FOLLOW_CURSOR.read_text(encoding="utf-8").strip()
+        return int(text)
+    except OSError, ValueError:
+        return None
+
+
+def _write_follow_cursor(seq: int) -> None:
+    """Remember the streamed high-water sequence so follow continues from it.
+
+    Best-effort: a cursor write failure never fails the read. The next
+    refresh passes this as the sequence to continue after.
+    """
+    try:
+        _FOLLOW_CURSOR.parent.mkdir(parents=True, exist_ok=True)
+        _FOLLOW_CURSOR.write_text(str(seq), encoding="utf-8")
+    except OSError:
+        return
+
+
+def _durable_follow_batch(cursor: int | None) -> tuple[list[Event], int, bool] | None:
+    """The bounded next batch of events and the new high-water sequence.
+
+    Returns None when the durable log is unreachable, so ``follow`` falls back
+    to the temporary trace. ``started_fresh`` is true when the operator's
+    cursor was absent or the log was reset, meaning the returned batch is the
+    recent tail (a seed) rather than only the newly-appended events. The query
+    is bounded by ``_FOLLOW_LIMIT`` and the connection is read-only, so this
+    never recreates the schema and fetches at most ``_FOLLOW_LIMIT`` rows per
+    refresh regardless of how long the history has grown.
+    """
+    try:
+        dsn = os.environ.get(
+            "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
+        )
+        conn = psycopg.connect(dsn)
+        store = PostgresStore(conn, read_only=True)
+    except Exception:  # noqa: BLE001 - no durable log reachable
+        return None
+    try:
+        latest = store.latest_seq()
+        if cursor is None:
+            cursor = 0
+        started_fresh = cursor <= 0 or cursor > latest
+        # Seed with the recent tail on a fresh/reset log; continue from the
+        # operator's cursor otherwise.
+        after_seq = max(latest - _FOLLOW_LIMIT, 0) if started_fresh else cursor
+        events = store.events_after(after_seq, limit=_FOLLOW_LIMIT)
+    except Exception:  # noqa: BLE001 - a read failure is a fallback, not an error
+        conn.close()
+        return None
+    else:
+        conn.close()
+        return events, latest, started_fresh
 
 
 #: tmux status colours: green = working, yellow = stale/waiting, red = stopped.

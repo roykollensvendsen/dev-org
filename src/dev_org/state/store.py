@@ -74,6 +74,25 @@ class Store(Protocol):
         """Return every event recorded for a task, in order."""
         ...
 
+    def latest_seq(self) -> int:
+        """The highest event sequence number appended so far (0 when empty).
+
+        The sequence number is the store's own monotonic order for the
+        append-only log, so an observer can continue from where it stopped
+        instead of re-reading the whole log (specification 8.2, A62: clients
+        fetch events after the last sequence number after a disconnect).
+        """
+        ...
+
+    def events_after(self, after_seq: int, *, limit: int) -> list[Event]:
+        """Events with a sequence number after ``after_seq``, oldest first.
+
+        At most ``limit`` events are returned, so an observer refresh fetches a
+        bounded number of rows no matter how long the history grows: the high
+        water is the sequence number to pass as ``after_seq`` next time.
+        """
+        ...
+
     def save_session(self, session: ClientSession) -> None:
         """Persist a client session, replacing any previous version of the same ID."""
         ...
@@ -179,6 +198,23 @@ class InMemoryStore:
     def events_for_task(self, task_id: str) -> list[Event]:
         """Return every event stored for a task."""
         return [e for e in self.events if e.task_id == task_id]
+
+    def latest_seq(self) -> int:
+        """The highest insertion sequence number so far (0 when empty).
+
+        The in-memory log assigns each event its 1-based insertion order, so
+        the highest sequence is the size of the log.
+        """
+        return len(self.events)
+
+    def events_after(self, after_seq: int, *, limit: int) -> list[Event]:
+        """Events appended after ``after_seq``, oldest first, at most ``limit``.
+
+        Sequence numbers are the 1-based insertion order, so the event at
+        index ``i`` has sequence ``i + 1``; only events whose sequence is
+        strictly greater than ``after_seq`` are returned.
+        """
+        return [e for i, e in enumerate(self.events) if i + 1 > after_seq][:limit]
 
     def save_session(self, session: ClientSession) -> None:
         """Store a client session under its ID (issue #96, A76)."""
