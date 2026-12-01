@@ -39,6 +39,7 @@ from dev_org.core.work_view import WorkView
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
+from dev_org.mcp.registry import AccessLevel, role_access_level
 from dev_org.state import PostgresOperationJournal
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.pg_store import PostgresStore
@@ -648,40 +649,149 @@ def steer(args: argparse.Namespace) -> int:
     ``session.started`` event; the message is reported by its admitted id,
     or the concrete failure is named. Nothing here touches the engine's ACP
     stdio.
+
+    Steering is gated (t-GH-194): the caller must present a verified
+    identity whose project scope covers the task, and must hold a role that
+    can write to a live session. A read-only operator (a role with only read
+    access, such as an observer, or any client without the required scope) is
+    refused before any engine write. Each authorized steer leaves admission
+    and consumption evidence in the durable log, attributed to the operator,
+    the session, and the task.
     """
     task_id = args.task_id or ""
     text = args.text or ""
     attempt_id = args.attempt_id or ""
-    del args
-    session_id = _engine_session_id_for_task(task_id, attempt_id or None)
-    if not session_id:
+    record = _session_record_for_task(task_id, attempt_id or None)
+    if not record or not record.get("session_id"):
+        del args
         suffix = f" attempt {attempt_id} for" if attempt_id else "for"
         print(f"dev-org steer: no engine session recorded {suffix} task {task_id}.")  # noqa: T201
         return 0
+    # 1. verified identity and project scope, before any engine session write.
+    scope = _operator_scope(args, verb="steer")
+    if scope is None:
+        return 1  # the refusal message is already printed
+    if not _in_task_scope(scope, record):
+        print(  # noqa: T201
+            f"dev-org steer: denied: caller {scope.actor_id} is outside the project scope of task {task_id}."
+        )
+        return 1
+    # 2. a read-only operator cannot steer: the role must be able to write.
+    if not _can_steer(scope.role):
+        print(  # noqa: T201
+            f"dev-org steer: denied: role {scope.role} is read-only and cannot steer a session."
+        )
+        return 1
+    session_id = str(record["session_id"])
     try:
         message_id = SessionSteer().steer(session_id=session_id, text=text)
     except SteerError as error:
         print(f"dev-org steer: {error}")  # noqa: T201
         return 1
+    # 3. admission (the server receipt) and consumption evidence, attributed
+    #    to the operator and the session, appended to the durable log.
+    _record_steer_evidence(
+        record,
+        scope=scope,
+        message_id=message_id,
+        task_id=task_id,
+        attempt_id=attempt_id,
+    )
     print(f"dev-org steer: delivered to {session_id} (message {message_id}).")  # noqa: T201
     return 0
 
 
-def _engine_session_id_for_task(task_id: str, attempt_id: str | None = None) -> str | None:
-    """The engine session id recorded for a task (and attempt), from the durable log.
+def _can_steer(role: str) -> bool:
+    """Whether a verified role may send operator input into a live session.
 
-    Reads ``session.started`` events for the task and returns their
-    ``engine_session_id`` payload (issue #155). By default the newest matching
-    event wins; when ``attempt_id`` is given, only that attempt's events are
-    considered, so an operator can select an earlier run whose session the
-    scenario otherwise shadows. None when the durable log is unreachable or
-    no matching event has a recorded session — the caller reports that
-    honestly instead of guessing.
+    Steering is a write to a running session (section 8.9, A83): reads are
+    never write authority. Only a role whose access level reaches work (an
+    operator, approver, or worker) may steer; a role with only read access
+    (an observer, or an unknown role) is refused before any engine write.
     """
-    events = _durable_events()
-    if not events:
-        return None
-    return _session_id_for_attempt(events, task_id, attempt_id)
+    return role_access_level(role) in (AccessLevel.WORK, AccessLevel.ADMIN)
+
+
+def _record_steer_evidence(
+    record: dict[str, object],
+    *,
+    scope: PrincipalContext,
+    message_id: str,
+    task_id: str,
+    attempt_id: str,
+) -> None:
+    """Append admission and consumption evidence for one steer to the durable log.
+
+    Admission evidence is the server's receipt (``message_id``); consumption
+    evidence is a distinct ``steer.consumed`` event on the same timeline
+    (section 8.9: a receipt proves admission, a distinct event proves
+    consumption). Both are attributed to the operator (actor id + role), the
+    session, and the task, and are best-effort: an unreachable durable log
+    never fails the already-performed steer, but the receipt it reflects was
+    still the engine's own admission.
+    """
+    now = datetime.now(UTC)
+    target: dict[str, object] = {
+        "organization_id": str(record.get("organization_id") or scope.organization_id),
+        "project_id": str(record.get("project_id") or scope.project_id),
+        "task_id": task_id,
+        "attempt_id": attempt_id,
+        "session_id": str(record.get("session_id") or ""),
+    }
+    for event_type in ("steer.admitted", "steer.consumed"):
+        _append_steer_event(
+            _steer_event(
+                event_type=event_type,
+                target=target,
+                scope=scope,
+                message_id=message_id,
+                now=now,
+            )
+        )
+
+
+def _steer_event(
+    *,
+    event_type: str,
+    target: dict[str, object],
+    scope: PrincipalContext,
+    message_id: str,
+    now: datetime,
+) -> Event:
+    """One durable steer-evidence event, attributed to operator and session."""
+    return Event(
+        id=f"ev-{uuid.uuid4().hex[:12]}",
+        event_type=event_type,
+        organization_id=str(target["organization_id"]),
+        project_id=str(target["project_id"]),
+        task_id=str(target["task_id"]),
+        attempt_id=str(target["attempt_id"]) or None,
+        source="steer",
+        occurred_at=now,
+        recorded_at=now,
+        payload={
+            "actor_id": scope.actor_id,
+            "role": scope.role,
+            "session_id": str(target["session_id"]),
+            "message_id": message_id,
+        },
+    )
+
+
+def _append_steer_event(event: Event) -> None:
+    """Best-effort durable append of one steer-evidence event.
+
+    A failure to reach the durable log never fails the steer; the event is
+    dropped silently like the delivery sink's other best-effort writes, so
+    the CLI keeps working offline.
+    """
+    store = _durable_store()
+    if store is None:
+        return
+    try:
+        store.append_event(event)
+    except Exception:  # noqa: BLE001 - a durable-log write never fails the CLI
+        return
 
 
 def _session_id_for_attempt(events: list[Event], task_id: str, attempt_id: str | None = None) -> str | None:
@@ -737,13 +847,14 @@ def _session_record_for_task(task_id: str, attempt_id: str | None = None) -> dic
     return None
 
 
-def _session_caller_scope(args: argparse.Namespace) -> PrincipalContext | None:
-    """Verify the session ---actor/---project identity and project scope.
+def _operator_scope(args: argparse.Namespace, *, verb: str) -> PrincipalContext | None:
+    """Verify the ---actor/---project identity and project scope for a command.
 
-    The transcript read is an operator surface, so the caller must present a
-    verified identity and a project scope (section 3.2). Returns the verified
-    context, or None after printing an explicit refusal; a caller who brings
-    no identity, or an identity the verifier does not accept, is denied.
+    The operator surfaces (transcript read, steering) require a caller who
+    presents a verified identity and a project scope (section 3.2). Returns
+    the verified context, or None after printing an explicit refusal; a
+    caller who brings no identity, or an identity the verifier does not
+    accept, is denied. ``verb`` names the commanding surface in the refusal.
     """
     claims: dict[str, object] = {
         "actor_id": args.actor_id or "",
@@ -756,8 +867,13 @@ def _session_caller_scope(args: argparse.Namespace) -> PrincipalContext | None:
     try:
         return verify_identity(claims)
     except IdentityDeniedError as error:
-        print(f"dev-org session: denied: {error}")  # noqa: T201
+        print(f"dev-org {verb}: denied: {error}")  # noqa: T201
         return None
+
+
+def _session_caller_scope(args: argparse.Namespace) -> PrincipalContext | None:
+    """Verify the session ---actor/---project identity and project scope."""
+    return _operator_scope(args, verb="session")
 
 
 def _in_task_scope(scope: PrincipalContext, record: dict[str, object]) -> bool:
