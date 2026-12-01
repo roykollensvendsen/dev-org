@@ -312,7 +312,8 @@ def test_a_non_delivery_error_releases_the_lease_so_a_retry_can_run(
     monkeypatch.setattr(cli, "OpenCodeApcAdapter", staticmethod(lambda **_: object()))
     monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
     monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: None))
-    monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda: None))
+    monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda **_: None))
+    monkeypatch.setattr(cli, "_record_session_start", staticmethod(lambda _start: None))
     monkeypatch.setattr(cli, "DeliveryRunner", FailingRunner)
 
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
