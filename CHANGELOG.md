@@ -8,6 +8,15 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Cross-engine and cross-node session exchange is verified, not assumed
+  (t-GH-200): a channel message now records the node each session runs on
+  (sender_node/recipient_node) on both the inbox message and the durable event,
+  so an exchange between sessions on different engines or nodes (local /
+  targon / hippius) is verifiable with each session's own durable lease as the
+  admission/consumption evidence. The full pair-matrix is documented in
+  `docs/cross-engine-cross-node-matrix.md`, and a regression test
+  (`tests/test_cross_engine_cross_node_exchange.py`) proves a cross-engine and
+  a cross-node exchange with evidence in CI.
 - The walking skeleton: the thinnest path through the whole system, end to
   end, green in CI on the first commit.
 - The specification records the operator journey (attach and detach, reattach,
