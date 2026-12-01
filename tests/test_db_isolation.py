@@ -1,0 +1,79 @@
+"""The PostgreSQL test isolation guard (t-GH-166).
+
+Verification must never be able to destroy operational history. This file
+pins the mechanism the five PostgreSQL test modules rely on:
+
+- destructive setup (TRUNCATE / DROP) refuses the operational database by
+  name — a test pointed at ``devorg`` fails loudly instead of wiping it;
+- the disposable database provisioned for a run is never the operational one;
+- none of the five PostgreSQL test modules falls back to the operational
+  database (a hard-coded ``dbname=devorg`` default) in its test fixture, so a
+  future edit cannot silently reintroduce the loss the finding described.
+
+The first two are behavioral and only run when a PostgreSQL is reachable; the
+last is a source-level scan that runs everywhere, so the regression is caught
+in CI where no database is present.
+"""
+
+from __future__ import annotations
+
+import pathlib
+
+import _pg
+import pytest
+
+#: The five modules the operator-insight review found defaulting to the
+#: operational database. They now all provision their owns, but a source scan
+#: keeps a stray ``dbname=devorg`` default out of their connection setup.
+PG_MODULES = (
+    "test_pg_store.py",
+    "test_restart_recovery.py",
+    "test_backup.py",
+    "test_follow_stream.py",
+    "test_a77_rest_mcp_equivalence.py",
+)
+
+TESTS = pathlib.Path(__file__).parent
+
+
+def test_destructive_setup_refuses_the_operational_database() -> None:
+    """A TRUNCATE / DROP against ``devorg`` (or a server DB) raises, never wipes."""
+    for action in ("TRUNCATE", "DROP TABLE", "DROP DATABASE"):
+        with pytest.raises(RuntimeError, match=r"refusing to (?:TRUNCATE|DROP)"):
+            _pg.refuse_operational(_pg.OPERATIONAL_DBNAME, action=action)
+    # The same guard covers the server's own system databases.
+    for system in ("postgres", "template0", "template1"):
+        with pytest.raises(RuntimeError, match="is protected"):
+            _pg.refuse_operational(system, action="TRUNCATE")
+    # A disposable database name is not protected: the guard lets it through.
+    _pg.refuse_operational("devorg_test_123456", action="TRUNCATE")
+
+
+def test_disposable_database_is_never_the_operational_one(pg_test_dsn: str | None) -> None:
+    """The run's disposable database name is fresh, never ``devorg``."""
+    if pg_test_dsn is None:
+        pytest.skip("PostgreSQL is not reachable; skipping the disposable-database check")
+    name = _pg.dbname_of(pg_test_dsn)
+    assert name.startswith("devorg_test_")
+    assert name not in _pg.PROTECTED_DBNAMES
+    assert name != _pg.OPERATIONAL_DBNAME
+
+
+def test_no_pg_module_defaults_to_the_operational_database() -> None:
+    """None of the five PostgreSQL test modules falls back to ``dbname=devorg``.
+
+    Each now gets its DSN from the ``pg_test_dsn`` fixture (provisioned by
+    ``conftest``), so a destructive setup cannot target the operational
+    database even by accident. This scan runs without a database, so CI always
+    checks it.
+    """
+    needle = "dbname=devorg"
+    offenders = []
+    for module in PG_MODULES:
+        text = (TESTS / module).read_text()
+        if needle in text:
+            offenders.append(module)
+    assert not offenders, (
+        "a PostgreSQL test module still hard-codes the operational database in "
+        "a connection string: " + ", ".join(offenders)
+    )
