@@ -22,6 +22,13 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   Specification version 0.38 -> 0.39. New acceptance test A84 exercises the
   generation record and the mandatory-invariant gate (t-GH-206, epic #198
   phases 7-8). The bootstrap implementation is a later phase-8 delivery.
+- A self-delivered PR body shows only the commits this PR actually adds over
+  its merge base with main (t-GH-232): "What changed" is computed against the
+  rebase base (origin/main, else main), so history that later merged to main
+  under the delivery branch no longer leaks into the PR. The Why section
+  carries the issue's intent when the issue has a body. A regression test
+  (`tests/test_delivery.py`) proves a branch rebased onto a main that gained
+  one of its old commits lists only the new commits, with a non-empty Why.
 - Cross-engine and cross-node session exchange is verified, not assumed
   (t-GH-200): a channel message now records the node each session runs on
   (sender_node/recipient_node) on both the inbox message and the durable event,
