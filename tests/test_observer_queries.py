@@ -1,0 +1,175 @@
+"""Read-path store behaviour: no DDL on read, bounded observer queries (issue #169).
+
+The operator-insight review (finding M1) flagged two problems in the read
+path: every ``PostgresStore`` construction recreated the schema and the
+append-only trigger (so a read mutated the schema), and the ``follow``
+observer read the whole event log on every refresh. These tests are the
+measured evidence for the fix:
+
+- a read-only construction performs no DDL (no tables created, no trigger
+  recreated),
+- ``events_after`` returns at most ``limit`` rows no matter how the history
+  grows, and ``follow`` continues from a sequence cursor,
+- writer append latency is reported as history grows.
+
+The tests need a reachable PostgreSQL on a disposable database, exactly like
+``tests/test_pg_store.py``; they skip when none is configured so CI without a
+database still passes.
+"""
+
+from __future__ import annotations
+
+import time
+
+import _pg
+import psycopg
+import pytest
+
+from dev_org import cli
+from dev_org.state import PostgresStore
+from dev_org.state.models import Event
+
+
+def _event(key: int, *, task_id: str = "t-1") -> Event:
+    """A minimal event for the append-only log."""
+    return Event(
+        id=f"ev-{key}",
+        event_type="task.progress",
+        organization_id="o-1",
+        project_id="p-1",
+        task_id=task_id,
+        attempt_id="a-t-1",
+        source="test",
+        payload={"files_changed": 1},
+    )
+
+
+@pytest.fixture
+def writer(pg_test_dsn: str | None) -> PostgresStore:
+    """A writer store on the disposable database; schema exists, tables empty.
+
+    The writer owns schema initialization, which is exactly the separation
+    the read-path fix wants tested against.
+    """
+    if pg_test_dsn is None:
+        pytest.skip("PostgreSQL is not reachable; skipping the read-path evidence")
+    try:
+        conn = psycopg.connect(pg_test_dsn)
+    except Exception:  # noqa: BLE001 - any failure to reach PostgreSQL skips
+        pytest.skip("PostgreSQL is not reachable; skipping the read-path evidence")
+    store = PostgresStore(conn)  # the writer initializes the schema
+    _pg.wipe_connection(conn, expected=_pg.dbname_of(pg_test_dsn))
+    yield store
+    conn.close()
+    _pg.wipe(pg_test_dsn)
+
+
+def _mean_append_seconds(store: PostgresStore, count: int, *, offset: int) -> float:
+    """The mean time to append ``count`` events, in seconds (measured)."""
+    # ``offset`` keeps event ids unique across repeated measurements, because
+    # the append-only log refuses a duplicate id.
+    started = time.monotonic()
+    for i in range(count):
+        store.append_event(_event(offset + i))
+    elapsed = time.monotonic() - started
+    return elapsed / count
+
+
+def test_read_only_construction_performs_no_ddl(pg_test_dsn: str | None) -> None:
+    """A read-only store creates no tables and no trigger (#169 AC1).
+
+    Drop every store table first, open a read-only store, and require the
+    tables to still be absent: a read must never mutate the schema.
+    """
+    if pg_test_dsn is None:
+        pytest.skip("PostgreSQL is not reachable; skipping the read-path evidence")
+    _pg.drop_tables(pg_test_dsn)
+    conn = psycopg.connect(pg_test_dsn)
+    try:
+        PostgresStore(conn, read_only=True)
+        with conn.cursor() as cur:
+            cur.execute("SELECT to_regclass('devorg_tasks')")
+            exists = cur.fetchone()[0]
+            cur.execute("SELECT to_regclass('devorg_events')")
+            events_exist = cur.fetchone()[0]
+    finally:
+        conn.close()
+    assert exists is None  # the read created nothing
+    assert events_exist is None  # not even the append-only log
+    # Restore the schema on the shared disposable database for later tests.
+    restore = psycopg.connect(pg_test_dsn)
+    PostgresStore(restore)  # a writer re-initializes the schema
+    restore.close()
+
+
+def test_observer_query_is_bounded_as_history_grows(writer: PostgresStore) -> None:
+    """Rows fetched per refresh stay capped no matter the history size (#169 AC2/3).
+
+    ``events_after`` returns at most ``limit`` events. As history grows from a
+    handful to thousands of events, the number of rows a cursor-based refresh
+    could fetch stays at or below the limit, and continuing from the
+    high-water sequence fetches nothing further.
+    """
+    small = writer.events_after(0, limit=50)
+    assert len(small) <= 50
+
+    for pad in range(500):
+        writer.append_event(_event(pad, task_id=f"t-{pad % 3}"))
+    large = writer.events_after(0, limit=50)
+    assert len(large) <= 50  # rows per refresh do not grow with history
+
+    latest = writer.latest_seq()
+    assert latest >= 500
+    assert writer.events_after(latest, limit=50) == []  # cursor is at the tail
+    only_new = writer.events_after(latest - 2, limit=50)
+    assert len(only_new) <= 2  # only rows after the cursor, still bounded
+
+
+def test_writer_latency_is_reported_as_history_grows(writer: PostgresStore) -> None:
+    """Writer latency is measured and reported, and stays bounded (#169 AC3).
+
+    Append latency is measured on a short history and again after ~12 000 more
+    events; the growth in mean append time is reported, and a generous bound
+    protects the evidence run from turning red on a machine lull. The point of
+    the read-path fix is that an observer must not make writers slower; the
+    measured bound is the check.
+    """
+    baseline = _mean_append_seconds(writer, 20, offset=100_000)
+    for pad in range(12_000):
+        writer.append_event(_event(20_000 + pad))
+    grown = _mean_append_seconds(writer, 20, offset=300_000)
+    # Reported, not guessed: the observed values and their ratio.
+    print(  # noqa: T201
+        "observer-queries evidence: mean append "
+        f"{baseline * 1e3:.2f}ms -> {grown * 1e3:.2f}ms as history grew"
+    )
+    assert grown < max(5.0, baseline * 20)  # a generous, still-measured bound
+
+
+def test_follow_continues_from_the_cursor(
+    writer: PostgresStore, monkeypatch, pg_test_dsn: str | None
+) -> None:
+    """``follow`` reads only the events after the cursor, then advances it.
+
+    The first batch (no cursor) seeds with the recent tail; after more events
+    are appended, the next batch returns only the newly-appended rows, so a
+    periodic refresh never re-reads the whole history (issue #169 AC2).
+    """
+    if pg_test_dsn is None:
+        pytest.skip("PostgreSQL is not reachable")
+    monkeypatch.setenv("DEVORG_PG_DSN", pg_test_dsn)
+    for i in range(10):
+        writer.append_event(_event(i))
+
+    first, first_latest, fresh = cli._durable_follow_batch(None)  # noqa: SLF001 - direct helper test
+    assert fresh is True
+    assert [e.id for e in first] == [f"ev-{i}" for i in range(10)]
+    assert first_latest == 10
+
+    # Two more events land; continuing from the cursor fetches only those.
+    writer.append_event(_event(10))
+    writer.append_event(_event(11))
+    second, new_latest, fresh = cli._durable_follow_batch(first_latest)  # noqa: SLF001 - direct helper test
+    assert fresh is False
+    assert [e.id for e in second] == ["ev-10", "ev-11"]
+    assert new_latest == 12

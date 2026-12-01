@@ -55,14 +55,26 @@ class PostgresStore:
     idempotent; ``atomic()`` groups several writes into one transaction.
     """
 
-    def __init__(self, conn: Connection[Any]) -> None:
-        """Bind the store to an open psycopg connection."""
+    def __init__(self, conn: Connection[Any], *, read_only: bool = False) -> None:
+        """Bind the store to an open psycopg connection.
+
+        A write path (``read_only=False``, the default) owns schema setup: on a
+        fresh connection it creates the tables and installs the append-only
+        trigger once, so the durable schema is initialized before first use. A
+        read-only construction (``read_only=True``) performs no DDL — it never
+        creates a table or recreates the trigger — so the read path (``follow``,
+        ``workload``, ``compare``) never mutates the schema or contends with
+        writers for the trigger. Schema must exist on the connection before a
+        read-only store is used; the durable writer (or the test fixture) owns
+        that initialization.
+        """
         self.conn = conn
         #: Depth of active atomic() blocks. Individual save_* methods commit
         #: only when this is 0; inside atomic() they join its transaction,
         #: and the outermost block owns the commit/rollback (A73).
         self._tx_depth = 0
-        self._ensure_schema()
+        if not read_only:
+            self._ensure_schema()
 
     # -- schema ------------------------------------------------------------
 
@@ -350,6 +362,30 @@ class PostgresStore:
         """Return every event in the log, in insertion order."""
         with self.conn.cursor() as cur:
             cur.execute("SELECT data FROM devorg_events ORDER BY seq ASC")
+            return [_load(r[0], Event) for r in cur.fetchall()]
+
+    def latest_seq(self) -> int:
+        """The highest event sequence number appended so far (0 when empty)."""
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT COALESCE(MAX(seq), 0) FROM devorg_events")
+            row = cur.fetchone()
+            return int(row[0]) if row is not None else 0
+
+    def events_after(self, after_seq: int, *, limit: int) -> list[Event]:
+        """Events with a sequence number after ``after_seq``, oldest first.
+
+        At most ``limit`` events are returned, so an observer refresh (the
+        ``follow`` stream) fetches a bounded number of rows no matter how long
+        the history grows. The high-water sequence is the caller's cursor for
+        the next refresh: pass the ``latest_seq`` seen this time as
+        ``after_seq`` next time to continue without re-reading the log
+        (specification 8.2, A62).
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT data FROM devorg_events WHERE seq > %s ORDER BY seq ASC LIMIT %s",
+                (after_seq, limit),
+            )
             return [_load(r[0], Event) for r in cur.fetchall()]
 
     def reconstruct_events(self, events: list[Event]) -> int:
