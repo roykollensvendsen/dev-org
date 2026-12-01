@@ -1,6 +1,6 @@
 # dev-org – system specification
 
-**Version 0.37 · 26 November 2026 · Implementation specification for the MVP**
+**Version 0.38 · 01 December 2026 · Implementation specification for the MVP**
 
 ## 1. Purpose and delivery
 
@@ -447,6 +447,32 @@ The view must be near real time. Durable internal events are pushed to clients a
 
 The organization overview must aggregate status for all registered nodes and still allow drilldown per node. Show at least state (`active`, `draining`, `offline`, `revoked`), last heartbeat and data staleness, qualified engines/adapters and capabilities, CPU/memory/disk and available capacity, active leases/tasks, queue work the node can take, failures and recovery needs. State aggregated capacity and number of qualified nodes per project, but do not present disconnected nodes or missing measurements as free capacity. From a node the operator must be able to open the timeline of the attempts it owns; from a task one must be able to see which node and runtime executes it. The nodes' technical status must never hide task, policy, or delivery status.
 
+### 8.8 The operator journey
+
+A pilot qualifies when an operator can start it on a clean workspace, identify the next board item and the reason it was selected, and attach to a real delivery. During a delivery the operator must be able to identify the engine and the configured model, see the last observed action and the last independently verified result as separate facts, detach, and reattach while delivery continues without disturbing the worker. Treat the transition as the same journey whether attachment happens automatically from a recorded session start or explicitly by the operator.
+
+The operator must be able to follow work even when no session is active. After the worker exits and the control plane restarts, the operator must find the same attempt again with its outcome, wait reason, and PR or failure evidence, without depending on the engine's internal conversation. Organization history must remain readable with zero workers. An idle organization must be distinguishable from an unavailable event source: a source whose events cannot be read must be shown as unavailable or unknown, never as a quiet or empty organization, per section 8.5.
+
+A failed or removed observer must leave the delivery running and show its own diagnostic: observing or drilling down must never itself halt the work, and a broken observer must surface its own failure rather than hide a healthy delivery behind a blank view (section 8.7).
+
+### 8.9 The three independent insight capabilities
+
+Operator access to delivery work is three independent capabilities, so that a pilot can meet them and prove each one separately:
+
+1. **Organizational history.** The organization's durable event and state record, readable for any task, attempt, engine session, and timeline, with zero workers and with no assumption of an active engine session (section 8.1, section 8.8).
+2. **Authorized transcript access.** A scoped, read-only view of one engine session's own transcript for an authorized observer (section 8.5, section 4.1). It must not change the engine's stdio channel and must not be treated as authority over the session.
+3. **Operator input.** A confirmed steer into a running session by an authorized operator (section 4.1), so the operator can debug and direct a live delivery.
+
+Each capability must show its own acceptance evidence:
+
+- A successful engine receipt proves **admission** of operator input, but admission alone does not prove the session acted on it. A distinct event or a subsequent visible response in the transcript proves **consumption**.
+- A read-only client must be able to use organizational history and authorized transcript access, and must be unable to steer. Reads are never write authority; only an explicitly authorized operator identity on the steer surface may send operator input.
+- Authorized operator input must preserve actor, attempt, disposition, and timestamp, and must be recorded on the same event timeline as the work it steered (section 8.1).
+
+The three capabilities are independent: a failure of one (for example the steer surface) must not hide that the others (history and transcript) still work, and delivery must continue while an observer or steer surface is offline.
+
+This is also an acceptance condition for the open steering issue. Steering must not be activated in a shared organization until the acceptance evidence above — receipt proving admission, a distinct event or subsequent visible response proving consumption, and a read-only client unable to steer — is defined and demonstrated (A81–A83).
+
 ## 9. Bootstrap and self-development
 
 The dev-org repo can be the first pilot repo and must after startup be registered as an ordinary project with its own backlog. Before the first version exists, the smallest control core is built by a human-directed development process. dev-org cannot be the only tool for building, repairing, or starting itself.
@@ -690,12 +716,15 @@ Queue, policy, and the state machine are tested deterministically with a simulat
 | A78 | As an agent ask for your own effective access in a project, preview an allowed, denied, and approval-requiring action, and try to read another agent's or project's rights without `access.inspect_others`. Then perform an equivalent action after policy or lease changed. | REST and MCP give matching, read-only answers with scope, explanation, policy version, and evaluation time. Unauthorized insight is denied without revealing unrelated data; secrets are never shown. The advance assessment neither performs nor reserves the action and is not treated as authority. The actual action is re-evaluated against current policy and ownership. All insight attempts are logged. |
 | A79 | Perform board and Git mutations through the core use case and gateway. Try direct adapter calls from worker/API/MCP, a policy denial, an expired lease, and retry after an unknown external answer. | Only the gateway can call mutating adapter operations. All calls check current policy and ownership; bypass attempts are rejected. Retry re-finds the operation via a stable key or reconciles it before renewed submission. Decisions and results are logged. |
 | A80 | Start the OpenCode adapter with the user's configured provider APIs (for example chutes, openrouter, or anthropic) and no separate vendor plan login. Check the process, tool container, and logs. | OpenCode completes through its configured provider access. No vendor subscription login is required, and the provider credentials exist neither in the agent's tool process, container, repo, nor logs. A missing or invalid provider profile stops only that run with an explanation. |
+| A81 | Start the pilot on a clean workspace, identify the next board item and its selection reason, attach during a real delivery, identify the engine and configured model, and see the last observed action and last independently verified result separately. Detach and reattach while delivery continues. | The operator identifies the item and its selection reason, attaches without disturbing the worker, reads the engine and configured model, and keeps the last observed action and last verified result as separate facts through detach and reattach while the delivery continues. |
+| A82 | Let the worker exit and restart the control plane while a delivery attempt is unfinished. Found the same attempt again. Then run the organization with zero workers and read history, distinguish an idle organization from an unavailable event source, and let a failed observer read while a delivery runs. | The restarted control plane shows the same attempt with its outcome, wait reason, and PR or failure evidence without the engine's internal conversation. History is readable with zero workers. An idle organization is shown as idle and an unreadable source as unavailable or unknown, never as empty. A failed observer shows its own diagnostic and the delivery continues. |
+| A83 | Demonstrate the three insight capabilities (organizational history, authorized transcript access, operator input). Send a steer into a running session as an authorized operator, observe its admission and consumption, and attempt to steer from a read-only client. | Receipt of a successful engine response proves admission; a distinct event or subsequent visible response proves consumption. A read-only client can use history and transcript but cannot steer. Authorized input preserves actor, attempt, disposition, and timestamp. Steering is not activated in a shared organization before this acceptance evidence is demonstrated. |
 
 The following tests are mandatory from each step and kept in later steps. A test requiring several engines or backends runs against all that are then qualified; simulation covers ownership changes before several physical nodes are introduced.
 
 | From step | New mandatory tests |
 |---|---|
-| 1 | A01, A02, A05, A10, A11, A12, A17, A19–A22, A25, A27–A28, A32–A33, A37–A44, A46, A52–A53, A55–A57, A61–A62, A70, A78–A80. A17 applies to the first engine (OpenCode), A80 to the OpenCode adapter, A10 and A37 to the GitHub adapters, and A25 to the pilot repo. A44 verifies that bootstrap starts in PR mode; A46 checks the independent approval boundary. A53 may use simulated workers. |
+| 1 | A01, A02, A05, A10, A11, A12, A17, A19–A22, A25, A27–A28, A32–A33, A37–A44, A46, A52–A53, A55–A57, A61–A62, A70, A78–A83. A17 applies to the first engine (OpenCode), A80 to the OpenCode adapter, A10 and A37 to the GitHub adapters, and A25 to the pilot repo. A44 verifies that bootstrap starts in PR mode; A46 checks the independent approval boundary. A53 may use simulated workers. A81–A83 define the operator journey and the three insight capabilities and may use simulated delivery and steer surfaces. |
 | 2 | A18, A23, A34–A36, A51–A52, A54. A17, A19–A22, and A53–A54 extend to both engines. |
 | 3 | A03, A14, A16, A29, A43, A45, A47–A49, A59–A60. |
 | 4 | A04, A08, A24, A26, A63–A65. A04 may use a simulated bench; A05 is also tried on two nodes. |

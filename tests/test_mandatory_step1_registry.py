@@ -119,6 +119,9 @@ STEP1_EVIDENCE: dict[str, str] = {
     "A78": "tests/test_policy_engine.py (advance assessment uses the same evaluator; A19/A22)",
     "A79": "tests/test_gateway_service.py::test_a_denied_action_is_rejected_before_any_external_call",
     "A80": "tests/test_agent_adapter_contract.py (OpenCode adapter satisfies the AgentAdapter contract)",
+    "A81": "tests/test_work_view.py + tests/test_tmux_sessions.py (attach/detach/reattach; engine and model)",
+    "A82": "tests/test_follow_stream.py + tests/test_restart_recovery.py (zero-worker history; restart)",
+    "A83": "tests/test_session_history.py + tests/test_session_steer.py (transcript read-only; admission)",
 }
 
 #: Evidence per step-2 test (issue #12 qualifies the second engine, issue
