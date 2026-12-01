@@ -41,6 +41,30 @@ class PostgresOperationJournal:
         """Return every recorded operation of a given kind, in order."""
         return self.store.operations_of(operation)
 
+    def claim(self, operation: dict[str, object]) -> bool:
+        """Acquire a durable lease on the operation's key (issue #168).
+
+        ``claim`` is the delivery entry's gate: exactly one concurrent or
+        restarted worker wins it for an issue, so a second delivery never
+        starts. A retry by the same holder (same ``token``) re-finds its own
+        lease; a different ``token`` is refused.
+        """
+        return self.store.try_claim_operation(operation)
+
+    def holds(self, operation_key: str, token: str) -> bool:
+        """True while this run still holds the lease for a key.
+
+        Ownership of external actions is decided by this durable lease: the
+        gateway refuses an action once a restart or another worker holds the
+        current claim (the actor no longer owns the reservation).
+        """
+        existing = self.get(operation_key)
+        return existing is not None and str(existing.get("token") or "") == token
+
+    def release(self, operation_key: str) -> None:
+        """Release a durable lease so a genuinely new delivery can retry."""
+        self.store.release_operation(operation_key)
+
 
 def _as_dict(operation: object) -> dict[str, object]:
     """An ExternalOperation as a plain dict for the durable journal."""

@@ -138,9 +138,13 @@ class DeliveryRunner:
             raise DeliveryError(message) from None
         # Main may have moved while the engine worked; dev-org rebases its own
         # branch before opening the PR, so the delivery is never left BEHIND.
-        # A conflict is documented, not force-resolved.
+        # A conflict is documented, not force-resolved. After the rebase the
+        # branch's head is the verified, published head: the engine's commit
+        # may have been rewritten, so the PR records the actual head, not the
+        # pre-rebase sha the engine reported (issue #168).
         self._rebase_onto_main(branch=branch)
         self._push(branch=branch)
+        verified_head = self._head(branch=branch)
         verification = self._verify(branch=branch)
         pr_number = self.gateway.open_pr(
             actor="worker-1",
@@ -153,6 +157,7 @@ class DeliveryRunner:
                 title=title,
                 issue=issue,
                 verification=verification,
+                verified_head=verified_head,
             ),
         )
         return {
@@ -160,6 +165,7 @@ class DeliveryRunner:
             "external_id": external_id,
             "branch": branch,
             "commit": commit,
+            "verified_head": verified_head,
             "pr": pr_number,
         }
 
@@ -287,6 +293,16 @@ class DeliveryRunner:
             return
         self._git("push", "-u", "origin", branch)
 
+    def _head(self, *, branch: str) -> str:
+        """The branch's head commit after the rebase and push (issue #168).
+
+        This is the verified, published head that the PR must record: the
+        engine's reported commit may have been rewritten by the rebase onto
+        main, so the evidence against the PR is the branch's actual HEAD, in
+        the workspace that has the branch checked out.
+        """
+        return self._git("rev-parse", branch).strip()
+
     def _verify(self, *, branch: str) -> dict[str, object]:
         """Run the project's own documented checks on the branch; measured.
 
@@ -322,7 +338,7 @@ class DeliveryRunner:
             "ran_any": bool(self.verify_commands),
         }
 
-    def _pr_body(
+    def _pr_body(  # noqa: PLR0913 - five named evidence fields plus the verified head
         self,
         *,
         external_id: str,
@@ -330,21 +346,25 @@ class DeliveryRunner:
         title: str,
         issue: dict[str, object],
         verification: dict[str, object],
+        verified_head: str,
     ) -> str:
         """The pull request body: why, what changed, and how it was verified.
 
         A PR body that only lists commits explains nothing; this one states
         the intent (from the issue's mandate), the change (the branch's own
         intent-first commits), and the measured verification (the project's
-        documented checks run on the branch). Every part is sourced: nothing
-        here is invented.
+        documented checks run on the branch). The verified ``head`` is the
+        post-rebase commit actually published, so the PR's record names the
+        exact head that was verified (issue #168). Every part is sourced:
+        nothing here is invented.
         """
         parts = [f"Closes {external_id}", "", f"{title} — delivered end to end by dev-org.", ""]
         parts.extend(["## Why", _why(issue), ""])
         subjects = self._commit_subjects(branch)
         if subjects:
             parts.extend(["## What changed", *[f"- {s}" for s in subjects], ""])
-        parts.extend(["## How verified", _verification_text(verification)])
+        parts.extend(["## How verified", _verification_text(verification), ""])
+        parts.append(f"Verified head: `{verified_head}` (post-rebase, on `{branch}`).")
         return "\n".join(parts).rstrip()
 
     def _commit_subjects(self, branch: str) -> list[str]:
@@ -378,7 +398,7 @@ class DeliveryRunner:
     @staticmethod
     def _branch_for(task: Task) -> str:
         """One branch per delivery, from the task's stable ID."""
-        return f"devorg-{task.id}-fix"
+        return delivery_branch(task.id)
 
 
 def make_policy() -> PolicyEngine:
@@ -388,6 +408,16 @@ def make_policy() -> PolicyEngine:
         version="1.0",
         rules=[Rule(CREATE_PR, "allow", roles=frozenset({"worker"}), reason=reason)],
     )
+
+
+def delivery_branch(task_id: str) -> str:
+    """One branch per delivery, from the task's stable ID.
+
+    Shared by the runner (which creates the branch) and the delivery entry
+    (which names the branch in its durable lease), so the two never diverge
+    (issue #168).
+    """
+    return f"devorg-{task_id}-fix"
 
 
 def _why(issue: dict[str, object]) -> str:
@@ -448,4 +478,11 @@ def _verification_text(verification: dict[str, object]) -> str:
     return "\n".join(lines)
 
 
-__all__ = ["DeliveryError", "DeliveryGateway", "DeliveryRunner", "EngineAdapter", "make_policy"]
+__all__ = [
+    "DeliveryError",
+    "DeliveryGateway",
+    "DeliveryRunner",
+    "EngineAdapter",
+    "delivery_branch",
+    "make_policy",
+]

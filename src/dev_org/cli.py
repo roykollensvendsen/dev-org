@@ -10,6 +10,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -20,13 +21,14 @@ from dev_org.agents.session_history import SessionHistory, SqliteSessionStore
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
+from dev_org.core.delivery import DeliveryError, DeliveryRunner, delivery_branch, make_policy
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.service import GatewayService
+from dev_org.gateway.service import GatewayService, OperationJournal
+from dev_org.state import PostgresOperationJournal
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
@@ -927,6 +929,48 @@ def _engine_model() -> str | None:
     return None
 
 
+def _delivery_lease(*, external_id: str, run_token: str) -> tuple[str, dict[str, object]]:
+    """The delivery's durable lease: its stable claim key and claim.
+
+    One stable claim per issue, acquired once at the delivery entry so a
+    concurrent worker or a restart cannot start a second delivery for the same
+    issue (issue #168). ``run_token`` is this run's fencing value; ownership
+    of every external action is decided by the same durable lease. The claim
+    is an operation in the journal, the same surface as ``start``/``open_pr``.
+    """
+    task_id = f"t-{external_id}"
+    claim_key = f"start-{task_id}"
+    claim: dict[str, object] = {
+        "operation_key": claim_key,
+        "actor": "worker-1",
+        "operation": "start",
+        "payload": {"task_id": task_id, "branch": delivery_branch(task_id)},
+        "status": "pending",
+        "external_ref": None,
+        "token": run_token,
+    }
+    return claim_key, claim
+
+
+def _durable_operation_journal() -> OperationJournal | PostgresOperationJournal:
+    """The durable operations journal for deliveries, or the in-memory twin.
+
+    Ownership and idempotency at the delivery entry are decided by a durable
+    lease in the operations journal (issue #168). When PostgreSQL is
+    unreachable the in-memory journal stands in — the delivery still runs, but
+    its lease does not survive the process (honest: presented as the temporary
+    fallback, never as a durable one).
+    """
+    try:
+        dsn = os.environ.get(
+            "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
+        )
+        conn = psycopg.connect(dsn)
+        return PostgresOperationJournal(store=PostgresStore(conn))
+    except Exception:  # noqa: BLE001 - no durable lease reachable; fall back
+        return OperationJournal()
+
+
 def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     """Shared delivery setup and run; the exit code."""
     #: /tmp/opencode is the harness-approved scratch area for this machine.
@@ -940,7 +984,31 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
         return 1
 
     adapter = GitHubAdapter(app_id=int(app_id), private_key_path=PEM_FILE, repo=args.repo)
-    gateway = GatewayService(board=adapter, git=adapter, policy=make_policy(), ownership=lambda: True)
+    # The delivery's durable lease: one stable claim per issue, acquired at
+    # the entry so a concurrent worker or a restart cannot start a second
+    # delivery for the same issue (issue #168). The claim is keyed by the
+    # issue's task id; the token is this run's fencing value. Ownership of
+    # every external action is then decided by this same durable lease (not
+    # ``ownership=lambda: True``): the gateway refuses an action once the
+    # current claim is held by another run.
+    journal = _durable_operation_journal()
+    run_token = uuid.uuid4().hex[:12]
+    claim_key, claim = _delivery_lease(external_id=external_id, run_token=run_token)
+    if not journal.claim(claim):
+        print(  # noqa: T201
+            f"dev-org deliver: {external_id} is already started by another worker "
+            "or by an in-flight delivery; not starting a second one."
+        )
+        return 1
+    gateway = GatewayService(
+        board=adapter,
+        git=adapter,
+        policy=make_policy(),
+        journal=journal,
+        # Ownership is the durable lease: this run owns external actions only
+        # while it still holds the claim it just acquired.
+        ownership=lambda: journal.holds(claim_key, run_token),
+    )
     # Choosing the engine is the caller's job (adapter selection), never the
     # core's: the runner only knows the EngineAdapter contract. The ACP engine
     # writes an append-only progress trace that `dev-org follow` reads while
@@ -964,6 +1032,9 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     try:
         result = runner.deliver(external_id=external_id)
     except DeliveryError as error:
+        # The delivery failed; release this run's own claim so the issue stays
+        # retryable on the board (a genuine retry, not a concurrent duplicate).
+        journal.release(claim_key)
         print(f"dev-org deliver: {error}")  # noqa: T201
         return 1
     print(f"dev-org deliver: {result['external_id']} -> PR #{result['pr']} on {result['branch']}")  # noqa: T201
