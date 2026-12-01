@@ -380,7 +380,7 @@ def test_rescue_subject_stays_within_the_commit_length_limit(tmp_path) -> None:
     # The full-title subject really would overflow, so the truncation matters.
     assert len(f"feat: Deliver t-GH-204: {_LONG_TITLE}") > 72
 
-    def run_scenario(budget_reached_path: bool) -> str:
+    def run_scenario(*, budget_reached_path: bool) -> str:
         # The scratch git copy is reused across both scenarios, so reset it
         # before each so the second run starts from a fresh bare init.
         for child in tmp_path.iterdir():
@@ -397,9 +397,7 @@ def test_rescue_subject_stays_within_the_commit_length_limit(tmp_path) -> None:
         _git(tmp_path, "checkout", "-b", "devorg-t-GH-204-fix")
 
         adapter = AcpAdapter(command="fake-acp", version="test")
-        task = Task(
-            id="t-GH-204", organization_id="o-1", project_id="p-1", title=_LONG_TITLE
-        )
+        task = Task(id="t-GH-204", organization_id="o-1", project_id="p-1", title=_LONG_TITLE)
         (tmp_path / "src").mkdir(exist_ok=True)
         (tmp_path / "src" / "work.py").write_text("written, never committed\n")
 
@@ -425,7 +423,7 @@ def test_rescue_subject_stays_within_the_commit_length_limit(tmp_path) -> None:
 
     # Both rescue-commit paths produce a commit whose subject fits the limit.
     for budget_reached_path in (True, False):
-        result = run_scenario(budget_reached_path)
+        result = run_scenario(budget_reached_path=budget_reached_path)
         assert result  # a commit sha the rescue produced
         subject = subprocess.run(
             ["git", "log", "-1", "--format=%s"], cwd=tmp_path, capture_output=True, text=True, check=False
@@ -442,21 +440,24 @@ def test_rescue_subject_stays_within_the_commit_length_limit(tmp_path) -> None:
             checked = subprocess.run(
                 [
                     shutil.which("committed"),
-                    "--config", str(config),
-                    "--commit-file", "-",
+                    "--config",
+                    str(config),
+                    "--commit-file",
+                    "-",
                     "--no-merge-commit",
                 ],
                 input=f"{subject}\n\nA rescue commit.\n",
-                cwd=tmp_path, capture_output=True, text=True, check=False,
+                cwd=tmp_path,
+                capture_output=True,
+                text=True,
+                check=False,
             )
             assert checked.returncode == 0, checked.stderr
 
 
 def _git_rev(where: Path, ref: str) -> str:
     """The resolved revision for a ref in the scratch copy."""
-    done = subprocess.run(
-        ["git", "rev-parse", ref], cwd=where, capture_output=True, text=True, check=False
-    )
+    done = subprocess.run(["git", "rev-parse", ref], cwd=where, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
     return done.stdout.strip()
 
