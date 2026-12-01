@@ -16,6 +16,7 @@ import _pg
 import psycopg
 import pytest
 
+from dev_org.cli import _delivery_lease
 from dev_org.gateway.service import GatewayService
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state import PostgresOperationJournal, PostgresStore
@@ -120,6 +121,59 @@ def test_the_journal_rejects_a_record_without_a_key(store: PostgresStore) -> Non
     journal = PostgresOperationJournal(store=store)
     with pytest.raises(ValueError, match="operation_key"):
         journal.record({"operation": "open_pr"})
+
+
+def _lease(external_id: str, run_token: str) -> tuple[str, dict[str, object]]:
+    """The delivery entry's stable per-issue lease, as cli.py names it (#168)."""
+    return _delivery_lease(external_id=external_id, run_token=run_token)
+
+
+def _fencing(label: str) -> str:
+    """A deterministic fencing token for one delivery run (not a secret)."""
+    return f"f-{label}-{label}"
+
+
+def test_the_lease_claim_survives_a_restart(store: PostgresStore, pg_test_dsn: str | None) -> None:
+    """AC4 durable half: a restart cannot take a lease another run holds.
+
+    The delivery entry's durable lease is a stable per-issue claim in the
+    PostgreSQL journal. A second, restarted worker (a fresh connection with a
+    fresh fencing token) is refused, because the key is still held by the
+    winner's token; the winner still owns it.
+    """
+    assert pg_test_dsn is not None  # the store fixture already skipped if None
+    journal = PostgresOperationJournal(store=store)
+    key, claim = _lease("GH-77", run_token=_fencing("aaa"))
+    assert journal.claim(claim) is True
+
+    # "Restart": a brand-new connection with a fresh token tries the same issue.
+    conn2 = psycopg.connect(pg_test_dsn)
+    try:
+        journal2 = PostgresOperationJournal(store=PostgresStore(conn2))
+        _, claim2 = _lease("GH-77", run_token=_fencing("bbb"))
+        assert journal2.claim(claim2) is False  # refused: another run holds it
+        assert journal2.holds(key, _fencing("bbb")) is False
+        assert journal2.holds(key, _fencing("aaa")) is True  # the winner still owns it
+    finally:
+        conn2.close()
+
+
+def test_releasing_the_lease_allows_a_genuine_retry(store: PostgresStore) -> None:
+    """A failed delivery releases its claim so the issue stays retryable.
+
+    The entry releases its own claim when the delivery fails, so a genuine
+    retry (a new run) can acquire it again; a concurrent duplicate is still
+    refused while the lease is held.
+    """
+    journal = PostgresOperationJournal(store=store)
+    key, claim = _lease("GH-77", run_token=_fencing("aaa"))
+    assert journal.claim(claim) is True
+    assert journal.holds(key, _fencing("aaa")) is True
+
+    journal.release(key)
+    _, retry = _lease("GH-77", run_token=_fencing("bbb"))
+    assert journal.claim(retry) is True  # a genuine retry re-acquires
+    assert journal.holds(key, _fencing("bbb")) is True
 
 
 class FakeBoard:

@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
     from dev_org.gateway.protocol import BoardAdapter, GitPrAdapter
     from dev_org.policy.engine import PolicyEngine
+    from dev_org.state.operation_journal import PostgresOperationJournal
 
 
 @dataclass
@@ -37,7 +38,7 @@ class OperationJournal:
 
     def __init__(self) -> None:
         """Create an empty journal."""
-        self._by_key: dict[str, ExternalOperation] = {}
+        self._by_key: dict[str, object] = {}
 
     def record(self, operation: ExternalOperation) -> None:
         """Record the intent before the call is made."""
@@ -45,11 +46,47 @@ class OperationJournal:
 
     def get(self, operation_key: str) -> ExternalOperation | None:
         """Return the recorded operation for a key, or None."""
-        return self._by_key.get(operation_key)
+        entry = self._by_key.get(operation_key)
+        return entry if isinstance(entry, ExternalOperation) else None
 
     def recorded(self, operation: str) -> list[ExternalOperation]:
         """Return every recorded operation of a given kind, in insertion order."""
-        return [op for op in self._by_key.values() if op.operation == operation]
+        return [
+            entry
+            for entry in self._by_key.values()
+            if isinstance(entry, ExternalOperation) and entry.operation == operation
+        ]
+
+    def claim(self, operation: dict[str, object]) -> bool:
+        """Acquire a durable lease on the operation's key (in-memory twin).
+
+        Like the durable journal's ``claim``: exactly one concurrent or
+        restarted worker wins a key, so a second delivery for the same issue
+        never starts. A retry by the same holder (same ``token``) re-finds its
+        own lease; a different ``token`` is refused.
+        """
+        key = str(operation.get("operation_key") or "")
+        if not key:
+            msg = "operation has no operation_key; cannot claim it"
+            raise ValueError(msg)
+        existing = self._by_key.get(key)
+        held = existing.get("token") if isinstance(existing, dict) else None
+        if existing is not None and held != operation.get("token"):
+            return False  # another actor or restart holds the lease
+        self._by_key[key] = operation  # our own claim or our lost-answer retry
+        return True
+
+    def holds(self, operation_key: str, token: object) -> bool:
+        """True while this run still holds the lease for a key."""
+        existing = self._by_key.get(operation_key)
+        if existing is None:
+            return False
+        held = existing.get("token") if isinstance(existing, dict) else None
+        return held == token
+
+    def release(self, operation_key: str) -> None:
+        """Release a lease so a genuinely new delivery can retry."""
+        self._by_key.pop(operation_key, None)
 
 
 class GatewayService:
@@ -66,7 +103,7 @@ class GatewayService:
         board: BoardAdapter,
         git: GitPrAdapter,
         policy: PolicyEngine,
-        journal: OperationJournal | None = None,
+        journal: OperationJournal | PostgresOperationJournal | None = None,
         ownership: Callable[[], bool] = lambda: True,
     ) -> None:
         """Bind the gateway to its adapters, policy, journal, and ownership check."""

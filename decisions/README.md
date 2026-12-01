@@ -44,6 +44,7 @@ decision nobody writes down.
 | [ADR-DEV-013](ADR-DEV-013-mcp-server-composition.md) | The MCP server is a top-level composition root, not a gateway adapter | Accepted |
 | [ADR-DEV-014](ADR-DEV-014-rest-shares-identity-and-use-cases.md) | The REST entry shares identity and use cases with MCP at the top level | Accepted |
 | [ADR-DEV-015](ADR-DEV-015-insight-and-steering-through-engine-surfaces.md) | Insight and steering go through the engine's own supported surfaces, not through ACP | Accepted |
+| [ADR-DEV-016](ADR-DEV-016-delivery-entry-durable-lease.md) | Ownership at the delivery entry is a durable per-issue lease | Accepted |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing

@@ -463,6 +463,48 @@ class PostgresStore:
             row = cur.fetchone()
         return _load_operation(row[0]) if row else None
 
+    def try_claim_operation(self, operation: dict[str, object]) -> bool:
+        """Conditionally acquire a durable lease on the operation key.
+
+        The durable delivery lease (issue #168) is a stable per-issue claim:
+        acquiring it must succeed for exactly one of several concurrent or
+        restarted workers, so a second delivery for the same issue never
+        starts. The insert is conditional (``ON CONFLICT DO NOTHING``): a
+        caller wins only when the key was free. A caller retrying a claim it
+        already holds (the stored record carries the same ``token``) is a
+        lost-answer retry of its own lease, so it counts as winning again and
+        is never refused; a different ``token`` (a restart or another worker)
+        is refused. Returns True when this caller holds the lease afterwards.
+        """
+        key = str(operation.get("operation_key") or "")
+        if not key:
+            msg = "operation has no operation_key; cannot claim it"
+            raise ValueError(msg)
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO devorg_operations (operation_key, data) VALUES (%s, %s) "
+                "ON CONFLICT (operation_key) DO NOTHING",
+                (key, _dump_operation(operation)),
+            )
+            if cur.rowcount == 1:
+                self._commit_if_standalone()
+                return True  # this caller won the free key
+        existing = self.get_operation(key)
+        return existing is not None and str(existing.get("token") or "") == str(operation.get("token") or "")
+
+    def release_operation(self, operation_key: str) -> None:
+        """Release a durable lease so a later, genuinely new delivery can retry.
+
+        A failed or aborted delivery releases its own claim so the issue stays
+        retryable on the board (issue #168); a successful delivery deliberately
+        keeps its claim, because the board's own branch/PR state (the A05
+        lease) then marks the issue owned. Deleting the row is the sanctioned
+        way to give the key back; it is a lease, not an append-only event.
+        """
+        with self.conn.cursor() as cur:
+            cur.execute("DELETE FROM devorg_operations WHERE operation_key = %s", (operation_key,))
+        self._commit_if_standalone()
+
     def operations_of(self, operation: str) -> list[dict[str, object]]:
         """Return every recorded operation of a kind, in insertion order."""
         with self.conn.cursor() as cur:
