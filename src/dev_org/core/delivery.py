@@ -376,9 +376,20 @@ class DeliveryRunner:
         return "\n".join(parts).rstrip()
 
     def _commit_subjects(self, branch: str) -> list[str]:
-        """The branch's own intent-first commit subjects, newest first."""
+        """The PR's own new commit subjects, newest first.
+
+        The list must hold only the commits this PR adds over its merge-base
+        with main — never history that later merged to main under the branch
+        (issue #232). The rebase targets origin/main (issue #168/#173), and a
+        stale local ``main`` would still contain the pre-rebase base, so the
+        already-merged commits would leak into "What changed". The same base
+        the rebase used therefore defines the range: origin/main when a remote
+        exists, else main (the pattern the adapter's commit baseline uses,
+        issue #188).
+        """
+        base = "origin/main" if self._git("remote").strip() else "main"
         try:
-            log = self._git("log", f"main..{branch}", "--format=%s").strip()
+            log = self._git("log", f"{base}..{branch}", "--format=%s").strip()
             return [line.strip() for line in log.splitlines() if line.strip()]
         except DeliveryError:
             return []  # a test worktree may not resolve the range; stay honest

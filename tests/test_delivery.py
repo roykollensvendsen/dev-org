@@ -320,6 +320,86 @@ def test_the_pr_body_why_falls_back_to_the_title() -> None:
     assert _why({"title": "Fix it", "body": ""}) == "Fix it"
 
 
+def test_a_rebased_branch_lists_only_new_commits_and_carries_the_why(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Issue #232: What changed lists only new commits, never re-merged history.
+
+    The delivery branch is rebased onto origin/main, but a stale local ``main``
+    would leak into "What changed" commits that later merged to main under the
+    branch. The list must be computed against the rebase base (origin/main),
+    and the Why section must carry the issue's intent when the body has one,
+    never just an epic marker.
+    """
+    origin = tmp_path / "origin232.git"
+    _git(tmp_path, "init", "--bare", "-b", "main", str(origin))
+
+    workspace = tmp_path / "work"
+    workspace.mkdir()
+    _git(workspace, "init", "-b", "main")
+    _git(workspace, "config", "user.email", "test@dev-org.local")
+    _git(workspace, "config", "user.name", "dev-org test")
+    _git(workspace, "remote", "add", "origin", str(origin))
+    (workspace / "docs").mkdir()
+    (workspace / "docs" / "README.md").write_text("Docs root.\n")
+    _git(workspace, "add", ".")
+    _git(workspace, "commit", "-m", "init")
+    _git(workspace, "push", "-u", "origin", "main")
+
+    # The delivery branch: an "old" feature another PR will merge to main, then
+    # the new top commit this PR actually adds.
+    _git(workspace, "checkout", "-b", "devorg-t-GH-232-fix")
+    (workspace / "docs" / "ordering.md").write_text("Ordering rationale.\n")
+    _git(workspace, "add", ".")
+    _git(workspace, "commit", "-m", "docs: rationalize ordering")
+    (workspace / "docs" / "channel.md").write_text("The new delivery.\n")
+    _git(workspace, "add", ".")
+    _git(workspace, "commit", "-m", "feat: add the new channel")
+    _git(workspace, "checkout", "main")
+
+    # Main advances on origin: through another PR it gains the branch's OLD
+    # ordering change plus its own commit, leaving the local workspace main
+    # stale (exactly the moving-main situation the rebase is for).
+    main_side = tmp_path / "origin-main"
+    _git(tmp_path, "clone", str(origin), str(main_side))
+    _git(main_side, "config", "user.email", "test@dev-org.local")
+    _git(main_side, "config", "user.name", "dev-org test")
+    (main_side / "docs").mkdir(exist_ok=True)
+    (main_side / "docs" / "ordering.md").write_text("Ordering rationale.\n")
+    _git(main_side, "add", ".")
+    _git(main_side, "commit", "-m", "docs: rationalize ordering")  # merged old change
+    (main_side / "docs" / "OTHER.md").write_text("Main moved too.\n")
+    _git(main_side, "add", ".")
+    _git(main_side, "commit", "-m", "chore: main moved")
+    _git(main_side, "push", "origin", "main")
+
+    issue = {
+        "title": "Add the channel",
+        "body": "<!-- dev-org-bootstrap:channels -->\n\nDeliver the channel so clients can share results.",
+    }
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Add the channel"), git=FakeGit()),
+        engine=FakeEngine(commit=False),
+        engine_budget_s=30,
+    )
+    _git(workspace, "fetch", "origin")
+    _git(workspace, "checkout", "devorg-t-GH-232-fix")
+    runner._rebase_onto_main(branch="devorg-t-GH-232-fix")  # noqa: SLF001 - the test targets this exact step
+
+    # Only the new commit is listed: the re-merged ordering change is dropped
+    # by the rebase and must not resurface through the stale local main.
+    subjects = runner._commit_subjects("devorg-t-GH-232-fix")  # noqa: SLF001 - the test targets this exact step
+    assert subjects == ["feat: add the new channel"]
+    assert "ordering" not in " ".join(subjects)
+
+    # The Why section carries the issue's intent, not just the epic marker.
+    why = _why(issue)
+    assert why
+    assert "bootstrap" not in why
+    assert "Deliver the channel so clients can share results" in why
+
+
 def test_a_delivery_commits_the_engines_uncommitted_work(workspace: pathlib.Path) -> None:
     """The engine's adapter commits uncommitted work, so the delivery completes.
 
