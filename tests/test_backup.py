@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -135,14 +136,21 @@ def _backup_in_container(service: BackupService, name: str, pg_test_dsn: str) ->
     """Back up inside the container, copy the dump out; return (host_path, container_path).
 
     The dump targets the run's disposable database (as the container sees it),
-    never the operational ``devorg`` (t-GH-166).
+    never the operational ``devorg`` (t-GH-166). Each call uses a fresh
+    per-call directory (``name-<random>``) on both host and container, so two
+    overlapping backup runs never remove or restore each other's dump despite
+    separate databases (follow-up review regression 2).
     """
-    container_path = f"{CONTAINER_TMP}/{name}.dump"
+    unique = f"{name}-{uuid.uuid4().hex[:8]}"
+    container_dir = f"{CONTAINER_TMP}/{unique}"
+    container_path = f"{container_dir}/{name}.dump"
     # Remove any leftover dump from an earlier run: a stale file owned by
     # the container's root blocks pg_dump with a permission error.
-    _docker("exec", CONTAINER, "sh", "-c", f"rm -f {container_path}")
+    _docker("exec", CONTAINER, "sh", "-c", f"rm -rf {container_dir} && mkdir -p {container_dir}")
     service.backup(dsn=_container_dsn(pg_test_dsn), path=Path(container_path))
-    host_path = Path("/tmp") / f"{name}.dump"  # noqa: S108 - a scratch dump path
+    host_dir = Path("/tmp") / unique  # noqa: S108 - a scratch dump path
+    host_dir.mkdir(exist_ok=True)
+    host_path = host_dir / f"{name}.dump"
     if host_path.exists():
         host_path.unlink()
     _docker("cp", f"{CONTAINER}:{container_path}", str(host_path))
@@ -222,3 +230,24 @@ def test_restore_reports_its_duration(store: PostgresStore, service: BackupServi
     assert result.restored is True
     assert result.seconds > 0.0  # measured, not guessed
     assert result.detail == container_path
+
+
+def test_two_overlapping_backups_keep_separate_dumps(
+    store: PostgresStore, service: BackupService, pg_test_dsn: str
+) -> None:
+    """Concurrent backups use per-run paths, so neither clobbers the other.
+
+    The follow-up review noted that fixed dump names on host and container let
+    one run remove or restore another's dump. Each backup now gets its own
+    directory (name-random); two overlapping calls return distinct host paths,
+    each a real non-empty dump.
+    """
+    _fill_every_entity(store)
+
+    first_host, first_container = _backup_in_container(service, "full", pg_test_dsn)
+    second_host, second_container = _backup_in_container(service, "full", pg_test_dsn)
+
+    assert first_host != second_host  # distinct per-run directories
+    assert first_container != second_container
+    assert first_host.stat().st_size > 0
+    assert second_host.stat().st_size > 0
