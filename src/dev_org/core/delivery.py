@@ -118,8 +118,9 @@ class DeliveryRunner:
         attempt = Attempt(id=f"a-{task.id}", task_id=task.id)
 
         branch = self._branch_for(task)
+        # The unfinished-work guard runs inside _ensure_clean_workspace,
+        # before any checkout or reset (issue #176).
         self._ensure_clean_workspace(branch)
-        self._check_no_aborted_work(branch)
         # The engine adapter owns how its engine works (commit or not); it
         # returns the commit sha the delivery produced. The core never polls
         # git or knows the engine's internals.
@@ -193,24 +194,30 @@ class DeliveryRunner:
 
         The delivery base must be the exact ``origin/main`` revision that
         will be rebased onto (issue #173): a stale local main would let the
-        engine build against old code and then conflict on rebase. Local
-        main is fast-forwarded to origin/main after the fetch, so a first
-        delivery starts from the current head.
+        engine build against old code and then conflict on rebase. The
+        unfinished-work guard runs *before* any checkout or reset, so a
+        tracked edit on an existing delivery branch is never erased (issue
+        #176): aborted work is reported, not silently discarded. A new
+        branch is created directly from the fetched ``origin/main`` rather
+        than by resetting local main, which would destroy uncommitted
+        changes.
         """
         if not self.workspace.exists():
             message = f"workspace {self.workspace} does not exist"
             raise DeliveryError(message)
-        self._git("checkout", "main")
+        # Refuse to start over uncommitted work before touching the tree.
+        self._check_no_aborted_work(branch)
         # Fetch origin only when it exists (a local test repo has none).
         if self._git("remote").strip():
             self._git("fetch", "origin")
-            self._git("reset", "--hard", "origin/main")
-        # A repeat delivery reuses the branch; a first delivery creates it.
+        # A repeat delivery reuses the branch; a first delivery creates it
+        # from the fetched origin/main (never by resetting local main).
         existing = self._git("branch", "--list", branch).strip()
         if existing:
             self._git("checkout", branch)
         else:
-            self._git("checkout", "-b", branch)
+            base = "origin/main" if self._git("remote").strip() else "main"
+            self._git("checkout", "-b", branch, base)
 
     def _check_no_aborted_work(self, branch: str) -> None:
         """Refuse to start a fresh delivery over uncommitted work on the branch.

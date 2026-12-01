@@ -194,10 +194,10 @@ def test_a_delivery_branch_starts_from_origin_main_not_stale_local_main(
 
     A stale local main would let the engine build against old code and then
     conflict on rebase (observed on the first #166 overnight run). The
-    runner must fast-forward local main to origin/main before branching.
+    runner must base a new branch on origin/main, not the stale local main.
     """
     # An origin: a bare repo outside the workspace, pushed with main ahead.
-    origin = tmp_path.parent / "origin.git"
+    origin = tmp_path.parent / "origin173.git"
     _git(workspace, "clone", "--bare", str(workspace), str(origin))
     _git(workspace, "remote", "add", "origin", str(origin))
     # Move origin/main ahead of the local main (a later merged change).
@@ -219,6 +219,38 @@ def test_a_delivery_branch_starts_from_origin_main_not_stale_local_main(
     head = _git_out(workspace, "rev-parse", "origin/main").strip()
     assert _git_out(workspace, "merge-base", "HEAD", "origin/main").strip() == head
     # And a rebase onto origin/main would not conflict from a stale base.
+    _git(workspace, "checkout", "main")
+    _git(workspace, "branch", "-D", "devorg-t-GH-166-fix")
+
+
+def test_an_unfinished_edit_on_an_existing_branch_is_preserved_not_erased(
+    workspace: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    """Issue #176: the unfinished-work guard runs before any checkout/reset.
+
+    The follow-up review reproduced the loss: on an existing delivery
+    branch a tracked edit survived the checkout of main, was erased by the
+    hard reset to origin/main, and the later guard passed. With an origin
+    configured, a retry must refuse the delivery and keep the edit.
+    """
+    origin = tmp_path.parent / "origin176.git"
+    _git(workspace, "clone", "--bare", str(workspace), str(origin))
+    _git(workspace, "remote", "add", "origin", str(origin))
+    _git(workspace, "push", "origin", "main")
+    # An existing delivery branch with a tracked, uncommitted edit.
+    _git(workspace, "checkout", "-b", "devorg-t-GH-166-fix")
+    (workspace / "docs" / "README.md").write_text("Docs root.\nOperator edit.\n")
+    _git(workspace, "add", "docs/README.md")
+    _git(workspace, "commit", "-m", "work in progress")
+    (workspace / "docs" / "README.md").write_text("Docs root.\nOperator edit.\nuncommitted\n")
+
+    runner, _ = _make_runner(workspace)
+    with pytest.raises(DeliveryError, match="aborted"):
+        runner._ensure_clean_workspace("devorg-t-GH-166-fix")  # noqa: SLF001 - the test targets this exact private prep step
+
+    # The uncommitted edit survived the refused retry.
+    assert "uncommitted" in (workspace / "docs" / "README.md").read_text()
+    _git(workspace, "reset", "--hard", "main")
     _git(workspace, "checkout", "main")
     _git(workspace, "branch", "-D", "devorg-t-GH-166-fix")
 
