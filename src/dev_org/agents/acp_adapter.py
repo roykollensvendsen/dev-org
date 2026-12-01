@@ -19,10 +19,13 @@ import json
 import re
 import shutil
 import subprocess as sp
+import sys
+import tempfile
 import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from acp.client.connection import Client, InitialSessionConfigOption2, TextContentBlock  # type: ignore[attr-defined]  # SDK does not export these in __all__
@@ -34,7 +37,6 @@ from dev_org.state.models import Event
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
-    from pathlib import Path
 
     from acp.client.connection import ClientSideConnection
 
@@ -48,9 +50,15 @@ OPENCODE_VERSION = "2.4.3"
 HERMES_VERSION = "0.21.3"
 
 #: Conventional-commits subject limit (committed.toml ``subject_length = 72``).
-#: A rescue subject may never exceed it, or the delivery's own commits CI check
-#: blocks the PR (issue #204).
+#: A delivery's own commit subject may never exceed it, or the delivery's
+#: commits CI check blocks the PR (issue #204).
 _SUBJECT_LIMIT = 72
+
+#: The leading conventional-commits type token of a subject ("feat: rest",
+#: "revert: rest", "feat(scope)!: rest"). The type stays lowercase; committed's
+#: capitalization rule (``subject_capitalized``) applies to the descriptive
+#: word after it.
+_SUBJECT_TYPE = re.compile(r"^([a-z][\w-]*(?:\([^)]*\))?!?:)(.*)$", re.DOTALL)
 
 
 class _Client(Client):
@@ -267,9 +275,16 @@ class AcpAdapter:
                         prompt=[TextContentBlock(type="text", text=text)],
                     )
                 )
-                return await self._wait_and_commit(
+                await self._wait_and_commit(
                     task=task, budget=budget, workspace=workspace, session_done=prompt_task
                 )
+                # The engine committed its own logical steps; its subjects are
+                # not validated by the rescue-commit fix (#185/#204), so a
+                # lowercase or over-long subject the engine wrote directly would
+                # still fail the delivery's commits CI check and block its own
+                # PR. Normalize them before handing the head back to the core,
+                # which pushes and opens the PR (issue #227).
+                return self._normalize_engine_subjects(workspace)
 
         return asyncio.run(_deliver())
 
@@ -394,6 +409,132 @@ class AcpAdapter:
         if " " in cut:
             cut = cut.rsplit(" ", 1)[0]
         return f"{head}{sep}{cut}" if cut else head
+
+    @classmethod
+    def _subject_is_compliant(cls, subject: str) -> bool:
+        """Whether a subject passes committed's capitalization and length rules.
+
+        The two rules that block a delivery's own PR (issue #227): the
+        descriptive word after an optional type token must start uppercase
+        (``subject_capitalized``) and the whole subject must fit committed's
+        ``subject_length = 72`` (issue #204). Anything else about the subject
+        (imperative grammar, punctuation) is out of scope here.
+        """
+        subject = subject.strip()
+        if not subject or len(subject) > _SUBJECT_LIMIT:
+            return False
+        match = _SUBJECT_TYPE.match(subject)
+        rest = (match.group(2) if match else subject).lstrip()
+        return bool(rest) and not rest[0].islower()
+
+    @classmethod
+    def _normalize_subject(cls, subject: str) -> str:
+        """Rewrite one subject into a committed-compliant form, deterministically.
+
+        Keeps an existing conventional type token (lowercase, as committed
+        requires) and rewrites only the descriptive part: the first word is
+        capitalized (issue #227, the lowercase ``make`` live failure) and the
+        subject is cut at a word boundary when it would exceed the 72-char
+        limit (issue #204). Trailing punctuation is trimmed (committed's
+        ``subject_not_punctuated``). The change itself is untouched: only the
+        message line changes, never the tree.
+        """
+        subject = subject.strip()
+        if not subject:
+            return subject
+        match = _SUBJECT_TYPE.match(subject)
+        head = match.group(1) if match else ""
+        rest = (match.group(2) if match else subject).strip()
+        if not head:
+            return rest[:_SUBJECT_LIMIT].rstrip()
+        if rest and rest[0].islower():
+            rest = rest[0].upper() + rest[1:]
+        # The whole subject is "type: description"; leave room for the type and
+        # its ": " so the result fits the 72-char limit, then cut the
+        # description at the last whole word before the limit.
+        room = _SUBJECT_LIMIT - len(head) - 2  # two: the ": " after the type
+        cut = rest[:room]
+        if len(rest) > room and " " in cut:
+            cut = cut.rsplit(" ", 1)[0]
+        return f"{head} {cut}".rstrip()
+
+    @classmethod
+    def _rewrite_message(cls, message: str) -> str:
+        """The msg-filter body: rewrite only a non-compliant subject, else as-is.
+
+        Used as ``git filter-branch --msg-filter`` so delivery-branch commits
+        with a lowercase or over-long subject are normalized before push while
+        every other line of the message is preserved exactly.
+        """
+        subject, sep, rest = message.partition("\n")
+        if cls._subject_is_compliant(subject):
+            return message
+        return cls._normalize_subject(subject) + (f"{sep}{rest}" if sep else "")
+
+    def _normalize_engine_subjects(self, workspace: str) -> str:
+        """Make the engine's own delivery commits pass committed; return new HEAD.
+
+        The rescue commit (``_rescue_subject``) already satisfies committed
+        (#185, #204), but the engine is told to commit each logical step itself
+        and its own subjects are not validated anywhere. A lowercase or
+        over-long subject the engine wrote directly fails CI and blocks the
+        delivery's own PR (#227). This rewrites those subjects deterministically,
+        preserving every change; already-compliant subjects are left untouched
+        and churn no shas. The branch's HEAD is returned either way.
+        """
+        git = self._git_runner(workspace)
+        base_ref = "origin/main" if git("remote").strip() else "main"
+        base_sha = git("rev-parse", base_ref).strip()
+        subjects = git("log", "--format=%s", f"{base_sha}..HEAD").splitlines()
+        if not any(not self._subject_is_compliant(subject) for subject in subjects):
+            return git("rev-parse", "HEAD").strip()
+        script = self._subject_filter_script()
+        git_bin = shutil.which("git") or "git"
+        try:
+            # A msg-filter that imports this adapter's own normalizer, so the
+            # rewrite rule lives in exactly one place. filter-branch runs it in
+            # the workspace, rewrites only messages, and preserves every tree.
+            rewritten = sp.run(  # noqa: S603 - git with our own arguments
+                [
+                    git_bin,
+                    "filter-branch",
+                    "-f",
+                    "--msg-filter",
+                    f"{sys.executable} {script}",
+                    "--",
+                    f"{base_sha}..HEAD",
+                ],
+                cwd=workspace,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+        finally:
+            Path(script).unlink(missing_ok=True)
+        if rewritten.returncode != 0:
+            detail = rewritten.stderr.strip()[-200:]
+            msg = f"could not normalize the engine's commit subjects: {detail}"
+            raise EngineError(msg)
+        return git("rev-parse", "HEAD").strip()
+
+    @staticmethod
+    def _subject_filter_script() -> str:
+        """A temporary msg-filter script that runs this adapter's normalizer.
+
+        filter-branch runs its msg-filter through a shell, so a ``-c "..."`
+        program with embedded quotes does not survive that shell; a plain
+        script path does. The script imports this module's own
+        ``_rewrite_message`` via the same interpreter (``sys.executable``), so
+        the normalization rule lives here, not in a second copy.
+        """
+        with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as fetch:
+            fetch.write(
+                "import sys\n"
+                "from dev_org.agents.acp_adapter import AcpAdapter\n"
+                "sys.stdout.write(AcpAdapter._rewrite_message(sys.stdin.read()))\n"
+            )
+        return fetch.name
 
     @staticmethod
     def _git_runner(workspace: str) -> Callable[..., str]:
