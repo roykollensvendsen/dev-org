@@ -187,6 +187,42 @@ def test_a_delivery_reads_runs_commits_and_opens_one_pr(workspace: pathlib.Path)
     assert len(git.prs) == 1  # one PR, not two
 
 
+def test_a_delivery_branch_starts_from_origin_main_not_stale_local_main(
+    workspace: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    """Issue #173: a delivery branch is based on the current origin/main head.
+
+    A stale local main would let the engine build against old code and then
+    conflict on rebase (observed on the first #166 overnight run). The
+    runner must fast-forward local main to origin/main before branching.
+    """
+    # An origin: a bare repo outside the workspace, pushed with main ahead.
+    origin = tmp_path.parent / "origin.git"
+    _git(workspace, "clone", "--bare", str(workspace), str(origin))
+    _git(workspace, "remote", "add", "origin", str(origin))
+    # Move origin/main ahead of the local main (a later merged change).
+    _git(workspace, "checkout", "-b", "newer")
+    (workspace / "newer.txt").write_text("newer\n")
+    _git(workspace, "add", ".")
+    _git(workspace, "commit", "-m", "newer main")
+    _git(workspace, "push", "origin", "newer:main")
+    _git(workspace, "checkout", "main")
+    _git(workspace, "branch", "-D", "newer")
+
+    runner, _ = _make_runner(workspace)
+    # Create the delivery branch through the runner's workspace prep.
+    runner._ensure_clean_workspace("devorg-t-GH-166-fix")  # noqa: SLF001 - the test targets this exact private prep step
+
+    # The branch is based on origin/main (which has newer.txt), not the
+    # stale local main (which does not).
+    assert (workspace / "newer.txt").exists()
+    head = _git_out(workspace, "rev-parse", "origin/main").strip()
+    assert _git_out(workspace, "merge-base", "HEAD", "origin/main").strip() == head
+    # And a rebase onto origin/main would not conflict from a stale base.
+    _git(workspace, "checkout", "main")
+    _git(workspace, "branch", "-D", "devorg-t-GH-166-fix")
+
+
 def test_the_pr_body_is_built_from_the_deliverys_own_commits(workspace: pathlib.Path) -> None:
     """The PR body says what the delivery did, from the branch's commits.
 
