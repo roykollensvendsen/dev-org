@@ -189,7 +189,14 @@ class DeliveryRunner:
     # -- git plumbing ------------------------------------------------------
 
     def _ensure_clean_workspace(self, branch: str) -> None:
-        """Create and check out a working branch from main in the workspace."""
+        """Create and check out a working branch from current main in the workspace.
+
+        The delivery base must be the exact ``origin/main`` revision that
+        will be rebased onto (issue #173): a stale local main would let the
+        engine build against old code and then conflict on rebase. Local
+        main is fast-forwarded to origin/main after the fetch, so a first
+        delivery starts from the current head.
+        """
         if not self.workspace.exists():
             message = f"workspace {self.workspace} does not exist"
             raise DeliveryError(message)
@@ -197,6 +204,7 @@ class DeliveryRunner:
         # Fetch origin only when it exists (a local test repo has none).
         if self._git("remote").strip():
             self._git("fetch", "origin")
+            self._git("reset", "--hard", "origin/main")
         # A repeat delivery reuses the branch; a first delivery creates it.
         existing = self._git("branch", "--list", branch).strip()
         if existing:
