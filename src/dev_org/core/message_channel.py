@@ -90,7 +90,7 @@ class MessageChannel:
         self.sink = sink
         self.handover = handover
 
-    def ask(
+    def ask(  # noqa: PLR0913 - every parameter is an explicit, caller-chosen input to a question
         self,
         *,
         task: Task,
@@ -98,6 +98,8 @@ class MessageChannel:
         to_role: str,
         text: str,
         message_id: str | None = None,
+        sender_node: str | None = None,
+        recipient_node: str | None = None,
     ) -> Event:
         """Send a question from one role to another; return the event.
 
@@ -105,10 +107,22 @@ class MessageChannel:
         logical message, A23) and appended to the task's event log (A53),
         then delivered to the recipient's session through the sink when one
         is supplied. A delivery failure never fails the channel.
+
+        ``sender_node`` and ``recipient_node`` name the node each session
+        runs on (the durable lease each side acts under, issue #200); they
+        are recorded on the message and on the durable event so a
+        cross-engine/cross-node exchange is measurable, not assumed.
         """
         mid = message_id or _new_id("msg")
         self._admit(
-            task=task, message_id=mid, sender=from_role, recipient=to_role, kind="question", text=text
+            task=task,
+            message_id=mid,
+            sender=from_role,
+            recipient=to_role,
+            kind="question",
+            text=text,
+            sender_node=sender_node,
+            recipient_node=recipient_node,
         )
         event = self._append(
             task=task,
@@ -117,6 +131,8 @@ class MessageChannel:
             recipient=to_role,
             text=text,
             message_id=mid,
+            sender_node=sender_node,
+            recipient_node=recipient_node,
         )
         self._deliver(event=event, recipient=to_role, text=text)
         return event
@@ -130,11 +146,15 @@ class MessageChannel:
         text: str,
         question_id: str,
         message_id: str | None = None,
+        sender_node: str | None = None,
+        recipient_node: str | None = None,
     ) -> Event:
         """Answer a question; the reply threads back to its question.
 
         ``question_id`` is the question message id, carried as the answer's
         ``causation_id`` so the traceable thread (A53) is explicit.
+        ``sender_node``/``recipient_node`` record the node each session runs
+        on (issue #200), as in ``ask``.
         """
         mid = message_id or _new_id("msg")
         self._admit(
@@ -145,6 +165,8 @@ class MessageChannel:
             kind="answer",
             text=text,
             reply_to=question_id,
+            sender_node=sender_node,
+            recipient_node=recipient_node,
         )
         event = self._append(
             task=task,
@@ -154,6 +176,8 @@ class MessageChannel:
             text=text,
             message_id=mid,
             reply_to=question_id,
+            sender_node=sender_node,
+            recipient_node=recipient_node,
         )
         self._deliver(event=event, recipient=to_role, text=text)
         return event
@@ -169,6 +193,8 @@ class MessageChannel:
         engine_name: str,
         checkpoint: Checkpoint | None = None,
         message_id: str | None = None,
+        sender_node: str | None = None,
+        recipient_node: str | None = None,
     ) -> str:
         """Request a handover through the channel; return the new attempt id.
 
@@ -181,7 +207,14 @@ class MessageChannel:
         """
         mid = message_id or _new_id("msg")
         self._admit(
-            task=task, message_id=mid, sender=from_role, recipient=to_role, kind="handover", text=text
+            task=task,
+            message_id=mid,
+            sender=from_role,
+            recipient=to_role,
+            kind="handover",
+            text=text,
+            sender_node=sender_node,
+            recipient_node=recipient_node,
         )
         self._append(
             task=task,
@@ -190,6 +223,8 @@ class MessageChannel:
             recipient=to_role,
             text=text,
             message_id=mid,
+            sender_node=sender_node,
+            recipient_node=recipient_node,
         )
         if self.handover is None:
             return ""
@@ -224,8 +259,15 @@ class MessageChannel:
         kind: str,
         text: str,
         reply_to: str | None = None,
+        sender_node: str | None = None,
+        recipient_node: str | None = None,
     ) -> None:
-        """Admit a message to the inbox (idempotent by id, A23)."""
+        """Admit a message to the inbox (idempotent by id, A23).
+
+        ``sender_node``/``recipient_node`` name the node each session runs on
+        (issue #200); the inbox records them as admission/consumption evidence
+        so a cross-node exchange is measurable, not assumed.
+        """
         self.inbox.submit(
             Message(
                 message_id=message_id,
@@ -236,6 +278,8 @@ class MessageChannel:
                 payload=text,
                 thread_id=reply_to or task.id,
                 reply_to=reply_to,
+                sender_node=sender_node,
+                recipient_node=recipient_node,
             )
         )
 
@@ -249,6 +293,8 @@ class MessageChannel:
         text: str,
         message_id: str,
         reply_to: str | None = None,
+        sender_node: str | None = None,
+        recipient_node: str | None = None,
     ) -> Event:
         """Append the message as an event on the task's log (A53).
 
@@ -260,6 +306,17 @@ class MessageChannel:
         existing = self._event_for_message(task.id, message_id)
         if existing is not None:
             return existing
+        payload: dict[str, object] = {
+            "from_role": sender,
+            "to_role": recipient,
+            "text": text,
+            "message_id": message_id,
+            "in_reply_to": reply_to,
+        }
+        if sender_node is not None:
+            payload["sender_node"] = sender_node
+        if recipient_node is not None:
+            payload["recipient_node"] = recipient_node
         event = Event(
             id=f"ev-{message_id}",
             event_type=f"task.{kind}",
@@ -269,13 +326,7 @@ class MessageChannel:
             causation_id=reply_to,
             source=f"channel:{sender}",
             idempotency_key=f"message:{message_id}",
-            payload={
-                "from_role": sender,
-                "to_role": recipient,
-                "text": text,
-                "message_id": message_id,
-                "in_reply_to": reply_to,
-            },
+            payload=payload,
         )
         # A handover through the channel is a request on the timeline (A53).
         if event.event_type == "task.handover":

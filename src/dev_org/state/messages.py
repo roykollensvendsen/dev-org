@@ -34,6 +34,13 @@ class Message:
     state: str = "queued"
     thread_id: str | None = None
     reply_to: str | None = None
+    #: The node each session runs on (the durable lease each side acts
+    #: under) for a cross-engine/cross-node exchange (issue #200). ``None``
+    #: means the node is not known or the exchange is single-node; admission
+    #: is still recorded against the sender node and consumption against the
+    #: recipient node when they are set.
+    sender_node: str | None = None
+    recipient_node: str | None = None
 
 
 class MessageInbox:
