@@ -93,10 +93,22 @@ def check(args: argparse.Namespace) -> int:
     if "PYTEST_CURRENT_TEST" not in os.environ:
         gates.append("uv run pytest -q")
     trace = CONFIG_DIR / "follow.jsonl"
-    backup = CONFIG_DIR / "follow.jsonl.check-bak"
+    backup: pathlib.Path | None = None
     had_trace = trace.exists()
     if had_trace:
-        trace.rename(backup)  # isolate the live trace; restored below
+        # Copy the live trace aside (not rename) so a delivery that appends
+        # to the original path during the check keeps its rows; the restore
+        # below merges the backup with any rows appended meanwhile (issue
+        # #167). Renaming would leave the live path open to the delivery,
+        # which recreates it, and restoring the backup over it would drop
+        # the rows appended during the check.
+        backup_path = CONFIG_DIR / "follow.jsonl.check-bak"
+        try:
+            trace.copy(backup_path)
+        except OSError:
+            backup = None  # a copy failure leaves the live trace untouched
+        else:
+            backup = backup_path
     try:
         for gate in gates:
             result = subprocess.run(gate, shell=True, capture_output=True, text=True, check=False)  # noqa: S602
@@ -106,8 +118,38 @@ def check(args: argparse.Namespace) -> int:
         print("All checks passed!")  # noqa: T201
         return 0
     finally:
-        if had_trace and backup.exists():
-            backup.rename(trace)
+        if had_trace and backup is not None and backup.exists():
+            _merge_trace_back(backup, trace)
+
+
+def _merge_trace_back(backup: pathlib.Path, trace: pathlib.Path) -> None:
+    """Merge a check's trace backup with rows appended during the check.
+
+    The live trace may have gained rows while the check ran (a delivery
+    appends to it). Restoring by renaming the backup over it would drop
+    them (issue #167). Instead, the backup's rows are kept, then any rows
+    in the current trace that are not already in the backup are appended
+    after them — so an untouched trace is restored exactly, and rows
+    appended during the check survive. The backup file is removed when the
+    merge succeeds.
+    """
+    try:
+        before = backup.read_text(encoding="utf-8").splitlines()
+        current = trace.read_text(encoding="utf-8").splitlines() if trace.exists() else []
+    except OSError:
+        return  # a merge failure leaves the backup and trace as they are
+    if current == before:
+        merged = before
+    else:
+        # Rows already in the backup stay once; appended rows follow.
+        seen = set(before)
+        appended = [line for line in current if line not in seen]
+        merged = before + appended
+    try:
+        trace.write_text("".join(line + "\n" for line in merged), encoding="utf-8")
+        backup.unlink()
+    except OSError:
+        return
 
 
 def deliver(args: argparse.Namespace) -> int:
