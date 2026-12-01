@@ -300,7 +300,14 @@ class AcpAdapter:
         budget_s = int(re.sub(r"\D", "", budget) or 300)
         deadline = time.monotonic() + budget_s
         git = self._git_runner(workspace)
-        base_sha = git("rev-parse", "main").strip()
+        # The delivery branch is created from origin/main, never by resetting
+        # local main (delivery.py _ensure_clean_workspace, issue #173). So the
+        # "did the engine commit?" baseline must also be origin/main when a
+        # remote exists; a stale local main would make head != base_sha at
+        # session start, journaling the base commit as the engine's own and
+        # dropping the engine's working-tree changes (issue #188).
+        base_ref = "origin/main" if git("remote").strip() else "main"
+        base_sha = git("rev-parse", base_ref).strip()
         while time.monotonic() < deadline:
             head = git("rev-parse", "HEAD").strip()
             status = git("status", "--porcelain").strip()
