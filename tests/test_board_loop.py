@@ -9,6 +9,9 @@ so the rhythm and the safety are verified without any external dependency.
 
 from __future__ import annotations
 
+import argparse
+
+from dev_org import cli
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 
@@ -138,3 +141,71 @@ def test_the_loop_sleeps_between_periodic_rounds():
 
     assert recorded.started == ["6"]  # one clear issue: delivered once, then skipped
     assert len(sleeps) == 2  # waited after the first two of three cycles
+
+
+def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
+    """dev-org work --loop runs the periodic BoardLoop, not one pass (issue #212).
+
+    The CLI's `work` command historically called only `run_once()` (one pass
+    per process invocation), so a continuous dev-org had to be driven by a
+    shell loop outside the program. With `--loop` the same BoardLoop keeps
+    re-fetching and delivering until `--max-cycles` is reached; `--interval 0`
+    is allowed so tests run without real waiting. This proves the flag wiring:
+    two cycles deliver two issues, and the in-process guard stops a repeat.
+    """
+    # The board changes between cycles: a second eligible issue appears, so
+    # the loop has something new to deliver (the in-process _started guard
+    # stops a repeat of the same issue regardless of the board).
+    first_board = [BoardIssue(external_id="1", title="one", labels=frozenset({"type:delivery"}))]
+    second_board = [
+        BoardIssue(external_id="1", title="one", labels=frozenset({"type:delivery"})),
+        BoardIssue(external_id="2", title="two", labels=frozenset({"type:delivery"})),
+    ]
+    boards = iter([first_board, second_board])
+
+    def fake_fetch(*_args: object, **_kwargs: object) -> list[BoardIssue]:
+        return list(next(boards))
+
+    delivered: list[str] = []
+
+    def fake_deliver(*args: object, **kwargs: object) -> int:
+        del args, kwargs
+        delivered.append("delivered")
+        return 0
+
+    monkeypatch.setattr(cli, "_fetch_open_issues", fake_fetch)
+    monkeypatch.setattr(cli, "_run_delivery", fake_deliver)
+
+    args = argparse.Namespace(
+        repo="owner/repo",
+        loop=True,
+        interval=0.0,
+        max_cycles=2,
+        dry_run=False,
+    )
+    code = cli.work(args)
+
+    assert code == 0
+    # Two cycles: cycle 1 delivers issue 1; cycle 2 delivers the new issue 2
+    # (issue 1 is not re-started, the in-process guard from test_board_loop).
+    assert delivered == ["delivered", "delivered"]
+
+
+def test_work_without_loop_flag_delivers_exactly_once(monkeypatch) -> None:
+    """dev-org work without --loop keeps the historical one-pass behaviour."""
+    issued = [BoardIssue(external_id="1", title="one", labels=frozenset({"type:delivery"}))]
+    monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: list(issued))
+    calls: list[str] = []
+
+    def fake_deliver(*args: object, **kwargs: object) -> int:
+        del args, kwargs
+        calls.append("x")
+        return 0
+
+    monkeypatch.setattr(cli, "_run_delivery", fake_deliver)
+    args = argparse.Namespace(repo="owner/repo", loop=False, interval=60.0, max_cycles=None, dry_run=False)
+
+    code = cli.work(args)
+
+    assert code == 0
+    assert calls == ["x"]  # one pass, not a periodic loop
