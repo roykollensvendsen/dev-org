@@ -67,12 +67,18 @@ A real run reads the board, chooses, and delivers — it needs the GitHub
 App credentials above and opens a real PR.
 
 `dev-org follow` is the organisation's event stream: it reads the durable
-event log (PostgreSQL, issue #90) and prints every event with its timestamp —
-event type, time, task, and source — so an operator sees a trace of what the
-organisation does. When the durable log is unreachable it falls back to the
-temporary trace and says so. With neither available it is quiet and honest
-(here the durable log is made unreachable on purpose, so the example is the
-same on every machine):
+event log (PostgreSQL, issue #90) and prints each event with its timestamp —
+the moment, event type, task, attempt, the engine/model that ran it, and the
+payload insight (the files changed or the commit subject). Repeated
+identical poll rows from an engine's working-tree poll collapse into one
+row with a count, so the operator follows the distinct steps of a delivery
+rather than a flood of near-identical lines (issue #199). With `--task <id>`
+(or a `--since`/`--until` time range) it looks back: it reads that
+delivery's (or that window's) events and shows only their distinct steps, in
+order. When the durable log is unreachable it falls back to the temporary
+trace and says so. With neither available it is quiet and honest (here the
+durable log is made unreachable on purpose, so the example is the same on
+every machine):
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org follow

@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 
@@ -36,6 +37,7 @@ from dev_org.core.message_channel import MessageChannel
 from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import WorkView
+from dev_org.core.work_view import _describe as _describe_payload
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
@@ -288,8 +290,23 @@ def follow(args: argparse.Namespace) -> int:
     after the log was reset, shows the recent tail as the seed. When the
     durable log is unreachable it falls back to the temporary JSONL trace and
     says so honestly; it never claims a full history it does not have.
+
+    Each row now carries the payload insight (files changed, commit subject)
+    and the same engine/model/attempt identity the tmux pane shows, and
+    repeated identical poll rows collapse into one row with a count, so the
+    operator follows the distinct steps of each delivery rather than the
+    engine's working-tree poll noise (issue #199).
+
+    With a ``--task`` or a time range (``--since``/``--until``) it looks back:
+    it reads that delivery's (or that window's) events and shows only their
+    distinct steps, in order — a truthful backward look into the log.
     """
-    del args
+    task = args.task_id
+    since = getattr(args, "since", None)
+    until = getattr(args, "until", None)
+    look_back = task is not None or since is not None or until is not None
+    if look_back:
+        return _follow_lookback(task=task, since=since, until=until)
     cursor = _read_follow_cursor()
     batch = _durable_follow_batch(cursor)
     if batch is None:
@@ -311,23 +328,66 @@ def follow(args: argparse.Namespace) -> int:
             )
         return 0
     events, latest, started_fresh = batch
-    if started_fresh:
-        if not events:
+    if not events:
+        if started_fresh:
             print("dev-org follow: the event log is empty.")  # noqa: T201
-            return 0
-        print(f"dev-org follow: {len(events)} event(s) in the organisation log")  # noqa: T201
-    elif not events:
-        print("dev-org follow: no new events.")  # noqa: T201
+        else:
+            print("dev-org follow: no new events.")  # noqa: T201
         return 0
-    else:
-        print(f"dev-org follow: {len(events)} new event(s) since the last refresh")  # noqa: T201
-    for event in events:
-        at = event.occurred_at or event.recorded_at
-        time = at.strftime("%H:%M:%S") if at else "??:??:??"
-        task = event.task_id or "-"
-        print(f"  {time}  {event.event_type:<20} task={task:<12} src={event.source}")  # noqa: T201
+    what = "in the organisation log" if started_fresh else "new since the last refresh"
+    steps = len(_collapse_steps(events))
+    print(f"dev-org follow: {len(events)} event(s) {what} ({steps} distinct step(s))")  # noqa: T201
+    for line in _render_follow_lines(events):
+        print(line)  # noqa: T201
     _write_follow_cursor(latest)
     return 0
+
+
+def _follow_lookback(*, task: str | None, since: str | None, until: str | None) -> int:
+    """Show one delivery's (or a time window's) distinct steps, in order (#199).
+
+    Looks back into the durable log read-only: a ``--task`` reads that
+    delivery's whole history; a time range filters the whole log. Either way
+    the events are collapsed to their distinct steps (repeated identical poll
+    rows fold into one) and printed in order — the truthful backward look the
+    live stream does not provide. Nothing here changes the board, the store, or
+    the work.
+    """
+    store = _durable_store(read_only=True)
+    if store is None:
+        print("dev-org follow: durable log unreachable; nothing to show.")  # noqa: T201
+        return 0
+    events = store.events_for_task(task) if task else store.all_events()
+    if since or until:
+        t0 = _parse_ts(since) if since else None
+        t1 = _parse_ts(until) if until else None
+        events = [e for e in events if _in_time_range(e, t0, t1)]
+    steps = _collapse_steps(events)
+    if not steps:
+        scope = f"for {task}" if task else "in that range"
+        print(f"dev-org follow: no events {scope}.")  # noqa: T201
+        return 0
+    if task:
+        print(f"dev-org follow: {len(steps)} distinct step(s) for {task}")  # noqa: T201
+    else:
+        print(  # noqa: T201
+            f"dev-org follow: {len(steps)} distinct step(s)"
+            + (f" from {since}" if since else "")
+            + (f" to {until}" if until else "")
+        )
+    for line in _render_follow_lines(events):
+        print(line)  # noqa: T201
+    return 0
+
+
+def _in_time_range(event: Event, since: datetime | None, until: datetime | None) -> bool:
+    """Whether an event falls in the requested backward-look window."""
+    at = event.occurred_at or event.recorded_at
+    if at is None:
+        return False
+    if since and at < since:
+        return False
+    return not (until and at > until)
 
 
 def workload(args: argparse.Namespace) -> int:
@@ -1005,6 +1065,152 @@ def _durable_follow_batch(cursor: int | None) -> tuple[list[Event], int, bool] |
         return events, latest, started_fresh
 
 
+@dataclass
+class _FollowStep:
+    """One throttled row of the follow stream: the distinct change and its repeats.
+
+    Multiple consecutive ``task.progress`` poll rows that observed the same
+    working tree collapse into one row, so the operator sees the distinct
+    steps of a delivery instead of the engine's ~5 s poll noise. The raw
+    event log still keeps every event; this is only the human view (issue
+    #199).
+    """
+
+    identity: tuple[object, ...]
+    event_type: str
+    task_id: str | None
+    attempt_id: str | None
+    source: str
+    occurred_at: datetime | None
+    last_occurred_at: datetime | None
+    count: int
+    insight: str
+
+
+def _step_key(event: Event) -> tuple[object, ...]:
+    """The throttling identity of one event; identical neighbours collapse.
+
+    A ``task.progress`` poll row (``payload["files"]``) collapses with the
+    next identical row of the same task — poll noise, not a new step. A
+    commit is its own step (each commit is one real change); every other
+    event is its own step. Two events that differ in identity are never
+    merged.
+    """
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    if event.event_type == "task.progress":
+        files = payload.get("files")
+        if isinstance(files, list):
+            return (event.event_type, event.task_id, ("files", tuple(sorted(str(f) for f in files))))
+        commit = payload.get("commit")
+        if isinstance(commit, str):
+            return (event.event_type, event.task_id, ("commit", commit))
+    return (event.event_type, event.task_id, event.id)
+
+
+def _event_insight(event: Event) -> str:
+    """The payload insight of one event, in the operator's words.
+
+    Progress shows what the engine actually changed (files, then the commit
+    subject) through the same description the work view uses; a session start
+    is labelled so the stream is not a silent gap.
+    """
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    if event.event_type == "task.progress":
+        return _describe_payload(payload)
+    if event.event_type == "session.started":
+        return "session started"
+    text = payload.get("text")
+    if isinstance(text, str) and text.strip():
+        return f"{text.strip()[:120]}"
+    return ""
+
+
+def _collapse_steps(events: list[Event]) -> list[_FollowStep]:
+    """Collapse consecutive identical poll rows into one step (issue #199).
+
+    Each event becomes a step, except a ``task.progress``/``files`` row
+    identical to its immediate predecessor, which is folded into it with a
+    count. This is the throttle that keeps ~30 poll rows from flooding the
+    view while the raw log still carries every event.
+    """
+    steps: list[_FollowStep] = []
+    for event in events:
+        key = _step_key(event)
+        at = event.occurred_at or event.recorded_at
+        if steps and steps[-1].identity == key:
+            step = steps[-1]
+            step.count += 1
+            if at and (step.last_occurred_at is None or at > step.last_occurred_at):
+                step.last_occurred_at = at
+            continue
+        steps.append(
+            _FollowStep(
+                identity=key,
+                event_type=event.event_type,
+                task_id=event.task_id,
+                attempt_id=event.attempt_id,
+                source=event.source,
+                occurred_at=at,
+                last_occurred_at=at,
+                count=1,
+                insight=_event_insight(event),
+            )
+        )
+    return steps
+
+
+def _follow_model_map(events: list[Event]) -> dict[tuple[str, str | None], str]:
+    """The engine model per (task, attempt) from recorded session starts.
+
+    The model an engine used to run a delivery lives in the ``session.started``
+    event payload (issue #183); reading it back lets ``follow`` tell the same
+    story as the tmux pane. Unknown string when a start is not in view.
+    """
+    models: dict[tuple[str, str | None], str] = {}
+    for event in events:
+        if event.event_type != "session.started" or not event.task_id:
+            continue
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        model = payload.get("model")
+        if isinstance(model, str) and model:
+            models[(event.task_id, event.attempt_id)] = model
+    return models
+
+
+def _render_follow_lines(events: list[Event]) -> list[str]:
+    """The follow rows for events: throttled, with payload insight and identity.
+
+    Renders the distinct steps (repeats collapsed), carrying on each row the
+    moment, event type, task, attempt, engine/source, model, and the payload
+    insight (files changed or commit subject). The engine/model/attempt
+    identifiers match what the tmux pane shows, so the CLI and the pane tell
+    the same story (issue #183, #199).
+    """
+    models = _follow_model_map(events)
+    lines: list[str] = []
+    for step in _collapse_steps(events):
+        at = step.occurred_at
+        time = at.strftime("%H:%M:%S") if at else "??:??:??"
+        task = step.task_id or "-"
+        attempt = step.attempt_id or "-"
+        model = (models.get((step.task_id, step.attempt_id)) if step.task_id else None) or "-"
+        count = f" x{step.count}" if step.count > 1 else ""
+        parts = [
+            f"{time}  ",
+            f"{step.event_type:<20}",
+            f"task={task:<14}",
+            f"attempt={attempt:<24}",
+            f"engine={step.source:<9}",
+            f"model={model}",
+        ]
+        if step.insight:
+            parts.append(f" {step.insight}")
+        if count:
+            parts.append(count)
+        lines.append("  " + " ".join(parts))
+    return lines
+
+
 #: tmux status colours: green = working, yellow = stale/waiting, red = stopped.
 _ANSI = {"green": "\033[32m", "yellow": "\033[33m", "red": "\033[31m", "off": "\033[0m"}
 
@@ -1657,6 +1863,10 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="compare: comma-separated measures to hide (volume,priority,wait,complexity,quality)",
     )
+    parser.add_argument(
+        "--since", default=None, help="follow: look back starting at this ISO time (e.g. 2026-12-01T09:00:00)"
+    )
+    parser.add_argument("--until", default=None, help="follow: look back up to this ISO time")
     parser.add_argument("--from", dest="from_role", default=None, help="message: the sender's role")
     parser.add_argument("--to", dest="to_role", default=None, help="message: the recipient's role")
     parser.add_argument(
