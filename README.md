@@ -66,6 +66,32 @@ dev-org work: dry run, no PR opened.
 A real run reads the board, chooses, and delivers — it needs the GitHub
 App credentials above and opens a real PR.
 
+## Explore and complete
+
+`dev-org --help` lists every command and each command's own `--help` shows
+that command's options alone, so a newcomer can read the whole surface one
+command at a time instead of facing one long flat flag list.
+
+The command line completes in bash and zsh: `dev-org completion bash` prints a
+`complete` function, `dev-org completion zsh` a `#compdef` function, both
+generated from the same command-and-option table `--help` reads, so the words
+they offer can never drift from the help:
+
+```console
+$ dev-org completion bash | head -n 3
+# bash completion for dev-org (generated from the command's own table)
+_dev-org() {
+    local cur sub i
+```
+
+Install it once in the shell's rc file:
+
+<!-- not run: alters the caller's shell configuration -->
+```bash
+eval "$(dev-org completion bash)"        # bash
+source <(dev-org completion zsh)         # zsh
+```
+
 `dev-org follow` is the organisation's event stream: it reads the durable
 event log (PostgreSQL, issue #90) and prints each event with its timestamp —
 the moment, event type, task, attempt, the engine/model that ran it, and the
@@ -202,6 +228,45 @@ git clone https://github.com/roykollensvendsen/dev-org.git
 cd dev-org
 uv sync --all-extras
 ```
+
+## A day of work
+
+The everyday loop is *pick → watch → steer → review → merge*. Each stage is a
+small command a newcomer can find in `--help`; `work` opens the delivery's own
+pull request, and merging it happens on the board.
+
+**Pick** the next clear issue (dry run shows the shape without touching the
+board):
+
+```console
+$ dev-org work --dry-run
+dev-org work: would pick the next clear eligible issue from the board.
+dev-org work: dry run, no PR opened.
+```
+
+**Watch** it run:
+
+```console
+$ dev-org tmux
+dev-org tmux: no deliveries in flight right now.
+```
+
+**Steer** a live delivery, asking it to act or explain:
+
+```console
+$ dev-org steer --task t-GH-999 --text "check the failing test"
+dev-org steer: no engine session recorded for task t-GH-999.
+```
+
+**Review** what a delivery actually did (read the transcript, or just its
+distinct steps):
+
+```console
+$ dev-org session --task t-GH-999
+dev-org session: no engine session recorded for task t-GH-999.
+```
+
+**Merge** the pull request the delivery opened, on the board.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the change workflow and CI gates.
 The repository-specific agent instructions are in [AGENTS.md](AGENTS.md), and

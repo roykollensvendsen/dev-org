@@ -14,7 +14,7 @@ import sys
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import psycopg
 
@@ -26,6 +26,8 @@ from dev_org.agents.session_history import (
     transcript_supported,
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
+from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
+from dev_org.completion import script as completion_script
 from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import (
@@ -57,6 +59,7 @@ if TYPE_CHECKING:
 COMMANDS: tuple[str, ...] = (
     "check",
     "compare",
+    "completion",
     "deliver",
     "follow",
     "init",
@@ -467,6 +470,20 @@ def compare(args: argparse.Namespace) -> int:
             parts.append(f"done={row['completed']} fail/interrupt={row['failed_or_interrupted']}")
         print(f"  {' | '.join(parts)}")  # noqa: T201
     print(f"  basis: {rows[0]['basis']}")  # noqa: T201
+    return 0
+
+
+def completion(args: argparse.Namespace) -> int:
+    """Print a shell completion script for bash or zsh (t-GH-202).
+
+    ``dev-org completion bash`` prints a ``complete`` function to install with
+    ``eval "$(dev-org completion bash)"`` in the shell's rc file. The script
+    is generated from the same command-and-option table the parser reads, so
+    the words it completes are always the options ``--help`` documents — the
+    two cannot drift. It is a view over the command surface; nothing here
+    touches the board or the work.
+    """
+    print(completion_script(args.shell).rstrip("\n"))  # noqa: T201
     return 0
 
 
@@ -1881,101 +1898,100 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     return 0
 
 
+#: command name -> the handler that runs it; shared by dispatch and by the
+#: per-command help descriptions build_parser attaches.
+_HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
+    "check": check,
+    "compare": compare,
+    "completion": completion,
+    "deliver": deliver,
+    "follow": follow,
+    "init": init,
+    "message": message,
+    "reconstruct": reconstruct,
+    "session": session,
+    "sessions": sessions_cmd,
+    "steer": steer,
+    "tmux": tmux,
+    "work": work,
+    "workload": workload,
+}
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The dev-org argument parser: one subparser per command (t-GH-202).
+
+    Every command is its own submapping with only its own options, so
+    ``dev-org --help`` lists the commands and ``dev-org <command> --help``
+    shows that command's options alone — the surface a newcomer explores. The
+    epilog turns that surface into the everyday workflows by naming, for each
+    workflow stage, the command that reaches it.
+    """
+    parser = argparse.ArgumentParser(
+        prog="dev-org",
+        description=__doc__,
+        epilog=_workflow_epilog(),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    subparsers = parser.add_subparsers(dest="command", title="commands", metavar="<command>")
+    for name in COMMANDS:
+        subparser = subparsers.add_parser(
+            name,
+            help=COMMAND_HELP[name],
+            description=(_HANDLER[name].__doc__ or COMMAND_HELP[name]),
+        )
+        if name == "completion":
+            subparser.add_argument(
+                "shell",
+                nargs="?",
+                choices=("bash", "zsh"),
+                default="bash",
+                help="the shell to print a completion script for (default bash)",
+            )
+        for option in COMMAND_OPTIONS[name]:
+            _add_option(subparser, option)
+    return parser
+
+
+def _add_option(parser: argparse.ArgumentParser, option: Option) -> None:
+    """Add one table option to a parser, translating its kind to argparse."""
+    kwargs: dict[str, Any] = {"help": option.help}
+    if option.action == "store_true":
+        kwargs["action"] = "store_true"
+    else:
+        kwargs["default"] = option.default
+        if option.kind == "float":
+            kwargs["type"] = float
+    if option.dest:
+        kwargs["dest"] = option.dest
+    parser.add_argument(*option.flags, **kwargs)
+
+
+def _workflow_epilog() -> str:
+    """The help epilog: how a newcomer reaches each everyday workflow stage."""
+    return (
+        "Common workflows:\n"
+        "  pick    dev-org work --dry-run        (dry run: the shape of the choice)\n"
+        "  pick    dev-org work                  (choose the next clear issue and deliver it)\n"
+        "  watch   dev-org follow                (live event stream)\n"
+        "  watch   dev-org tmux                  (work view as a tmux group)\n"
+        '  steer   dev-org steer --task t-GH-77 --text "..."   (into a live delivery)\n'
+        "  review  dev-org session --task t-GH-77  (read a delivery's transcript)\n"
+        "  review  dev-org follow --task t-GH-77  (that delivery's distinct steps)\n"
+        "  merge   the delivery opens its own pull request; merge it on the board\n"
+        "Completion:\n"
+        '  bash   eval "$(dev-org completion bash)"   (add to ~/.bashrc)\n'
+        "  zsh    source <(dev-org completion zsh)    (add to ~/.zshrc)"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     """Parse arguments and dispatch. Returns a process exit code."""
-    parser = argparse.ArgumentParser(prog="dev-org", description=__doc__)
-    if COMMANDS:
-        parser.add_argument("command", nargs="?", choices=COMMANDS)
-    parser.add_argument("--repo", default="roykollensvendsen/dev-org", help="the GitHub repository")
-    parser.add_argument("--issue", default=None, help="the issue number to deliver")
-    parser.add_argument("--workspace", default=None, help="the working copy for the engine")
-    parser.add_argument(
-        "--node",
-        default=None,
-        help="deliver/work: run the engine session on this remote worker node instead of locally (#201)",
-    )
-    parser.add_argument(
-        "--task", dest="task_id", default=None, help="the task id whose engine session to show"
-    )
-    parser.add_argument(
-        "--attempt",
-        dest="attempt_id",
-        default=None,
-        help="the run identity of the attempt whose session to show (default: the newest)",
-    )
-    parser.add_argument("--text", default=None, help="steer: the text to send into the task's engine session")
-    parser.add_argument(
-        "--hide",
-        default=None,
-        help="compare: comma-separated measures to hide (volume,priority,wait,complexity,quality)",
-    )
-    parser.add_argument(
-        "--since", default=None, help="follow: look back starting at this ISO time (e.g. 2026-12-01T09:00:00)"
-    )
-    parser.add_argument("--until", default=None, help="follow: look back up to this ISO time")
-    parser.add_argument("--from", dest="from_role", default=None, help="message: the sender's role")
-    parser.add_argument("--to", dest="to_role", default=None, help="message: the recipient's role")
-    parser.add_argument(
-        "--kind", default=None, help="message: question, answer, or handover (default question)"
-    )
-    parser.add_argument(
-        "--reply-to", dest="reply_to", default=None, help="message: the question's message id"
-    )
-    parser.add_argument(
-        "--sessions-action", dest="sessions_action", default=None, help="sessions: register, revoke, or list"
-    )
-    parser.add_argument("--actor", dest="actor_id", default=None, help="session/steer/sessions: the actor id")
-    parser.add_argument("--project", dest="project_id", default=None, help="session: the caller's project id")
-    parser.add_argument(
-        "--org", dest="organization_id", default=None, help="session: the caller's organization id"
-    )
-    parser.add_argument("--role", dest="role", default=None, help="session: the caller's role")
-    parser.add_argument(
-        "--client", dest="client_type", default=None, help="sessions: dashboard, mcp, or voice"
-    )
-    parser.add_argument(
-        "--session", dest="session_id", default=None, help="sessions: the session id to revoke"
-    )
-    parser.add_argument(
-        "--dry-run", action="store_true", help="show what would be delivered without opening a PR"
-    )
-    parser.add_argument(
-        "--loop",
-        action="store_true",
-        help="work: keep choosing and delivering one issue per cycle until interrupted (issue #212)",
-    )
-    parser.add_argument(
-        "--interval",
-        type=float,
-        default=60,
-        help="work --loop: seconds between cycles (default 60; 0 allowed for tests and scheduled runs)",
-    )
-    parser.add_argument(
-        "--max-cycles",
-        type=int,
-        default=None,
-        help="work --loop: stop after this many cycles (default: run until interrupted)",
-    )
-    parser.add_argument("--apply", action="store_true", help="tmux: create or update real devorg- sessions")
+    parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "deliver" and not args.issue:
         parser.error("deliver needs --issue <number>")
-    dispatch = {
-        "check": check,
-        "compare": compare,
-        "deliver": deliver,
-        "follow": follow,
-        "init": init,
-        "message": message,
-        "reconstruct": reconstruct,
-        "session": session,
-        "sessions": sessions_cmd,
-        "steer": steer,
-        "tmux": tmux,
-        "work": work,
-        "workload": workload,
-    }
-    handler = dispatch.get(args.command)
+    handler = _HANDLER.get(args.command)
     if handler is not None:
         return handler(args)
     sys.stdout.write("dev-org: nothing to do yet; try 'dev-org check', 'dev-org work', or 'dev-org init'\n")
