@@ -271,7 +271,7 @@ def test_the_persistence_contract_runs_against_two_adapters_with_the_same_result
         store = PostgresStore(conn)
         # TRUNCATE goes through the guard and runs only on the disposable
         # database, never the operational devorg (t-GH-166).
-        _pg.wipe_connection(conn)
+        _pg.wipe_connection(conn, expected=_pg.dbname_of(pg_test_dsn))
         assert _persistence_contract(store) == in_memory
     finally:
         conn.close()
