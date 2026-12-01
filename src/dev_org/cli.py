@@ -26,7 +26,12 @@ from dev_org.agents.session_history import (
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import DeliveryError, DeliveryRunner, delivery_branch, make_policy
+from dev_org.core.delivery import (
+    DeliveryError,
+    DeliveryRunner,
+    delivery_branch,
+    make_policy,
+)
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.tmux_sessions import TmuxSessions
@@ -536,7 +541,15 @@ def reconstruct(args: argparse.Namespace) -> int:
         store = PostgresStore(conn)
         records = _read_trace_records(trace)
         events = [
-            _event_from_trace(r, task_id=str(r.get("task_id") or ""), attempt_id="")
+            # Each trace record names the run identity it describes (or is
+            # task-scoped when it has none); reconstruction preserves that so
+            # an attempt's history is rebuilt under its own attempt (issue
+            # #193), never mixed into the whole task.
+            _event_from_trace(
+                r,
+                task_id=str(r.get("task_id") or ""),
+                attempt_id=str(r.get("attempt_id") or ""),
+            )
             for r in records
             if r.get("task_id") is not None
         ]
@@ -577,9 +590,11 @@ def session(args: argparse.Namespace) -> int:
     store, or the work.
     """
     task_id = args.task_id or ""
-    record = _session_record_for_task(task_id)
+    attempt_id = args.attempt_id or ""
+    record = _session_record_for_task(task_id, attempt_id or None)
     if not record or not record.get("session_id"):
-        print(f"dev-org session: no engine session recorded for task {task_id}.")  # noqa: T201
+        suffix = f" attempt {attempt_id} for" if attempt_id else "for"
+        print(f"dev-org session: no engine session recorded {suffix} task {task_id}.")  # noqa: T201
         return 0
     if not transcript_supported(str(record["engine"])):
         # A second engine that cannot serve history must not masquerade as an
@@ -620,10 +635,12 @@ def steer(args: argparse.Namespace) -> int:
     """
     task_id = args.task_id or ""
     text = args.text or ""
+    attempt_id = args.attempt_id or ""
     del args
-    session_id = _engine_session_id_for_task(task_id)
+    session_id = _engine_session_id_for_task(task_id, attempt_id or None)
     if not session_id:
-        print(f"dev-org steer: no engine session recorded for task {task_id}.")  # noqa: T201
+        suffix = f" attempt {attempt_id} for" if attempt_id else "for"
+        print(f"dev-org steer: no engine session recorded {suffix} task {task_id}.")  # noqa: T201
         return 0
     try:
         message_id = SessionSteer().steer(session_id=session_id, text=text)
@@ -634,19 +651,35 @@ def steer(args: argparse.Namespace) -> int:
     return 0
 
 
-def _engine_session_id_for_task(task_id: str) -> str | None:
-    """The engine session id recorded for a task, from the durable log.
+def _engine_session_id_for_task(task_id: str, attempt_id: str | None = None) -> str | None:
+    """The engine session id recorded for a task (and attempt), from the durable log.
 
-    Reads the newest ``session.started`` event for the task and returns its
-    ``engine_session_id`` payload (issue #155). None when the durable log is
-    unreachable or the task has no recorded session — the caller reports that
+    Reads ``session.started`` events for the task and returns their
+    ``engine_session_id`` payload (issue #155). By default the newest matching
+    event wins; when ``attempt_id`` is given, only that attempt's events are
+    considered, so an operator can select an earlier run whose session the
+    scenario otherwise shadows. None when the durable log is unreachable or
+    no matching event has a recorded session — the caller reports that
     honestly instead of guessing.
     """
     events = _durable_events()
     if not events:
         return None
+    return _session_id_for_attempt(events, task_id, attempt_id)
+
+
+def _session_id_for_attempt(events: list[Event], task_id: str, attempt_id: str | None = None) -> str | None:
+    """The engine session id of the newest matching ``session.started`` event.
+
+    A pure scan over events so the attempt-selection rule is unit-testable
+    (issue #193). Without ``attempt_id`` the newest session for the task wins;
+    with it, events not tagged with that run identity are skipped, so a prior
+    attempt's own session can be selected even after a later one exists.
+    """
     for event in reversed(events):
         if event.event_type != "session.started" or event.task_id != task_id:
+            continue
+        if attempt_id and event.attempt_id != attempt_id:
             continue
         payload = event.payload if isinstance(event.payload, dict) else {}
         session_id = payload.get("engine_session_id")
@@ -655,7 +688,7 @@ def _engine_session_id_for_task(task_id: str) -> str | None:
     return None
 
 
-def _session_record_for_task(task_id: str) -> dict[str, object] | None:
+def _session_record_for_task(task_id: str, attempt_id: str | None = None) -> dict[str, object] | None:
     """The session id, engine, and scope recorded for a task (durable log).
 
     The newest ``session.started`` event for the task is the authoritative
@@ -663,12 +696,17 @@ def _session_record_for_task(task_id: str) -> dict[str, object] | None:
     that ran the delivery (the event's ``source``), and the task's own
     organization and project scope. None when the durable log is unreachable
     or the task has no recorded session, so the caller reports that honestly.
+    When ``attempt_id`` is given, only that run identity's events are
+    considered, so a prior attempt's own session and scope can be selected
+    (issue #193), the same rule ``_session_id_for_attempt`` applies.
     """
     events = _durable_events()
     if not events:
         return None
     for event in reversed(events):
         if event.event_type != "session.started" or event.task_id != task_id:
+            continue
+        if attempt_id and event.attempt_id != attempt_id:
             continue
         payload = event.payload if isinstance(event.payload, dict) else {}
         session_id = payload.get("engine_session_id")
@@ -937,10 +975,24 @@ def _ingest_trace_record(record: dict[str, object], store: InMemoryStore) -> int
                 priority="P2",
             )
         )
-    attempt = store.attempts_for_task(task_id)
-    if not attempt:
-        store.save_attempt(Attempt(id=f"a-{task_id}", task_id=task_id, status="running"))
-    store.append_event(_event_from_trace(record, task_id=task_id, attempt_id=f"a-{task_id}"))
+    attempt_id = record.get("attempt_id")
+    if isinstance(attempt_id, str) and attempt_id:
+        # The record names its own run identity (issue #193): give that run
+        # its own attempt row so a retry/restart does not overwrite an
+        # earlier attempt's history in the store.
+        if store.get_attempt(attempt_id) is None:
+            store.save_attempt(Attempt(id=attempt_id, task_id=task_id, status="running"))
+    else:
+        # A record without an attempt (a loop summary or a legacy line): fold
+        # it into the task's most recent attempt when one exists, else keep
+        # the task-scoped attempt as before.
+        existing = store.attempts_for_task(task_id)
+        if existing:
+            attempt_id = existing[-1].id
+        else:
+            attempt_id = f"a-{task_id}"
+            store.save_attempt(Attempt(id=attempt_id, task_id=task_id, status="running"))
+    store.append_event(_event_from_trace(record, task_id=task_id, attempt_id=attempt_id))
     return 1
 
 
@@ -1200,6 +1252,10 @@ def _record_session_start(start: dict[str, object]) -> None:
         "organization_id": "o-1",
         "project_id": "p-1",
         "source": str(start.get("engine") or "acp"),
+        # The attempt's own run identity at the top of the record too, so the
+        # trace loaders and reconstruction can attribute this start to its
+        # run rather than the whole task (issue #193).
+        "attempt_id": str(start.get("attempt_id") or "a-" + str(start["task_id"])),
         "occurred_at": datetime.now(UTC).isoformat(),
         "payload": {
             "session_started": True,
@@ -1245,7 +1301,14 @@ def _durable_event_sink() -> Callable[[dict[str, object]], None] | None:
                         title=str(record.get("title") or task_id),
                     )
                 )
-            store.append_event(_event_from_trace(record, task_id=task_id, attempt_id=""))
+            # Attribute the event to the run identity the record names (issue
+            # #193), so the durable log keeps each attempt's history separate
+            # from the task's other attempts; an event with no attempt stays
+            # task-scoped.
+            attempt_id = str(record.get("attempt_id") or "")
+            if task_id and attempt_id and store.get_attempt(attempt_id) is None:
+                store.save_attempt(Attempt(id=attempt_id, task_id=task_id, status="running"))
+            store.append_event(_event_from_trace(record, task_id=task_id, attempt_id=attempt_id))
         except Exception:  # noqa: BLE001 - a durable-log write never fails the delivery
             return
 
@@ -1380,18 +1443,24 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     # session. Best-effort; never blocks the delivery.
     task_id = f"t-{external_id}"
     engine_name = getattr(engine, "engine_name", "acp")
+    # This run's own stable identity (issue #193): the same run token that
+    # fences the delivery lease becomes the attempt's id, so the recorded
+    # session start below, the events the engine journals, and the work view
+    # all attribute this attempt to the same run — distinct from any earlier
+    # attempt of the same issue after a retry or a restart.
+    attempt_id = f"a-{task_id}-{run_token}"
     start = {
         "task_id": task_id,
         "external_id": external_id,
         "title": external_id,
         "engine": engine_name,
         "model": _engine_model() or "default",
-        "attempt_id": f"a-{task_id}",
+        "attempt_id": attempt_id,
     }
     _record_session_start(start)
     _apply_tmux_view(start=start)
     try:
-        result = runner.deliver(external_id=external_id)
+        result = runner.deliver(external_id=external_id, attempt_id=attempt_id)
     except DeliveryError as error:
         # The delivery failed; release this run's own claim so the issue stays
         # retryable on the board (a genuine retry, not a concurrent duplicate).
@@ -1420,6 +1489,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workspace", default=None, help="the working copy for the engine")
     parser.add_argument(
         "--task", dest="task_id", default=None, help="the task id whose engine session to show"
+    )
+    parser.add_argument(
+        "--attempt",
+        dest="attempt_id",
+        default=None,
+        help="the run identity of the attempt whose session to show (default: the newest)",
     )
     parser.add_argument("--text", default=None, help="steer: the text to send into the task's engine session")
     parser.add_argument(

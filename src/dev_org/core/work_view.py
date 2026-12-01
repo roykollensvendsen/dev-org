@@ -71,8 +71,11 @@ class WorkView:
             task = self.store.get_task(attempt.task_id)
             if task is None:
                 continue
+            # Each attempt reads only its own run's events (issue #193): a
+            # task's retries/restarts produce one row per attempt, each with
+            # its own attributable history, never the task's other attempts.
             events = sorted(
-                self.store.events_for_task(task.id),
+                self.store.events_for_attempt(attempt.id),
                 key=lambda e: e.recorded_at or e.occurred_at,
             )
             rows.append(self._row(task=task, attempt=attempt, events=events))
@@ -209,7 +212,7 @@ class WorkView:
                 actor.by_priority[priority] += 1
             if task.created_at is not None and attempt.started_at is not None:
                 actor.wait_seconds.append(max((attempt.started_at - task.created_at).total_seconds(), 0))
-        for event in self.store.events_for_task(attempt.task_id):
+        for event in self.store.events_for_attempt(attempt.id):
             if event.event_type != "task.progress":
                 continue
             payload = event.payload if isinstance(event.payload, dict) else {}
@@ -229,6 +232,7 @@ class WorkView:
         in_state = self._in_state(attempt, events)
         return {
             "task_id": task.id,
+            "attempt_id": attempt.id,
             "external_id": task.external_id or "",
             "title": task.title,
             "priority": task.priority,
