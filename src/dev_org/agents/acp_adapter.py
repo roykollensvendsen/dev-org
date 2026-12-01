@@ -329,7 +329,11 @@ class AcpAdapter:
         final_status = git("status", "--porcelain").strip()
         if final_status:
             git("add", "-A")
-            git("commit", "-m", f"feat: deliver {task.id} (budget reached)")
+            # Conventional-commits (crate-ci/committed) requires a capitalized
+            # subject; a lowercase "deliver" fails the commits CI check and
+            # blocks the PR (issue #185). The subject names the issue, not a
+            # bare verb, so it reads as a feat and passes the lint.
+            git("commit", "-m", f"feat: Deliver {task.id} (budget reached)")
             return git("rev-parse", "HEAD").strip()
         message = f"engine made no change in {budget_s // 60} minutes; nothing opened"
         raise EngineError(message)
@@ -385,7 +389,10 @@ class AcpAdapter:
         final_status = git("status", "--porcelain").strip()
         if final_status:
             git("add", "-A")
-            git("commit", "-m", f"feat: deliver {task.id}")
+            # Conventional-commits (crate-ci/committed) requires a capitalized
+            # subject; a lowercase "deliver" fails the commits CI check and
+            # blocks the PR (issue #185).
+            git("commit", "-m", f"feat: Deliver {task.id}")
             return git("rev-parse", "HEAD").strip()
         message = "engine made no change; nothing opened"
         raise EngineError(message)
