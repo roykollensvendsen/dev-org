@@ -15,10 +15,12 @@ nobody sees. Every verb the command has must appear in at least one block that
 is run, so a verb cannot be added without a worked example.
 """
 
+import os
 import pathlib
 import re
 import shutil
 import subprocess
+import tempfile
 
 import pytest
 
@@ -86,6 +88,26 @@ def test_the_documentation_shows_at_least_one_command():
 @pytest.mark.skipif(shutil.which("dev-org") is None, reason="the command is not installed")
 @pytest.mark.parametrize(("page", "command", "expected"), CASES, ids=[c[1][:40] for c in CASES])
 def test_a_documented_command_prints_what_the_page_says(page: str, command: str, expected: str):
+    # Run with an isolated HOME so trace/config state from prior runs (the
+    # overnight deliveries, a previous test) cannot leak in: the documented
+    # output must be deterministic, not depend on what ~/.config/dev-org holds
+    # (issue #216).
+    # Commands that read the persistent trace/config state (tmux, follow,
+    # session, steer) must not see state from prior runs (the overnight
+    # deliveries, a previous test): run them with an isolated HOME so the
+    # documented output is deterministic (issue #216). Other commands (check,
+    # init, deliver, work) need the real configuration or are config-free, so
+    # they keep it.
+    isolated = any(word in command for word in ("tmux", "session", "steer", "follow"))
+    if isolated:
+        with tempfile.TemporaryDirectory() as isolated_home:
+            env = {**os.environ, "HOME": isolated_home}
+            r = subprocess.run(  # noqa: S602 - the documented command under test
+                command, shell=True, capture_output=True, text=True, cwd=ROOT, env=env, check=False
+            )
+            got = (r.stdout + r.stderr).strip()
+            assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
+        return
     r = subprocess.run(command, shell=True, capture_output=True, text=True, cwd=ROOT, check=False)  # noqa: S602
     got = (r.stdout + r.stderr).strip()
     assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"

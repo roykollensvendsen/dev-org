@@ -107,6 +107,28 @@ class TmuxSessions:
             names.append(name)
         return names, diagnostics
 
+    def remove_stale(self, active_names: list[str]) -> list[str]:
+        """Kill devorg- sessions that are no longer active; return removed names.
+
+        A finished delivery leaves its tmux session behind, so the next
+        reconcile would show it as "in flight" even though its delivery has
+        ended (issue #216). This lists the existing ``devorg-*`` sessions and
+        removes every one that is not among ``active_names``. Best-effort and
+        silent on failure, matching the reconciler's contract: a tmux problem
+        never fails the delivery.
+        """
+        active = set(active_names)
+        removed: list[str] = []
+        code, out = self.run(["tmux", "list-sessions", "-F", "#{session_name}"])
+        if code != 0:
+            return removed  # cannot list; leave sessions alone
+        for line in out.splitlines():
+            name = line.strip()
+            if name.startswith("devorg-") and name not in active:
+                self.run(["tmux", "kill-session", "-t", name])
+                removed.append(name)
+        return removed
+
     def _render_view(self, row: dict[str, object]) -> str | None:
         """The view command for one row: fixed command or rendered per row."""
         view = self.view_command

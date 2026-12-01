@@ -925,6 +925,16 @@ def tmux(args: argparse.Namespace) -> int:
     store = InMemoryStore()
     loaded = _load_trace(trace, store)
     if not loaded:
+        if args.apply:
+            # Even with no trace, leftover devorg- sessions from finished
+            # deliveries must be removed, or they would look "in flight"
+            # forever (issue #216).
+            removed = TmuxSessions(view_command=_tmux_view_command).remove_stale([])
+            if removed:
+                print(f"dev-org tmux: removed {len(removed)} ended delivery session(s).")  # noqa: T201
+            else:
+                print("dev-org tmux: no deliveries in flight right now.")  # noqa: T201
+            return 0
         print("dev-org tmux: no deliveries in flight right now.")  # noqa: T201
         return 0
     rows = WorkView(store=store).snapshot()
@@ -1137,7 +1147,14 @@ def _reconcile_tmux(
     rows = _enrich_rows_with_models(rows)
     view = _tmux_view_command
     history = "while true; do clear; dev-org session --task {task_id} 2>/dev/null; sleep 5; done"
-    return TmuxSessions(view_command=view, history_command=history).apply(rows)
+    service = TmuxSessions(view_command=view, history_command=history)
+    names, diagnostics = service.apply(rows)
+    # Sessions whose deliveries ended must not linger and look "in flight"
+    # (issue #216): remove every devorg- session that is not an active row.
+    stale = service.remove_stale(names)
+    for name in stale:
+        diagnostics.append(f"{name}: delivery ended; session removed")
+    return names, diagnostics
 
 
 def _rows_with_start(

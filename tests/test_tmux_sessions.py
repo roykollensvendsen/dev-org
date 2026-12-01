@@ -36,23 +36,19 @@ class FakeTmux:
         kind = command[:2]
         if kind == ["tmux", "has-session"]:
             return (0, "") if command[3] in self.sessions else (1, "no session")
+        if kind == ["tmux", "list-sessions"]:
+            return (0, "\n".join(sorted(self.sessions)) + ("\n" if self.sessions else ""))
+        if kind == ["tmux", "kill-session"]:
+            self.sessions.discard(command[3])
+            self.panes.pop(command[3] + ":0", None)
         if kind == ["tmux", "new-session"]:
-            if "new-session" in self.fail_commands:
-                return (1, "create refused")
-            name = command[4]
-            self.sessions.add(name)
-            start = command[7] if len(command) > 7 else ""
-            self.panes[f"{name}:0"] = [start]
+            return self._new_session(command)
         if kind == ["tmux", "split-window"]:
             if "split-window" in self.fail_commands:
                 return (1, "split refused")
             self.panes.setdefault(command[3], []).append(command[5])
         if kind == ["tmux", "display-message"]:
-            target = command[3]
-            window, index = target.rsplit(".", 1)
-            if self.panes.get(window) is None or int(index) >= len(self.panes[window]):
-                return (1, "no pane")
-            return (0, _pane_state(self.panes[window][int(index)], dead=target in self.dead_panes))
+            return self._display_message(command)
         if kind == ["tmux", "respawn-pane"]:
             window, index = command[3].rsplit(".", 1)
             panes = self.panes.setdefault(window, [])
@@ -60,6 +56,24 @@ class FakeTmux:
                 panes.append("")
             panes[int(index)] = command[5]
         return (0, "")
+
+    def _new_session(self, command: list[str]) -> tuple[int, str]:
+        """Create a session in the double, honouring a configured failure."""
+        if "new-session" in self.fail_commands:
+            return (1, "create refused")
+        name = command[4]
+        self.sessions.add(name)
+        start = command[7] if len(command) > 7 else ""
+        self.panes[f"{name}:0"] = [start]
+        return (0, "")
+
+    def _display_message(self, command: list[str]) -> tuple[int, str]:
+        """The pane state answer for one target, or 1 when the pane is gone."""
+        target = command[3]
+        window, index = target.rsplit(".", 1)
+        if self.panes.get(window) is None or int(index) >= len(self.panes[window]):
+            return (1, "no pane")
+        return (0, _pane_state(self.panes[window][int(index)], dead=target in self.dead_panes))
 
 
 def _pane_state(start_command: str, *, dead: bool) -> str:
@@ -267,6 +281,44 @@ def test_a_split_failure_is_surfaced_never_raised() -> None:
     assert names == ["devorg-t-GH-95"]
     assert "devorg-t-GH-95" in tmux.sessions  # the view session exists anyway
     assert any("cannot create history pane" in d for d in diagnostics)
+
+
+def test_a_finished_deliverys_session_is_removed_on_reconcile() -> None:
+    """A session whose delivery is no longer active is killed, not shown in flight.
+
+    The leak (issue #216): a finished delivery left its devorg- session behind,
+    so the next reconcile showed it as "in flight" and the documented-command
+    tests failed until the operator killed stale sessions by hand. remove_stale
+    lists devorg- sessions and kills every one that is not an active row.
+    """
+    tmux = FakeTmux()
+    service = TmuxSessions(run=tmux.run, view_command="dev-org follow")
+    service.apply([_row("t-GH-95")])
+    assert "devorg-t-GH-95" in tmux.sessions  # created while active
+
+    # The delivery ended: reconcile against an empty active set.
+    removed = service.remove_stale([])
+
+    assert removed == ["devorg-t-GH-95"]
+    assert "devorg-t-GH-95" not in tmux.sessions  # the ended session is gone
+    assert any(cmd[:2] == ["tmux", "kill-session"] for cmd in tmux.commands)
+
+
+def test_remove_stale_keeps_active_sessions_and_kills_only_ended_ones() -> None:
+    """One live and one ended delivery: only the ended session is removed."""
+    tmux = FakeTmux()
+    service = TmuxSessions(run=tmux.run, view_command="dev-org follow")
+    service.apply([_row("t-GH-95"), _row("t-GH-96")])
+    assert {"devorg-t-GH-95", "devorg-t-GH-96"} <= tmux.sessions
+
+    # t-GH-96 is still active; t-GH-95 ended.
+    removed = service.remove_stale(["devorg-t-GH-96"])
+
+    assert removed == ["devorg-t-GH-95"]
+    assert "devorg-t-GH-96" in tmux.sessions  # still active, kept
+    assert "devorg-t-GH-95" not in tmux.sessions  # ended, removed
+    killed = [c[3] for c in tmux.commands if c[:2] == ["tmux", "kill-session"]]
+    assert killed == ["devorg-t-GH-95"]
 
 
 def test_a_new_session_pane_is_seeded_with_the_deliverys_context() -> None:
