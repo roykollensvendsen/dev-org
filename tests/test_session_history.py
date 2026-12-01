@@ -10,9 +10,18 @@ database file. Nothing here ever connects to the engine through ACP.
 from __future__ import annotations
 
 import json
+import pathlib
 import sqlite3
 
-from dev_org.agents.session_history import SessionHistory, SqliteSessionStore
+from dev_org.agents.session_history import (
+    SessionHistory,
+    SqliteSessionStore,
+    opencode_store_path,
+    redact,
+    transcript_supported,
+)
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 class FakeStore:
@@ -192,3 +201,79 @@ def test_a_missing_sqlite_store_renders_empty(tmp_path) -> None:
     assert store.session_exists("ses_abc") is False
     assert store.messages("ses_abc") == []
     assert store.parts("ses_abc") == []
+
+
+def test_redact_masks_sensitive_tool_input_values() -> None:
+    """A tool input under a secret key is shown as redacted, never raw."""
+    store = FakeStore(
+        messages=[_msg("m1", "assistant")],
+        parts=[
+            _part(
+                "m1",
+                "tool",
+                name="write",
+                state={"input": {"path": "keys.env", "token": "sk-abc123", "other": "kept"}},
+            )
+        ],
+    )
+    history = SessionHistory(store=store)
+
+    line = next(line for line in history.render("ses_abc") if "[tool:write]" in line)
+
+    assert "[REDACTED]" in line
+    assert "sk-abc123" not in line
+    assert "kept" in line
+    assert "keys.env" in line
+
+
+def test_redact_masks_embedded_secrets_in_prompt_text() -> None:
+    """Prompt text with an embedded credential has the secret masked."""
+    store = FakeStore(
+        messages=[_msg("m1", "user", text="Please call the API with api_key=sk-abcdef1234567890 now")]
+    )
+    history = SessionHistory(store=store)
+
+    line = next(line for line in history.render("ses_abc") if line.startswith("user>"))
+
+    assert "sk-abcdef1234567890" not in line
+    assert "[REDACTED]" in line
+
+
+def test_redact_preserves_non_sensitive_values() -> None:
+    """Ordinary prompts and inputs pass through redaction untouched."""
+    source = {"path": "src/dev_org/cli.py", "pattern": "session", "nested": ["a", "b"]}
+
+    assert redact(source) == source
+    assert redact("fix the failing test") == "fix the failing test"
+
+
+def test_redact_masks_a_known_sensitive_key() -> None:
+    """A whole dict value under a sensitive key is replaced by the marker."""
+    assert redact({"input": {"password": "hunter2", "note": "keep"}}) == {
+        "input": {"password": "[REDACTED]", "note": "keep"}
+    }
+
+
+def test_only_the_transcript_capable_engine_reports_a_readable_transcript() -> None:
+    """A second engine with no transcript surface is unavailable, not empty."""
+    assert transcript_supported("acp") is True
+    assert transcript_supported("claude_code") is False
+    assert transcript_supported("codex") is False
+    assert transcript_supported("http") is False
+
+
+def test_the_store_path_lives_on_the_engine_surface() -> None:
+    """The opencode store path is under the local user state, not in the CLI."""
+    path = opencode_store_path()
+
+    assert path.name == "opencode.db"
+    assert path.parent.name == "opencode"
+    assert ".local" in {p.name for p in path.parents}
+
+
+def test_the_cli_does_not_hardcode_the_engine_database_path() -> None:
+    """The engine store path comes from the adapter, never from the CLI text."""
+    cli_source = (ROOT / "src/dev_org/cli.py").read_text(encoding="utf-8")
+
+    assert "opencode.db" not in cli_source
+    assert "user/local" not in cli_source.lower()

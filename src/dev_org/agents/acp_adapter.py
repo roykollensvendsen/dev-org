@@ -175,6 +175,7 @@ class AcpAdapter:
             delegation="unavailable",
             usage_measurement="unavailable",
             commits_itself="unavailable",  # ACP writes files but leaves committing to a human
+            transcript="supported",  # the reader opens this engine's store read-only
         )
 
     @asynccontextmanager
