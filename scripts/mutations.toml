@@ -14,3 +14,9 @@
 # file = "src/dev_org/somewhere.py"
 # find = 'if limit_exceeded:'
 # replace = 'if False:'
+
+[[rule]]
+name = "a self-delivered PR body always ends with its Closes line"
+file = "src/dev_org/core/delivery.py"
+find = 'Closes {external_id}'
+replace = 'parts.append("")'
