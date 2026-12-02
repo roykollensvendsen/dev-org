@@ -44,7 +44,7 @@ class BoardLoop:
     and result is auditable.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the loop binds fetch, selection, delivery, sinks, and lease release
         self,
         *,
         fetch: Callable[[], list[BoardIssue]],
@@ -52,6 +52,7 @@ class BoardLoop:
         select_fn: Callable[[list[BoardIssue]], BoardIssue | None] = select,
         on_event: Callable[[str, dict[str, object]], None] | None = None,
         stop_requested: Callable[[], bool] | None = None,
+        release_delivered: Callable[[set[str]], None] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -60,11 +61,18 @@ class BoardLoop:
         ``dev-org interrupt`` stores its request there). The in-process half
         is ``request_stop``, called directly (by a signal handler or a test).
         The loop stops BETWEEN cycles and never cuts a running delivery.
+
+        ``release_delivered`` is an optional reconciliation callback (t-GH-253)
+        that releases the durable delivery lease of an issue this loop started,
+        once its PR is merged or closed (the issue no longer appears among the
+        open issues). Wiring it is the caller's job; the loop only knows the
+        contract.
         """
         self.fetch = fetch
         self.deliver = deliver
         self.select_fn = select_fn
         self.on_event = on_event or _no_event
+        self.release_delivered = release_delivered
         #: Issues this run has already started; they are never re-picked.
         self._started: set[str] = set()
         self._stop_requested = False
@@ -100,6 +108,7 @@ class BoardLoop:
         caller decides whether to wait and re-fetch.
         """
         issues = self.fetch()
+        self._reconcile_delivered({i.external_id for i in issues})
         candidates = [issue for issue in issues if issue.external_id not in self._started]
         chosen = self.select_fn(candidates)
         if chosen is None:
@@ -151,6 +160,23 @@ class BoardLoop:
             if max_cycles is None or cycles < max_cycles:
                 sleep(interval_s)
         return deliveries
+
+    def _reconcile_delivered(self, open_ids: set[str]) -> None:
+        """Release the lease of an issue this loop started once it is merged/closed.
+
+        A delivered issue's PR is eventually merged or closed, which removes the
+        issue from the board's open set. Its delivery lease (acquired at the
+        delivery entry, kept on success until the PR leaves review) must then be
+        released so the lock never lingers behind a settled issue (t-GH-253, AC
+        "released after a merged or closed PR"). The loop only learns of the
+        settle by observing the issue vanish from the open fetch; it tells the
+        caller through the ``release_delivered`` contract.
+        """
+        if self.release_delivered is None:
+            return
+        settled = {identity for identity in self._started if identity not in open_ids}
+        if settled:
+            self.release_delivered(settled)
 
     def _emit(self, event_type: str, payload: dict[str, object]) -> None:
         """Send one loop event to the audit sink."""

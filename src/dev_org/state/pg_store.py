@@ -145,6 +145,7 @@ class PostgresStore:
                 )
                 """
             )
+            cur.execute("CREATE SEQUENCE IF NOT EXISTS devorg_ownership_seq")
             cur.execute(
                 """
                 CREATE TABLE IF NOT EXISTS devorg_sessions (
@@ -516,15 +517,18 @@ class PostgresStore:
     def try_claim_operation(self, operation: dict[str, object]) -> bool:
         """Conditionally acquire a durable lease on the operation key.
 
-        The durable delivery lease (issue #168) is a stable per-issue claim:
-        acquiring it must succeed for exactly one of several concurrent or
-        restarted workers, so a second delivery for the same issue never
-        starts. The insert is conditional (``ON CONFLICT DO NOTHING``): a
-        caller wins only when the key was free. A caller retrying a claim it
-        already holds (the stored record carries the same ``token``) is a
-        lost-answer retry of its own lease, so it counts as winning again and
-        is never refused; a different ``token`` (a restart or another worker)
-        is refused. Returns True when this caller holds the lease afterwards.
+        The durable delivery lease (issue #168, t-GH-253) is a stable
+        per-issue claim: acquiring it must succeed for exactly one of several
+        concurrent or restarted workers, so a second delivery for the same
+        issue never starts. A claim also carries an ``expires_at`` deadline
+        and is renewed while its delivery runs (t-GH-253), so the conflict
+        resolution is richer than "first wins": a claim is granted to the
+        caller when (a) the key was free, (b) the stored claim carries this
+        caller's same fencing ``token`` (a lost-answer retry or a renewal of
+        its own lease), or (c) the stored claim has already expired, so this
+        caller takes it over. A stored claim held by a *different*, still-live
+        ``token`` (a restart or another worker) is refused. Returns True when
+        this caller holds the lease afterwards.
         """
         key = str(operation.get("operation_key") or "")
         if not key:
@@ -532,15 +536,57 @@ class PostgresStore:
             raise ValueError(msg)
         with self.conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO devorg_operations (operation_key, data) VALUES (%s, %s) "
-                "ON CONFLICT (operation_key) DO NOTHING",
+                """
+                INSERT INTO devorg_operations (operation_key, data) VALUES (%s, %s)
+                ON CONFLICT (operation_key) DO UPDATE SET data = EXCLUDED.data
+                WHERE (devorg_operations.data->>'token') = (EXCLUDED.data->>'token')
+                   OR ((devorg_operations.data->>'expires_at') IS NOT NULL
+                       AND (devorg_operations.data->>'expires_at')::timestamptz < now())
+                RETURNING operation_key
+                """,
                 (key, _dump_operation(operation)),
             )
-            if cur.rowcount == 1:
-                self._commit_if_standalone()
-                return True  # this caller won the free key
-        existing = self.get_operation(key)
-        return existing is not None and str(existing.get("token") or "") == str(operation.get("token") or "")
+            won = cur.fetchone() is not None
+        self._commit_if_standalone()
+        return won
+
+    def next_ownership_number(self) -> int:
+        """The next ownership number from the database sequence (t-GH-253).
+
+        Ownership numbers come from ``devorg_ownership_seq``, a monotonic
+        database sequence, so every claim (and every take-over of an expired
+        lease) carries a fresh, ordered number that never reuses an earlier
+        one, even across disconnected workers sharing the store.
+        """
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT nextval('devorg_ownership_seq')")
+            row = cur.fetchone()
+        self._commit_if_standalone()
+        return int(row[0]) if row else -1
+
+    def renew_operation(self, operation_key: str, token: str, expires_at: str) -> bool:
+        """Renew a live ownership lease's expiry, only while this run holds it.
+
+        Called by a running delivery so a long engine run does not lose its
+        lock: the stored ``expires_at`` is moved forward, but only when the
+        stored claim still carries this run's ``token``. If another worker
+        already took the lease over, renewal is refused (returns False), so a
+        run that no longer owns the issue learns immediately instead of
+        silently extending a lease it no longer holds.
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE devorg_operations
+                SET data = jsonb_set(data, '{expires_at}', %s::jsonb)
+                WHERE operation_key = %s AND data->>'token' = %s
+                RETURNING operation_key
+                """,
+                (json.dumps(expires_at), operation_key, token),
+            )
+            renewed = cur.fetchone() is not None
+        self._commit_if_standalone()
+        return renewed
 
     def release_operation(self, operation_key: str) -> None:
         """Release a durable lease so a later, genuinely new delivery can retry.

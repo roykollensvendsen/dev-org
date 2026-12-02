@@ -16,7 +16,7 @@ import sys
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
 import psycopg
@@ -274,11 +274,23 @@ def work(args: argparse.Namespace) -> int:
     def deliver(issue: BoardIssue) -> object:
         return _run_delivery(args, external_id=f"GH-{issue.external_id}")
 
+    def release_delivered(settled: set[str]) -> None:
+        """Release the delivery lease of an issue whose PR was merged or closed.
+
+        A settled issue no longer appears among the open board issues; releasing
+        its durable lease keeps no lock behind (t-GH-253). The lease key is the
+        delivery entry's ``start-t-<task>`` claim key.
+        """
+        journal = _durable_operation_journal()
+        for identity in settled:
+            journal.release(f"start-t-{identity}")
+
     loop = BoardLoop(
         fetch=lambda: _fetch_open_issues(args.repo),
         deliver=deliver,
         on_event=_loop_event_sink(),
         stop_requested=_loop_stop_marker(),
+        release_delivered=release_delivered,
     )
     if getattr(args, "loop", False):
         # A periodic run: the BoardLoop itself paces the re-fetch, so dev-org
@@ -2310,6 +2322,25 @@ def _engine_model() -> str | None:
     return None
 
 
+#: The delivery lease's expiry and renewal (t-GH-253). A claim is renewed
+#: while its delivery runs (half-lease cadence), so a long engine run does not
+#: lose its lock; an un-renewed (expired) claim can be taken over by a later
+#: delivery, and a killed delivery whose process did not reach ``finally`` is
+#: still reclaimable once its lease lapses.
+LEASE_TTL_S = 15 * 60
+
+
+def _lease_expires_at(*, now: datetime | None = None) -> str:
+    """An ``expires_at`` deadline for a delivery lease, ISO-8601 without zone.
+
+    ``datetime.fromisoformat`` round-trips this value in both journals; the
+    PostgreSQL column compares it as ``timestamptz``. ``now`` is injectable so
+    a test can set a known clock; the live path uses the current time.
+    """
+    base = now or datetime.now(UTC)
+    return (base.replace(tzinfo=None) + timedelta(seconds=LEASE_TTL_S)).isoformat()
+
+
 def _delivery_lease(*, external_id: str, run_token: str) -> tuple[str, dict[str, object]]:
     """The delivery's durable lease: its stable claim key and claim.
 
@@ -2318,6 +2349,11 @@ def _delivery_lease(*, external_id: str, run_token: str) -> tuple[str, dict[str,
     issue (issue #168). ``run_token`` is this run's fencing value; ownership
     of every external action is decided by the same durable lease. The claim
     is an operation in the journal, the same surface as ``start``/``open_pr``.
+    The claim carries an ``expires_at`` deadline (t-GH-253): the entry renews
+    it while the delivery runs, so the lock never expires under a live run and
+    an expired (crashed, never-released) claim can be taken over. An ``owner``
+    number from the database sequence is stamped when the journal grants the
+    claim.
     """
     task_id = f"t-{external_id}"
     claim_key = f"start-{task_id}"
@@ -2329,6 +2365,7 @@ def _delivery_lease(*, external_id: str, run_token: str) -> tuple[str, dict[str,
         "status": "pending",
         "external_ref": None,
         "token": run_token,
+        "expires_at": _lease_expires_at(),
     }
     return claim_key, claim
 
@@ -2369,7 +2406,7 @@ def _remote_engine(*, delegate: EngineAdapter, node_id: str) -> EngineAdapter | 
         return None
 
 
-def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: C901, PLR0911 - the mandate gate adds a legit refusal branch
+def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: C901, PLR0911, PLR0915 - the mandate gate and lease finally add legit branches
     """Shared delivery setup and run; the exit code."""
     # The delivery/merge/publish surface is the operator's hub mandate (issue
     # #211): a session or node context that attempts it is refused before any
@@ -2456,12 +2493,19 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     # The host project's own documented gates, run on the delivery branch so
     # the PR body's "how verified" is measured, not claimed. dev-org checks
     # itself with its own check command; the runner runs whatever the caller
-    # supplies, so a different project would supply its own gates.
+    # supplies, so a different project would supply its own gates. The runner
+    # renews this delivery's durable lease while the engine works (t-GH-253),
+    # so the lock does not expire under a long run.
+    def _renew_lease() -> bool:
+        return journal.renew(claim_key, run_token, _lease_expires_at())
+
     runner = DeliveryRunner(
         workspace=workspace,
         gateway=gateway,
         engine=engine,
         verify_commands=("uv run dev-org check",),
+        lease=_renew_lease,
+        lease_ttl_s=LEASE_TTL_S,
     )
     # Surface the delivery as a devorg- tmux session before it starts. The
     # starting delivery's own context (issue, attempt, engine, model) is
@@ -2487,22 +2531,32 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     }
     _record_session_start(start)
     _apply_tmux_view(start=start)
+    # The whole delivery runs under a try/finally so the durable lease is
+    # always released — a Ctrl-C (KeyboardInterrupt, a BaseException that the
+    # except-branches never caught) and any abort path land in the finally
+    # (delivery-process-review §3's "lock never released" finding; t-GH-253).
+    # The only held-on-success path is a completed delivery that opened a PR:
+    # the board's own branch/PR state then keeps the issue owned, and the lease
+    # is released after the PR is merged or closed (the BoardLoop's reconcile).
+    keep_lease = False
     try:
         result = runner.deliver(external_id=external_id, attempt_id=attempt_id)
+        keep_lease = True  # a PR was opened; the board owns the issue now
     except DeliveryError as error:
-        # The delivery failed; release this run's own claim so the issue stays
-        # retryable on the board (a genuine retry, not a concurrent duplicate).
-        journal.release(claim_key)
+        # The delivery did not complete; release this run's own claim so the
+        # issue stays retryable on the board (a genuine retry, not a duplicate).
         print(f"dev-org deliver: {error}")  # noqa: T201
         return 1
     except Exception as error:  # noqa: BLE001 - any failure must give the lease back
         # A failure that is not a DeliveryError (e.g. a gateway RuntimeError
         # on open_pr) must still release the durable lease, or the issue is
         # stuck on the board — a retry is refused as "already started by
-        # another worker" (issue #190). Release, surface, and fail.
-        journal.release(claim_key)
+        # another worker" (issue #190). Surface and fail.
         print(f"dev-org deliver: {error}")  # noqa: T201
         return 1
+    finally:
+        if not keep_lease:
+            journal.release(claim_key)
     print(f"dev-org deliver: {result['external_id']} -> PR #{result['pr']} on {result['branch']}")  # noqa: T201
     return 0
 

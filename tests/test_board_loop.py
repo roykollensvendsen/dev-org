@@ -92,6 +92,35 @@ def test_the_loop_never_starts_a_second_owner_for_the_same_issue():
     assert recorded.started == ["7"]  # delivered exactly once
 
 
+def test_the_loop_releases_a_delivered_issues_lease_after_its_pr_is_merged_or_closed():
+    """t-GH-253 AC: the lock is released after the PR leaves review.
+
+    When a delivered issue's PR is merged or closed, the issue disappears from
+    the open board; the loop notices that settle and tells the caller
+    (``release_delivered``) so the durable delivery lease is released and no
+    lock lingers behind a settled issue.
+    """
+    board: dict[str, BoardIssue] = {"1": issue("1", labels=("type:delivery",))}
+    released: list[set[str]] = []
+    recorded = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: list(board.values()),
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        release_delivered=lambda ids: released.append(set(ids)),
+    )
+
+    assert loop.run_once() is not None  # cycle 1 delivers issue 1
+    assert recorded.started == ["1"]
+
+    # The PR is merged/closed: the issue is no longer among the open issues.
+    del board["1"]
+    assert loop.run_once() is None  # nothing left to deliver
+    # Its lease was released so no lock lingers behind the settled issue.
+    assert released
+    assert "1" in released[0]
+
+
 def test_a_crash_or_restart_does_not_restart_an_issue_with_a_branch_or_pr():
     """The board is the durable lease: a branch or PR marks the issue owned.
 

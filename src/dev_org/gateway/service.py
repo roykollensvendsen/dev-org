@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -19,6 +20,22 @@ if TYPE_CHECKING:
     from dev_org.gateway.protocol import BoardAdapter, GitPrAdapter
     from dev_org.policy.engine import PolicyEngine
     from dev_org.state.operation_journal import PostgresOperationJournal
+
+
+def _is_expired(expires_at: object, now: datetime) -> bool:
+    """Whether a stored claim's ``expires_at`` deadline has passed.
+
+    The lease stores its deadline strip-naive (ISO-8601 without zone, matching
+    what every journal writes), so the comparison normalizes ``now`` to the
+    same naive form before comparing.
+    """
+    if not isinstance(expires_at, str) or not expires_at:
+        return False  # a claim with no expiry is treated as live
+    try:
+        at = datetime.fromisoformat(expires_at)
+    except ValueError:
+        return False
+    return at <= now.replace(tzinfo=None)
 
 
 @dataclass
@@ -39,6 +56,12 @@ class OperationJournal:
     def __init__(self) -> None:
         """Create an empty journal."""
         self._by_key: dict[str, object] = {}
+        self._last_owner = 0
+
+    def _next_owner(self) -> int:
+        """The next ownership number (the in-memory twin of the store sequence)."""
+        self._last_owner += 1
+        return self._last_owner
 
     def record(self, operation: ExternalOperation) -> None:
         """Record the intent before the call is made."""
@@ -63,17 +86,24 @@ class OperationJournal:
         Like the durable journal's ``claim``: exactly one concurrent or
         restarted worker wins a key, so a second delivery for the same issue
         never starts. A retry by the same holder (same ``token``) re-finds its
-        own lease; a different ``token`` is refused.
+        own lease; a different ``token`` is refused while the lease is live,
+        but is granted (a take-over) once the stored claim has expired
+        (t-GH-253). Each claim is stamped with a fresh, ordered ownership
+        number, mirroring the store's database sequence.
         """
         key = str(operation.get("operation_key") or "")
         if not key:
             msg = "operation has no operation_key; cannot claim it"
             raise ValueError(msg)
         existing = self._by_key.get(key)
-        held = existing.get("token") if isinstance(existing, dict) else None
-        if existing is not None and held != operation.get("token"):
-            return False  # another actor or restart holds the lease
-        self._by_key[key] = operation  # our own claim or our lost-answer retry
+        if existing is not None:
+            held = existing.get("token") if isinstance(existing, dict) else None
+            expires_at = existing.get("expires_at") if isinstance(existing, dict) else None
+            if held != operation.get("token") and not _is_expired(expires_at, datetime.now(UTC)):
+                return False  # another actor or restart holds a live lease
+        if "owner" not in operation:
+            operation = {**operation, "owner": self._next_owner()}
+        self._by_key[key] = operation  # our own claim, retry, or take-over
         return True
 
     def holds(self, operation_key: str, token: object) -> bool:
@@ -83,6 +113,16 @@ class OperationJournal:
             return False
         held = existing.get("token") if isinstance(existing, dict) else None
         return held == token
+
+    def renew(self, operation_key: str, token: str, expires_at: str) -> bool:
+        """Renew this run's live lease; False when the lease was taken over."""
+        existing = self._by_key.get(operation_key)
+        if not isinstance(existing, dict):
+            return False
+        if existing.get("token") != token:
+            return False
+        existing["expires_at"] = expires_at
+        return True
 
     def release(self, operation_key: str) -> None:
         """Release a lease so a genuinely new delivery can retry."""

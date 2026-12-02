@@ -20,11 +20,13 @@ from __future__ import annotations
 import argparse
 import pathlib
 import subprocess
+import time
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from dev_org import cli
-from dev_org.cli import _delivery_lease
+from dev_org.cli import _delivery_lease, _lease_expires_at
 from dev_org.core.delivery import DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
 
@@ -358,3 +360,153 @@ def test_the_verified_head_is_the_branchs_post_rebase_head(
     actual = _git_out(workspace, "rev-parse", branch).strip()
     assert head == actual  # the recorded head is the branch's real HEAD
     assert len(head) == 40  # a full sha, not a placeholder
+
+
+def test_a_killed_delivery_releases_the_lease_so_the_issue_is_deliverable_again(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """t-GH-253 AC: Ctrl-C (KeyboardInterrupt) still releases the lock in finally.
+
+    A delivery killed with Ctrl-C raises ``KeyboardInterrupt``, which the
+    ``except DeliveryError`` / ``except Exception`` branches never catch
+    (it is a BaseException). The entry's ``finally`` must still release the
+    durable lease, so a killed delivery leaves the issue deliverable again —
+    the old behaviour left the lock unreleased, the exact finding this task
+    fixes.
+    """
+    journal = OperationJournal()
+
+    class InterruptedRunner(DeliveryRunner):
+        def deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
+            del external_id, attempt_id
+            raise KeyboardInterrupt  # a Ctrl-C cuts the run mid-delivery
+
+    class HybridAdapter(FakeGit, FakeBoard):
+        pass
+
+    pem = tmp_path / "dev-org-app.pem"
+    pem.write_text("pem")
+    monkeypatch.setattr(cli, "PEM_FILE", pem)
+    monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
+    monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
+    monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
+    monkeypatch.setattr(cli, "OpenCodeApcAdapter", staticmethod(lambda **_: object()))
+    monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
+    monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: None))
+    monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda **_: None))
+    monkeypatch.setattr(cli, "_record_session_start", staticmethod(lambda _start: None))
+    monkeypatch.setattr(cli, "DeliveryRunner", InterruptedRunner)
+
+    args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
+    with pytest.raises(KeyboardInterrupt):
+        cli._run_delivery(args, external_id="GH-77")  # noqa: SLF001 - direct test of the entry
+
+    # Ctrl-C reached the finally, which released the lease: a fresh run on the
+    # same issue is not refused and the issue is deliverable again.
+    _, claim = _delivery_lease(external_id="GH-77", run_token=_tok("fresh"))
+    assert journal.claim(claim) is True
+
+
+def test_an_expired_lock_can_be_taken_over() -> None:
+    """t-GH-253 AC: an expired lock is reclaimed by a later,' real delivery.
+
+    A crashed delivery whose process did not reach ``finally`` (a hard kill)
+    leaves its claim in the journal; once its ``expires_at`` passes, a later
+    worker may take the lease over instead of being refused forever.
+    """
+    journal = OperationJournal()
+    key, claim = _delivery_lease(external_id="GH-77", run_token=_tok("aaa"))
+    # An already-expired deadline, on the same UTC-naive clock the lease uses
+    # (the journal compares deadlines against the current time in UTC).
+    claim["expires_at"] = (datetime.now(UTC) - timedelta(minutes=1)).replace(tzinfo=None).isoformat()
+    assert journal.claim(claim) is True
+    assert journal.holds(key, _tok("aaa")) is True
+
+    # A different worker takes the expired lease over.
+    _, claim2 = _delivery_lease(external_id="GH-77", run_token=_tok("bbb"))
+    assert journal.claim(claim2) is True
+    assert journal.holds(key, _tok("aaa")) is False
+    assert journal.holds(key, _tok("bbb")) is True
+
+
+def test_a_live_lease_is_renewed_only_by_the_holder() -> None:
+    """t-GH-253 AC: renewal extends the lock, and only while this run holds it.
+
+    The running delivery pushes its own ``expires_at`` forward through
+    ``renew``; renewal by the current holder succeeds and moves the deadline,
+    while a different run (one that no longer owns the issue) is refused.
+    """
+    journal = OperationJournal()
+    key, claim = _delivery_lease(external_id="GH-77", run_token=_tok("aaa"))
+    assert journal.claim(claim) is True
+    earlier = str(claim["expires_at"])
+    later = _lease_expires_at()
+
+    assert journal.renew(key, _tok("aaa"), later) is True
+    stored = journal.get(key)
+    assert stored is None  # claims are dicts, not ExternalOperation
+    held = journal._by_key[key]  # noqa: SLF001 - the twin stores the claim dict directly
+    assert held["expires_at"] == later  # the deadline moved forward
+    assert held["expires_at"] != earlier
+    assert journal.holds(key, _tok("aaa")) is True
+
+    # A different run cannot renew another's live lease.
+    assert journal.renew(key, _tok("zzz"), _lease_expires_at()) is False
+    assert journal.holds(key, _tok("zzz")) is False
+
+
+def test_the_running_delivery_actually_calls_renewal_while_the_engine_works(
+    workspace: pathlib.Path,
+) -> None:
+    """The delivery runner renews its lease from the running delivery (t-GH-253).
+
+    With a lease bound and a short lease TTL the runner's background renewal
+    thread extends the lease at least once while a longer engine run is still
+    in flight, so a long delivery does not lose its lock to expiry.
+    """
+    journal = OperationJournal()
+    git = FakeGit()
+    board = FakeBoard(title="Improve the docs")
+    key, claim = _delivery_lease(external_id="GH-77", run_token=_tok("aaa"))
+    assert journal.claim(claim) is True
+
+    renewals: list[str] = []
+
+    def renew() -> bool:
+        later = _lease_expires_at()
+        renewals.append(later)
+        return journal.renew(key, _tok("aaa"), later)
+
+    class SlowEngine(FakeEngine):
+        def deliver_issue(
+            self, task: object, attempt: object, mandate: str, budget: str, workspace: str
+        ) -> str:
+            del task, attempt, mandate, budget, workspace
+            # Block long enough for at least one renewal tick (the thread
+            # renews every max(1, ttl/2) seconds; ttl=2 -> 2.6s run -> >=1).
+            time.sleep(2.8)
+            return "abc123"
+
+    gateway = GatewayService(
+        board=board,
+        git=git,
+        policy=make_policy(),
+        journal=journal,
+        ownership=lambda: journal.holds(key, _tok("aaa")),
+    )
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=SlowEngine(),
+        engine_budget_s=30,
+        lease=renew,
+        lease_ttl_s=2,
+    )
+    # The engine blocks, so the renewal thread ticks at least once while the
+    # delivery is still in flight; the delivery then completes normally.
+    result = runner.deliver(external_id="GH-77")
+    del result
+    assert renewals  # the running delivery renewed its lease
+    assert journal.holds(key, _tok("aaa")) is True
+

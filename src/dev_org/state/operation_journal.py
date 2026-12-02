@@ -47,9 +47,18 @@ class PostgresOperationJournal:
         ``claim`` is the delivery entry's gate: exactly one concurrent or
         restarted worker wins it for an issue, so a second delivery never
         starts. A retry by the same holder (same ``token``) re-finds its own
-        lease; a different ``token`` is refused.
+        lease; a different ``token`` is refused while the lease is live, but
+        is granted (a take-over) once the stored claim has expired. Each claim
+        is stamped with the next ownership number from the store's database
+        sequence (t-GH-253), so ownership is an ordered, non-reused number.
         """
+        if "owner" not in operation:
+            operation = {**operation, "owner": self.store.next_ownership_number()}
         return self.store.try_claim_operation(operation)
+
+    def renew(self, operation_key: str, token: str, expires_at: str) -> bool:
+        """Renew this run's live lease; False when the lease was taken over."""
+        return self.store.renew_operation(operation_key, token, expires_at)
 
     def holds(self, operation_key: str, token: str) -> bool:
         """True while this run still holds the lease for a key.

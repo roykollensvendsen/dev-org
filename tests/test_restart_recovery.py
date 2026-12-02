@@ -12,11 +12,13 @@ test_pg_store.py) and are skipped when none is reachable.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import _pg
 import psycopg
 import pytest
 
-from dev_org.cli import _delivery_lease
+from dev_org.cli import _delivery_lease, _lease_expires_at
 from dev_org.gateway.service import GatewayService
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state import PostgresOperationJournal, PostgresStore
@@ -268,3 +270,103 @@ def test_a_pr_is_not_reopened_after_a_restart(store: PostgresStore, pg_test_dsn:
         assert len(git.prs) == 1  # only one PR exists
     finally:
         conn2.close()
+
+
+def test_ownership_numbers_come_from_a_monotonic_sequence(store: PostgresStore) -> None:
+    """t-GH-253 AC: ownership numbers come from the store's database sequence.
+
+    Every accepted claim is stamped with the next value of ``devorg_ownership_seq``,
+    so ownership is an ordered, never-reused number. A later claim (even after
+    the first is released) carries a strictly higher owner number.
+    """
+    journal = PostgresOperationJournal(store=store)
+    key, claim1 = _lease("GH-77", run_token=_fencing("aaa"))
+    assert journal.claim(claim1) is True
+    first_owner = journal.get(key)["owner"] if journal.get(key) else None
+
+    journal.release(key)
+    key2, claim2 = _lease("GH-77", run_token=_fencing("bbb"))
+    assert journal.claim(claim2) is True
+    second = journal.get(key2)
+    assert second is not None
+    # The second ownership number is a fresh, higher sequence value (never a reuse).
+    assert isinstance(first_owner, int)
+    assert isinstance(second["owner"], int)
+    assert second["owner"] > first_owner
+
+
+def test_ownership_numbers_stay_distinct_across_a_restart(
+    store: PostgresStore, pg_test_dsn: str | None
+) -> None:
+    """The sequence keeps counting across disconnected workers (t-GH-253)."""
+    assert pg_test_dsn is not None
+    journal = PostgresOperationJournal(store=store)
+    key, claim = _lease("GH-77", run_token=_fencing("aaa"))
+    assert journal.claim(claim) is True
+    before = journal.get(key)["owner"]
+
+    # A brand-new connection claims a different issue: the sequence orders it higher.
+    conn2 = psycopg.connect(pg_test_dsn)
+    try:
+        journal2 = PostgresOperationJournal(store=PostgresStore(conn2))
+        key2, claim2 = _lease("GH-88", run_token=_fencing("bbb"))
+        assert journal2.claim(claim2) is True
+        assert journal2.get(key2)["owner"] > before
+    finally:
+        conn2.close()
+
+
+def test_an_expired_durable_lease_can_be_taken_over(
+    store: PostgresStore, pg_test_dsn: str | None
+) -> None:
+    """t-GH-253 AC (durable half): an expired lock is taken over after a restart.
+
+    A hard-killed delivery leaves its claim in the durable journal; once its
+    ``expires_at`` passes, a later worker (even on a fresh connection, i.e.
+    after a restart) may take the lease over instead of being refused forever.
+    """
+    assert pg_test_dsn is not None
+    journal = PostgresOperationJournal(store=store)
+    key, claim = _lease("GH-77", run_token=_fencing("aaa"))
+    claim["expires_at"] = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
+    assert journal.claim(claim) is True
+    assert journal.holds(key, _fencing("aaa")) is True
+
+    conn2 = psycopg.connect(pg_test_dsn)
+    try:
+        journal2 = PostgresOperationJournal(store=PostgresStore(conn2))
+        _, claim2 = _lease("GH-77", run_token=_fencing("bbb"))
+        assert journal2.claim(claim2) is True  # the expired lock is taken over
+        assert journal2.holds(key, _fencing("aaa")) is False
+        assert journal2.holds(key, _fencing("bbb")) is True
+    finally:
+        conn2.close()
+
+
+def test_a_live_durable_lease_is_renewed_only_by_its_holder(store: PostgresStore) -> None:
+    """t-GH-253 AC (durable half): the holder renews; a stranger cannot.
+
+    The running delivery extends its own ``expires_at``; renewal succeeds while
+    it still holds the token and is refused once another token owns the lease.
+    """
+    journal = PostgresOperationJournal(store=store)
+    key, claim = _lease("GH-77", run_token=_fencing("aaa"))
+    assert journal.claim(claim) is True
+    earlier = str(claim["expires_at"])
+    later = _lease_expires_at(now=datetime.now(UTC) + timedelta(minutes=1))
+
+    assert journal.renew(key, _fencing("aaa"), later) is True
+    stored = journal.get(key)
+    assert stored is not None
+    assert stored["expires_at"] == later  # the deadline moved forward
+    assert stored["expires_at"] != earlier
+    assert journal.holds(key, _fencing("aaa")) is True
+
+    # A different run cannot renew another's live lease.
+    assert journal.renew(key, _fencing("zzz"), _lease_expires_at()) is False
+    assert journal.holds(key, _fencing("zzz")) is False
+
+    # A renewed live lease is still not takeable by a different, live token.
+    _, other = _lease("GH-77", run_token=_fencing("ccc"))
+    assert journal.claim(other) is False
+

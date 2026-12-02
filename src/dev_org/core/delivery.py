@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import threading
 import uuid
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -29,6 +30,22 @@ from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:
     import pathlib
+
+
+@runtime_checkable
+class LeaseRenewer(Protocol):
+    """Renew a live delivery lease while the engine works (t-GH-253).
+
+    The core knows only this contract — a ``__call__`` that pushes the run's
+    own lease expiry forward — never the journal or its store. The caller
+    binds a concrete renewal (the CLI wires it to the durable lease it
+    acquired), in line with ADR-DEV-011/012: the core depends on the contract,
+    the caller owns the adapter.
+    """
+
+    def __call__(self) -> bool:
+        """Extend this run's lease; False when the lease was already taken over."""
+        ...
 
 #: How long the engine may work before the runner gives up.
 ENGINE_BUDGET_S = 15 * 60
@@ -91,7 +108,7 @@ class DeliveryError(RuntimeError):
 class DeliveryRunner:
     """Run one issue through a real engine to a real PR."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the runner binds its workspace, gateway, engine, and optional lease
         self,
         *,
         workspace: pathlib.Path,
@@ -99,6 +116,8 @@ class DeliveryRunner:
         engine: EngineAdapter,
         engine_budget_s: int = ENGINE_BUDGET_S,
         verify_commands: tuple[str, ...] = (),
+        lease: LeaseRenewer | None = None,
+        lease_ttl_s: int = 0,
     ) -> None:
         """Bind the runner to the workspace, gateway, and engine.
 
@@ -111,16 +130,60 @@ class DeliveryRunner:
         executes on the delivery branch before opening the PR. Their result
         is measured and reported in the PR body, so "verified" is a number,
         not a claim.
+
+        ``lease`` is an optional ``LeaseRenewer`` the runner calls from a
+        background thread while the engine works, roughly every half of
+        ``lease_ttl_s``, so the delivery entry's lock is renewed during a long
+        engine run instead of expiring mid-delivery (t-GH-253). When none is
+        given (a test or an unmanaged call), no renewal happens.
         """
         self.workspace = workspace
         self.gateway = gateway
         self.engine = engine
         self.engine_budget_s = engine_budget_s
         self.verify_commands = verify_commands
+        self.lease = lease
+        self.lease_ttl_s = lease_ttl_s
 
     # -- the delivery ------------------------------------------------------
 
     def deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
+        """Deliver one issue, renewing the caller's lease while the engine works.
+
+        The actual delivery runs in ``_deliver``. When a ``lease`` was bound at
+        construction, a background thread renews it roughly every half of
+        ``lease_ttl_s`` for the whole run, so a long engine run keeps its lock
+        (t-GH-253); the thread stops in ``finally`` once the delivery finishes
+        or is interrupted, so a lease is never renewed past its run.
+        """
+        stop = threading.Event()
+        renewer: threading.Thread | None = None
+        if self.lease is not None and self.lease_ttl_s > 0:
+            renewer = threading.Thread(
+                target=self._renew_loop, args=(stop,), name="dev-org-lease-renew", daemon=True
+            )
+            renewer.start()
+        try:
+            return self._deliver(external_id=external_id, attempt_id=attempt_id)
+        finally:
+            stop.set()
+            if renewer is not None:
+                renewer.join(timeout=1)
+
+    def _renew_loop(self, stop: threading.Event) -> None:
+        """Renew the bound lease periodically until the delivery stops."""
+        interval = max(1.0, float(self.lease_ttl_s) / 2.0)
+        while not stop.is_set():
+            if stop.wait(interval):
+                break
+            try:
+                lease = self.lease
+                if lease is not None:
+                    lease()
+            except Exception:  # noqa: BLE001, S110 - renewal is best-effort; never fails the delivery
+                pass
+
+    def _deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
         """Deliver one issue: read it, run the engine, open the PR.
 
         Returns a summary: the task, the branch, the PR number, and the
@@ -605,6 +668,7 @@ __all__ = [
     "DeliveryGateway",
     "DeliveryRunner",
     "EngineAdapter",
+    "LeaseRenewer",
     "delivery_branch",
     "make_policy",
     "new_attempt_id",
