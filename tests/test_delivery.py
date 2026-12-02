@@ -278,6 +278,37 @@ def test_the_pr_body_is_built_from_the_deliverys_own_commits(workspace: pathlib.
     assert "boilerplate" not in body  # no "real engine, real commit" filler
 
 
+def test_a_self_delivered_pr_body_always_ends_with_its_closes_line(workspace: pathlib.Path) -> None:
+    """The PR body ends with a Closes line for the delivered issue (issue #244).
+
+    Two self-delivered PRs merged with green CI yet left their issues open
+    because the bodies lacked a Closes reference. A long title must not push
+    the reference out, and a body built from a template must never drop it:
+    the closes line is appended last and unconditionally, so the merge always
+    closes the issue it delivered.
+    """
+    long_title = (
+        "Make the delivery close its issue even when the title is so long that "
+        "it wraps or would be truncated in a list, and still deliver the fix "
+    ) * 4
+    git = FakeGit()
+    gateway = FakeGateway(board=FakeBoard(title=long_title), git=git)
+    engine = FakeEngine()
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=engine,
+        engine_budget_s=30,
+    )
+
+    runner.deliver(external_id="GH-208")
+
+    body = git.bodies[next(iter(git.bodies))]
+    # The Closes reference is the final line, naming exactly this delivery's
+    # issue, so the merged PR closes it rather than leaving it for an operator.
+    assert body.rstrip().endswith("Closes GH-208")
+
+
 def test_the_pr_body_reports_measured_verification(workspace: pathlib.Path) -> None:
     """The "how verified" section is measured, never invented.
 

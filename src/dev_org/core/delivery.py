@@ -363,16 +363,22 @@ class DeliveryRunner:
         intent-first commits), and the measured verification (the project's
         documented checks run on the branch). The verified ``head`` is the
         post-rebase commit actually published, so the PR's record names the
-        exact head that was verified (issue #168). Every part is sourced:
-        nothing here is invented.
+        exact head that was verified (issue #168). The body always ends with
+        a ``Closes`` line for the delivered issue, appended last and
+        unconditionally, so a template or a long title can never drop it and
+        a merged PR always closes the issue it delivered (issue #244). Every
+        part is sourced: nothing here is invented.
         """
-        parts = [f"Closes {external_id}", "", f"{title} — delivered end to end by dev-org.", ""]
+        parts = [f"{title} — delivered end to end by dev-org.", ""]
         parts.extend(["## Why", _why(issue), ""])
         subjects = self._commit_subjects(branch)
         if subjects:
             parts.extend(["## What changed", *[f"- {s}" for s in subjects], ""])
         parts.extend(["## How verified", _verification_text(verification), ""])
         parts.append(f"Verified head: `{verified_head}` (post-rebase, on `{branch}`).")
+        # RULE: a self-delivered PR body always ends with its Closes line
+        parts.append("")
+        parts.append(f"Closes {external_id}")
         return "\n".join(parts).rstrip()
 
     def _commit_subjects(self, branch: str) -> list[str]:
