@@ -23,7 +23,7 @@ import subprocess
 import uuid
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.agents.protocol import EngineError
+from dev_org.agents.protocol import DeliveryPartialError, EngineError
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state.models import Attempt, Task
 
@@ -32,6 +32,12 @@ if TYPE_CHECKING:
 
 #: How long the engine may work before the runner gives up.
 ENGINE_BUDGET_S = 15 * 60
+
+#: Label put on a draft (partial) PR: the delivery is not complete.
+LABEL_PARTIAL = "partial"
+
+#: Label on a draft whose work ran out of time: the issue must be split.
+LABEL_NEEDS_SPLIT = "needs:split"
 
 
 @runtime_checkable
@@ -42,8 +48,23 @@ class DeliveryGateway(Protocol):
         """Read one issue's fields."""
         ...
 
-    def open_pr(self, *, actor: str, task_id: str, branch: str, title: str, body: str) -> str:
-        """Open one PR, idempotently, and return its number."""
+    def open_pr(  # noqa: PLR0913 - the five delivery fields plus draft and labels
+        self,
+        *,
+        actor: str,
+        task_id: str,
+        branch: str,
+        title: str,
+        body: str,
+        draft: bool,
+        labels: tuple[str, ...],
+    ) -> str:
+        """Open one PR, idempotently, and return its number.
+
+        ``draft`` opens the PR as a draft (a partial delivery or a failed
+        verification must not be merged as if complete); ``labels`` are the
+        label names to apply to the PR.
+        """
         ...
 
 
@@ -131,7 +152,11 @@ class DeliveryRunner:
         self._ensure_clean_workspace(branch)
         # The engine adapter owns how its engine works (commit or not); it
         # returns the commit sha the delivery produced. The core never polls
-        # git or knows the engine's internals.
+        # git or knows the engine's internals. A partial delivery (budget
+        # reached, or a run that committed but left uncommitted work) is
+        # signalled with DeliveryPartial: the work is committed and carried,
+        # but the delivery is not complete (issue #251).
+        partial_reason = ""
         try:
             body = str(issue.get("body") or "")
             commit = self.engine.deliver_issue(
@@ -141,6 +166,9 @@ class DeliveryRunner:
                 budget=f"{self.engine_budget_s}s",
                 workspace=str(self.workspace),
             )
+        except DeliveryPartialError as partial:
+            commit = partial.commit
+            partial_reason = partial.reason
         except EngineError as error:
             message = f"the engine could not deliver: {error}"
             raise DeliveryError(message) from None
@@ -154,11 +182,26 @@ class DeliveryRunner:
         self._push(branch=branch)
         verified_head = self._head(branch=branch)
         verification = self._verify(branch=branch)
+        # A partial delivery is always a draft: it must not look finished or
+        # merge like one. A failed dev-org check also gives a draft (issue
+        # #251): the work is not verified, so it must not be promoted as done.
+        verify_failed = False
+        raw_results = verification.get("results", [])
+        if isinstance(raw_results, list):
+            verify_failed = any(isinstance(raw, dict) and not raw.get("passed") for raw in raw_results)
+        draft = bool(partial_reason) or bool(verify_failed)
+        labels: list[str] = []
+        if draft:
+            labels.append(LABEL_PARTIAL)
+            if partial_reason:
+                # The budget ran out before the issue was finished: the work
+                # is too big for one run, so coordinate a split, not a merge.
+                labels.append(LABEL_NEEDS_SPLIT)
         pr_number = self.gateway.open_pr(
             actor="worker-1",
             task_id=task.id,
             branch=branch,
-            title=f"{title} (delivered by dev-org)",
+            title=self._pr_title(title, draft=draft),
             body=self._pr_body(
                 external_id=external_id,
                 branch=branch,
@@ -166,7 +209,11 @@ class DeliveryRunner:
                 issue=issue,
                 verification=verification,
                 verified_head=verified_head,
+                partial=bool(partial_reason),
+                draft=draft,
             ),
+            draft=draft,
+            labels=tuple(labels),
         )
         return {
             "task_id": task.id,
@@ -175,6 +222,8 @@ class DeliveryRunner:
             "commit": commit,
             "verified_head": verified_head,
             "pr": pr_number,
+            "partial": bool(partial_reason),
+            "draft": bool(draft),
         }
 
     # -- the mandate -------------------------------------------------------
@@ -346,7 +395,13 @@ class DeliveryRunner:
             "ran_any": bool(self.verify_commands),
         }
 
-    def _pr_body(  # noqa: PLR0913 - five named evidence fields plus the verified head
+    def _pr_title(self, title: str, *, draft: bool) -> str:
+        """The pull request title; a draft (partial) PR says so in the title."""
+        if draft:
+            return f"{title} (partial delivery, opened by dev-org)"
+        return f"{title} (delivered by dev-org)"
+
+    def _pr_body(  # noqa: PLR0913 - five named evidence fields plus partial/draft
         self,
         *,
         external_id: str,
@@ -355,6 +410,8 @@ class DeliveryRunner:
         issue: dict[str, object],
         verification: dict[str, object],
         verified_head: str,
+        partial: bool,
+        draft: bool,
     ) -> str:
         """The pull request body: why, what changed, and how it was verified.
 
@@ -363,11 +420,16 @@ class DeliveryRunner:
         intent-first commits), and the measured verification (the project's
         documented checks run on the branch). The verified ``head`` is the
         post-rebase commit actually published, so the PR's record names the
-        exact head that was verified (issue #168). The body always ends with
-        a ``Closes`` line for the delivered issue, appended last and
-        unconditionally, so a template or a long title can never drop it and
-        a merged PR always closes the issue it delivered (issue #244). Every
-        part is sourced: nothing here is invented.
+        exact head that was verified (issue #168). Every part is sourced:
+        nothing here is invented.
+
+        A complete delivery's body always ends with a ``Closes`` line,
+        appended last and unconditionally, so a template or a long title can
+        never drop it and a merged PR always closes the issue it delivered
+        (issue #244). A partial delivery (issue #251) is a draft: it ends
+        with a split request asking to break the oversized issue apart, and
+        deliberately carries *no* ``Closes`` line, so merging it never closes
+        the issue it did not finish.
         """
         parts = [f"{title} — delivered end to end by dev-org.", ""]
         parts.extend(["## Why", _why(issue), ""])
@@ -376,9 +438,14 @@ class DeliveryRunner:
             parts.extend(["## What changed", *[f"- {s}" for s in subjects], ""])
         parts.extend(["## How verified", _verification_text(verification), ""])
         parts.append(f"Verified head: `{verified_head}` (post-rebase, on `{branch}`).")
-        # RULE: a self-delivered PR body always ends with its Closes line
+        if partial:
+            parts.extend(["", "## Split request", _split_request(external_id)])
         parts.append("")
-        parts.append(f"Closes {external_id}")
+        if not draft:
+            # RULE: a self-delivered PR body always ends with its Closes line
+            parts.append(f"Closes {external_id}")
+        else:
+            parts.append(f"This PR is a draft; it does not close {external_id}.")
         return "\n".join(parts).rstrip()
 
     def _commit_subjects(self, branch: str) -> list[str]:
@@ -458,6 +525,21 @@ def new_attempt_id(task_id: str) -> str:
     return f"a-{task_id}-{uuid.uuid4().hex[:10]}"
 
 
+def _split_request(external_id: str) -> str:
+    """The request, in a partial PR, to split the oversized issue.
+
+    A budget expiry means the issue was too large for one run: the work is
+    carried but not finished. The draft PR asks a human to split the issue
+    into smaller, independently deliverable pieces and re-deliver each, so
+    the partial work is not merged by accident and the follow-up is concrete.
+    """
+    return (
+        f"The delivery ran out of time before {external_id} was complete. "
+        f"Please split {external_id} into smaller, independently deliverable "
+        "pieces, then re-deliver each one."
+    )
+
+
 def _why(issue: dict[str, object]) -> str:
     """The delivery's intent, from the issue's own mandate.
 
@@ -517,6 +599,8 @@ def _verification_text(verification: dict[str, object]) -> str:
 
 
 __all__ = [
+    "LABEL_NEEDS_SPLIT",
+    "LABEL_PARTIAL",
     "DeliveryError",
     "DeliveryGateway",
     "DeliveryRunner",

@@ -76,8 +76,8 @@ class FakeGit:
             self.publishes += 1
         return branch
 
-    def open_pr(self, *, branch: str, title: str, body: str) -> str:
-        del title, body
+    def open_pr(self, *, branch: str, title: str, body: str, draft: bool, labels: tuple[str, ...]) -> str:
+        del title, body, draft, labels
         existing = self.find_pr(branch=branch)
         if existing is not None:
             return existing

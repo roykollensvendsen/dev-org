@@ -121,12 +121,25 @@ class GatewayService:
         """Fetch changed issues from the board, for reconciliation."""
         return self.board.fetch_changes()
 
-    def open_pr(self, *, actor: str, task_id: str, branch: str, title: str, body: str) -> str:
+    def open_pr(  # noqa: PLR0913 - the five delivery fields plus draft and labels
+        self,
+        *,
+        actor: str,
+        task_id: str,
+        branch: str,
+        title: str,
+        body: str,
+        draft: bool = False,
+        labels: tuple[str, ...] = (),
+    ) -> str:
         """Publish a branch and open one PR, idempotently, under mandate.
 
         Stores intent and an operation key before the external call, so a
         lost answer can find the PR again instead of opening a duplicate
         (A01). Repeated submission has the same effect as one (A37/A38).
+        ``draft`` opens the PR as a draft (a partial delivery or a failed
+        verification must not merge as if complete, issue #251), and
+        ``labels`` names the label set to apply once the PR exists.
         """
         decision = self.policy.evaluate(actor=actor, role="worker", action="create_pr", resource=task_id)
         if decision.decision == "deny":
@@ -146,12 +159,18 @@ class GatewayService:
             operation_key=f"pr-{task_id}-{uuid.uuid4().hex[:8]}",
             actor=actor,
             operation="open_pr",
-            payload={"task_id": task_id, "branch": branch, "title": title},
+            payload={
+                "task_id": task_id,
+                "branch": branch,
+                "title": title,
+                "draft": draft,
+                "labels": list(labels),
+            },
         )
         self.journal.record(operation)
 
         self.git.publish_branch(base="main", branch=branch, commit_message=title)
-        pr_number = self.git.open_pr(branch=branch, title=title, body=body)
+        pr_number = self.git.open_pr(branch=branch, title=title, body=body, draft=draft, labels=labels)
         operation.status = "done"
         operation.external_ref = pr_number
         # The durable journal holds a copy, not a reference: re-record the

@@ -48,8 +48,12 @@ class GitPrAdapter(Protocol):
         """Publish a branch and return its reference/revision."""
         ...
 
-    def open_pr(self, *, branch: str, title: str, body: str) -> str:
-        """Open one PR for a branch and return its PR number."""
+    def open_pr(self, *, branch: str, title: str, body: str, draft: bool, labels: tuple[str, ...]) -> str:
+        """Open one PR for a branch and return its PR number.
+
+        ``draft`` opens it as a draft (partial or failed-verification
+        deliveries); ``labels`` are the label names to apply to the PR.
+        """
         ...
 
     def find_pr(self, *, branch: str) -> str | None:

@@ -36,13 +36,15 @@ class FakeGit:
         """Start with no PRs."""
         self.prs: dict[str, str] = {}
         self.bodies: dict[str, str] = {}
+        self.drafts: dict[str, bool] = {}
+        self.labels: dict[str, list[str]] = {}
 
     def publish_branch(self, *, base: str, branch: str, commit_message: str) -> str:
         """Record the publish; the branch ref is the identifier."""
         del base, commit_message
         return branch
 
-    def open_pr(self, *, branch: str, title: str, body: str) -> str:
+    def open_pr(self, *, branch: str, title: str, body: str, draft: bool, labels: tuple[str, ...]) -> str:
         """Open one PR per branch; a duplicate returns the existing one."""
         del title
         self.bodies[branch] = body
@@ -51,6 +53,8 @@ class FakeGit:
             return existing
         number = f"PR-{len(self.prs) + 1}"
         self.prs[branch] = number
+        self.drafts[branch] = draft
+        self.labels[branch] = list(labels)
         return number
 
     def find_pr(self, *, branch: str) -> str | None:

@@ -51,8 +51,8 @@ class FakeGit:
         self.branches[branch] = commit_message
         return branch
 
-    def open_pr(self, *, branch: str, title: str, body: str) -> str:
-        del title, body  # part of the contract; the double ignores the text
+    def open_pr(self, *, branch: str, title: str, body: str, draft: bool, labels: tuple[str, ...]) -> str:
+        del title, body, draft, labels  # part of the contract; the double ignores the text
         number = f"PR-{len(self.prs) + 1}"
         self.prs[branch] = number
         return number
