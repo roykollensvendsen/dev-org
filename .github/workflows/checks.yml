@@ -138,6 +138,26 @@ jobs:
       fail-fast: false           # one version failing should not hide another
       matrix:                    # every version pyproject.toml claims to support
         python: ["3.14"]
+    services:
+      # The durable-store evidence (t-GH-166) runs against a disposable
+      # database, never the operational devorg. A reachable server makes the
+      # five PostgreSQL test modules run their real-database evidence; the
+      # default base DSN (host=localhost, user=postgres, password=devorg)
+      # matches these credentials. With CI set (GitHub always sets it), a
+      # broken or unreachable server fails the run instead of the tests
+      # silently skipping themselves.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: devorg
+          POSTGRES_DB: devorg
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       # Actions are pinned to a commit, not a tag, as GitHub's own hardening guide asks.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -148,9 +168,9 @@ jobs:
           enable-cache: true     # setup-python's own cache covers pip, not uv
           version: "0.12.13"     # pin uv itself
           python-version: ${{ matrix.python }}
-      # uv.lock is generated in a network-enabled setup step before the first
-      # implementation commit; keep bootstrap CI usable until then.
-      - run: uv sync --all-extras
+      # uv.lock is committed, so the environment is reproducible; --locked
+      # fails if the lock ever drifts out of sync with pyproject.toml.
+      - run: uv sync --locked
       - name: Lint and format
         run: uv run ruff check . && uv run ruff format --check .
       - name: Types
@@ -159,5 +179,9 @@ jobs:
         # Coverage is measured and printed, with no threshold yet: a number
         # picked before there is data is a guess with a gate on it.
         run: uv run pytest -q -p no:cacheprovider --strict-markers --cov
-      # - name: The project's own check
-      #   run: uv run <command>
+      - name: The project's own check
+        # dev-org check runs the same fast gates (ruff, format, mypy, pytest)
+        # the individual steps above run, plus the database tests once more
+        # against the postgres service. It is the check a delivery runner
+        # invokes, so CI proves that command itself stays green.
+        run: uv run dev-org check
