@@ -10,6 +10,7 @@ so the rhythm and the safety are verified without any external dependency.
 from __future__ import annotations
 
 import argparse
+import json
 
 from dev_org import cli
 from dev_org.core.board import BoardIssue
@@ -209,6 +210,33 @@ def test_work_without_loop_flag_delivers_exactly_once(monkeypatch) -> None:
 
     assert code == 0
     assert calls == ["x"]  # one pass, not a periodic loop
+
+
+def test_fetch_open_issues_reads_more_than_thirty(monkeypatch) -> None:
+    """Gh issue list uses --limit 500, so the oldest issues stay visible.
+
+    gh defaults to the 30 newest open issues; with more than 30 open issues
+    (the handover's backlog), the highest-priority ones created first would be
+    invisible to the loop (HANDOVER §0.3, issue #254).
+    """
+    seen: list[str] = []
+
+    def fake_gh():
+        return "gh"
+
+    def fake_run(cmd, **kwargs):
+        del kwargs
+        seen.append(" ".join(cmd))
+        stdout = json.dumps([{"number": 9, "title": "t", "labels": []}])
+        return type("R", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
+
+    monkeypatch.setattr(cli, "_gh", fake_gh)
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+
+    issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
+    assert len(issues) == 1
+    assert "--limit" in seen[0]
+    assert "500" in seen[0]
 
 
 def test_a_stop_requested_before_start_prevents_any_delivery():

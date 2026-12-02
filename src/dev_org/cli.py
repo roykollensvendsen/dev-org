@@ -1903,7 +1903,22 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
     """
     gh = _gh()
     probe = subprocess.run(  # noqa: S603 - gh with our own arguments
-        [gh, "issue", "list", "-R", repo, "--state", "open", "--json", "number,title,labels"],
+        # --limit 500: gh defaults to the 30 newest open issues, so with more
+        # than 30 open issues the oldest (the highest-priority, created first)
+        # are invisible to the loop (HANDOVER §0.3, issue #254).
+        [
+            gh,
+            "issue",
+            "list",
+            "-R",
+            repo,
+            "--state",
+            "open",
+            "--limit",
+            "500",
+            "--json",
+            "number,title,labels",
+        ],
         capture_output=True,
         text=True,
         check=False,

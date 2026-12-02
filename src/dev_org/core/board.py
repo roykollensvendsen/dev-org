@@ -60,16 +60,29 @@ def eligible(issue: BoardIssue) -> str | None:
     return None
 
 
+def _number(issue: BoardIssue) -> int:
+    """The issue's external id as a number, for the priority tie-break.
+
+    The board's external id is a numeric string (``"123"``); comparing as a
+    number keeps the creation order within a priority band, because a text
+    comparison sorts ``"10"`` before ``"9"`` (HANDOVER §0.3, issue #254).
+    """
+    try:
+        return int(issue.external_id)
+    except ValueError:
+        return 0
+
+
 def select(issues: list[BoardIssue]) -> BoardIssue | None:
     """The next delivery: the highest-priority eligible issue, or None.
 
     Returns the issue with the lowest ``prio:N`` number among the eligible
-    ones; a tie breaks by external id for determinism.
+    ones; a tie breaks by external id compared as a number for determinism.
     """
     candidates = [issue for issue in issues if eligible(issue) is None]
     if not candidates:
         return None
-    return min(candidates, key=lambda issue: (_priority(issue), issue.external_id))
+    return min(candidates, key=lambda issue: (_priority(issue), _number(issue)))
 
 
 __all__ = ["BoardIssue", "eligible", "select"]
