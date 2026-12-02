@@ -109,3 +109,19 @@ def test_provisioning_failure_raises_when_a_base_dsn_is_configured(monkeypatch) 
     monkeypatch.delenv("DEVORG_PG_DSN")
     monkeypatch.setattr(_pg, "base_dsn", lambda: "host=127.0.0.1 port=1 dbname=devorg user=x password=x")
     assert _pg.create_disposable_dsn() is None
+
+
+def test_provisioning_failure_raises_when_ci_is_set(monkeypatch) -> None:
+    """The durable-store evidence must not be dropped by a silent skip in CI.
+
+    GitHub Actions sets ``CI`` for every run, so CI must not be treated like
+    an ad-hoc local run without a database. The same guard that refuses to
+    skip with an explicit ``DEVORG_PG_DSN`` also refuses to skip in CI: if the
+    postgres service in ``checks.yml`` is unreachable or misconfigured, the
+    database tests fail loudly instead of passing by skipping themselves.
+    """
+    monkeypatch.delenv("DEVORG_PG_DSN", raising=False)
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setattr(_pg, "base_dsn", lambda: "host=127.0.0.1 port=1 dbname=devorg user=x password=x")
+    with pytest.raises(_pg.ProvisioningError, match="could not be provisioned"):
+        _pg.create_disposable_dsn()
