@@ -61,6 +61,19 @@ def test_select_returns_none_when_nothing_is_eligible():
     assert select(board) is None
 
 
+def test_select_breaks_a_tie_by_number_not_text():
+    """Within a band, the lower number wins — "10" must not sort before "9".
+
+    The tie-break compares the external id as a number, not as text: a text
+    comparison sorts "10" before "9", which would pick issue 10 over issue 9
+    and break the handover's creation order (HANDOVER §0.3, issue #254).
+    """
+    board = [issue("10", labels=("prio:1",)), issue("9", labels=("prio:1",))]
+    chosen = select(board)
+    assert chosen is not None
+    assert chosen.external_id == "9"
+
+
 def test_select_defaults_priority_when_no_label():
     board = [
         issue("30", labels=("type:delivery",)),
