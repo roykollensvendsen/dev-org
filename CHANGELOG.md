@@ -8,6 +8,14 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A84 now has deterministic evidence: `tests/test_generation_gate.py` models
+  the section 9.3 buildable-specification generation gate — builds (models
+  building) a dev-org instance from the recorded specification version, records
+  the spec version, baseline generation and versioned measured deltas, and
+  refuses to activate a next generation that cannot be built from its recorded
+  version or loses a mandatory invariant on the same versioned task set
+  (t-GH-243). The registry maps "A84" to the test and no step is marked partial
+  any more.
 - The specification is now a buildable artifact: section 9.3 (Generational
   bootstrapping) defines a "generation" as a whole dev-org instance produced
   from the specification, requires that generation N+1 be validated against
