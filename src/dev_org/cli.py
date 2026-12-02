@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import contextvars
+import dataclasses
 import hashlib
 import itertools
 import json
@@ -549,18 +550,18 @@ def follow(args: argparse.Namespace) -> int:
         # behaviour); the default 5 s matches the tmux pane cadence (#302).
         # While there is nothing new, a spinner shows the stream is alive
         # instead of repeating "no new events" on every refresh.
+        watch_state = _FollowWatchState()
         interval = float(watch) if watch not in (None, 0) else 0.0
         if interval <= 0:
-            _follow_once(cursor_path, watch=True)
+            _follow_once(cursor_path, watch=True, state=watch_state)
             return 0
         spin = itertools.cycle("|/-\\")
         while True:
             # Clear the previous spinner before printing any new events, so a
-            # "1 event(s) new..." line starts on a clean line, never on the
-            # spinner's tail.
+            # line starts on a clean line, never on the spinner's tail.
             sys.stdout.write("\r" + " " * 60 + "\r")
             try:
-                had_events, _identity = _follow_once(cursor_path, watch=True)
+                had_events, _identity = _follow_once(cursor_path, watch=True, state=watch_state)
             except KeyboardInterrupt:
                 sys.stdout.write("\n")
                 return 0
@@ -593,12 +594,33 @@ _follow_last_identity: contextvars.ContextVar[tuple[object, ...] | None] = conte
 )
 
 
+@dataclasses.dataclass
+class _FollowWatchState:
+    """The live ``--watch`` view.
+
+    It records whether the summary was shown, and how many rendered lines are
+    currently on screen.
+
+    ``--watch`` must not grow the terminal (issue #302 follow-up): it shows the
+    summary once, then updates the last step's line in place as it advances,
+    and only a genuinely new distinct step appends a new line. Keeping the
+    summary flag and the on-screen line count in one object lets the render
+    rewrite exactly the block it drew, so a refresh never leaves orphaned lines
+    or repeats the summary.
+    """
+
+    summary_shown: bool = False
+    lines_shown: int = 0
+
+
 def _follow_cursor_path(reader: str) -> pathlib.Path:
     """The cursor file for one reader: ``follow-cursor.<reader>``."""
     return CONFIG_DIR / f"follow-cursor.{reader}"
 
 
-def _follow_once(cursor_path: pathlib.Path, *, watch: bool = False) -> tuple[bool, tuple[object, ...] | None]:
+def _follow_once(
+    cursor_path: pathlib.Path, *, watch: bool = False, state: _FollowWatchState | None = None
+) -> tuple[bool, tuple[object, ...] | None]:
     """One follow refresh for one reader's cursor.
 
     Returns ``(had_events, identity)``: whether new events were shown, and the
@@ -632,37 +654,61 @@ def _follow_once(cursor_path: pathlib.Path, *, watch: bool = False) -> tuple[boo
         if started_fresh:
             print("dev-org follow: the event log is empty.")  # noqa: T201
         return False, None
-    identity = _print_follow_batch(events, started_fresh=started_fresh, watch=watch)
+    identity = _print_follow_batch(events, started_fresh=started_fresh, watch=watch, state=state)
     _write_follow_cursor_path(cursor_path, latest)
     return True, identity
 
 
 def _print_follow_batch(
-    events: list[Event], *, started_fresh: bool, watch: bool = False
+    events: list[Event],
+    *,
+    started_fresh: bool,
+    watch: bool = False,
+    state: _FollowWatchState | None = None,
 ) -> tuple[object, ...] | None:
     """Print one batch's distinct steps; return the last step's identity.
 
-    In live (watch) mode, a refresh whose last step is the same identity as
-    the previous one only advances that step's count and time, so the last
-    line is updated in place instead of appending a new line each refresh
-    (issue #302 follow-up).
+    In live (watch) mode the terminal must not grow (issue #302 follow-up):
+    the summary line is printed once, and a continuation of the same step
+    (only its poll count/time advanced) rewrites that line in place instead
+    of appending a new one. Only a genuinely new distinct step appends a
+    line. ``state`` carries the summary flag and the last drawn line width so
+    a refresh rewrites exactly what it drew. In a one-shot (non-watch) run the
+    summary is printed every batch, which is the historical behaviour the
+    documented-command tests pin.
     """
     what = "in the organisation log" if started_fresh else "new since the last refresh"
     steps = _collapse_steps(events)
-    print(f"dev-org follow: {len(events)} event(s) {what} ({len(steps)} distinct step(s))")  # noqa: T201
-    lines = _render_follow_lines(events)
     identity = steps[-1].identity if steps else None
-    if watch and identity is not None:
-        if _follow_last_identity.get() == identity and lines:
-            sys.stdout.write("\r" + lines[-1] + "\r")
-            sys.stdout.flush()
-        else:
-            for line in lines:
-                print(line)  # noqa: T201
-        _follow_last_identity.set(identity)
+    lines = _render_follow_lines(events)
+    if not watch:
+        print(f"dev-org follow: {len(events)} event(s) {what} ({len(steps)} distinct step(s))")  # noqa: T201
+        for line in lines:
+            print(line)  # noqa: T201
+        return identity
+
+    # Live mode: show the summary once, then keep the last line in place as it
+    # advances. The foreground loop clears the spinner line before each refresh,
+    # so the summary is the first thing an empty terminal shows.
+    if state is None:
+        state = _FollowWatchState()
+    if not state.summary_shown:
+        print(f"dev-org follow: {len(events)} event(s) {what} ({len(steps)} distinct step(s))")  # noqa: T201
+        state.summary_shown = True
+    if identity is not None and identity == _follow_last_identity.get() and lines:
+        # A continuation of the step already on screen: rewrite its line in
+        # place, padding with spaces so a shorter new line cannot leave stale
+        # trailing characters from the longer previous one.
+        new_line = lines[-1]
+        pad = max(0, state.lines_shown - len(new_line))
+        sys.stdout.write("\r" + new_line + " " * pad + "\r")
+        sys.stdout.flush()
+        state.lines_shown = len(new_line)
     else:
         for line in lines:
             print(line)  # noqa: T201
+        state.lines_shown = len(lines[-1]) if lines else 0
+        _follow_last_identity.set(identity)
     return identity
 
 

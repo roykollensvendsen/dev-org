@@ -219,3 +219,42 @@ def test_follow_once_reports_whether_new_events_were_shown(
     assert identity is None
     out = capsys.readouterr().out
     assert "no new events" not in out  # the spinner replaces the repeated line
+
+
+def test_watch_does_not_grow_lines_for_a_continuing_step(capsys) -> None:
+    """``--watch`` never repeats the summary or appends lines for one step.
+
+    A live --watch refresh whose latest step is a continuation of the one
+    already on screen (only the poll count/time advanced) must rewrite that
+    line in place, not print the summary again or add a new line — otherwise a
+    working engine's ~5 s poll floods the terminal (issue #302 follow-up). The
+    summary appears exactly once, on the first batch.
+    """
+    state = cli._FollowWatchState()  # noqa: SLF001 - direct helper test
+
+    def event(key: int) -> Event:
+        # A task.progress poll that saw the same working tree: same identity.
+        return Event(
+            id=f"ev-{key}",
+            event_type="task.progress",
+            organization_id="o-1",
+            project_id="p-1",
+            task_id="t-1",
+            attempt_id="a-t-1",
+            source="acp",
+            payload={"files_changed": 1, "files": ["src/dev_org/cli.py"]},
+        )
+
+    # First batch: fresh, shows the summary and the one distinct step.
+    cli._print_follow_batch([event(1)], started_fresh=True, watch=True, state=state)  # noqa: SLF001
+    out_first = capsys.readouterr().out
+    assert "dev-org follow: 1 event(s) in the organisation log" in out_first
+
+    # Second batch: a continuation of the same step. It must not repeat the
+    # summary and must not emit a new content line.
+    cli._print_follow_batch([event(2)], started_fresh=False, watch=True, state=state)  # noqa: SLF001
+    out_second = capsys.readouterr().out
+    assert "event(s)" not in out_second  # the summary is not rewritten
+    assert "task.progress" in out_second  # the step's line was rewritten in place
+    # The continuation produced no newline-terminated line (only \r rewrites).
+    assert "\n" not in out_second

@@ -126,6 +126,21 @@ $ DEVORG_PG_DSN="host=localhost port=1" dev-org follow
 dev-org follow: no events yet (durable log unreachable, trace empty).
 ```
 
+`dev-org follow --watch <seconds>` is the live view: it re-reads on that
+interval and never grows the terminal (issue #311). The summary line is
+shown once; a continuation of the step already on screen (only its poll
+count/time advancing) rewrites that line in place, and only a genuinely new
+distinct step appends a line. When nothing is new a single spinner line
+changes in place, so a working engine never floods the output:
+
+```console
+$ dev-org follow --watch 5
+dev-org follow: N event(s) in the organisation log (… distinct step(s))
+  16:05:28   task.progress   task=…   …   committed: …
+dev-org follow: waiting |
+```
+
+
 `dev-org reconstruct` restores an operator's scrollback: it re-appends
 events from the temporary trace into the durable log. The durable event log
 is append-only — a DELETE is refused at the storage layer (issue #154) — so
