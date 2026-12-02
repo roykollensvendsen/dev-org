@@ -9,6 +9,8 @@ delivery is in flight. This proves that isolation.
 
 from __future__ import annotations
 
+import subprocess
+
 from dev_org import cli
 
 
@@ -37,3 +39,48 @@ def test_check_with_no_trace_leaves_nothing_behind(tmp_path, monkeypatch) -> Non
 
     assert result in (0, 1)
     assert not (tmp_path / "follow.jsonl.check-bak").exists()
+
+
+def test_check_points_the_checkout_at_the_repository_hooks(tmp_path, monkeypatch) -> None:
+    """Install is how `dev-org check` arms the pre-commit hook, so it must work.
+
+    A value a user already chose must be respected (never clobbered), which
+    is why the helper checks the current setting before writing. A fresh
+    checkout has none, so this proves both the write and that it is a no-op
+    once set.
+    """
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True, capture_output=True)
+    monkeypatch.chdir(tmp_path)
+
+    cli._install_hooks()  # noqa: SLF001 - the test targets the exact install step
+
+    got = subprocess.run(
+        ["git", "config", "--get", "core.hooksPath"], cwd=tmp_path, check=True, capture_output=True, text=True
+    )
+    assert got.stdout.strip() == ".githooks"
+
+    # Installing again is a no-op: the configured value is unchanged.
+    cli._install_hooks()  # noqa: SLF001
+    again = subprocess.run(
+        ["git", "config", "--get", "core.hooksPath"], cwd=tmp_path, check=True, capture_output=True, text=True
+    )
+    assert again.stdout.strip() == ".githooks"
+
+
+def test_check_never_clobbers_a_chosen_hooks_path(tmp_path, monkeypatch) -> None:
+    """A user's own hooks path is respected, not overwritten."""
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "config", "core.hooksPath", "custom-hooks"],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+    )
+    monkeypatch.chdir(tmp_path)
+
+    cli._install_hooks()  # noqa: SLF001
+
+    got = subprocess.run(
+        ["git", "config", "--get", "core.hooksPath"], cwd=tmp_path, check=True, capture_output=True, text=True
+    )
+    assert got.stdout.strip() == "custom-hooks"

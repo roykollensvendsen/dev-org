@@ -1,0 +1,45 @@
+#!/bin/sh
+# Refuse a commit made in the main checkout rather than in an isolated worktree.
+# The discipline (ADR-DEV-020, work-protocol §1) is that every delivery commits
+# in its own git worktree, so the main checkout stays clean and two deliveries
+# cannot collide on it.
+#
+# A delivery worktree is marked by its top-level .git being a one-line pointer
+# file, while the main (original) checkout's .git is a directory. A *clone* also
+# has a directory .git, so the directory test alone would refuse a legitimate
+# delivery clone that sits on a delivery branch. The refusal is therefore
+# limited to the main checkout sitting on main: the original checkout on its
+# main branch, where a direct dev commit is exactly what this hook exists to
+# stop. Any other place (a linked worktree, a clone on a delivery branch) is
+# where the work is supposed to happen and the commit is allowed.
+#
+# This hook is turned on for a clone with
+#
+#     git config core.hooksPath .githooks
+#
+# and `dev-org check` sets the same value when it is not already chosen. Like
+# every local hook it is a convenience, not the gate: --no-verify skips it and
+# the pull request is what actually integrates.
+set -e
+
+root="$(git rev-parse --show-toplevel)"
+if [ -f "$root/.git" ]; then
+    # A linked worktree: .git is a file pointing back to the main repository,
+    # so the work belongs here and the commit is allowed.
+    exit 0
+fi
+
+# A directory .git is either the original main checkout or a clone. Only the
+# original main checkout on its main branch is refused; a clone sitting on a
+# delivery branch is a delivery working copy, which is allowed to commit.
+# symbolic-ref names the branch even in a brand-new repository with no commits
+# yet (where rev-parse has no HEAD), and that empty state is the main checkout
+# on main, which is exactly what must be refused.
+branch="$(git symbolic-ref --short HEAD 2>/dev/null || git rev-parse --abbrev-ref HEAD)"
+if [ "$branch" = "main" ]; then
+    echo "pre-commit: refusing a commit in the main checkout; work in a git worktree." >&2
+    echo "pre-commit: add one with 'git worktree add', commit there, then open a pull request." >&2
+    exit 1
+fi
+
+exit 0
