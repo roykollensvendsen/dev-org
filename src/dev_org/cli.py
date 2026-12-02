@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import contextvars
 import hashlib
+import itertools
 import json
 import os
 import pathlib
@@ -545,16 +547,31 @@ def follow(args: argparse.Namespace) -> int:
         # A live mode: refresh on the interval, each refresh continuing from
         # this reader's own cursor. --watch 0 is a one-shot (the historical
         # behaviour); the default 5 s matches the tmux pane cadence (#302).
+        # While there is nothing new, a spinner shows the stream is alive
+        # instead of repeating "no new events" on every refresh.
         interval = float(watch) if watch not in (None, 0) else 0.0
         if interval <= 0:
-            return _follow_once(cursor_path)
+            _follow_once(cursor_path, watch=True)
+            return 0
+        spin = itertools.cycle("|/-\\")
         while True:
+            # Clear the previous spinner before printing any new events, so a
+            # "1 event(s) new..." line starts on a clean line, never on the
+            # spinner's tail.
+            sys.stdout.write("\r" + " " * 60 + "\r")
             try:
-                _follow_once(cursor_path)
+                had_events, _identity = _follow_once(cursor_path, watch=True)
             except KeyboardInterrupt:
+                sys.stdout.write("\n")
                 return 0
+            if not had_events:
+                # Nothing new this refresh: show a spinner that the stream is
+                # alive, and clear it again before the next batch.
+                sys.stdout.write(f"\rdev-org follow: waiting {next(spin)}")
+                sys.stdout.flush()
             time.sleep(interval)
-    return _follow_once(cursor_path)
+    _follow_once(cursor_path)
+    return 0
 
 
 def _follow_default_reader() -> str:
@@ -568,13 +585,28 @@ def _follow_default_reader() -> str:
     return str(os.getpid())
 
 
+#: The identity of the last step a live ``--watch`` refresh printed, so a
+#: refresh whose last step is the same (only the poll count/time advanced) can
+#: update that line in place instead of appending a new one.
+_follow_last_identity: contextvars.ContextVar[tuple[object, ...] | None] = contextvars.ContextVar(
+    "_follow_last_identity", default=None
+)
+
+
 def _follow_cursor_path(reader: str) -> pathlib.Path:
     """The cursor file for one reader: ``follow-cursor.<reader>``."""
     return CONFIG_DIR / f"follow-cursor.{reader}"
 
 
-def _follow_once(cursor_path: pathlib.Path) -> int:
-    """One follow refresh for one reader's cursor; returns the exit code."""
+def _follow_once(cursor_path: pathlib.Path, *, watch: bool = False) -> tuple[bool, tuple[object, ...] | None]:
+    """One follow refresh for one reader's cursor.
+
+    Returns ``(had_events, identity)``: whether new events were shown, and the
+    identity of the last rendered step (or None). The live ``--watch`` loop
+    uses ``identity`` to update the last line in place when only the poll
+    count/time of the same step changed, instead of appending a new line every
+    refresh (issue #302 follow-up).
+    """
     cursor = _read_follow_cursor_path(cursor_path)
     batch = _durable_follow_batch(cursor)
     if batch is None:
@@ -584,31 +616,54 @@ def _follow_once(cursor_path: pathlib.Path) -> int:
         loaded = _load_trace(trace, store)
         if not loaded:
             print("dev-org follow: no events yet (durable log unreachable, trace empty).")  # noqa: T201
-            return 0
+            return False, None
         print("dev-org follow: durable log unreachable; showing the temporary trace (partial history).")  # noqa: T201
         rows = WorkView(store=store).snapshot()
         if not rows:
             print(f"dev-org follow: read {loaded} trace events but no work rows; nothing to show")  # noqa: T201
-            return 0
+            return False, None
         for row in rows:
             print(  # noqa: T201
                 f"  {row['task_id']} [{row['status']}] {row['last_verified_progress'] or 'no progress'}"
             )
-        return 0
+        return False, None
     events, latest, started_fresh = batch
     if not events:
         if started_fresh:
             print("dev-org follow: the event log is empty.")  # noqa: T201
-        else:
-            print("dev-org follow: no new events.")  # noqa: T201
-        return 0
-    what = "in the organisation log" if started_fresh else "new since the last refresh"
-    steps = len(_collapse_steps(events))
-    print(f"dev-org follow: {len(events)} event(s) {what} ({steps} distinct step(s))")  # noqa: T201
-    for line in _render_follow_lines(events):
-        print(line)  # noqa: T201
+        return False, None
+    identity = _print_follow_batch(events, started_fresh=started_fresh, watch=watch)
     _write_follow_cursor_path(cursor_path, latest)
-    return 0
+    return True, identity
+
+
+def _print_follow_batch(
+    events: list[Event], *, started_fresh: bool, watch: bool = False
+) -> tuple[object, ...] | None:
+    """Print one batch's distinct steps; return the last step's identity.
+
+    In live (watch) mode, a refresh whose last step is the same identity as
+    the previous one only advances that step's count and time, so the last
+    line is updated in place instead of appending a new line each refresh
+    (issue #302 follow-up).
+    """
+    what = "in the organisation log" if started_fresh else "new since the last refresh"
+    steps = _collapse_steps(events)
+    print(f"dev-org follow: {len(events)} event(s) {what} ({len(steps)} distinct step(s))")  # noqa: T201
+    lines = _render_follow_lines(events)
+    identity = steps[-1].identity if steps else None
+    if watch and identity is not None:
+        if _follow_last_identity.get() == identity and lines:
+            sys.stdout.write("\r" + lines[-1] + "\r")
+            sys.stdout.flush()
+        else:
+            for line in lines:
+                print(line)  # noqa: T201
+        _follow_last_identity.set(identity)
+    else:
+        for line in lines:
+            print(line)  # noqa: T201
+    return identity
 
 
 def _follow_lookback(*, task: str | None, since: str | None, until: str | None) -> int:
