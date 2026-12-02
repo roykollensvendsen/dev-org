@@ -42,8 +42,13 @@ def default_worktrees_root() -> pathlib.Path:
     return pathlib.Path(overridden) if overridden else _DEFAULT_HOME_ROOT
 
 
-#: How long the engine may work before the runner gives up.
-ENGINE_BUDGET_S = 15 * 60
+#: How long the engine may work before the runner gives up. Measured
+#: deliveries (2026-12-02/03): S issues commit in 0-6 min, M issues take
+#: 14-25 min, and a cold engine session can idle for minutes before its
+#: first progress. 15 min made every M delivery a draft (partial,
+#: needs:split); 30 min covers the measured M range with headroom for a
+#: slow session start, so a delivery finishes instead of timing out.
+ENGINE_BUDGET_S = 30 * 60
 
 #: Label put on a draft (partial) PR: the delivery is not complete.
 LABEL_PARTIAL = "partial"
