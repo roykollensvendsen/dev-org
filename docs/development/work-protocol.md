@@ -19,7 +19,7 @@ If a central interface is not yet decided, first create a small clarification ta
 - Have one responsible per delivery and one temporary responsible for a contract changed across modules. It is not a permanent approval role.
 - Distribute work by module responsibility and dependencies. Gather strongly coupled changes with one worker or in one coordinated delivery.
 - Limit active work per module when several changes hit the same files, schema, or test state. Prioritize tasks that free blocked workers.
-- Use a separate working copy or git worktree per concurrent delivery. Do not share writable test data or local working copies between parallel runs.
+- Use a separate working copy or `git worktree` per concurrent delivery. The main checkout refuses a commit through a `pre-commit` hook (t-GH-260), so a delivery that lands outside a worktree is caught instead of silently reaching the checkout. Do not share writable test data or local working copies between parallel runs.
 - Reserve physical benches, account/API quotas, and other scarce resources. Use simulators when they cover the same assumptions.
 
 ## Agree the contract before parallel implementation

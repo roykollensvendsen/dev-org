@@ -16,6 +16,13 @@ uv sync --all-extras
 The commit linter is a separate binary,
 [committed](https://github.com/crate-ci/committed).
 
+The repository is developed in `git worktree`s, not in the main checkout: a
+`pre-commit` hook (installed when you set `core.hooksPath` below, or by
+`dev-org check`) refuses a commit whose working tree is the main checkout, so
+every commit belongs to an isolated worktree and reach `main` through a pull
+request. `git worktree add` is a full working copy of the repository, so
+nothing else in this guide changes.
+
 ## The gates
 
 All of these run in CI on every pull request. Run them before you push,
@@ -162,7 +169,9 @@ word while the same configuration requires a capital, so it can never fire;
 `scripts/imperative.py` is what refuses it.
 
 A `commit-msg` hook runs both while you are writing the message, rather than
-in CI afterwards. Turn it on once per clone:
+in CI afterwards. A `pre-commit` hook refuses a commit made in the main
+checkout, so the work stays in a worktree until it reaches `main` through a
+pull request. Turn both on once per worktree:
 
 <!-- not run: it is already on in this clone -->
 ```

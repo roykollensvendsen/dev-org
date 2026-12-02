@@ -8,6 +8,15 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A commit in the main checkout is now refused (t-GH-260, the delivery-process
+  review's finding that dev sessions committed directly in the main checkout):
+  a `pre-commit` hook detects a primary checkout (its `.git` is a directory)
+  versus an isolated worktree (its `.git` is a pointer file) and refuses the
+  former, so every delivery must land in a `git worktree` and reach `main`
+  through a pull request. `dev-org check` installs the hook by setting
+  `core.hooksPath` to the repository's `.githooks` when no path is chosen yet,
+  respecting one a user already set. `tests/test_main_checkout_hook.py` covers
+  the detection end-to-end through real commits.
 - A delivery now waits for its CI check and counts as done only when it is
   green (t-GH-256, epic #198): the `CiWaiter` holds the task at a concrete
   wait condition (repo, sha, check) with no model running while it waits.
