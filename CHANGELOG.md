@@ -29,6 +29,14 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   carries the issue's intent when the issue has a body. A regression test
   (`tests/test_delivery.py`) proves a branch rebased onto a main that gained
   one of its old commits lists only the new commits, with a non-empty Why.
+- The specification states the one-program/one-contract principle with three
+  context profiles (hub/node/session): every entry point runs the same program
+  and calls the same primitives, authority and reach follow where the program
+  runs and which mandate it holds rather than which program is invoked, a
+  session profile is a mandate-scoped subset of the same surface, the
+  direct-store path is hub-only, and sessions address roles, never groups
+  (t-GH-210). Acceptance test A53 is raised to require role-based, never
+  group-based, addressing and channel reach through the control-plane API.
 - Cross-engine and cross-node session exchange is verified, not assumed
   (t-GH-200): a channel message now records the node each session runs on
   (sender_node/recipient_node) on both the inbox message and the durable event,
