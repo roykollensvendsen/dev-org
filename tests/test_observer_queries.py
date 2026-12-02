@@ -20,10 +20,14 @@ database still passes.
 from __future__ import annotations
 
 import time
+from typing import TYPE_CHECKING
 
 import _pg
 import psycopg
 import pytest
+
+if TYPE_CHECKING:
+    import pathlib
 
 from dev_org import cli
 from dev_org.state import PostgresStore
@@ -173,3 +177,22 @@ def test_follow_continues_from_the_cursor(
     assert fresh is False
     assert [e.id for e in second] == ["ev-10", "ev-11"]
     assert new_latest == 12
+
+
+def test_follow_cursor_is_per_reader(tmp_path: pathlib.Path, monkeypatch) -> None:
+    """Each reader keeps its own cursor, so the pane and operator do not clash.
+
+    Issue #302: the tmux pane and the operator shared one global cursor file,
+    so whichever refreshed second saw "no new events" — the pane consumed the
+    stream before the operator's run. The cursor is now per-reader, and two
+    readers over the same event log each continue from their own cursor.
+    """
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    a = cli._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
+    b = cli._follow_cursor_path("reader-b")  # noqa: SLF001 - direct helper test
+    cli._write_follow_cursor_path(a, 5)  # noqa: SLF001
+    cli._write_follow_cursor_path(b, 7)  # noqa: SLF001
+
+    assert cli._read_follow_cursor_path(a) == 5  # noqa: SLF001 - reader a keeps its own
+    assert cli._read_follow_cursor_path(b) == 7  # noqa: SLF001 - reader b keeps its own
+    assert a != b  # distinct files, not one shared cursor

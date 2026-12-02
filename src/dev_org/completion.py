@@ -128,6 +128,17 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         _TASK,
         Option(("--since",), "look back starting at this ISO time (e.g. 2026-12-01T09:00:00)"),
         Option(("--until",), "look back up to this ISO time"),
+        Option(
+            ("--watch",),
+            "keep refreshing on this interval (seconds); 0 runs once",
+            default=None,
+            kind="float",
+        ),
+        Option(
+            ("--cursor",),
+            "the reader id whose cursor to continue from (default: per-process)",
+            default=None,
+        ),
     ),
     "init": (),
     "model": (
