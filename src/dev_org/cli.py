@@ -50,6 +50,13 @@ from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 from dev_org.mcp.registry import AccessLevel, role_access_level
+from dev_org.profile import (
+    ProfileError,
+    allowed,
+    hub_credentialed,
+    mandate_reason,
+    resolve_profile,
+)
 from dev_org.state import PostgresOperationJournal
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.pg_store import PostgresStore
@@ -953,6 +960,8 @@ def sessions_cmd(args: argparse.Namespace) -> int:
     later calls are denied immediately. Each registration is a fresh session
     id, so one actor on several clients has separately revocable sessions.
     """
+    if _gate_privileged("sessions"):
+        return 1
     action = args.sessions_action or "list"
     actor_id = args.actor_id or ""
     client_type = args.client_type or ""
@@ -1005,6 +1014,44 @@ def _delivery_sink() -> OpenCodeApcAdapter | None:
         return None
 
 
+def _gate_privileged(command: str) -> bool:
+    """Refuse a privileged command outside its mandate; True when it was refused.
+
+    The profile mechanism (issue #211): the same program never grants a
+    privileged command to a context that lacks the mandate to hold it. A
+    session trying ``deliver`` or ``work``, or a node trying the hub's
+    durable-log recovery, is refused with the mandate reason naming the command
+    and the context. An unverifiable context (no explicit node/session token)
+    is left to the command's own store fallback, so the read views the
+    documentation shows keep their established degraded output; it is never
+    treated as the hub.
+    """
+    try:
+        profile = resolve_profile()
+    except ProfileError:
+        return False  # unverifiable: no explicit node/session mandate to gate on
+    if allowed(profile, command):
+        return False
+    print(f"dev-org {command}: {mandate_reason(profile, command)}")  # noqa: T201
+    return True
+
+
+def _resolved_context() -> str:
+    """The resolved context profile as text, or the concrete refusal reason.
+
+    Called at startup so the program always knows its context and never
+    quietly defaults to the hub: an unverifiable context is reported as such
+    (a concrete diagnostic), and a verified context names the profile. The
+    read/trace views still degrade gracefully through their store fallback, but
+    the hub's authority is never assumed.
+    """
+    try:
+        profile = resolve_profile()
+    except ProfileError as error:
+        return f"unverifiable: {error}"
+    return f"{profile}"
+
+
 def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
     """A PostgresStore on the durable log; None when it is unreachable.
 
@@ -1013,11 +1060,17 @@ def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
     never creates tables or recreates the append-only trigger — reads do not
     mutate the schema (issue #169). A write path keeps the default and owns
     schema initialization on its fresh connection.
+
+    Direct durable-store reach is hub-only (issue #211, specification 7.1):
+    without believable hub credentials (an explicit store DSN plus a control
+    credential) this helper refuses — it returns None and never opens a
+    database connection — so a node or session context cannot reach the store
+    at all and must go through the control-plane API instead.
     """
+    if not hub_credentialed():
+        return None
     try:
-        dsn = os.environ.get(
-            "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
-        )
+        dsn = os.environ["DEVORG_PG_DSN"]
         conn = psycopg.connect(dsn)
         return PostgresStore(conn, read_only=read_only)
     except Exception:  # noqa: BLE001 - no durable log reachable
@@ -1037,12 +1090,19 @@ def reconstruct(args: argparse.Namespace) -> int:
     It is an operator recovery action (section 3): it only appends to the
     durable log and never touches the board or the work.
     """
+    if _gate_privileged("reconstruct"):
+        return 1
     del args
     trace = CONFIG_DIR / "follow.jsonl"
-    try:
-        dsn = os.environ.get(
-            "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
+    # Direct durable-store reach is hub-only (issue #211): without believable
+    # hub credentials this operator-recovery action refuses to connect at all.
+    if not hub_credentialed():
+        print(  # noqa: T201
+            "dev-org reconstruct: durable log unreachable; nothing could be reconstructed"
         )
+        return 0
+    try:
+        dsn = os.environ["DEVORG_PG_DSN"]
         conn = psycopg.connect(dsn)
     except Exception:  # noqa: BLE001 - no durable log reachable
         print(  # noqa: T201
@@ -1133,7 +1193,7 @@ def session(args: argparse.Namespace) -> int:
     return 0
 
 
-def steer(args: argparse.Namespace) -> int:
+def steer(args: argparse.Namespace) -> int:  # noqa: PLR0911 - the mandate gate is a legit refusal branch
     """Send a prompt into a running delivery session to debug and steer (#156).
 
     Delivers the operator's text to the engine session for a task through
@@ -1156,6 +1216,11 @@ def steer(args: argparse.Namespace) -> int:
     task_id = args.task_id or ""
     text = args.text or ""
     attempt_id = args.attempt_id or ""
+    # Steering is the operator's hub mandate (issue #211): a node can steer a
+    # delivery it runs, but a session never can — refused with the mandate reason
+    # before any session write.
+    if _gate_privileged("steer"):
+        return 1
     record = _session_record_for_task(task_id, attempt_id or None)
     if not record or not record.get("session_id"):
         del args
@@ -1408,11 +1473,15 @@ def _durable_events() -> list[Event] | None:
     The durable log (issue #90) is the authoritative history. When the
     database cannot be reached, None is returned so the caller falls back
     honestly instead of pretending to a full history.
+
+    Direct durable-store reach is hub-only (issue #211): without believable hub
+    credentials nothing is read here at all — a node or session context is
+    refused before any connection.
     """
+    if not hub_credentialed():
+        return None
     try:
-        dsn = os.environ.get(
-            "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
-        )
+        dsn = os.environ["DEVORG_PG_DSN"]
         conn = psycopg.connect(dsn)
         store = PostgresStore(conn, read_only=True)
     except Exception:  # noqa: BLE001 - no durable log reachable
@@ -1475,10 +1544,10 @@ def _durable_follow_batch(cursor: int | None) -> tuple[list[Event], int, bool] |
     never recreates the schema and fetches at most ``_FOLLOW_LIMIT`` rows per
     refresh regardless of how long the history has grown.
     """
+    if not hub_credentialed():
+        return None  # direct-store reach is hub-only (issue #211)
     try:
-        dsn = os.environ.get(
-            "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
-        )
+        dsn = os.environ["DEVORG_PG_DSN"]
         conn = psycopg.connect(dsn)
         store = PostgresStore(conn, read_only=True)
     except Exception:  # noqa: BLE001 - no durable log reachable
@@ -2080,11 +2149,15 @@ def _durable_event_sink() -> Callable[[dict[str, object]], None] | None:
     the JSONL trace and the delivery continues. The sink returns None (no
     durable write) when the database cannot be reached, so the caller never
     depends on it.
+
+    Direct durable-store reach is hub-only (issue #211): without believable hub
+    credentials no durable sink is built — event payloads fall back to the
+    trace alone.
     """
+    if not hub_credentialed():
+        return None
     try:
-        dsn = os.environ.get(
-            "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
-        )
+        dsn = os.environ["DEVORG_PG_DSN"]
         conn = psycopg.connect(dsn)
     except Exception:  # noqa: BLE001 - no durable log reachable
         return None
@@ -2175,12 +2248,14 @@ def _durable_operation_journal() -> OperationJournal | PostgresOperationJournal:
     lease in the operations journal (issue #168). When PostgreSQL is
     unreachable the in-memory journal stands in — the delivery still runs, but
     its lease does not survive the process (honest: presented as the temporary
-    fallback, never as a durable one).
+    fallback, never as a durable one). Direct store reach is hub-only (issue
+    #211): without believable hub credentials the journal is the in-memory twin
+    — a node/session-running delivery never opens the operator's database.
     """
+    if not hub_credentialed():
+        return OperationJournal()
     try:
-        dsn = os.environ.get(
-            "DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
-        )
+        dsn = os.environ["DEVORG_PG_DSN"]
         conn = psycopg.connect(dsn)
         return PostgresOperationJournal(store=PostgresStore(conn))
     except Exception:  # noqa: BLE001 - no durable lease reachable; fall back
@@ -2202,8 +2277,13 @@ def _remote_engine(*, delegate: EngineAdapter, node_id: str) -> EngineAdapter | 
         return None
 
 
-def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: PLR0911 - entry: one early branch per concrete refusal
+def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: PLR0911 - the mandate gate adds a legit refusal branch
     """Shared delivery setup and run; the exit code."""
+    # The delivery/merge/publish surface is the operator's hub mandate (issue
+    # #211): a session or node context that attempts it is refused before any
+    # writing starts, with the mandate reason naming the command and profile.
+    if _gate_privileged("deliver"):
+        return 1
     #: /tmp/opencode is the harness-approved scratch area for this machine.
     workspace = pathlib.Path(args.workspace or "/tmp/opencode/dev-org-delivery")  # noqa: S108
     # The chosen task x node x model are validated before any lease is acquired
