@@ -66,7 +66,6 @@ dev-org must be usable by both humans and agents. They must work against the sam
 
 The API and its backing services own the workflow and policy. The web UI and agent protocols are clients, not separate sources of truth. An action performed from a human interface or by an agent must go through the same authorization and validation rules, but permissions are determined by identity, role, and mandate and need not be the same. Human decisions, agent actions, and automatic decisions must be recorded on the same timeline with actor, basis, and policy version. Humans must be able to inspect what the agents do, and agents must be able to read the status and limits necessary for the task without gaining access to unrelated data.
 
-<<<<<<< HEAD
 ### One program, one contract, three context profiles
 
 dev-org is **one program**. All entry points run the same program and call the same primitives (send, inbox, thread, roles, knowledge share, dispatch, follow): the operator on the hub, a worker on a remote node, and a session's own tools inside a delivery. The CLI, its MCP/tool profile, and a session's tools are all clients of the same versioned control-plane API (sections 3, 10.1); the web UI and MCP are thin clients of the same contract, not separate sources of truth. A session never needs a *new* CLI to send a message: it uses the exact same `send`/`inbox`/`thread` primitives as every other entry point.
