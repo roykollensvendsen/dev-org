@@ -110,6 +110,16 @@ def test_a_documented_command_prints_what_the_page_says(page: str, command: str,
         return
     r = subprocess.run(command, shell=True, capture_output=True, text=True, cwd=ROOT, check=False)  # noqa: S602
     got = (r.stdout + r.stderr).strip()
+    # A `work --dry-run` names the next issue from the live board, so its
+    # output depends on the board at that moment (and on whether the board is
+    # reachable at all): the exact number/title is not deterministic. The test
+    # checks the shape, not the exact text, for that command.
+    if "work --dry-run" in command:
+        assert got.startswith(("dev-org work: would", "dev-org work: dry run — no clear eligible issue")), (
+            f"{page} says:\n{expected}\nit prints:\n{got}"
+        )
+        assert "no PR opened" in got
+        return
     assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
 
 
