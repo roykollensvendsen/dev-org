@@ -122,6 +122,10 @@ STEP1_EVIDENCE: dict[str, str] = {
     "A81": "tests/test_work_view.py + tests/test_tmux_sessions.py (attach/detach/reattach; engine and model)",
     "A82": "tests/test_follow_stream.py + tests/test_restart_recovery.py (zero-worker history; restart)",
     "A83": "tests/test_session_history.py + tests/test_session_steer.py (transcript read-only; admission)",
+    "A84": (
+        "tests/test_generation_gate.py (build from the recorded spec version; refuse a next "
+        "generation that cannot be built or loses a mandatory invariant)"
+    ),
     "A85": (
         "tests/test_board_loop.py::test_work_with_loop_flag_delivers_across_cycles + "
         "tests/test_board_loop.py::test_the_loop_records_choices_and_results_as_events "
@@ -228,12 +232,10 @@ def _test_bodies_exist(symbol: str) -> bool:
 #: spec lists for the step is delivered here, and the gap is a real, named
 #: one. A partial step must still evidence every test it claims, and its
 #: reason must point at where the rest lives. An empty partial step is a lie.
-PARTIAL_STEPS: dict[int, str] = {
-    # A84 (buildable-spec generation gate, added by #206) has no test yet;
-    # tracked as issue #243. Step 1 is otherwise fully evidenced.
-    1: "A84 has no evidence yet (issue #243); the generation gate is specified "
-    "in section 9.3 but not yet tested.",
-}
+#
+# Every spec test for steps 1-5 now has real evidence (A84, the longest-running
+# gap from #206, was closed by issue #243), so no step is partial.
+PARTIAL_STEPS: dict[int, str] = {}
 
 
 def test_evidence_keys_match_the_canonical_spec_set():
