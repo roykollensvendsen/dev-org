@@ -26,6 +26,7 @@ import uuid
 from typing import Protocol, runtime_checkable
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError
+from dev_org.core.risk import RiskClass, RiskClassifier, risk_section
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state.models import Attempt, Task
 
@@ -117,6 +118,7 @@ class DeliveryRunner:
         engine_budget_s: int = ENGINE_BUDGET_S,
         verify_commands: tuple[str, ...] = (),
         worktrees_root: pathlib.Path | None = None,
+        risk_classifier: RiskClassifier | None = None,
     ) -> None:
         """Bind the runner to the workspace, gateway, and engine.
 
@@ -136,7 +138,9 @@ class DeliveryRunner:
         (its AGENTS.md / CI gates), chosen by the caller, that the runner
         executes on the delivery branch before opening the PR. Their result
         is measured and reported in the PR body, so "verified" is a number,
-        not a claim.
+        not a claim. ``risk_classifier`` decides the change's risk class
+        from the branch's paths and the issue's labels (issue #262); it
+        defaults to the built-in versioned rules.
         """
         self.workspace = workspace
         self.worktrees_root = worktrees_root
@@ -145,6 +149,7 @@ class DeliveryRunner:
         self.engine = engine
         self.engine_budget_s = engine_budget_s
         self.verify_commands = verify_commands
+        self.risk_classifier = risk_classifier or RiskClassifier()
 
     # -- the delivery ------------------------------------------------------
 
@@ -225,6 +230,13 @@ class DeliveryRunner:
                 # The budget ran out before the issue was finished: the work
                 # is too big for one run, so coordinate a split, not a merge.
                 labels.append(LABEL_NEEDS_SPLIT)
+        # The change's risk class comes from the files the branch touches and
+        # the issue's labels, so it is decided by what the delivery actually
+        # changed (issue #262) and recorded in the PR body's Risk section.
+        risk: RiskClass = self.risk_classifier.classify(
+            paths=self._changed_paths(branch),
+            labels=_issue_labels(issue),
+        )
         pr_number = self.gateway.open_pr(
             actor="worker-1",
             task_id=task.id,
@@ -237,6 +249,7 @@ class DeliveryRunner:
                 issue=issue,
                 verification=verification,
                 verified_head=verified_head,
+                risk=risk,
                 partial=bool(partial_reason),
                 partial_reason=partial_reason,
                 draft=draft,
@@ -515,8 +528,7 @@ class DeliveryRunner:
             return f"{title} (partial delivery, opened by dev-org)"
         return f"{title} (delivered by dev-org)"
 
-    def _pr_body(  # noqa: PLR0913 - the evidence fields plus partial/draft/budget
-        self,
+    def _pr_body(  # noqa: PLR0913 - the evidence fields plus partial/draft/budget        self,
         *,
         external_id: str,
         branch: str,
@@ -524,6 +536,7 @@ class DeliveryRunner:
         issue: dict[str, object],
         verification: dict[str, object],
         verified_head: str,
+        risk: RiskClass,
         partial: bool,
         partial_reason: str,
         draft: bool,
@@ -541,7 +554,6 @@ class DeliveryRunner:
         ``head`` is the post-rebase commit actually published, so the PR's
         record names the exact head that was verified (issue #168). Every
         part is sourced: nothing here is invented.
-
         A complete delivery's body always ends with a ``Closes`` line,
         appended last and unconditionally, so a template or a long title can
         never drop it and a merged PR always closes the issue it delivered
@@ -558,6 +570,7 @@ class DeliveryRunner:
         if subjects:
             parts.extend(["## What changed", *[f"- {s}" for s in subjects], ""])
         parts.extend(["## How verified", _verification_text(verification), ""])
+        parts.extend(["## Risk", risk_section(risk, self.risk_classifier.rules.version), ""])
         parts.append(f"Verified head: `{verified_head}` (post-rebase, on `{branch}`).")
         parts.append(f"Delivery budget: {budget_s}s.")
         not_done = _not_done(issue)
@@ -593,6 +606,22 @@ class DeliveryRunner:
             return [line.strip() for line in log.splitlines() if line.strip()]
         except DeliveryError:
             return []  # a test worktree may not resolve the range; stay honest
+
+    def _changed_paths(self, branch: str) -> list[str]:
+        """The files this delivery actually changed on its branch.
+
+        The risk class (issue #262) is decided by what the change touches, so
+        the PR's Risk section reflects the real files, not a guess: the set of
+        paths the branch adds over its merge-base with main. Falls back to
+        empty when the range cannot be resolved (a local test worktree), so a
+        delivery still opens rather than failing on classification.
+        """
+        base = "origin/main" if self._git("remote").strip() else "main"
+        try:
+            out = self._git("diff", "--name-only", f"{base}...{branch}").strip()
+            return [line.strip() for line in out.splitlines() if line.strip()]
+        except DeliveryError:
+            return []
 
     def _git(self, *args: str) -> str:
         """Run git in the active working tree; stdout, or an error on failure.
@@ -686,6 +715,20 @@ def _split_request(external_id: str) -> str:
         f"Please split {external_id} into smaller, independently deliverable "
         "pieces, then re-deliver each one."
     )
+
+
+def _issue_labels(issue: dict[str, object]) -> list[str]:
+    """The issue's labels, whatever shape the board stores them in.
+
+    Used to decide the change's risk class (issue #262) from the issue's own
+    labels, alongside the branch's changed paths. A board that stores no
+    labels, or stores them as a set rather than a list, still yields a plain
+    list of names (empty when there are none).
+    """
+    labels = issue.get("labels")
+    if isinstance(labels, (list, tuple, set, frozenset)):
+        return [str(label) for label in labels]
+    return []
 
 
 def _why(issue: dict[str, object]) -> str:

@@ -77,6 +77,21 @@ class FakeBoard:
         del external_id, fields
 
 
+class LabeledBoard(FakeBoard):
+    """A board double whose issue also carries labels."""
+
+    def __init__(self, *, title: str, labels: tuple[str, ...]) -> None:
+        """Start with one issue and its labels."""
+        super().__init__(title=title)
+        self.labels = labels
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Return the issue's fields including its labels."""
+        fields = super().read_issue(external_id)
+        fields["labels"] = self.labels
+        return fields
+
+
 class FakeGateway:
     """A gateway double: records reads and PRs, no policy enforcement."""
 
@@ -339,6 +354,50 @@ def test_the_pr_body_reports_measured_verification(workspace: pathlib.Path) -> N
     body = git.bodies[next(iter(git.bodies))]
     assert "`python -c 'print(42)'`: passed" in body
     assert "42" in body  # the actual output is quoted, so the result is real
+
+
+def test_the_pr_body_records_the_changes_risk_class(workspace: pathlib.Path) -> None:
+    """The PR body's Risk section names the class and its rules version.
+
+    A change that only touches documentation is low risk, so the delivery's
+    own commit (docs/delivery-proof.md) lands in the lowest class. The section
+    still names the rules version that produced it (issue #262), so the class
+    stays attributable.
+    """
+    runner, git = _make_runner(workspace)
+
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert "## Risk" in body
+    assert "Risk class: **LOW**" in body
+    assert "(rules 1.0)" in body
+
+
+def test_a_high_risk_issue_label_is_reflected_in_the_pr_body(
+    workspace: pathlib.Path,
+) -> None:
+    """A high-risk label on the issue marks the delivered PR high risk.
+
+    The engine's own commit is a low-risk docs file, but the issue is a
+    policy change, so the change as a whole is high risk and that shows in
+    the PR body's Risk section.
+    """
+    git = FakeGit()
+    board = LabeledBoard(title="Change the policy", labels=("area:policy",))
+    gateway = FakeGateway(board=board, git=git)
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=FakeEngine(),
+        engine_budget_s=30,
+    )
+
+    runner.deliver(external_id="GH-78")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert "Risk class: **HIGH**" in body
+    assert body.endswith("Closes GH-78")  # the Risk section never drops the Closes line
 
 
 def test_the_pr_body_why_skips_bootstrap_comments() -> None:
