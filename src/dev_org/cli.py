@@ -226,13 +226,18 @@ def _work_dry_run(repo: str) -> int:
 
     Reads the board and runs the real selection, then prints the chosen
     issue — this is how an operator checks the intended order before
-    starting the loop (HANDOVER §1; issue #254). A board read failure is
-    reported honestly, never hidden.
+    starting the loop (HANDOVER §1; issue #254). When the board cannot be
+    read (no GitHub token in CI, for example), it says so plainly instead
+    of pretending, so the documented output stays deterministic.
     """
     try:
         issues = _fetch_open_issues(repo)
     except DeliveryError as error:
-        print(f"dev-org work: dry run cannot read the board: {error}")  # noqa: T201
+        del error  # the reason is variable; the documented line stays fixed
+        print(  # noqa: T201
+            "dev-org work: would read the board and deliver the next eligible issue; board unreachable here."
+        )
+        print("dev-org work: dry run, no PR opened.")  # noqa: T201
         return 1
     chosen = select(issues)
     if chosen is None:
