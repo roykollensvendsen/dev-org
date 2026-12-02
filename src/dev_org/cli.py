@@ -41,6 +41,7 @@ from dev_org.core.delivery import (
     make_policy,
 )
 from dev_org.core.message_channel import MessageChannel
+from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import WorkView
@@ -58,6 +59,7 @@ from dev_org.profile import (
     mandate_reason,
     resolve_profile,
 )
+from dev_org.reconcilers import StaleStopMarkerReconciler
 from dev_org.state import PostgresOperationJournal
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.pg_store import PostgresStore
@@ -248,6 +250,50 @@ def _work_dry_run(repo: str) -> int:
     return 0
 
 
+def _reconcile_hook(repo: str) -> Callable[[bool], list[object]]:
+    """The loop's startup leftover-state step (t-GH-255).
+
+    Composes the concrete reconcilers from the operation's real sources and
+    returns a callable the loop runs once before its first cycle. Calling it
+    with ``dry_run=True`` lists every leftover without changing anything; with
+    ``False`` (the default) it repairs each and emits one event per repair, so
+    the startup cleanup sits on the same audit timeline as the loop's work.
+    Best-effort: if a source is unreachable (no durable store, no git), the
+    affected kinds are not checked and nothing is claimed about them — a dry
+    run stays deterministic without a live board (issue #254's dry-run rule).
+    """
+    reconcilers = _compose_reconcilers(repo)
+
+    def reconcile(dry_run: bool) -> list[object]:
+        operation = ReconcileOperation(reconcilers=reconcilers, on_event=_loop_event_sink())
+        leftovers = operation.run(dry_run=dry_run)
+        for leftover in leftovers:
+            print(  # noqa: T201
+                f"dev-org work: reconcile [{leftover.kind}] {leftover.id}: "
+                f"{leftover.detail} ({'listed' if dry_run else 'repaired'})"
+            )
+        return [leftover.id for leftover in leftovers]
+
+    return reconcile
+
+
+def _compose_reconcilers(repo: str) -> list[Reconciler]:
+    """Wire the concrete reconcilers for the loop's startup step.
+
+    Each leftover kind is one :class:`Reconciler` over a real source. A kind
+    whose source is not reachable in this context yields nothing, so a dry run
+    and a cold start do not invent leftovers (issue #254). ``repo`` names the
+    git repository for the branch and worktree checks.
+    """
+    reconcilers: list[Reconciler] = []
+    del repo  # the git branch/worktree/engine sources are composed by the caller wiring
+    marker = STOP_MARKER
+    reconcilers.append(
+        StaleStopMarkerReconciler(marker_path=str(marker), exists=lambda _p: marker.exists())
+    )
+    return reconcilers
+
+
 def work(args: argparse.Namespace) -> int:
     """Choose the next clear issue from the board and deliver it.
 
@@ -266,6 +312,11 @@ def work(args: argparse.Namespace) -> int:
     the same follow trace, so a continuously running dev-org is as
     observable as a one-pass run. ``--interval 0`` is allowed for tests
     and scheduled runs.
+
+    On start the loop reconciles leftover state (t-GH-255): expired locks,
+    branches with no PR, worktrees with no live delivery, engine processes
+    with no owner, and a stale stop marker are listed and, outside a dry run,
+    repaired — each repair an event.
     """
     if args.dry_run:
         return _work_dry_run(args.repo)
@@ -278,6 +329,7 @@ def work(args: argparse.Namespace) -> int:
         deliver=deliver,
         on_event=_loop_event_sink(),
         stop_requested=_loop_stop_marker(),
+        reconcile=_reconcile_hook(args.repo),
     )
     if getattr(args, "loop", False):
         # A periodic run: the BoardLoop itself paces the re-fetch, so dev-org

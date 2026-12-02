@@ -328,6 +328,11 @@ class PostgresStore:
             row = cur.fetchone()
         return _load(row[0], Reservation) if row else None
 
+    def discard_reservation(self, attempt_id: str) -> None:
+        """Drop the reservation for an attempt (a lock that nothing holds)."""
+        with self.conn.cursor() as cur:
+            cur.execute("DELETE FROM devorg_reservations WHERE attempt_id = %s", (attempt_id,))
+
     # -- events ------------------------------------------------------------
 
     def append_event(self, event: Event) -> None:

@@ -66,6 +66,10 @@ class Store(Protocol):
         """Return the current reservation for an attempt, or None."""
         ...
 
+    def discard_reservation(self, attempt_id: str) -> None:
+        """Drop the reservation for an attempt (a lock that nothing holds)."""
+        ...
+
     def append_event(self, event: Event) -> None:
         """Append an event to the append-only log."""
         ...
@@ -206,6 +210,10 @@ class InMemoryStore:
     def get_reservation(self, attempt_id: str) -> Reservation | None:
         """Return the stored reservation, or None."""
         return self.reservations.get(attempt_id)
+
+    def discard_reservation(self, attempt_id: str) -> None:
+        """Drop the stored reservation for an attempt, if present."""
+        self.reservations.pop(attempt_id, None)
 
     def save_wait_condition(self, condition: CiWaitCondition) -> None:
         """Store a wait condition under its task ID, replacing the old one."""
