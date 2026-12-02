@@ -66,6 +66,16 @@ dev-org work: dry run, no PR opened.
 A real run reads the board, chooses, and delivers — it needs the GitHub
 App credentials above and opens a real PR.
 
+A `dev-org work --loop` runs continuously until it is stopped. `dev-org
+interrupt` is its loop-wide graceful stop: it asks the running loop to stop at
+its next cycle boundary, so a delivery already in flight is allowed to finish
+(or checkpoint per the engine contract) rather than being cut mid-run:
+
+```console
+$ dev-org interrupt
+dev-org interrupt: requested the running loop to stop at its next cycle boundary.
+```
+
 ## Explore and complete
 
 `dev-org --help` lists every command and each command's own `--help` shows

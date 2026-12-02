@@ -209,3 +209,133 @@ def test_work_without_loop_flag_delivers_exactly_once(monkeypatch) -> None:
 
     assert code == 0
     assert calls == ["x"]  # one pass, not a periodic loop
+
+
+def test_a_stop_requested_before_start_prevents_any_delivery():
+    """A graceful stop received before a cycle starts no delivery (issue #225).
+
+    A stop that arrives at the top of the loop is honored before any delivery:
+    nothing is started, and the loop never runs a partial cycle.
+    """
+    loop, recorded, sleeps = make_loop([issue("1", labels=("type:delivery",))])
+    loop.request_stop()
+
+    deliveries = run_with(loop, sleeps, max_cycles=5)
+
+    assert deliveries == 0
+    assert recorded.started == []
+    assert sleeps == []  # no cycle and no wait
+
+
+def test_a_stop_during_a_delivery_finishes_it_then_stops():
+    """A delivery in flight is allowed to finish; the loop stops before the next.
+
+    The graceful-stop contract (issue #225): a stop that arrives while a
+    delivery is running is recorded as a stop request, never as a termination
+    of that delivery. The running delivery finishes and the loop stops between
+    cycles instead of starting another.
+    """
+    loop, _, sleeps = make_loop(
+        [issue("1", labels=("type:delivery",)), issue("2", labels=("type:delivery",))]
+    )
+    started: list[str] = []
+
+    def deliver(chosen: BoardIssue) -> str:
+        started.append(chosen.external_id)
+        loop.request_stop()  # the stop lands during the delivery
+        return f"PR-{chosen.external_id}"
+
+    loop.deliver = deliver
+    deliveries = run_with(loop, sleeps, max_cycles=3)
+
+    assert started == ["1"]  # issue 1 finished; issue 2 was never begun
+    assert deliveries == 1
+    assert sleeps == []  # it stopped at the boundary, before waiting again
+
+
+def test_the_cross_process_stop_surface_is_honored_at_a_boundary():
+    """The stop_requested callable (the loop-wide `dev-org interrupt`) is honored.
+
+    A separate process asks the running loop to stop by making its
+    ``stop_requested`` callable return true (the durable marker the command
+    writes). The loop stops between cycles: the in-flight delivery finishes and
+    no later delivery starts.
+    """
+    calls = {"n": 0}
+
+    def stop_requested() -> bool:
+        calls["n"] += 1
+        return calls["n"] >= 2  # becomes true at the boundary after the first pick
+
+    recorded = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("1", labels=("type:delivery",))],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        stop_requested=stop_requested,
+    )
+    sleeps: list[float] = []
+
+    deliveries = loop.run(max_cycles=4, sleep=sleeps.append, interval_s=60)
+
+    assert deliveries == 1
+    assert recorded.started == ["1"]
+    assert sleeps == []  # it stopped at the boundary, before waiting again
+    assert any(kind == "loop.stopping" for kind, _ in recorded.events)
+
+
+def test_a_restart_after_a_graceful_stop_resumes_without_double_starting():
+    """A restarted loop resumes stopped work via the durable lease, never twice.
+
+    The regression scenario from issue #225: a delivery is started, a graceful
+    stop is requested, and the delivery finishes (never lost). A restarted loop
+    then re-fetches a board where the finished delivery left its branch/PR:
+    the durable lease marks the issue owned, so the restart does not double-start
+    the same attempt.
+    """
+    # First process: start a delivery and request a graceful stop mid-run.
+    first_loop, first, first_sleeps = make_loop([issue("12", labels=("type:delivery",))])
+
+    def stop_after_delivery(chosen: BoardIssue) -> str:
+        delivered = first.deliver(chosen)
+        first_loop.request_stop()
+        return delivered
+
+    first_loop.deliver = stop_after_delivery
+    assert run_with(first_loop, first_sleeps, max_cycles=3) == 1
+    assert first.started == ["12"]  # the delivery finished; nothing was lost
+
+    # "Restart": a fresh loop over a board where the finished issue now has a
+    # branch (its durable lease). It must not start a second owner.
+    second_loop, second, second_sleeps = make_loop([issue("12", labels=("type:delivery",), has_branch=True)])
+    assert run_with(second_loop, second_sleeps, max_cycles=2) == 0
+    assert second.started == []
+
+
+def test_interrupt_writes_a_marker_the_loop_stops_on_and_then_consumes(monkeypatch, tmp_path) -> None:
+    """The loop-wide surface resolves a real delivery and then releases it.
+
+    ``dev-org interrupt`` writes a durable marker; a loop wired to
+    ``_loop_stop_marker`` stops at the next boundary; ``work --loop`` consumes
+    the marker so the request stops the loop once (issue #225).
+    """
+    monkeypatch.setattr(cli, "STOP_MARKER", tmp_path / "loop-stop")
+
+    # 1. dev-org interrupt writes the request.
+    assert cli.interrupt(argparse.Namespace()) == 0
+    assert (tmp_path / "loop-stop").exists()
+
+    # 2. A running loop wired to the same marker honors it before any delivery.
+    recorded = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("13", labels=("type:delivery",))],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        stop_requested=cli._loop_stop_marker(),  # noqa: SLF001 - the loop-wide marker surface
+    )
+    assert loop.run(max_cycles=3, sleep=lambda _s: None, interval_s=60) == 0
+    assert recorded.started == []
+
+    # 3. work --loop consumes the marker so a fresh start is not stopped.
+    cli._consume_stop_marker()  # noqa: SLF001 - the loop-wide marker surface
+    assert not (tmp_path / "loop-stop").exists()
