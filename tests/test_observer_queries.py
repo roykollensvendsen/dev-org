@@ -196,3 +196,26 @@ def test_follow_cursor_is_per_reader(tmp_path: pathlib.Path, monkeypatch) -> Non
     assert cli._read_follow_cursor_path(a) == 5  # noqa: SLF001 - reader a keeps its own
     assert cli._read_follow_cursor_path(b) == 7  # noqa: SLF001 - reader b keeps its own
     assert a != b  # distinct files, not one shared cursor
+
+
+def test_follow_once_reports_whether_new_events_were_shown(
+    tmp_path: pathlib.Path, monkeypatch, capsys
+) -> None:
+    """``_follow_once`` says whether a refresh printed new events.
+
+    The live --watch loop needs to know: when there is nothing new it shows a
+    spinner instead of repeating "no new events" (issue #302 follow-up).
+    """
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    cursor_path = cli._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
+
+    def no_events(cursor: int | None) -> tuple[list[object], int, bool] | None:
+        del cursor
+        return [], 5, False
+
+    monkeypatch.setattr(cli, "_durable_follow_batch", no_events)
+    had, identity = cli._follow_once(cursor_path)  # noqa: SLF001 - nothing new
+    assert had is False
+    assert identity is None
+    out = capsys.readouterr().out
+    assert "no new events" not in out  # the spinner replaces the repeated line
