@@ -271,7 +271,12 @@ class GitHubAdapter:
         )
         number = str(pr["number"])
         if labels:
-            self._api(
+            # The issues/labels endpoint answers with a *list* of the applied
+            # labels, not a single object; _api_list is the right reader. Using
+            # _api here made every partial (draft) delivery fail after the PR
+            # and labels were already applied, and stopped the loop (issue
+            # #251 draft mechanism).
+            self._api_list(
                 "POST",
                 f"/repos/{self.repo}/issues/{number}/labels",
                 body={"labels": list(labels)},

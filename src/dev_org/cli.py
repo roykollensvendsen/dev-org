@@ -30,7 +30,7 @@ from dev_org.agents.session_history import (
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
 from dev_org.completion import script as completion_script
-from dev_org.core.board import BoardIssue, eligible
+from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.comm import SessionComms, UnknownRoleError
 from dev_org.core.delivery import (
@@ -221,6 +221,28 @@ def deliver(args: argparse.Namespace) -> int:
     return _run_delivery(args, external_id=f"GH-{issue}")
 
 
+def _work_dry_run(repo: str) -> int:
+    """Show what the next delivery would be, without delivering anything.
+
+    Reads the board and runs the real selection, then prints the chosen
+    issue — this is how an operator checks the intended order before
+    starting the loop (HANDOVER §1; issue #254). A board read failure is
+    reported honestly, never hidden.
+    """
+    try:
+        issues = _fetch_open_issues(repo)
+    except DeliveryError as error:
+        print(f"dev-org work: dry run cannot read the board: {error}")  # noqa: T201
+        return 1
+    chosen = select(issues)
+    if chosen is None:
+        print("dev-org work: dry run — no clear eligible issue to deliver right now.")  # noqa: T201
+        return 0
+    print(f"dev-org work: would deliver #{chosen.external_id} [{chosen.title}]")  # noqa: T201
+    print("dev-org work: dry run, no PR opened.")  # noqa: T201
+    return 0
+
+
 def work(args: argparse.Namespace) -> int:
     """Choose the next clear issue from the board and deliver it.
 
@@ -241,12 +263,7 @@ def work(args: argparse.Namespace) -> int:
     and scheduled runs.
     """
     if args.dry_run:
-        # The documented dry run must work without a board read (e.g. in
-        # CI, where there is no authenticated gh token): it shows the shape
-        # of the choice and stops.
-        print("dev-org work: would pick the next clear eligible issue from the board.")  # noqa: T201
-        print("dev-org work: dry run, no PR opened.")  # noqa: T201
-        return 0
+        return _work_dry_run(args.repo)
 
     def deliver(issue: BoardIssue) -> object:
         return _run_delivery(args, external_id=f"GH-{issue.external_id}")

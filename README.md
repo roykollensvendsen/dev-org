@@ -59,9 +59,13 @@ choice and opens nothing:
 
 ```console
 $ dev-org work --dry-run
-dev-org work: would pick the next clear eligible issue from the board.
+dev-org work: would deliver #253 [An issue lock expires, is renewed while working, and is always released.]
 dev-org work: dry run, no PR opened.
 ```
+
+The dry run runs the real board selection and names the next issue, so an
+operator checks the intended order before starting the loop; the number and
+title depend on the board at that moment.
 
 A real run reads the board, chooses, and delivers — it needs the GitHub
 App credentials above and opens a real PR.
@@ -367,9 +371,13 @@ board):
 
 ```console
 $ dev-org work --dry-run
-dev-org work: would pick the next clear eligible issue from the board.
+dev-org work: would deliver #253 [An issue lock expires, is renewed while working, and is always released.]
 dev-org work: dry run, no PR opened.
 ```
+
+The dry run runs the real board selection and names the next issue, so an
+operator checks the intended order before starting the loop; the number and
+title depend on the board at that moment.
 
 **Watch** it run:
 

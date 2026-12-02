@@ -212,6 +212,34 @@ def test_work_without_loop_flag_delivers_exactly_once(monkeypatch) -> None:
     assert calls == ["x"]  # one pass, not a periodic loop
 
 
+def test_work_dry_run_shows_the_chosen_issue_without_delivering(monkeypatch, capsys) -> None:
+    """Work --dry-run runs the real selection and names the next issue.
+
+    A dry run must show what would be picked before the loop starts, so the
+    operator can check the intended order (HANDOVER §1, issue #254). It
+    must never open a PR.
+    """
+    issued = [BoardIssue(external_id="9", title="nine", labels=frozenset({"type:delivery"}))]
+    monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: list(issued))
+    calls: list[str] = []
+
+    def fake_deliver(*args: object, **kwargs: object) -> int:
+        del args, kwargs
+        calls.append("x")
+        return 0
+
+    monkeypatch.setattr(cli, "_run_delivery", fake_deliver)
+    args = argparse.Namespace(repo="owner/repo", loop=False, interval=60.0, max_cycles=None, dry_run=True)
+
+    code = cli.work(args)
+
+    assert code == 0
+    assert calls == []  # nothing was delivered
+    out = capsys.readouterr().out
+    assert "would deliver #9 [nine]" in out
+    assert "no PR opened" in out
+
+
 def test_fetch_open_issues_reads_more_than_thirty(monkeypatch) -> None:
     """Gh issue list uses --limit 500, so the oldest issues stay visible.
 
