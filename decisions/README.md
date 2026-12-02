@@ -47,6 +47,8 @@ decision nobody writes down.
 | [ADR-DEV-016](ADR-DEV-016-delivery-entry-durable-lease.md) | Ownership at the delivery entry is a durable per-issue lease | Accepted |
 | [ADR-DEV-017](ADR-DEV-017-delivery-scaling-ordering-and-ownership.md) | Deliveries scale only after trustworthy storage and one proven replay | Accepted |
 | [ADR-DEV-018](ADR-DEV-018-cli-subparsers-and-completion.md) | The CLI is per-command subparsers, with a single completion table | Accepted |
+| [ADR-DEV-019](ADR-DEV-019-context-profiles.md) | Context profiles: one program, one contract, three scopes (hub/node/session) | Accepted |
+| [ADR-DEV-020](ADR-DEV-020-parallel-delivery-worktrees.md) | Parallel delivery: one git worktree per delivery, independent by file set | Proposed |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing
