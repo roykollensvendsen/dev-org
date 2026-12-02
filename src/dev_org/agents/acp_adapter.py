@@ -275,9 +275,19 @@ class AcpAdapter:
                         prompt=[TextContentBlock(type="text", text=text)],
                     )
                 )
-                await self._wait_and_commit(
-                    task=task, budget=budget, workspace=workspace, session_done=prompt_task
-                )
+                try:
+                    await self._wait_and_commit(
+                        task=task, budget=budget, workspace=workspace, session_done=prompt_task
+                    )
+                except EngineError:
+                    # The engine's session dropped (a ConnectionError) before
+                    # _wait_and_commit finalized; its work may still be
+                    # committed in the tree. The engine's own commit subjects
+                    # still need normalization, or the delivery's PR is blocked
+                    # by its own commits check (issue #227/#304). Normalize,
+                    # then re-raise so the core still sees the failure.
+                    self._normalize_engine_subjects(workspace)
+                    raise
                 # The engine committed its own logical steps; its subjects are
                 # not validated by the rescue-commit fix (#185/#204), so a
                 # lowercase or over-long subject the engine wrote directly would
