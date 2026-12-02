@@ -136,7 +136,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
         Option(
             ("--cursor",),
-            "the reader id whose cursor to continue from (default: per-process)",
+            "the reader id whose cursor to continue from (default: the process)",
             default=None,
         ),
     ),
