@@ -45,6 +45,15 @@ from dev_org.core.node_lease import LeaseRefusedError, LeaseState, NodeLeaseServ
 from dev_org.core.node_status import NodeStatusService, NodeStatusView
 from dev_org.core.nodes import NodeRegistry, NodeStatus, TaskRequirements, WorkerNode
 from dev_org.core.parallel import ContractChange, ParallelAssignmentService, Workspace, WorkspaceConflictError
+from dev_org.core.risk import (
+    DEFAULT_RISK_RULES,
+    DEFAULT_RULES_VERSION,
+    RiskClassifier,
+    RiskRules,
+    effective,
+    independent_review_required,
+    risk_section,
+)
 from dev_org.core.scheduler import ImprovementBudget, Scheduler
 from dev_org.core.snapshot import (
     PROGRAM_VERSION,
@@ -60,6 +69,8 @@ from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.state.models import Reservation, Task
 
 __all__ = [
+    "DEFAULT_RISK_RULES",
+    "DEFAULT_RULES_VERSION",
     "MANIFEST_VERSION",
     "MARKER",
     "PROGRAM_VERSION",
@@ -116,6 +127,8 @@ __all__ = [
     "ReplayReport",
     "RepoFacts",
     "Reservation",
+    "RiskClassifier",
+    "RiskRules",
     "Scheduler",
     "SelectionPlanner",
     "Snapshot",
@@ -132,9 +145,12 @@ __all__ = [
     "WorkerNode",
     "Workspace",
     "WorkspaceConflictError",
+    "effective",
     "eligible",
     "has_expected_files",
     "parse_blocked_by",
     "ready_reasons",
+"independent_review_required",
+    "risk_section",
     "select",
 ]

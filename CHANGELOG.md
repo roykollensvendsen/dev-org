@@ -8,6 +8,16 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A change's risk class is now decided by what it touches and the labels its
+  issue carries (t-GH-262, epic #198): a versioned rules table in the core
+  maps paths and labels to `low`/`medium`/`high`, with identity, secrets,
+  policy, migrations, CI, and activation marked high risk. The delivery
+  runner records the class in the PR body's `## Risk` section (naming the
+  rules version), a model's view may raise a class but never lower it, and a
+  high class carries the independent-review requirement as data that activates
+  once issue #34 exists — no human gate until then. `core/risk.py` and
+  `tests/test_risk.py` cover the classifier, the raise-only record, and the
+  deferred gate; ADR-DEV-022 records the decision.
 - A commit in the main checkout is now refused (t-GH-260, the delivery-process
   review's finding that dev sessions committed directly in the main checkout):
   a `pre-commit` hook detects a primary checkout (its `.git` is a directory)

@@ -26,3 +26,19 @@ name = "a self-delivered PR body opens with its status line"
 file = "src/dev_org/core/delivery.py"
 find = 'f"Status: {status}"'
 replace = 'f"Dropped status"'
+name = "paths and labels decide a change risk class"
+file = "src/dev_org/core/risk.py"
+find = 'key=lambda c'
+replace = 'return "low"'
+
+[[rule]]
+name = "a model may raise a change risk class but never lower it"
+file = "src/dev_org/core/risk.py"
+find = 'return model_view if'
+replace = 'return decided'
+
+[[rule]]
+name = "a high risk class needs an independent review when the gate exists"
+file = "src/dev_org/core/risk.py"
+find = 'return cls == "high" and gate'
+replace = 'return False'
