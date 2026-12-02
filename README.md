@@ -192,6 +192,67 @@ $ DEVORG_PG_DSN="host=localhost port=1" dev-org message --task t-GH-999 --from w
 dev-org message: durable log unreachable; nothing to send.
 ```
 
+The low-level communication and knowledge primitives (epic #198, phase 3) are
+the same building blocks composed into the autonomous organisation: `send`,
+`inbox`, `thread`, and `roles` expose session-to-session messaging as small
+commands a session can call itself, no separate authority path.
+
+`dev-org send` is the composing send primitive: it delivers a message to a
+session by a **role address** or a **session id**, and records the sender,
+recipient, kind, and thread on the event timeline. An answer takes `--reply-to`
+so the thread is traceable; a message to a role resolves to its current live
+session and is delivered once (idempotent by message id). Delivery never
+changes ownership or mandate — content is untrusted (section 4.3):
+
+```console
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org send --task t-GH-999 --from worker --to maintainer --text "is ci green?"
+dev-org send: durable log unreachable; nothing to send.
+```
+
+`dev-org inbox` lets a session read its own durable inbox — the channel
+messages addressed to its role, from the event log:
+
+```console
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org inbox --session ses-1
+dev-org inbox: durable log unreachable; nothing to show.
+```
+
+`dev-org roles` resolves a role address to its current live sessions, so a
+message reaches a role even when the worker holding it changes (section 2
+role rules). A revoked session is no longer current and is excluded:
+
+```console
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org roles --role maintainer
+dev-org roles: durable log unreachable; nothing to show.
+```
+
+`dev-org thread` lists an inspectable question/answer/handover conversation by
+following its `causation_id`/`in_reply_to` chain:
+
+```console
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org thread --thread msg-1
+dev-org thread: durable log unreachable; nothing to show.
+```
+
+`dev-org knowledge` shares or queries a durable fact or finding through the
+experience memory (section 8.6), with the timeline's access rules — a project
+a worker is not authorized for is refused, never partially leaked:
+
+```console
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org knowledge share --problem "ci blocks merge" --approach "run dev-org check first"
+dev-org knowledge: durable log unreachable; nothing to do.
+```
+
+`dev-org cooperate` runs one composed cooperation recipe end to end — a role
+on one node asks a role on another, the answer comes back, and a lesson is
+shared — and prints the reproducible evidence (message ids, statuses, thread,
+shared knowledge):
+
+```console
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org cooperate --task t-GH-999
+dev-org cooperate: durable log unreachable; nothing to do.
+```
+
 `dev-org sessions` manages the client sessions an actor holds across
 dashboard, MCP, and voice (issue #96, A76): each registration issues one
 fresh, separately revocable session id; revoking one denies the next call

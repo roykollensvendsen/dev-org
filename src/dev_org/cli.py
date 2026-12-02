@@ -30,6 +30,7 @@ from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
 from dev_org.completion import script as completion_script
 from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.board_loop import BoardLoop
+from dev_org.core.comm import SessionComms, UnknownRoleError
 from dev_org.core.delivery import (
     DeliveryError,
     DeliveryRunner,
@@ -45,6 +46,7 @@ from dev_org.core.work_view import _describe as _describe_payload
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
+from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 from dev_org.mcp.registry import AccessLevel, role_access_level
 from dev_org.state import PostgresOperationJournal
 from dev_org.state.models import Attempt, Event, Task
@@ -60,16 +62,22 @@ COMMANDS: tuple[str, ...] = (
     "check",
     "compare",
     "completion",
+    "cooperate",
     "deliver",
     "follow",
     "init",
+    "inbox",
+    "knowledge",
     "message",
     "model",
     "node",
     "reconstruct",
+    "roles",
     "session",
     "sessions",
+    "send",
     "steer",
+    "thread",
     "tmux",
     "work",
     "workload",
@@ -620,6 +628,227 @@ def message(args: argparse.Namespace) -> int:
     else:
         event = channel.ask(task=task, from_role=sender, to_role=recipient, text=text)
     print(f"dev-org message: {event.event_type} for {task_id} ({event.id}).")  # noqa: T201
+    return 0
+
+
+def send(args: argparse.Namespace) -> int:
+    """Send a low-level message to a session or role (t-GH-209).
+
+    ``session: send`` — the composing primitive over the durable channel
+    (section 4.3): ``--to`` accepts a role address or a concrete session id
+    (resolved to the role that owns it), ``--kind`` is ``question`` or
+    ``answer`` (an answer takes ``--reply-to``). ``--sender-node`` and
+    ``--recipient-node`` record the node each session runs on (issue #200).
+    The message is idempotent by id and never changes ownership or mandate;
+    the event is the record, so a stopped engine does not lose it.
+    """
+    task_id = args.task_id or ""
+    from_role = args.from_role or "worker"
+    to_address = args.to_address or ""
+    kind = args.kind or "question"
+    text = args.text or ""
+    reply_to = args.reply_to
+    del args
+    store = _durable_store()
+    if store is None:
+        print("dev-org send: durable log unreachable; nothing to send.")  # noqa: T201
+        return 0
+    task = store.get_task(task_id)
+    if task is None:
+        print(f"dev-org send: no task {task_id} in the durable log.")  # noqa: T201
+        return 0
+    comm = SessionComms(store=store)
+    try:
+        event = comm.send(
+            task=task,
+            from_role=from_role,
+            to_address=to_address,
+            kind=kind,
+            text=text,
+            reply_to=reply_to,
+        )
+    except UnknownRoleError as error:
+        print(f"dev-org send: {error}")  # noqa: T201
+        return 1
+    print(f"dev-org send: {event.event_type} {event.id} to {to_address}.")  # noqa: T201
+    return 0
+
+
+def inbox(args: argparse.Namespace) -> int:
+    """A session reads its own durable message inbox (t-GH-209).
+
+    ``session: receive / inbox`` — the durable messages addressed to a
+    session's role, from the event log, oldest first. Content is untrusted
+    (it never extends authority); only the task that actually depends on a
+    message waits on it.
+    """
+    session_id = args.session_id or ""
+    del args
+    store = _durable_store(read_only=True)
+    if store is None:
+        print("dev-org inbox: durable log unreachable; nothing to show.")  # noqa: T201
+        return 0
+    comm = SessionComms(store=store)
+    messages = comm.inbox(session_id=session_id)
+    if not messages:
+        print(f"dev-org inbox: no messages for {session_id}.")  # noqa: T201
+        return 0
+    print(f"dev-org inbox: {len(messages)} message(s) for {session_id}")  # noqa: T201
+    for event in messages:
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        sender = payload.get("from_role") or "-"
+        text = str(payload.get("text") or "")[:80]
+        print(f"  {event.event_type} {payload.get('message_id')} from {sender}: {text}")  # noqa: T201
+    return 0
+
+
+def roles_cmd(args: argparse.Namespace) -> int:
+    """Resolve a role address to its current live sessions (t-GH-209).
+
+    ``session: roles`` — the role-unambiguity step (specification section 2):
+    a message reaches a role even when the worker holding it changes. A
+    revoked session is no longer current and is excluded.
+    """
+    role = args.role or ""
+    del args
+    store = _durable_store(read_only=True)
+    if store is None:
+        print("dev-org roles: durable log unreachable; nothing to show.")  # noqa: T201
+        return 0
+    comm = SessionComms(store=store)
+    sessions = comm.resolve(role=role)
+    if not sessions:
+        print(f"dev-org roles: no live session holds role {role}.")  # noqa: T201
+        return 0
+    print(f"dev-org roles: {len(sessions)} live session(s) for role {role}")  # noqa: T201
+    for session in sessions:
+        print(f"  {session.id} {session.actor_id} {session.client_type}")  # noqa: T201
+    return 0
+
+
+def thread(args: argparse.Namespace) -> int:
+    """List an inspectable message thread by id (t-GH-209).
+
+    ``session: thread`` — a question/answer/handover conversation, followed by
+    its ``causation_id``/``in_reply_to`` chain, so an operator or a session can
+    inspect a whole exchange as one reproducible thread.
+    """
+    thread_id = args.thread_id or ""
+    del args
+    store = _durable_store(read_only=True)
+    if store is None:
+        print("dev-org thread: durable log unreachable; nothing to show.")  # noqa: T201
+        return 0
+    comm = SessionComms(store=store)
+    chain = comm.thread(thread_id=thread_id)
+    if not chain:
+        print(f"dev-org thread: no messages in thread {thread_id}.")  # noqa: T201
+        return 0
+    print(f"dev-org thread: {len(chain)} message(s) in thread {thread_id}")  # noqa: T201
+    for event in chain:
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        text = str(payload.get("text") or "")[:60]
+        print(  # noqa: T201
+            f"  {event.event_type} {payload.get('message_id')} "
+            f"from {payload.get('from_role')} to {payload.get('to_role')}: {text}"
+        )
+    return 0
+
+
+def knowledge(args: argparse.Namespace) -> int:
+    """Share or query a durable knowledge item (t-GH-209).
+
+    ``knowledge: share / query`` over the experience memory (section 8.6):
+    ``share`` publishes a scoped fact or finding (``--scope``, ``--problem``,
+    ``--approach``, and the scope's owner); ``query`` recalls role and project
+    knowledge for a worker, with the timeline's access rules — a project the
+    worker is not authorized for is refused (A56), never partially leaked.
+    """
+    store = _durable_store()
+    if store is None:
+        print("dev-org knowledge: durable log unreachable; nothing to do.")  # noqa: T201
+        return 0
+    comm = SessionComms(store=store)
+    if (args.action or "query") == "share":
+        record = comm.share(
+            proposal=KnowledgeProposal(
+                scope=(args.scope or "project"),
+                problem=args.problem or "",
+                approach=args.approach or "",
+                task_id=args.task_id or "",
+                responsible=args.responsible or "worker",
+                role_id=args.role_id,
+                project_id=args.project_id,
+                component=args.component,
+                worker_id=args.worker_id,
+            )
+        )
+        print(f"dev-org knowledge: shared {record.id} ({record.scope}) for task {record.task_id}.")  # noqa: T201
+        return 0
+    try:
+        retrieval = comm.query(
+            roles=frozenset({args.role or "worker"}),
+            project_id=args.project_id,
+            authorized_projects=(
+                frozenset(p for p in args.authorized_projects.split(",") if p)
+                if args.authorized_projects
+                else frozenset()
+            ),
+        )
+    except ScopeRefusedError as error:
+        print(f"dev-org knowledge: {error}")  # noqa: T201
+        return 1
+    records = (
+        list(retrieval.role_records) + list(retrieval.project_records) + list(retrieval.organization_records)
+    )
+    if not records:
+        print(f"dev-org knowledge: no records for role {args.role or 'worker'}.")  # noqa: T201
+        return 0
+    print(f"dev-org knowledge: {len(records)} record(s) for role {args.role or 'worker'}")  # noqa: T201
+    for record in records:
+        scope = record.scope
+        print(f"  {scope} {record.problem}: {record.approach[:60]}")  # noqa: T201
+    return 0
+
+
+def cooperate(args: argparse.Namespace) -> int:
+    """Run one composed cooperation recipe and print its evidence (t-GH-209).
+
+    ``compose: cooperate`` — the composed primitive: role A (on a session and
+    node) asks role B (on another session and node), B reads and answers, and
+    a lesson is shared into the experience memory. The printed evidence — the
+    message ids, delivery statuses, the thread, and the shared knowledge —
+    lets the whole cooperation be reproduced and verified, not assumed.
+    """
+    store = _durable_store()
+    if store is None:
+        print("dev-org cooperate: durable log unreachable; nothing to do.")  # noqa: T201
+        return 0
+    task_id = args.task_id or ""
+    task = store.get_task(task_id)
+    if task is None:
+        print(f"dev-org cooperate: no task {task_id} in the durable log.")  # noqa: T201
+        return 0
+    comm = SessionComms(store=store)
+    evidence = comm.cooperate(
+        task=task,
+        asker_role=args.asker_role or "worker",
+        asker_session_id=args.asker_session or "",
+        answerer_role=args.answerer_role or "maintainer",
+        answerer_session_id=args.answerer_session or "",
+        question=args.question or "",
+        answer=args.answer or "",
+        knowledge_problem=args.knowledge_problem or "",
+        knowledge_approach=args.knowledge_approach or "",
+        node_a=args.node_a or "node-local",
+        node_b=args.node_b or "node-local",
+    )
+    print(  # noqa: T201
+        f"dev-org cooperate: {evidence['question_id']} -> {evidence['answer_id']}"
+    )
+    print(f"  statuses: {evidence['statuses']}")  # noqa: T201
+    print(f"  thread: {evidence['thread']}")  # noqa: T201
+    print(f"  shared knowledge: {evidence['knowledge_id']}")  # noqa: T201
     return 0
 
 
@@ -2020,16 +2249,22 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "check": check,
     "compare": compare,
     "completion": completion,
+    "cooperate": cooperate,
     "deliver": deliver,
     "follow": follow,
     "init": init,
+    "inbox": inbox,
+    "knowledge": knowledge,
     "message": message,
     "model": model,
     "node": node,
     "reconstruct": reconstruct,
+    "roles": roles_cmd,
     "session": session,
     "sessions": sessions_cmd,
+    "send": send,
     "steer": steer,
+    "thread": thread,
     "tmux": tmux,
     "work": work,
     "workload": workload,
@@ -2065,6 +2300,14 @@ def build_parser() -> argparse.ArgumentParser:
                 choices=("bash", "zsh"),
                 default="bash",
                 help="the shell to print a completion script for (default bash)",
+            )
+        if name == "knowledge":
+            subparser.add_argument(
+                "action",
+                nargs="?",
+                choices=("share", "query"),
+                default="query",
+                help="share a record or query the memory (default query)",
             )
         for option in COMMAND_OPTIONS[name]:
             _add_option(subparser, option)

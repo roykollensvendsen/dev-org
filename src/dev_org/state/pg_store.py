@@ -599,6 +599,25 @@ class PostgresStore:
             )
             return [_load(r[0], ClientSession) for r in cur.fetchall()]
 
+    def sessions_for_role(self, role: str) -> list[ClientSession]:
+        """Every live session registered for a role, in creation order.
+
+        A revoked session is no longer current for the role (specification
+        section 2), so it is filtered out here rather than returned as live.
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT data FROM devorg_sessions WHERE data->>'role' = %s ORDER BY data->>'created_at'",
+                (role,),
+            )
+            rows = cur.fetchall()
+        live: list[ClientSession] = []
+        for row in rows:
+            session = _load(row[0], ClientSession)
+            if not session.revoked:
+                live.append(session)
+        return live
+
 
 #: The model classes the JSONB rows are rebuilt as (section 10.1).
 
