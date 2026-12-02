@@ -49,6 +49,7 @@ decision nobody writes down.
 | [ADR-DEV-018](ADR-DEV-018-cli-subparsers-and-completion.md) | The CLI is per-command subparsers, with a single completion table | Accepted |
 | [ADR-DEV-019](ADR-DEV-019-context-profiles.md) | Context profiles: one program, one contract, three scopes (hub/node/session) | Accepted |
 | [ADR-DEV-020](ADR-DEV-020-parallel-delivery-worktrees.md) | Parallel delivery: one git worktree per delivery, independent by file set | Proposed |
+| [ADR-DEV-021](ADR-DEV-021-ci-red-retry-policy-core-contract.md) | The CI red-retry/stuck policy lives in the core as a contract, not in a board adapter | Accepted |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing

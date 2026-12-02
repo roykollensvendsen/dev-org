@@ -114,6 +114,17 @@ class CiWaitCondition(DomainModel):
     created_at: datetime = Field(default_factory=UTCNOW)
     resolved: bool = False
     result: str | None = None  # "success" | "failure" | "pending"
+    #: Automatic retries already spent on this wait. A red result allows one
+    #: automatic retry by the implementer within budget; once spent, the
+    #: next red result makes the wait stuck (epic #198, t-GH-256).
+    retry_count: int = 0
+    #: Whether the wait ended stuck: CI still red after the automatic retry.
+    #: A stuck wait returns the issue to the queue one priority step lower
+    #: with a note, and is listed as stuck by the flow / status view.
+    stuck: bool = False
+    #: A human-readable note carried with the outcome ("one retry remains",
+    #: or why the wait is stuck and what happened to the issue).
+    note: str | None = None
 
 
 class Checkpoint(DomainModel):
