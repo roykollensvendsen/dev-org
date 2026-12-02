@@ -167,12 +167,23 @@ log "night watch up (interval ${INTERVAL}s)"
 if [ "${1:-}" = "--health" ]; then
     # One-shot health check for a cron or an operator: restart the watch if
     # this invocation is running (i.e. the old one died), keep the loop
-    # healthy, merge green PRs, and report a one-line status.
-    if ! pgrep -f "night-watch.sh" >/dev/null 2>&1; then
+    # healthy, and report a one-line status. Rebase/merge is the main loop's
+    # job: when a watch is already running this call only checks and reports,
+    # so a cron health call never races the loop over the same PRs.
+    watch_alive=false
+    # The main loop runs without --health; this call itself carries --health,
+    # so matching on "night-watch.sh" alone would match ourselves. Match the
+    # bare loop invocation (no --health) to detect a real watch.
+    if pgrep -f "bash scripts/night-watch.sh$" >/dev/null 2>&1; then
+        watch_alive=true
+    else
         log "watch was dead; this run takes over"
     fi
     ensure_loop_healthy
-    merge_green_prs 2 >/dev/null 2>&1
+    if [ "$watch_alive" = false ]; then
+        merge_green_prs 2 >/dev/null 2>&1
+    fi
+
     now=$(date '+%H:%M')
     loop_pid=$(pgrep -f "$LOOP_PATTERN" | head -1 || echo dead)
     last=$(tail -c 4000 "$LOOP_EVENTS" 2>/dev/null | grep -o '"occurred_at": *"[^"]*"' | tail -1 | sed -n 's/.*"\([0-9T:.-]*\)".*/\1/p' || echo none)
