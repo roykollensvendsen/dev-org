@@ -8,6 +8,18 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A delivery now waits for its CI check and counts as done only when it is
+  green (t-GH-256, epic #198): the `CiWaiter` holds the task at a concrete
+  wait condition (repo, sha, check) with no model running while it waits.
+  A green result is ready for merge; a red result allows **one** automatic
+  retry by the implementer within budget, and if it is still red the wait
+  becomes stuck — the PR becomes a draft, the issue returns to the queue one
+  priority step lower with a note, and the flow/status view lists it as
+  stuck. Every resolved result is recorded as a durable `ci.result` event
+  and posted back to the issue through the `CiNotifier` contract (the
+  caller wires the concrete board). `tests/test_ci_waiting.py` covers the
+  retry budget surviving a new sha, the requeue-one-step-lower path, and the
+  event-plus-comment outcome.
 - A84 now has deterministic evidence: `tests/test_generation_gate.py` models
   the section 9.3 buildable-specification generation gate — builds (models
   building) a dev-org instance from the recorded specification version, records
