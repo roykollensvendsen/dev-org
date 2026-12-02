@@ -10,7 +10,7 @@ reporting.
 ```
 git clone https://github.com/roykollensvendsen/dev-org
 cd dev-org
-uv sync --all-extras
+uv sync --locked
 ```
 
 The commit linter is a separate binary,

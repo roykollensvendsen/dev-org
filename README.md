@@ -302,7 +302,7 @@ dev-org tmux: no deliveries in flight right now.
 ```bash
 git clone https://github.com/roykollensvendsen/dev-org.git
 cd dev-org
-uv sync --all-extras
+uv sync --locked
 ```
 
 ## Delivery-step primitives (task × node × model)
