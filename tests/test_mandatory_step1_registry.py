@@ -122,6 +122,11 @@ STEP1_EVIDENCE: dict[str, str] = {
     "A81": "tests/test_work_view.py + tests/test_tmux_sessions.py (attach/detach/reattach; engine and model)",
     "A82": "tests/test_follow_stream.py + tests/test_restart_recovery.py (zero-worker history; restart)",
     "A83": "tests/test_session_history.py + tests/test_session_steer.py (transcript read-only; admission)",
+    "A85": (
+        "tests/test_board_loop.py::test_work_with_loop_flag_delivers_across_cycles + "
+        "tests/test_board_loop.py::test_the_loop_records_choices_and_results_as_events "
+        "(one process, two cycles; events on the timeline)"
+    ),
 }
 
 #: Evidence per step-2 test (issue #12 qualifies the second engine, issue
