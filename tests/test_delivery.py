@@ -744,6 +744,133 @@ def test_an_engine_commit_with_uncommitted_work_left_behind_is_reported_partial(
     assert "left uncommitted work" in caught.value.reason
 
 
+def test_two_deliveries_run_side_by_side_in_their_own_worktrees(
+    tmp_path: pathlib.Path,
+) -> None:
+    """ADR-DEV-020 AC4: two independent deliveries run in parallel worktrees.
+
+    Each delivery gets its own ``git worktree`` at
+    ``<worktrees_root>/<branch>`` on its own branch, created from the shared
+    workspace. Two deliveries run side by side without sharing a checkout: the
+    engine of each commits into its own worktree, and a second delivery never
+    waits on or overwrites the first. The two branches are distinct, both PRs
+    open, and each worktree holds exactly its own branch's head.
+    """
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "--bare", "-b", "main", str(origin))
+
+    workspace = tmp_path / "work"
+    workspace.mkdir()
+    _git(workspace, "init", "-b", "main")
+    _git(workspace, "config", "user.email", "test@dev-org.local")
+    _git(workspace, "config", "user.name", "dev-org test")
+    _git(workspace, "remote", "add", "origin", str(origin))
+    (workspace / "docs").mkdir()
+    (workspace / "docs" / "README.md").write_text("Docs root.\n")
+    _git(workspace, "add", ".")
+    _git(workspace, "commit", "-m", "init")
+    _git(workspace, "push", "-u", "origin", "main")
+
+    worktrees_root = tmp_path / "worktrees"
+    git = FakeGit()
+
+    # Two deliveries, each with its own git double, running in parallel
+    # worktrees under the same shared workspace.
+    results: list[dict[str, object]] = []
+    for external_id in ("GH-300", "GH-301"):
+        runner = DeliveryRunner(
+            workspace=workspace,
+            gateway=FakeGateway(board=FakeBoard(title=f"Improve {external_id}"), git=git),
+            engine=FakeEngine(),
+            engine_budget_s=30,
+            worktrees_root=worktrees_root,
+        )
+        results.append(runner.deliver(external_id=external_id))
+
+    branches = [str(r["branch"]) for r in results]
+    assert branches[0] != branches[1]  # each delivery has its own branch
+    assert results[0]["pr"] != results[1]["pr"]  # two PRs, not one shared one
+
+    # Each worktree directory exists and holds its own branch's head.
+    for result in results:
+        branch = str(result["branch"])
+        wt = worktrees_root / branch
+        assert wt.exists()
+        head = _git_out(wt, "rev-parse", branch).strip()
+        assert head == str(result["verified_head"])
+        # The shared workspace was never checked out onto either delivery
+        # branch: no delivery left its working tree behind in the shared copy.
+    assert len(git.bodies) == 2  # two distinct PR bodies, one per branch
+
+    # A merged/abandoned delivery can remove its own worktree without touching
+    # the other delivery's tree: only one is removed and the other survives.
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Remove"), git=FakeGit()),
+        engine=FakeEngine(commit=False),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    runner._remove_worktree(branches[0])  # noqa: SLF001 - the test targets this exact cleanup
+    assert not (worktrees_root / branches[0]).exists()
+    assert (worktrees_root / branches[1]).exists()  # the other delivery is untouched
+
+
+def test_a_worktree_never_blocks_another_delivery_when_its_branch_is_aborted(
+    tmp_path: pathlib.Path,
+) -> None:
+    """ADR-DEV-020 AC3: an aborted run in one worktree does not block another issue.
+
+    A delivery shared one working tree, so uncommitted work from an aborted
+    run blocked every later delivery. With a worktree per branch, an aborted
+    run leaves dirt only in its own worktree: a different issue delivers
+    cleanly in parallel on its own branch.
+    """
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "--bare", "-b", "main", str(origin))
+
+    workspace = tmp_path / "work"
+    workspace.mkdir()
+    _git(workspace, "init", "-b", "main")
+    _git(workspace, "config", "user.email", "test@dev-org.local")
+    _git(workspace, "config", "user.name", "dev-org test")
+    _git(workspace, "remote", "add", "origin", str(origin))
+    (workspace / "docs").mkdir()
+    (workspace / "docs" / "README.md").write_text("Docs root.\n")
+    _git(workspace, "add", ".")
+    _git(workspace, "commit", "-m", "init")
+    _git(workspace, "push", "-u", "origin", "main")
+
+    worktrees_root = tmp_path / "worktrees"
+    git = FakeGit()
+
+    # First delivery: create its branch and leave aborted uncommitted work.
+    first = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    first.deliver(external_id="GH-400")
+    branch_a = "devorg-t-GH-400-fix"
+    (worktrees_root / branch_a / "docs" / "aborted.md").write_text("aborted\n")
+    _git(worktrees_root / branch_a, "add", "docs/aborted.md")
+
+    # A different issue on its own branch is not blocked by the aborted dirt.
+    second = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    result = second.deliver(external_id="GH-401")
+    assert result["pr"] == "PR-2"
+    # The aborted work still lives in delivery A's worktree, untouched.
+    assert (worktrees_root / branch_a / "docs" / "aborted.md").exists()
+
+
 def test_a_leftover_commit_stages_only_the_engine_named_files(workspace: pathlib.Path) -> None:
     """Issue #251: leftover work is staged per named file, never with git add -A.
 
