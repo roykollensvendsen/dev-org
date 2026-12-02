@@ -115,6 +115,20 @@ class Store(Protocol):
         """Return every session registered for an actor, in creation order."""
         ...
 
+    def sessions_for_role(self, role: str) -> list[ClientSession]:
+        """Return every live (not revoked) session registered for a role.
+
+        A role address resolves to its current sessions: the live client
+        sessions that hold the role, in creation order. A revoked session is
+        no longer a current member of the role (specification section 2 role
+        rules), so it is excluded.
+        """
+        ...
+
+    def all_events(self) -> list[Event]:
+        """Return every event in the log, oldest first."""
+        ...
+
     def save_wait_condition(self, condition: CiWaitCondition) -> None:
         """Persist a wait condition, replacing any previous version for its task."""
         ...
@@ -244,6 +258,21 @@ class InMemoryStore:
             (s for s in self.sessions.values() if s.actor_id == actor_id),
             key=lambda s: s.created_at,
         )
+
+    def sessions_for_role(self, role: str) -> list[ClientSession]:
+        """Every live session registered for a role, in creation order.
+
+        A revoked session is no longer current for the role (specification
+        section 2), so only non-revoked sessions resolve.
+        """
+        return sorted(
+            (s for s in self.sessions.values() if s.role == role and not s.revoked),
+            key=lambda s: s.created_at,
+        )
+
+    def all_events(self) -> list[Event]:
+        """Return every stored event, oldest first (the whole append-only log)."""
+        return list(self.events)
 
     def ready_tasks(self, project_id: str) -> list[Task]:
         """Return the ready tasks for a project, most urgent first.
