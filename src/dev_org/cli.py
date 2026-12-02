@@ -2445,6 +2445,13 @@ def _delivery_lease(*, external_id: str, run_token: str) -> tuple[str, dict[str,
     issue (issue #168). ``run_token`` is this run's fencing value; ownership
     of every external action is decided by the same durable lease. The claim
     is an operation in the journal, the same surface as ``start``/``open_pr``.
+
+    ``claimed_at`` is the moment this run took the lease. A delivery killed
+    mid-run (a connection drop, a crash) never releases its claim, so the
+    store's ``try_claim_operation`` treats a claim older than the lease TTL
+    as stale: a later, genuinely new run may take it over (issue #253). The
+    timestamp is written here with the claim so the expiry is decided by the
+    same durable record, never by an in-memory guess.
     """
     task_id = f"t-{external_id}"
     claim_key = f"start-{task_id}"
@@ -2456,6 +2463,7 @@ def _delivery_lease(*, external_id: str, run_token: str) -> tuple[str, dict[str,
         "status": "pending",
         "external_ref": None,
         "token": run_token,
+        "claimed_at": datetime.now(UTC).isoformat(),
     }
     return claim_key, claim
 
