@@ -906,3 +906,178 @@ def test_a_leftover_commit_stages_only_the_engine_named_files(workspace: pathlib
     assert "docs/engine-new.md" in leftover
     assert "scratch.txt" not in leftover
     assert "docs/README.md" not in leftover
+
+
+class CriteriaBoard(FakeBoard):
+    """A board whose issue carries acceptance criteria and a declared risk."""
+
+    def __init__(self, *, body: str, risk: str = "low") -> None:
+        """Record the fixed issue body and declared risk."""
+        super().__init__(title="Deliver the change")
+        self.body = body
+        self.risk = risk
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Return the issue with its acceptance criteria and risk."""
+        return {
+            "external_id": external_id,
+            "title": self.title,
+            "body": self.body,
+            "risk": self.risk,
+        }
+
+
+def test_a_self_delivered_pr_body_opens_with_its_status_line(workspace: pathlib.Path) -> None:
+    """The template test: the PR body's status line is never dropped.
+
+    A self-delivered PR body opens with the delivery's status, so a reader
+    sees at a glance whether the delivery is complete, partial, or had
+    failing checks (issues #232/#244/#268). The rule is the status line at
+    the top; turning it off must fail this named test.
+    """
+    runner, git = _make_runner(workspace)
+
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert body.startswith("Status:")
+    assert "Status: complete" in body.splitlines()[0]
+
+
+def test_a_complete_pr_body_opens_with_a_status_line_and_states_the_budget(
+    workspace: pathlib.Path,
+) -> None:
+    """The first line says the delivery is complete, honestly (issue #268).
+
+    A self-delivered PR body must say what happened at a glance. A complete,
+    verified delivery opens with ``Status: complete`` and states the budget
+    the run was given, so the reader is not left to infer either.
+    """
+    runner, git = _make_runner(workspace)
+
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert body.startswith("Status: complete")
+    assert "Delivery budget: 30s." in body
+
+
+def test_a_partial_pr_body_opened_as_a_draft_states_partial_status_and_budget(
+    workspace: pathlib.Path,
+) -> None:
+    """A budget expiry opens a draft whose status line is plainly partial.
+
+    The draft PR's first line says the delivery is partial, names the reason,
+    and states the budget the run was given, so a reader sees at a glance that
+    this is not finished work (issues #251/#268).
+    """
+    git = FakeGit()
+    gateway = FakeGateway(board=FakeBoard(title="Improve the docs"), git=git)
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=BudgetReachedEngine(),
+        engine_budget_s=30,
+    )
+
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert body.startswith("Status: partial")
+    assert "ran out of time" in body.splitlines()[0]
+    assert "Delivery budget: 30s." in body
+
+
+def test_the_pr_body_lists_what_is_not_done_from_unticked_acceptance_criteria(
+    workspace: pathlib.Path,
+) -> None:
+    """A PR body says what is not done, from the issue's unticked criteria.
+
+    Acceptance criteria the issue still has unchecked are listed under ``##
+    Not done``, so a partial delivery names exactly what remains instead of
+    hiding it (issue #268).
+    """
+    board = CriteriaBoard(
+        body="## Acceptance criteria\n"
+        "- [ ] the Why section is filled from the issue\n"
+        "- [x] a failed check makes the PR a draft\n"
+        "- [ ] partial and budget results are stated plainly\n"
+    )
+    git = FakeGit()
+    gateway = FakeGateway(board=board, git=git)
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=BudgetReachedEngine(),
+        engine_budget_s=30,
+    )
+
+    runner.deliver(external_id="GH-268")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert "## Not done" in body
+    # The "Not done" section names the unticked criteria only.
+    not_done = body.split("## Not done", 1)[1].split("## ", 1)[0]
+    assert "[ ] the Why section is filled from the issue" in not_done
+    assert "partial and budget results are stated plainly" in not_done
+    assert "[x] a failed check makes the PR a draft" not in not_done
+
+
+def test_a_high_risk_delivery_gets_a_risk_section(workspace: pathlib.Path) -> None:
+    """A high-risk issue earns a Risk section; an ordinary one does not.
+
+    When the issue declares a high risk class, the PR body says so plainly
+    under ``## Risk``; a routine low-risk delivery gets no invented Risk
+    section (issue #268).
+    """
+    high = FakeGateway(
+        board=CriteriaBoard(
+            body="Deliver the high-risk change.",
+            risk="high",
+        ),
+        git=FakeGit(),
+    )
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=high,
+        engine=FakeEngine(),
+        engine_budget_s=30,
+    )
+
+    high_git = high.git
+    runner.deliver(external_id="GH-268")
+    assert "## Risk" in high_git.bodies[next(iter(high_git.bodies))]
+    assert "high risk" in high_git.bodies[next(iter(high_git.bodies))]
+
+
+def test_an_ordinary_low_risk_delivery_has_no_risk_section(workspace: pathlib.Path) -> None:
+    """A low-risk delivery does not claim a Risk section.
+
+    The default risk class is low, so an issue that declares nothing earns no
+    invented Risk section in the self-delivered PR body (issue #268).
+    """
+    runner, git = _make_runner(workspace)
+
+    runner.deliver(external_id="GH-77")
+
+    assert "## Risk" not in git.bodies[next(iter(git.bodies))]
+
+
+def test_a_complete_pr_body_follows_the_template_shape(workspace: pathlib.Path) -> None:
+    """The template test: a self-delivered PR body has the required sections.
+
+    The body opens with a status line, then Why, What changed, How verified,
+    the budget, and ends with a Closes line for the delivered issue — in that
+    shape, last line last (issues #232/#244/#268). Nothing else is invented.
+    """
+    runner, git = _make_runner(workspace)
+
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert body.startswith("Status: complete")
+    assert body.index("## Why") < body.index("## What changed")
+    assert body.index("## What changed") < body.index("## How verified")
+    assert body.index("## How verified") < body.index("Delivery budget:")
+    assert body.rstrip().endswith("Closes GH-77")
+    assert "## Risk" not in body
