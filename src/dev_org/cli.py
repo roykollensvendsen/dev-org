@@ -64,6 +64,8 @@ COMMANDS: tuple[str, ...] = (
     "follow",
     "init",
     "message",
+    "model",
+    "node",
     "reconstruct",
     "session",
     "sessions",
@@ -72,6 +74,13 @@ COMMANDS: tuple[str, ...] = (
     "work",
     "workload",
 )
+
+#: The dispatch nodes a delivery can run on (ADR-DEV-018; the documented
+#: pair-matrix docs/cross-engine-cross-node-matrix.md). ``local`` runs the
+#: engine session on this machine; ``targon`` and ``hippius`` run it over ssh
+#: on a rented TEE worker node (bittensor compute). The list is the caller's
+#: composition surface (ADR-DEV-012), never core knowledge of a transport.
+DISPATCH_NODES: tuple[str, ...] = ("local", "targon", "hippius")
 
 #: dev-org's own config, where the GitHub App id and the repo live.
 CONFIG_DIR = pathlib.Path.home() / ".config" / "dev-org"
@@ -239,6 +248,92 @@ def work(args: argparse.Namespace) -> int:
         for reason in reasons:
             print(f"  {reason}")  # noqa: T201
         return 1
+    return 0
+
+
+def _node_mode(node: str) -> str:
+    """How a delivery runs on a dispatch node: locally or over the remote ssh transport.
+
+    ``local`` is this machine; ``targon`` and ``hippius`` are remote worker
+    nodes reached through the remote-engine adapter's ssh transport (issue
+    #201). This is the caller's composition choice, never core knowledge.
+    """
+    return "local" if node == "local" else "remote"
+
+
+def _validate_dispatch(node: str, model: str | None) -> None:
+    """Refuse an unknown dispatch node or model value with a concrete diagnostic.
+
+    ``--node`` must name one of the known dispatch nodes and ``--model``, when
+    given, must be non-empty and carry no whitespace; anything else is a
+    concrete refusal before any lease is acquired or engine session starts, so
+    a typo never silently falls back to a default (issue #208).
+    """
+    if node not in DISPATCH_NODES:
+        message = f"unknown node {node!r}; expected one of {', '.join(DISPATCH_NODES)}"
+        raise DeliveryError(message)
+    if model is not None and (not model.strip() or any(part.isspace() for part in model)):
+        message = f"the model {model!r} is not a single token"
+        raise DeliveryError(message)
+
+
+def node(args: argparse.Namespace) -> int:
+    """List the dispatch nodes a delivery can run on, and how (t-GH-208).
+
+    An observation primitive: ``dev-org node`` shows the three known execution
+    sites — ``local``, ``targon``, ``hippius`` — and how a delivery on each
+    runs (in place, or over the remote ssh transport). ``--node <name>``
+    drills into one node and says what a delivery on it requires. Nothing here
+    touches the board, the store, or the work; an unknown ``--node`` value is
+    refused with a concrete diagnostic.
+    """
+    target = getattr(args, "node", None)
+    if target:
+        try:
+            _validate_dispatch(target, None)
+        except DeliveryError as error:
+            print(f"dev-org node: {error}")  # noqa: T201
+            return 1
+        mode = _node_mode(target)
+        if mode == "local":
+            run = "runs the engine session on this machine"
+            req = "the ACP engine session to run locally"
+        else:
+            run = f"runs the engine session over ssh on a rented TEE node ({target})"
+            req = "an ssh transport to the node (a bittensor compute lease)"
+        print(f"dev-org node: {target}")  # noqa: T201
+        print(f"  {run}")  # noqa: T201
+        print(f"  requires: {req}")  # noqa: T201
+        print("  model: the engine model from --model, else the OpenCode config")  # noqa: T201
+        return 0
+    print(f"dev-org node: {len(DISPATCH_NODES)} dispatch node(s) available")  # noqa: T201
+    for name in DISPATCH_NODES:
+        print(f"  {name:<8} {('local run' if name == 'local' else 'remote run over ssh')}")  # noqa: T201
+    return 0
+
+
+def model(args: argparse.Namespace) -> int:
+    """Show how a delivery's engine model is chosen (t-GH-208).
+
+    An observation/set primitive: states the engine-model resolution a delivery
+    uses — the explicit ``--model`` on the delivery verb if given, else the
+    OpenCode config's model, else the engine default — and that the choice is
+    recorded in the delivery's session. ``--model`` on ``deliver``/``work``
+    sets the model for one delivery session; this command shows the rule and
+    the nodes it applies to. Nothing here touches the board, the store, or the
+    work.
+    """
+    target = getattr(args, "node", None)
+    if target:
+        try:
+            _validate_dispatch(target, None)
+        except DeliveryError as error:
+            print(f"dev-org model: {error}")  # noqa: T201
+            return 1
+    print("dev-org model: how a delivery's engine model is chosen")  # noqa: T201
+    print("  --model <model>   set it for one delivery (recorded in the session)")  # noqa: T201
+    print("  (none)            the OpenCode config model, else the engine default")  # noqa: T201
+    print(f"  applies to nodes: {', '.join(DISPATCH_NODES)}")  # noqa: T201
     return 0
 
 
@@ -1700,6 +1795,11 @@ def _durable_event_sink() -> Callable[[dict[str, object]], None] | None:
     return sink
 
 
+def _verb(args: argparse.Namespace) -> str:
+    """The dispatch verb (deliver or work) for a diagnostic message."""
+    return getattr(args, "command", "deliver") or "deliver"
+
+
 def _engine_model() -> str | None:
     """The engine model for delivery sessions, from the OpenCode config.
 
@@ -1781,10 +1881,20 @@ def _remote_engine(*, delegate: EngineAdapter, node_id: str) -> EngineAdapter | 
         return None
 
 
-def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
+def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: PLR0911 - entry: one early branch per concrete refusal
     """Shared delivery setup and run; the exit code."""
     #: /tmp/opencode is the harness-approved scratch area for this machine.
     workspace = pathlib.Path(args.workspace or "/tmp/opencode/dev-org-delivery")  # noqa: S108
+    # The chosen task x node x model are validated before any lease is acquired
+    # or engine session starts: an unknown node or malformed model is a concrete
+    # refusal, never a silent fallback to the default (issue #208).
+    node_id = getattr(args, "node", None)
+    explicit_model = getattr(args, "model", None)
+    try:
+        _validate_dispatch(node_id or "local", explicit_model)
+    except DeliveryError as error:
+        print(f"dev-org {_verb(args)}: {error}")  # noqa: T201
+        return 1
     app_id = _read_key("GITHUB_APP_ID")
     if not app_id or not PEM_FILE.exists():
         if not app_id:
@@ -1825,23 +1935,26 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
     # the delivery runs; it is an observability sink, not the store (#90). The
     # engine also appends each event to the durable log when it is reachable.
     trace = CONFIG_DIR / "follow.jsonl"
+    # The model is the caller's explicit --model if given, else the OpenCode
+    # config's model, else the engine default: a chosen model is used and is
+    # recorded with the delivery, never only the config default (issue #208).
+    chosen_model = explicit_model or _engine_model()
     engine: EngineAdapter = OpenCodeApcAdapter(
-        trace_path=trace, event_sink=_durable_event_sink(), model=_engine_model()
+        trace_path=trace, event_sink=_durable_event_sink(), model=chosen_model
     )
     # Named remote-node dispatch (issue #201, ADR-DEV-018): when the caller
-    # names a node on the delivery verbs, the engine session is routed to that
-    # remote node through a RemoteEngine adapter. The durable lease above is
-    # untouched — it is keyed by the issue, not by a node — so a remote run
-    # holds the exact same single-owner guarantee and is pushed and verified
-    # identically (the runner and its verification are unchanged). A node name
-    # that cannot be dispatched (no ssh) makes this a concrete blockage, never
-    # a silent local run.
-    node_id = getattr(args, "node", None)
-    if node_id:
+    # names a remote node on the delivery verbs, the engine session is routed
+    # to that node through a RemoteEngine adapter; ``local`` (the default)
+    # leaves the session on this machine. The durable lease above is untouched
+    # — it is keyed by the issue, not by a node — so a remote run holds the
+    # exact same single-owner guarantee and is pushed and verified identically.
+    # A node that cannot be dispatched (no ssh) makes this a concrete blockage,
+    # never a silent local run.
+    if node_id and node_id != "local":
         dispatched = _remote_engine(delegate=engine, node_id=node_id)
         if dispatched is None:
             print(  # noqa: T201
-                f"dev-org deliver: node {node_id} is not available for a remote dispatch; "
+                f"dev-org {_verb(args)}: node {node_id} is not available for a remote dispatch; "
                 "no ssh transport or no delegated engine; not running locally instead."
             )
             journal.release(claim_key)
@@ -1875,9 +1988,9 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:
         "external_id": external_id,
         "title": external_id,
         "engine": engine_name,
-        "model": _engine_model(),
+        "model": chosen_model or "default",
         "attempt_id": attempt_id,
-        "node": node_id or None,
+        "node": node_id or "local",
     }
     _record_session_start(start)
     _apply_tmux_view(start=start)
@@ -1911,6 +2024,8 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "follow": follow,
     "init": init,
     "message": message,
+    "model": model,
+    "node": node,
     "reconstruct": reconstruct,
     "session": session,
     "sessions": sessions_cmd,

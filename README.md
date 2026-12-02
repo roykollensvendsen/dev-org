@@ -229,6 +229,62 @@ cd dev-org
 uv sync --all-extras
 ```
 
+## Delivery-step primitives (task × node × model)
+
+`dev-org node` and `dev-org model` are the low-level, composable pieces of
+epic #198 (issue t-GH-208): an operator can pick a task, choose a node and a
+model, run a delivery, and inspect what happened — each step a single,
+inspectable command, and the same steps a higher flow composes. `dev-org node`
+lists the dispatch nodes a delivery can run on and how each runs; `--node`
+drills into one and says what a delivery on it requires:
+
+```console
+$ dev-org node
+dev-org node: 3 dispatch node(s) available
+  local    local run
+  targon   remote run over ssh
+  hippius  remote run over ssh
+```
+
+```console
+$ dev-org node --node targon
+dev-org node: targon
+  runs the engine session over ssh on a rented TEE node (targon)
+  requires: an ssh transport to the node (a bittensor compute lease)
+  model: the engine model from --model, else the OpenCode config
+```
+
+`dev-org model` states how a delivery's engine model is chosen — the explicit
+`--model` on the delivery verb if given, else the OpenCode config's model,
+else the engine default — and that the choice is recorded with the session:
+
+```console
+$ dev-org model
+dev-org model: how a delivery's engine model is chosen
+  --model <model>   set it for one delivery (recorded in the session)
+  (none)            the OpenCode config model, else the engine default
+  applies to nodes: local, targon, hippius
+```
+
+An unknown `--node` value is refused with a concrete diagnostic on the node,
+model, deliver, and work commands — a typo is never silently run on a default.
+`deliver` and `work` take `--node local|targon|hippius` and `--model <model>`:
+`--node` routes the engine session to that node (a `targon`/`hippius` session
+runs remotely over ssh, never locally), and `--model` is used and recorded
+rather than the config default. The existing `session` (transcript/history),
+`steer`, and `follow` then observe that same delivery by its task id, and the
+board pick is the `work`/`--dry-run` selection. One composed recipe, from pick
+to a chosen node and model:
+
+<!-- not run: opens a real PR and needs the GitHub App credentials -->
+```bash
+dev-org work --dry-run              # pick: see which issue is next, and why
+dev-org node                        # node: see the nodes a delivery can run on
+dev-org model                       # model: how the engine model is chosen
+dev-org deliver --issue 77 --node targon --model engy/deepseek-v4-flash-0731
+dev-org follow --task t-GH-77       # watch: the delivery's distinct steps
+```
+
 ## A day of work
 
 The everyday loop is *pick → watch → steer → review → merge*. Each stage is a
