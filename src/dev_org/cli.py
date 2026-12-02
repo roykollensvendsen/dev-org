@@ -2490,6 +2490,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
             journal.release(claim_key)
             return 1
         engine = dispatched
+
     # The host project's own documented gates, run on the delivery branch so
     # the PR body's "how verified" is measured, not claimed. dev-org checks
     # itself with its own check command; the runner runs whatever the caller

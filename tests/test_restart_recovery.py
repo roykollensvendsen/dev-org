@@ -316,9 +316,7 @@ def test_ownership_numbers_stay_distinct_across_a_restart(
         conn2.close()
 
 
-def test_an_expired_durable_lease_can_be_taken_over(
-    store: PostgresStore, pg_test_dsn: str | None
-) -> None:
+def test_an_expired_durable_lease_can_be_taken_over(store: PostgresStore, pg_test_dsn: str | None) -> None:
     """t-GH-253 AC (durable half): an expired lock is taken over after a restart.
 
     A hard-killed delivery leaves its claim in the durable journal; once its
@@ -369,4 +367,3 @@ def test_a_live_durable_lease_is_renewed_only_by_its_holder(store: PostgresStore
     # A renewed live lease is still not takeable by a different, live token.
     _, other = _lease("GH-77", run_token=_fencing("ccc"))
     assert journal.claim(other) is False
-

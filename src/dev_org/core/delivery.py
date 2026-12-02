@@ -47,6 +47,7 @@ class LeaseRenewer(Protocol):
         """Extend this run's lease; False when the lease was already taken over."""
         ...
 
+
 #: How long the engine may work before the runner gives up.
 ENGINE_BUDGET_S = 15 * 60
 

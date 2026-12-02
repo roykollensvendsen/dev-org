@@ -509,4 +509,3 @@ def test_the_running_delivery_actually_calls_renewal_while_the_engine_works(
     del result
     assert renewals  # the running delivery renewed its lease
     assert journal.holds(key, _tok("aaa")) is True
-
