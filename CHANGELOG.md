@@ -46,6 +46,14 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   engine session there (never a silent local run), and a chosen model is used
   and recorded rather than the config default. The primitives compose into
   the delivery flow: pick → chosen node → chosen model → run → watch/review.
+- The specification states that the orchestration loop runs as one continuous
+  process that dev-org itself starts, on a configurable cadence (defaulting to
+  every 2 minutes in the MVP) with periodic reconciliation, instead of only as
+  a one-pass invocation. The loop's `picked`, `delivered`, and `failed` events
+  are recorded on the same audit timeline as ordinary deliveries, so a
+  continuously running dev-org is as observable as a one-pass run. New
+  acceptance test A85; orchestration row, section 3 note, and section 10.1
+  operating-model row updated; specification version 0.38 -> 0.39 (t-GH-213).
 - Cross-engine and cross-node session exchange is verified, not assumed
   (t-GH-200): a channel message now records the node each session runs on
   (sender_node/recipient_node) on both the inbox message and the durable event,
