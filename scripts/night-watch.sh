@@ -42,6 +42,53 @@ loop_running() {
     pgrep -f "$LOOP_PATTERN" >/dev/null 2>&1
 }
 
+#: How long the loop may go without journaling any event before it is treated
+#: as stuck. A live engine session journals a session.started / task.progress
+#: at least every poll (5 s); a loop whose session hangs (a cold engine that
+#: never answers) would sit alive and silent for the whole night. The lease
+#: TTL (issue #253) makes the restart safe: the stuck run's claim expires and
+#: a fresh loop takes the issue over.
+STUCK_AFTER_S=600   # 10 minutes without any new event
+LOOP_EVENTS="$HOME/.config/dev-org/follow.jsonl"
+
+loop_stuck() {
+    # A loop is stuck only when it has been alive long enough to have
+    # journaled something and then gone silent. The loop's own start time is
+    # the baseline: a freshly started loop (or one whose trace was cleared)
+    # must not be killed before it has had a chance to write. Once the loop
+    # has been running for more than STUCK_AFTER_S, the trace's newest event
+    # must be recent; an old one means the engine session is hanging.
+    local loop_pid last last_epoch started_epoch now
+    loop_pid=$(pgrep -f "$LOOP_PATTERN" | head -1)
+    [ -n "$loop_pid" ] || return 1
+    # lstart is locale-dependent (e.g. "to. des." in Norwegian); parse in C.
+    started_epoch=$(LC_ALL=C ps -o lstart= -p "$loop_pid" 2>/dev/null | LC_ALL=C xargs -I{} date -d "{}" +%s 2>/dev/null || echo 0)
+    now=$(date +%s)
+    # Not stuck before the loop has had its full window to journal.
+    [ "$started_epoch" -gt 0 ] && [ $((now - started_epoch)) -lt "$STUCK_AFTER_S" ] && return 1
+    last=$(tail -c 4000 "$LOOP_EVENTS" 2>/dev/null | grep -o '"occurred_at": *"[^"]*"' | tail -1)
+    [ -n "$last" ] || return 1   # no events yet -> not stuck
+    last=$(printf '%s' "$last" | sed -n 's/.*"\([0-9T:.-]*\)".*/\1/p')
+    last_epoch=$(date -d "$last" +%s 2>/dev/null || echo 0)
+    [ "$last_epoch" -gt 0 ] && [ $((now - last_epoch)) -gt "$STUCK_AFTER_S" ]
+}
+
+ensure_loop_healthy() {
+    if ! loop_running; then
+        start_loop
+        return
+    fi
+    if loop_stuck; then
+        log "loop stuck: no event for >${STUCK_AFTER_S}s; restarting"
+        # Kill only the loop's own processes, never the watch's shell: pkill
+        # -f would match the watch command itself when the pattern overlaps.
+        for p in $(pgrep -f "python.*dev-org work --loop"); do kill -9 "$p" 2>/dev/null; done
+        for p in $(pgrep -f "uv run dev-org work --loop"); do kill -9 "$p" 2>/dev/null; done
+        sleep 2
+        start_loop
+    fi
+}
+
 start_loop() {
     # A fresh loop, once per round; nohup keeps it alive after the watch dies.
     (cd "$DEV_ORG_HOME" && nohup uv run dev-org work --loop --interval 60 >>"$LOG" 2>&1 &)
@@ -76,7 +123,11 @@ merge_green_prs() {
     # merged, one at a time. A PR whose rebase fails (a conflict) is put on a
     # quiet list and not retried for CONFLICT_QUIET_S seconds, so the watch
     # does not hammer the same conflicted PR every round and fill the log.
+    # ``max_rebases`` bounds how many clones are made in one call (the loop
+    # passes 0 = unlimited; the cron health call passes a small number so it
+    # always returns in time).
     local now quiet_until conflict_list retry_at
+    local max_rebases="${1:-0}" rebases_done=0
     now=$(date +%s)
     for pr in $(gh pr list -R "$REPO" --state open --json number,isDraft,labels \
         --jq '.[] | select(.isDraft|not) | select([.labels[].name] | index("partial") | not) | .number'); do
@@ -90,6 +141,10 @@ merge_green_prs() {
         branch=$(printf '%s' "$state" | sed -n 's/.*"b": *"\([^"]*\)".*/\1/p')
         case "$merge_state" in
             BEHIND|DIRTY)
+                if [ "$max_rebases" -gt 0 ] && [ "$rebases_done" -ge "$max_rebases" ]; then
+                    continue  # bound reached; leave the rest for the next call
+                fi
+                rebases_done=$((rebases_done + 1))
                 if rebase_branch "$branch"; then
                     sed -i "/^$pr /d" "$CONFLICT_LIST" 2>/dev/null  # the conflict cleared
                 else
@@ -109,11 +164,25 @@ merge_green_prs() {
 }
 
 log "night watch up (interval ${INTERVAL}s)"
-while true; do
-    if ! loop_running; then
-        start_loop
+if [ "${1:-}" = "--health" ]; then
+    # One-shot health check for a cron or an operator: restart the watch if
+    # this invocation is running (i.e. the old one died), keep the loop
+    # healthy, merge green PRs, and report a one-line status.
+    if ! pgrep -f "night-watch.sh" >/dev/null 2>&1; then
+        log "watch was dead; this run takes over"
     fi
-    merge_green_prs
+    ensure_loop_healthy
+    merge_green_prs 2 >/dev/null 2>&1
+    now=$(date '+%H:%M')
+    loop_pid=$(pgrep -f "$LOOP_PATTERN" | head -1 || echo dead)
+    last=$(tail -c 4000 "$LOOP_EVENTS" 2>/dev/null | grep -o '"occurred_at": *"[^"]*"' | tail -1 | sed -n 's/.*"\([0-9T:.-]*\)".*/\1/p' || echo none)
+    printf '%s health: loop=%s last_event=%s\n' "$now" "$loop_pid" "$last" >>"$LOG"
+    echo "night-watch health: loop=$loop_pid last_event=$last"
+    exit 0
+fi
+while true; do
+    ensure_loop_healthy
+    merge_green_prs  # unlimited: the loop may rebase everything
     # Keep the log bounded: a long night writes a lot.
     if [ "$(wc -l <"$LOG" 2>/dev/null || echo 0)" -gt "$LOG_CAP_LINES" ]; then
         tail -n "$LOG_CAP_LINES" "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"
