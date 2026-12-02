@@ -55,14 +55,24 @@ parallel and both merge cleanly.
 
 Two independent issues may be delivered in parallel **iff** each runs in its
 own git worktree (a directory per branch, derived from the branch name) and
-their file sets do not overlap. The loop's selection keeps a second issue
-waiting when the next eligible candidate shares a named file with an in-flight
-delivery; the durable per-issue lease is unchanged. The shared-workspace
-assumption in `DeliveryRunner` (one `self.workspace`) is replaced by a
-per-branch worktree the runner owns; the unfinished-work guard and the
-rebase-not-force rule apply per worktree exactly as they do today. A
+their declared file sets do not overlap. The loop's selection keeps a second
+issue waiting when the next eligible candidate shares a *declared* file with
+an in-flight delivery; the durable per-issue lease is unchanged. The
+shared-workspace assumption in `DeliveryRunner` (one `self.workspace`) is
+replaced by a per-branch worktree the runner owns; the unfinished-work guard
+and the rebase-not-force rule apply per worktree exactly as they do today. A
 reproducible test runs two independent deliveries in parallel worktrees and
 asserts both PRs are clean.
+
+Independence is **declared, not guessed**: an issue names the file set it
+will touch (an explicit "affects" statement or manifest), and the loop's
+parallel-eligibility uses that declaration. The issue-body declaration is the
+scheduler's input, so "independent" is a verifiable property of the board,
+not a heuristic over what the engine happened to write. The convergent files
+that serialise every delivery — CHANGELOG, specification, central CLI and
+completion tables — are themselves made parallel-friendly (per-module or
+generated, command-split), as the first proof of the pattern in dev-org's own
+repository before any host project is asked to adopt it.
 
 ## Consequences
 
@@ -76,11 +86,13 @@ asserts both PRs are clean.
   distinguishes runs, and the worktree must too.
 - Forecloses: nothing that is not already deferred; a full concurrent
   scheduler remains the successor.
-- Gets worse: the file-set independence check is heuristic — an engine can
-  touch files the issue did not name. The guard is best-effort (a collision
-  still surfaces as a documented rebase blockage, never a silent overwrite),
-  and the worktree isolation is the real protection; the file-set check only
-  reduces how often a blockage happens.
+- Gets worse: the file-set independence check is only as good as the
+  declaration — an engine can still touch files the issue did not name. The
+  guard is best-effort (a collision still surfaces as a documented rebase
+  blockage, never a silent overwrite), and the worktree isolation is the real
+  protection; the declared file set only reduces how often a blockage
+  happens. Making the convergent files parallel-friendly lowers the serial
+  bottleneck further but does not remove it entirely.
 - Must not be mistaken for a mandate: parallel delivery of *independent*
   issues is automatic; overlapping issues still wait, and the parallel-work
   skill's coordination rules (one temporary owner per shared contract) still
