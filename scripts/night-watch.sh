@@ -28,6 +28,11 @@ REPO="roykollensvendsen/dev-org"
 DEV_ORG_HOME="/home/roy/dev-org"
 WORKTREE_BASE="/tmp/opencode"            # one clone per PR, rebased there
 LOG_CAP_LINES=500
+#: PRs whose last rebase hit a conflict are quieted for this long, so the
+#: watch does not retry the same conflicted PR every round (it cannot resolve
+#: a conflict by itself; a conflict is a documented blockage for the morning).
+CONFLICT_QUIET_S=1800                     # 30 minutes
+CONFLICT_LIST="$HOME/.config/dev-org/night-watch-conflicts"
 
 log() {
     printf '%s %s\n' "$(date '+%H:%M:%S')" "$*" >>"$LOG"
@@ -68,15 +73,30 @@ merge_green_prs() {
     # Every open, non-draft PR without the partial/split labels. A PR that is
     # behind or dirty is rebased first so its checks rerun on latest main;
     # only a PR whose checks are all green and whose merge state is CLEAN is
-    # merged, one at a time.
+    # merged, one at a time. A PR whose rebase fails (a conflict) is put on a
+    # quiet list and not retried for CONFLICT_QUIET_S seconds, so the watch
+    # does not hammer the same conflicted PR every round and fill the log.
+    local now quiet_until conflict_list retry_at
+    now=$(date +%s)
     for pr in $(gh pr list -R "$REPO" --state open --json number,isDraft,labels \
         --jq '.[] | select(.isDraft|not) | select([.labels[].name] | index("partial") | not) | .number'); do
+        # Skip a PR whose last rebase conflict is still fresh.
+        retry_at=$(grep -E "^$pr " "$CONFLICT_LIST" 2>/dev/null | head -1 | awk '{print $2}')
+        if [ -n "$retry_at" ] && [ "$now" -lt "$retry_at" ]; then
+            continue
+        fi
         state=$(gh pr view "$pr" -R "$REPO" --json mergeStateStatus,headRefName --jq '{s:.mergeStateStatus,b:.headRefName}' 2>/dev/null)
         merge_state=$(printf '%s' "$state" | sed -n 's/.*"s": *"\([^"]*\)".*/\1/p')
         branch=$(printf '%s' "$state" | sed -n 's/.*"b": *"\([^"]*\)".*/\1/p')
         case "$merge_state" in
             BEHIND|DIRTY)
-                rebase_branch "$branch"
+                if rebase_branch "$branch"; then
+                    sed -i "/^$pr /d" "$CONFLICT_LIST" 2>/dev/null  # the conflict cleared
+                else
+                    quiet_until=$((now + CONFLICT_QUIET_S))
+                    grep -q "^$pr " "$CONFLICT_LIST" 2>/dev/null || echo "$pr $quiet_until" >>"$CONFLICT_LIST"
+                    log "PR #$pr rebase conflicted; quiet until $(date -d @"$quiet_until" '+%H:%M')"
+                fi
                 continue
                 ;;
         esac
