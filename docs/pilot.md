@@ -45,10 +45,12 @@ and the bootstrap backlog, when present, must carry exactly the spec's
 step-1 statement. This is what would catch a transcription like "A50" where
 the spec says "A80" in any later step.
 
-The step-1 mandatory statement includes A81-A83, the three insight
+The step-1 mandatory statement includes A81-A85, the three insight
 capabilities from specification sections 8.8/8.9 (organizational history,
-authorized transcript access, and operator input), so the backlog pilot
-statement lists the same acceptance tests as the specification. A delivery
+authorized transcript access, and operator input), the buildable-specification
+generation record (A84, section 9.3), and the continuous orchestration loop
+(A85), so the backlog pilot statement lists the same acceptance tests as the
+specification. A delivery
 that adds or removes an acceptance test must update the backlog pilot
 statement in the same PR (work protocol "Trace problems to the source");
 the registry test below is what fails when that step is skipped.
