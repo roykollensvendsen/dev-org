@@ -37,6 +37,15 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   direct-store path is hub-only, and sessions address roles, never groups
   (t-GH-210). Acceptance test A53 is raised to require role-based, never
   group-based, addressing and channel reach through the control-plane API.
+- Delivery steps are exposed as low-level, composable CLI primitives
+  (t-GH-208): `dev-org node` lists the dispatch nodes (local / targon /
+  hippius) and how a delivery on each runs, and `dev-org model` states how a
+  delivery's engine model is chosen. `deliver` and `work` now take
+  `--node local|targon|hippius` and `--model <model>`: an unknown node or a
+  malformed model is a concrete refusal, a named remote node routes the
+  engine session there (never a silent local run), and a chosen model is used
+  and recorded rather than the config default. The primitives compose into
+  the delivery flow: pick → chosen node → chosen model → run → watch/review.
 - Cross-engine and cross-node session exchange is verified, not assumed
   (t-GH-200): a channel message now records the node each session runs on
   (sender_node/recipient_node) on both the inbox message and the durable event,

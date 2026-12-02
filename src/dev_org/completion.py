@@ -44,6 +44,8 @@ COMMAND_HELP: dict[str, str] = {
     "follow": "stream the organisation's event log; look back with a filter",
     "init": "map the repo, CI, board, and resources; establish project links",
     "message": "send a question, answer, or handover on a task's thread",
+    "model": "show how a delivery's engine model is chosen",
+    "node": "list the dispatch nodes a delivery can run on, and how",
     "reconstruct": "re-append events from the temporary trace into the durable log",
     "session": "drill into one delivery's engine session and print its transcript",
     "sessions": "register or revoke a client session for an actor",
@@ -61,7 +63,11 @@ _WORKSPACE = Option(("--workspace",), "the working copy the engine should use")
 _DRY_RUN = Option(("--dry-run",), "show what would be done without writing it", action="store_true")
 _NODE = Option(
     ("--node",),
-    "deliver/work: run the engine session on this remote worker node instead of locally (#201)",
+    "deliver/work: run the engine session on this dispatch node (local|targon|hippius) (#201)",
+)
+_MODEL = Option(
+    ("--model",),
+    "deliver/work: run this delivery's engine session with this model instead of the config default (#208)",
 )
 _TASK = Option(("--task",), "the task id (e.g. t-GH-77) this command works on", dest="task_id")
 _ATTEMPT = Option(
@@ -94,6 +100,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         _REPO,
         Option(("--issue",), "the issue number to deliver"),
         _NODE,
+        _MODEL,
         _WORKSPACE,
         _DRY_RUN,
     ),
@@ -103,6 +110,13 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--until",), "look back up to this ISO time"),
     ),
     "init": (),
+    "model": (
+        Option(
+            ("--node",),
+            "the dispatch node whose model rule to show (local|targon|hippius)",
+            dest="node",
+        ),
+    ),
     "message": (
         _TASK,
         Option(("--from",), "the sender's role", dest="from_role"),
@@ -111,6 +125,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--kind",), "question, answer, or handover (default question)"),
         Option(("--reply-to",), "the question's message id to answer", dest="reply_to"),
     ),
+    "node": (Option(("--node",), "the dispatch node to inspect (local|targon|hippius)"),),
     "reconstruct": (),
     "session": (_TASK, _ATTEMPT, *_IDENTITY),
     "sessions": (
@@ -124,6 +139,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "work": (
         _REPO,
         _NODE,
+        _MODEL,
         _WORKSPACE,
         _DRY_RUN,
         Option(("--loop",), "keep choosing and delivering one issue per cycle", action="store_true"),
