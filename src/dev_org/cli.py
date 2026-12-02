@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -537,7 +538,44 @@ def follow(args: argparse.Namespace) -> int:
     look_back = task is not None or since is not None or until is not None
     if look_back:
         return _follow_lookback(task=task, since=since, until=until)
-    cursor = _read_follow_cursor()
+    reader = getattr(args, "cursor", None) or _follow_default_reader()
+    watch = getattr(args, "watch", None)
+    cursor_path = _follow_cursor_path(reader)
+    if watch:
+        # A live mode: refresh on the interval, each refresh continuing from
+        # this reader's own cursor. --watch 0 is a one-shot (the historical
+        # behaviour); the default 5 s matches the tmux pane cadence (#302).
+        interval = float(watch) if watch not in (None, 0) else 0.0
+        if interval <= 0:
+            return _follow_once(cursor_path)
+        while True:
+            try:
+                _follow_once(cursor_path)
+            except KeyboardInterrupt:
+                return 0
+            time.sleep(interval)
+    return _follow_once(cursor_path)
+
+
+def _follow_default_reader() -> str:
+    """A per-process reader id, so each shell/pane keeps its own cursor.
+
+    The cursor is per-reader (#302): the tmux pane and the operator's shell
+    must not share one cursor file, or whichever refreshes second consumes
+    the events the other would see. The reader id defaults to the process id;
+    an explicit ``--cursor <id>`` overrides it for a stable reader (a pane).
+    """
+    return str(os.getpid())
+
+
+def _follow_cursor_path(reader: str) -> pathlib.Path:
+    """The cursor file for one reader: ``follow-cursor.<reader>``."""
+    return CONFIG_DIR / f"follow-cursor.{reader}"
+
+
+def _follow_once(cursor_path: pathlib.Path) -> int:
+    """One follow refresh for one reader's cursor; returns the exit code."""
+    cursor = _read_follow_cursor_path(cursor_path)
     batch = _durable_follow_batch(cursor)
     if batch is None:
         # No durable log: fall back to the temporary trace and say so.
@@ -569,7 +607,7 @@ def follow(args: argparse.Namespace) -> int:
     print(f"dev-org follow: {len(events)} event(s) {what} ({steps} distinct step(s))")  # noqa: T201
     for line in _render_follow_lines(events):
         print(line)  # noqa: T201
-    _write_follow_cursor(latest)
+    _write_follow_cursor_path(cursor_path, latest)
     return 0
 
 
@@ -1529,31 +1567,41 @@ _FOLLOW_LIMIT = 200
 _FOLLOW_CURSOR = CONFIG_DIR / "follow-cursor"
 
 
-def _read_follow_cursor() -> int | None:
-    """The last streamed sequence number; None on first run or a bad cursor.
+def _read_follow_cursor_path(cursor_path: pathlib.Path) -> int | None:
+    """The last streamed sequence number for one reader; None on first run.
 
-    A missing or unreadable cursor file means the operator has not streamed
+    A missing or unreadable cursor file means the reader has not streamed
     yet (or the log was reset), so ``follow`` seeds itself with the recent
     tail instead of reprinting the whole history.
     """
     try:
-        text = _FOLLOW_CURSOR.read_text(encoding="utf-8").strip()
+        text = cursor_path.read_text(encoding="utf-8").strip()
         return int(text)
     except OSError, ValueError:
         return None
 
 
-def _write_follow_cursor(seq: int) -> None:
-    """Remember the streamed high-water sequence so follow continues from it.
+def _write_follow_cursor_path(cursor_path: pathlib.Path, seq: int) -> None:
+    """Remember the streamed high-water sequence for one reader.
 
     Best-effort: a cursor write failure never fails the read. The next
     refresh passes this as the sequence to continue after.
     """
     try:
-        _FOLLOW_CURSOR.parent.mkdir(parents=True, exist_ok=True)
-        _FOLLOW_CURSOR.write_text(str(seq), encoding="utf-8")
+        cursor_path.parent.mkdir(parents=True, exist_ok=True)
+        cursor_path.write_text(str(seq), encoding="utf-8")
     except OSError:
         return
+
+
+def _read_follow_cursor() -> int | None:
+    """Backward-compatible cursor read from the legacy single file."""
+    return _read_follow_cursor_path(_FOLLOW_CURSOR)
+
+
+def _write_follow_cursor(seq: int) -> None:
+    """Backward-compatible cursor write to the legacy single file."""
+    _write_follow_cursor_path(_FOLLOW_CURSOR, seq)
 
 
 def _durable_follow_batch(cursor: int | None) -> tuple[list[Event], int, bool] | None:
@@ -2136,7 +2184,13 @@ def _tmux_view_command(row: dict[str, object]) -> str:
         f"verified: {verified}",
     ]
     banner = " ".join(f"echo {shlex.quote(line)};" for line in lines)
-    loop = f"while true; do clear; {banner} echo; dev-org follow 2>/dev/null; sleep 5; done"
+    # The pane is its own follow reader (--cursor devorg-<task>), so it keeps
+    # a stable cursor and never consumes the operator's stream (#302); --watch
+    # 5 gives the pane its live refresh without an external watch.
+    loop = (
+        f"while true; do clear; {banner} echo; "
+        f"dev-org follow --watch 5 --cursor devorg-{task_id} 2>/dev/null; sleep 1; done"
+    )
     return f"sh -c {shlex.quote(loop)}"
 
 
