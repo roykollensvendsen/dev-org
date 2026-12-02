@@ -133,7 +133,8 @@ count/time advancing) rewrites that line in place, and only a genuinely new
 distinct step appends a line. When nothing is new a single spinner line
 changes in place, so a working engine never floods the output:
 
-```console
+<!-- not run: a live stream's output depends on the event log and never terminates; only its shape is shown -->
+```text
 $ dev-org follow --watch 5
 dev-org follow: N event(s) in the organisation log (… distinct step(s))
   16:05:28   task.progress   task=…   …   committed: …
