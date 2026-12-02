@@ -2277,7 +2277,7 @@ def _remote_engine(*, delegate: EngineAdapter, node_id: str) -> EngineAdapter | 
         return None
 
 
-def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: PLR0911 - the mandate gate adds a legit refusal branch
+def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: C901, PLR0911 - the mandate gate adds a legit refusal branch
     """Shared delivery setup and run; the exit code."""
     # The delivery/merge/publish surface is the operator's hub mandate (issue
     # #211): a session or node context that attempts it is refused before any
