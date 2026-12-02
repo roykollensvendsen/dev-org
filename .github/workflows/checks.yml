@@ -169,8 +169,11 @@ jobs:
           version: "0.12.13"     # pin uv itself
           python-version: ${{ matrix.python }}
       # uv.lock is committed, so the environment is reproducible; --locked
-      # fails if the lock ever drifts out of sync with pyproject.toml.
-      - run: uv sync --locked
+      # fails if the lock ever drifts out of sync with pyproject.toml. Keep
+      # --all-extras so the dev group (ruff, mypy, pytest) is installed too;
+      # --locked alone would install only the runtime dependencies and the
+      # lint / type / test steps below would find no ruff, mypy or pytest.
+      - run: uv sync --locked --all-extras
       - name: Lint and format
         run: uv run ruff check . && uv run ruff format --check .
       - name: Types
