@@ -17,6 +17,13 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   `core.hooksPath` to the repository's `.githooks` when no path is chosen yet,
   respecting one a user already set. `tests/test_main_checkout_hook.py` covers
   the detection end-to-end through real commits.
+- A self-delivered PR body now opens with a plain status line and says what
+  happened: the delivery's status (complete, partial, or with failing
+  checks), the budget the run was given, and a "## Not done" list drawn from
+  the issue's unticked acceptance criteria (t-GH-268, epic #198). An issue
+  that declares a high risk class earns a "## Risk" section; the template
+  test in `tests/test_delivery.py` locks the shape. This is the F9/§3 PR-body
+  recommendation from the delivery-process review.
 - A delivery now waits for its CI check and counts as done only when it is
   green (t-GH-256, epic #198): the `CiWaiter` holds the task at a concrete
   wait condition (repo, sha, check) with no model running while it waits.
