@@ -228,7 +228,12 @@ def _test_bodies_exist(symbol: str) -> bool:
 #: spec lists for the step is delivered here, and the gap is a real, named
 #: one. A partial step must still evidence every test it claims, and its
 #: reason must point at where the rest lives. An empty partial step is a lie.
-PARTIAL_STEPS: dict[int, str] = {}
+PARTIAL_STEPS: dict[int, str] = {
+    # A84 (buildable-spec generation gate, added by #206) has no test yet;
+    # tracked as issue #243. Step 1 is otherwise fully evidenced.
+    1: "A84 has no evidence yet (issue #243); the generation gate is specified "
+       "in section 9.3 but not yet tested.",
+}
 
 
 def test_evidence_keys_match_the_canonical_spec_set():
