@@ -37,7 +37,7 @@ from dev_org.agents import (
     OpenCodeApcAdapter,
     OpenCodeHttpAdapter,
 )
-from dev_org.agents.protocol import AgentAdapter, DeliveryPartialError
+from dev_org.agents.protocol import AgentAdapter, DeliveryPartialError, EngineError
 from dev_org.state.models import Attempt, Task
 
 #: Where hermes-acp lives; it is not on PATH, so the adapter needs the full path.
@@ -563,6 +563,63 @@ def test_normalize_subject_capitalizes_and_truncates() -> None:
         "feat: lowercase first word"
     )
     assert not AcpAdapter._subject_is_compliant(capitalized + " and a tail that pushes it past seventy two")  # noqa: SLF001
+
+
+def test_subject_normalization_runs_even_when_the_session_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A dropped session still normalizes the engine's own commit subjects.
+
+    Live on #256: the ACP session raised (ConnectionError), which threw out
+    of _wait_and_commit and skipped the subject normalizer, so the engine's
+    89-char subject reached CI and blocked the PR. The normalizer must run
+    before the failure is re-raised (issue #304).
+    """
+    calls: list[str] = []
+
+    class FakeConn:
+        async def new_session(self, *, cwd: str, config_options: list[object] | None = None) -> object:
+            del cwd, config_options
+            return type("NewSession", (), {"session_id": "sid-1"})()
+
+        async def prompt(self, *, session_id: str, prompt: list[object]) -> None:
+            del session_id, prompt
+
+    class FakeCtx:
+        async def __aenter__(self) -> FakeConn:
+            return FakeConn()
+
+        async def __aexit__(self, *exc: object) -> None:
+            del exc
+
+    adapter = AcpAdapter(command="fake-acp", version="test")
+
+    async def failing_wait(*args: object, **kwargs: object) -> str:
+        del args, kwargs
+        failure = "the engine session failed: Connection closed"
+        raise EngineError(failure)
+
+    def fake_normalize(workspace: str) -> str:
+        del workspace
+        calls.append("normalize")
+        return "deadbeef"
+
+    monkeypatch.setattr(adapter, "_connection", FakeCtx)
+    monkeypatch.setattr(adapter, "_wait_and_commit", failing_wait)
+    monkeypatch.setattr(adapter, "_normalize_engine_subjects", fake_normalize)
+
+    attempt = Attempt(id="a-1", task_id="t-1")
+    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
+    with pytest.raises(EngineError, match="Connection closed"):
+        adapter.deliver_issue(
+            task=task,
+            attempt=attempt,
+            mandate="m",
+            budget="5s",
+            workspace="/tmp/x",  # noqa: S108 - fake; never opened
+        )
+
+    assert calls == ["normalize"]  # the normalizer ran despite the failure
 
 
 def _git_rev(where: Path, ref: str) -> str:
