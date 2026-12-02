@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any
 from acp.client.connection import Client, InitialSessionConfigOption2, TextContentBlock  # type: ignore[attr-defined]  # SDK does not export these in __all__
 from acp.stdio import spawn_agent_process
 
-from dev_org.agents.protocol import Capabilities, EngineError
+from dev_org.agents.protocol import Capabilities, DeliveryPartialError, EngineError
 from dev_org.agents.session_steer import SessionSteer
 from dev_org.state.models import Event
 
@@ -340,6 +340,10 @@ class AcpAdapter:
         # dropping the engine's working-tree changes (issue #188).
         base_ref = "origin/main" if git("remote").strip() else "main"
         base_sha = git("rev-parse", base_ref).strip()
+        # The set of files the engine touched this run. Only these are ever
+        # staged when a leftover commit is needed: never ``git add -A``, which
+        # would sweep unrelated edits into the delivery (issue #251).
+        touched: set[str] = set()
         while time.monotonic() < deadline:
             head = git("rev-parse", "HEAD").strip()
             status = git("status", "--porcelain").strip()
@@ -352,32 +356,112 @@ class AcpAdapter:
                 # Record the observed change so follow_run can report honest,
                 # source-verified progress: the files the engine has touched.
                 self._record_progress(task, workspace, status)
+                touched.update(self._status_files(status))
             if session_done is not None:
                 if await self._session_still_running(session_done):
                     continue  # the engine is still working; keep polling
             else:
                 # No live session (a test double): poll on a fixed cadence.
                 await asyncio.sleep(5)
-            return self._finalize(task, workspace, git, base_sha=base_sha)
-        # The budget ran out while the engine was still working. If it left
-        # work behind, commit it as a last rescue so the delivery is not
-        # lost; only a truly empty tree is "no change".
+            return self._finalize(task, workspace, git, base_sha=base_sha, touched=touched)
+        # The budget ran out while the engine was still working: the delivery
+        # is partial, never finished-looking. The produced commit and any
+        # leftover engine work are preserved, and the runner is told to open a
+        # draft PR with a split request instead of closing the issue.
+        return self._finalize(task, workspace, git, base_sha=base_sha, touched=touched, budget_reached=True)
+
+    @staticmethod
+    def _status_files(status: str) -> set[str]:
+        """The file paths a porcelain status listing names.
+
+        Only files the engine actually touched belong in this set; it is what
+        a leftover commit stages (never ``git add -A``). Porcelain v1 lines
+        are "XY path" (modified/added/deleted/renamed/untracked); a rename is
+        "R  old -> new", whose target is the last token. Spaces inside paths
+        are not handled (the same approximation the progress journal uses).
+        """
+        files: set[str] = set()
+        for line in status.splitlines():
+            parts = line.split() if line.strip() else []
+            if parts:
+                files.add(parts[-1])
+        return files
+
+    def _finalize(
+        self,
+        task: Task,
+        workspace: str,
+        git: Callable[..., str],
+        *,
+        base_sha: str,
+        touched: set[str],
+        budget_reached: bool = False,
+    ) -> str:
+        """The session is done: prefer the engine's commit, else commit leftover work.
+
+        Returns the commit sha that ends the delivery. The engine's own
+        commit is journaled here too, because the session may finish between
+        polls — the final head is progress even if no poll saw it move. A
+        clean tree at session end is "no change": nothing was produced.
+
+        A delivery that is not complete is signalled as partial (issue #251):
+        the budget ran out before the engine finished, or the engine committed
+        but left uncommitted work behind. In either case the leftover engine
+        work is committed first (only the files the engine named) so nothing
+        is lost, then ``DeliveryPartial`` is raised with that head so the
+        runner opens a draft PR rather than closing the issue.
+        """
         final_head = git("rev-parse", "HEAD").strip()
+        left_work = bool(git("status", "--porcelain").strip())
+        subject = self._rescue_subject(task, budget_reached=budget_reached)
         if final_head != base_sha:
+            self._record_commit(task, workspace, commit_sha=final_head)
+            if left_work:
+                self._commit_leftover(task, workspace, git, touched=touched, subject=subject)
+            if budget_reached or left_work:
+                raise DeliveryPartialError(
+                    git("rev-parse", "HEAD").strip(),
+                    reason=self._partial_reason(task, budget_reached=budget_reached),
+                )
             return final_head
-        final_status = git("status", "--porcelain").strip()
-        if final_status:
-            git("add", "-A")
-            # Conventional-commits (crate-ci/committed) requires a capitalized
-            # subject; a lowercase "deliver" fails the commits CI check and
-            # blocks the PR (issue #185). The subject names the issue, not a
-            # bare verb, so it reads as a feat and passes the lint. It is also
-            # kept within the 72-char subject limit so a long issue title never
-            # blocks the delivery's own PR (issue #204).
-            git("commit", "-m", self._rescue_subject(task, budget_reached=True))
-            return git("rev-parse", "HEAD").strip()
-        message = f"engine made no change in {budget_s // 60} minutes; nothing opened"
+        if left_work:
+            head = self._commit_leftover(task, workspace, git, touched=touched, subject=subject)
+            if budget_reached:
+                raise DeliveryPartialError(
+                    head,
+                    reason=self._partial_reason(task, budget_reached=True),
+                )
+            return head
+        message = "engine made no change; nothing opened"
         raise EngineError(message)
+
+    @staticmethod
+    def _partial_reason(task: Task, *, budget_reached: bool) -> str:
+        """A short reason for a partial delivery, for the draft PR body."""
+        if budget_reached:
+            return f"{task.id}: the delivery ran out of time before the issue was complete"
+        return f"{task.id}: the engine committed but left uncommitted work behind"
+
+    def _commit_leftover(
+        self, task: Task, workspace: str, git: Callable[..., str], *, touched: set[str], subject: str
+    ) -> str:
+        """Commit the engine's leftover work, staging only the files it named.
+
+        Only the files the engine touched are staged — never ``git add -A``,
+        which would sweep unrelated edits into the delivery (issue #251). An
+        empty set with uncommitted work means the engine named nothing we can
+        attribute to it, so nothing is committed and the delivery stops;
+        attributing someone else's edits to the engine would be dishonest.
+        """
+        files = sorted(name for name in touched if name)
+        if not files:
+            msg = "uncommitted work remains but no engine-named file could be staged; nothing committed"
+            raise EngineError(msg)
+        git("add", *files)
+        git("commit", "-m", subject)
+        head = git("rev-parse", "HEAD").strip()
+        self._record_commit(task, workspace, commit_sha=head)
+        return head
 
     @staticmethod
     def _rescue_subject(task: Task, *, budget_reached: bool = False) -> str:
@@ -571,31 +655,6 @@ class AcpAdapter:
             msg = f"the engine session failed: {error}"
             raise EngineError(msg) from None
         return False
-
-    def _finalize(self, task: Task, workspace: str, git: Callable[..., str], *, base_sha: str) -> str:
-        """The session is done: prefer the engine's own commit, else commit work.
-
-        Returns the commit sha that ends the delivery. The engine's own
-        commit is journaled here too, because the session may finish between
-        polls — the final head is progress even if no poll saw it move. A
-        clean tree at session end is "no change": nothing was produced.
-        """
-        final_head = git("rev-parse", "HEAD").strip()
-        if final_head != base_sha:
-            self._record_commit(task, workspace, commit_sha=final_head)
-            return final_head
-        final_status = git("status", "--porcelain").strip()
-        if final_status:
-            git("add", "-A")
-            # Conventional-commits (crate-ci/committed) requires a capitalized
-            # subject; a lowercase "deliver" fails the commits CI check and
-            # blocks the PR (issue #185). The subject stays within the 72-char
-            # limit so a long issue title never blocks the delivery's own PR
-            # (issue #204).
-            git("commit", "-m", self._rescue_subject(task))
-            return git("rev-parse", "HEAD").strip()
-        message = "engine made no change; nothing opened"
-        raise EngineError(message)
 
     def deliver_message(
         self, message_id: str, sender: str, recipient: str, task_id: str, payload: str

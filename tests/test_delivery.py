@@ -19,8 +19,9 @@ import subprocess
 import pytest
 
 from dev_org.agents.acp_adapter import AcpAdapter
-from dev_org.agents.protocol import EngineError
-from dev_org.core.delivery import DeliveryError, DeliveryRunner, _why
+from dev_org.agents.protocol import DeliveryPartialError, EngineError
+from dev_org.core.delivery import LABEL_NEEDS_SPLIT, LABEL_PARTIAL, DeliveryError, DeliveryRunner, _why
+from dev_org.state.models import Task
 
 
 class FakeGit:
@@ -30,13 +31,15 @@ class FakeGit:
         """Start with no PRs."""
         self.prs: dict[str, str] = {}
         self.bodies: dict[str, str] = {}
+        self.drafts: dict[str, bool] = {}
+        self.labels: dict[str, list[str]] = {}
 
     def publish_branch(self, *, base: str, branch: str, commit_message: str) -> str:
         """Record the publish; the branch ref is the identifier."""
         del base, commit_message
         return branch
 
-    def open_pr(self, *, branch: str, title: str, body: str) -> str:
+    def open_pr(self, *, branch: str, title: str, body: str, draft: bool, labels: tuple[str, ...]) -> str:
         """Open one PR per branch; a duplicate returns the existing one."""
         del title
         self.bodies[branch] = body
@@ -45,6 +48,8 @@ class FakeGit:
             return existing
         number = f"PR-{len(self.prs) + 1}"
         self.prs[branch] = number
+        self.drafts[branch] = draft
+        self.labels[branch] = list(labels)
         return number
 
     def find_pr(self, *, branch: str) -> str | None:
@@ -85,11 +90,21 @@ class FakeGateway:
         """Read through the board double."""
         return self.board.read_issue(external_id)
 
-    def open_pr(self, *, actor: str, task_id: str, branch: str, title: str, body: str) -> str:
+    def open_pr(  # noqa: PLR0913 - mirrors the runner's gateway contract
+        self,
+        *,
+        actor: str,
+        task_id: str,
+        branch: str,
+        title: str,
+        body: str,
+        draft: bool,
+        labels: tuple[str, ...],
+    ) -> str:
         """Record and open one PR through the git double."""
         del actor
         self.opened.append((task_id, branch))
-        return self.git.open_pr(branch=branch, title=title, body=body)
+        return self.git.open_pr(branch=branch, title=title, body=body, draft=draft, labels=labels)
 
 
 class FakeEngine:
@@ -628,3 +643,139 @@ def test_a_delivery_rebases_its_branch_onto_a_moved_main(
         check=False,
     )
     assert ancestor.returncode == 0  # up to date: the rebase happened
+
+
+class BudgetReachedEngine:
+    """An engine that ran out of time: it committed work but did not finish."""
+
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        """Signal a partial delivery, carrying the commit it produced."""
+        del task, attempt, mandate, budget, workspace
+        head = "partial-head-sha"
+        raise DeliveryPartialError(
+            head,
+            reason="t-GH-77: the delivery ran out of time before the issue was complete",
+        )
+
+
+def test_a_budget_reached_delivery_opens_a_draft_pr_that_does_not_close(workspace: pathlib.Path) -> None:
+    """Issue #251: a delivery that runs out of time opens a draft PR, not a finished one.
+
+    A budget expiry is partial: the produced commit is preserved, but the PR
+    must be a draft, carry the ``partial`` label and a split request, and hold
+    no ``Closes`` line — merging it must never close an issue it did not
+    finish.
+    """
+    git = FakeGit()
+    gateway = FakeGateway(board=FakeBoard(title="Improve the docs"), git=git)
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=BudgetReachedEngine(),
+        engine_budget_s=30,
+    )
+
+    result = runner.deliver(external_id="GH-77")
+
+    assert result["partial"] is True
+    assert result["draft"] is True
+    branch = next(iter(git.bodies))
+    assert git.drafts[branch] is True
+    assert git.labels[branch] == [LABEL_PARTIAL, LABEL_NEEDS_SPLIT]
+    body = git.bodies[branch]
+    assert "Closes GH-77" not in body  # a partial delivery must not close the issue
+    assert "Split request" in body  # the oversized issue is sent for splitting
+    assert "split" in body
+
+
+def test_a_failed_devorg_check_still_opens_a_draft_pr(workspace: pathlib.Path) -> None:
+    """Issue #251: a failed dev-org check gives a draft PR, not a finished one.
+
+    Unverified work must not be promoted as done: when the project's own
+    check fails, the PR is opened as a draft with the ``partial`` label and
+    no ``Closes`` line, so nothing claims completion that was not verified.
+    """
+    runner, git = _make_runner(workspace, verify_commands=("python -c 'raise SystemExit(1)'",))
+
+    result = runner.deliver(external_id="GH-77")
+
+    assert result["draft"] is True
+    branch = next(iter(git.bodies))
+    assert git.drafts[branch] is True
+    assert LABEL_PARTIAL in git.labels[branch]
+    assert "Closes GH-77" not in git.bodies[branch]
+    # The failing check is reported honestly, not hidden.
+    assert "FAILED" in git.bodies[branch]
+
+
+def test_an_engine_commit_with_uncommitted_work_left_behind_is_reported_partial(
+    workspace: pathlib.Path,
+) -> None:
+    """Issue #251: a run that committed once but left work behind is partial.
+
+    The adapter's session-end finalize must look past the engine's own commit:
+    if uncommitted work remains in the tree after an engine commit, the
+    delivery is partial — not the finished-looking run the review observed.
+    """
+    base_sha = _git_out(workspace, "rev-parse", "HEAD").strip()
+    # The engine committed once (head moved past the base)...
+    (workspace / "docs" / "engine.md").write_text("engine step\n")
+    _git(workspace, "add", "docs/engine.md")
+    _git(workspace, "commit", "-m", "feat: engine's committed step")
+    # ...but left further work uncommitted in the tree.
+    (workspace / "docs" / "engine.md").write_text("engine step\nstill going\n")
+
+    adapter = AcpAdapter(command="fake-acp", version="test")
+    git = adapter._git_runner(str(workspace))  # noqa: SLF001 - the test targets this exact runner
+    task = Task(id="t-GH-251", organization_id="o-1", project_id="p-1", title="Deliver the change")
+
+    with pytest.raises(DeliveryPartialError) as caught:
+        adapter._finalize(  # noqa: SLF001 - the test targets this exact private step
+            task,
+            str(workspace),
+            git,
+            base_sha=base_sha,
+            touched={"docs/engine.md"},
+        )
+
+    # The partial PR carries the produced head, and the leftover is committed
+    # (so the tree is clean and nothing is lost), never merged as finished.
+    assert caught.value.commit
+    assert "left uncommitted work" in caught.value.reason
+
+
+def test_a_leftover_commit_stages_only_the_engine_named_files(workspace: pathlib.Path) -> None:
+    """Issue #251: leftover work is staged per named file, never with git add -A.
+
+    A budget-reached rescue must stage only the files the engine touched. An
+    unrelated edit in the tree (for example a human's scratch file) must not
+    be swept into the delivery, which ``git add -A`` would do.
+    """
+    base_sha = _git_out(workspace, "rev-parse", "HEAD").strip()
+    # The engine left a tracked file and a new untracked file it named.
+    (workspace / "docs" / "engine.md").write_text("engine work\n")
+    (workspace / "docs" / "engine-new.md").write_text("engine new\n")
+    # An unrelated edit the engine never named sits dirty in the same tree.
+    (workspace / "docs" / "README.md").write_text("Docs root.\nhuman scratch edit\n")
+    (workspace / "scratch.txt").write_text("operator scratch\n")
+
+    adapter = AcpAdapter(command="fake-acp", version="test")
+    git = adapter._git_runner(str(workspace))  # noqa: SLF001 - the test targets this exact runner
+    task = Task(id="t-GH-251", organization_id="o-1", project_id="p-1", title="Deliver the change")
+
+    with pytest.raises(DeliveryPartialError):
+        adapter._finalize(  # noqa: SLF001 - the test targets this exact private step
+            task,
+            str(workspace),
+            git,
+            base_sha=base_sha,
+            touched={"docs/engine.md", "docs/engine-new.md"},
+            budget_reached=True,
+        )
+
+    leftover = _git_out(workspace, "show", "--stat", "HEAD").strip()
+    # Only the engine-named files were committed; the unrelated edits are not.
+    assert "docs/engine.md" in leftover
+    assert "docs/engine-new.md" in leftover
+    assert "scratch.txt" not in leftover
+    assert "docs/README.md" not in leftover

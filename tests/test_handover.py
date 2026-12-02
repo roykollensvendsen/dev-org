@@ -86,8 +86,8 @@ class FakeGit:
         del base, commit_message
         return branch
 
-    def open_pr(self, *, branch: str, title: str, body: str) -> str:
-        del branch, title, body
+    def open_pr(self, *, branch: str, title: str, body: str, draft: bool, labels: tuple[str, ...]) -> str:
+        del branch, title, body, draft, labels
         return "PR-7"
 
     def find_pr(self, *, branch: str) -> str | None:

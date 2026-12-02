@@ -46,6 +46,28 @@ class EngineError(RuntimeError):
     """
 
 
+class DeliveryPartialError(RuntimeError):
+    """The engine produced a commit but did not finish the delivery.
+
+    This is a *flow-control* signal, not a blockage: unlike ``EngineError``
+    (which aborts the delivery), a partial delivery still opens a PR. The
+    runner turns it into a draft PR with the ``partial`` label, without a
+    ``Closes`` reference, and asks to split the issue when the reason is a
+    budget expiry. The produced commit is carried so the partial work is
+    never lost even though the delivery is incomplete.
+
+    The exception carries the commit sha and a short human reason; it lives
+    in the adapter contract so the core can catch it without depending on
+    any one engine's adapter (issue #251).
+    """
+
+    def __init__(self, commit: str, reason: str = "") -> None:
+        """Record the produced commit and why the delivery is partial."""
+        super().__init__(reason)
+        self.commit = commit
+        self.reason = reason
+
+
 @runtime_checkable
 class AgentAdapter(Protocol):
     """The common agent adapter contract (section 4.1)."""

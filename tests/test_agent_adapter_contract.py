@@ -37,7 +37,7 @@ from dev_org.agents import (
     OpenCodeApcAdapter,
     OpenCodeHttpAdapter,
 )
-from dev_org.agents.protocol import AgentAdapter
+from dev_org.agents.protocol import AgentAdapter, DeliveryPartialError
 from dev_org.state.models import Attempt, Task
 
 #: Where hermes-acp lives; it is not on PATH, so the adapter needs the full path.
@@ -314,7 +314,9 @@ def test_wait_and_commit_rescues_work_when_the_budget_runs_out(tmp_path) -> None
     killed by a timeout, and its written files were left uncommitted —
     "engine made no change" was a lie, because there *were* changes. When
     the budget runs out with uncommitted work, the adapter commits it as a
-    last rescue so the delivery is not lost.
+    last rescue and signals a partial delivery (issue #251): the work is
+    carried, but the delivery is not complete, so the runner opens a draft
+    PR instead of closing the issue.
     """
     _git(tmp_path, "init", "-b", "main")
     _git(tmp_path, "config", "user.email", "test@dev-org.local")
@@ -346,8 +348,11 @@ def test_wait_and_commit_rescues_work_when_the_budget_runs_out(tmp_path) -> None
             task=task, budget="1s", workspace=str(tmp_path), session_done=session
         )
 
-    result = asyncio.run(scenario())
+    with pytest.raises(DeliveryPartialError) as caught:
+        asyncio.run(scenario())
+    result = caught.value.commit
     assert result  # a commit sha: the adapter rescued the work at the budget end
+    assert "out of time" in caught.value.reason
     # The engine's file is committed, not left behind.
     status = subprocess.run(
         ["git", "status", "--porcelain"], cwd=tmp_path, capture_output=True, text=True, check=False
@@ -404,7 +409,8 @@ def test_rescue_subject_stays_within_the_commit_length_limit(tmp_path) -> None:
         async def scenario() -> str:
             if budget_reached_path:
                 # Budget-end rescue (_wait_and_commit): the session stays alive
-                # past the whole budget, leaving uncommitted work to be rescued.
+                # past the whole budget, leaving uncommitted work to be rescued
+                # as a partial delivery.
                 session = asyncio.get_running_loop().create_task(asyncio.sleep(30))
                 return await adapter._wait_and_commit(  # noqa: SLF001 - direct contract test
                     task=task, budget="1s", workspace=str(tmp_path), session_done=session
@@ -413,12 +419,18 @@ def test_rescue_subject_stays_within_the_commit_length_limit(tmp_path) -> None:
             return "finalize-path"
 
         if budget_reached_path:
-            return asyncio.run(scenario())
+            try:
+                asyncio.run(scenario())
+            except DeliveryPartialError as caught:
+                return caught.commit
+            msg = "expected the budget-reached rescue to signal a partial delivery"
+            raise AssertionError(msg)
         return adapter._finalize(  # noqa: SLF001 - direct contract test
             task,
             str(tmp_path),
             adapter._git_runner(str(tmp_path)),  # noqa: SLF001
             base_sha=_git_rev(tmp_path, "main"),
+            touched={"src/work.py"},
         )
 
     # Both rescue-commit paths produce a commit whose subject fits the limit.

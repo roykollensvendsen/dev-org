@@ -44,9 +44,9 @@ class FakeGitDeferredPublish:
         del base, commit_message
         return branch
 
-    def open_pr(self, *, branch: str, title: str, body: str) -> str:
+    def open_pr(self, *, branch: str, title: str, body: str, draft: bool, labels: tuple[str, ...]) -> str:
         """Open one PR per branch; a duplicate returns the existing one."""
-        del title, body
+        del title, body, draft, labels
         self.prs.setdefault(branch, f"PR-{len(self.prs) + 1}")
         return self.prs[branch]
 

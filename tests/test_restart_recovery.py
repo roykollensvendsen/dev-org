@@ -204,9 +204,9 @@ class FakeGit:
         del base, commit_message
         return branch
 
-    def open_pr(self, *, branch: str, title: str, body: str) -> str:
+    def open_pr(self, *, branch: str, title: str, body: str, draft: bool, labels: tuple[str, ...]) -> str:
         """Open one PR per branch; a duplicate returns the existing one."""
-        del title, body
+        del title, body, draft, labels
         existing = self.find_pr(branch=branch)
         if existing is not None:
             return existing

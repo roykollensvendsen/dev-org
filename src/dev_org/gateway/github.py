@@ -252,17 +252,31 @@ class GitHubAdapter:
             raise
         return branch
 
-    def open_pr(self, *, branch: str, title: str, body: str) -> str:
-        """Open one PR for a branch; a duplicate for the same branch returns the existing PR."""
+    def open_pr(self, *, branch: str, title: str, body: str, draft: bool, labels: tuple[str, ...]) -> str:
+        """Open one PR for a branch; a duplicate for the same branch returns the existing PR.
+
+        ``draft`` opens the PR as a draft (GitHub rejects a merge of a draft
+        by policy, so a partial delivery or a failed verification cannot be
+        promoted by accident, issue #251). ``labels`` are the label names to
+        apply once the PR exists; the pulls API cannot carry them at creation,
+        so they are added through the issues labels endpoint afterwards.
+        """
         existing = self.find_pr(branch=branch)
         if existing is not None:
             return existing
         pr = self._api(
             "POST",
             f"/repos/{self.repo}/pulls",
-            body={"head": branch, "base": "main", "title": title, "body": body},
+            body={"head": branch, "base": "main", "title": title, "body": body, "draft": draft},
         )
-        return str(pr["number"])
+        number = str(pr["number"])
+        if labels:
+            self._api(
+                "POST",
+                f"/repos/{self.repo}/issues/{number}/labels",
+                body={"labels": list(labels)},
+            )
+        return number
 
     def find_pr(self, *, branch: str) -> str | None:
         """Find the open PR for a branch, or None."""
