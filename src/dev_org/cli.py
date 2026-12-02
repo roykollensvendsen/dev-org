@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
 import pathlib
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import uuid
@@ -67,6 +69,7 @@ COMMANDS: tuple[str, ...] = (
     "follow",
     "init",
     "inbox",
+    "interrupt",
     "knowledge",
     "message",
     "model",
@@ -94,6 +97,11 @@ DISPATCH_NODES: tuple[str, ...] = ("local", "targon", "hippius")
 CONFIG_DIR = pathlib.Path.home() / ".config" / "dev-org"
 KEYS_FILE = CONFIG_DIR / "keys.env"
 PEM_FILE = CONFIG_DIR / "dev-org-app.pem"
+
+#: The loop-wide graceful-stop marker: `dev-org interrupt` writes it, and a
+#: running `dev-org work --loop` polls it at each cycle boundary so a separate
+#: process can ask the loop to stop between cycles (issue #225).
+STOP_MARKER = CONFIG_DIR / "loop-stop"
 
 
 def _read_key(name: str) -> str | None:
@@ -239,11 +247,24 @@ def work(args: argparse.Namespace) -> int:
         fetch=lambda: _fetch_open_issues(args.repo),
         deliver=deliver,
         on_event=_loop_event_sink(),
+        stop_requested=_loop_stop_marker(),
     )
     if getattr(args, "loop", False):
         # A periodic run: the BoardLoop itself paces the re-fetch, so dev-org
-        # runs continuously instead of one pass per process invocation.
+        # runs continuously instead of one pass per process invocation. A
+        # graceful stop is the loop's boundary-stop (issue #225): SIGINT and
+        # the loop-wide `dev-org interrupt` ask it to stop between cycles,
+        # letting an active delivery finish instead of cutting it mid-run.
+        _install_loop_stop_signals(loop)
         delivered = loop.run(max_cycles=args.max_cycles, interval_s=args.interval)
+        # A graceful stop request is one-shot: consume it so a later, intentional
+        # start (a new version taking over) is not stopped by a stale request.
+        _consume_stop_marker()
+        if loop.requested_stop:
+            print(  # noqa: T201
+                "dev-org work: graceful stop requested; the active delivery finished "
+                "and the loop stopped at the next boundary."
+            )
         if delivered == 0:
             print("dev-org work: no clear eligible issue delivered in this loop run.")  # noqa: T201
             return 1
@@ -380,6 +401,77 @@ def _loop_event_sink() -> Callable[[str, dict[str, object]], None]:
             return
 
     return sink
+
+
+def interrupt(args: argparse.Namespace) -> int:
+    """Ask a running ``dev-org work --loop`` to stop gracefully (loop-wide).
+
+    Writes a durable marker the running loop checks at its next cycle boundary.
+    The loop stops BETWEEN cycles: a delivery that is already running is
+    allowed to finish (its engine per section 4.1) before the loop exits, so a
+    delivery is never cut mid-run by the request (issue #225). This is the
+    loop-wide interrupt surface; per-task checkpointing is the engine adapter's
+    own ``Interrupt and end`` / ``Continue or hand over`` contract (section
+    4.1), reached through the engine, not through this command.
+    """
+    del args
+    try:
+        STOP_MARKER.parent.mkdir(parents=True, exist_ok=True)
+        # Writing is idempotent: a second request while one is pending still
+        # reports the request, not a confirmed termination (the loop records
+        # the actual stop in its audit trail when it reaches the boundary).
+        STOP_MARKER.write_text("", encoding="utf-8")
+    except OSError:
+        print("dev-org interrupt: could not write the stop request; nothing sent.")  # noqa: T201
+        return 1
+    print("dev-org interrupt: requested the running loop to stop at its next cycle boundary.")  # noqa: T201
+    return 0
+
+
+def _loop_stop_marker() -> Callable[[], bool]:
+    """Whether a loop-wide ``dev-org interrupt`` request is pending.
+
+    The marker ``CONFIG_DIR/loop-stop`` is a durable request: a running loop
+    polls it at each cycle boundary from a separate process. It is consumed by
+    the loop when it handles the request, so one request stops the loop once
+    and a later, intentional start (blue/green take-over) is not stopped by a
+    stale marker.
+    """
+    return STOP_MARKER.exists
+
+
+def _consume_stop_marker() -> None:
+    """Acknowledge a loop-wide stop request by removing its marker.
+
+    Best-effort: a failure to remove the marker never fails the loop; the
+    request is considered handled when the loop has stopped at its boundary.
+    """
+    with contextlib.suppress(OSError):
+        STOP_MARKER.unlink()
+
+
+def _install_loop_stop_signals(loop: BoardLoop) -> None:
+    """Route SIGINT/SIGTERM to a graceful loop stop instead of an abrupt abort.
+
+    The default SIGINT handler raises KeyboardInterrupt through the loop, which
+    would cut an active delivery mid-run. This handler only records the request;
+    ``BoardLoop.run`` then stops at the next cycle boundary, so a delivery that
+    is running is allowed to finish first (issue #225). It only
+    installs the handlers when signals can be configured for this process (not,
+    for example, when running as a thread), so a test or embedded caller is not
+    broken.
+    """
+
+    def stop(_signum: int, _frame: object) -> None:
+        loop.request_stop()
+
+    try:
+        signal.signal(signal.SIGINT, stop)
+        signal.signal(signal.SIGTERM, stop)
+    except ValueError:
+        # signal() raises ValueError when the call must run in the main thread
+        # (a threaded caller); the loop still honors a marker-based stop.
+        return
 
 
 def follow(args: argparse.Namespace) -> int:
@@ -2254,6 +2346,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "follow": follow,
     "init": init,
     "inbox": inbox,
+    "interrupt": interrupt,
     "knowledge": knowledge,
     "message": message,
     "model": model,

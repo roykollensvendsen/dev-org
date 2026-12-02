@@ -51,14 +51,45 @@ class BoardLoop:
         deliver: Callable[[BoardIssue], object],
         select_fn: Callable[[list[BoardIssue]], BoardIssue | None] = select,
         on_event: Callable[[str, dict[str, object]], None] | None = None,
+        stop_requested: Callable[[], bool] | None = None,
     ) -> None:
-        """Bind the loop to its fetch, selection, delivery, and event sink."""
+        """Bind the loop to its fetch, selection, delivery, and event sink.
+
+        ``stop_requested`` is the cross-process half of a graceful stop: a
+        callable the loop polls at each cycle boundary (the loop-wide
+        ``dev-org interrupt`` stores its request there). The in-process half
+        is ``request_stop``, called directly (by a signal handler or a test).
+        The loop stops BETWEEN cycles and never cuts a running delivery.
+        """
         self.fetch = fetch
         self.deliver = deliver
         self.select_fn = select_fn
         self.on_event = on_event or _no_event
         #: Issues this run has already started; they are never re-picked.
         self._started: set[str] = set()
+        self._stop_requested = False
+        self._remote_stop = stop_requested if stop_requested is not None else _never_stop
+
+    def request_stop(self) -> None:
+        """Ask the loop to stop at the next cycle boundary (graceful stop).
+
+        A delivery already running is allowed to finish; the loop stops before
+        it would start another (issue #225). A received interrupt request is
+        reported as a request, not as a confirmed termination, until the loop
+        records the stop. This is the in-process surface (a signal handler or
+        a test calls it); the loop-wide ``dev-org interrupt`` arrives through
+        the ``stop_requested`` callable.
+        """
+        self._stop_requested = True
+
+    @property
+    def requested_stop(self) -> bool:
+        """Whether a graceful stop has been requested, in this process or from the loop-wide surface."""
+        return self._stop_requested or self._remote_stop()
+
+    def _stopping(self) -> bool:
+        """Whether the loop should stop at the next boundary."""
+        return self.requested_stop
 
     def run_once(self) -> BoardIssue | None:
         """One pass: fetch, choose, deliver. Returns the chosen issue or None.
@@ -105,10 +136,17 @@ class BoardLoop:
         """
         deliveries = 0
         cycles = 0
-        while max_cycles is None or cycles < max_cycles:
+        while (max_cycles is None or cycles < max_cycles) and not self._stopping():
             cycles += 1
             if self.run_once() is not None:
                 deliveries += 1
+            # Stop between cycles: the delivery that just ran finished (or was
+            # checkpointed by its engine) before the loop stops; the request
+            # that arrived while it ran is recorded here as a request, not as
+            # a termination of the delivery (issue #225).
+            if self._stopping():
+                self._emit("loop.stopping", {"deliveries": deliveries, "cycles": cycles})
+                break
             # Pace the periodic re-fetch, except after the last bounded cycle.
             if max_cycles is None or cycles < max_cycles:
                 sleep(interval_s)
@@ -122,6 +160,11 @@ class BoardLoop:
 def _no_event(event_type: str, payload: dict[str, object]) -> None:
     """Discard loop events when the caller supplied no audit sink."""
     del event_type, payload
+
+
+def _never_stop() -> bool:
+    """The default stop_requested: no cross-process stop request is pending."""
+    return False
 
 
 __all__ = ["DEFAULT_INTERVAL_S", "BoardLoop"]

@@ -45,6 +45,7 @@ COMMAND_HELP: dict[str, str] = {
     "follow": "stream the organisation's event log; look back with a filter",
     "init": "map the repo, CI, board, and resources; establish project links",
     "inbox": "a session reads its own durable message inbox",
+    "interrupt": "ask a running work --loop to stop gracefully at its next boundary",
     "knowledge": "share or query a durable knowledge item (experience memory)",
     "message": "send a question, answer, or handover on a task's thread",
     "model": "show how a delivery's engine model is chosen",
@@ -154,6 +155,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             dest="authorized_projects",
         ),
     ),
+    "interrupt": (),
     "message": (
         _TASK,
         Option(("--from",), "the sender's role", dest="from_role"),
