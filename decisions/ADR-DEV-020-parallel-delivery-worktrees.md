@@ -2,8 +2,12 @@
 
 ## Status
 
-Proposed. Design for issue #203 (phase 6 of epic #198), to be accepted by
-implementation after review.
+Accepted, executors t-GH-252, 2026-12-02: the per-delivery worktree half
+(ADR-DEV-020) is implemented. `DeliveryRunner` creates a dedicated `git
+worktree` per branch under `DEVORG_WORKTREES_ROOT` (default
+`~/.local/share/dev-org/worktrees`), runs each delivery inside it, and can
+remove it after the PR merges or the issue is abandoned. The file-set
+independence half remains the successor scheduler's, as deferred below.
 
 ## Context
 
