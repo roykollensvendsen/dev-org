@@ -18,17 +18,29 @@ commit.
 
 from __future__ import annotations
 
+import os
+import pathlib
 import shutil
 import subprocess
 import uuid
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state.models import Attempt, Task
 
-if TYPE_CHECKING:
-    import pathlib
+#: The default durable root for per-delivery worktrees (ADR-DEV-020).
+#: Outside /tmp and outside any repository checkout, so a delivery survives a
+#: reboot and never collides with a shared workspace or another delivery's tree.
+#: Overridable through DEVORG_WORKTREES_ROOT so an operator can choose the disk.
+_DEFAULT_HOME_ROOT = pathlib.Path.home() / ".local" / "share" / "dev-org" / "worktrees"
+
+
+def default_worktrees_root() -> pathlib.Path:
+    """The worktrees root to use when the caller does not supply one."""
+    overridden = os.environ.get("DEVORG_WORKTREES_ROOT")
+    return pathlib.Path(overridden) if overridden else _DEFAULT_HOME_ROOT
+
 
 #: How long the engine may work before the runner gives up.
 ENGINE_BUDGET_S = 15 * 60
@@ -91,7 +103,7 @@ class DeliveryError(RuntimeError):
 class DeliveryRunner:
     """Run one issue through a real engine to a real PR."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the six delivery bindings plus the new worktree root
         self,
         *,
         workspace: pathlib.Path,
@@ -99,8 +111,17 @@ class DeliveryRunner:
         engine: EngineAdapter,
         engine_budget_s: int = ENGINE_BUDGET_S,
         verify_commands: tuple[str, ...] = (),
+        worktrees_root: pathlib.Path | None = None,
     ) -> None:
         """Bind the runner to the workspace, gateway, and engine.
+
+        ``workspace`` is the shared main working copy: the git repository from
+        which per-delivery worktrees are created (ADR-DEV-020). When
+        ``worktrees_root`` is None the runner keeps its legacy single-workspace
+        mode (each checkout happens inside ``workspace`` itself); when a root
+        is supplied, each delivery runs in its own git worktree at
+        ``<worktrees_root>/<branch>`` on that branch, so two deliveries never
+        share a checkout and an aborted run cannot block another issue.
 
         The engine is required: choosing which engine to run is the caller's
         job (an adapter-selection concern), never the core's. The core only
@@ -113,6 +134,8 @@ class DeliveryRunner:
         not a claim.
         """
         self.workspace = workspace
+        self.worktrees_root = worktrees_root
+        self._active_worktree: pathlib.Path | None = None
         self.gateway = gateway
         self.engine = engine
         self.engine_budget_s = engine_budget_s
@@ -164,7 +187,7 @@ class DeliveryRunner:
                 attempt=attempt,
                 mandate=f"{body}{self.architecture_directive()}",
                 budget=f"{self.engine_budget_s}s",
-                workspace=str(self.workspace),
+                workspace=str(self._active_dir()),
             )
         except DeliveryPartialError as partial:
             commit = partial.commit
@@ -253,11 +276,17 @@ class DeliveryRunner:
     # -- git plumbing ------------------------------------------------------
 
     def _ensure_clean_workspace(self, branch: str) -> None:
-        """Create and check out a working branch from current main in the workspace.
+        """Prepare the working tree a delivery runs in for ``branch``.
 
-        The delivery base must be the exact ``origin/main`` revision that
-        will be rebased onto (issue #173): a stale local main would let the
-        engine build against old code and then conflict on rebase. The
+        When the runner has a ``worktrees_root`` (ADR-DEV-020) it ensures a
+        dedicated git worktree ``<worktrees_root>/<branch>`` exists on that
+        branch and routes this delivery's git and engine operations into it.
+        Otherwise it keeps the legacy single-workspace mode and checks the
+        shared ``workspace`` out onto the branch.
+
+        Either way the delivery base is the exact ``origin/main`` revision
+        that will be rebased onto (issue #173): a stale local main would let
+        the engine build against old code and then conflict on rebase. The
         unfinished-work guard runs *before* any checkout or reset, so a
         tracked edit on an existing delivery branch is never erased (issue
         #176): aborted work is reported, not silently discarded. A new
@@ -265,6 +294,13 @@ class DeliveryRunner:
         than by resetting local main, which would destroy uncommitted
         changes.
         """
+        if self.worktrees_root is not None:
+            self._ensure_worktree(branch)
+        else:
+            self._ensure_shared_workspace(branch)
+
+    def _ensure_shared_workspace(self, branch: str) -> None:
+        """Legacy single-workspace prep: check ``workspace`` out onto ``branch``."""
         if not self.workspace.exists():
             message = f"workspace {self.workspace} does not exist"
             raise DeliveryError(message)
@@ -281,6 +317,77 @@ class DeliveryRunner:
         else:
             base = "origin/main" if self._git("remote").strip() else "main"
             self._git("checkout", "-b", branch, base)
+
+    def _ensure_worktree(self, branch: str) -> None:
+        """Create or reuse the delivery's own git worktree for ``branch``.
+
+        A dedicated worktree under ``worktrees_root`` means two deliveries
+        never share a checkout and an aborted run in one tree cannot block
+        another issue (ADR-DEV-020). The worktree is created from the shared
+        ``workspace`` at ``<worktrees_root>/<branch>``, so the branch lives in
+        the same repository and shares its refs and object store. ``git
+        worktree add`` uses the current ``origin/main`` as the base for a new
+        branch, reproducing the legacy base rule (issue #173) without a
+        checkout inside the shared workspace. The unfinished-work guard runs
+        per worktree before anything is created or reused, exactly as it does
+        in the shared workspace, so aborted work is reported and never erased.
+        """
+        if not self.workspace.exists():
+            message = f"workspace {self.workspace} does not exist"
+            raise DeliveryError(message)
+        root = self.worktrees_root
+        if root is None:  # unreachable from the caller; mypy narrowing for the type checker
+            return
+        if not root.exists():
+            root.mkdir(parents=True, exist_ok=True)
+        worktree = root / branch
+        # Fetch origin only when it exists (a local test repo has none).
+        if self._git_at(self.workspace, "remote").strip():
+            self._git_at(self.workspace, "fetch", "origin")
+        # A worktree for this branch may already exist (a previous run of the
+        # same delivery): reuse it, and still guard its uncommitted work.
+        listed = self._git_at(self.workspace, "worktree", "list", "--porcelain")
+        if f"worktree {worktree}" in listed:
+            self._active_worktree = worktree
+            self._check_no_aborted_work(branch)
+            return
+        # Refuse to start over uncommitted work on a branch already checked
+        # out anywhere else before creating anything.
+        self._check_no_aborted_work(branch)
+        exists = self._git_at(self.workspace, "branch", "--list", branch).strip()
+        base = "origin/main" if self._git_at(self.workspace, "remote").strip() else "main"
+        if exists:
+            self._git_at(self.workspace, "worktree", "add", str(worktree), branch)
+        else:
+            self._git_at(self.workspace, "worktree", "add", "-b", branch, str(worktree), base)
+        self._active_worktree = worktree
+
+    def _remove_worktree(self, branch: str) -> None:
+        """Remove the delivery's worktree after its PR merges or the issue is abandoned.
+
+        A merged or abandoned branch no longer needs a working tree; leaving it
+        would accumulate stale checkouts under ``worktrees_root``. Removing the
+        worktree also deletes the now-redundant local branch ref, whose history
+        is fully preserved on ``origin``. Uncommitted work is never discarded: a
+        worktree that still has uncommitted changes is reported instead of being
+        force-removed. This is best-effort and idempotent.
+        """
+        if self.worktrees_root is None:
+            return
+        worktree = self.worktrees_root / branch
+        listed = self._git_at(self.workspace, "worktree", "list", "--porcelain")
+        if f"worktree {worktree}" not in listed:
+            return  # already gone; nothing to do
+        self._active_worktree = worktree
+        status = self._git("status", "--porcelain").strip()
+        if status:
+            message = (
+                f"worktree for {branch} still has uncommitted work; refusing to remove it. "
+                "Resume and finish the work, or discard the branch, then retry."
+            )
+            raise DeliveryError(message)
+        self._git_at(self.workspace, "worktree", "remove", str(worktree))
+        self._active_worktree = None
 
     def _check_no_aborted_work(self, branch: str) -> None:
         """Refuse to start a fresh delivery over uncommitted work on the branch.
@@ -318,7 +425,7 @@ class DeliveryRunner:
         # needed) and 1 when the branch is behind main.
         ancestor = subprocess.run(  # noqa: S603 - git with our own arguments
             [self._git_bin(), "merge-base", "--is-ancestor", "origin/main", "HEAD"],
-            cwd=self.workspace,
+            cwd=self._active_dir(),
             capture_output=True,
             text=True,
             timeout=60,
@@ -328,7 +435,7 @@ class DeliveryRunner:
             return  # already up to date; nothing to rebase
         done = subprocess.run(  # noqa: S603 - git with our own arguments
             [self._git_bin(), "rebase", "origin/main"],
-            cwd=self.workspace,
+            cwd=self._active_dir(),
             capture_output=True,
             text=True,
             timeout=120,
@@ -376,7 +483,7 @@ class DeliveryRunner:
             done = subprocess.run(  # noqa: S602 - the caller's own documented project gate
                 command,
                 shell=True,
-                cwd=self.workspace,
+                cwd=self._active_dir(),
                 capture_output=True,
                 text=True,
                 timeout=600,
@@ -468,15 +575,36 @@ class DeliveryRunner:
             return []  # a test worktree may not resolve the range; stay honest
 
     def _git(self, *args: str) -> str:
-        """Run git in the workspace; stdout, or an error on failure."""
-        git_bin = self._git_bin()
+        """Run git in the active working tree; stdout, or an error on failure.
+
+        In worktree mode the active tree is the delivery's own worktree
+        (ADR-DEV-020); otherwise it is the shared ``workspace``. Git's common
+        object store and refs are shared across worktrees, so every operation
+        the delivery needs (fetch, rebase, push, rev-parse, log) works from
+        the worktree exactly as it does from the shared workspace.
+        """
+        return self._git_at(self._active_dir(), *args)
+
+    @staticmethod
+    def _git_at(cwd: pathlib.Path, *args: str) -> str:
+        """Run git in a given working tree path; stdout, or an error on failure."""
+        git_bin = DeliveryRunner._git_bin()
         done = subprocess.run(  # noqa: S603 - git with our own arguments
-            [git_bin, *args], cwd=self.workspace, capture_output=True, text=True, timeout=60, check=False
+            [git_bin, *args], cwd=cwd, capture_output=True, text=True, timeout=60, check=False
         )
         if done.returncode != 0:
             message = f"git {' '.join(args)} failed: {done.stderr.strip()[-200:]}"
             raise DeliveryError(message)
         return done.stdout
+
+    def _active_dir(self) -> pathlib.Path:
+        """The working tree a delivery's git and engine operations run in.
+
+        In worktree mode that is the delivery's own worktree (the one
+        ``_ensure_clean_workspace`` created); in the legacy single-workspace
+        mode it is the shared ``workspace`` itself.
+        """
+        return self._active_worktree or self.workspace
 
     @staticmethod
     def _git_bin() -> str:
@@ -605,6 +733,7 @@ __all__ = [
     "DeliveryGateway",
     "DeliveryRunner",
     "EngineAdapter",
+    "default_worktrees_root",
     "delivery_branch",
     "make_policy",
     "new_attempt_id",

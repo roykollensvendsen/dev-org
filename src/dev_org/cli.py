@@ -41,6 +41,7 @@ from dev_org.core.delivery import (
     DeliveryError,
     DeliveryRunner,
     EngineAdapter,
+    default_worktrees_root,
     delivery_branch,
     make_policy,
 )
@@ -2511,8 +2512,14 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     # writing starts, with the mandate reason naming the command and profile.
     if _gate_privileged("deliver"):
         return 1
-    #: /tmp/opencode is the harness-approved scratch area for this machine.
+    #: The shared main working copy from which per-delivery worktrees are
+    #: created. /tmp/opencode is the harness-approved scratch area for this
+    #: machine; dev-org delivers itself from this checkout.
     workspace = pathlib.Path(args.workspace or "/tmp/opencode/dev-org-delivery")  # noqa: S108
+    #: Each delivery runs in its own git worktree under a durable root outside
+    #: /tmp and outside the shared checkout (ADR-DEV-020), so two deliveries
+    #: never share a working tree and a delivery survives a reboot.
+    worktrees_root = default_worktrees_root()
     # The chosen task x node x model are validated before any lease is acquired
     # or engine session starts: an unknown node or malformed model is a concrete
     # refusal, never a silent fallback to the default (issue #208).
@@ -2597,6 +2604,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         gateway=gateway,
         engine=engine,
         verify_commands=("uv run dev-org check",),
+        worktrees_root=worktrees_root,
     )
     # Surface the delivery as a devorg- tmux session before it starts. The
     # starting delivery's own context (issue, attempt, engine, model) is
