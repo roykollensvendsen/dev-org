@@ -51,6 +51,7 @@ from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_ident
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 from dev_org.mcp.registry import AccessLevel, role_access_level
 from dev_org.profile import (
+    DEFAULT_HUB_DSN,
     ProfileError,
     allowed,
     hub_credentialed,
@@ -1070,7 +1071,7 @@ def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
     if not hub_credentialed():
         return None
     try:
-        dsn = os.environ["DEVORG_PG_DSN"]
+        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
         return PostgresStore(conn, read_only=read_only)
     except Exception:  # noqa: BLE001 - no durable log reachable
@@ -1102,7 +1103,7 @@ def reconstruct(args: argparse.Namespace) -> int:
         )
         return 0
     try:
-        dsn = os.environ["DEVORG_PG_DSN"]
+        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
     except Exception:  # noqa: BLE001 - no durable log reachable
         print(  # noqa: T201
@@ -1481,7 +1482,7 @@ def _durable_events() -> list[Event] | None:
     if not hub_credentialed():
         return None
     try:
-        dsn = os.environ["DEVORG_PG_DSN"]
+        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
         store = PostgresStore(conn, read_only=True)
     except Exception:  # noqa: BLE001 - no durable log reachable
@@ -1547,7 +1548,7 @@ def _durable_follow_batch(cursor: int | None) -> tuple[list[Event], int, bool] |
     if not hub_credentialed():
         return None  # direct-store reach is hub-only (issue #211)
     try:
-        dsn = os.environ["DEVORG_PG_DSN"]
+        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
         store = PostgresStore(conn, read_only=True)
     except Exception:  # noqa: BLE001 - no durable log reachable
@@ -2157,7 +2158,7 @@ def _durable_event_sink() -> Callable[[dict[str, object]], None] | None:
     if not hub_credentialed():
         return None
     try:
-        dsn = os.environ["DEVORG_PG_DSN"]
+        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
     except Exception:  # noqa: BLE001 - no durable log reachable
         return None
@@ -2255,7 +2256,7 @@ def _durable_operation_journal() -> OperationJournal | PostgresOperationJournal:
     if not hub_credentialed():
         return OperationJournal()
     try:
-        dsn = os.environ["DEVORG_PG_DSN"]
+        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
         return PostgresOperationJournal(store=PostgresStore(conn))
     except Exception:  # noqa: BLE001 - no durable lease reachable; fall back

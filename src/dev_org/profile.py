@@ -52,6 +52,12 @@ _NODE_TOKEN_ENV = "DEVORG_NODE_TOKEN"  # noqa: S105
 _SESSION_TOKEN_ENV = "DEVORG_SESSION_TOKEN"  # noqa: S105
 _STORE_DSN_ENV = "DEVORG_PG_DSN"
 
+#: The documented default store DSN on the operator's own hub machine (the
+#: pilot's devorg-pg-test container). The hub operator is the one who owns the
+#: durable store; a node or session context carries its own token and never
+#: falls back to this (issue #211). An explicit DEVORG_PG_DSN overrides it.
+DEFAULT_HUB_DSN = "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
+
 
 class ProfileError(Exception):
     """The process's context is unverifiable or outside its mandate.
@@ -74,16 +80,27 @@ def _is_hub(env: Mapping[str, str]) -> bool:
 
 
 def hub_credentialed(env: Mapping[str, str] | None = None) -> bool:
-    """Whether the environment holds a direct durable-store credential (a DSN).
+    """Whether this process is the operator's hub and may reach the durable store.
 
-    A store-reaching boundary calls this *before* opening a database connection:
-    without an explicit store DSN there is no direct-store reach at all
-    (specification 7.1). A node or session context carries no DSN, so it is
-    refused here before it can ever touch the database — the "unreachable from a
-    node/session" boundary of issue #211's acceptance criterion 2. The DSN is
-    the gate; ``_is_hub`` additionally proves it is the *operator's* hub.
+    A store-reaching boundary calls this *before* opening a database connection
+    (specification 7.1). The hub operator is recognised in two ways, both of
+    which keep a node or session context refused:
+
+    - an explicit store DSN in the environment (the strongest proof), or
+    - no node/session token at all — the operator's own hub shell, which uses
+      the documented default DSN (:data:`DEFAULT_HUB_DSN`).
+
+    A node or session context always carries its own token (``DEVORG_NODE_TOKEN``
+    / ``DEVORG_SESSION_TOKEN``) and never a store DSN, so it is refused here
+    before it can touch the database — the "unreachable from a node/session"
+    boundary of issue #211's acceptance criterion 2, preserved. ``_is_hub``
+    additionally proves the *operator's* hub when both a DSN and a control
+    token are present.
     """
-    return bool((dict(os.environ) if env is None else env).get(_STORE_DSN_ENV))
+    env = dict(os.environ) if env is None else env
+    if env.get(_STORE_DSN_ENV):
+        return True
+    return not env.get(_NODE_TOKEN_ENV) and not env.get(_SESSION_TOKEN_ENV)
 
 
 def resolve_profile(env: Mapping[str, str] | None = None) -> ContextProfile:
@@ -159,6 +176,7 @@ def mandate_reason(profile: ContextProfile, command: str) -> str:
 
 
 __all__ = [
+    "DEFAULT_HUB_DSN",
     "PRIVILEGED_COMMANDS",
     "ContextProfile",
     "ProfileError",

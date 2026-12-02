@@ -112,6 +112,33 @@ def test_hub_credentialed_is_true_only_for_the_hub(monkeypatch: pytest.MonkeyPat
         assert pf.hub_credentialed() is (env is _HUB)
 
 
+def test_hub_credentialed_recognises_the_operator_shell_without_a_dsn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The operator's own hub shell reads the durable log without a manual DSN.
+
+    Issue #245: after #211 gated direct-store reach on an explicit
+    DEVORG_PG_DSN, `dev-org follow` said "unreachable" from the operator's
+    shell even though the store was up, because the DSN was not exported.
+    The operator's hub shell carries no node/session token and uses the
+    documented default DSN; a node or session context still carries its own
+    token and is refused.
+    """
+    _clear(monkeypatch)
+    assert pf.hub_credentialed() is True  # the operator's hub shell, no tokens
+
+    monkeypatch.setenv("DEVORG_NODE_TOKEN", "node-secret")
+    assert pf.hub_credentialed() is False  # a node never reaches the store
+    monkeypatch.delenv("DEVORG_NODE_TOKEN")
+
+    monkeypatch.setenv("DEVORG_SESSION_TOKEN", "session-secret")
+    assert pf.hub_credentialed() is False  # a session never reaches the store
+    monkeypatch.delenv("DEVORG_SESSION_TOKEN")
+
+    monkeypatch.setenv("DEVORG_PG_DSN", "host=localhost port=5433 dbname=other")
+    assert pf.hub_credentialed() is True  # an explicit DSN is the strongest proof
+
+
 def _connect_spy(monkeypatch: pytest.MonkeyPatch) -> Callable[..., object]:
     """Replace psycopg.connect so a reaching helper is observable."""
     calls: list[object] = []
