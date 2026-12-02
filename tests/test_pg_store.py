@@ -266,3 +266,45 @@ def test_a_failed_atomic_block_rolls_back_both_writes(store: PostgresStore) -> N
 
     assert store.get_task("t-1") is None
     assert store.events_for_task("t-1") == []
+
+
+def _claim(key: str, token: str, claimed_at: str) -> dict[str, object]:
+    """A delivery claim for one issue, the shape `_delivery_lease` writes."""
+    return {
+        "operation_key": key,
+        "actor": "worker-1",
+        "operation": "start",
+        "payload": {"task_id": key, "branch": f"devorg-{key}-fix"},
+        "status": "pending",
+        "external_ref": None,
+        "token": token,
+        "claimed_at": claimed_at,
+    }
+
+
+def test_a_fresh_claim_by_another_worker_is_refused(store: PostgresStore) -> None:
+    """A live delivery's lease is not taken over: one run per issue (issue #168)."""
+    now = datetime.now(UTC).isoformat()
+    assert store.try_claim_operation(_claim("t-1", "run-a", now)) is True
+    assert store.try_claim_operation(_claim("t-1", "run-b", now)) is False
+
+
+def test_a_stale_claim_is_taken_over_after_the_lease_ttl(store: PostgresStore) -> None:
+    """A killed delivery's old lease cannot block the issue forever (issue #253).
+
+    A delivery that is killed mid-run (a connection drop, a crash) never
+    releases its claim. Once the claim is older than the lease TTL, a later,
+    genuinely new run may take it over — otherwise one dead run would block
+    the issue permanently and the loop would look idle while stuck.
+    """
+    stale = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
+    assert store.try_claim_operation(_claim("t-1", "dead-run", stale)) is True
+    # A second worker arrives long after the first died: it wins the stale lease.
+    assert store.try_claim_operation(_claim("t-1", "fresh-run", datetime.now(UTC).isoformat())) is True
+
+
+def test_a_recent_claim_by_another_worker_is_not_taken_over(store: PostgresStore) -> None:
+    """A claim younger than the TTL is a live delivery; a new run must wait."""
+    recent = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
+    assert store.try_claim_operation(_claim("t-1", "run-a", recent)) is True
+    assert store.try_claim_operation(_claim("t-1", "run-b", datetime.now(UTC).isoformat())) is False

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
@@ -44,6 +45,15 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from psycopg import Connection, Cursor
+
+#: How old a pending delivery claim must be before a newer run may take it
+#: over. A delivery killed mid-run (a connection drop, a crash) never releases
+#: its lease; after this window it is stale and the issue becomes deliverable
+#: again (issue #253). Long enough that a genuinely slow-but-alive delivery is
+#: never preempted; short enough that a dead one does not block the board
+#: overnight. A live delivery renews its claim by completing its work within
+#: the window; the delivery budget (engine_budget) is far below this.
+_LEASE_TTL_S = 60 * 60  # 1 hour
 
 
 class PostgresStore:
@@ -525,6 +535,12 @@ class PostgresStore:
         lost-answer retry of its own lease, so it counts as winning again and
         is never refused; a different ``token`` (a restart or another worker)
         is refused. Returns True when this caller holds the lease afterwards.
+
+        A claim whose ``claimed_at`` is older than ``_LEASE_TTL_S`` is a
+        stale lease from a delivery that was killed mid-run and never
+        released it (a connection drop, a crash; issue #253). It is taken
+        over: the new caller's record replaces the stale one, so a dead
+        delivery can never block its issue forever.
         """
         key = str(operation.get("operation_key") or "")
         if not key:
@@ -540,7 +556,43 @@ class PostgresStore:
                 self._commit_if_standalone()
                 return True  # this caller won the free key
         existing = self.get_operation(key)
-        return existing is not None and str(existing.get("token") or "") == str(operation.get("token") or "")
+        if existing is not None and str(existing.get("token") or "") == str(operation.get("token") or ""):
+            return True  # the caller already holds this lease (a lost-answer retry)
+        if existing is not None and self._is_stale_lease(existing):
+            # A dead delivery left this claim; a genuinely new run takes it over.
+            with self.conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE devorg_operations SET data = %s WHERE operation_key = %s",
+                    (_dump_operation(operation), key),
+                )
+            self._commit_if_standalone()
+            return True
+        return False
+
+    @staticmethod
+    def _is_stale_lease(operation: dict[str, object]) -> bool:
+        """Whether a stored claim is old enough to be a dead delivery's lease.
+
+        Only a ``pending`` ``start`` claim is ever stale: a finished
+        operation's row is inert and must not be silently overwritten. The
+        age is decided from the claim's own ``claimed_at`` timestamp; a claim
+        without one (written before the TTL existed) is not assumed stale.
+        """
+        if str(operation.get("status") or "") != "pending":
+            return False
+        if str(operation.get("operation") or "") != "start":
+            return False
+        claimed = operation.get("claimed_at")
+        if not isinstance(claimed, str):
+            return False
+        try:
+            claimed_at = datetime.fromisoformat(claimed)
+        except ValueError:
+            return False
+        if claimed_at.tzinfo is None:
+            claimed_at = claimed_at.replace(tzinfo=UTC)
+        age = (datetime.now(UTC) - claimed_at).total_seconds()
+        return age > _LEASE_TTL_S
 
     def release_operation(self, operation_key: str) -> None:
         """Release a durable lease so a later, genuinely new delivery can retry.
