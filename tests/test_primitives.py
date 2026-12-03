@@ -185,6 +185,7 @@ def test_the_composed_recipe_pick_node_model_run_records_both(monkeypatch, tmp_p
 
     # 2.-4. run the chosen issue on a chosen node with a chosen model.
     captured = _stub_delivery(monkeypatch, tmp_path)
+    monkeypatch.setenv("DEVORG_REMOTE_DISPATCH", "on")  # rented nodes are off by default (#292)
     args = argparse.Namespace(
         workspace=str(tmp_path),
         repo="owner/repo",

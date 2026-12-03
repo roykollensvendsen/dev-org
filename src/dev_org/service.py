@@ -226,6 +226,11 @@ class EntryService:
 #: composition surface (ADR-DEV-012), never core knowledge of a transport.
 DISPATCH_NODES: tuple[str, ...] = ("local", "targon", "hippius")
 
+#: The environment switch that allows a delivery to run on a rented remote
+#: node (issue #292). A rented node costs money, so remote runs stay off
+#: until the operator sets this to ``on``; any other value is off.
+REMOTE_DISPATCH_SWITCH = "DEVORG_REMOTE_DISPATCH"
+
 #: dev-org's own config, where the GitHub App id and the repo live.
 CONFIG_DIR = pathlib.Path.home() / ".config" / "dev-org"
 KEYS_FILE = CONFIG_DIR / "keys.env"
@@ -1904,6 +1909,15 @@ def _durable_operation_journal() -> OperationJournal | PostgresOperationJournal:
         return OperationJournal()
 
 
+def _remote_dispatch_enabled() -> bool:
+    """Whether the operator has switched remote dispatch on (issue #292).
+
+    Off by default: a run on a rented node costs money, so it needs an
+    explicit ``DEVORG_REMOTE_DISPATCH=on`` in the environment of the command.
+    """
+    return os.environ.get(REMOTE_DISPATCH_SWITCH, "") == "on"
+
+
 def _remote_engine(*, delegate: EngineAdapter, node_id: str) -> EngineAdapter | None:
     """Wrap an engine adapter so its session runs on a remote node (issue #201).
 
@@ -1917,6 +1931,33 @@ def _remote_engine(*, delegate: EngineAdapter, node_id: str) -> EngineAdapter | 
         return RemoteEngine(delegate=delegate, transport=SSHRemoteTransport(), node_id=node_id)
     except Exception:  # noqa: BLE001 - an unavailable transport is a blockage, not a silent fallback
         return None
+
+
+def _dispatched_engine(
+    args: argparse.Namespace, *, delegate: EngineAdapter, node_id: str
+) -> EngineAdapter | None:
+    """The engine routed to a named remote node, or None with the reason printed.
+
+    Two refusals, neither of which runs the engine locally instead. Remote
+    runs are off until the operator switches them on (issue #292): a rented
+    node costs money, so a switched-off node is refused by name before any
+    transport is built. A switched-on node that cannot be dispatched (no ssh)
+    is a concrete blockage (issue #201). The caller releases its lease.
+    """
+    if not _remote_dispatch_enabled():
+        print(  # noqa: T201
+            f"dev-org {_verb(args)}: node {node_id} is switched off; a run on a rented "
+            f"node costs money and stays off until {REMOTE_DISPATCH_SWITCH}=on is set; "
+            "not running locally instead."
+        )
+        return None
+    dispatched = _remote_engine(delegate=delegate, node_id=node_id)
+    if dispatched is None:
+        print(  # noqa: T201
+            f"dev-org {_verb(args)}: node {node_id} is not available for a remote dispatch; "
+            "no ssh transport or no delegated engine; not running locally instead."
+        )
+    return dispatched
 
 
 def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: C901, PLR0911 - the mandate gate adds a legit refusal branch
@@ -2000,12 +2041,8 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     # A node that cannot be dispatched (no ssh) makes this a concrete blockage,
     # never a silent local run.
     if node_id and node_id != "local":
-        dispatched = _remote_engine(delegate=engine, node_id=node_id)
+        dispatched = _dispatched_engine(args, delegate=engine, node_id=node_id)
         if dispatched is None:
-            print(  # noqa: T201
-                f"dev-org {_verb(args)}: node {node_id} is not available for a remote dispatch; "
-                "no ssh transport or no delegated engine; not running locally instead."
-            )
             journal.release(claim_key)
             return 1
         engine = dispatched

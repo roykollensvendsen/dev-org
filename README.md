@@ -388,7 +388,10 @@ model, deliver, and work commands — a typo is never silently run on a default.
 `deliver` and `work` take `--node local|targon|hippius` and `--model <model>`:
 `--node` routes the engine session to that node (a `targon`/`hippius` session
 runs remotely over ssh, never locally), and `--model` is used and recorded
-rather than the config default. The existing `session` (transcript/history),
+rather than the config default. A run on a rented node costs money, so it is
+switched off by default: until `DEVORG_REMOTE_DISPATCH=on` is set, naming
+`targon` or `hippius` on `deliver` or `work` is refused with a message that
+names the node and the switch, and nothing runs locally instead. The existing `session` (transcript/history),
 `steer`, and `follow` then observe that same delivery by its task id, and the
 board pick is the `work`/`--dry-run` selection. One composed recipe, from pick
 to a chosen node and model:
