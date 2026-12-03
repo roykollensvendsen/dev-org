@@ -7,7 +7,15 @@ target directly.
 """
 
 from dev_org.core.activation import ActivationGates, ActivationRefusedError, ActivationService, ActiveVersion
-from dev_org.core.board import BoardIssue, eligible, select
+from dev_org.core.board import (
+    READY_LABEL,
+    BoardIssue,
+    eligible,
+    has_expected_files,
+    parse_blocked_by,
+    ready_reasons,
+    select,
+)
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.candidate import CandidateEnvironment, CandidateSnapshot
 from dev_org.core.change_frame import (
@@ -55,6 +63,7 @@ __all__ = [
     "MANIFEST_VERSION",
     "MARKER",
     "PROGRAM_VERSION",
+    "READY_LABEL",
     "SNAPSHOT_SCHEMA",
     "STALE_AFTER",
     "ActivationGates",
@@ -124,5 +133,8 @@ __all__ = [
     "Workspace",
     "WorkspaceConflictError",
     "eligible",
+    "has_expected_files",
+    "parse_blocked_by",
+    "ready_reasons",
     "select",
 ]

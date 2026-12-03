@@ -8,17 +8,32 @@ loop cannot be silently widened.
 
 from __future__ import annotations
 
-from dev_org.core.board import BoardIssue, eligible, select
+from dev_org.core.board import (
+    BoardIssue,
+    eligible,
+    has_expected_files,
+    parse_blocked_by,
+    select,
+)
 
 
 def issue(number: str, **kwargs: object) -> BoardIssue:
-    """A board issue with the given fields, defaults for the rest."""
+    """A board issue with the given fields, defaults for the rest.
+
+    The ``ready`` label and an expected-files body are always present, so a
+    run-of-the-mill delivery is eligible and a test that pins another gate
+    (an epic, an open PR) still reaches that gate. A test that wants to show
+    the ``ready`` gate builds a ``BoardIssue`` without it directly.
+    """
+    labels = frozenset(kwargs.get("labels", ())) | {"ready"}  # type: ignore[arg-type]
     return BoardIssue(
         external_id=number,
         title=f"issue {number}",
-        labels=frozenset(kwargs.get("labels", ())),  # type: ignore[arg-type]
+        labels=labels,
         has_open_pr=bool(kwargs.get("has_open_pr", False)),
         has_branch=bool(kwargs.get("has_branch", False)),
+        body=str(kwargs.get("body", "## Expected files\n- src/x.py\n")),
+        blocked_by=frozenset(kwargs.get("blocked_by", ())),  # type: ignore[arg-type]
     )
 
 
@@ -42,6 +57,48 @@ def test_a_policy_change_needs_a_human_decision():
 
 def test_a_plain_delivery_is_eligible():
     assert eligible(issue("4", labels=("type:delivery",))) is None
+
+
+def test_a_delivery_without_the_ready_label_is_not_eligible():
+    """Selection reads the ``ready`` label, not the Projects board (t-GH-259)."""
+    plain = BoardIssue(external_id="5", title="x", body="## Expected files\n- src/x.py\n")
+    result = eligible(plain)
+    assert result is not None
+    assert "ready" in result
+
+
+def test_an_issue_blocked_by_an_open_dependency_is_not_eligible():
+    """An open "Blocked by" dependency holds the issue back (t-GH-259)."""
+    result = eligible(issue("6", blocked_by=("12", "4")))
+    assert result is not None
+    assert "blocked" in result
+    assert "#4" in result
+
+
+def test_a_ready_issue_without_expected_files_is_not_eligible():
+    """A ready issue must name its expected files in the body (t-GH-259)."""
+    result = eligible(issue("7", body="No expected files here."))
+    assert result is not None
+    assert "expected files" in result
+
+
+def test_a_ready_issue_with_an_empty_expected_files_list_is_not_eligible():
+    result = eligible(issue("8", body="## Expected files\n"))
+    assert result is not None
+    assert "expected files" in result
+
+
+def test_parse_blocked_by_reads_declared_dependencies_from_the_body():
+    assert parse_blocked_by("Blocked by #12, #4") == frozenset({"12", "4"})
+    assert parse_blocked_by("Blocked by #77\nMore text\nBlocked by: #2") == frozenset({"77", "2"})
+    assert parse_blocked_by("No blockers here") == frozenset()
+
+
+def test_has_expected_files_requires_at_least_one_bullet():
+    assert has_expected_files("## Expected files\n- src/board.py\n- tests/test_board.py\n") is True
+    assert has_expected_files("Expected files:\n- src/board.py\n") is True
+    assert has_expected_files("## Expected files\n") is False
+    assert has_expected_files("A body with no listing.") is False
 
 
 def test_select_picks_the_highest_priority_eligible_issue():

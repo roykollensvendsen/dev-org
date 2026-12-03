@@ -316,6 +316,7 @@ def _work_dry_run(repo: str) -> int:
     chosen = select(issues)
     if chosen is None:
         print("dev-org work: dry run — no clear eligible issue to deliver right now.")  # noqa: T201
+        print("dev-org work: dry run, no PR opened.")  # noqa: T201
         return 0
     print(f"dev-org work: would deliver #{chosen.external_id} [{chosen.title}]")  # noqa: T201
     print("dev-org work: dry run, no PR opened.")  # noqa: T201

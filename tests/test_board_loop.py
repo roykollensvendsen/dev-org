@@ -18,13 +18,21 @@ from dev_org.core.board_loop import BoardLoop
 
 
 def issue(number: str, **kwargs: object) -> BoardIssue:
-    """A board issue with the given fields, defaults for the rest."""
+    """A board issue with the given fields, defaults for the rest.
+
+    The ``ready`` label and an expected-files body are always present, so a
+    run-of-the-mill delivery is eligible; a test pinning another gate (an
+    epic, an open PR) still reaches that gate.
+    """
+    labels = frozenset(kwargs.get("labels", ())) | {"ready"}  # type: ignore[arg-type]
     return BoardIssue(
         external_id=number,
         title=f"issue {number}",
-        labels=frozenset(kwargs.get("labels", ())),  # type: ignore[arg-type]
+        labels=labels,
         has_open_pr=bool(kwargs.get("has_open_pr", False)),
         has_branch=bool(kwargs.get("has_branch", False)),
+        body=str(kwargs.get("body", "## Expected files\n- src/x.py\n")),
+        blocked_by=frozenset(kwargs.get("blocked_by", ())),  # type: ignore[arg-type]
     )
 
 
@@ -157,10 +165,27 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
     # The board changes between cycles: a second eligible issue appears, so
     # the loop has something new to deliver (the in-process _started guard
     # stops a repeat of the same issue regardless of the board).
-    first_board = [BoardIssue(external_id="1", title="one", labels=frozenset({"type:delivery"}))]
+    first_board = [
+        BoardIssue(
+            external_id="1",
+            title="one",
+            labels=frozenset({"type:delivery", "ready"}),
+            body="## Expected files\n- src/x.py\n",
+        )
+    ]
     second_board = [
-        BoardIssue(external_id="1", title="one", labels=frozenset({"type:delivery"})),
-        BoardIssue(external_id="2", title="two", labels=frozenset({"type:delivery"})),
+        BoardIssue(
+            external_id="1",
+            title="one",
+            labels=frozenset({"type:delivery", "ready"}),
+            body="## Expected files\n- src/x.py\n",
+        ),
+        BoardIssue(
+            external_id="2",
+            title="two",
+            labels=frozenset({"type:delivery", "ready"}),
+            body="## Expected files\n- src/x.py\n",
+        ),
     ]
     boards = iter([first_board, second_board])
 
@@ -194,7 +219,14 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
 
 def test_work_without_loop_flag_delivers_exactly_once(monkeypatch) -> None:
     """dev-org work without --loop keeps the historical one-pass behaviour."""
-    issued = [BoardIssue(external_id="1", title="one", labels=frozenset({"type:delivery"}))]
+    issued = [
+        BoardIssue(
+            external_id="1",
+            title="one",
+            labels=frozenset({"type:delivery", "ready"}),
+            body="## Expected files\n- src/x.py\n",
+        )
+    ]
     monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: list(issued))
     calls: list[str] = []
 
@@ -219,7 +251,14 @@ def test_work_dry_run_shows_the_chosen_issue_without_delivering(monkeypatch, cap
     operator can check the intended order (HANDOVER §1, issue #254). It
     must never open a PR.
     """
-    issued = [BoardIssue(external_id="9", title="nine", labels=frozenset({"type:delivery"}))]
+    issued = [
+        BoardIssue(
+            external_id="9",
+            title="nine",
+            labels=frozenset({"type:delivery", "ready"}),
+            body="## Expected files\n- src/x.py\n",
+        )
+    ]
     monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: list(issued))
     calls: list[str] = []
 
@@ -263,8 +302,9 @@ def test_fetch_open_issues_reads_more_than_thirty(monkeypatch) -> None:
 
     issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
     assert len(issues) == 1
-    assert "--limit" in seen[0]
-    assert "500" in seen[0]
+    issue_list = next((cmd for cmd in seen if "issue" in cmd and "--json" in cmd), "")
+    assert "--limit" in issue_list
+    assert "500" in issue_list
 
 
 def test_a_stop_requested_before_start_prevents_any_delivery():

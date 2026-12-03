@@ -52,6 +52,7 @@ COMMAND_HELP: dict[str, str] = {
     "model": "show how a delivery's engine model is chosen",
     "node": "list the dispatch nodes a delivery can run on, and how",
     "reconstruct": "re-append events from the temporary trace into the durable log",
+    "ready-check": "report whether one issue is ready for the loop to pick",
     "roles": "resolve a role address to its current live sessions",
     "session": "drill into one delivery's engine session and print its transcript",
     "sessions": "register or revoke a client session for an actor",
@@ -185,6 +186,18 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     ),
     "node": (Option(("--node",), "the dispatch node to inspect (local|targon|hippius)"),),
     "reconstruct": (),
+    "ready-check": (
+        Option(
+            ("--issue",),
+            "the issue number to check readiness for",
+            dest="issue",
+        ),
+        Option(
+            ("--json",),
+            "print the readiness report as JSON and exit non-zero when not ready",
+            action="store_true",
+        ),
+    ),
     "roles": (Option(("--role",), "the role address to resolve to its live sessions"),),
     "session": (_TASK, _ATTEMPT, *_IDENTITY),
     "sessions": (

@@ -30,7 +30,12 @@ def test_board_pick_reports_the_reason_for_an_ineligible_issue() -> None:
     """
     epic = BoardIssue(external_id="77", title="An epic", labels=frozenset({"type:epic"}))
     assert eligible(epic) == "it is an epic, not a delivery"
-    clear = BoardIssue(external_id="78", title="Ready", labels=frozenset({"prio:1"}))
+    clear = BoardIssue(
+        external_id="78",
+        title="Ready",
+        labels=frozenset({"prio:1", "ready"}),
+        body="Expected files\n- src/dev_org/core/board.py",
+    )
     assert eligible(clear) is None
     picked = select([epic, clear])
     assert picked is not None
@@ -166,7 +171,12 @@ def test_the_composed_recipe_pick_node_model_run_records_both(monkeypatch, tmp_p
     # 1. pick the next eligible issue (the board primitive).
     picked = select(
         [
-            BoardIssue(external_id="208", title="Primitives", labels=frozenset({"prio:1"})),
+            BoardIssue(
+                external_id="208",
+                title="Primitives",
+                labels=frozenset({"prio:1", "ready"}),
+                body="Expected files\n- src/dev_org/core/board.py",
+            ),
             BoardIssue(external_id="209", title="Epic", labels=frozenset({"type:epic"})),
         ]
     )
