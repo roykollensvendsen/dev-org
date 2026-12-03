@@ -148,9 +148,9 @@ __all__ = [
     "effective",
     "eligible",
     "has_expected_files",
+    "independent_review_required",
     "parse_blocked_by",
     "ready_reasons",
-"independent_review_required",
     "risk_section",
     "select",
 ]

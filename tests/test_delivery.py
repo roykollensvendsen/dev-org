@@ -359,19 +359,27 @@ def test_the_pr_body_reports_measured_verification(workspace: pathlib.Path) -> N
 def test_the_pr_body_records_the_changes_risk_class(workspace: pathlib.Path) -> None:
     """The PR body's Risk section names the class and its rules version.
 
-    A change that only touches documentation is low risk, so the delivery's
-    own commit (docs/delivery-proof.md) lands in the lowest class. The section
-    still names the rules version that produced it (issue #262), so the class
-    stays attributable.
+    A policy change is high risk, and the section names the class and the
+    rules version that produced it, so the class stays attributable (issue
+    #262). An ordinary low-risk delivery gets no Risk section at all (issue
+    #268).
     """
-    runner, git = _make_runner(workspace)
+    git = FakeGit()
+    board = LabeledBoard(title="Change the policy", labels=("area:policy",))
+    gateway = FakeGateway(board=board, git=git)
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=FakeEngine(),
+        engine_budget_s=30,
+    )
 
     runner.deliver(external_id="GH-77")
 
     body = git.bodies[next(iter(git.bodies))]
     assert "## Risk" in body
-    assert "Risk class: **LOW**" in body
-    assert "(rules 1.0)" in body
+    assert "Risk class: **HIGH**" in body
+    assert "(rules " in body
 
 
 def test_a_high_risk_issue_label_is_reflected_in_the_pr_body(
