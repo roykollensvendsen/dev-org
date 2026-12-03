@@ -13,7 +13,7 @@ import argparse
 import json
 
 from dev_org import cli
-from dev_org.core.board import BoardIssue
+from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.board_loop import BoardLoop
 
 
@@ -305,6 +305,61 @@ def test_fetch_open_issues_reads_more_than_thirty(monkeypatch) -> None:
     issue_list = next((cmd for cmd in seen if "issue" in cmd and "--json" in cmd), "")
     assert "--limit" in issue_list
     assert "500" in issue_list
+
+
+def test_fetch_open_issues_resolves_blocked_by_against_open_issues(monkeypatch) -> None:
+    """A body's "Blocked by" blocks only while the dependency is still open.
+
+    The reader fetches the body and resolves each referenced number against
+    the set of open issues it just read: a dependency that is still open
+    blocks its dependent, one that has been delivered does not. Resolution
+    uses the board already fetched, so it costs no extra calls.
+    """
+    open_payload = [
+        {"number": 4, "title": "dep", "labels": [], "body": ""},
+        {"number": 7, "title": "dependent", "labels": [], "body": "Blocked by #4 and #81."},
+    ]
+    calls: list[str] = []
+
+    def fake_gh():
+        return "gh"
+
+    def fake_run(cmd, **kwargs):
+        del kwargs
+        calls.append(" ".join(cmd))
+        if "issue" in cmd and "list" in cmd:
+            stdout = json.dumps(open_payload)
+        elif "pr" in cmd and "list" in cmd:
+            stdout = "[]"
+        else:
+            stdout = "[]"
+        return type("R", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
+
+    monkeypatch.setattr(cli, "_gh", fake_gh)
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+
+    issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
+    by_number = {issue.external_id: issue for issue in issues}
+    # #4 is open and blocks; #81 is not on the open board, so it is gone.
+    assert by_number["7"].blocked_by == frozenset({"4"})
+    assert by_number["4"].blocked_by == frozenset()
+
+
+def test_a_delivered_dependency_no_longer_blocks_its_dependent() -> None:
+    """A dependency that is no longer open releases its dependent.
+
+    The selection answers for the board view the reader produces: once the
+    dependency's issue is off the open board, the dependent's blocked_by is
+    empty and the issue is eligible.
+    """
+    ready = BoardIssue(
+        external_id="7",
+        title="dependent",
+        labels=frozenset({"ready", "type:delivery"}),
+        body="## Expected files\n- src/a.py",
+        blocked_by=frozenset(),  # #4 and #81 are no longer open
+    )
+    assert eligible(ready) is None
 
 
 def test_a_stop_requested_before_start_prevents_any_delivery():

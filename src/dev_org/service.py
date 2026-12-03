@@ -40,7 +40,7 @@ from dev_org.agents.session_history import (
     transcript_supported,
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
-from dev_org.core.board import BoardIssue, eligible, select
+from dev_org.core.board import BoardIssue, eligible, parse_blocked_by, select
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.comm import SessionComms, UnknownRoleError
 from dev_org.core.delivery import (
@@ -1520,7 +1520,7 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
             "--limit",
             "500",
             "--json",
-            "number,title,labels",
+            "number,title,labels,body",
         ],
         capture_output=True,
         text=True,
@@ -1531,6 +1531,7 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
         message = f"dev-org work: cannot read the board: {probe.stderr.strip()[-200:]}"
         raise DeliveryError(message)
     issues = json.loads(probe.stdout)
+    open_numbers = {str(issue["number"]) for issue in issues}
     result: list[BoardIssue] = []
     for issue in issues:
         number = str(issue["number"])
@@ -1542,12 +1543,20 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
             timeout=30,
         )
         labels = frozenset(str(label["name"]) for label in (issue.get("labels") or []))
+        body = str(issue.get("body") or "")
+        # A "Blocked by" reference counts only while the referenced issue is
+        # itself still open: a dependency that has been delivered must not
+        # keep its dependents waiting. The open set is the very board we just
+        # read, so this resolution costs no extra calls.
+        blocked_by = frozenset(n for n in parse_blocked_by(body) if n in open_numbers)
         result.append(
             BoardIssue(
                 external_id=number,
                 title=str(issue["title"]),
                 labels=labels,
                 has_open_pr=bool(prs.stdout.strip()),
+                body=body,
+                blocked_by=blocked_by,
             )
         )
     return result
