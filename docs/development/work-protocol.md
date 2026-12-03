@@ -40,6 +40,14 @@ split into slices, each part would have landed on its own. When a
 `needs:split` delivery returns, decompose the issue into slices (this
 section) rather than re-running it whole.
 
+**Check completeness before splitting.** A `needs:split` draft is not
+automatically an oversized issue. In the Dec 2→3 retrospective, #259 and
+#262 both returned `partial, needs:split` and both were actually complete:
+they needed a rebase and verification, not a split. Before decomposing,
+read the draft against its acceptance criteria; if the work is complete,
+finish it (rebase, verify per `dev-org-delivery-verification`, open the PR)
+and split only what is genuinely unfinished. This is issue #328.
+
 The slices are ordinary ready issues on the board, in dependency order;
 one epic's slices share its "Part of epic #N" line so the epic stays
 collectable.
