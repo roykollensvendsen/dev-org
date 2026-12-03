@@ -50,6 +50,7 @@ decision nobody writes down.
 | [ADR-DEV-019](ADR-DEV-019-context-profiles.md) | Context profiles: one program, one contract, three scopes (hub/node/session) | Accepted |
 | [ADR-DEV-020](ADR-DEV-020-parallel-delivery-worktrees.md) | Parallel delivery: one git worktree per delivery, independent by file set | Accepted |
 | [ADR-DEV-021](ADR-DEV-021-ci-red-retry-policy-core-contract.md) | The CI red-retry/stuck policy lives in the core as a contract, not in a board adapter | Accepted |
+| [ADR-DEV-023](ADR-DEV-023-delivery-scheduler-kernel-principles.md) | The delivery scheduler borrows the kernel scheduler's principles (work conservation, fresh eligibility, readiness with reasons, classes), not its mechanics | Accepted |
 | [ADR-DEV-022](ADR-DEV-022-risk-classes-from-paths-and-labels.md) | Risk classes are decided from paths and labels, in the core, raise-only, without a human gate | Accepted |
 
 What is deliberately left undone, and what would make each worth doing, is
