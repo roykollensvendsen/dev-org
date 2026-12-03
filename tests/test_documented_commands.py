@@ -103,7 +103,16 @@ def test_a_documented_command_prints_what_the_page_says(page: str, command: str,
     isolated = any(word in command for word in ("tmux", "session", "steer", "follow", "interrupt"))
     if isolated:
         with tempfile.TemporaryDirectory() as isolated_home:
-            env = {**os.environ, "HOME": isolated_home}
+            # `dev-org tmux` talks to the tmux server on the default socket
+            # (/tmp/tmux-<uid>/default), which is shared by every process of
+            # this user — including the operator's own tmux and a live
+            # delivery loop. Isolating HOME alone does not move that socket,
+            # so the documented output would depend on whatever sessions are
+            # in flight and the test would flake (or, worse, tempt a worker to
+            # kill the shared server to make it green). Point TMUX_TMPDIR at
+            # the isolated directory so the command reaches its own throwaway
+            # server and never the operator's (issue #329 follow-up).
+            env = {**os.environ, "HOME": isolated_home, "TMUX_TMPDIR": isolated_home}
             r = subprocess.run(  # noqa: S602 - the documented command under test
                 command, shell=True, capture_output=True, text=True, cwd=ROOT, env=env, check=False
             )

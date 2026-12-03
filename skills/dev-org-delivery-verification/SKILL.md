@@ -1,7 +1,7 @@
 ---
 name: dev-org-delivery-verification
 description: Verify a dev-org delivery before opening or merging its PR — the checks that catch a broken or half-finished delivery that lint alone misses. Use before opening any PR from a delivery worktree (loop-delivered or hand-built), when a delivery's CI is red, and when a delivery was aborted and its work preserved. Skip for a trivial doc-only change whose gates are already green.
-last_reviewed: 2026-12-03 (delivery retrospective: draft-completeness and conflict-glue lessons)
+last_reviewed: 2026-12-03 (delivery retrospective: draft-completeness, conflict-glue, and never-touch-the-shared-tmux lessons)
 ---
 
 # Verify a dev-org delivery before it opens or merges
@@ -85,6 +85,15 @@ This is the first question `dev-org split` (once automated) must ask.
   both" CHANGELOG merge is mechanical, but a module both deliveries rewrote
   from scratch (flow.py by #258 and #265) needs a real merge of the two
   implementations, never a blind "ours/theirs" that drops one behaviour.
+- **Never tear down the shared tmux server for a green test.** `dev-org tmux`
+  talks to the tmux server on the user's default socket, which is shared by
+  every process of the same user — including the operator's own tmux and a
+  live delivery loop. When a documented-command test fails because deliveries
+  are in flight, the fix is to isolate the test's server (`TMUX_TMPDIR`
+  pointed at the throwaway HOME), never `tmux kill-server` / `pkill tmux`.
+  Observed Dec 3: reaching for `kill-server` destroyed the operator's working
+  tmux outright. dev-org and claude-voice run inside tmux; the shared server
+  is the operator's workspace, not disposable test state (issue #330).
 - When a merge tool glues two lines together (a `# noqa` comment and `self,`
   on one line, or `return 0` appended to a `print`), the file parses but
   misbehaves subtly. After any manual conflict resolution, grep for
