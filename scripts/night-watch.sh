@@ -66,11 +66,23 @@ loop_stuck() {
     now=$(date +%s)
     # Not stuck before the loop has had its full window to journal.
     [ "$started_epoch" -gt 0 ] && [ $((now - started_epoch)) -lt "$STUCK_AFTER_S" ] && return 1
-    last=$(tail -c 4000 "$LOOP_EVENTS" 2>/dev/null | grep -o '"occurred_at": *"[^"]*"' | tail -1)
-    [ -n "$last" ] || return 1   # no events yet -> not stuck
-    last=$(printf '%s' "$last" | sed -n 's/.*"\([0-9T:.-]*\)".*/\1/p')
-    last_epoch=$(date -d "$last" +%s 2>/dev/null || echo 0)
+    last_epoch=$(last_event_epoch)
     [ "$last_epoch" -gt 0 ] && [ $((now - last_epoch)) -gt "$STUCK_AFTER_S" ]
+}
+
+#: The newest event's occurred_at as a Unix epoch, or 0 when none is readable.
+#: The timestamp carries a UTC offset (``+00:00``), so the character class
+#: must include ``+`` (and ``:``/``.``); without it the parse yields nothing
+#: and the health report would always claim an empty last event — making the
+#: stuck check blind to a loop that has actually gone silent.
+last_event_epoch() {
+    local last
+    last=$(tail -c 4000 "$LOOP_EVENTS" 2>/dev/null \
+        | grep -o '"occurred_at": *"[^"]*"' \
+        | tail -1 \
+        | sed -n 's/.*"\([0-9T:.+-]*\)".*/\1/p')
+    [ -n "$last" ] || { echo 0; return; }
+    date -d "$last" +%s 2>/dev/null || echo 0
 }
 
 ensure_loop_healthy() {
@@ -186,7 +198,8 @@ if [ "${1:-}" = "--health" ]; then
 
     now=$(date '+%H:%M')
     loop_pid=$(pgrep -f "$LOOP_PATTERN" | head -1 || echo dead)
-    last=$(tail -c 4000 "$LOOP_EVENTS" 2>/dev/null | grep -o '"occurred_at": *"[^"]*"' | tail -1 | sed -n 's/.*"\([0-9T:.-]*\)".*/\1/p' || echo none)
+    last_epoch=$(last_event_epoch)
+    last=$( [ "$last_epoch" -gt 0 ] && date -d @"$last_epoch" '+%H:%M:%S' || echo none)
     printf '%s health: loop=%s last_event=%s\n' "$now" "$loop_pid" "$last" >>"$LOG"
     echo "night-watch health: loop=$loop_pid last_event=$last"
     exit 0
