@@ -1,7 +1,7 @@
 ---
 name: dev-org-delivery-verification
 description: Verify a dev-org delivery before opening or merging its PR — the checks that catch a broken or half-finished delivery that lint alone misses. Use before opening any PR from a delivery worktree (loop-delivered or hand-built), when a delivery's CI is red, and when a delivery was aborted and its work preserved. Skip for a trivial doc-only change whose gates are already green.
-last_reviewed: 2026-12-03 (delivery retrospective, overnight loop)
+last_reviewed: 2026-12-03 (delivery retrospective: draft-completeness and conflict-glue lessons)
 ---
 
 # Verify a dev-org delivery before it opens or merges
@@ -57,6 +57,21 @@ happened:
 - The command works live: run it once (`dev-org flow`, `dev-org flow --json`)
   and read the output, including the durable-log-unreachable fallback.
 
+## When a draft or needs:split delivery returns, check completeness first
+
+A `partial, needs:split` delivery is not necessarily too big. Observed twice
+in one retrospective (Dec 2→3): #259 and #262 both came back as drafts and
+were both actually **complete** — the readiness gates and risk classifier
+were implemented and tested; they only needed a rebase, a few wiring fixes,
+and verification, then merged as-is. Splitting them would have divided
+already-delivered work.
+
+So before splitting a returned delivery, verify it against this checklist.
+A draft that passes the gates and the full suite is a finished delivery
+that was mislabelled: clear the draft and merge it. Only a draft that fails
+a real acceptance criterion (not just lint) is a candidate for slicing.
+This is the first question `dev-org split` (once automated) must ask.
+
 ## When CI is red or the merge is blocked
 
 - Read the failed CI run's log (`gh run view <id> --log-failed`) before
@@ -70,6 +85,12 @@ happened:
   both" CHANGELOG merge is mechanical, but a module both deliveries rewrote
   from scratch (flow.py by #258 and #265) needs a real merge of the two
   implementations, never a blind "ours/theirs" that drops one behaviour.
+- When a merge tool glues two lines together (a `# noqa` comment and `self,`
+  on one line, or `return 0` appended to a `print`), the file parses but
+  misbehaves subtly. After any manual conflict resolution, grep for
+  `<<<<<<<`/`>>>>>>>` markers, then run the linter — it catches the glued
+  lines (F821 undefined name, RET503 missing return) that git's merge does
+  not.
 
 ## When the delivery was aborted and work preserved
 

@@ -99,6 +99,8 @@ Use the measurements to reduce WIP, clarify ownership, or improve the relevant b
 
 After each review round (operator-insight, follow-up, or a delivery retrospective), check the affected skills under `skills/`, update them with the concrete lessons, and mark the `last_reviewed` line (date + which review). A review whose lessons are only in the review log — not in the skill the next worker reads — has not closed the loop. This is issue #214.
 
+A **delivery retrospective** counts as a review round for this rule: after a night of loop deliveries, a batch of manual rescues, or a hard integration, the same skill check runs — name the lessons the retrospective produced (a draft that was really complete, aborted-work residue, a merge artefact), put them in the affected skill, and mark `last_reviewed`. Process-improvement work of this kind is `prio:1`: it lowers the cost of every later delivery, so it is not a low-priority afterthought (issue #328).
+
 ## Trace problems to the source
 
 When a delivery fails or a review finds a problem, the first question is where the root cause lives: code, protocol/skill, or specification. Classify it before fixing:
