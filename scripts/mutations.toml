@@ -44,3 +44,9 @@ name = "a high risk class needs an independent review when the gate exists"
 file = "src/dev_org/core/risk.py"
 find = 'return cls == "high" and gate'
 replace = 'return False'
+
+[[rule]]
+name = "the clean-up stops only an engine this program started"
+file = "src/dev_org/service.py"
+find = 'if owner is not None:'
+replace = 'if True:'

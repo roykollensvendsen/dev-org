@@ -233,3 +233,15 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   the step-1 mandatory statement includes the three insight capabilities and
   a delivery that adds or removes an acceptance test must update the backlog
   pilot statement in the same PR (t-GH-217).
+
+### Fixed
+
+- The loop's start-up clean-up no longer stops engine processes it did not
+  start. It used to treat every engine process on the machine as left behind,
+  so starting a loop stopped the operator's own sessions in other terminals,
+  and so did the test suite, because one test starts a loop for real. Every
+  engine dev-org starts now carries an owner mark, the id of the process that
+  started it, and the clean-up stops an engine only when it carries the mark
+  and that process is gone. A test that would stop a process, remove a working
+  copy or delete a branch now fails instead of doing it. Engines started before
+  this change carry no mark and are left alone.
