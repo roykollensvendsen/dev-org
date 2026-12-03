@@ -528,7 +528,8 @@ class DeliveryRunner:
             return f"{title} (partial delivery, opened by dev-org)"
         return f"{title} (delivered by dev-org)"
 
-    def _pr_body(  # noqa: PLR0913 - the evidence fields plus partial/draft/budget        self,
+    def _pr_body(  # noqa: PLR0913 - the evidence fields plus partial/draft/budget
+        self,
         *,
         external_id: str,
         branch: str,
@@ -570,7 +571,8 @@ class DeliveryRunner:
         if subjects:
             parts.extend(["## What changed", *[f"- {s}" for s in subjects], ""])
         parts.extend(["## How verified", _verification_text(verification), ""])
-        parts.extend(["## Risk", risk_section(risk, self.risk_classifier.rules.version), ""])
+        if risk == "high":
+            parts.extend(["## Risk", risk_section(risk, self.risk_classifier.rules.version), ""])
         parts.append(f"Verified head: `{verified_head}` (post-rebase, on `{branch}`).")
         parts.append(f"Delivery budget: {budget_s}s.")
         not_done = _not_done(issue)

@@ -26,6 +26,8 @@ name = "a self-delivered PR body opens with its status line"
 file = "src/dev_org/core/delivery.py"
 find = 'f"Status: {status}"'
 replace = 'f"Dropped status"'
+
+[[rule]]
 name = "paths and labels decide a change risk class"
 file = "src/dev_org/core/risk.py"
 find = 'key=lambda c'
