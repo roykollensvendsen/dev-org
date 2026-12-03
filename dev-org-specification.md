@@ -1,6 +1,6 @@
 # dev-org – system specification
 
-**Version 0.39 · 02 December 2026 · Implementation specification for the MVP**
+**Version 0.40 · 03 December 2026 · Implementation specification for the MVP**
 
 ## 1. Purpose and delivery
 
@@ -37,7 +37,7 @@ The project setup must describe the program/project hierarchy, components, roles
 
 ### Priority and autonomy
 
-1. Do the client's highest-priority, clarified work. Necessary subtasks inherit the priority through the worker queue, CI, test bench, and merge queue. Adapters must state which external queues can be reprioritized.
+1. Do the client's highest-priority, clarified work. Necessary subtasks inherit the priority through the worker queue, CI, test bench, and merge queue. Adapters must state which external queues can be reprioritized. The choice is made afresh at each new selection: a higher-priority issue that becomes startable is chosen at the next cycle even while lower-priority work has been running between cycles — it receives precedence at the next selection, without interrupting a delivery that has already started (the loop stops between cycles, section 5).
 2. On "B before A", A must be checkpointed at a suitable interruption point. Release the resources B needs. Preserve valid checks and resume A afterwards. An already-started physical operation may run to a defined safe stopping point.
 3. Spare capacity may be used on documented product and process improvements within their own budgets. A proposal must describe the observation, expected effect, and how the effect is measured. If no suitable candidate exists, the workers go idle.
 4. Escalate only the part that requires a product choice, an extended mandate, or an unavailable resource. Ask one concrete question, save what the answer should wake, and continue independent work. Repeated identical questions must be grouped.
@@ -254,12 +254,14 @@ A task describes the goal and has a stable identity through its whole course. An
 
 | Operational state | Transition and expected action |
 |---|---|
-| Ready | There is an authorized goal, sufficient criteria, and available dependencies. The scheduler assigns the issue to a qualified node. |
+| Ready | There is an authorized goal, sufficient criteria, and the issue is startable: no open dependency remains, and its expected files do not overlap any running delivery's work. The scheduler assigns the issue to a qualified node. |
 | In progress | One execution attempt has one active owner with a time-limited reservation and an ownership number. Subtasks can have their own reservations. A session that is still active must be reached via message or control of the existing session; resume must not start a competing copy. |
 | Waiting | Store the concrete wait condition, last verified progress, branch/commit, and next action. End the model session when it is not needed. |
 | Ready for reprocessing | An event, user answer, or reconciliation fulfills the wait condition. Create at most one active continuation for the same event and state. |
 | Completed | Agreed criteria are fulfilled and the result can be verified afterwards. An ordinary service can close the issue when machine checks are sufficient. |
 | Paused or ended | Record the decision, reason, and any resume conditions. Stop new work. Securing, cleanup, and safe stop may use a bounded shutdown reserve. |
+
+The two startability conditions are read from the board and the issue body, never assumed: an issue's dependencies come from the board where the provider offers them (and from `depends on #N` style links otherwise), and its expected files from the issue's own `## Expected files` list. A startable issue that passes both checks is marked `Ready`; an issue that fails one is shown with the concrete reason, so the operator and the loop see exactly why it waits (priority, dependency, interference, open PR/branch, or a human decision). The checks are applied at every selection, so a dependency or interference that clears between cycles releases the issue for the next choice without any manual step.
 
 ### 5.1 Dynamic movement of work and sessions
 
@@ -750,12 +752,14 @@ Queue, policy, and the state machine are tested deterministically with a simulat
 | A83 | Demonstrate the three insight capabilities (organizational history, authorized transcript access, operator input). Send a steer into a running session as an authorized operator, observe its admission and consumption, and attempt to steer from a read-only client. | Receipt of a successful engine response proves admission; a distinct event or subsequent visible response proves consumption. A read-only client can use history and transcript but cannot steer. Authorized input preserves actor, attempt, disposition, and timestamp. Steering is not activated in a shared organization before this acceptance evidence is demonstrated. |
 | A84 | Build a dev-org instance from the recorded specification version, record its specification version and baseline generation, and attempt to activate a next generation that cannot be built from its recorded version or that loses a mandatory invariant to its baseline on the same versioned task set and mandatory regression/security suite. | The instance records the specification version it was built from, the baseline generation it was compared against, and the versioned measured deltas. A generation that cannot be built from its recorded specification version, or that loses to its baseline on any mandatory invariant, is not activated; the current generation continues under the previous valid specification version. |
 | A85 | Run dev-org as one continuous process across several cadence cycles while a delivery is ongoing: one issue is picked and delivered, one waits, and a later cycle picks it after its wait clears. | All cycles run under one process with no manual restart per invocation. Eligible work is picked on the configured cadence, a waiting issue is not missed, and the cycle's `picked`, `delivered`, and `failed` events appear on the same timeline as the delivery's ordinary events, so the run is as observable as a one-pass invocation. |
+| A86 | A board with issues of different priorities where one depends on an open dependency and one's expected files overlap a running delivery. | The selection never starts either blocked issue; each is shown waiting with its concrete reason (dependency / interference / priority / PR / human). The dependency-blocked issue becomes startable the cycle after its dependency clears, and no delivery starts while its files overlap another running delivery's. |
+| A87 | A synthetic local board (the file-based adapter) with many simple issues in several priority bands, some unblocked while a higher band is blocked. | The selection fills priority holes: an unblocked lower-priority issue is delivered while the higher band waits, and a higher-priority issue that becomes startable is chosen at the next cycle (precedence at selection, no interruption of a started delivery). The board is the local adapter's files, so the run touches no external board. |
 
 The following tests are mandatory from each step and kept in later steps. A test requiring several engines or backends runs against all that are then qualified; simulation covers ownership changes before several physical nodes are introduced.
 
 | From step | New mandatory tests |
 |---|---|
-| 1 | A01, A02, A05, A10, A11, A12, A17, A19–A22, A25, A27–A28, A32–A33, A37–A44, A46, A52–A53, A55–A57, A61–A62, A70, A78–A85. A17 applies to the first engine (OpenCode), A80 to the OpenCode adapter, A10 and A37 to the GitHub adapters, and A25 to the pilot repo. A44 verifies that bootstrap starts in PR mode; A46 checks the independent approval boundary. A53 may use simulated workers. A81–A85 define the operator journey, the three insight capabilities, the buildable-specification generation record, and the continuous orchestration loop, and may use simulated delivery and steer surfaces. |
+| 1 | A01, A02, A05, A10, A11, A12, A17, A19–A22, A25, A27–A28, A32–A33, A37–A44, A46, A52–A53, A55–A57, A61–A62, A70, A78–A87. A17 applies to the first engine (OpenCode), A80 to the OpenCode adapter, A10 and A37 to the GitHub adapters, and A25 to the pilot repo. A44 verifies that bootstrap starts in PR mode; A46 checks the independent approval boundary. A53 may use simulated workers. A81–A85 define the operator journey, the three insight capabilities, the buildable-specification generation record, and the continuous orchestration loop, and may use simulated delivery and steer surfaces. A86–A87 use the local board adapter and may run without a live external board. |
 | 2 | A18, A23, A34–A36, A51–A52, A54. A17, A19–A22, and A53–A54 extend to both engines. |
 | 3 | A03, A14, A16, A29, A43, A45, A47–A49, A59–A60. |
 | 4 | A04, A08, A24, A26, A63–A65. A04 may use a simulated bench; A05 is also tried on two nodes. |
