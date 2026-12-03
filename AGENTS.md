@@ -16,6 +16,7 @@ These are short, repository-specific working rules. The requirements on architec
 - If a dependency, test resource, or interface blocks the work, record the concrete obstruction and propose the smallest clarification. Do not create a competing contract or hide a blockage with a stopgap.
 - In the delivery report state the change, the affected contracts, the checks that actually ran, the result, and the remaining risk. Do not claim something is verified without evidence.
 - Use the [skill for parallel dev-org work](skills/dev-org-parallel-work/SKILL.md) for tasks across modules or work done at the same time by several agents.
+- Use the [skill for verifying a delivery](skills/dev-org-delivery-verification/SKILL.md) before opening or merging a delivery's PR — the checks that catch a broken or half-finished delivery that lint alone misses.
 - Use the [skill for documentation maintenance](skills/dev-org-doc-maintenance/SKILL.md) when you change the specification, acceptance requirements, work protocols, or architecture diagrams.
 - Use the [skill for backlog and epic management](skills/dev-org-backlog/SKILL.md) when splitting an epic, closing an issue another issue names as its epic, or writing any plan that describes future issues. The board is authoritative; the plan is never restated as a parallel task list in Git.
 - Use the [skill for architecture decisions](skills/dev-org-architecture/SKILL.md) when a change crosses a layer boundary, introduces an adapter/port/service, moves code between modules, or asks whether a design is well-placed.

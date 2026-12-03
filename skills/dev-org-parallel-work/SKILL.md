@@ -1,7 +1,7 @@
 ---
 name: dev-org-parallel-work
 description: Plan and integrate parallel or cross-module development in the dev-org repository. Use when work spans shared contracts, multiple components, or concurrent agents; skip for isolated edits with no shared boundary.
-last_reviewed: 2026-12-01 (operator-insight review round, issue #214)
+last_reviewed: 2026-12-03 (delivery retrospective, overnight loop: aborted-work residue)
 ---
 
 # Parallel work in dev-org
@@ -39,5 +39,28 @@ Follow this when overlapping read/state paths are in flight:
 2. When integrating a conflicted but complementary change, resolve by keeping both behaviours and their tests — do not pick one side. A forced "ours/theirs" that drops a behaviour is a silent regression.
 3. Verify the combined change with the repository's checks (including the other delivery's tests), not just the new one.
 4. Prefer the low-level primitives and one-contract principle (issues #208–#211) so concurrent work composes instead of colliding at the same helper.
+
+## After an aborted delivery: clear the branch and worktree residue first
+
+A delivery killed mid-run (a connection drop, a crash, a timeout) leaves two
+kinds of residue that silently block every later delivery — the loop looks
+idle but is stuck:
+
+- **Uncommitted work on the delivery branch.** The unfinished-work guard
+  (issue #176) refuses to start a fresh session over a tree with uncommitted
+  changes, so the issue is stuck forever. Before retrying, **preserve the
+  work** (commit it on the branch or stash it to a rescue file — never
+  delete it; it is often the delivery's real implementation, e.g. the
+  278-line `merge_keeper.py` rescued from #264), then clear the tree.
+- **Orphaned git worktrees.** A delivery that creates a per-branch worktree
+  and is then killed leaves it registered; the next delivery for that branch
+  fails with "branch is already used by worktree at …". List them with
+  `git worktree list`, confirm none is in use (`readlink /proc/<pid>/cwd`),
+  and remove the orphans with `git worktree remove <path> --force`.
+
+Recognise the symptom: a `work --loop` that picks issues and immediately
+logs `loop.delivered result="1"` again and again is not delivering — it is
+hitting a guard on every issue. Check the delivery clone's `git status`
+and `git worktree list` before debugging anything else.
 
 If advice in this skill conflicts with the system specification, follow the specification and report the mismatch for correction.
