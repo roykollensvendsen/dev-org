@@ -57,7 +57,7 @@ delivery-safe mechanics:
 
 - **Work-conserving selection**: when no issue in a higher priority band is
   startable, an eligible lower-priority issue is delivered instead of idling
-  (issue #335 A87).
+  (acceptance case A87, landing with the readiness-gate implementation).
 - **Fresh choice each cycle**: eligibility and priority are recomputed at
   every selection. An issue that becomes startable (dependency cleared,
   interference gone) is chosen at the next cycle and gets precedence over
@@ -69,7 +69,8 @@ delivery-safe mechanics:
   delivery; each waiting issue shows the concrete reason (priority,
   dependency, interference, PR/branch, human decision). This is the analogue
   of the kernel's "eligible" being a computed property with a basis, and it
-  is the readiness gate (#335, A86).
+  is the readiness gate (acceptance case A86, landing with the
+  implementation).
 - **Scheduling classes, not one numeric scale** (borrowed, normative): a
   policy or mandate change is a separate scheduling band — it is never
   entangled with mechanical deliveries by a numeric priority. This extends
@@ -109,7 +110,8 @@ delivery-safe mechanics:
 
 Issue #335 (readiness gate; ADR-DEV-023 is its design basis), spec §1
 (points 1–3: fresh choice, idle, escalation), §5 Ready state (startability
-gate), A86/A87 (readiness gate and synthetic local board), ADR-DEV-020
+gate), A86/A87 (readiness gate and synthetic local board, landing with the
+readiness-gate implementation), ADR-DEV-020
 (parallel delivery worktrees — the file-set independence the interference
 check reads), #225 (graceful stop — the safe preemption point), #328
 (process improvement priority).
