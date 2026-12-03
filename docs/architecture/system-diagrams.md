@@ -141,7 +141,7 @@ stateDiagram-v2
     direction TB
     [*] --> Ready
 
-    Ready --> In_progress: Assign and reserve
+    Ready --> In_progress: Assign and reserve (no open dependency, no file overlap)
     In_progress --> Waiting: Store condition and checkpoint
     Waiting --> Ready_for_reprocessing: Condition met
     Ready_for_reprocessing --> In_progress: Create one continuation
