@@ -1,0 +1,72 @@
+"""The ``work`` command: pick the next clear issue and deliver it."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from dev_org import service
+
+if TYPE_CHECKING:
+    import argparse
+
+
+def work(args: argparse.Namespace) -> int:
+    """Choose the next clear issue from the board and deliver it.
+
+    By default this is the loop's selection step: read the open issues,
+    pick the highest-priority eligible one (a delivery, no blockers, no
+    open PR, no human decision needed), and run one delivery on it. A
+    guard limits it to one delivery per run, and it refuses when no issue
+    is clear. This runs one pass of the BoardLoop service (issue #104),
+    so the same choice-and-deliver logic and its audit events are shared
+    with the periodic loop.
+
+    With ``--loop`` the same BoardLoop keeps running: it re-fetches the
+    board, chooses, and delivers one issue per cycle, sleeping
+    ``--interval`` seconds between cycles, until interrupted or
+    ``--max-cycles`` is reached (issue #212). The loop's events land on
+    the same follow trace, so a continuously running dev-org is as
+    observable as a one-pass run. ``--interval 0`` is allowed for tests
+    and scheduled runs.
+    """
+    if args.dry_run:
+        return service._work_dry_run(args.repo)
+
+    def deliver(issue: service.BoardIssue) -> object:
+        return service._run_delivery(args, external_id=f"GH-{issue.external_id}")
+
+    loop = service.BoardLoop(
+        fetch=lambda: service._fetch_open_issues(args.repo),
+        deliver=deliver,
+        on_event=service._loop_event_sink(),
+        stop_requested=service._loop_stop_marker(),
+    )
+    if getattr(args, "loop", False):
+        # A periodic run: the BoardLoop itself paces the re-fetch, so dev-org
+        # runs continuously instead of one pass per process invocation. A
+        # graceful stop is the loop's boundary-stop (issue #225): SIGINT and
+        # the loop-wide `dev-org interrupt` ask it to stop between cycles,
+        # letting an active delivery finish instead of cutting it mid-run.
+        service._install_loop_stop_signals(loop)
+        delivered = loop.run(max_cycles=args.max_cycles, interval_s=args.interval)
+        # A graceful stop request is one-shot: consume it so a later, intentional
+        # start (a new version taking over) is not stopped by a stale request.
+        service._consume_stop_marker()
+        if loop.requested_stop:
+            print(  # noqa: T201
+                "dev-org work: graceful stop requested; the active delivery finished "
+                "and the loop stopped at the next boundary."
+            )
+        if delivered == 0:
+            print("dev-org work: no clear eligible issue delivered in this loop run.")  # noqa: T201
+            return 1
+        return 0
+    chosen = loop.run_once()
+    if chosen is None:
+        issues = service._fetch_open_issues(args.repo)
+        reasons = [f"#{i.external_id}: {service.eligible(i)}" for i in issues]
+        print("dev-org work: no clear eligible issue to deliver right now.")  # noqa: T201
+        for reason in reasons:
+            print(f"  {reason}")  # noqa: T201
+        return 1
+    return 0

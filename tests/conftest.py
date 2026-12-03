@@ -14,21 +14,6 @@ import _pg
 import pytest
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Mark every test that needs the disposable database as ``db``.
-
-    The required PR checks split into a fast unit job and a PostgreSQL job
-    (issue #265). A test declares its database need by using the
-    ``pg_test_dsn`` fixture (directly or through another fixture), so the
-    marker is derived here instead of being repeated on every test: a new
-    database test is in the PostgreSQL job the day it is written, and the
-    unit job never tries to reach a database.
-    """
-    for item in items:
-        if "pg_test_dsn" in getattr(item, "fixturenames", ()):
-            item.add_marker(pytest.mark.db)
-
-
 @pytest.fixture(scope="session")
 def pg_test_dsn() -> str | None:
     """The DSN of this run's disposable database, provisioned and then dropped.

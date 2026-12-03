@@ -12,3 +12,4 @@ read whenever a decision record is written and when a phase ends.
 | A release workflow and publishing | The first release someone outside will install | A published name is claimed and a published version cannot be reused |
 | `CODEOWNERS` | A second person who reviews | It would name one person as the owner of everything |
 | `pre-commit` as a requirement rather than an option | A second contributor | The gates run in CI, and a hook one person installs is a hook one person maintains |
+| Commit `uv.lock` and restore `uv sync --locked` | Before the first implementation dependency or runnable application slice | The current environment cannot reach PyPI; bootstrap CI can resolve the scaffold's tools, but that is not yet reproducible |

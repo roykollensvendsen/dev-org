@@ -1,0 +1,60 @@
+"""The ``check`` command: run the same fast gates as CI."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from typing import TYPE_CHECKING
+
+from dev_org import service
+
+if TYPE_CHECKING:
+    import argparse
+    import pathlib
+
+
+def check(args: argparse.Namespace) -> int:
+    """Run the repository's fast checks: the same lines CI runs.
+
+    The progress trace that a running delivery writes must not make the
+    check fail (issue #147): the documented-commands tests read it, so a
+    live delivery's own trace would turn a sound check red. The trace is
+    moved aside for the run and restored afterwards, so the check is
+    deterministic whether or not a delivery is in flight.
+    """
+    del args
+    service._install_hooks()
+    gates = ["uv run ruff check . && uv run ruff format --check .", "uv run mypy src"]
+    # When this command runs inside pytest (a documented-command test calls
+    # it), running pytest again would recurse into the very test that called
+    # us. So the pytest gate is added only outside a test run.
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        gates.append("uv run pytest -q")
+    trace = service.CONFIG_DIR / "follow.jsonl"
+    backup: pathlib.Path | None = None
+    had_trace = trace.exists()
+    if had_trace:
+        # Copy the live trace aside (not rename) so a delivery that appends
+        # to the original path during the check keeps its rows; the restore
+        # below merges the backup with any rows appended meanwhile (issue
+        # #167). Renaming would leave the live path open to the delivery,
+        # which recreates it, and restoring the backup over it would drop
+        # the rows appended during the check.
+        backup_path = service.CONFIG_DIR / "follow.jsonl.check-bak"
+        try:
+            trace.copy(backup_path)
+        except OSError:
+            backup = None  # a copy failure leaves the live trace untouched
+        else:
+            backup = backup_path
+    try:
+        for gate in gates:
+            result = subprocess.run(gate, shell=True, capture_output=True, text=True, check=False)  # noqa: S602
+            if result.returncode:
+                print("checks failed; run the gates to see the errors")  # noqa: T201
+                return 1
+        print("All checks passed!")  # noqa: T201
+        return 0
+    finally:
+        if had_trace and backup is not None and backup.exists():
+            service._merge_trace_back(backup, trace)

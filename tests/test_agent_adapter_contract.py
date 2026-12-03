@@ -69,7 +69,6 @@ def test_each_adapter_is_a_runtime_checkable_agent_adapter(adapter):
     assert isinstance(adapter, AgentAdapter)
 
 
-@pytest.mark.live
 @pytest.mark.parametrize("adapter", ADAPTERS)
 def test_deliver_message_routes_to_a_recipient(adapter):
     # Message delivery is the one contract call that is cheap and synchronous
@@ -703,7 +702,6 @@ def test_stale_local_main_does_not_drop_engine_work(tmp_path) -> None:
     )
 
 
-@pytest.mark.live
 def test_http_start_work_creates_a_session():
     """The HTTP adapter creates a real session and binds it to the attempt."""
     adapter = OpenCodeHttpAdapter(command="opencode", version="2.0.29")
@@ -749,7 +747,6 @@ def test_claude_code_follow_run_normalizes_a_transcript_without_a_model():
     assert adapter.follow_run(attempt) == []
 
 
-@pytest.mark.live
 def test_claude_code_live_start_work_runs_a_turn_with_the_subscription_login(tmp_path):
     """A51/A17 live: the unmodified CLI works under the user's own login.
 
@@ -795,7 +792,6 @@ def test_claude_code_runs_without_an_api_key_environment_variable():
     assert not hasattr(adapter, "api_key")
 
 
-@pytest.mark.live
 def test_claude_code_is_logged_in_as_a_first_party_subscription():
     """A51: the local CLI reports a native login; the probe is read-only.
 
@@ -845,7 +841,6 @@ def test_codex_runs_without_an_api_key_environment_variable():
     assert not hasattr(adapter, "api_key")
 
 
-@pytest.mark.live
 def test_codex_live_start_work_runs_a_turn_without_an_api_key():
     """A50 live: the unmodified CLI works under the ChatGPT login.
 
@@ -895,7 +890,6 @@ def test_hermes_adapter_reports_the_pinned_version_and_honest_capabilities():
     assert caps.resume == "supported"
 
 
-@pytest.mark.live
 def test_hermes_live_start_work_runs_a_turn_through_its_own_acp_server(tmp_path):
     """Hermes answers a real turn through its own ACP server.
 
