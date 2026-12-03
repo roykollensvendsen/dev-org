@@ -21,6 +21,13 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   it is highest-priority; the loop tracks its started deliveries' files each
   cycle. An issue without a declared list overlaps nothing (its surface is
   not guarded yet).
+- The protocol's slice-decomposition rule now checks completeness before
+  splitting (t-GH-328): a `needs:split` draft is not automatically an
+  oversized issue. In the Dec 2→3 retrospective #259 and #262 both returned
+  as drafts and were actually complete, needing a rebase and verification
+  rather than a split. The rule now says to read the draft against its
+  acceptance criteria, finish it when complete, and split only what is
+  genuinely unfinished.
 - The loop now reconciles leftover state when it starts (t-GH-255, epic
   #198): `dev-org work` runs a startup step before its first cycle that lists
   and repairs five kinds of leftovers — expired store locks, delivery
