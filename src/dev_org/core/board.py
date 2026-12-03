@@ -18,6 +18,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import collections.abc
 
 #: The label that marks an issue as ready for the loop to pick. The selection
 #: reads labels (never the Projects board), so readiness is a label the
@@ -73,6 +77,20 @@ def has_expected_files(body: str) -> bool:
     line, either with one item per file). The list must have at least one
     non-empty bullet; an empty or missing list is not ready.
     """
+    return bool(expected_files(body))
+
+
+def expected_files(body: str) -> frozenset[str]:
+    """The file names an issue's "Expected files" list declares, or empty.
+
+    The same bullet list ``has_expected_files`` validates, returned as the
+    actual file names (bullets stripped, empty bullets dropped), so a caller
+    can compare two issues' declared files. An issue whose body declares no
+    list yields an empty set: it is not "every file"; it is "nothing was
+    declared", which deliberately overlaps nothing (a delivery without a
+    declared surface cannot be guarded yet, issue #335).
+    """
+    files: set[str] = set()
     lines = body.splitlines()
     for index, line in enumerate(lines):
         if EXPECTED_FILES_MARKER.casefold() not in line.casefold():
@@ -84,12 +102,13 @@ def has_expected_files(body: str) -> bool:
             if stripped.startswith("##"):
                 break
             if stripped.startswith(("-", "*")):
-                if stripped.lstrip("-* ").strip():
-                    return True
+                name = stripped.lstrip("-* ").strip()
+                if name:
+                    files.add(name)
             else:
                 break
-        return False
-    return False
+        return frozenset(files)
+    return frozenset()
 
 
 def _priority(issue: BoardIssue) -> int:
@@ -164,13 +183,29 @@ def _number(issue: BoardIssue) -> int:
         return 0
 
 
-def select(issues: list[BoardIssue]) -> BoardIssue | None:
+def select(
+    issues: list[BoardIssue],
+    *,
+    running_files: collections.abc.Iterable[frozenset[str]] = (),
+) -> BoardIssue | None:
     """The next delivery: the highest-priority eligible issue, or None.
 
     Returns the issue with the lowest ``prio:N`` number among the eligible
     ones; a tie breaks by external id compared as a number for determinism.
+
+    ``running_files`` lists the declared files of deliveries already in
+    flight. A candidate whose expected files overlap one of those sets is
+    left for a later cycle: two deliveries must not touch the same file
+    concurrently (issue #335, interference gate), so the selection skips it
+    even when it is highest-priority.
     """
-    candidates = [issue for issue in issues if eligible(issue) is None]
+    occupied = [frozenset(files) for files in running_files if files]
+    candidates = [
+        issue
+        for issue in issues
+        if eligible(issue) is None
+        and all(not (expected_files(issue.body) & occupied_set) for occupied_set in occupied)
+    ]
     if not candidates:
         return None
     return min(candidates, key=lambda issue: (_priority(issue), _number(issue)))
@@ -180,6 +215,7 @@ __all__ = [
     "READY_LABEL",
     "BoardIssue",
     "eligible",
+    "expected_files",
     "has_expected_files",
     "parse_blocked_by",
     "ready_reasons",

@@ -8,6 +8,14 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The selection now respects the interference gate (t-GH-335, epic #198):
+  a delivery's declared `Expected files` (parsed by `expected_files` in the
+  core) must not overlap the files of any delivery already in flight, so two
+  deliveries never touch the same file concurrently. `select` takes the
+  running deliveries' file sets and skips an overlapping candidate even when
+  it is highest-priority; the loop tracks its started deliveries' files each
+  cycle. An issue without a declared list overlaps nothing (its surface is
+  not guarded yet).
 - The loop now reconciles leftover state when it starts (t-GH-255, epic
   #198): `dev-org work` runs a startup step before its first cycle that lists
   and repairs five kinds of leftovers — expired store locks, delivery
