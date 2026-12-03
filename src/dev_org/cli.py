@@ -45,6 +45,7 @@ from dev_org.core.delivery import (
     delivery_branch,
     make_policy,
 )
+from dev_org.core.flow import CheckTime, check_time, flow_report
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.tmux_sessions import TmuxSessions
@@ -80,6 +81,7 @@ COMMANDS: tuple[str, ...] = (
     "cooperate",
     "deliver",
     "follow",
+    "flow",
     "init",
     "inbox",
     "interrupt",
@@ -784,6 +786,59 @@ def _in_time_range(event: Event, since: datetime | None, until: datetime | None)
     if since and at < since:
         return False
     return not (until and at > until)
+
+
+def _format_duration(seconds: float | None) -> str:
+    """One measured duration, or ``unknown`` when there is no measurement."""
+    if seconds is None:
+        return "unknown"
+    total = round(seconds)
+    minutes, remainder = divmod(total, 60)
+    if minutes:
+        return f"{minutes}m {remainder:02d}s"
+    return f"{remainder}s"
+
+
+def _check_time_line(measured: CheckTime) -> str:
+    """The one-line human summary of the CI/check-time measure."""
+    if measured.waits == 0:
+        return "dev-org flow: check time unknown (no completed CI waits in the durable log)."
+    return (
+        f"dev-org flow: check time median {_format_duration(measured.median_seconds)}, "
+        f"p90 {_format_duration(measured.p90_seconds)}, "
+        f"latest {_format_duration(measured.latest_seconds)} "
+        f"({measured.waits} CI wait(s))"
+    )
+
+
+def flow(args: argparse.Namespace) -> int:
+    """Show throughput from the durable event log: how long CI checks take.
+
+    Reads the authoritative event log and measures each completed CI wait
+    from its ``task.waiting`` event to the ``ci.result`` that resolves it
+    (issue #265). Issue #258 extends this report with queue counts, lead
+    time, parallelism, conflicts, and stuck work. A wait that never resolved
+    is not a zero-length wait: with no completed CI wait the check time is
+    reported as unknown, never as zero.
+    """
+    as_json = bool(getattr(args, "json", False))
+    store = _durable_store(read_only=True)
+    if store is None:
+        report = flow_report([])
+        report["durable_log_reachable"] = False
+        if as_json:
+            print(json.dumps(report, sort_keys=True))  # noqa: T201
+        else:
+            print("dev-org flow: durable log unreachable; check time unknown.")  # noqa: T201
+        return 0
+    events = store.all_events()
+    report = flow_report(events)
+    report["durable_log_reachable"] = True
+    if as_json:
+        print(json.dumps(report, sort_keys=True))  # noqa: T201
+        return 0
+    print(_check_time_line(check_time(events)))  # noqa: T201
+    return 0
 
 
 def workload(args: argparse.Namespace) -> int:
@@ -2659,6 +2714,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "cooperate": cooperate,
     "deliver": deliver,
     "follow": follow,
+    "flow": flow,
     "init": init,
     "inbox": inbox,
     "interrupt": interrupt,

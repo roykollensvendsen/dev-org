@@ -42,8 +42,13 @@ def default_worktrees_root() -> pathlib.Path:
     return pathlib.Path(overridden) if overridden else _DEFAULT_HOME_ROOT
 
 
-#: How long the engine may work before the runner gives up.
-ENGINE_BUDGET_S = 15 * 60
+#: How long the engine may work before the runner gives up. Measured
+#: deliveries (2026-12-02/03): S issues commit in 0-6 min, M issues take
+#: 14-25 min, and a cold engine session can idle for minutes before its
+#: first progress. 15 min made every M delivery a draft (partial,
+#: needs:split); 30 min covers the measured M range with headroom for a
+#: slow session start, so a delivery finishes instead of timing out.
+ENGINE_BUDGET_S = 30 * 60
 
 #: Label put on a draft (partial) PR: the delivery is not complete.
 LABEL_PARTIAL = "partial"
@@ -233,7 +238,9 @@ class DeliveryRunner:
                 verification=verification,
                 verified_head=verified_head,
                 partial=bool(partial_reason),
+                partial_reason=partial_reason,
                 draft=draft,
+                budget_s=self.engine_budget_s,
             ),
             draft=draft,
             labels=tuple(labels),
@@ -508,7 +515,7 @@ class DeliveryRunner:
             return f"{title} (partial delivery, opened by dev-org)"
         return f"{title} (delivered by dev-org)"
 
-    def _pr_body(  # noqa: PLR0913 - five named evidence fields plus partial/draft
+    def _pr_body(  # noqa: PLR0913 - the evidence fields plus partial/draft/budget
         self,
         *,
         external_id: str,
@@ -518,33 +525,46 @@ class DeliveryRunner:
         verification: dict[str, object],
         verified_head: str,
         partial: bool,
+        partial_reason: str,
         draft: bool,
+        budget_s: int,
     ) -> str:
-        """The pull request body: why, what changed, and how it was verified.
+        """The pull request body says what happened, honestly.
 
-        A PR body that only lists commits explains nothing; this one states
-        the intent (from the issue's mandate), the change (the branch's own
-        intent-first commits), and the measured verification (the project's
-        documented checks run on the branch). The verified ``head`` is the
-        post-rebase commit actually published, so the PR's record names the
-        exact head that was verified (issue #168). Every part is sourced:
-        nothing here is invented.
+        A PR body that only lists commits explains nothing; this one opens
+        with a plain status line, then states the intent (from the issue's
+        mandate), the change (the branch's own intent-first commits), and
+        the measured verification (the project's documented checks run on
+        the branch, plus the delivery budget). After that come the "what is
+        not done" list (from the issue's unticked acceptance criteria) and,
+        when the issue declares high risk, a Risk section. The verified
+        ``head`` is the post-rebase commit actually published, so the PR's
+        record names the exact head that was verified (issue #168). Every
+        part is sourced: nothing here is invented.
 
         A complete delivery's body always ends with a ``Closes`` line,
         appended last and unconditionally, so a template or a long title can
         never drop it and a merged PR always closes the issue it delivered
-        (issue #244). A partial delivery (issue #251) is a draft: it ends
-        with a split request asking to break the oversized issue apart, and
-        deliberately carries *no* ``Closes`` line, so merging it never closes
-        the issue it did not finish.
+        (issue #244). A partial delivery (issues #251/#268) is a draft: it
+        ends with a split request asking to break the oversized issue apart,
+        and deliberately carries *no* ``Closes`` line, so merging it never
+        closes the issue it did not finish.
         """
-        parts = [f"{title} — delivered end to end by dev-org.", ""]
+        status = _status_line(verification, partial=partial, partial_reason=partial_reason)
+        # RULE: a self-delivered PR body opens with its status line
+        parts = [f"Status: {status}", f"{title} — delivered end to end by dev-org.", ""]
         parts.extend(["## Why", _why(issue), ""])
         subjects = self._commit_subjects(branch)
         if subjects:
             parts.extend(["## What changed", *[f"- {s}" for s in subjects], ""])
         parts.extend(["## How verified", _verification_text(verification), ""])
         parts.append(f"Verified head: `{verified_head}` (post-rebase, on `{branch}`).")
+        parts.append(f"Delivery budget: {budget_s}s.")
+        not_done = _not_done(issue)
+        if not_done:
+            parts.extend(["## Not done", *[f"- [ ] {item}" for item in not_done], ""])
+        if _risk_class(issue) == "high":
+            parts.extend(["## Risk", _risk_text(issue), ""])
         if partial:
             parts.extend(["", "## Split request", _split_request(external_id)])
         parts.append("")
@@ -694,6 +714,76 @@ def _strip_comments(paragraph: str) -> str:
         end = cleaned.index("-->", start) + 3
         cleaned = cleaned[:start] + cleaned[end:]
     return cleaned
+
+
+def _status_line(
+    verification: dict[str, object],
+    *,
+    partial: bool,
+    partial_reason: str,
+) -> str:
+    """A plain one-line status: complete, partial, or with failing checks.
+
+    The first line of a self-delivered PR body must say what happened in one
+    glance (delivery-process-review F9). An incomplete delivery is partial;
+    a delivery whose own documented check failed is reported as such, so a
+    reader never mistakes unverified work for done work.
+    """
+    if partial:
+        reason = f" ({partial_reason})" if partial_reason else ""
+        return f"partial{reason}"
+    raw_results = verification.get("results", [])
+    if isinstance(raw_results, list) and any(
+        isinstance(raw, dict) and not raw.get("passed") for raw in raw_results
+    ):
+        return "checks failed"
+    return "complete"
+
+
+def _not_done(issue: dict[str, object]) -> list[str]:
+    """The issue's unticked acceptance criteria: what is not done.
+
+    Acceptance criteria in the issue body are markdown checkboxes; only the
+    still-unticked ``- [ ]`` lines are what a partial delivery has not done.
+    Criteria the delivery met are already ticked (``- [x]``) and are not
+    listed. A body with no checkboxes yields nothing, honestly.
+    """
+    body = str(issue.get("body") or "")
+    items: list[str] = []
+    for line in body.splitlines():
+        stripped = line.strip()
+        if stripped.startswith(("- [ ]", "* [ ]")):
+            item = stripped[5:].strip()
+            if item:
+                items.append(item)
+    return items
+
+
+def _risk_class(issue: dict[str, object]) -> str:
+    """The issue's declared risk class, defaulting to low.
+
+    The delivery reads the risk the issue declares; without one it assumes
+    the ordinary low-risk change, so no invented alarming Risk section is
+    written for a routine delivery. Only a high class earns a Risk section.
+    """
+    declared = str(issue.get("risk") or issue.get("risk_class") or "low")
+    value = declared.strip().lower()
+    return value if value in ("low", "medium", "high") else "low"
+
+
+def _risk_text(issue: dict[str, object]) -> str:
+    """The Risk section's honest text for a high-risk delivery.
+
+    A high-risk delivery is not a routine merge: the section says so plainly
+    and points the reader at the issue's own declaration, so nothing about
+    the heightened class is hidden or invented.
+    """
+    declared = str(issue.get("risk") or issue.get("risk_class") or "high")
+    return (
+        f"This delivery carries a high risk class ({declared}). Treat it as "
+        "a non-routine change: it needs closer review before it may be "
+        "merged, not automatic promotion."
+    )
 
 
 def _verification_text(verification: dict[str, object]) -> str:

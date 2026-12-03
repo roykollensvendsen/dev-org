@@ -131,33 +131,141 @@ jobs:
       - name: Messages in English
         run: python scripts/english.py ${{ steps.range.outputs.range }}
 
-  checks:
+  # The required checks run as parallel jobs (issue #265): each is one gate,
+  # so a failure names itself and the slowest one sets the PR's wait. The
+  # `checks` job below is the fan-in that keeps the branch-protection context
+  # `checks (3.14)` meaningful while the individual jobs are the real gates.
+  lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 10          # the default is 360; this job takes under a minute
+    timeout-minutes: 5
     strategy:
-      fail-fast: false           # one version failing should not hide another
-      matrix:                    # every version pyproject.toml claims to support
+      fail-fast: false
+      matrix:
         python: ["3.14"]
     steps:
-      # Actions are pinned to a commit, not a tag, as GitHub's own hardening guide asks.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked --all-extras
+      - name: Lint and format
+        run: uv run ruff check . && uv run ruff format --check .
+
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked --all-extras
+      - name: Types
+        run: uv run mypy src
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.14"]
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0         # the last-checked rule reads each page's commit date
       - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
-          enable-cache: true     # setup-python's own cache covers pip, not uv
-          version: "0.12.13"     # pin uv itself
+          enable-cache: true
+          version: "0.12.13"
           python-version: ${{ matrix.python }}
-      # uv.lock is generated in a network-enabled setup step before the first
-      # implementation commit; keep bootstrap CI usable until then.
-      - run: uv sync --all-extras
-      - name: Lint and format
-        run: uv run ruff check . && uv run ruff format --check .
-      - name: Types
-        run: uv run mypy src
-      - name: The rules that guard the rules
-        # Coverage is measured and printed, with no threshold yet: a number
-        # picked before there is data is a guess with a gate on it.
-        run: uv run pytest -q -p no:cacheprovider --strict-markers --cov
-      # - name: The project's own check
-      #   run: uv run <command>
+      - run: uv sync --locked --all-extras
+      - name: Unit tests (no database, no live engines)
+        # The `db` marker is derived in tests/conftest.py from the
+        # pg_test_dsn fixture; `live` tests run in the nightly workflow.
+        run: uv run pytest -q -p no:cacheprovider --strict-markers -m "not db and not live" --cov
+
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.14"]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: devorg
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked --all-extras
+      - name: Let the backup tests use the service's own pg_dump
+        # tests/test_backup.py runs pg_dump/pg_restore inside the database
+        # container so the tools match the server version. The service
+        # container is the only postgres:16 container on this runner.
+        run: |
+          name=$(docker ps --filter "ancestor=postgres:16" --format '{{.Names}}' | head -n 1)
+          if [ -z "$name" ]; then
+            echo "::error::the postgres:16 service container was not found"
+            exit 1
+          fi
+          echo "DEVORG_PG_CONTAINER=$name" >> "$GITHUB_ENV"
+      - name: PostgreSQL tests (fail instead of skipping)
+        # Setting DEVORG_PG_DSN turns the skip path in tests/_pg.py into a
+        # ProvisioningError, so a missing database is a red job, not a quiet
+        # loss of the durable-store evidence (issue #257's switch).
+        env:
+          DEVORG_PG_DSN: host=localhost port=5432 dbname=devorg user=postgres password=devorg
+        run: uv run pytest -q -p no:cacheprovider --strict-markers -m db
+
+  # Branch protection requires `checks (3.14)`. Keep that context as the
+  # fan-in over the parallel gates, so the required check is exactly "all
+  # required jobs passed" without renaming the protected context.
+  checks:
+    needs: [lint, types, unit, postgres]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        python: ["3.14"]
+    steps:
+      - name: Every required check passed
+        env:
+          LINT: ${{ needs.lint.result }}
+          TYPES: ${{ needs.types.result }}
+          UNIT: ${{ needs.unit.result }}
+          POSTGRES: ${{ needs.postgres.result }}
+        run: |
+          echo "lint=$LINT types=$TYPES unit=$UNIT postgres=$POSTGRES"
+          for result in "$LINT" "$TYPES" "$UNIT" "$POSTGRES"; do
+            if [ "$result" != "success" ]; then
+              echo "::error::a required check did not pass (lint=$LINT types=$TYPES unit=$UNIT postgres=$POSTGRES)"
+              exit 1
+            fi
+          done

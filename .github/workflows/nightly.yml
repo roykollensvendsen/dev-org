@@ -1,0 +1,74 @@
+name: nightly
+
+# The slow live-engine tests do not belong in the required PR checks: they
+# need real engines, credentials, or rootless Podman, and they are allowed to
+# take longer. They run here on `main` every night (and on demand), so a
+# regression in a live path is found within a day rather than at the next
+# manual pilot (issue #265).
+on:
+  schedule:
+    # 02:00 UTC is 03:00 in Oslo (04:00 during summer time).
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+# Creating the failure issue is the only write this workflow needs.
+permissions:
+  contents: read
+  issues: write
+
+# A nightly run is evidence; a newer run must not cancel one still going.
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+          python-version: "3.14"
+      - run: uv sync --locked --all-extras
+      - name: Install rootless Podman for the live runtime probes
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq podman
+      - name: Configure read-only provider credentials
+        # Only the read-only provider probes are enabled. The paid trial
+        # rentals need DEV_ORG_TRIAL_ALLOWED and a cap, which this workflow
+        # deliberately never sets: a nightly run must not spend money.
+        env:
+          TARGON_API_KEY: ${{ secrets.TARGON_API_KEY }}
+          HIPPIUS_TOKEN: ${{ secrets.HIPPIUS_TOKEN }}
+        run: |
+          if [ -z "$TARGON_API_KEY" ] || [ -z "$HIPPIUS_TOKEN" ]; then
+            echo "No provider credentials configured; provider probes will skip."
+            exit 0
+          fi
+          mkdir -p "$HOME/.config/dev-org"
+          printf 'TARGON_API_KEY=%s\nHIPPIUS_TOKEN=%s\n' "$TARGON_API_KEY" "$HIPPIUS_TOKEN" \
+            > "$HOME/.config/dev-org/keys.env"
+          chmod 600 "$HOME/.config/dev-org/keys.env"
+      - name: Live engine tests
+        id: live
+        env:
+          # test_live_pilot.py reads a real issue through gh; the token is
+          # the workflow's own read-scoped one, never a personal login.
+          GH_TOKEN: ${{ github.token }}
+          DEV_ORG_PROVIDER_TRIAL: "1"
+        run: |
+          set -o pipefail
+          uv run pytest -q -p no:cacheprovider --strict-markers -m live \
+            --junitxml=nightly.xml 2>&1 | tee nightly.log
+      - name: Open or update the nightly failure issue
+        if: always() && steps.live.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/nightly_issue.py nightly.xml --log nightly.log
