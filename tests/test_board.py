@@ -158,6 +158,40 @@ def test_select_picks_the_highest_priority_eligible_issue():
     assert chosen.external_id == "11"
 
 
+def test_select_fills_a_priority_hole_when_the_highest_band_is_blocked():
+    """Work-conserving selection (A87): a blocked high band releases the next.
+
+    A prio:1 issue blocked by an open dependency must not stop the loop: the
+    highest *eligible* issue is picked, so an unblocked prio:3 issue is
+    delivered while the prio:1 waits. This is the priority-hole filling the
+    synthetic board proves.
+    """
+    board = [
+        issue("30", labels=("prio:1",), blocked_by=("40",)),  # depends on #40 (open)
+        issue("31", labels=("prio:3",)),  # unblocked, lower band
+        issue("40", labels=("prio:3",)),  # the open dependency itself
+    ]
+    chosen = select(board)
+    assert chosen is not None
+    assert chosen.external_id == "31"  # the blocked prio:1 never starts
+
+
+def test_select_fills_a_priority_hole_when_the_highest_band_overlaps():
+    """Work-conserving selection with interference (A87 + #339).
+
+    The same filling applies when the highest band is blocked by file
+    overlap with a running delivery instead of a dependency: the highest
+    eligible non-overlapping issue is picked.
+    """
+    board = [
+        issue("50", labels=("prio:1",), body="## Expected files\n- src/board.py\n"),
+        issue("51", labels=("prio:2",), body="## Expected files\n- tests/test_board.py\n"),
+    ]
+    chosen = select(board, running_files=[frozenset({"src/board.py"})])
+    assert chosen is not None
+    assert chosen.external_id == "51"
+
+
 def test_select_returns_none_when_nothing_is_eligible():
     board = [issue("20", labels=("type:epic",)), issue("21", has_open_pr=True)]
     assert select(board) is None
