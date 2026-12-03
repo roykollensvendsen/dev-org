@@ -25,7 +25,8 @@ modules and the ``tests/conftest.py`` teardown:
 ``dev-org check`` and CI run the same pytest configuration, so they inherit
 the same disposable-database isolation: when a PostgreSQL is reachable the
 suite provisions its own database, and when it is not the tests skip, exactly
-as before.
+as before — except in CI, where a provisioning failure raises instead of
+letting the durable-store evidence silently skip (t-GH-257).
 """
 
 from __future__ import annotations
@@ -87,10 +88,11 @@ class OperationalDatabaseError(RuntimeError):
 class ProvisioningError(RuntimeError):
     """A required database integration lane could not be provisioned.
 
-    Raised instead of a silent skip when the operator explicitly configured a
-    base DSN (``DEVORG_PG_DSN``): a misconfigured integration lane must fail
-    visibly rather than quietly drop the durable-store evidence. Without an
-    explicit DSN the tests skip as they always have.
+    Raised instead of a silent skip when the integration is explicitly
+    required: an operator configured a base DSN (``DEVORG_PG_DSN``) or CI is
+    set. A misconfigured integration lane must fail visibly rather than
+    quietly drop the durable-store evidence. Without an explicit DSN and
+    outside CI the tests skip as they always have.
     """
 
 
@@ -127,9 +129,10 @@ def create_disposable_dsn() -> str | None:
     name; the database is never the operational ``devorg``. ``None`` is
     returned when the server is unreachable so the caller skips, exactly as
     the durable-store tests skip without a database — but only when no base
-    DSN was configured explicitly. With ``DEVORG_PG_DSN`` set, a provisioning
-    failure raises ``ProvisioningError`` instead of silently skipping, so a
-    misconfigured integration lane fails visibly. The name never collides
+    DSN was configured explicitly and CI is not set. With ``DEVORG_PG_DSN``
+    set, or whenever ``CI`` is set, a provisioning failure raises
+    ``ProvisioningError`` instead of silently skipping, so a required
+    database integration job (CI) fails visibly. The name never collides
     with a previous or a parallel worker run. The caller owns teardown
     (drop_disposable_dsn).
     """
@@ -141,10 +144,14 @@ def create_disposable_dsn() -> str | None:
         with psycopg.connect(_with_dbname(base_dsn(), "postgres"), autocommit=True) as conn:
             conn.execute(f'CREATE DATABASE "{name}"')
     except Exception as error:  # noqa: BLE001 - any failure to reach the server
-        if os.environ.get("DEVORG_PG_DSN"):
+        # In an explicit integration lane (DEVORG_PG_DSN set) or in CI the
+        # database evidence must not be dropped silently: a provisioning
+        # failure fails the run visibly instead of the tests skipping.
+        # Otherwise (an ad-hoc local run with no database at all) the caller
+        # skips, exactly as it always has.
+        if os.environ.get("DEVORG_PG_DSN") or os.environ.get("CI"):
             msg = f"required database integration could not be provisioned: {error}"
             raise ProvisioningError(msg) from None
-        # Without an explicit DSN the caller skips, as it always has.
         return None
     return _with_dbname(base_dsn(), name)
 

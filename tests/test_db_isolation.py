@@ -96,16 +96,45 @@ def test_a_destructive_helper_refuses_a_database_it_was_not_given() -> None:
 def test_provisioning_failure_raises_when_a_base_dsn_is_configured(monkeypatch) -> None:
     """A misconfigured integration lane fails visibly, not by silent skip.
 
-    With DEVORG_PG_DSN set explicitly, a provisioning failure raises
-    ProvisioningError instead of returning None, so a required database
-    integration job cannot silently drop its evidence. Without the variable
-    the call returns None (the pre-existing skip path).
+    A provisioning failure raises ProvisioningError instead of returning None
+    in any lane where the database is required: DEVORG_PG_DSN set explicitly,
+    or CI set (GitHub always sets CI). That way a required database
+    integration job cannot silently drop its evidence. Only a purely ad-hoc
+    local run with neither variable (the pre-existing skip path) returns None.
+    Each lane is forced deterministically so CI never changes the outcome.
     """
-    monkeypatch.setenv("DEVORG_PG_DSN", "host=127.0.0.1 port=1 dbname=devorg user=x password=x")
-    monkeypatch.setattr(_pg, "base_dsn", lambda: "host=127.0.0.1 port=1 dbname=devorg user=x password=x")
+    bad = "host=127.0.0.1 port=1 dbname=devorg user=x password=x"
+
+    # The explicit-DSN lane fails visibly.
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setenv("DEVORG_PG_DSN", bad)
+    monkeypatch.setattr(_pg, "base_dsn", lambda: bad)
     with pytest.raises(_pg.ProvisioningError, match="could not be provisioned"):
         _pg.create_disposable_dsn()
 
-    monkeypatch.delenv("DEVORG_PG_DSN")
-    monkeypatch.setattr(_pg, "base_dsn", lambda: "host=127.0.0.1 port=1 dbname=devorg user=x password=x")
+    # The CI lane (no explicit DSN) fails visibly too.
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.delenv("DEVORG_PG_DSN", raising=False)
+    with pytest.raises(_pg.ProvisioningError, match="could not be provisioned"):
+        _pg.create_disposable_dsn()
+
+    # Only an ad-hoc run with neither set keeps the historical silent skip.
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("DEVORG_PG_DSN", raising=False)
     assert _pg.create_disposable_dsn() is None
+
+
+def test_provisioning_failure_raises_when_ci_is_set(monkeypatch) -> None:
+    """The durable-store evidence must not be dropped by a silent skip in CI.
+
+    GitHub Actions sets ``CI`` for every run, so CI must not be treated like
+    an ad-hoc local run without a database. The same guard that refuses to
+    skip with an explicit ``DEVORG_PG_DSN`` also refuses to skip in CI: if the
+    postgres service in ``checks.yml`` is unreachable or misconfigured, the
+    database tests fail loudly instead of passing by skipping themselves.
+    """
+    monkeypatch.delenv("DEVORG_PG_DSN", raising=False)
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setattr(_pg, "base_dsn", lambda: "host=127.0.0.1 port=1 dbname=devorg user=x password=x")
+    with pytest.raises(_pg.ProvisioningError, match="could not be provisioned"):
+        _pg.create_disposable_dsn()

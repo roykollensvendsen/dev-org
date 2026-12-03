@@ -178,6 +178,26 @@ jobs:
       fail-fast: false
       matrix:
         python: ["3.14"]
+    services:
+      # The durable-store evidence (t-GH-166) runs against a disposable
+      # database, never the operational devorg. A reachable server makes the
+      # five PostgreSQL test modules run their real-database evidence; the
+      # default base DSN (host=localhost, user=postgres, password=devorg)
+      # matches these credentials. With CI set (GitHub always sets it), a
+      # broken or unreachable server fails the run instead of the tests
+      # silently skipping themselves.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: devorg
+          POSTGRES_DB: devorg
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -242,6 +262,14 @@ jobs:
         env:
           DEVORG_PG_DSN: host=localhost port=5432 dbname=devorg user=postgres password=devorg
         run: uv run pytest -q -p no:cacheprovider --strict-markers -m db
+      - name: The project's own check
+        # dev-org check runs the same fast gates (ruff, format, mypy, pytest)
+        # plus the database tests, against the postgres service. It is the
+        # command a delivery runner invokes, so CI proves that command itself
+        # stays green (issue #257).
+        env:
+          DEVORG_PG_DSN: host=localhost port=5432 dbname=devorg user=postgres password=devorg
+        run: uv run dev-org check
 
   # Branch protection requires `checks (3.14)`. Keep that context as the
   # fan-in over the parallel gates, so the required check is exactly "all
