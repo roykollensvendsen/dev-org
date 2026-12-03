@@ -8,6 +8,20 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Required PR checks now run as parallel jobs (t-GH-265, epic #198): `lint`,
+  `types`, `unit`, and `postgres` each run their own gate, and the protected
+  `checks (3.14)` context is a fan-in that passes only when all four pass.
+  The unit job excludes the `db` marker (derived in `tests/conftest.py` from
+  the `pg_test_dsn` fixture) and the `live` marker; the PostgreSQL job runs
+  `-m db` against a `postgres:16` service with `DEVORG_PG_DSN` set, so a
+  missing database fails instead of silently skipping the durable-store
+  evidence. The slow live-engine tests now run in a nightly workflow on
+  `main` (with a manual `workflow_dispatch`), and a red nightly run opens or
+  updates one issue naming the failing tests from the JUnit report
+  (`scripts/nightly_issue.py`). `dev-org flow` reports CI/check time from
+  the durable event log — median, p90, and latest wait from `task.waiting`
+  to `ci.result`, with unknown shown as unknown rather than zero — and
+  `--json` emits the same report for the throughput work in #258.
 - A commit in the main checkout is now refused (t-GH-260, the delivery-process
   review's finding that dev sessions committed directly in the main checkout):
   a `pre-commit` hook detects a primary checkout (its `.git` is a directory)

@@ -74,7 +74,8 @@ warn_unused_configs = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
-    "live: requires a live rootless Podman and is not run by default CI",
+    "live: requires live engines, credentials, or rootless Podman; runs nightly, not in required PR checks",
+    "db: needs the disposable PostgreSQL database; runs in the PostgreSQL job, not the unit job",
 ]
 
 [tool.coverage.run]

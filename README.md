@@ -198,6 +198,19 @@ $ DEVORG_PG_DSN="host=localhost port=1" dev-org workload
 dev-org workload: durable log unreachable; nothing to show.
 ```
 
+`dev-org flow` reports throughput from the durable event log. Its first
+measure is CI/check time (issue #265): each completed wait from a task's
+`task.waiting` CI condition to the `ci.result` that resolves it, summarised
+as median, 90th percentile, and latest. A log with no completed wait reports
+`unknown`, never zero. `--json` prints the same report as JSON, with
+`null` for an unknown duration (the fallback shown below is the same on
+every machine):
+
+```console
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org flow
+dev-org flow: durable log unreachable; check time unknown.
+```
+
 `dev-org compare` compares actors by workload measures — volume, priority
 split, mean queue wait, and a complexity proxy (files changed per issue) —
 stating the data basis and separating activity from quality (issue #98,

@@ -43,6 +43,7 @@ COMMAND_HELP: dict[str, str] = {
     "cooperate": "run a composed cooperation recipe and print its evidence",
     "deliver": "run one live delivery: a real issue to a real pull request",
     "follow": "stream the organisation's event log; look back with a filter",
+    "flow": "show throughput from the durable log: how long CI checks take",
     "init": "map the repo, CI, board, and resources; establish project links",
     "inbox": "a session reads its own durable message inbox",
     "interrupt": "ask a running work --loop to stop gracefully at its next boundary",
@@ -138,6 +139,13 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             ("--cursor",),
             "the reader id whose cursor to continue from (default: the process)",
             default=None,
+        ),
+    ),
+    "flow": (
+        Option(
+            ("--json",),
+            "print the flow report as JSON, with unknown as null",
+            action="store_true",
         ),
     ),
     "init": (),
