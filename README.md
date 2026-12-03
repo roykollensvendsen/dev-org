@@ -208,7 +208,7 @@ every machine):
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org flow
-dev-org flow: durable log unreachable; check time unknown.
+dev-org flow: durable log unreachable; nothing to report yet.
 ```
 
 `dev-org compare` compares actors by workload measures — volume, priority
