@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import shutil
 import subprocess as sp
@@ -116,6 +117,14 @@ class _Client(Client):
     async def write_text_file(self, session_id: str, path: str, content: str, **kwargs: Any) -> Any: ...
 
 
+#: The mark every engine process this program starts carries in its environment:
+#: the id of the process that started it. The start-up clean-up stops an engine
+#: only when it carries this mark and that starter is gone. An engine somebody
+#: else started (the operator's own session in another terminal) has no mark,
+#: so it is never ours to stop.
+OWNER_ENV = "DEVORG_OWNER_PID"
+
+
 class AcpAdapter:
     """Talk to any ACP-speaking engine over the Agent Client Protocol.
 
@@ -199,7 +208,15 @@ class AcpAdapter:
     @asynccontextmanager
     async def _connection(self) -> AsyncIterator[ClientSideConnection]:
         """A connected, initialized ACP session with the agent subprocess."""
-        async with spawn_agent_process(_Client(), self.command, *self.acp_args, cwd="/tmp/opencode") as (
+        # The mark is added to the SDK's trimmed environment, not swapped for it:
+        # the engine still sees only the few variables the SDK passes on.
+        async with spawn_agent_process(
+            _Client(),
+            self.command,
+            *self.acp_args,
+            env={OWNER_ENV: str(os.getpid())},
+            cwd="/tmp/opencode",
+        ) as (
             conn,
             _process,
         ):
@@ -975,6 +992,7 @@ def _event(event_type: str, attempt: Attempt, payload: dict[str, object]) -> Eve
 __all__ = [
     "HERMES_VERSION",
     "OPENCODE_VERSION",
+    "OWNER_ENV",
     "AcpAdapter",
     "HermesApcAdapter",
     "OpenCodeApcAdapter",
