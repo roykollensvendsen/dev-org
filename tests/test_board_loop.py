@@ -80,6 +80,71 @@ def test_the_loop_picks_and_delivers_the_one_clear_issue():
     assert recorded.started == ["1"]
 
 
+def test_a_newly_unblocked_high_priority_issue_wins_the_next_cycle():
+    """Precedence at the next selection (A87).
+
+    A high-priority issue that becomes startable is chosen at the next
+    cycle. Cycle 1: a prio:1 issue is blocked by an open dependency, so an
+    unblocked prio:3 issue is delivered instead (hole filling). Cycle 2:
+    the dependency has been delivered (it leaves the board), so the prio:1
+    is now startable and wins the next choice even though lower-priority
+    work ran in between — fresh choice each cycle, no interrupt of a
+    started delivery.
+    """
+    boards = iter(
+        [
+            [
+                BoardIssue(
+                    external_id="1",
+                    title="high",
+                    labels=frozenset({"ready", "type:delivery", "prio:1"}),
+                    body="## Expected files\n- src/a.py\n",
+                    blocked_by=frozenset({"9"}),
+                ),
+                BoardIssue(
+                    external_id="2",
+                    title="low",
+                    labels=frozenset({"ready", "type:delivery", "prio:3"}),
+                    body="## Expected files\n- src/b.py\n",
+                ),
+                BoardIssue(
+                    external_id="9",
+                    title="dep",
+                    labels=frozenset({"ready", "type:delivery", "prio:3"}),
+                    body="## Expected files\n- src/c.py\n",
+                ),
+            ],
+            [
+                BoardIssue(
+                    external_id="1",
+                    title="high",
+                    labels=frozenset({"ready", "type:delivery", "prio:1"}),
+                    body="## Expected files\n- src/a.py\n",
+                ),
+                BoardIssue(
+                    external_id="2",
+                    title="low",
+                    labels=frozenset({"ready", "type:delivery", "prio:3"}),
+                    body="## Expected files\n- src/b.py\n",
+                ),
+            ],
+        ]
+    )
+
+    def fetch() -> list[BoardIssue]:
+        return list(next(boards))
+
+    started: list[str] = []
+    loop = BoardLoop(
+        fetch=fetch,
+        deliver=lambda chosen: started.append(chosen.external_id),
+    )
+
+    run_with(loop, [], max_cycles=2)
+
+    assert started == ["2", "1"]  # hole filled first, then precedence
+
+
 def test_the_loop_leaves_an_ineligible_issue_for_later():
     """An epic or an issue with an open PR has no clear next action: not started."""
     loop, recorded, sleeps = make_loop([issue("1", labels=("type:epic",)), issue("2", has_open_pr=True)])
