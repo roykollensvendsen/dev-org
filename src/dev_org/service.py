@@ -53,6 +53,7 @@ from dev_org.core.delivery import (
 )
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.queue_insight import QueueInsight
+from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import WorkView
@@ -68,6 +69,13 @@ from dev_org.profile import (
     hub_credentialed,
     mandate_reason,
     resolve_profile,
+)
+from dev_org.reconcilers import (
+    BranchWithoutPrReconciler,
+    EngineWithoutOwnerReconciler,
+    StaleStopMarkerReconciler,
+    StoreLockReconciler,
+    WorktreeWithoutDeliveryReconciler,
 )
 from dev_org.state import PostgresOperationJournal
 from dev_org.state.models import Attempt, Event, Task
@@ -384,6 +392,209 @@ def _loop_event_sink() -> Callable[[str, dict[str, object]], None]:
             return
 
     return sink
+
+
+def _reconcile_hook(repo: str) -> Callable[[bool], list[object]]:
+    """The loop's startup leftover-state step (t-GH-255).
+
+    Composes the concrete reconcilers from the operation's real sources and
+    returns a callable the loop runs once before its first cycle. Calling it
+    with ``dry_run=True`` lists every leftover without changing anything; with
+    ``False`` (the default) it repairs each and emits one event per repair, so
+    the startup cleanup sits on the same audit timeline as the loop's work.
+    Best-effort: if a source is unreachable (no durable store, no git), the
+    affected kinds are not checked and nothing is claimed about them — a dry
+    run stays deterministic without a live board (issue #254's dry-run rule).
+    """
+    reconcilers = _compose_reconcilers(repo)
+
+    def reconcile(dry_run: bool) -> list[object]:  # noqa: FBT001 - matched to the loop's Callable[[bool], ...] type
+        operation = ReconcileOperation(reconcilers=reconcilers, on_event=_loop_event_sink())
+        leftovers = operation.run(dry_run=dry_run)
+        for leftover in leftovers:
+            print(  # noqa: T201
+                f"dev-org work: reconcile [{leftover.kind}] {leftover.id}: "
+                f"{leftover.detail} ({'listed' if dry_run else 'repaired'})"
+            )
+        return [leftover.id for leftover in leftovers]
+
+    return reconcile
+
+
+def _delivery_branches(repo: str) -> list[str]:
+    """Every ``devorg-*`` delivery branch in the local clone, or [] on failure."""
+    git = shutil.which("git")
+    if git is None:
+        return []
+    try:
+        probe = subprocess.run(  # noqa: S603 - git with our own arguments
+            [git, "-C", repo, "branch", "--list", "devorg-*"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except OSError:
+        return []
+    return [line.strip() for line in probe.stdout.splitlines() if line.strip()]
+
+
+def _branch_has_pr(branch: str) -> bool:
+    """Whether a delivery branch has an open PR; True when gh is unavailable."""
+    gh = shutil.which("gh")
+    if gh is None:
+        return True  # no way to check: do not discard anything
+    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
+        [gh, "pr", "list", "-R", "roykollensvendsen/dev-org", "--head", branch, "--json", "number"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    return bool(probe.stdout.strip() and probe.stdout.strip() != "[]")
+
+
+def _discard_branch(repo: str, branch: str) -> None:
+    """Delete a delivery branch locally; best-effort."""
+    git = shutil.which("git")
+    if git is None:
+        return
+    try:
+        subprocess.run(  # noqa: S603 - git with our own arguments
+            [git, "-C", repo, "branch", "-D", branch],
+            capture_output=True,
+            check=False,
+            timeout=30,
+        )
+    except OSError:
+        return
+
+
+def _worktree_list(repo: str) -> list[tuple[str, str]]:
+    """Every ``(path, branch)`` worktree in the clone, or [] on failure."""
+    git = shutil.which("git")
+    if git is None:
+        return []
+    try:
+        probe = subprocess.run(  # noqa: S603 - git with our own arguments
+            [git, "-C", repo, "worktree", "list", "--porcelain"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except OSError:
+        return []
+    out: list[tuple[str, str]] = []
+    path, branch = "", ""
+    for line in probe.stdout.splitlines():
+        if line.startswith("worktree "):
+            if path:
+                out.append((path, branch))
+            path = line.split(" ", 1)[1]
+            branch = ""
+        elif line.startswith("branch "):
+            branch = line.split(" ", 1)[1].replace("refs/heads/", "")
+    if path:
+        out.append((path, branch))
+    return out
+
+
+def _worktree_live(path: str) -> bool:
+    """Whether a worktree path is the cwd of any running process."""
+    proc = pathlib.Path("/proc")
+    for entry in proc.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            cwd = entry.joinpath("cwd").resolve()
+        except OSError:
+            continue
+        if str(cwd) == path:
+            return True
+    return False
+
+
+def _remove_worktree(repo: str, path: str) -> None:
+    """Remove a git worktree; best-effort."""
+    git = shutil.which("git")
+    if git is None:
+        return
+    try:
+        subprocess.run(  # noqa: S603 - git with our own arguments
+            [git, "-C", repo, "worktree", "remove", path, "--force"],
+            capture_output=True,
+            check=False,
+            timeout=30,
+        )
+    except OSError:
+        return
+
+
+def _engine_processes() -> list[tuple[str, str]]:
+    """Every engine process id (owner unknown) from ``ps``, or [] on failure."""
+    ps = shutil.which("ps")
+    if ps is None:
+        return []
+    try:
+        probe = subprocess.run(  # noqa: S603 - ps with our own arguments
+            [ps, "-eo", "pid=,args="],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except OSError:
+        return []
+    found: list[tuple[str, str]] = []
+    for line in probe.stdout.splitlines():
+        if "opencode acp" in line or "opencode serve" in line:
+            parts = line.strip().split(None, 1)
+            if parts:
+                found.append((parts[0], ""))  # owner unknown: treat as orphan
+    return found
+
+
+def _kill_process(process_id: str) -> None:
+    """Stop an engine process; best-effort."""
+    try:
+        os.kill(int(process_id), 9)
+    except OSError, ValueError:
+        return
+
+
+def _compose_reconcilers(repo: str) -> list[Reconciler]:
+    """Wire the concrete reconcilers for the loop's startup step.
+
+    Each leftover kind is one :class:`Reconciler` over a real source. A kind
+    whose source is not reachable in this context yields nothing, so a dry run
+    and a cold start do not invent leftovers (issue #254). ``repo`` names the
+    git repository for the branch and worktree checks.
+    """
+    # Expired durable locks, from the store when it is reachable.
+    store = _durable_store(read_only=True) or InMemoryStore()
+    reconcilers: list[Reconciler] = [
+        StoreLockReconciler(store=store, clock=datetime.now),
+        BranchWithoutPrReconciler(
+            branches=lambda: _delivery_branches(repo),
+            has_pr=_branch_has_pr,
+            discard=lambda branch: _discard_branch(repo, branch),
+        ),
+        WorktreeWithoutDeliveryReconciler(
+            worktrees=lambda: _worktree_list(repo),
+            is_live=_worktree_live,
+            remove=lambda path: _remove_worktree(repo, path),
+        ),
+        EngineWithoutOwnerReconciler(
+            processes=_engine_processes,
+            kill=_kill_process,
+        ),
+        StaleStopMarkerReconciler(
+            marker_path=str(STOP_MARKER),
+            exists=lambda _p: STOP_MARKER.exists(),
+        ),
+    ]
+    return reconcilers
 
 
 def _loop_stop_marker() -> Callable[[], bool]:
