@@ -14,6 +14,52 @@ Before assignment the issue must have:
 
 If a central interface is not yet decided, first create a small clarification task. Do not assign several implementers to each guess their own interface.
 
+## Decompose epics and issues into slices
+
+An issue is a deliverable unit, not a wish list. Before work starts, break
+an epic (and any issue whose acceptance criteria cannot all land in one
+delivery) into **slices**: small, independently deliverable issues that the
+loop can pick one at a time. A slice is a single end-to-end change with:
+
+- **One title that names one change** — "X" is a slice, "X and Y and Z" is
+  an epic wearing an issue's clothes.
+- **Two or three acceptance criteria**, each observable and testable. If an
+  issue needs five criteria to feel complete, it is five slices.
+- **An "Expected files" list** in the body — the files the delivery may
+  touch, so the parallel scheduler can keep overlapping work apart (issue
+  #259 reads this marker).
+- **A link to the specification's acceptance case (A-ID)** where the slice
+  pins a numbered acceptance test, so each slice has a measurable outcome
+  in the evidence registry.
+
+Why this shape: a delivery that hits its budget and becomes a draft
+(`partial, needs:split`) is a signal the issue was too big, not a reason to
+give it more time. The overnight loop turned every five-criteria issue
+into a draft because the engine could not finish all of it in one budget;
+split into slices, each part would have landed on its own. When a
+`needs:split` delivery returns, decompose the issue into slices (this
+section) rather than re-running it whole.
+
+The slices are ordinary ready issues on the board, in dependency order;
+one epic's slices share its "Part of epic #N" line so the epic stays
+collectable.
+
+Worked example — issue #259, "Only ready issues are picked":
+
+- *The single issue had five criteria (ready label selection, a
+  ready-check command, blocked-by dependencies, expected-files
+  requirement, mass-labelling). It hit the delivery budget and became a
+  draft.*
+- Slices instead: (1) `ready`-label selection + blocked-by + expected-files
+  gates in `core/board.py`; (2) `dev-org ready-check <n> --json` command;
+  (3) add the `ready` label to every open non-claude-code issue. Each is
+  one change with two or three criteria, its own expected files, and its
+  own PR.
+
+A slice that still returns `needs:split` after this decomposition should
+be split again the same way — the boundary is wherever one delivery
+budget cannot finish the criteria.
+
 ## Assign and limit concurrency
 
 - Have one responsible per delivery and one temporary responsible for a contract changed across modules. It is not a permanent approval role.
