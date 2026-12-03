@@ -92,13 +92,15 @@ def test_a_documented_command_prints_what_the_page_says(page: str, command: str,
     # overnight deliveries, a previous test) cannot leak in: the documented
     # output must be deterministic, not depend on what ~/.config/dev-org holds
     # (issue #216).
-    # Commands that read the persistent trace/config state (tmux, follow,
-    # session, steer) must not see state from prior runs (the overnight
-    # deliveries, a previous test): run them with an isolated HOME so the
-    # documented output is deterministic (issue #216). Other commands (check,
-    # init, deliver, work) need the real configuration or are config-free, so
-    # they keep it.
-    isolated = any(word in command for word in ("tmux", "session", "steer", "follow"))
+    # Commands that read or write the persistent trace/config state (tmux,
+    # follow, session, steer, interrupt) must not see state from prior runs
+    # (the overnight deliveries, a previous test) or leak it into the next
+    # one: run them with an isolated HOME so the documented output is
+    # deterministic (issue #216). `dev-org interrupt` writes the loop-stop
+    # marker, and a marker left in the real HOME would stop the next test's
+    # board loop at its first boundary. Other commands (check, init, deliver,
+    # work) need the real configuration or are config-free, so they keep it.
+    isolated = any(word in command for word in ("tmux", "session", "steer", "follow", "interrupt"))
     if isolated:
         with tempfile.TemporaryDirectory() as isolated_home:
             env = {**os.environ, "HOME": isolated_home}
