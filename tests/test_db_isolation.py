@@ -10,9 +10,9 @@ pins the mechanism the five PostgreSQL test modules rely on:
   database (a hard-coded ``dbname=devorg`` default) in its test fixture, so a
   future edit cannot silently reintroduce the loss the finding described.
 
-The first two are behavioral and only run when a PostgreSQL is reachable; the
-last is a source-level scan that runs everywhere, so the regression is caught
-in CI where no database is present.
+The first two are behavioral and need a PostgreSQL; the last is a
+source-level scan that runs everywhere, so the regression is caught even in a
+local environment with no database.
 """
 
 from __future__ import annotations

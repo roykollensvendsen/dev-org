@@ -1,0 +1,50 @@
+"""The CI workflow runs the database evidence and the project's own check.
+
+The durable-store tests are only evidence when CI actually runs them against
+a real server. These tests read the workflow so a later edit cannot quietly
+drop the PostgreSQL service, let the tests skip, or remove the command a
+delivery runner uses to verify its work.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+
+
+def _checks_job() -> str:
+    """The ``checks`` job's YAML block, from its name to the next job."""
+    text = (ROOT / ".github/workflows/checks.yml").read_text()
+    match = re.search(r"^  checks:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", text, re.MULTILINE | re.DOTALL)
+    assert match, "no `checks` job in .github/workflows/checks.yml"
+    return match.group(1)
+
+
+def test_the_checks_job_provides_a_postgresql_16_service() -> None:
+    """The database tests have a real server, not a skip."""
+    assert "image: postgres:16" in _checks_job()
+
+
+def test_the_checks_job_installs_from_the_committed_lock() -> None:
+    """The environment is reproducible and still includes the dev tools."""
+    job = _checks_job()
+    assert "uv sync --locked" in job
+    assert "--all-extras" in job
+
+
+def test_the_checks_job_runs_the_project_check() -> None:
+    """CI proves the same command a delivery runner invokes stays green."""
+    assert re.search(r"^\s+run: uv run dev-org check$", _checks_job(), re.MULTILINE)
+
+
+def test_the_backup_tests_get_the_service_container() -> None:
+    """The backup evidence runs instead of skipping for want of a container."""
+    assert "DEVORG_PG_CONTAINER" in _checks_job()
+
+
+def test_the_deferred_list_no_longer_waits_for_the_lockfile() -> None:
+    """The lockfile is committed and used, so that deferred row is done."""
+    deferred = (ROOT / "decisions/deferred.md").read_text()
+    assert "Commit `uv.lock`" not in deferred
