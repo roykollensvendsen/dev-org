@@ -33,6 +33,25 @@ from dev_org.core.manifest import (
     ManifestLoader,
     ManifestRefusedError,
 )
+from dev_org.core.merge import (
+    DEFAULT_SHADOW_ROUNDS,
+    DEFAULT_STATE_PATH,
+    IMPLEMENTER_IDENTITIES,
+    MERGE_IDENTITY,
+    PARTIAL_LABELS,
+    MergeDecision,
+    MergeGateway,
+    MergePolicy,
+    MergeService,
+    MergeState,
+    MergeStateStore,
+    PullRequest,
+    higher_risk,
+    make_merge_policy,
+    review_summary,
+    risk_from_declaration,
+    risk_from_labels,
+)
 from dev_org.core.node_lease import LeaseRefusedError, LeaseState, NodeLeaseService
 from dev_org.core.node_status import NodeStatusService, NodeStatusView
 from dev_org.core.nodes import NodeRegistry, NodeStatus, TaskRequirements, WorkerNode
@@ -52,8 +71,13 @@ from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.state.models import Reservation, Task
 
 __all__ = [
+    "DEFAULT_SHADOW_ROUNDS",
+    "DEFAULT_STATE_PATH",
+    "IMPLEMENTER_IDENTITIES",
     "MANIFEST_VERSION",
     "MARKER",
+    "MERGE_IDENTITY",
+    "PARTIAL_LABELS",
     "PROGRAM_VERSION",
     "SNAPSHOT_SCHEMA",
     "STALE_AFTER",
@@ -92,6 +116,12 @@ __all__ = [
     "ManifestKind",
     "ManifestLoader",
     "ManifestRefusedError",
+    "MergeDecision",
+    "MergeGateway",
+    "MergePolicy",
+    "MergeService",
+    "MergeState",
+    "MergeStateStore",
     "MutationPlan",
     "NodeLeaseService",
     "NodeRegistry",
@@ -102,6 +132,7 @@ __all__ = [
     "PolicyController",
     "ProjectMapping",
     "PromotionService",
+    "PullRequest",
     "ReplayEvaluator",
     "ReplayEvent",
     "ReplayReport",
@@ -124,5 +155,10 @@ __all__ = [
     "Workspace",
     "WorkspaceConflictError",
     "eligible",
+    "higher_risk",
+    "make_merge_policy",
+    "review_summary",
+    "risk_from_declaration",
+    "risk_from_labels",
     "select",
 ]

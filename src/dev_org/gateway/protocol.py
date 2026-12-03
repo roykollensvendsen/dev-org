@@ -11,7 +11,10 @@ them without a circular import.
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 
 @runtime_checkable
@@ -58,4 +61,54 @@ class GitPrAdapter(Protocol):
 
     def find_pr(self, *, branch: str) -> str | None:
         """Find the existing PR for a branch, or None (idempotent retry)."""
+        ...
+
+
+@runtime_checkable
+class MergeAdapter(Protocol):
+    """The PR merge contract (t-GH-266): read PRs, arm auto-merge, rebase.
+
+    This is the external surface the promotion service needs. It is separate
+    from ``GitPrAdapter`` (which opens PRs) because the merge identity and its
+    mandate are separate from the implementer's. The GitHub adapter implements
+    both; the gateway service exposes the merge operations under the merge
+    policy.
+    """
+
+    def list_open_prs(self) -> Sequence[Mapping[str, object]]:
+        """Return open PRs with the merge-relevant fields."""
+        ...
+
+    def pr_files(self, *, pr: str) -> list[str]:
+        """Return the paths a PR changes (risk classification input)."""
+        ...
+
+    def pr_reviews(self, *, pr: str) -> list[dict[str, object]]:
+        """Return the PR's reviews (review-gate input)."""
+        ...
+
+    def branch_protection(self) -> dict[str, object]:
+        """Return ``required_checks`` and ``strict`` for the base branch."""
+        ...
+
+    def arm_auto_merge(
+        self, *, pr: str, actor: str, context: Mapping[str, object]
+    ) -> None:
+        """Arm GitHub auto-merge for one PR (``gh pr merge --auto --rebase``)."""
+        ...
+
+    def disarm_auto_merge(self, *, pr: str) -> None:
+        """Disarm auto-merge for one PR."""
+        ...
+
+    def rebase_pr(self, *, pr: str) -> bool:
+        """Rebase one PR's branch on the base; False when it cannot be done."""
+        ...
+
+    def pr_merged(self, *, pr: str) -> bool:
+        """Whether a PR has merged."""
+        ...
+
+    def main_head_sha(self) -> str:
+        """The current head of the base branch."""
         ...

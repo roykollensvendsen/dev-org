@@ -20,8 +20,9 @@ PROG = "dev-org"
 class Option:
     """One command-line option: its flags, help, and how the parser adds it.
 
-    ``kind`` is ``"str"`` for a value, ``"flag"`` for a switch, or ``"float"``
-    for a numeric value; ``action`` is only ever ``"store_true"`` (a switch).
+    ``kind`` is ``"str"`` for a value, ``"flag"`` for a switch, ``"int"`` for a
+    whole number, or ``"float"`` for a numeric value; ``action`` is only ever
+    ``"store_true"`` (a switch).
     ``dest`` overrides argparse's default destination where the handler reads a
     friendlier name than the flag implies.
     """
@@ -49,6 +50,7 @@ COMMAND_HELP: dict[str, str] = {
     "knowledge": "share or query a durable knowledge item (experience memory)",
     "message": "send a question, answer, or handover on a task's thread",
     "model": "show how a delivery's engine model is chosen",
+    "merge": "arm gated auto-merge for one PR at a time, or switch it off",
     "node": "list the dispatch nodes a delivery can run on, and how",
     "reconstruct": "re-append events from the temporary trace into the durable log",
     "roles": "resolve a role address to its current live sessions",
@@ -83,6 +85,10 @@ _ATTEMPT = Option(
     dest="attempt_id",
 )
 _TEXT = Option(("--text",), "the text to send")
+_MERGE_STATE = Option(
+    ("--state",),
+    "merge: the durable state file (default ~/.config/dev-org/merge-state.json)",
+)
 
 #: The identity-scope options the operator surfaces (session, steer) share.
 _IDENTITY: tuple[Option, ...] = (
@@ -174,6 +180,30 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--text",), "the message text", dest="text"),
         Option(("--kind",), "question, answer, or handover (default question)"),
         Option(("--reply-to",), "the question's message id to answer", dest="reply_to"),
+    ),
+    "merge": (
+        _REPO,
+        _MERGE_STATE,
+        Option(
+            ("--off",),
+            "switch automatic merging off and disarm live auto-merges",
+            action="store_true",
+        ),
+        Option(
+            ("--on",),
+            "switch automatic merging on",
+            action="store_true",
+        ),
+        Option(
+            ("--shadow",),
+            "start a fresh shadow period of N rounds (0 arms immediately)",
+            kind="int",
+        ),
+        Option(
+            ("--status",),
+            "print the durable merge state without changing it",
+            action="store_true",
+        ),
     ),
     "node": (Option(("--node",), "the dispatch node to inspect (local|targon|hippius)"),),
     "reconstruct": (),
