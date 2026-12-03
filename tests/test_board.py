@@ -11,6 +11,7 @@ from __future__ import annotations
 from dev_org.core.board import (
     BoardIssue,
     eligible,
+    expected_files,
     has_expected_files,
     parse_blocked_by,
     select,
@@ -99,6 +100,50 @@ def test_has_expected_files_requires_at_least_one_bullet():
     assert has_expected_files("Expected files:\n- src/board.py\n") is True
     assert has_expected_files("## Expected files\n") is False
     assert has_expected_files("A body with no listing.") is False
+
+
+def test_expected_files_returns_the_declared_names():
+    assert expected_files("## Expected files\n- src/board.py\n- tests/test_board.py\n") == frozenset(
+        {"src/board.py", "tests/test_board.py"}
+    )
+    assert expected_files("Expected files:\n- src/board.py\n") == frozenset({"src/board.py"})
+    assert expected_files("## Expected files\n") == frozenset()
+    assert expected_files("A body with no listing.") == frozenset()
+
+
+def test_select_skips_a_candidate_whose_files_overlap_running_work():
+    """A candidate touching a running delivery's files is left for later.
+
+    The interference gate (issue #335): two deliveries must not touch the
+    same file concurrently. The highest-priority candidate is skipped when
+    its expected files overlap one of the running sets, and the next
+    non-overlapping eligible issue wins instead.
+    """
+    board = [
+        issue("40", labels=("prio:1",), body="## Expected files\n- src/board.py\n"),
+        issue("41", labels=("prio:2",), body="## Expected files\n- tests/test_board.py\n"),
+    ]
+    chosen = select(board, running_files=[frozenset({"src/board.py"})])
+    assert chosen is not None
+    assert chosen.external_id == "41"  # #40 overlaps the running delivery
+
+
+def test_select_ignores_running_files_when_none_are_given():
+    """Without running work the selection is unchanged (backward compatible)."""
+    board = [issue("50", labels=("prio:1",), body="## Expected files\n- src/board.py\n")]
+    chosen = select(board)
+    assert chosen is not None
+    assert chosen.external_id == "50"
+
+
+def test_select_returns_none_when_every_candidate_overlaps_running_work():
+    """With no non-overlapping candidate the selection says so explicitly."""
+    board = [
+        issue("60", labels=("prio:1",), body="## Expected files\n- src/board.py\n"),
+        issue("61", labels=("prio:1",), body="## Expected files\n- src/delivery.py\n"),
+    ]
+    chosen = select(board, running_files=[frozenset({"src/board.py", "src/delivery.py"})])
+    assert chosen is None
 
 
 def test_select_picks_the_highest_priority_eligible_issue():

@@ -184,7 +184,7 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
             external_id="2",
             title="two",
             labels=frozenset({"type:delivery", "ready"}),
-            body="## Expected files\n- src/x.py\n",
+            body="## Expected files\n- src/y.py\n",
         ),
     ]
     boards = iter([first_board, second_board])

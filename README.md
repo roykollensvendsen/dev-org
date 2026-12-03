@@ -54,7 +54,8 @@ dev-org deliver --issue 77
 
 `dev-org work` is the loop's selection step: it reads the open issues,
 picks the highest-priority clear delivery (no blockers, no open PR, no
-human decision needed), and delivers it. A dry run shows the shape of the
+human decision needed, no expected-file overlap with a delivery already
+in flight), and delivers it. A dry run shows the shape of the
 choice and opens nothing:
 
 ```console

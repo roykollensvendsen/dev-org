@@ -25,7 +25,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue, select
+from dev_org.core.board import BoardIssue, expected_files, select
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -49,7 +49,7 @@ class BoardLoop:
         *,
         fetch: Callable[[], list[BoardIssue]],
         deliver: Callable[[BoardIssue], object],
-        select_fn: Callable[[list[BoardIssue]], BoardIssue | None] = select,
+        select_fn: Callable[..., BoardIssue | None] = select,
         on_event: Callable[[str, dict[str, object]], None] | None = None,
         stop_requested: Callable[[], bool] | None = None,
         reconcile: Callable[[bool], list[object]] | None = None,
@@ -75,6 +75,11 @@ class BoardLoop:
         self.reconcile = reconcile
         #: Issues this run has already started; they are never re-picked.
         self._started: set[str] = set()
+        #: Declared files of the started deliveries, one frozenset per issue.
+        #: The selection skips candidates whose expected files overlap one of
+        #: these, so two deliveries never touch the same file concurrently
+        #: (issue #335, interference gate).
+        self._running_files: list[frozenset[str]] = []
         self._stop_requested = False
         self._remote_stop = stop_requested if stop_requested is not None else _never_stop
 
@@ -109,11 +114,12 @@ class BoardLoop:
         """
         issues = self.fetch()
         candidates = [issue for issue in issues if issue.external_id not in self._started]
-        chosen = self.select_fn(candidates)
+        chosen = self.select_fn(candidates, running_files=self._running_files)
         if chosen is None:
             self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
             return None
         self._started.add(chosen.external_id)
+        self._running_files.append(expected_files(chosen.body))
         self._emit(
             "loop.picked",
             {"external_id": chosen.external_id, "title": chosen.title},
