@@ -68,6 +68,17 @@ The dry run reads the board and names the next issue (`would deliver #N
 order before starting the loop; without board access (no token) it says so
 plainly. The exact number and title depend on the board at that moment.
 
+`dev-org ready-check <n>` reports why an issue is not ready for the loop
+to pick: it must carry the `ready` label, list its expected files, and
+have no open `Blocked by` dependency. `--json` prints the same report as
+JSON and exits non-zero when the issue is not ready, so a script can gate
+on it (an issue that does not exist is not ready):
+
+```console
+$ dev-org ready-check 999999 --json
+{"ready": false, "missing": ["no such issue"]}
+```
+
 A real run reads the board, chooses, and delivers — it needs the GitHub
 App credentials above and opens a real PR.
 
