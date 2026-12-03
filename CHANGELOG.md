@@ -8,6 +8,11 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A rented remote node is now refused by name until it is switched on
+  (t-GH-292, epic #198): `deliver` and `work` with `--node targon` or
+  `--node hippius` stop with a message naming the node and the
+  `DEVORG_REMOTE_DISPATCH=on` switch, release the lease, and never run the
+  engine locally instead. Remote runs cost money, so off is the default.
 - The selection now respects the interference gate (t-GH-335, epic #198):
   a delivery's declared `Expected files` (parsed by `expected_files` in the
   core) must not overlap the files of any delivery already in flight, so two

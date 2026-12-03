@@ -279,6 +279,7 @@ def test_a_named_unavailable_node_is_a_blockage_not_a_silent_local_run(
     monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
     monkeypatch.setattr(cli, "_remote_engine", staticmethod(lambda **_: None))  # no dispatch possible
+    monkeypatch.setenv("DEVORG_REMOTE_DISPATCH", "on")  # switched on, yet no transport
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo", node="node-targon")
     code = cli._run_delivery(args, external_id="GH-201")  # noqa: SLF001 - direct entry test
     assert code == 1
@@ -287,3 +288,42 @@ def test_a_named_unavailable_node_is_a_blockage_not_a_silent_local_run(
     # not refused (issue #190's guarantee extended to the remote path).
     _, claim = _delivery_lease(external_id="GH-201", run_token=_tok("new"))
     assert journal.claim(claim) is True
+
+
+def test_a_switched_off_remote_node_is_refused_and_not_run_locally(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A rented node is refused by name until remote dispatch is switched on.
+
+    A run on a rented node costs money, so it is off by default (issue #292).
+    Naming such a node without the switch fails with a message that names the
+    node and the switch, never reaches the remote engine, never runs the
+    engine on this machine instead, and releases the durable lease.
+    """
+    journal = OperationJournal()
+    pem = tmp_path / "dev-org-app.pem"
+    pem.write_text("pem")
+    reached: list[str] = []
+
+    def remote_engine(**kwargs: object) -> None:
+        reached.append(str(kwargs.get("node_id")))
+
+    monkeypatch.setattr(cli, "PEM_FILE", pem)
+    monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
+    monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
+    monkeypatch.setattr(cli, "_remote_engine", staticmethod(remote_engine))
+    monkeypatch.delenv("DEVORG_REMOTE_DISPATCH", raising=False)
+    args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo", node="targon")
+
+    code = cli._run_delivery(args, external_id="GH-292")  # noqa: SLF001 - direct entry test
+
+    assert code == 1
+    assert reached == []  # the remote engine was never built
+    out = capsys.readouterr().out
+    assert "node targon is switched off" in out
+    assert "DEVORG_REMOTE_DISPATCH=on" in out
+    assert "not running locally instead" in out
+    _, claim = _delivery_lease(external_id="GH-292", run_token=_tok("new"))
+    assert journal.claim(claim) is True  # the refusal released the lease
