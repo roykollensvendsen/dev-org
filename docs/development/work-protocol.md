@@ -109,4 +109,18 @@ When a delivery fails or a review finds a problem, the first question is where t
 - **Protocol/skill cause** (no rule said what to do): change the protocol or skill in the same delivery, and mark `last_reviewed` (#214).
 - **Code cause** (the spec was correct, the implementation broke it): fix the code and note that the spec requirement was right, so no spec churn happens for a code bug.
 
+## Never tear down the shared tmux server
+
+The tmux server on the default socket (`/tmp/tmux-<uid>/`) is shared by every
+process of one user — the operator's own tmux, claude-voice, and a live
+delivery loop alike. dev-org's `tmux` command and its documented-command test
+attach to it. When a test flakes because deliveries are in flight, the fix is
+to isolate the test's server (`TMUX_TMPDIR` at the throwaway HOME), **never**
+`tmux kill-server` / `pkill tmux` on the shared server: that destroys the
+operator's working tmux outright. Observed live Dec 3 during delivery #255 —
+a reach for `kill-server` to make `dev-org tmux --apply` green took down the
+operator's sessions. This crosses into the work protocol because it is a
+safety rule for the operator's environment, not just a test detail: it applies
+to every worker that ships dev-org work (issue #330).
+
 One rule from the registry applies here: a delivery that adds or removes an acceptance test must update the backlog pilot statement in the same PR (#217). This discipline is issue #219.
