@@ -16,14 +16,15 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from statistics import median
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from datetime import datetime
 
-    from dev_org.state.models import Event
+    from dev_org.state.models import Attempt, CiWaitCondition, Event, Task
+    from dev_org.state.store import Store
 
 
 @dataclass(frozen=True)
@@ -108,4 +109,220 @@ def flow_report(events: Iterable[Event]) -> dict[str, object]:
     }
 
 
-__all__ = ["CheckTime", "check_time", "flow_report"]
+#: Attempt statuses that count as actively running for the live parallelism
+#: figure ("running" is an active session; "waiting" is on CI or a wait).
+_ACTIVE_ATTEMPT_STATUSES = ("running", "waiting")
+
+#: The task statuses the queue report buckets by, in the order shown.
+_QUEUE_STATUS_RANK = (
+    "Ready",
+    "In progress",
+    "Waiting",
+    "Ready for reprocessing",
+    "Completed",
+    "Paused or ended",
+)
+
+
+def _is_conflict(event: Event) -> bool:
+    """Whether a durable event marks a conflict (this module's only convention)."""
+    etype = str(event.event_type).lower()
+    if "conflict" in etype:
+        return True
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    return bool(payload.get("conflict"))
+
+
+class FlowView:
+    """A read-only, deterministic throughput report from the durable log.
+
+    Binds to the authoritative ``Store`` port and an injectable clock, the same
+    way ``WorkView`` does, so the report reads whatever the durable store holds
+    (section 8.3, issue #90) without knowing how it is persisted.
+    """
+
+    def __init__(self, *, store: Store, now: datetime | None = None) -> None:
+        """Bind the view to the authoritative store and a clock (injectable)."""
+        self.store = store
+        self._now = now or datetime.now(UTC)
+
+    def report(self) -> dict[str, object]:
+        """The full throughput report, ready for ``--json``.
+
+        Every measure is derived in :meth:`report` from the store's tasks,
+        attempts, wait conditions, and events, so the JSON is exactly the
+        numbers the human summary reads and the tests pin down on a fixed set.
+        """
+        tasks = self.store.all_tasks()
+        attempts = [a for t in tasks for a in self.store.attempts_for_task(t.id)]
+        events = self.store.all_events()
+        conditions = [c for t in tasks if (c := self.store.get_wait_condition(t.id)) is not None]
+        return {
+            "queue": self._queue(tasks),
+            "parallelism": self._parallelism(attempts),
+            "lead_time_seconds": self._lead_time(tasks, attempts),
+            "conflicts": self._conflicts(events),
+            "ci": self._ci_waits(conditions, events),
+            "stuck": self._stuck(conditions),
+            "basis": (
+                "stored tasks, attempts, wait conditions, and the append-only event "
+                "log; a measure with no data is unknown, never zero"
+            ),
+        }
+
+    def summary(self, report: dict[str, object]) -> list[str]:
+        """The two-line human summary of a report (the non-``--json`` output).
+
+        Exactly two lines, so an operator gets the whole flow at a glance; an
+        unknown measure is spelled out as such rather than shown as zero.
+        """
+        queue = report["queue"] if isinstance(report["queue"], dict) else {}
+        parallel = report["parallelism"] if isinstance(report["parallelism"], dict) else {}
+        lead = report["lead_time_seconds"] if isinstance(report["lead_time_seconds"], dict) else {}
+        conflicts = report["conflicts"] if isinstance(report["conflicts"], dict) else {}
+        ci = report["ci"] if isinstance(report["ci"], dict) else {}
+        stuck = report["stuck"] if isinstance(report["stuck"], dict) else {}
+
+        lead_text = _duration_or_unknown(lead.get("mean"))
+        ci_text = _duration_or_unknown(ci.get("total_wait_seconds"))
+        line_a = (
+            f"{queue.get('Ready', 0)} ready, "
+            f"{queue.get('In progress', 0)} in progress, "
+            f"{queue.get('Waiting', 0)} waiting, "
+            f"{queue.get('Completed', 0)} done; "
+            f"lead {lead_text} over {lead.get('samples', 0)} delivered"
+        )
+        line_b = (
+            f"max {parallel.get('max_concurrent', 0)} concurrent; "
+            f"{conflicts.get('count', 0)} conflict(s); "
+            f"CI {ci_text}; "
+            f"{stuck.get('count', 0)} stuck"
+        )
+        return [line_a, line_b]
+
+    def _queue(self, tasks: list[Task]) -> dict[str, int]:
+        """Count every task by its current status (real zeros over all tasks)."""
+        counts = dict.fromkeys(_QUEUE_STATUS_RANK, 0)
+        for task in tasks:
+            status = task.status if task.status in counts else "Paused or ended"
+            counts[status] += 1
+        return counts
+
+    def _parallelism(self, attempts: list[Attempt]) -> dict[str, int]:
+        """Live and historical concurrency, from the attempts' own intervals.
+
+        ``currently_running`` is the number of attempts in an active status
+        right now. ``max_concurrent`` is the largest number of attempts whose
+        active intervals overlapped at once, swept over every interval
+        ``[started_at, ended_at]`` (an attempt without an end is still open at
+        ``now``). Interval data is always present on a stored attempt, so both
+        are real measurements, not guesses.
+        """
+        currently = sum(1 for a in attempts if a.status in _ACTIVE_ATTEMPT_STATUSES)
+        intervals: list[tuple[datetime, datetime]] = []
+        for a in attempts:
+            if a.started_at is None:
+                continue
+            end = a.ended_at or self._now
+            intervals.append((a.started_at, end))
+        max_concurrent = _max_overlap(intervals)
+        return {"currently_running": currently, "max_concurrent": max_concurrent}
+
+    def _lead_time(self, tasks: list[Task], attempts: list[Attempt]) -> dict[str, object]:
+        """Mean/median time from an order to a verified delivery.
+
+        One sample per completed attempt: the time from its task's creation
+        until the attempt ended. With no completed attempt the mean and median
+        are unknown (``None``) — never presented as zero.
+        """
+        created = {t.id: t.created_at for t in tasks}
+        samples = [
+            max((a.ended_at - created[a.task_id]).total_seconds(), 0)
+            for a in attempts
+            if a.status == "completed"
+            and a.ended_at is not None
+            and a.task_id in created
+            and created[a.task_id] is not None
+        ]
+        if not samples:
+            return {"mean": None, "median": None, "samples": 0, "unknown": True}
+        ordered = sorted(samples)
+        mid = len(ordered) // 2
+        median = ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+        return {
+            "mean": round(sum(samples) / len(samples)),
+            "median": round(median),
+            "samples": len(samples),
+            "unknown": False,
+        }
+
+    def _conflicts(self, events: list[Event]) -> dict[str, object]:
+        """The conflicts the log records, by this module's one convention."""
+        matches = [e for e in events if _is_conflict(e)]
+        return {"count": len(matches)}
+
+    def _ci_waits(self, conditions: list[CiWaitCondition], events: list[Event]) -> dict[str, object]:
+        """CI waits and their total wait time.
+
+        ``currently_waiting`` is the number of unresolved waits; ``resolved``
+        is how many have resolved. ``total_wait_seconds`` sums, over the
+        resolved waits that have a matching ``ci.result`` event, the time from
+        the wait being created to that result. If no resolved wait shows a
+        ``ci.result`` event the total is unknown (``None``), never zero.
+        """
+        result_by_task: dict[str, datetime] = {}
+        for e in events:
+            if e.event_type == "ci.result" and e.task_id is not None:
+                timepoint = e.recorded_at or e.occurred_at
+                if timepoint is not None:
+                    prev = result_by_task.get(e.task_id)
+                    if prev is None or timepoint > prev:
+                        result_by_task[e.task_id] = timepoint
+        currently = 0
+        resolved = 0
+        durations: list[float] = []
+        for c in conditions:
+            if c.resolved:
+                resolved += 1
+                end = result_by_task.get(c.task_id)
+                if end is not None and c.task_id in result_by_task:
+                    durations.append(max((end - c.created_at).total_seconds(), 0))
+            else:
+                currently += 1
+        return {
+            "currently_waiting": currently,
+            "resolved": resolved,
+            "total_wait_seconds": round(sum(durations)) if durations else None,
+        }
+
+    def _stuck(self, conditions: list[CiWaitCondition]) -> dict[str, object]:
+        """Stuck work: waits that ended red after the automatic retry."""
+        stuck = [c for c in conditions if c.stuck]
+        return {"count": len(stuck), "task_ids": [c.task_id for c in stuck]}
+
+
+def _max_overlap(intervals: list[tuple[datetime, datetime]]) -> int:
+    """The largest number of (start, end) intervals open at the same time."""
+    if not intervals:
+        return 0
+    events_sweep: list[tuple[datetime, int]] = []
+    for start, end in intervals:
+        events_sweep.append((start, +1))
+        events_sweep.append((end, -1))  # a closed end ends the interval
+    events_sweep.sort(key=lambda pair: (pair[0], pair[1]))
+    active = 0
+    peak = 0
+    for _time, delta in events_sweep:
+        active += delta
+        peak = max(peak, active)
+    return peak
+
+
+def _duration_or_unknown(value: object) -> str:
+    """``12s``, or ``unknown`` when the measure has no data (never zero)."""
+    if not isinstance(value, (int, float)):
+        return "unknown"
+    return f"{int(value)}s"
+
+
+__all__ = ["CheckTime", "FlowView", "check_time", "flow_report"]

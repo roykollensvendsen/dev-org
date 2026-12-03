@@ -6,61 +6,33 @@ import json
 from typing import TYPE_CHECKING
 
 from dev_org import service
-from dev_org.core.flow import check_time, flow_report
+from dev_org.core.flow import FlowView
 
 if TYPE_CHECKING:
     import argparse
 
 
 def flow(args: argparse.Namespace) -> int:
-    """Show throughput from the durable event log: how long CI checks take.
+    """Report throughput from the durable event log (t-GH-258, epic #198).
 
-    Reads the authoritative event log and measures each completed CI wait
-    from its ``task.waiting`` event to the ``ci.result`` that resolves it
-    (issue #265). Issue #258 extends this report with queue counts, lead
-    time, parallelism, conflicts, and stuck work. A wait that never resolved
-    is not a zero-length wait: with no completed CI wait the check time is
-    reported as unknown, never as zero.
+    Reads the authoritative store read-only and reports, in the shape of
+    section 1d, how the work is flowing: queue counts, lead time, parallelism,
+    conflicts, CI time, and stuck work. ``--json`` prints the full report as
+    JSON; otherwise it prints a two-line human summary of the same numbers. A
+    measure with no data in the log is shown as unknown, never as zero, so an
+    empty history is not mistaken for a fast, conflict-free one.
     """
     as_json = bool(getattr(args, "json", False))
     store = service._durable_store(read_only=True)
     if store is None:
-        report = flow_report([])
-        report["durable_log_reachable"] = False
-        if as_json:
-            print(json.dumps(report, sort_keys=True))  # noqa: T201
-        else:
-            print("dev-org flow: durable log unreachable; check time unknown.")  # noqa: T201
+        print("dev-org flow: durable log unreachable; nothing to report yet.")  # noqa: T201
         return 0
-    events = store.all_events()
-    report = flow_report(events)
+    view = FlowView(store=store)
+    report = view.report()
     report["durable_log_reachable"] = True
     if as_json:
-        print(json.dumps(report, sort_keys=True))  # noqa: T201
+        print(json.dumps(report, indent=2, sort_keys=True, default=str))  # noqa: T201
         return 0
-    print(_check_time_line(check_time(events)))  # noqa: T201
+    for line in view.summary(report):
+        print(f"dev-org flow: {line}")  # noqa: T201
     return 0
-
-
-def _format_duration(seconds: float | None) -> str:
-    """One measured duration, or ``unknown`` when there is no measurement."""
-    if seconds is None:
-        return "unknown"
-    total = round(seconds)
-    minutes, remainder = divmod(total, 60)
-    if minutes:
-        return f"{minutes}m {remainder:02d}s"
-    return f"{remainder}s"
-
-
-def _check_time_line(measured: object) -> str:
-    """The one-line human summary of the CI/check-time measure."""
-    waits = int(getattr(measured, "waits", 0))
-    if waits == 0:
-        return "dev-org flow: check time unknown (no completed CI waits in the durable log)."
-    return (
-        f"dev-org flow: check time median {_format_duration(getattr(measured, 'median_seconds', None))}, "
-        f"p90 {_format_duration(getattr(measured, 'p90_seconds', None))}, "
-        f"latest {_format_duration(getattr(measured, 'latest_seconds', None))} "
-        f"({waits} CI wait(s))"
-    )

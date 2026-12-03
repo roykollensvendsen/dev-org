@@ -144,7 +144,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "flow": (
         Option(
             ("--json",),
-            "print the flow report as JSON, with unknown as null",
+            "print the full throughput report as JSON instead of the two-line summary",
             action="store_true",
         ),
     ),
