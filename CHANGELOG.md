@@ -8,6 +8,19 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The loop now reconciles leftover state when it starts (t-GH-255, epic
+  #198): `dev-org work` runs a startup step before its first cycle that lists
+  and repairs five kinds of leftovers — expired store locks, delivery
+  branches with no open PR, git worktrees with no live delivery, engine
+  processes with no owner, and a stale loop-stop marker. Each repair is an
+  event on the same audit timeline as the loop's work, a dry run
+  (`dry_run=True`) lists without changing anything, and an unreachable source
+  (no durable store, no git) yields nothing so a cold start stays
+  deterministic (issue #254). The reconcilers live in `reconcilers.py` over
+  the `ReconcileOperation` core contract (`core/reconcile.py`); the store
+  protocol gained `discard_reservation` for releasing a lock nothing holds.
+  `tests/test_reconcile.py` covers the operation, all five concrete
+  reconcilers, and the loop wiring.
 - A change's risk class is now decided by what it touches and the labels its
   issue carries (t-GH-262, epic #198): a versioned rules table in the core
   maps paths and labels to `low`/`medium`/`high`, with identity, secrets,

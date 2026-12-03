@@ -44,7 +44,7 @@ class BoardLoop:
     and result is auditable.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile: six distinct, caller-owned inputs
         self,
         *,
         fetch: Callable[[], list[BoardIssue]],
@@ -52,6 +52,7 @@ class BoardLoop:
         select_fn: Callable[[list[BoardIssue]], BoardIssue | None] = select,
         on_event: Callable[[str, dict[str, object]], None] | None = None,
         stop_requested: Callable[[], bool] | None = None,
+        reconcile: Callable[[bool], list[object]] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -60,11 +61,18 @@ class BoardLoop:
         ``dev-org interrupt`` stores its request there). The in-process half
         is ``request_stop``, called directly (by a signal handler or a test).
         The loop stops BETWEEN cycles and never cuts a running delivery.
+
+        ``reconcile`` is the startup leftover-state step (t-GH-255): a
+        callable run once before the first cycle, given the loop's dry-run
+        flag, that lists and repairs leftover state. It is optional so an
+        embedder that does not need startup reconciliation keeps the old
+        surface.
         """
         self.fetch = fetch
         self.deliver = deliver
         self.select_fn = select_fn
         self.on_event = on_event or _no_event
+        self.reconcile = reconcile
         #: Issues this run has already started; they are never re-picked.
         self._started: set[str] = set()
         self._stop_requested = False
@@ -124,6 +132,7 @@ class BoardLoop:
         max_cycles: int | None = None,
         sleep: Callable[[float], None] = time.sleep,
         interval_s: float = DEFAULT_INTERVAL_S,
+        dry_run: bool = False,
     ) -> int:
         """Run the loop and return how many deliveries were started.
 
@@ -133,7 +142,14 @@ class BoardLoop:
         bounds the run for tests and one-shot invocations; ``None`` runs
         until interrupted. ``sleep`` and ``interval_s`` pace the periodic
         re-fetch and are injectable so tests run without real waiting.
+
+        ``dry_run`` is the startup-reconcile mode (t-GH-255): before the
+        first cycle the loop runs its ``reconcile`` hook with the dry-run
+        flag, so the leftover state is listed without being changed; it also
+        skips starting real deliveries, so nothing is delivered at all.
         """
+        if self.reconcile is not None:
+            self.reconcile(dry_run)
         deliveries = 0
         cycles = 0
         while (max_cycles is None or cycles < max_cycles) and not self._stopping():

@@ -40,6 +40,7 @@ def work(args: argparse.Namespace) -> int:
         deliver=deliver,
         on_event=service._loop_event_sink(),
         stop_requested=service._loop_stop_marker(),
+        reconcile=service._reconcile_hook(args.repo),
     )
     if getattr(args, "loop", False):
         # A periodic run: the BoardLoop itself paces the re-fetch, so dev-org
