@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dev_org.core.board import (
     BoardIssue,
+    effective_priority,
     eligible,
     expected_files,
     has_expected_files,
@@ -269,3 +270,39 @@ def test_overlap_partners_lists_peer_ids_and_ignores_self_and_disjoint_peers():
     disjoint = issue("32", body="## Expected files\n- docs/work-protocol.md\n")
     assert overlap_partners(mine, (mine, overlapping, disjoint)) == ["31"]
     assert overlap_partners(mine, (mine, disjoint)) == []
+
+
+def test_effective_priority_ages_a_waiting_issue_one_band_per_round():
+    """Anti-starvation aging (AC5): waiting improves the effective priority.
+
+    Each round an issue has waited subtracts one from its priority number
+    (lower = better), never beyond 1, and an issue without an age entry is
+    unaffected.
+    """
+    issue_a = issue("1", labels=("prio:9",))
+    assert effective_priority(issue_a, {"1": 0}) == 9
+    assert effective_priority(issue_a, {"1": 4}) == 5
+    assert effective_priority(issue_a, {"1": 20}) == 1  # capped at the top band
+    assert effective_priority(issue_a, {}) == 9  # no age entry: unchanged
+
+
+def test_select_lets_a_long_waiting_lower_band_beat_fresh_higher_work():
+    """A prio:9 issue that has waited long is chosen over fresh prio:2 work.
+
+    Without aging the prio:2 always wins; with enough waiting rounds the
+    aged prio:9 competes as prio:1 and is selected first (AC5).
+    """
+    fresh = issue("20", labels=("prio:2",))
+    aged = issue("21", labels=("prio:9",))
+    chosen = select([fresh, aged], age={"21": 8})
+    assert chosen is not None
+    assert chosen.external_id == "21"
+
+
+def test_select_aging_does_not_displace_higher_priority_work_at_small_age():
+    """A small age must not jump a genuinely higher-priority issue (AC5)."""
+    fresh = issue("30", labels=("prio:1",))
+    aged = issue("31", labels=("prio:9",))
+    chosen = select([fresh, aged], age={"31": 3})
+    assert chosen is not None
+    assert chosen.external_id == "30"  # prio:1 still wins at age 3

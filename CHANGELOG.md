@@ -8,6 +8,13 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The selection now ages waiting issues (t-GH-335, AC5; ADR-DEV-023
+  anti-starvation): every round an issue stays unchosen improves its
+  effective priority by one step, never beyond the top band, so a
+  long-waiting lower-priority issue is not starved behind a stream of new
+  high-priority work. `select` takes an `age` map, `BoardLoop` records the
+  first-seen round and grows the age per cycle, and `effective_priority`
+  exposes the aged value for reports.
 - `dev-org ready-check <n>` now reports every gate an issue fails in one
   place (t-GH-335, AC3): its `prio:N` priority, the `ready` label, expected
   files, open dependencies, an open PR or branch, a human-decision label,
