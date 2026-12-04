@@ -35,6 +35,15 @@ LOOKS_LIKE_A_COMMAND = re.compile(
     r"^\s*\$?\s*(dev-org|uv |git |pytest|python|committed|ruff|mypy)\b", re.MULTILINE
 )
 NOT_RUN = re.compile(r"<!--\s*not run:\s*(.+?)\s*-->\s*$")
+# A documented command that cannot print what its page says without an
+# outside tool, and the tool it needs. `ready-check` reads the issue through
+# gh; `tmux --apply` asks the tmux server which sessions exist. Plain
+# `dev-org tmux` only prints the view and starts nothing, so it is not here.
+# Where the tool is absent the example is skipped by name instead of failing
+# (issue #355). The skip says nothing about how the command behaves there:
+# without tmux, `tmux --apply` ends in a traceback where `ready-check` says
+# plainly that gh is not installed.
+NEEDS_TOOL = (("dev-org ready-check", "gh"), ("dev-org tmux --apply", "tmux"))
 
 
 def pages() -> list[pathlib.Path]:
@@ -88,6 +97,9 @@ def test_the_documentation_shows_at_least_one_command():
 @pytest.mark.skipif(shutil.which("dev-org") is None, reason="the command is not installed")
 @pytest.mark.parametrize(("page", "command", "expected"), CASES, ids=[c[1][:40] for c in CASES])
 def test_a_documented_command_prints_what_the_page_says(page: str, command: str, expected: str):
+    for prefix, tool in NEEDS_TOOL:
+        if command.startswith(prefix) and shutil.which(tool) is None:
+            pytest.skip(f"{tool} is not installed, and `{command}` needs it")
     # Run with an isolated HOME so trace/config state from prior runs (the
     # overnight deliveries, a previous test) cannot leak in: the documented
     # output must be deterministic, not depend on what ~/.config/dev-org holds
