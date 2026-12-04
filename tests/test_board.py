@@ -14,6 +14,7 @@ from dev_org.core.board import (
     eligible,
     expected_files,
     has_expected_files,
+    inherited_priorities,
     overlap_partners,
     parse_blocked_by,
     priority_of,
@@ -166,9 +167,9 @@ def test_select_fills_a_priority_hole_when_the_highest_band_is_blocked():
     """Work-conserving selection (A87): a blocked high band releases the next.
 
     A prio:1 issue blocked by an open dependency must not stop the loop: the
-    highest *eligible* issue is picked, so an unblocked prio:3 issue is
-    delivered while the prio:1 waits. This is the priority-hole filling the
-    synthetic board proves.
+    highest *eligible* issue is picked. When the dependency itself is on the
+    board it inherits the prio:1 and runs first (AC6); when it is not, an
+    unblocked lower issue is delivered while the prio:1 waits.
     """
     board = [
         issue("30", labels=("prio:1",), blocked_by=("40",)),  # depends on #40 (open)
@@ -177,7 +178,15 @@ def test_select_fills_a_priority_hole_when_the_highest_band_is_blocked():
     ]
     chosen = select(board)
     assert chosen is not None
-    assert chosen.external_id == "31"  # the blocked prio:1 never starts
+    assert chosen.external_id == "40"  # the dependency inherits prio:1 (AC6)
+
+    board_without_dependency = [
+        issue("30", labels=("prio:1",), blocked_by=("40",)),  # #40 is not on the board
+        issue("31", labels=("prio:3",)),  # unblocked, lower band
+    ]
+    chosen = select(board_without_dependency)
+    assert chosen is not None
+    assert chosen.external_id == "31"  # hole filled: never idle behind the block
 
 
 def test_select_fills_a_priority_hole_when_the_highest_band_overlaps():
@@ -306,3 +315,39 @@ def test_select_aging_does_not_displace_higher_priority_work_at_small_age():
     chosen = select([fresh, aged], age={"31": 3})
     assert chosen is not None
     assert chosen.external_id == "30"  # prio:1 still wins at age 3
+
+
+def test_a_dependency_inherits_the_priority_of_its_highest_dependent():
+    """Priority inheritance (AC6): a prio:1 issue's dependency runs as prio:1.
+
+    A prio:4 issue that a prio:1 issue depends on cannot be left behind
+    mid-band: it inherits prio:1, so the chain is not starved behind
+    unrelated prio:2 work.
+    """
+    high = issue("61", labels=("prio:1",), blocked_by=("62",))
+    dependency = issue("62", labels=("prio:4",))
+    unrelated = issue("63", labels=("prio:2",))
+    # 62 is not eligible itself (it is not blocked), 61 is blocked; the
+    # dependency 62 is the eligible one that must win over 63.
+    board = [high, dependency, unrelated]
+    chosen = select(board)
+    assert chosen is not None
+    assert chosen.external_id == "62"  # inherited prio:1 beats the prio:2
+
+
+def test_priority_inheritance_propagates_through_a_chain():
+    """A chain A -> B -> C passes the priority all the way to the root."""
+    a = issue("71", labels=("prio:1",), blocked_by=("72",))
+    b = issue("72", labels=("prio:5",), blocked_by=("73",))
+    c = issue("73", labels=("prio:9",))
+    priorities = inherited_priorities([a, b, c])
+    assert priorities["73"] == 1  # the root dependency runs as prio:1
+    assert priorities["72"] == 1
+    assert priorities["71"] == 1
+
+
+def test_priority_inheritance_leaves_independent_issues_alone():
+    """An issue nobody depends on keeps its own (aged) priority."""
+    solo = issue("81", labels=("prio:7",))
+    priorities = inherited_priorities([solo])
+    assert priorities["81"] == 7

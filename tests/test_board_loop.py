@@ -84,12 +84,11 @@ def test_a_newly_unblocked_high_priority_issue_wins_the_next_cycle():
     """Precedence at the next selection (A87).
 
     A high-priority issue that becomes startable is chosen at the next
-    cycle. Cycle 1: a prio:1 issue is blocked by an open dependency, so an
-    unblocked prio:3 issue is delivered instead (hole filling). Cycle 2:
-    the dependency has been delivered (it leaves the board), so the prio:1
-    is now startable and wins the next choice even though lower-priority
-    work ran in between — fresh choice each cycle, no interrupt of a
-    started delivery.
+    cycle. Cycle 1: the prio:1 issue is blocked by its dependency, and the
+    dependency inherits prio:1 (AC6), so it is delivered first — that is
+    the work that unblocks the high band. Cycle 2: with the dependency
+    gone the prio:1 is startable and wins the next choice over the still
+    eligible lower-priority issue — fresh choice each cycle.
     """
     boards = iter(
         [
@@ -142,7 +141,7 @@ def test_a_newly_unblocked_high_priority_issue_wins_the_next_cycle():
 
     run_with(loop, [], max_cycles=2)
 
-    assert started == ["2", "1"]  # hole filled first, then precedence
+    assert started == ["9", "1"]  # the unblocking dependency first, then the high band
 
 
 def test_the_loop_leaves_an_ineligible_issue_for_later():
