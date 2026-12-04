@@ -140,7 +140,6 @@ voice bridge, which is a program of its own.
 | [OD-GEN-3](generations.md) | Who decides the switch | The owner, every time, at the command line | dev-org switches when the scorecard says qualified, and goes back by itself when its own check fails |
 | [OD-GEN-4](generations.md) | Whether part of the suite is held out | Yes, a small part on a second project, kept on a machine the hub's user cannot read | Nothing is held out |
 | [OD-GEN-6](generations.md) | A second engine as a cross-check | Not in the build of generation 2; a second model family answers the blind questions instead | A second engine builds five slices of every build, and each visible difference is a defect |
-| [OD-GEN-8](generations.md) | What the candidate for generation 2 leaves out | The seven things under GEN-R45; rented machines stay, with the example DEL-E19, and today's nine commands outside the daily surface stay, named in the help | Rented machines are left out too; or everything no surface page shows is left out, those too |
 | [OD-GEN-9](generations.md) | How a program version names its generation | The first number is the generation; generation 1 is tagged `1.0.0` before it builds anything | Versions count on as today, and only the record names the generation |
 | [OD-GEN-10](generations.md) | What becomes of the 85 acceptance rows of the inside document | A row counts only once it is an example on a page here; until then it refuses nobody | The rows mandatory from step 1 stay in the suite, and the dashboard, extension manifests and knowledge scopes become core |
 | [OD-GEN-11](generations.md) | How the switch is carried out | Four lines by hand; for some minutes no new work is picked | One command with a dry run that checks the record and does the four steps; or both generations run, as section 9.2 of the inside document says |
@@ -203,7 +202,7 @@ settled, and the open ones are written to agree with it.
 
 ## Settled by the owner
 
-On 4 December 2026 the owner approved the default of each of the twelve
+On 4 December 2026 the owner approved the default of each of the thirteen
 below. Each decision is stated on its page as a settled decision, and the
 pages are written to it.
 
@@ -219,6 +218,8 @@ pages are written to it.
 10. **The names of the daily commands** ([OD-CLI-2](surfaces/command-line.md)). Renamed now: `log` for `follow`, `say` for `steer`, `start` for `work --loop`. Each old name stays as an alias for one generation.
 11. **A plan before work, and review of each commit** ([OD-BOARD-12](surfaces/board-and-issues.md) and [OD-GIT-8](surfaces/commits-and-pull-requests.md)). Neither in this generation. The writer of a slice plans, in `## Why` and the criteria, and review is per pull request.
 12. **The layout of your own pull requests** ([OD-GIT-3](surfaces/commits-and-pull-requests.md)). Two layouts. The owner's sessions keep the project's own template; only dev-org's deliveries follow the commits page.
+
+13. **What generation 2 leaves out** ([OD-GEN-8](generations.md)). The seven things under GEN-R45 stay out; rented machines stay, and the nine commands outside the daily surface stay, named in the help (CLI-R34, CLI-E12). Settled with the original twelve on 4 December 2026.
 
 Three of these ask something more of the owner later: the money cap of a
 generation's budget (OD-GEN-5), the new repository for a fresh build
