@@ -27,6 +27,7 @@ from __future__ import annotations
 import json
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
@@ -577,6 +578,63 @@ class PostgresStore:
             self._commit_if_standalone()
             return True
         return False
+
+    def reserve_within_cap(
+        self, operation: dict[str, object], *, cap: Decimal
+    ) -> tuple[dict[str, object] | None, Decimal]:
+        """Record a charge only while its group's total stays within ``cap``.
+
+        A group is the rows that share ``operation`` and ``day``; each row
+        counts its ``charge_usd`` against the cap (issue #345, the spending
+        cap for rented machines). Two processes reserving at once must not
+        both pass a check made before either has written, so the check and
+        the insert run under one transaction-scoped advisory lock per group:
+        a second reserver waits until the first has committed and then sees
+        its row. A key that is already recorded is a retry and returns the
+        stored row without charging again; the caller decides whether that
+        row is the reservation it asked for. Any failure rolls back a
+        standalone call, so the lock is never left with a broken transaction.
+
+        Returns the stored row, or ``None`` when the charge would pass the
+        cap, together with the group's total before this charge.
+        """
+        key = str(operation.get("operation_key") or "")
+        if not key:
+            msg = "operation has no operation_key; cannot reserve it"
+            raise ValueError(msg)
+        group = f"{operation.get('operation')}:{operation.get('day')}"
+        charge = Decimal(str(operation["charge_usd"]))
+        try:
+            with self.conn.cursor() as cur:
+                cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (group,))
+                cur.execute("SELECT data FROM devorg_operations WHERE operation_key = %s", (key,))
+                existing = cur.fetchone()
+                cur.execute(
+                    "SELECT COALESCE(SUM((data->>'charge_usd')::numeric), 0) FROM devorg_operations "
+                    "WHERE data->>'operation' = %s AND data->>'day' = %s",
+                    (operation.get("operation"), operation.get("day")),
+                )
+                row = cur.fetchone()
+                total = Decimal(row[0]) if row else Decimal(0)
+                if existing is not None:
+                    stored: dict[str, object] | None = _load_operation(existing[0])
+                elif total + charge > cap:
+                    stored = None
+                else:
+                    cur.execute(
+                        "INSERT INTO devorg_operations (operation_key, data) VALUES (%s, %s)",
+                        (key, _dump_operation(operation)),
+                    )
+                    stored = operation
+        except BaseException:
+            # The lock is held until the transaction ends, and other processes
+            # wait for it without a timeout, so a failure must end it at once.
+            # Inside atomic() the outermost block owns that rollback.
+            if self._tx_depth == 0:
+                self.conn.rollback()
+            raise
+        self._commit_if_standalone()  # also releases the advisory lock
+        return stored, total
 
     @staticmethod
     def _is_stale_lease(operation: dict[str, object]) -> bool:

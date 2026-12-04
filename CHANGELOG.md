@@ -8,6 +8,17 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A rented machine can no longer be started without a spending cap that
+  every process shares (issue #345, epic #198; specification 7.2). A paid
+  run is off until `DEVORG_PAID_RUNS=on` is set, and is refused without a
+  daily cap in dollars in `DEVORG_SPEND_CAP_USD_PER_DAY` (there is no
+  default amount) or when the operations journal is the in-memory one.
+  `SpendGuard.reserve` holds the machine's rate times its lifetime as a
+  row in the PostgreSQL operations journal before the create, checking and
+  writing in one locked step so two processes reserving at once cannot
+  both slip under the cap; `SpendGuard.settle` records the actual cost
+  after the end, or keeps an unknown cost as unknown with the whole
+  reservation still counting, never as zero (A66).
 - The loop now reports interference skips as events (t-GH-335, AC2
   remainder): a candidate whose expected files overlap a delivery in
   flight is left for a later cycle, and `select` reports each such skip

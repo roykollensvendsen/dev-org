@@ -413,6 +413,23 @@ dev-org deliver --issue 77 --node targon --model engy/deepseek-v4-flash-0731
 dev-org follow --task t-GH-77       # watch: the delivery's distinct steps
 ```
 
+A paid run also needs a spending cap per day that every process shares. The
+guard that enforces it is in `src/dev_org/providers/spend.py`; the command
+that runs work in a rented machine (issue #369) is its first user. Until
+`DEVORG_PAID_RUNS=on` is set (only the exact value `on` counts) and
+`DEVORG_SPEND_CAP_USD_PER_DAY` holds a positive number of dollars, a paid run
+is refused with a message naming the setting; there is no built-in cap.
+Before a machine is made, its hourly rate times its lifetime is reserved in
+the PostgreSQL operations journal, and a machine that would take the day past
+the cap is refused. A run on the in-memory journal is refused as well, since
+a cap kept in one process is not shared with the next. The day is a calendar
+day in UTC. For example, a cap of one dollar a day:
+
+```bash
+export DEVORG_PAID_RUNS=on
+export DEVORG_SPEND_CAP_USD_PER_DAY=1
+```
+
 ## A day of work
 
 The everyday loop is *pick → watch → steer → review → merge*. Each stage is a
