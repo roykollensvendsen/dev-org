@@ -143,6 +143,63 @@ def ready_reasons(issue: BoardIssue) -> list[str]:
     return reasons
 
 
+def priority_of(issue: BoardIssue) -> int:
+    """The issue's priority number from its ``prio:N`` label; 9 when absent.
+
+    Exposed for reports (ready-check, flow) so the operator sees the same
+    ordering the selection uses, without depending on the private
+    ``_priority``.
+    """
+    return _priority(issue)
+
+
+def wait_reasons(issue: BoardIssue, *, peers: collections.abc.Iterable[BoardIssue] = ()) -> list[str]:
+    """Every reason the issue waits, for the operator's readiness report.
+
+    Combines the categorical gates (epic, human decision, policy), the
+    readiness gates (the ``ready`` label, open dependencies, expected
+    files), the work state (open PR, branch), and the interference gate:
+    an issue whose expected files overlap another open issue's cannot be
+    delivered safely while that peer is in flight, so the peer is named.
+    The reasons are ordered for a person reading them top-down; an empty
+    list means the issue is clear to start. ``eligible`` is this list's
+    first element, so the selection and the report cannot drift apart.
+    """
+    missing = ready_reasons(issue)
+    if "type:epic" in issue.labels:
+        missing.insert(0, "it is an epic, not a delivery")
+    if "needs:human" in issue.labels:
+        missing.insert(0, "it needs a human decision")
+    if any(kind in issue.labels for kind in ("area:policy", "area:mandate", "policy", "mandate")):
+        missing.insert(0, "it changes policy or mandate, which needs a human decision")
+    if issue.has_open_pr:
+        missing.append("it already has an open PR")
+    if issue.has_branch:
+        missing.append("a branch already exists for it")
+    overlapping = overlap_partners(issue, peers)
+    if overlapping:
+        joined = ", ".join(f"#{number}" for number in overlapping)
+        missing.append(f"its expected files overlap the open issues {joined}")
+    return missing
+
+
+def overlap_partners(issue: BoardIssue, peers: collections.abc.Iterable[BoardIssue]) -> list[str]:
+    """The external ids of peer issues whose expected files overlap this one's.
+
+    Two open deliveries must not touch the same file concurrently (issue
+    #335, interference gate); the report needs to name the peers that would
+    make this issue unsafe to start, not just say "overlap exists".
+    """
+    mine = expected_files(issue.body)
+    if not mine:
+        return []
+    return [
+        peer.external_id
+        for peer in peers
+        if peer.external_id != issue.external_id and (mine & expected_files(peer.body))
+    ]
+
+
 def eligible(issue: BoardIssue) -> str | None:
     """Why an issue is not eligible now, or None when it is.
 
@@ -151,23 +208,12 @@ def eligible(issue: BoardIssue) -> str | None:
     gates (an epic, a policy change, a human decision) apply to every issue
     and are reported first; the readiness gates (the ``ready`` label, an
     open dependency, an expected-files body) apply to delivery issues;
-    then the work state (PR, branch) and the delivery-kind gates.
+    then the work state (PR, branch) and the delivery-kind gates. The
+    report form (``wait_reasons``) is this function's first element, so the
+    two cannot drift apart.
     """
-    gates: list[str] = [
-        "it is an epic, not a delivery" if "type:epic" in issue.labels else "",
-        "it needs a human decision" if "needs:human" in issue.labels else "",
-        # Policy and mandate changes are decisions, not mechanical deliveries.
-        "it changes policy or mandate, which needs a human decision"
-        if any(kind in issue.labels for kind in ("area:policy", "area:mandate", "policy", "mandate"))
-        else "",
-        *ready_reasons(issue),
-        "it already has an open PR" if issue.has_open_pr else "",
-        "a branch already exists for it" if issue.has_branch else "",
-    ]
-    for reason in gates:
-        if reason:
-            return reason
-    return None
+    reasons = wait_reasons(issue)
+    return reasons[0] if reasons else None
 
 
 def _number(issue: BoardIssue) -> int:
@@ -217,7 +263,10 @@ __all__ = [
     "eligible",
     "expected_files",
     "has_expected_files",
+    "overlap_partners",
     "parse_blocked_by",
+    "priority_of",
     "ready_reasons",
     "select",
+    "wait_reasons",
 ]
