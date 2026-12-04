@@ -19,6 +19,21 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   both slip under the cap; `SpendGuard.settle` records the actual cost
   after the end, or keeps an unknown cost as unknown with the whole
   reservation still counting, never as zero (A66).
+- One command runs a job in a rented room and brings the result home
+  (issue #369, epic #198; specification 7.2, ADR-DEV-024). `dev-org
+  sandbox run --provider <name>` packs the repository at a commit as a git
+  bundle, reserves the room's worst-case cost through `SpendGuard` (issue
+  #345), makes one room with a lifetime, a spend cap, a closed network and
+  a `dev-org` label, runs one command (by default the test suite) in a
+  clone of the bundle, fetches the result files with their SHA-256 into a
+  directory outside the working tree, ends the room in `finally` and
+  settles what it cost, or keeps an unknown cost counting. Without
+  `DEVORG_PAID_RUNS=on`, without a daily cap, or with the cap reached, no
+  room is made and the command says why; it never runs the job locally
+  instead. No secret from the hub's environment reaches the room. No
+  provider has an adapter yet, so every real provider is refused by name
+  until the Cathedral adapter (issue #350) lands; `run_job` in
+  `providers/jobs.py` is built and tested against `FakeSandbox`.
 - The loop now reports interference skips as events (t-GH-335, AC2
   remainder): a candidate whose expected files overlap a delivery in
   flight is left for a later cycle, and `select` reports each such skip

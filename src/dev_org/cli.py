@@ -32,6 +32,7 @@ from dev_org.commands import node as _node
 from dev_org.commands import ready_check as _ready_check
 from dev_org.commands import reconstruct as _reconstruct
 from dev_org.commands import roles as _roles
+from dev_org.commands import sandbox as _sandbox
 from dev_org.commands import send as _send
 from dev_org.commands import session as _session
 from dev_org.commands import sessions as _sessions
@@ -65,6 +66,7 @@ COMMANDS: tuple[str, ...] = (
     "reconstruct",
     "ready-check",
     "roles",
+    "sandbox",
     "session",
     "sessions",
     "send",
@@ -95,6 +97,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "reconstruct": _reconstruct.reconstruct,
     "ready-check": _ready_check.ready_check,
     "roles": _roles.roles_cmd,
+    "sandbox": _sandbox.sandbox,
     "session": _session.session,
     "sessions": _sessions.sessions_cmd,
     "send": _send.send,
@@ -125,6 +128,7 @@ model = _model.model
 node = _node.node
 reconstruct = _reconstruct.reconstruct
 roles_cmd = _roles.roles_cmd
+sandbox = _sandbox.sandbox
 session = _session.session
 sessions_cmd = _sessions.sessions_cmd
 send = _send.send
@@ -188,6 +192,14 @@ def build_parser() -> argparse.ArgumentParser:
                 choices=("share", "query"),
                 default="query",
                 help="share a record or query the memory (default query)",
+            )
+        if name == "sandbox":
+            subparser.add_argument(
+                "action",
+                nargs="?",
+                choices=("run",),
+                default="run",
+                help="run: one job in a rented room, with its result brought home (default run)",
             )
         if name == "ready-check":
             subparser.add_argument(
