@@ -88,6 +88,20 @@ $ dev-org ready-check 999999 --json
 {"ready": false, "missing": ["no such issue"]}
 ```
 
+`dev-org merge` arms gated auto-merge for one PR at a time: it reads the
+open pull requests, applies the gates (not a draft, risk satisfied,
+review without a blocking finding), and arms at most one PR. Shadow mode
+logs `would merge` before any live arm, and `--off` is the one command
+that stops automatic merging. `--status` prints the durable state:
+
+```console
+$ dev-org merge --status
+dev-org merge: automatic merging is on; shadow rounds 0/3; armed PR: none.
+```
+
+A real run of `dev-org merge` needs the GitHub App credentials and opens
+no pull request itself: it only tells GitHub to merge the ready one.
+
 A real run reads the board, chooses, and delivers — it needs the GitHub
 App credentials above and opens a real PR.
 

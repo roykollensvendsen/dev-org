@@ -1,0 +1,818 @@
+"""Automatic PR merging behind gates, one at a time (t-GH-266).
+
+The merge step is a separate promotion boundary, never the implementer:
+the delivery engine opens a PR, and this module decides whether that PR may
+be armed for GitHub auto-merge. The decision is deterministic policy, not a
+model opinion, and it is the same whether the caller is the CLI, a scheduled
+watch, or a test double.
+
+The gates mirror the acceptance criteria:
+
+- a draft or partial PR is never armed;
+- the risk class's required reviews must exist and no blocking review finding
+  may be present;
+- required checks and strict up-to-date branch protection are relied on, so
+  GitHub itself only merges the tested, current head;
+- exactly one PR is armed at a time, and the next PR is rebased after a merge
+  before it is armed;
+- the merge identity is a service identity that is never an implementer.
+
+Shadow mode runs the same decisions for N rounds and logs ``would merge``
+without arming anything, so the gates can prove themselves before they are
+allowed to act (section 9.2: shadow, then canary). One command turns the
+service off; the state is durable, so a restart cannot forget it.
+
+The core owns the decision and the one-at-a-time rhythm. It knows only the
+``MergeGateway`` contract; the GitHub implementation (auto-merge through
+``gh pr merge --auto --rebase``, branch updates, PR reads) lives in the
+gateway layer (ADR-DEV-011/012).
+"""
+
+from __future__ import annotations
+
+import fcntl
+import inspect
+import json
+import logging
+import os
+import re
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
+
+from dev_org.policy.engine import MERGE, PolicyEngine, Rule
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+_LOG = logging.getLogger(__name__)
+
+#: The service identity that arms auto-merge. It is deliberately not any
+#: implementer identity (the delivery uses ``worker-1``).
+MERGE_IDENTITY = "promotion-service"
+
+#: Identities that implement deliveries. The merge identity may never be one
+#: of these; the service checks this at construction.
+IMPLEMENTER_IDENTITIES = frozenset({"worker-1"})
+
+#: Labels that mark a PR as partial work, which must never merge as finished.
+PARTIAL_LABELS = frozenset({"partial", "needs:split"})
+
+#: Default shadow rounds before the service may arm anything (HANDOVER §4.3).
+DEFAULT_SHADOW_ROUNDS = 3
+
+#: Risk classes, low to high, used for required-review policy and comparisons.
+RiskClass = Literal["low", "medium", "high"]
+RISK_ORDER: dict[str, int] = {"low": 0, "medium": 1, "high": 2}
+
+#: Labels that mark a change high risk when the risk classifier (t-GH-262) is
+#: not available to the caller. This is a fallback for the merge input, not a
+#: competing classifier: the caller may supply any decided class.
+HIGH_RISK_LABELS = ("identity", "secret", "policy", "migration", "ci", "activation")
+
+#: Where the durable on/off and shadow state lives.
+DEFAULT_STATE_PATH = Path.home() / ".config" / "dev-org" / "merge-state.json"
+
+
+@dataclass(frozen=True)
+class PullRequest:
+    """The PR facts the merge decision needs, shaped at the adapter edge.
+
+    ``required_checks`` and ``strict_up_to_date`` describe the branch
+    protection the auto-merge relies on; ``review_*`` describe the
+    independent review when one exists. ``risk`` is the class decided by the
+    caller's risk classifier (or the label fallback below).
+    """
+
+    number: str
+    title: str = ""
+    branch: str = ""
+    author: str = ""
+    implementer: str = ""
+    draft: bool = False
+    partial: bool = False
+    labels: frozenset[str] = frozenset()
+    risk: str = "low"
+    review_present: bool = False
+    review_required: bool = False
+    approvals: int = 0
+    required_reviews: int = 0
+    blocking_findings: int = 0
+    auto_merge_armed: bool = False
+    merged: bool = False
+    required_checks: bool = True
+    strict_up_to_date: bool = True
+    head_sha: str = ""
+    main_sha: str = ""
+
+    def __post_init__(self) -> None:
+        """Normalise the identifier and labels so callers may pass either form."""
+        object.__setattr__(self, "number", str(self.number))
+        object.__setattr__(self, "labels", frozenset(str(label) for label in self.labels))
+        object.__setattr__(self, "risk", str(self.risk).strip().lower())
+
+    @property
+    def is_draft(self) -> bool:
+        """Alias used by GitHub's PR shape."""
+        return self.draft
+
+    @property
+    def is_partial(self) -> bool:
+        """Whether this PR carries partial/unfinished work."""
+        if self.partial:
+            return True
+        labels = {label.lower() for label in self.labels}
+        if labels & PARTIAL_LABELS:
+            return True
+        return "partial delivery" in self.title.lower()
+
+    @property
+    def risk_class(self) -> str:
+        """Alias used by the risk classifier and the PR body."""
+        return self.risk
+
+    @property
+    def review_exists(self) -> bool:
+        """Alias: a review has run when one is present."""
+        return self.review_present
+
+    @property
+    def review_blocking(self) -> bool:
+        """Whether a review has a blocking finding."""
+        return self.blocking_findings > 0
+
+    @property
+    def is_auto_merge_armed(self) -> bool:
+        """Alias used by the GitHub PR shape."""
+        return self.auto_merge_armed
+
+
+@dataclass(frozen=True)
+class MergePolicy:
+    """The standing mandate for automatic merges.
+
+    ``required_reviews`` is the number of approving reviews each risk class
+    needs. ``merge_identity`` is the only actor that may arm auto-merge; it
+    must not appear in ``implementers``. ``require_branch_protection`` makes
+    the service refuse to arm when the adapter reports that required checks
+    or strict up-to-date are missing.
+    """
+
+    required_reviews: Mapping[str, int] = field(default_factory=lambda: {"low": 0, "medium": 0, "high": 1})
+    merge_identity: str = MERGE_IDENTITY
+    implementers: frozenset[str] = IMPLEMENTER_IDENTITIES
+    shadow_rounds: int = DEFAULT_SHADOW_ROUNDS
+    require_branch_protection: bool = True
+
+    def required_reviews_for(self, risk: str) -> int:
+        """How many approving reviews this risk class requires."""
+        return int(self.required_reviews.get(risk, 0))
+
+    def identity_is_separate(self) -> bool:
+        """Whether the merge identity is distinct from every implementer."""
+        return self.merge_identity not in self.implementers
+
+
+@dataclass(frozen=True)
+class MergeDecision:
+    """The outcome of one merge evaluation."""
+
+    action: Literal["arm", "would_arm", "wait", "skip", "disabled"]
+    reason: str
+    pr: str | None = None
+
+    @property
+    def armed(self) -> bool:
+        """Whether this decision armed auto-merge."""
+        return self.action == "arm"
+
+    @property
+    def would_merge(self) -> bool:
+        """Whether shadow mode would have armed auto-merge."""
+        return self.action == "would_arm"
+
+    @property
+    def ok(self) -> bool:
+        """Whether the PR passed the gates (armed now or in shadow)."""
+        return self.action in ("arm", "would_arm")
+
+
+@dataclass
+class MergeState:
+    """Durable merge-service state: on/off, shadow progress, and the armed PR."""
+
+    enabled: bool = True
+    shadow_rounds: int = DEFAULT_SHADOW_ROUNDS
+    rounds_completed: int = 0
+    armed_pr: str | None = None
+    last_main_sha: str = ""
+    last_action: str = ""
+    updated_at: str = ""
+
+    def __post_init__(self) -> None:
+        """Keep the shadow budget sane."""
+        self.shadow_rounds = max(0, int(self.shadow_rounds))
+        self.rounds_completed = max(0, int(self.rounds_completed))
+
+    def shadow_active(self) -> bool:
+        """Whether this run is still in shadow mode."""
+        return self.rounds_completed < self.shadow_rounds
+
+    def to_dict(self) -> dict[str, object]:
+        """The JSON shape persisted on disk."""
+        return {
+            "enabled": self.enabled,
+            "shadow_rounds": self.shadow_rounds,
+            "rounds_completed": self.rounds_completed,
+            "armed_pr": self.armed_pr,
+            "last_main_sha": self.last_main_sha,
+            "last_action": self.last_action,
+            "updated_at": self.updated_at,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object]) -> MergeState:
+        """Read the persisted shape; unknown fields are ignored."""
+        return cls(
+            enabled=bool(data.get("enabled", True)),
+            shadow_rounds=_as_int(data.get("shadow_rounds"), DEFAULT_SHADOW_ROUNDS),
+            rounds_completed=_as_int(data.get("rounds_completed"), 0),
+            armed_pr=str(data["armed_pr"]) if data.get("armed_pr") else None,
+            last_main_sha=str(data.get("last_main_sha") or ""),
+            last_action=str(data.get("last_action") or ""),
+            updated_at=str(data.get("updated_at") or ""),
+        )
+
+
+class MergeStateStore:
+    """Durable JSON state for on/off, shadow rounds, and the armed PR.
+
+    A missing file is the safe default (enabled, shadow). An unreadable or
+    corrupt file fails closed: the service is disabled rather than guessing
+    whether it may merge.
+    """
+
+    def __init__(self, path: str | Path | None = None) -> None:
+        """Bind the store to ``path``, ``DEVORG_MERGE_STATE``, or the default."""
+        configured = path or os.environ.get("DEVORG_MERGE_STATE") or DEFAULT_STATE_PATH
+        self.path = Path(configured)
+
+    def load(self) -> MergeState:
+        """Read the state; missing means defaults, corrupt means disabled."""
+        try:
+            text = self.path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return MergeState()
+        except OSError:
+            return MergeState(enabled=False, last_action="merge state is unreadable")
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            return MergeState(enabled=False, last_action="merge state is corrupt")
+        if not isinstance(data, dict):
+            return MergeState(enabled=False, last_action="merge state is corrupt")
+        return MergeState.from_dict(data)
+
+    def save(self, state: MergeState) -> None:
+        """Write the state atomically."""
+        state.updated_at = datetime.now(UTC).isoformat()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix(self.path.suffix + ".tmp")
+        temporary.write_text(json.dumps(state.to_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        temporary.replace(self.path)
+
+    @contextmanager
+    def lock(self) -> Iterator[None]:
+        """Serialize merge passes across processes on this host."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = self.path.with_suffix(self.path.suffix + ".lock")
+        with lock_path.open("w", encoding="utf-8") as handle:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+@runtime_checkable
+class MergeGateway(Protocol):
+    """The external PR operations the merge decision needs.
+
+    The core depends on this contract, never on GitHub (ADR-DEV-012). The
+    gateway service and test doubles implement it; the CLI wires the concrete
+    adapter.
+    """
+
+    def list_open_prs(self) -> Sequence[Mapping[str, object]]:
+        """Return the open PRs as mappings with the merge-relevant fields."""
+        ...
+
+    def arm_auto_merge(self, *, pr: str, actor: str, context: Mapping[str, object]) -> None:
+        """Arm GitHub auto-merge for one PR (``gh pr merge --auto --rebase``)."""
+        ...
+
+    def disarm_auto_merge(self, *, pr: str) -> None:
+        """Disarm auto-merge for one PR."""
+        ...
+
+    def rebase_pr(self, *, pr: str) -> bool:
+        """Rebase one PR's branch on main; False when it cannot be done."""
+        ...
+
+    def pr_merged(self, *, pr: str) -> bool:
+        """Whether a PR has merged."""
+        ...
+
+    def main_head_sha(self) -> str:
+        """The current head of the base branch."""
+        ...
+
+
+def make_merge_policy() -> PolicyEngine:
+    """The policy for the promotion service's merge action.
+
+    Only the ``promotion`` role may merge, and only with the three gate facts
+    present in the evaluation context. The worker profile has no merge rule,
+    so the policy engine denies an implementer by default.
+    """
+    return PolicyEngine(
+        version="1.0",
+        rules=[
+            Rule(
+                MERGE,
+                "allow",
+                roles=frozenset({"promotion"}),
+                requires=frozenset({"not_partial", "risk_satisfied", "review_satisfied"}),
+                reason="automatic merge behind gates is in the standing mandate",
+            )
+        ],
+    )
+
+
+def review_summary(reviews: Sequence[Mapping[str, object]]) -> tuple[bool, int, int]:
+    """Summarise reviews as ``(present, approvals, blocking_findings)``.
+
+    A ``CHANGES_REQUESTED`` review is a blocking finding. A review record may
+    also carry an explicit ``blocking`` flag from a future review mechanism.
+    """
+    present = False
+    approvals = 0
+    blocking = 0
+    for review in reviews:
+        state = str(review.get("state") or "").upper()
+        if state in {"APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"}:
+            present = True
+        if state == "APPROVED":
+            approvals += 1
+        if state == "CHANGES_REQUESTED" or bool(review.get("blocking")):
+            blocking += 1
+    return present, approvals, blocking
+
+
+def risk_from_labels(labels: Sequence[str]) -> RiskClass:
+    """A conservative fallback risk class from labels alone.
+
+    The real classifier (t-GH-262) reads paths and labels; this fallback lets
+    the merge service stay safe when that module is not wired. Explicit
+    ``risk:high``/``risk:medium``/``risk:low`` labels win, then the high-risk
+    area labels.
+    """
+    lowered = [str(label).lower() for label in labels]
+    for wanted in ("high", "medium", "low"):
+        if any(f"risk:{wanted}" in label or f"risk={wanted}" in label for label in lowered):
+            return wanted
+    if any(token in label for label in lowered for token in HIGH_RISK_LABELS):
+        return "high"
+    return "low"
+
+
+def risk_from_declaration(*texts: str) -> RiskClass | None:
+    """Read a ``Risk class: HIGH`` declaration from PR/issue text, if any."""
+    for text in texts:
+        match = re.search(r"risk(?:\s+class)?\s*[:\-]?\s*\**\s*(low|medium|high)\b", text, re.IGNORECASE)
+        if match:
+            return match.group(1).lower()  # type: ignore[return-value]
+    return None
+
+
+def higher_risk(first: str, second: str) -> RiskClass:
+    """The higher of two risk classes, defaulting unknown values to low."""
+    left = first if first in ("low", "medium", "high") else "low"
+    right = second if second in ("low", "medium", "high") else "low"
+    chosen = left if RISK_ORDER[left] >= RISK_ORDER[right] else right
+    result: RiskClass = cast("RiskClass", chosen)
+    return result
+
+
+def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
+    """Shape an adapter/test mapping into the merge decision's PR value."""
+    labels = tuple(_label_name(label) for label in _as_sequence(data.get("labels")))
+    return PullRequest(
+        number=str(data.get("number") or data.get("pr") or ""),
+        title=str(data.get("title") or ""),
+        branch=str(data.get("branch") or data.get("headRefName") or ""),
+        author=str(data.get("author") or data.get("author_login") or ""),
+        implementer=str(data.get("implementer") or ""),
+        draft=bool(data.get("draft") or data.get("isDraft") or data.get("is_draft")),
+        partial=bool(data.get("partial") or data.get("is_partial")),
+        labels=frozenset(labels),
+        risk=str(data.get("risk") or data.get("risk_class") or "low"),
+        review_present=bool(data.get("review_present") or data.get("review_exists") or data.get("review")),
+        review_required=bool(data.get("review_required")),
+        approvals=_as_int(data.get("approvals"), 0),
+        required_reviews=_as_int(data.get("required_reviews"), 0),
+        blocking_findings=_as_int(data.get("blocking_findings", data.get("blocking_reviews")), 0),
+        auto_merge_armed=bool(
+            data.get("auto_merge_armed") or data.get("is_auto_merge_armed") or data.get("auto_merge")
+        ),
+        merged=bool(data.get("merged")),
+        required_checks=bool(data.get("required_checks", True)),
+        strict_up_to_date=bool(data.get("strict_up_to_date", True)),
+        head_sha=str(data.get("head_sha") or data.get("headRefOid") or ""),
+        main_sha=str(data.get("main_sha") or ""),
+    )
+
+
+class MergeService:
+    """Decide and arm automatic PR merges, one at a time."""
+
+    def __init__(  # noqa: PLR0913 - the gateway, policy, state, store, event sink, and shadow override
+        self,
+        *,
+        gateway: MergeGateway,
+        policy: MergePolicy | None = None,
+        state: MergeState | None = None,
+        store: MergeStateStore | None = None,
+        on_event: Callable[[str, dict[str, object]], None] | None = None,
+        shadow_rounds: int | None = None,
+    ) -> None:
+        """Bind the service to its gateway, policy, and durable state.
+
+        ``state`` is used when given (tests); ``store`` persists it between
+        runs. ``shadow_rounds`` overrides the state's shadow budget for this
+        service, which is how a caller starts a measured shadow period.
+        """
+        self.gateway = gateway
+        self.policy = policy or MergePolicy()
+        if not self.policy.identity_is_separate():
+            msg = (
+                f"merge identity {self.policy.merge_identity!r} is also an implementer; "
+                "the merge identity must be separate"
+            )
+            raise ValueError(msg)
+        self.store = store
+        self.state = state or (store.load() if store is not None else MergeState())
+        if shadow_rounds is not None:
+            self.state.shadow_rounds = max(0, int(shadow_rounds))
+        self.on_event = on_event
+
+    # -- the decision -------------------------------------------------------
+
+    def evaluate(self, raw: PullRequest | Mapping[str, object]) -> MergeDecision:  # noqa: C901, PLR0911 - the gates are a flat checklist
+        """Decide one PR against every gate; never performs an action."""
+        pr = _coerce_pr(raw)
+        if not self.state.enabled:
+            return MergeDecision("disabled", "automatic merging is switched off", pr.number)
+        if pr.merged:
+            return MergeDecision("skip", "the PR is already merged", pr.number)
+        if pr.auto_merge_armed:
+            return MergeDecision("wait", "auto-merge is already armed", pr.number)
+        if pr.draft or pr.is_partial:
+            return MergeDecision("skip", "a draft or partial PR is never armed", pr.number)
+        if self.policy.require_branch_protection and not (pr.required_checks and pr.strict_up_to_date):
+            return MergeDecision(
+                "skip",
+                "required checks and strict up-to-date branch protection are not both configured",
+                pr.number,
+            )
+        if pr.risk not in RISK_ORDER:
+            return MergeDecision("skip", f"unknown risk class {pr.risk!r}", pr.number)
+        if self.policy.merge_identity in {pr.author, pr.implementer}:
+            return MergeDecision(
+                "skip",
+                "the merge identity may not merge a PR it implemented",
+                pr.number,
+            )
+        required = max(
+            self.policy.required_reviews_for(pr.risk),
+            pr.required_reviews,
+            1 if pr.review_required else 0,
+        )
+        review_present = pr.review_present or pr.approvals > 0 or pr.blocking_findings > 0
+        if required and not review_present:
+            return MergeDecision(
+                "skip",
+                f"risk class {pr.risk} requires {required} review(s), and no review exists",
+                pr.number,
+            )
+        if pr.approvals < required:
+            return MergeDecision(
+                "skip",
+                f"risk class {pr.risk} requires {required} approval(s), has {pr.approvals}",
+                pr.number,
+            )
+        if review_present and pr.blocking_findings:
+            return MergeDecision(
+                "skip",
+                f"review has {pr.blocking_findings} blocking finding(s)",
+                pr.number,
+            )
+        return MergeDecision(
+            "arm",
+            f"risk {pr.risk}, required reviews satisfied, no blocking review finding",
+            pr.number,
+        )
+
+    # -- the one-at-a-time pass --------------------------------------------
+
+    def run_once(self, prs: Sequence[PullRequest | Mapping[str, object]] | None = None) -> MergeDecision:
+        """Run one merge pass and return what it did.
+
+        The pass is serialized across processes by the state lock. It never
+        arms a second PR while one is already armed, and after a merge it
+        rebases the next PR before arming it (issue 13).
+        """
+        if self.store is None:
+            return self._run_once(prs)
+        with self.store.lock():
+            self.state = self.store.load()
+            decision = self._run_once(prs)
+            self.store.save(self.state)
+            return decision
+
+    def _run_once(  # noqa: C901, PLR0911 - the one-at-a-time state machine is a flat checklist
+        self, prs: Sequence[PullRequest | Mapping[str, object]] | None
+    ) -> MergeDecision:
+        """The serialized body of one pass."""
+        if not self.state.enabled:
+            return MergeDecision("disabled", "automatic merging is switched off")
+        raw_prs = list(prs) if prs is not None else list(self._list_open_prs())
+        open_prs = [_coerce_pr(raw) for raw in raw_prs]
+        open_prs = [pr for pr in open_prs if not pr.merged]
+
+        main_sha = self._main_sha(open_prs)
+        merged_since = False
+
+        # A PR armed by an earlier pass is the one in flight. Never arm a
+        # second one while it is still open.
+        if self.state.armed_pr:
+            previous = next((pr for pr in open_prs if pr.number == self.state.armed_pr), None)
+            if previous is not None and previous.auto_merge_armed:
+                return MergeDecision(
+                    "wait",
+                    f"PR #{previous.number} is merging; one PR at a time",
+                    previous.number,
+                )
+            if previous is None:
+                merged_since = self._pr_merged(self.state.armed_pr)
+                self.state.armed_pr = None
+            else:
+                # It is open but no longer armed (disarmed elsewhere); it may
+                # be evaluated again below like any other candidate.
+                self.state.armed_pr = None
+
+        armed = [pr for pr in open_prs if pr.auto_merge_armed]
+        if armed:
+            self.state.armed_pr = armed[0].number
+            return MergeDecision(
+                "wait",
+                f"PR #{armed[0].number} is merging; one PR at a time",
+                armed[0].number,
+            )
+
+        if main_sha and self.state.last_main_sha and main_sha != self.state.last_main_sha:
+            merged_since = True
+
+        decisions = [(pr, self.evaluate(pr)) for pr in open_prs]
+        candidate = next(((pr, decision) for pr, decision in decisions if decision.ok), None)
+        if candidate is None:
+            reason = decisions[0][1].reason if decisions else "no open PR"
+            self.state.last_action = f"no merge: {reason}"
+            return MergeDecision("skip", reason)
+
+        pr, decision = candidate
+        if self.state.shadow_active():
+            self.state.rounds_completed += 1
+            message = (
+                f"would merge PR #{pr.number} "
+                f"(shadow round {self.state.rounds_completed}/{self.state.shadow_rounds}: "
+                f"{decision.reason})"
+            )
+            self.state.last_action = message
+            self._record("merge.would_merge", {"pr": pr.number, "reason": decision.reason}, message)
+            return MergeDecision("would_arm", message, pr.number)
+
+        if merged_since:
+            rebased = self._rebase(pr)
+            if not rebased:
+                message = f"PR #{pr.number} could not be rebased after the previous merge"
+                self.state.last_action = message
+                self._record("merge.rebase_blocked", {"pr": pr.number}, message)
+                return MergeDecision("skip", message, pr.number)
+
+        context = {
+            "not_partial": not (pr.draft or pr.is_partial),
+            "risk_satisfied": True,
+            "review_satisfied": True,
+        }
+        self._arm(pr, context)
+        self.state.armed_pr = pr.number
+        self.state.last_main_sha = main_sha or self.state.last_main_sha
+        message = f"armed auto-merge for PR #{pr.number}: {decision.reason}"
+        self.state.last_action = message
+        self._record(
+            "merge.armed",
+            {"pr": pr.number, "risk": pr.risk, "reason": decision.reason},
+            message,
+        )
+        return MergeDecision("arm", message, pr.number)
+
+    # -- on/off -------------------------------------------------------------
+
+    def disable(self, *, disarm: bool = True) -> list[str]:
+        """Switch the service off and, by default, disarm live auto-merges.
+
+        Returns the PRs that were disarmed. The state is saved so a restart
+        cannot re-arm until the service is explicitly switched on.
+        """
+        self.state.enabled = False
+        self.state.armed_pr = None
+        disarmed: list[str] = []
+        if disarm:
+            for raw in self._list_open_prs():
+                pr = _coerce_pr(raw)
+                if pr.auto_merge_armed:
+                    self._call_gateway("disarm_auto_merge", pr=pr.number)
+                    disarmed.append(pr.number)
+        self.state.last_action = "automatic merging switched off"
+        self._save()
+        self._record("merge.disabled", {"disarmed": disarmed}, "automatic merging switched off")
+        return disarmed
+
+    def enable(self, *, shadow_rounds: int | None = None) -> None:
+        """Switch the service on; optionally start a fresh shadow budget."""
+        self.state.enabled = True
+        if shadow_rounds is not None:
+            self.state.shadow_rounds = max(0, int(shadow_rounds))
+            self.state.rounds_completed = 0
+        self.state.last_action = "automatic merging switched on"
+        self._save()
+        self._record("merge.enabled", {}, "automatic merging switched on")
+
+    # -- gateway helpers ----------------------------------------------------
+
+    def _list_open_prs(self) -> Sequence[Mapping[str, object]]:
+        """Read open PRs through whichever contract name the gateway exposes."""
+        for name in ("list_open_prs", "open_pull_requests", "pull_requests"):
+            method = getattr(self.gateway, name, None)
+            if callable(method):
+                result = method()
+                return result if isinstance(result, Sequence) else []
+        return []
+
+    def _arm(self, pr: PullRequest, context: Mapping[str, object]) -> None:
+        """Arm auto-merge with the service identity and the gate context."""
+        self._call_gateway(
+            "arm_auto_merge",
+            pr=pr.number,
+            actor=self.policy.merge_identity,
+            context=context,
+        )
+
+    def _rebase(self, pr: PullRequest) -> bool:
+        """Rebase the next PR; a missing optional method means nothing to do."""
+        for name in ("rebase_pr", "rebase_pull_request", "update_branch"):
+            method = getattr(self.gateway, name, None)
+            if callable(method):
+                return bool(method(pr=pr.number))
+        return True  # the gateway has no rebase operation; strict checks still apply
+
+    def _pr_merged(self, pr: str) -> bool:
+        """Whether a previously armed PR merged; unknown means assume it did."""
+        for name in ("pr_merged", "pull_request_merged", "is_merged"):
+            method = getattr(self.gateway, name, None)
+            if callable(method):
+                return bool(method(pr=pr))
+        return True
+
+    def _main_sha(self, prs: Sequence[PullRequest]) -> str:
+        """The base head, from a PR snapshot or the gateway when available."""
+        for pr in prs:
+            if pr.main_sha:
+                return pr.main_sha
+        method = getattr(self.gateway, "main_head_sha", None)
+        if callable(method):
+            return str(method())
+        return ""
+
+    def _call_gateway(self, name: str, **kwargs: object) -> object:
+        """Call a gateway method, passing only the keyword arguments it accepts."""
+        method = getattr(self.gateway, name)
+        return _call_supported(method, **kwargs)
+
+    def _save(self) -> None:
+        """Persist state when a store is bound."""
+        if self.store is not None:
+            self.store.save(self.state)
+
+    def _record(self, event_type: str, payload: dict[str, object], message: str) -> None:
+        """Log the decision and send it to the caller's event sink."""
+        _LOG.info("%s", message)
+        if self.on_event is not None:
+            self.on_event(event_type, payload)
+
+
+def _coerce_pr(raw: PullRequest | Mapping[str, object] | object) -> PullRequest:
+    """Normalise a PR value, mapping, or attribute-bearing test double."""
+    if isinstance(raw, PullRequest):
+        return raw
+    if isinstance(raw, Mapping):
+        return pull_request_from_mapping(raw)
+    return PullRequest(
+        number=str(getattr(raw, "number", "")),
+        title=str(getattr(raw, "title", "")),
+        branch=str(getattr(raw, "branch", "")),
+        author=str(getattr(raw, "author", "")),
+        implementer=str(getattr(raw, "implementer", "")),
+        draft=bool(getattr(raw, "draft", getattr(raw, "is_draft", False))),
+        partial=bool(getattr(raw, "partial", getattr(raw, "is_partial", False))),
+        labels=frozenset(str(label) for label in getattr(raw, "labels", ())),
+        risk=str(getattr(raw, "risk", getattr(raw, "risk_class", "low"))),
+        review_present=bool(getattr(raw, "review_present", getattr(raw, "review_exists", False))),
+        review_required=bool(getattr(raw, "review_required", False)),
+        approvals=int(getattr(raw, "approvals", 0)),
+        required_reviews=int(getattr(raw, "required_reviews", 0)),
+        blocking_findings=int(getattr(raw, "blocking_findings", 0)),
+        auto_merge_armed=bool(getattr(raw, "auto_merge_armed", getattr(raw, "is_auto_merge_armed", False))),
+        merged=bool(getattr(raw, "merged", False)),
+        required_checks=bool(getattr(raw, "required_checks", True)),
+        strict_up_to_date=bool(getattr(raw, "strict_up_to_date", True)),
+        head_sha=str(getattr(raw, "head_sha", "")),
+        main_sha=str(getattr(raw, "main_sha", "")),
+    )
+
+
+def _call_supported(method: Callable[..., object], **kwargs: object) -> object:
+    """Call ``method`` with the subset of keyword arguments it declares."""
+    try:
+        parameters = inspect.signature(method).parameters
+    except TypeError, ValueError:
+        return method(**kwargs)
+    if any(parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters.values()):
+        return method(**kwargs)
+    accepted = {name: value for name, value in kwargs.items() if name in parameters}
+    return method(**accepted)
+
+
+def _label_name(label: object) -> str:
+    """A label name from a string or a GitHub label mapping."""
+    if isinstance(label, Mapping):
+        return str(label.get("name") or "")
+    return str(label)
+
+
+def _as_sequence(value: object) -> Sequence[object]:
+    """A sequence value, or an empty one for None/scalars."""
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        return value
+    return ()
+
+
+def _as_int(value: object, default: int) -> int:
+    """An integer value, or ``default`` when it is not one."""
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, int):
+        return value
+    try:
+        return int(str(value))
+    except TypeError, ValueError:
+        return default
+
+
+__all__ = [
+    "DEFAULT_SHADOW_ROUNDS",
+    "DEFAULT_STATE_PATH",
+    "HIGH_RISK_LABELS",
+    "IMPLEMENTER_IDENTITIES",
+    "MERGE_IDENTITY",
+    "PARTIAL_LABELS",
+    "RISK_ORDER",
+    "MergeDecision",
+    "MergeGateway",
+    "MergePolicy",
+    "MergeService",
+    "MergeState",
+    "MergeStateStore",
+    "PullRequest",
+    "RiskClass",
+    "higher_risk",
+    "make_merge_policy",
+    "pull_request_from_mapping",
+    "review_summary",
+    "risk_from_declaration",
+    "risk_from_labels",
+]

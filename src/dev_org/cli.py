@@ -26,6 +26,7 @@ from dev_org.commands import inbox as _inbox
 from dev_org.commands import init as _init
 from dev_org.commands import interrupt as _interrupt
 from dev_org.commands import knowledge as _knowledge
+from dev_org.commands import merge as _merge
 from dev_org.commands import message as _message
 from dev_org.commands import model as _model
 from dev_org.commands import node as _node
@@ -60,6 +61,7 @@ COMMANDS: tuple[str, ...] = (
     "inbox",
     "interrupt",
     "knowledge",
+    "merge",
     "message",
     "model",
     "node",
@@ -91,6 +93,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "inbox": _inbox.inbox,
     "interrupt": _interrupt.interrupt,
     "knowledge": _knowledge.knowledge,
+    "merge": _merge.merge,
     "message": _message.message,
     "model": _model.model,
     "node": _node.node,
