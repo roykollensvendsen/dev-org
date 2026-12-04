@@ -112,7 +112,12 @@ def test_a_documented_command_prints_what_the_page_says(page: str, command: str,
             # kill the shared server to make it green). Point TMUX_TMPDIR at
             # the isolated directory so the command reaches its own throwaway
             # server and never the operator's (issue #329 follow-up).
+            # TMUX is set in any shell that itself runs inside tmux, and it
+            # names that server's socket, which tmux prefers over TMUX_TMPDIR.
+            # Left in place it would send `tmux --apply` back to the shared
+            # server, where it removes the sessions of deliveries in flight.
             env = {**os.environ, "HOME": isolated_home, "TMUX_TMPDIR": isolated_home}
+            env.pop("TMUX", None)
             r = subprocess.run(  # noqa: S602 - the documented command under test
                 command, shell=True, capture_output=True, text=True, cwd=ROOT, env=env, check=False
             )
