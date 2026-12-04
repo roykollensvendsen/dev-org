@@ -67,7 +67,11 @@ COMMAND_HELP: dict[str, str] = {
 #: The default GitHub repository deliveries run against.
 _REPO_DEFAULT = "roykollensvendsen/dev-org"
 
-_REPO = Option(("--repo",), "the GitHub repository to read or deliver on", default=_REPO_DEFAULT)
+_REPO = Option(
+    ("--repo",),
+    "the GitHub repository to read or deliver on, or local:<dir> for the file-based board",
+    default=_REPO_DEFAULT,
+)
 _WORKSPACE = Option(("--workspace",), "the working copy the engine should use")
 _DRY_RUN = Option(("--dry-run",), "show what would be done without writing it", action="store_true")
 _NODE = Option(

@@ -59,8 +59,10 @@ in flight), and delivers it. A waiting issue ages one priority step per
 cycle, so a long-waiting lower-priority issue is not starved behind a
 stream of fresh high-priority work, and a dependency the high-priority
 work needs inherits that priority so the chain is not starved behind
-unrelated work. A dry run shows the shape of the
-choice and opens nothing:
+unrelated work. `--repo local:<directory>` reads the file-based board
+adapter instead of GitHub: one JSON file per issue in that directory,
+with no token and no network — the same selection end to end. A dry run
+shows the shape of the choice and opens nothing:
 
 ```console
 $ dev-org work --dry-run

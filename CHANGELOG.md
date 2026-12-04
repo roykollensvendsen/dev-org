@@ -8,6 +8,14 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `dev-org work` (and `deliver`) now accept `--repo local:<directory>` for
+  the file-based board adapter (t-GH-335, AC4): issues live as one JSON
+  file each, and the selection, readiness gate, aging, and inheritance all
+  run against them exactly as against GitHub — with no token and no
+  network. This is the documented end-to-end form of the synthetic-board
+  acceptance case A87. `_fetch_open_issues` dispatches on the `local:`
+  prefix; `_fetch_local_issues` reads the adapter and resolves
+  dependencies against its own open set.
 - The selection now inherits priority through dependency chains
   (t-GH-335, AC6; ADR-DEV-023 priority inheritance): an issue the
   highest-priority work depends on runs at that priority, so a dependency

@@ -59,6 +59,7 @@ from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.core.work_view import _describe as _describe_payload
 from dev_org.gateway.github import GitHubAdapter
+from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
@@ -1506,9 +1507,15 @@ def _gh() -> str:
 def _fetch_open_issues(repo: str) -> list[BoardIssue]:
     """Open issues as the selector sees them, from the authenticated board.
 
-    A PR for the same branch counts as already in flight, so the loop does
-    not start a second delivery for it.
+    ``repo`` is either a GitHub ``owner/name`` or ``local:<directory>`` for
+    the file-based board adapter (issue #335 AC4): a local board lets a
+    developer exercise the selection and the loop end-to-end without a live
+    board or GitHub token, which is what the synthetic-board acceptance case
+    A87 demands. A PR for the same branch counts as already in flight, so
+    the loop does not start a second delivery for it.
     """
+    if repo.startswith("local:"):
+        return _fetch_local_issues(repo.removeprefix("local:"))
     gh = _gh()
     probe = subprocess.run(  # noqa: S603 - gh with our own arguments
         # --limit 500: gh defaults to the 30 newest open issues, so with more
@@ -1565,6 +1572,43 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
             )
         )
     return result
+
+
+def _fetch_local_issues(directory: str) -> list[BoardIssue]:
+    """Open issues from the file-based local board adapter (issue #335 AC4).
+
+    Reads every issue file the ``LocalBoard`` stores (one JSON file per
+    issue, skip the ``Done`` ones), in the same shape the GitHub path
+    produces: labels, body, open PR and resolved dependencies. A local
+    board has no PR state, so ``has_open_pr`` stays false and a blocked_by
+    reference counts only while the referenced issue is also on the board —
+    matching the open-set resolution of the GitHub path.
+    """
+    board = LocalBoardAdapter(board=_local_board(directory))
+    open_issues = board.fetch_changes()
+    open_numbers = {str(issue["external_id"]) for issue in open_issues}
+    result: list[BoardIssue] = []
+    for raw in open_issues:
+        external_id = str(raw["external_id"])
+        raw_labels = raw.get("labels")
+        labels_values = raw_labels if isinstance(raw_labels, list) else []
+        labels = frozenset(str(label) for label in labels_values)
+        body = str(raw.get("body") or "")
+        result.append(
+            BoardIssue(
+                external_id=external_id,
+                title=str(raw.get("title") or external_id),
+                labels=labels,
+                body=body,
+                blocked_by=frozenset(n for n in parse_blocked_by(body) if n in open_numbers),
+            )
+        )
+    return result
+
+
+def _local_board(directory: str) -> LocalBoard:
+    """The LocalBoard store over a directory, created when missing."""
+    return LocalBoard(directory)
 
 
 def _apply_tmux_view(
