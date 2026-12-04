@@ -65,6 +65,18 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   `FakeSandbox` is the in-memory stand-in. The contract tests take a
   factory so a real adapter can be held to them later; so far they have
   run against the stand-in only. `ExecutionBackend` is unchanged.
+- The specification is now read from the outside in (specification 0.42).
+  The pages under `spec/` describe dev-org as a black box and specify by
+  example what the operator sees on each surface: the command line, the log,
+  tmux, voice from the phone, the board and issues, and commits and pull
+  requests. They also say what one delivery promises and how a new generation
+  is built and compared with the one before it. Every rule and example has an
+  identifier and a status, `built` or `target`. A `built` one names the test
+  that proves it, and `tests/test_spec_examples.py` fails when that test is
+  missing, when a page loses its form, or when the counts on the start page
+  drift. The documentation skill now points agents at these pages. The
+  product itself does not change with this entry: nearly every example is
+  `target`, and that count is the measured gap the next iteration works on.
 - A rented remote node is now refused by name until it is switched on
   (t-GH-292, epic #198): `deliver` and `work` with `--node targon` or
   `--node hippius` stop with a message naming the node and the

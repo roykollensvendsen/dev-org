@@ -1,0 +1,1161 @@
+# What one delivery promises
+
+A delivery is the whole course of one issue through dev-org, from picked to
+merged or stopped. This page says what dev-org promises on that course: the
+steps, the limits, what it does when something fails, and what it never does.
+The operator reads it to know what to expect and what to do; an agent reads
+it to build the delivery path and its tests. It covers deliveries on a hub
+with one project. They run on the node `local`, unless the operator names a
+rented node, which OD-GEN-8 keeps with one example (DEL-E19). Levels of
+autonomy that a project can switch are the open decision OD-DEL-12.
+
+## In short
+
+Each line is a requirement on the finished system. Today's product meets only
+some of them: the "Today:" sentence of each rule says where it differs.
+
+- One issue becomes one pull request: picked, worked on, checked, merged, closed, cleaned up. Every step is a line in the log.
+- Every start has an end. An attempt ends as merged, partial, failed or stopped, and the line says why.
+- dev-org never pushes to the main branch, and a partial delivery never closes its issue.
+- One delivery per issue at a time, and one loop per hub. No model runs while a pull request waits for checks.
+- The limits are few, and each is one line in the settings file: 30 minutes per attempt, 3 failed attempts, 2 deliveries at once, quiet after 10 minutes.
+- dev-org supervises itself and changes only what it created. What it cannot solve, it hands to the operator with the exact way to answer.
+- The engine gets one brief and the operator's words. An issue's text reaches it only as the operator approved it, and what the engine says it used is shown as claimed.
+- Today: the program stops when the pull request opens. A shell script outside it merges and supervises, and the loop's start kills engine processes it did not create.
+
+## What the operator sees
+
+### One delivery, step by step
+
+This is the story's issue #11, "The cart total includes shipping", in the
+project `example/shop`, on Wednesday 2 December 2026. Times are CET. This is
+the target: today the program takes steps 1 to 8, with the push before the
+local checks, and stops there.
+
+| Step | What dev-org does | State after |
+|---|---|---|
+| 1 | 09:00:05. Picks #11: highest priority, ready, nothing it depends on is open. | ready |
+| 2 | 09:00:05. Makes the checks of DEL-R33. Makes the working copy and the branch `devorg/11-cart-total-shipping` from the newest main branch. | ready |
+| 3 | 09:00:07. Starts attempt 1: engine opencode, model deepseek-v4-flash, node local. | running |
+| 4 | 09:06:40 and 09:10:15. Records each commit the engine makes, and each edit. | running |
+| 5 | 09:10:50. Sees the engine's turn end after 10m 43s. From here no model runs for #11. | running |
+| 6 | 09:11:30. Moves the branch onto the newest main branch if that has moved (a rebase; it had not). Runs the project's own checks in the working copy: passed, in 38s. | running |
+| 7 | 09:11:45. Pushes the branch. | running |
+| 8 | 09:11:48. Opens pull request #21 under its own identity. | checking |
+| 9 | Until 09:19:30. Waits for the checks. No model runs. The loop is free, and picks #12 at 09:12:05. | checking |
+| 10 | 09:19:30. Reads the result: 6 of 6 checks passed, in 7m 42s. | checking |
+| 11 | 09:20:02. Merges #21 under the rule of DEL-R21. Makes sure that issue #11 is closed and shows done on the board (DEL-R4). | done |
+| 12 | 09:20:03. Removes what it made for #11: the working copy, the local branch, the branch on GitHub, tmux window `11`. | done |
+
+The events, in order: `delivery.picked`, `delivery.started`, `work.committed`
+and `work.edited`, `session.ended`, `checks.local`, `branch.pushed`,
+`pr.opened`, `pr.checks`, `pr.merged`, `issue.closed`, `cleanup.done`. Steps
+2 and 9 write none, unless step 2 refuses (`delivery.refused`).
+
+`running` lasts from `delivery.started` until the pull request waits for
+checks, or the attempt ends, so it includes dev-org's own rebase, checks and
+push. A later attempt on an open pull request turns `checking` at its push.
+
+Why one at a time in this story: #11, #12 and #13 all expect to touch
+`shop/templates/cart.html`. So each is picked at a look after the one before
+it leaves `running` (DEL-R15).
+
+**Example DEL-E1.** The log lines of #11 from picked to done; `edited` lines are left out. Status: target.
+<!-- not run: target example; the product does not print this yet -->
+```text
+09:00:05  #11  picked         The cart total includes shipping
+                              why: priority 1, ready, depends on nothing open
+09:00:07  #11  started        attempt 1: opencode, deepseek-v4-flash, local
+09:06:40  #11  committed      feat: Add shipping to the cart total (3 files)
+09:10:15  #11  committed      test: Cover a cart that qualifies for… (1 file)
+09:10:50  #11  engine done    turn ended after 10m 43s; 2 commits
+09:11:30  #11  checks passed  local checks, in 38s
+09:11:45  #11  pushed         devorg/11-cart-total-shipping
+09:11:48  #11  PR opened      #21; waits for checks; no model runs
+09:19:30  #11  checks passed  PR #21: 6 of 6, in 7m 42s
+09:20:02  #11  merged         PR #21 by dev-org
+                              rule: checks green, complete, not protected
+09:20:02  #11  closed         done in 19m 57s, 1 attempt; the board shows done
+                              used: 10m 43s, 41k tokens, USD 0.12 (claimed)
+09:20:03  #11  cleaned up     working copy, local branch, the branch on GitHub,
+                              tmux window 11
+```
+
+How to read it:
+
+- One line is one step dev-org took or checked itself. After `engine done` no model runs: the 8m 14s from `PR opened` to `merged` cost no model time.
+- `merged` says who merged and under which rule. `cleaned up` is the end: nothing of #11 is left on the hub, and its branch is gone from GitHub.
+- Each change of state also shows in `dev-org status`, in tmux window `11` and on the board. The layout of a line belongs to the log page, `spec/surfaces/log.md`.
+
+### Before the first delivery: is the hub ready?
+
+**Example DEL-E2.** `dev-org doctor` on the hub at 08:59, with everything in place. Status: target.
+<!-- not run: target example; the command does not exist yet -->
+```text
+$ dev-org doctor
+all 14 in place, 1 note
+example/shop, checked 08:59 CET
+
+  program     ok    version 1.0.0, installed, not a development checkout
+  folders     ok    ~/.config/dev-org and ~/.local/state/dev-org, yours only
+  git         ok    installed
+  identity    ok    dev-org's own GitHub identity: id and key in place
+  github      ok    example/shop: may read issues, push, open and merge PRs
+  main        ok    protected: it changes only through a pull request
+  clone       ok    dev-org's own clone of example/shop, up to date
+  engine      ok    opencode 2.4.3, the version dev-org was tested with
+  model       ok    deepseek-v4-flash answers, and the engine uses it
+  checks      ok    the project's check command is set and starts
+  log         ok    the log store answers
+  tmux        ok    installed
+  loop        ok    not running; no other loop on this hub
+  leftovers   ok    nothing dev-org made is left without a delivery
+  isolation   note  the engine runs as your user, with no container.
+                    This is an accepted risk for this generation.
+
+start the loop with:
+  dev-org start
+```
+
+How to read it:
+
+- This page owns which checks are made and which are required (DEL-R32). The layout belongs to the command-line page: CLI-R24, and CLI-E20 for a `MISSING` line. A development checkout is a source folder that somebody edits.
+- The `isolation` note is printed every time (DEL-R31). dev-org reads the settings of the repository and never changes them: a `MISSING` line for `main` names the setting the owner must change on GitHub.
+
+## Rules
+
+### The course of a delivery
+
+**DEL-R1** `target` A delivery must take the steps of the walk-through in that
+order. Each step must write its event before the next step starts. Today: the
+branch is pushed before the local checks, and the program stops when the pull
+request opens. See DEL-E1.
+
+The loop works at a look: it reads GitHub, merges what may merge, starts the
+next attempt of each failed delivery, then picks. A review in which the
+operator asks for changes also starts a next attempt (GIT-R28). A later
+attempt has no `picked` line. On an open pull request it has no `PR opened`
+line either: its push makes that pull request wait for checks again.
+
+**DEL-R2** `target` Every start must have an end. Each `delivery.started` is
+followed by exactly one end for that attempt: `pr.merged`, or
+`delivery.finished` with `PARTIAL`, `FAILED` or `stopped` and the reason.
+Today: a failed attempt is recorded as `loop.delivered` with result "1", the
+same event as a success. See DEL-E1, DEL-E4 and DEL-E12.
+
+The issue then shows done, partial, failed or waiting. It needs the operator
+once the attempts are used up, after a question, and after `dev-org stop
+<issue>`. `session.ended` is written only when the engine's turn ends by
+itself or dev-org ends it.
+
+**DEL-R3** `target` No model may run for a delivery that is `checking`. The
+engine's session ends before the pull request opens, and dev-org starts none
+until checks fail. Today: the program leaves the session before it opens the
+pull request, but no test proves that no engine process outlives it.
+
+**DEL-R4** `target` An issue must be closed only by the merge of a complete
+pull request that carries the closing line. dev-org then closes it itself if
+it is still open, moves it to done on the board, and only then writes
+`issue.closed`, trying again at every look. Today: the board is not moved.
+See DEL-E1.
+
+### What dev-org never does
+
+**DEL-R5** `target` dev-org must never push to the main branch. It pushes only
+branches whose names start with `devorg/`; the main branch changes only when
+a pull request is merged. Today: dev-org's own code pushes only the delivery
+branch, but the engine holds the operator's credentials. See DEL-E1.
+
+**DEL-R6** `target` A partial delivery must become a draft pull request
+labelled `partial` and `needs:split`. Its text must hold no closing word
+before the issue's number, in any sentence. Today: the draft and both labels
+are made, and
+`tests/test_delivery.py::test_a_budget_reached_delivery_opens_a_draft_pr_that_does_not_close`
+proves that much. But the draft ends "it does not close" and the issue's
+number, and GitHub's keyword rule does not read "not". See DEL-E4.
+
+**DEL-R7** `target` An attempt in which the engine changed nothing must open
+no pull request. Today: this holds in a fresh working copy, and
+`tests/test_delivery.py::test_a_delivery_with_no_engine_commit_opens_no_pr`
+proves that much. In a working copy kept from an earlier attempt, the old
+commits are taken for new work. See DEL-E12.
+
+**DEL-R8** `target` Only one delivery of an issue may be in flight at a time,
+whoever asks; the loop and `dev-org deliver` take the same lock on the hub.
+It is in flight from `picked` until the merge, `PARTIAL`, used-up attempts or
+a refusal. A `stopped` end that a person caused also ends it: `dev-org stop
+<issue>`, `ready` taken off, or the issue or pull request closed. Today: a
+claim guards this only while PostgreSQL answers; two loops have picked the
+same issues. See DEL-E3.
+
+**DEL-R9** `target` Only one loop may run on a hub. `dev-org start` while it
+runs must start nothing, say so, and exit 0. While it is paused, the command
+tests the cause again: it resumes the loop, or says why not and exits with
+code 1. A second project in the settings is refused. Today: two loops have
+run at once. See DEL-E3 and DEL-E10.
+
+**Example DEL-E3.** At 09:31 the operator asks for what already runs: a second loop, then a second delivery of #13. Status: target.
+<!-- not run: target example; start does not exist yet, and deliver takes --issue and prints other words -->
+```text
+$ dev-org start
+loop already running since 09:00 CET
+nothing was started
+$ dev-org deliver 13
+error: #13 was refused: a delivery of #13 is already in flight
+  why:  attempt 1 started at 09:21 CET
+  next: dev-org show 13
+[exit 1]
+```
+
+**DEL-R10** `target` dev-org must change only what it created, on the hub and
+on GitHub: its branches, pull requests, labels and comments, its working
+copies, processes and tmux windows. Today: the merging script also rebases
+and merges pull requests that a person opened. See DEL-E15 for processes.
+
+### Limits
+
+| Limit | Value | Line in `[limits]` | What the log says when it is reached |
+|---|---|---|---|
+| The loop looks at the board | every 60 seconds (OD-DEL-10) | `look_every = "60s"` | Nothing. It is a rhythm, not a ceiling. |
+| Engine time for one attempt | 30 minutes | `attempt_time = "30m"` | `PARTIAL` `attempt 1 after 30m 54s: out of time, 2 of 4 criteria met (claimed)`. See DEL-E4. |
+| Failed attempts on one issue before it needs the operator | 3 | `attempts_per_issue = 3` | `NEEDS YOU` `stopped: 3 of 3 attempts failed; fix the cause`, then `next: dev-org deliver 13`. See DEL-E12. |
+| Deliveries running at once | 2, and only when their expected files do not overlap | `running_at_once = 2` | `idle` `2 of 2 deliveries are running` |
+| No sign of life before a delivery is shown as quiet | 10 minutes | `quiet_after = "10m"` | `QUIET` `no sign of life for 10m 00s`, then whether the engine still runs. See DEL-E13. |
+| Time for the local checks of one attempt | 10 minutes | `local_checks_time = "10m"` | `CHECKS FAILED` `local checks did not end within 10m` |
+| Wait for the checks on a pull request | 60 minutes | `checks_time = "60m"` | `CHECKS FAILED` `PR #22: the checks did not end within 60m` |
+
+**DEL-R11** `target` Every limit must be read from the `[limits]` table of
+`~/.config/dev-org/config.toml`; an absent line means the value above. A
+duration is a whole number above zero followed by `s`, `m` or `h`. A file
+that cannot be read, or a key or value that does not parse, starts nothing:
+dev-org names the file, line and key, and exits with code 1. Today: the
+values are constants; only the look interval can be set. See DEL-E16.
+
+**DEL-R12** `target` When an attempt has used its engine time, dev-org must
+end the session, commit what the engine left, and run the local checks. It
+pushes the branch whatever their result, opens the draft of DEL-R6, starts no
+further attempt, and asks the operator to approve a split. The question says
+whether the checks passed, so work that only ran late is told apart from
+half-done work. A branch with no change at all ends as `FAILED` `no_change`
+instead. CLI-E5 and CLI-E10 show the split and its approval. Today: no
+checks, and the split is only asked for in the draft's text. See DEL-E4.
+
+**Example DEL-E4.** Yesterday at 16:40: issue #16 runs out of time and becomes draft pull request #19; `dev-org log 16`, read yesterday at 16:41, with `edited` lines left out. Status: target.
+<!-- not run: target example; the product does not print this yet -->
+```text
+16:09:30  #16  started        attempt 1: opencode, deepseek-v4-flash, local
+16:39:30  #16  engine done    ended by dev-org after 30m 00s: out of time; 2
+                              commits
+16:39:35  #16  committed      chore: Keep unfinished work… (2 files, by dev-org)
+16:40:13  #16  CHECKS FAILED  local checks: 2 tests failed
+                              (test_export_has_one_row_per_order_line), in 38s
+16:40:20  #16  pushed         devorg/16-orders-export
+16:40:24  #16  PR opened      #19, a draft, labelled partial and needs:split
+16:40:24  #16  PARTIAL        attempt 1 after 30m 54s: out of time, 2 of 4
+                              criteria met (claimed)
+                              used: 30m 00s, 96k tokens, USD 0.27 (claimed)
+16:40:24  #16  NEEDS YOU      split: the local checks fail, so the work is not
+                              finished; read the proposed split on #16
+                              next: dev-org show 16
+                              next: dev-org approve 16
+```
+
+How to read it: the issue stays open, and no second attempt starts. The
+commit at 16:39:35 is dev-org's own (DEL-R13).
+
+**DEL-R13** `built` A commit that dev-org makes for the engine must hold only
+files the engine was seen to touch, never every changed file. See DEL-E4.
+Proof: `tests/test_delivery.py::test_a_leftover_commit_stages_only_the_engine_named_files`.
+
+**DEL-R14** `target` After three attempts on an issue that end as `FAILED`,
+dev-org must start no further attempt and must ask the operator. A `stopped`
+attempt keeps its number but is not counted. `dev-org deliver <issue>` then
+counts failures from 0 again, and the numbering goes on. So a view gives the
+attempt's number alone, and the failures against the limit apart from it:
+`attempt 2 follows; 1 of 3 failed`. Today: nothing counts attempts, and
+nothing asks the operator. See DEL-E12.
+
+**DEL-R15** `target` At most two deliveries may be `running` at once, and only
+when their expected files do not overlap. A delivery that is `checking` does
+not count. Overlap is tested when an issue is picked; a later attempt needs
+only a free place (OD-DEL-6). Today: one delivery at a time for each loop.
+See DEL-E11.
+
+### Supervision
+
+**DEL-R16** `target` Supervision must be part of dev-org: keeping the loop
+alive, noticing quiet work, pausing, and merging. No script outside the
+installed program may be needed. Today: a shell script does it. See DEL-E15.
+
+**DEL-R17** `target` When the loop ends without a stop request, it must run
+again within 60 seconds. It must also come back after a restart of the hub,
+unless a stop request is in place (OD-DEL-7). Until it runs again, every view
+shows the loop as `lost`: `dev-org status` opens with `LOOP LOST:` and names
+`dev-org start`. The new loop writes `loop stopped` with the cause and when
+the old one was last seen, then `loop started`. Today: the script starts a
+missing loop, but nothing restarts the script, which has died unnoticed for
+hours. See DEL-E15.
+
+**DEL-R18** `target` After 10 minutes without a sign of life from a running
+attempt, dev-org must write `delivery.quiet` once and show it as `quiet`. At
+the next sign of life it shows `running` again, and a new silence counts
+anew. Silence alone must never end an attempt. Today: the script stops the
+whole loop with signal 9, a kill that cannot be refused, after 10 minutes
+without a logged line. See DEL-E13.
+
+A sign of life is what the vocabulary names so: a transcript entry of kind
+`says` or `does`, or an event of the attempt in the log, dev-org's own
+included. `QUIET` and the operator's events are not. Today: only a changed
+file or a commit counts, so a healthy delivery can look silent.
+
+**DEL-R19** `built` A request to stop the loop must never cut a running
+attempt. The loop is `stopped` from the moment the operator asks, and starts
+nothing new from then on. An attempt already running runs on until its pull
+request opens or it ends, and the process exits when the last one has. See
+DEL-E5. Proof:
+`tests/test_board_loop.py::test_a_stop_during_a_delivery_finishes_it_then_stops`.
+
+Nothing merges from the moment of the stop, and an attempt that runs on gets
+no further attempt. Views say so on that attempt's line: `runs on after the
+stop`. `dev-org start` before the process exits takes the stop back: the
+same process runs on, and no second loop starts (DEL-R9). To end one
+delivery now, the operator uses `dev-org stop <issue>` (DEL-R45).
+
+**Example DEL-E5.** `dev-org stop` at 09:31, while #13 runs and pull request #22 waits. Status: target.
+<!-- not run: target example; the command is named interrupt today and prints other words -->
+```text
+$ dev-org stop
+loop stopped at 09:31 CET, as you asked
+  nothing new starts, and nothing merges
+  #13 runs on after the stop, until its pull request opens
+  PR #22 keeps waiting for its checks
+  dev-org start
+```
+
+**DEL-R20** `target` When the model provider refuses for lack of credit, or
+refuses the key, dev-org must end the attempt as `stopped`, pause the loop,
+and ask the operator. When a refusal names a time at which a limit resets,
+dev-org pauses until then and resumes by itself, as it does when GitHub
+answers again. A paused loop starts no attempt, but still merges and still
+takes `dev-org answer` and `dev-org approve`. Today: the refusal is read as
+no change, and the loop goes on. See DEL-E10.
+
+### Who may merge
+
+Who merges is the open decision OD-GIT-2 on the commits page; these rules
+are written to its default. Note for the owner: green pull requests that the
+operator's own sessions open are merged by the script today; here they wait
+for a merge by hand.
+
+**DEL-R21** `target` dev-org must merge a pull request itself when all of the
+following holds, and only then. Today: a script merges every open pull
+request with green checks that is not a draft or `partial`, whoever opened
+it, as the operator. See DEL-E1.
+
+- dev-org opened it, for a delivery.
+- It is complete: not a draft, and not labelled `partial`.
+- It has at least one check, and every check on its newest commit is green.
+- Its branch is up to date with the main branch.
+- It changes nothing in a protected class.
+- It is not labelled `needs:human`, the operator's way to hold it back (GIT-R29).
+
+**DEL-R22** `target` A pull request that changes something in a protected
+class must wait for the operator. dev-org asks once, when the checks are
+green, and merges after `dev-org approve <issue>`. The approval holds for the
+changes seen: a rebase that changes none of them keeps it, any other push
+needs a new one. Today: no such check. See DEL-E6.
+
+The protected classes are: the specification and its examples; rules for
+merging and autonomy; permissions and policy; secrets and identity; CI and
+branch protection; supervision and clean-up code. A project names the paths
+of each class in its settings, under the class's short name (DEL-E16).
+Whether a migration is a seventh class is OD-DEL-11.
+
+The one exception is a change that only moves a rule or an example from
+`target` to `built`, together with the test that proves it (GEN-R18).
+dev-org tells it from the diff. Under the paths of `specification`, each
+changed line only turns `target` into `built`, removes a `Today:` sentence,
+or names the proof. The test it names is on the branch. Such a change merges
+as if it were outside the class; any other change to the specification waits.
+
+**Example DEL-E6.** Variant `protected`: pull request #22 also changes a CI file, so dev-org asks before it merges. Status: target.
+<!-- not run: target example; the product does not print this yet -->
+```text
+09:28:30  #12  checks passed  PR #22: 6 of 6, in 7m 50s
+09:28:30  #12  NEEDS YOU      approval: PR #22 changes a protected file (ci):
+                              .github/workflows/checks.yml
+                              next: dev-org approve 12
+09:34:50  #12  answered       the operator approved PR #22
+09:34:52  #12  merged         PR #22 by dev-org
+                              rule: approved by the operator (protected: ci)
+09:34:52  #12  closed         done in 22m 47s, 1 attempt; the board shows done
+09:34:53  #12  cleaned up     working copy, local branch, the branch on GitHub,
+                              tmux window 12
+```
+
+**DEL-R23** `target` Nobody else merges. An engine must never merge, approve,
+or change who may merge; the operator may always merge by hand. dev-org
+starts every engine session with `DEVORG_ATTEMPT=<issue>.<attempt>` in its
+environment, and refuses a steer or decide command that carries it, with
+exit code 4. Today: no mark is set, so an engine's command counts as the
+operator's. See DEL-E1 and DEL-E6.
+
+**DEL-R24** `built` A branch that dev-org pushes for a pull request must start
+from the newest main branch. dev-org rebases it first when that has moved.
+See DEL-E7. Proof:
+`tests/test_delivery.py::test_a_delivery_rebases_its_branch_onto_a_moved_main`.
+
+dev-org rebases in step 6, and when an open pull request of its own has
+fallen behind at a look. After every rebase it runs the local checks again
+before it pushes, and the checks on the pull request run again.
+
+**Example DEL-E7.** At 09:20:02 pull request #21 is merged, so the main branch has moved under #12, and dev-org rebases before the local checks. Status: target.
+<!-- not run: target example; the product rebases, but does not print this yet -->
+```text
+09:20:03  #12  engine done    turn ended after 7m 56s; 1 commit
+09:20:35  #12  checks passed  local checks, in 30s
+09:20:37  #12  pushed         devorg/12-empty-cart-message
+                              rebased: the main branch moved at 09:20:02
+09:20:40  #12  PR opened      #22; waits for checks; no model runs
+```
+
+**DEL-R25** `target` dev-org must never resolve a conflict itself. It undoes
+its rebase and ends the attempt as `FAILED` `conflict`: `the branch
+conflicts with the main branch`. Only when the delivery has an open pull
+request does it first write `merge blocked` `PR #22 conflicts with the main
+branch in 1 file`. The next attempt is told which files conflict and asked
+to rebase (OD-DEL-9). Today: a conflict before the push ends the delivery
+with nothing proposed; for an open pull request a script retries the rebase
+every round.
+
+### Identities
+
+**DEL-R26** `target` Everything dev-org does on GitHub must be done under
+dev-org's own identity: reading, pushing, opening, labelling, commenting and
+merging. The operator's login is used by the operator only. Today: three
+identities are involved, as the table shows. See DEL-E1 and DEL-E2.
+
+| Action on GitHub | Who must do it | Today |
+|---|---|---|
+| Read the issues, labels and pull requests | dev-org's own identity | the operator's login |
+| Read one issue's text for the engine | dev-org's own identity | dev-org's GitHub App, an identity GitHub gives a program |
+| Push the delivery branch, also after a rebase | dev-org's own identity | the operator's git credentials; a script rebases open pull requests |
+| Open the pull request and set its labels | dev-org's own identity | dev-org's GitHub App |
+| Comment on an issue or a pull request | dev-org's own identity | not done |
+| Merge | dev-org's own identity; the line names who approved | the operator's login, by the script |
+| Be the author of commits made in a delivery | dev-org's own name | `dev-org` or `dev-org delivery`, from the settings of the clone the working copy was made from |
+
+### Where the truth lives
+
+**DEL-R27** `target` The truth about work must live in three places and no
+fourth (OD-DEL-8). GitHub holds what is to be done, proposed, checked and
+merged; git holds what was changed; the log holds what happened and when.
+Anything else dev-org keeps can be made again from them. Where the inside
+document makes a state store the authority, this rule holds until the owner
+decides OD-DEL-8. Today: who holds an issue is also a claim in PostgreSQL,
+or in the loop's memory when PostgreSQL is down. See DEL-E14 and DEL-E15.
+
+**DEL-R28** `target` dev-org's own files must lie in two folders only:
+`~/.config/dev-org/` for what the operator gave it, and
+`~/.local/state/dev-org/` for what it made. `XDG_CONFIG_HOME` and
+`XDG_STATE_HOME` move them when set. The installed dev-org of every
+generation uses these two folders, so `dev-org start` of any generation
+finds another's `loop.lock` (GEN-R36). A candidate under test gets folders
+of its own (GEN-R44). Today: they lie in three places and a database, as the
+table shows. See DEL-E2.
+
+| Path | What it holds | Today |
+|---|---|---|
+| `~/.config/dev-org/config.toml` | The project, its engine and model, the limits and the protected paths | does not exist; the model is read from a file in a temporary folder and does not reach the engine |
+| `~/.config/dev-org/keys.env` | The id of dev-org's GitHub identity | the same |
+| `~/.config/dev-org/dev-org-app.pem` | The private key of that identity; readable by the operator's user only | the same |
+| `~/.local/state/dev-org/loop.lock` | Which loop runs: process id, its start time, version. A lock whose process is gone, or whose start time differs, is stale and is replaced. A stale lock with no stop request shows the loop as `lost`. | does not exist |
+| `~/.local/state/dev-org/loop-stop` | A request to stop; removed when the loop obeys | `~/.config/dev-org/loop-stop` |
+| `~/.local/state/dev-org/created.jsonl` | One line of JSON for each thing dev-org created or removed: its kind, its issue, and what identifies it. The proof of ownership. | does not exist |
+| `~/.local/state/dev-org/log/` | The log's own files; the log page says which | `~/.config/dev-org/follow.jsonl`, one cursor file per reader, and a PostgreSQL database when it is up |
+| `~/.local/state/dev-org/repos/example-shop/` | dev-org's own clone of the project | a hand-made clone in a temporary folder |
+| `~/.local/state/dev-org/work/example-shop/13-two-decimal-prices/` | The working copy of one delivery, made from that clone | `~/.local/share/dev-org/worktrees/devorg-t-GH-13-fix/` |
+| `~/.local/state/dev-org/logins.jsonl` | One line for each client given a login by `dev-org login`: its name, a hash of its token, when it was given and when taken back. Never the token itself. | `dev-org sessions` keeps a row in the PostgreSQL database |
+| `~/.config/dev-org/token`, on a client that is not the hub | The token `dev-org login` gave that client; readable by its user only | does not exist; a caller types who it is |
+
+The model provider's key is held by the engine, in the engine's own
+settings. dev-org never reads, copies or stores it. A key the provider
+refuses ends the attempt with the reason `no_access` (DEL-R20).
+
+**DEL-R29** `target` When the log store cannot be reached, deliveries must go
+on. dev-org keeps the events on the hub in order, writes `LOG DOWN`, and
+writes them to the store when it answers again. Today: the events go only to
+a file on the hub, never to the store. A look back says the store is
+unreachable, adds "nothing to show" and exits 0. See DEL-E14.
+
+### Isolation
+
+**DEL-R30** `built` Every delivery must have a working copy of its own. Two
+deliveries never share one. See DEL-E11: #12 and #13 run side by side. Proof:
+`tests/test_delivery.py::test_two_deliveries_run_side_by_side_in_their_own_worktrees`.
+
+**The accepted risk.** The engine is a plain program that dev-org starts as
+the operator's user. There is no container. An engine session can therefore
+read and change whatever the operator can: files in the home folder,
+credentials, other repositories. The working copy says where the engine is
+told to work; it does not limit what the engine can reach. An engine that
+ignores what it is told can also push, merge, and remove its mark. So DEL-R5,
+DEL-R22 and DEL-R23 bind dev-org's own code; only the protection of the main
+branch on GitHub stands against such an engine. The same holds for what
+judges a generation. The suite and the reference project are protected by
+their paths, which binds dev-org's code. The runner that compares examples
+stays with the parent, outside the candidate's repository (GEN-R18). The
+issue's text is the one way a stranger's words could reach the engine, so
+DEL-R39 guards it. The owner accepts this risk for this generation by
+approving this page (OD-DEL-2).
+
+**DEL-R31** `target` dev-org must never claim more isolation than it has.
+`dev-org doctor` prints the accepted risk on every call until a container
+exists. Today: no command says it. See DEL-E2.
+
+### Ready or not
+
+**DEL-R32** `target` `dev-org doctor` must make every check that DEL-E2 shows,
+and name each missing thing with the way to fix it. All are required for a
+delivery except `log`, `tmux`, `leftovers` and the `isolation` note; the
+`loop` line also checks the loop's service once it is set up. It exits 0 when
+nothing required is missing, and 1 when something is. GitHub or the provider
+out of reach is a finding, never exit code 3 (CLI-R24). Today: no such
+command exists. See DEL-E2.
+
+**DEL-R33** `target` The loop must make two sets of checks before every
+attempt. The hub's checks are those of `dev-org doctor`, without calling the
+model, and that a rented node answers (DEL-R42). The issue's checks are: a
+slice marked ready, its text trusted (DEL-R39), nothing it depends on open,
+no overlap with a running delivery, not in flight, and a free place. A
+failed check gives `delivery.refused` and no engine session. `dev-org start`
+with a failed hub check starts no loop, prints the `MISSING` lines, and exits
+with code 1. Today: only the identity's files, the node's name and the
+clone's folder are looked for. See DEL-E8.
+
+`delivery.refused` is written for a refused `dev-org deliver`, or when step 2
+fails after a pick; it counts no attempt. The loop writes nothing for an
+issue it passes over, and picks no refused issue again until the cause
+changes. A look that finds the same as the one before writes no line, apart
+from the `idle` the loop repeats after 10 minutes with no event (LOG-R7).
+
+**DEL-R34** `target` A dry run must make every check a real start makes, and
+give the same verdict, reason and exit code. Only the frame differs: `would
+be refused` for `was refused`, and a last line that says nothing was started.
+It writes nothing to the log. This holds for `dev-org next` and every
+`--dry-run`. Today: `work --dry-run` reads the board only, and has named an
+issue the loop refused seconds later; `deliver --dry-run` reads nothing. See
+DEL-E8.
+
+**Example DEL-E8.** At 09:31 the operator tries #14, first as a dry run and then for real, then reads its log; only the real command writes a line there, and `...` stands for the log's header. Status: target.
+<!-- not run: target example; the product does not print this yet -->
+```text
+$ dev-org deliver 14 --dry-run
+error: #14 would be refused: it depends on #12, which is still open
+  why:  #12 waits for the checks on pull request #22
+  next: dev-org show 14
+nothing was started
+[exit 1]
+$ dev-org deliver 14
+error: #14 was refused: it depends on #12, which is still open
+  why:  #12 waits for the checks on pull request #22
+  next: dev-org show 14
+[exit 1]
+$ dev-org log 14
+...
+09:31:00  #14  picked         Checkout keeps the cart when the connection drops
+                              why: the operator asked for it
+09:31:00  #14  refused        it depends on #12, which is still open
+```
+
+**DEL-R35** `target` The loop must run an installed version of dev-org, never
+a development checkout. `loop started` and `dev-org doctor` name the version,
+and a merge to the main branch does not change the running program. Today:
+the loop runs from the development checkout. See DEL-E2 and DEL-E9.
+
+### Clean-up
+
+| Thing | dev-org may remove it when | The proof that dev-org created it |
+|---|---|---|
+| An engine process | its attempt has ended | the recorded process id and start time both match, and the process carries the mark of DEL-R23 |
+| A working copy | its delivery is done, and it holds no uncommitted work | it lies under `~/.local/state/dev-org/work/` and has a record |
+| A local branch | it is merged, or all its commits are on GitHub | its name starts with `devorg/` and it has a record |
+| A branch on GitHub | its pull request is merged | its name starts with `devorg/`, and dev-org opened the pull request |
+| A tmux window | its delivery has ended | it carries the user option `@devorg` |
+| The tmux session `devorg` | never; only its windows are removed (TMUX-R25) | |
+| Anything else | never | none is possible |
+
+**DEL-R36** `target` dev-org must record each thing it creates before it uses
+it, and remove a thing only when the table allows it and the record proves
+ownership. Each clean-up writes one `cleanup.done`: what was removed, then
+`left alone:` and what was not. Today: nothing is recorded, and the loop's
+start kills every OpenCode process, the operator's own too. See DEL-E15.
+
+**DEL-R37** `target` Uncommitted work must never be erased, and must never
+block its issue. The next attempt continues from it, in the same working
+copy. Today: the issue is refused until a person cleans up, and a stray file
+in the shared clone blocks every issue without a working copy. See DEL-E15.
+
+**DEL-R38** `target` Tests must never touch the operator's live state: the
+log, the two folders, processes, tmux, GitHub. Under a test dev-org's folders
+are temporary ones, and clean-up refuses anything outside them. Checked by
+the guard in "How this page is checked". Today: tests write into the
+operator's log and reach the start-up clean-up.
+
+### What dev-org says to the engine, and what it reads back
+
+The engine is a program dev-org starts for each attempt. dev-org gives it one
+brief, may pass it the operator's words, and reads back what it did and what
+it used.
+
+**DEL-R39** `target` An issue's text must reach the engine only when two
+things hold. `ready` was added by the operator, or by dev-org for a split the
+operator approved. And nobody but the operator or dev-org has edited the body
+since. Otherwise the delivery is refused with the reason `untrusted_text`,
+before any engine runs. Comments by anyone else never reach the engine. The
+repository is public and the engine acts as the operator's user, so a
+stranger's words must never steer it. The inside document's section 2 says
+the same: text fetched from a repository must not alone extend what an agent
+may do. Today: the loop checks the label, but not who set it or who edited
+the body since. See BOARD-R13 and DEL-E18.
+
+**DEL-R40** `target` Each attempt must start with one brief, in the form of
+DEL-E18. It names the issue, the attempt, the branch and when the engine time
+ends. Then it gives the issue's body word for word, as it stood when the
+attempt started. Last come the same four instructions every time: commit as
+you go, change nothing on GitHub, leave the report of GIT-R27, and ask when
+you cannot go on. A later attempt's brief adds what the attempt before left:
+the kept work, at most three failing tests, the files that conflict
+(DEL-R25), and the operator's answer or review (GIT-R28). An edit to the
+issue during the attempt does not change its brief (BOARD-R42). Today: the
+first prompt is the issue's text, with no instruction to commit and none to
+leave a report; the instruction to commit is reached only by a test.
+
+**Example DEL-E18.** The brief dev-org gives the engine at 09:21:02, when attempt 1 on #13 starts. Status: target.
+<!-- not run: target example; today the first prompt is the issue's text alone -->
+```text
+Issue #13 in example/shop: Prices show two decimals everywhere
+Attempt 1. Your engine time ends at 09:51:02 CET, 30 minutes from now.
+
+You work in a working copy of example/shop, on the branch
+devorg/13-two-decimal-prices, made from main at 8c1d2e7. Work only there.
+
+The issue, word for word:
+
+Part of epic #10
+Short name: two-decimal prices
+
+## Why
+
+The shop writes a price in three ways: `49`, `49.5` and `49.50`.
+The cart can show `49.5` where the product page shows `49.50`.
+A customer cannot tell whether two amounts are the same.
+Seen on 30 Nov 2026 in the cart, on the order page and on three product pages.
+
+## Acceptance criteria
+
+- [ ] Every price on the product, cart and order pages has two decimals.
+- [ ] A whole amount shows two zeros: `49.00`, never `49`.
+- [ ] One function formats every price; a test covers 49, 49.5 and 49.999.
+
+## Out of scope
+
+The order confirmation e-mail: #17 changes that template.
+
+## Expected files
+
+- shop/money.py
+- shop/templates/product.html
+- shop/templates/order.html
+- shop/templates/cart.html
+- tests/test_prices.py
+
+## Depends on
+
+- nothing
+
+How to work:
+- Commit as you go. When the message check refuses a commit, read its
+  faults and write the message again.
+- Never push, merge, approve or close anything. dev-org does that.
+- When you are done, write .devorg/report.json, of the shape
+  dev-org.engine-report.v1: the intent, what changed, your weak points, and
+  for each acceptance criterion the test that shows it is met.
+- If you cannot go on without the operator, ask one question and stop.
+```
+
+How to read it: the body is that of BOARD-E2, byte for byte. `main` stood at
+`8c1d2e7` once #21 was merged. The transcript keeps the brief as the
+attempt's first entry, of kind `asked`. A later attempt's brief has the same
+parts, and adds what the attempt before left just above `How to work:`.
+
+**DEL-R41** `target` Every attempt runs with the engine, model and node of
+`[project]` (DEL-E16). `deliver` and `start` take `--model` for another model
+and `--node` for another node. The engine cannot be chosen for one delivery
+(OD-BOARD-5). An absent `node` line means `local`. An absent `engine` or
+`model` line starts nothing: `dev-org doctor` shows it as `MISSING`, and a
+delivery is refused with `not_set_up`. dev-org hands the model to the engine
+as the engine's own session setting, and never lets the engine fall back to
+a model of its own. Today: a real delivery gives its session no model, so
+the engine used others while the log named the configured one. See DEL-E2.
+
+**DEL-R42** `target` A rented node is a machine other than the hub, chosen
+by name with `--node` (OD-GEN-8). Only the engine works there. Every other
+step stays on the hub, and each commit the engine makes there reaches the
+hub's working copy before the local checks. The `started` line names the
+node. A node that does not answer refuses the delivery with
+`node_unreachable`, before any engine runs. Today: a delivery reaches a
+rented node only behind a switch that is off, and the node's commit never
+reaches the hub. See DEL-E19.
+
+**Example DEL-E19.** At 09:31 the operator sends #17 to the rented node `rented-1`: first while the node does not answer, then once it answers again. Status: target.
+<!-- not run: target example; today a delivery reaches a rented node only behind a switch that is off -->
+```text
+$ dev-org deliver 17 --node rented-1
+error: #17 was refused: the node rented-1 does not answer
+  why:  dev-org cannot reach rented-1: connection timed out
+  next: dev-org deliver 17
+[exit 1]
+$ dev-org deliver 17 --node rented-1
+started #17, attempt 1, at 09:31 CET
+● #17 The order confirmation e-mail shows the delivery date
+  running 0s of 30m, seen 0s ago
+  opencode, deepseek-v4-flash, rented-1
+  branch devorg/17-delivery-date-email
+```
+
+How to read it: the refusal comes before any engine runs, and counts no
+attempt. `next:` offers the same delivery on the node `local`. Once the node
+answers, the course is that of any delivery; only the engine runs elsewhere.
+
+**DEL-R43** `target` What the engine used must be read from the engine's own
+record, never from the settings. That is the model of each answer, the
+tokens, the money, and a refusal by the model provider, with the engine's
+helper sessions counted in. These are claims, so they are marked
+`(claimed)`. The end of each attempt, `dev-org show <issue>` and the details
+of the pull request show them. They give engine time, tokens as `41k
+tokens`, and money in the currency the engine names, as `USD 0.12`; the log
+page gives the form. What the engine did not report reads `unknown`, and
+nothing is estimated. Today: no view shows tokens or money, and a refusal is
+read as no change (DEL-R20). See GIT-E5.
+
+**DEL-R44** `target` Words sent with `dev-org say` must reach the running
+session through the engine's own way to steer a session at work, never as a
+second prompt. dev-org writes `said` once the engine has taken the words in.
+That proves receipt, not that the engine acted on them. dev-org records the
+engine's session id with `started`, so `say` and `transcript` find the
+session. Today: OpenCode's steering channel works when tried by hand, but a
+real delivery records no session id, so `steer` and `session` find nothing.
+
+OpenCode 2.4.3 is the one engine of this generation. Under OD-GEN-2 a builder
+does not read generation 1's source, so what it cost to learn is written
+here. Each row is a fact about OpenCode that the rules above rest on.
+
+| What dev-org needs | How OpenCode gives it |
+|---|---|
+| Start a session and send the brief | Over ACP, a protocol on the engine's standard input and output. The call that sends a prompt returns only when the whole turn has ended, so dev-org watches the working copy while it waits. Starting a session can take minutes, so `started` is written before the first prompt. |
+| Choose the model | A session option, `model`, given when the session is made. Without it, the engine falls back to a free default and fails. |
+| Pass words into a running turn | OpenCode's own local service, as a steering message to that session. A second prompt on a busy session is refused, and a second engine process does not know the session. |
+| Read the transcript, the model used, tokens, money and a refusal | OpenCode's session store, opened read only: `~/.local/share/opencode/opencode.db`. Each answer names its model. A refusal for credit is an answer whose error type is `provider.quota`. Helper sessions carry their own model and cost. |
+| Tell its session apart from others | The session's working directory is the delivery's working copy, and its id comes back when it is made. |
+| Commits | The engine may change files and commit none of them. dev-org then commits only the files it saw the engine touch (DEL-R13). |
+
+### Stopping one delivery
+
+**DEL-R45** `target` `dev-org stop <issue>` must end that issue's running
+attempt now, and touch no other delivery. dev-org ends the session and keeps
+the work in its working copy, committed or not (DEL-R37). The attempt ends
+as `stopped` with the reason `stopped_by_operator`, and is not counted
+(DEL-R14). The issue then needs the operator, of the kind `stopped`:
+`stopped by you at 09:31`. It is picked again only after `dev-org deliver
+<issue>`, whose attempt goes on from the kept work. With no attempt running,
+the command changes nothing and exits 1, as the command-line page shows.
+`dev-org stop` with no issue still stops the loop (DEL-R19). Voice cannot do
+this. Today: no command ends one delivery; the operator can only ask the
+loop to stop after it. See DEL-E20.
+
+**Example DEL-E20.** At 09:31 the operator ends #13's attempt with `dev-org stop 13`; the log of #13 from its last edit. Status: target.
+<!-- not run: target example; today no command ends one delivery -->
+```text
+09:30:40  #13  edited         shop/templates/cart.html (claimed)
+09:31:00  #13  engine done    ended by dev-org after 9m 58s: stopped by the
+                              operator; 1 commit
+09:31:00  #13  stopped        attempt 1 after 9m 58s: stopped by the operator
+                              used: unknown
+                              kept: 1 commit, 1 file not committed
+09:31:00  #13  NEEDS YOU      stopped: stopped by you at 09:31
+                              next: dev-org deliver 13
+```
+
+How to read it: #12 and its pull request are not touched, and the loop runs
+on. The attempt is not counted, so the attempt that `dev-org deliver 13`
+starts reads `attempt 2`, with `0 of 3 failed`, and goes on from the kept
+commit and file.
+
+## When things go wrong
+
+**Example DEL-E9.** Variant `empty`: a new project, the loop runs and no issue is ready. Status: target.
+<!-- not run: target example; the product does not print this yet -->
+```text
+09:00:00       loop started   version 1.0.0; looks every 60s, up to 2 at once
+09:00:05       idle           no issue is ready; again at 09:30:05
+```
+
+How to read it: `idle` is a true "nothing", and it says why. It is written
+at the first look that starts nothing, and again after every 10 minutes
+with no event (LOG-R7). The view folds the repeats into one line, as LOG-E9
+shows.
+
+**Example DEL-E10.** Variant `no-credit`: at 09:33:10 the model provider refuses #13's next request. Status: target.
+<!-- not run: target example; the product does not print this yet -->
+```text
+09:33:10  #13  engine done    turn ended after 12m 08s: no credit; 1 commit
+09:33:10  #13  stopped        attempt 1 after 12m 08s: no credit at the model
+                              provider
+                              used: 12m 08s, 47k tokens, USD 0.14 (claimed)
+                              kept: 1 commit, 1 file not committed
+                              then: attempt 2 when the loop runs again
+09:33:10       LOOP PAUSED    no credit at the model provider; nothing new
+                              starts; green pull requests still merge
+09:33:10       NEEDS YOU      stopped: add credit at the model provider
+                              next: dev-org start
+```
+
+How to read it: #13 did not fail by its own fault, so its end is `stopped`,
+its work is kept, and the attempt is not counted. After `dev-org start` the
+log says `loop resumed`, and attempt 2 continues from the kept work.
+
+**Example DEL-E11.** Variant `checks-red`: at 09:28:30 checks fail on pull request #22, and attempt 2 follows. Status: target.
+<!-- not run: target example; the product does not print this yet -->
+```text
+09:28:30  #12  CHECKS FAILED  PR #22: 1 test failed (test_empty_cart_message),
+                              in 7m 50s
+09:28:30  #12  FAILED         attempt 1 after 16m 23s: checks failed on PR #22
+                              used: 7m 56s, 30k tokens, USD 0.09 (claimed)
+                              then: attempt 2 follows; 1 of 3 failed
+09:29:05  #12  started        attempt 2: opencode, deepseek-v4-flash, local
+```
+
+How to read it: attempt 2 works on the same branch, and is given the failing
+test, named from the check's output (at most three names). #12 and #13 now
+run at once, the limit; attempt 2 is not tested for overlap again.
+
+**Example DEL-E12.** Variant `three-fails`: three attempts on #13 end without a pull request, each in its own way; `edited` lines are left out. Status: target.
+<!-- not run: target example; the product does not print this yet -->
+```text
+09:21:02  #13  started        attempt 1: opencode, deepseek-v4-flash, local
+09:26:30  #13  engine done    turn ended after 5m 28s; 0 commits
+09:26:30  #13  FAILED         attempt 1 after 5m 28s: the engine changed nothing
+                              used: 5m 28s, 21k tokens, USD 0.06 (claimed)
+                              then: attempt 2 follows; 1 of 3 failed
+09:27:05  #13  started        attempt 2: opencode, deepseek-v4-flash, local
+09:31:49  #13  FAILED         attempt 2 after 4m 44s: the engine process ended
+                              used: unknown
+                              then: attempt 3 follows; 2 of 3 failed
+09:32:05  #13  started        attempt 3: opencode, deepseek-v4-flash, local
+09:38:55  #13  committed      fix: Format every price with two… (4 files)
+09:39:20  #13  engine done    turn ended after 7m 15s; 1 commit
+09:40:02  #13  CHECKS FAILED  local checks: 1 test failed
+                              (test_price_has_two_decimals), in 42s
+09:40:02  #13  FAILED         attempt 3 after 7m 57s: local checks failed
+                              used: 7m 15s, 33k tokens, USD 0.10 (claimed)
+09:40:05  #13  pushed         devorg/13-two-decimal-prices
+09:40:05  #13  NEEDS YOU      stopped: 3 of 3 attempts failed; fix the cause
+                              next: dev-org deliver 13
+```
+
+How to read it: failed work is never proposed, and a dead engine writes no
+`engine done`. After the third failure dev-org starts nothing more on #13,
+and pushes the branch so the commit can be read on GitHub (OD-DEL-9). The
+three causes stand on the `FAILED` lines above the ask, and `dev-org show
+13` gives them too. Running `dev-org deliver 13` before the cause is fixed
+spends three more attempts.
+
+**Example DEL-E13.** Variant `quiet`: #13 has shown no sign of life since 09:30:40. Status: target.
+<!-- not run: target example; the product does not print this yet -->
+```text
+09:30:40  #13  edited         shop/templates/cart.html (claimed)
+09:40:40  #13  QUIET          no sign of life for 10m 00s; the engine still runs
+                              then: the attempt ends by 09:51:02
+```
+
+How to read it: nothing is stopped. The operator can look with `dev-org
+attach 13` or `dev-org transcript 13`, speak with `dev-org say`, or wait.
+
+**Example DEL-E14.** Variant `log-down`, read at 09:37: the log store is lost at 09:28 and back at 09:36:20. Status: target.
+<!-- not run: target example; the product does not print this yet -->
+```text
+09:27:55  #13  committed      fix: Format every price with two… (4 files)
+09:28:00       LOG DOWN       cannot reach the log store: connection refused
+                              then: events are kept on the hub
+09:30:40  #13  edited         shop/templates/cart.html (claimed)
+09:36:20       log back       after 8m 20s; 2 kept events written in order
+```
+
+How to read it: #13 went on, no event was lost, and the loop was not paused.
+dev-org tests the store on its own, so the loss is seen with nothing to write.
+
+**Example DEL-E15.** Variant `loop-killed`: the loop process is killed at 09:24:30, and it is started again. Status: target.
+<!-- not run: target example; the product does not print this yet -->
+```text
+09:25:05       loop stopped   ended without a stop request; last seen 09:24:30
+09:25:05       loop started   version 1.0.0; looks every 60s, up to 2 at once;
+                              started again by dev-org
+09:25:05  #13  stopped        attempt 1 after 4m 03s: the loop went down
+                              used: unknown
+                              kept: 2 files not committed
+09:25:06  #13  cleaned up     1 engine process dev-org started
+                              left alone: 2 engine processes not its own
+09:25:07  #13  started        attempt 2: opencode, deepseek-v4-flash, local
+                              kept: 2 files not committed
+```
+
+How to read it: the new loop writes both loop lines, with the time from the
+old lock, and gives the open attempt its end. dev-org stops the one engine
+process it can prove it started; the operator's own two are left alone. Pull
+request #22 needs no line: its state is read from GitHub. A restart of the
+hub reads the same, without the `cleaned up` line. From 09:24:30 to 09:25:05
+every view shows the loop as `lost` (DEL-R17).
+
+Every failure in one table. The examples give the words of the log.
+
+| What fails | What dev-org does | What the operator can do |
+|---|---|---|
+| The model provider refuses for lack of credit, or refuses the key | Ends the attempt as stopped, keeps the work, pauses the loop. Still merges what is green. | Add credit or fix the key, then `dev-org start`. See DEL-E10. |
+| The model provider refuses for a limit that resets | The same, but resumes by itself at the time the provider names. | Nothing. |
+| The engine asks a question | Ends the attempt as stopped and keeps the work. Starts nothing on the issue until the answer, which the next attempt is given. | `dev-org answer 15 "<your answer>"`. |
+| The engine dies | Sees it at once. Ends the attempt, keeps the work, starts the next attempt. | Nothing. `dev-org transcript 13` shows its last words. |
+| The engine changes nothing | Opens no pull request. Starts the next attempt. | Nothing; or make the issue say more clearly what must change. |
+| Local checks fail, or run out of time | Pushes nothing. The next attempt is given the failing lines. | Nothing. `dev-org show 13` shows them. See DEL-E12. |
+| Checks fail on the pull request, or run out of time | Leaves it open. The next attempt works on the same branch and is given the failing check. | Nothing. See DEL-E11. |
+| A pull request has no checks | Does not merge it, and asks for an approval. | Read it, then `dev-org approve <issue>`. |
+| The branch is behind the main branch | Rebases, runs the local checks again, pushes. | Nothing. See DEL-E7. |
+| The branch conflicts with the main branch | Does not resolve it. Writes `merge blocked` only when a pull request is open. The next attempt gets the conflict as its work. | Nothing; or resolve it by hand. See DEL-R25. |
+| Uncommitted work is left from an earlier attempt | Keeps it. The next attempt continues from it. | Nothing. See DEL-E15 and OD-DEL-4. |
+| The log store cannot be reached | Goes on, and keeps the events on the hub until the store answers. | Start the log store. See DEL-E14. |
+| GitHub cannot be reached | Writes `LOOP PAUSED`; starts, pushes and merges nothing. Sessions go on; a delivery whose push waits stays running. Resumes by itself. | Usually nothing. If GitHub refuses the identity: `dev-org doctor`. |
+| The time budget is used up | Ends the session, runs the local checks, opens a draft pull request. | Read the proposed split, then `dev-org approve 16`. See DEL-E4. |
+| The attempts are used up | Starts nothing more. Pushes the branch, and opens no pull request. | Read the causes with `dev-org show 13`, fix the cause, then `dev-org deliver 13`. See DEL-E12. |
+| The operator wants one delivery to end now | `dev-org stop 13` ends its attempt as stopped and keeps the work. Other deliveries go on. The issue needs the operator. | `dev-org deliver 13` to go on. See DEL-E20. |
+| The issue's text is edited while an attempt runs | The attempt goes on with the brief it started with. At its next look dev-org writes a line in the log (BOARD-R42). | Nothing; or `dev-org stop 13`, then `dev-org deliver 13`, to start again from the new text. |
+| `ready` is taken off, or the issue is closed, while an attempt runs | Ends the attempt now, as `dev-org stop` does, and keeps the work. Asks nothing: the person's change is the answer (BOARD-R42). | Mark it ready again to go on, or leave it. |
+| `ready` came from someone else, or someone else edited the body | Refuses the delivery with `untrusted_text`, before any engine runs (DEL-R39). | Read the text, then add `ready` again. |
+| A rented node does not answer | Refuses the delivery with `node_unreachable`, before any engine runs (DEL-R42). | Try again later, or run `dev-org deliver 17`, which uses `local`. See DEL-E19. |
+| The operator merges the pull request by hand | Writes `merged` `PR #22 by the operator`, then closes and cleans up. | Nothing. |
+| The pull request is closed without a merge | Ends the attempt as stopped and keeps the branch. Starts nothing until the issue is marked ready again. | Mark it ready again, or leave it. |
+| The hub restarts in the middle of a delivery | Starts the loop again, and gives every open attempt an end. Checking deliveries carry on from GitHub. | Nothing. See DEL-E15. |
+
+## For programs
+
+**Example DEL-E16.** `~/.config/dev-org/config.toml` for the story's project; its keys are stable. Status: target.
+<!-- not run: target example; the product reads no settings file yet -->
+```text
+[project]
+repository = "example/shop"
+check_command = "make check"
+engine = "opencode"
+model = "deepseek-v4-flash"
+node = "local"
+
+[protected]
+specification = ["spec/**"]
+merging = ["docs/merging.md"]
+permissions = ["policy/**"]
+secrets = ["**/*.pem", "**/*.env"]
+ci = [".github/**"]
+supervision = ["ops/**"]
+```
+
+How to read it: a `[limits]` table holds the lines of the limits table, or
+none. The keys of `[protected]` are the short names of the six classes, and a
+log line names a class by its key. A pattern is a path from the top of the
+repository: `*` matches within one folder, `**` across folders. `[project]`
+needs `engine` and `model`, and `node` is `local` when absent (DEL-R41).
+
+In dev-org's own settings, `specification` also lists
+`dev-org-specification.md`, and the paths where the open part of the suite
+and the reference project are kept (GEN-R18). So a change to what judges a
+generation waits for the owner, apart from the status change of DEL-R22.
+
+A program meets a delivery in three events: a refusal, the end of an
+attempt, and a pause of the loop. The log page owns the envelope; this page
+owns `reason`, `attempt`, `kept`, `next` and `outcome` (`partial`, `failed`
+or `stopped`). A refusal carries no `attempt`, `outcome` or `kept`.
+
+| Event | Word in the log | `reason` | When |
+|---|---|---|---|
+| `delivery.refused` | `refused` | `not_ready` | the issue is not a slice that is marked ready |
+| | | `depends_on_open_issue` | something it depends on is still open |
+| | | `files_overlap` | its expected files overlap a running delivery |
+| | | `in_flight` | a delivery of this issue is already in flight |
+| | | `at_limit` | as many deliveries are running as the limit allows |
+| | | `loop_paused` | the loop is paused |
+| | | `not_set_up` | a required check of `dev-org doctor` fails |
+| | | `done` | the issue is closed |
+| | | `needs_operator` | the issue waits for the operator: a question, a split, used-up attempts, or a stop by the operator |
+| | | `untrusted_text` | `ready` came from someone other than the operator or dev-org, or someone else has edited the body since (DEL-R39) |
+| | | `node_unreachable` | the rented node it should run on does not answer (DEL-R42) |
+| `delivery.finished` | `PARTIAL` | `out_of_time` | the attempt used its engine time |
+| | `FAILED` | `no_change` | the engine changed nothing |
+| | | `engine_died` | the engine process ended before its turn did |
+| | | `local_checks_failed` | the project's checks failed, or ran out of time, on the hub |
+| | | `pr_checks_failed` | a check on the pull request failed, or ran out of time |
+| | | `conflict` | the branch conflicts with the main branch |
+| | `stopped` | `no_credit` | the model provider refused for lack of credit |
+| | | `no_access` | the model provider refused the key |
+| | | `provider_limit` | the model provider refused for a limit that resets |
+| | | `question` | the engine asked the operator a question |
+| | | `pr_closed` | the pull request was closed without a merge |
+| | | `loop_ended` | the loop or the hub went down while the attempt ran |
+| | | `stopped_by_operator` | the operator ended the attempt with `dev-org stop <issue>` (DEL-R45) |
+| | | `ready_removed` | `ready` was taken off the issue while the attempt ran (BOARD-R42) |
+| | | `issue_closed` | the issue was closed without a merge while the attempt ran (BOARD-R42) |
+| `loop.paused` | `LOOP PAUSED` | `no_credit`, `no_access`, `provider_limit`, `github_unreachable` | the loop starts no new work |
+
+The log page gives the words of a `delivery.finished` line. The text is
+`attempt <n> after <duration>: ` and the reason's words. A `stopped` end
+that keeps anything adds a `kept:` line, leaving out a count of zero. A
+`then:` line holds the words of `next`, such as `attempt 2 follows; 1 of 3
+failed`.
+`kept` is in every `delivery.finished`. A `partial` end also carries
+`"criteria": {"met": 2, "of": 4}`, named in the record's `claimed` field.
+
+**Example DEL-E17.** The end of #13's attempt in the variant `no-credit`, as one `dev-org.event.v1` record. In a stream it is one line; it is wrapped here. Status: target.
+<!-- not run: target example; the product writes no such event yet -->
+```json
+{"schema": "dev-org.event.v1", "seq": 4188, "event_id": "ev-4e9a1c7b0d52",
+ "event_type": "delivery.finished", "occurred_at": "2026-12-02T08:33:10Z",
+ "recorded_at": "2026-12-02T08:33:10Z", "project": "example/shop",
+ "issue": 13, "attempt": 1, "source": "dev-org", "claimed": ["used"],
+ "causation_id": "ev-6b3f8d2a1c90",
+ "payload": {"outcome": "stopped", "reason": "no_credit", "duration_s": 728,
+             "used": {"engine_s": 728, "tokens": 47210,
+                      "money": {"amount": "0.1412", "currency": "USD"}},
+             "kept": {"commits": 1, "uncommitted_files": 1},
+             "next": "attempt 2 when the loop runs again"},
+ "ids": {"task": "t-GH-13", "attempt": "a-t-GH-13-9e2c4a7f1b05",
+         "session": "ses-d81f3b6a0c47"},
+ "word": "stopped",
+ "text": "attempt 1 after 12m 08s: no credit at the model provider",
+ "details": ["used: 12m 08s, 47k tokens, USD 0.14 (claimed)",
+             "kept: 1 commit, 1 file not committed",
+             "then: attempt 2 when the loop runs again"]}
+```
+
+The envelope and its fields belong to the log page (LOG-R21). `causation_id`
+names the `started` event of attempt 1, which this end closes.
+
+Stable: the event names, the three outcomes and the `reason` values. Also
+stable: the names of the checks in DEL-E2, the keys of DEL-E16, and the
+paths of DEL-R28. A new `reason` may be added, so a program must accept one
+it does not know. The text after the word in a log line may change, and so
+may the `text` and `next` fields.
+
+## Today
+
+Each rule's "Today:" sentence says where generation 1 differs, and the
+[status page](status.md) tells the whole of today's path.
+
+## Open decisions
+
+> **Open decision OD-DEL-1.** Whether the log store must be up for a delivery to run.
+> Default: no. Deliveries go on, events are kept on the hub and written when
+> the store answers, and every view says that the store is unreachable.
+> Alternative: yes, as the old specification says: the loop pauses.
+> Depends on it: DEL-R29, DEL-E14.
+
+> **Open decision OD-DEL-2.** Whether a delivery needs a container.
+> Default: not in this generation. The engine runs as the operator's user,
+> and `dev-org doctor` prints that risk. Alternative: a container for each
+> attempt before anything else is built, as the old specification says.
+> Depends on it: DEL-R23, DEL-R30, DEL-R31, DEL-E2.
+
+> **Open decision OD-DEL-3.** Which installed version the loop runs, and how it is updated.
+> Default: a version installed from a commit on the main branch, updated by
+> hand: `dev-org stop`, install the newer version, `dev-org start`.
+> Alternative: between deliveries the loop installs the newest version itself.
+> Depends on it: DEL-R35, DEL-E2, DEL-E9.
+
+> **Open decision OD-DEL-4.** What dev-org does with uncommitted work left by an earlier attempt.
+> Default: the next attempt continues in the same working copy, and is told
+> which files were left. Alternative: set the work aside as a patch and start
+> from the last commit; or refuse the issue until it is cleaned up, as today.
+> Depends on it: DEL-R37, DEL-R45, DEL-E10, DEL-E15, DEL-E20.
+
+> **Open decision OD-DEL-5.** The limit on attempts.
+> Default: three failed attempts on an issue, each with at most 30 minutes of
+> engine time; then the operator is asked. Alternative: no limit, as today; or
+> the old specification's three attempts within 60 minutes of model time.
+> Depends on it: DEL-R11, DEL-R12, DEL-R14, DEL-E4, DEL-E12, DEL-E16.
+
+> **Open decision OD-DEL-6.** Whether a later attempt is tested again for overlapping files.
+> Default: no; its delivery keeps its place. Alternative: it waits until no
+> running delivery expects its files, and the variant `checks-red` changes.
+> Depends on it: DEL-R15, DEL-E11.
+
+> **Open decision OD-DEL-7.** What keeps the loop alive.
+> Default: `dev-org start` sets up a service of the operator's user, recorded
+> as its own, that restarts the loop after a crash and after a restart of the
+> hub. Alternative: a second dev-org process watches the loop, but not after
+> a restart of the hub.
+> Depends on it: DEL-R16, DEL-R17, DEL-R32, DEL-E15.
+
+> **Open decision OD-DEL-8.** Where the truth about work lives.
+> Default: GitHub, git and the log, and no fourth place. Alternative: a state
+> store is the authority for holders, approvals and what was sent, as the old
+> specification says.
+> Depends on it: DEL-R8, DEL-R27, DEL-E15.
+
+> **Open decision OD-DEL-9.** What happens to work that dev-org cannot propose.
+> Default: failed local checks propose nothing, the branch is pushed when the
+> attempts are used up, and a conflict goes to the next attempt. Alternative:
+> as today, a draft after each failed check, and a conflict ends the delivery.
+> Depends on it: DEL-R1, DEL-R14, DEL-R25, DEL-E12.
+
+> **Open decision OD-DEL-10.** How often the loop looks at the board.
+> Default: every 60 seconds, as today: the `look_every` line in the table of
+> limits. Alternative: every 2 minutes, as the old specification says. A
+> card then moves later after a change by hand, and the board's stamp is
+> older before it counts as old.
+> Depends on it: DEL-R11, DEL-E16, BOARD-R3, BOARD-R20, CLI-R21, CLI-E3.
+
+> **Open decision OD-DEL-11.** Whether a migration, a change to the shape of stored data, is a protected class of its own.
+> Default: no. The six classes of DEL-R22 stand. A migration merges by itself
+> when it is green, unless its paths fall in one of the six. Its cost: a
+> change that can lose stored data needs no yes.
+> Alternative: a seventh class with the key `migrations` in `[protected]`.
+> Its cost: one more key wherever a class is named, and more pull requests
+> wait for the operator.
+> The owner has said both. On 2 December: "security, migrations, permissions
+> always need approval", and "risky areas (security, migrations,
+> permissions) wait for [the owner]". In his handover note: "Risky areas are
+> noted, not blocked".
+> Depends on it: DEL-R22, DEL-E16, OD-GIT-2.
+
+> **Open decision OD-DEL-12.** Whether a project can switch its level of autonomy.
+> Default: not in this generation. Every project has one level: dev-org
+> merges what DEL-R21 allows, and a protected class waits for the operator
+> (DEL-R22). Its cost: a project cannot ask that a plan be approved first, or
+> that every merge wait.
+> Alternative: three levels a project sets in its settings, automatic, plan
+> approval and manual, which a label on an issue can override. Its cost: a
+> setting and a label to build and test, and every view must say which level
+> holds.
+> The owner's words on 2 December: "Autonomy levels per project, switchable
+> and overridable per issue: fully automatic, plan approval, manual".
+> Depends on it: DEL-R21, DEL-R22, DEL-E16, OD-GIT-2, OD-BOARD-3,
+> OD-BOARD-12.
+
+## How this page is checked
+
+- **The fixture.** The story's project `example/shop`, loaded through the seams of GEN-R44: the board, pull requests and checks read from folders, a scripted engine, a set clock, and the two folders given from outside. The test adds a log store that can be made unreachable, a way to kill the loop, and a rented node that answers or not. The engine can commit, edit and leave files uncommitted, touch a protected path, change nothing, go silent, run past its time, ask, die, be refused, or be stopped.
+- **The clock and the looks.** The test owns both. It sets the clock to each time an example shows, and makes the loop look there once with `dev-org start --once` (GEN-R44). So no example waits on the loop's own rhythm.
+- **The version.** The version an example prints, `1.0.0`, is replaced by the version under test before the comparison, as a commit hash is masked. The command-line page states the rule.
+- **Log examples** (DEL-E1, DEL-E4, DEL-E6, DEL-E7, DEL-E9 to DEL-E15, DEL-E20). The fixture plays the variant through the entry that `dev-org start` uses. The test runs `dev-org log` and drops its header. It keeps the lines of the example's issue and the lines that name no issue, from the first time shown to the last, less any word the caption leaves out. The rest is compared character for character.
+- **The layout of log lines** follows the log page, and the examples change with it. They are set as LOG-R10 and LOG-R15 say. The text stands in columns 31 to 80 and wraps at a space. Each `why:`, `rule:`, `rebased:`, `kept:`, `left alone:`, `then:` and `next:` starts a detail line, and a commit subject is cut after a whole word with an ellipsis.
+- **The brief** (DEL-E18). The scripted engine keeps what it was sent, and the test compares it line by line with DEL-E18. Over every variant, no brief holds a comment by someone else, or a body edited by someone else (DEL-R39).
+- **Command examples** (DEL-E2, DEL-E3, DEL-E5, DEL-E8, DEL-E19). The command runs against the fixture. The `$` line is not compared. Lines that start with `error:`, `why:` or `next:` must come on stderr, the rest on stdout (CLI-R5). The exit code is the `[exit n]` line, or 0.
+- **The settings and the event** (DEL-E16, DEL-E17). DEL-E16 loads to the limits in force. The event is parsed and compared field by field, and every `reason` must be in the table of this page.
+- **Rules with no line to compare** are checked as properties over every variant. Each `delivery.started` has exactly one end (DEL-R2). The stand-in for GitHub never receives a push to the main branch (DEL-R5). No engine session exists while a delivery is checking (DEL-R3). Every removal has a record (DEL-R36). Every session gets the model of the settings or of `--model` (DEL-R41). Every figure of what the engine used is marked `(claimed)` or reads `unknown`, and none is made up (DEL-R43). `dev-org stop 13` changes nothing of any other delivery (DEL-R45).
+- **The tests themselves** (DEL-R38). The suite runs with a temporary home folder. A guard compares the operator's two folders before and after, and any difference fails the suite.
+- **Proven on the path that runs.** The test of an example goes through the entry a real delivery uses, never a neighbouring function. The four proofs of today are unit tests with stand-ins; each must be replaced by a test through the real entry before its rule counts as met in the next generation.
