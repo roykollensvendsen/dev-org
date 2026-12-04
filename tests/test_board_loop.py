@@ -584,8 +584,8 @@ def test_a_waited_issue_ages_one_round_per_selection():
     ]
     seen_ages: list[dict[str, int]] = []
 
-    def capturing_select(candidates, *, running_files=(), age=None):
-        del candidates, running_files
+    def capturing_select(candidates, *, running_files=(), age=None, on_skip=None):
+        del candidates, running_files, on_skip
         seen_ages.append(age or {})
 
     loop = BoardLoop(
@@ -654,3 +654,47 @@ def test_local_board_drives_the_selection_end_to_end():
         # inherits prio:1 and wins over the unrelated prio:3.
         assert by_number["61"].blocked_by == frozenset({"62"})
         assert select(issues).external_id == "62"
+
+
+def test_the_loop_reports_interference_skips_as_events():
+    """AC2: an interference skip appears in the loop's event stream (flow).
+
+    A candidate whose expected files overlap a delivery already in flight
+    is left for a later cycle, and the loop emits a ``loop.skipped`` event
+    naming the issue and the reason — so the skip is visible in the flow,
+    not silently dropped.
+    """
+    first = BoardIssue(
+        external_id="1",
+        title="running",
+        labels=frozenset({"ready", "type:delivery", "prio:1"}),
+        body="## Expected files\n- src/board.py\n",
+    )
+    overlapping = BoardIssue(
+        external_id="2",
+        title="overlaps",
+        labels=frozenset({"ready", "type:delivery", "prio:1"}),
+        body="## Expected files\n- src/board.py\n",
+    )
+    boards = iter(
+        [
+            [first],
+            # Cycle 2: issue 1 is still in flight; issue 2 overlaps its file.
+            [BoardIssue(**vars(first)), overlapping],
+        ]
+    )
+    recorded = Recorded()
+    sleeps: list[float] = []
+
+    def fetch() -> list[BoardIssue]:
+        return list(next(boards))
+
+    loop = BoardLoop(fetch=fetch, deliver=recorded.deliver, on_event=recorded.on_event)
+
+    deliveries = run_with(loop, sleeps, max_cycles=2)
+
+    assert deliveries == 1  # only the first issue was delivered
+    skipped = [e for e in recorded.events if e[0] == "loop.skipped"]
+    assert len(skipped) >= 1
+    assert skipped[0][1]["external_id"] == "2"
+    assert "overlap" in str(skipped[0][1]["reason"])

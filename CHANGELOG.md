@@ -8,6 +8,12 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The loop now reports interference skips as events (t-GH-335, AC2
+  remainder): a candidate whose expected files overlap a delivery in
+  flight is left for a later cycle, and `select` reports each such skip
+  through an `on_skip` callback, which the loop turns into a
+  `loop.skipped` event naming the issue and the reason — visible in the
+  flow/follow trace instead of silently dropped.
 - `dev-org work` (and `deliver`) now accept `--repo local:<directory>` for
   the file-based board adapter (t-GH-335, AC4): issues live as one JSON
   file each, and the selection, readiness gate, aging, and inheritance all
