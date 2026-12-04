@@ -127,7 +127,14 @@ class BoardLoop:
             external_id: self._round - first_round for external_id, first_round in self._first_seen.items()
         }
         candidates = [issue for issue in issues if issue.external_id not in self._started]
-        chosen = self.select_fn(candidates, running_files=self._running_files, age=age)
+
+        def report_skip(issue: BoardIssue, reason: str) -> None:
+            self._emit(
+                "loop.skipped",
+                {"external_id": issue.external_id, "title": issue.title, "reason": reason},
+            )
+
+        chosen = self.select_fn(candidates, running_files=self._running_files, age=age, on_skip=report_skip)
         if chosen is None:
             self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
             return None

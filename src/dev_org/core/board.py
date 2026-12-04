@@ -234,6 +234,7 @@ def select(
     *,
     running_files: collections.abc.Iterable[frozenset[str]] = (),
     age: collections.abc.Mapping[str, int] = {},
+    on_skip: collections.abc.Callable[[BoardIssue, str], None] | None = None,
 ) -> BoardIssue | None:
     """The next delivery: the highest-priority eligible issue, or None.
 
@@ -244,7 +245,9 @@ def select(
     flight. A candidate whose expected files overlap one of those sets is
     left for a later cycle: two deliveries must not touch the same file
     concurrently (issue #335, interference gate), so the selection skips it
-    even when it is highest-priority.
+    even when it is highest-priority. Each interference skip is reported
+    through ``on_skip(issue, reason)`` when a callback is given, so the
+    loop can make the skip visible (AC2: skips appear in flow).
 
     ``age`` maps an issue's external id to how long it has waited, in
     selection rounds. Each waiting round improves the issue's effective
@@ -258,12 +261,17 @@ def select(
     #335 AC6, ADR-DEV-023: priority inheritance).
     """
     occupied = [frozenset(files) for files in running_files if files]
-    candidates = [
-        issue
-        for issue in issues
-        if eligible(issue) is None
-        and all(not (expected_files(issue.body) & occupied_set) for occupied_set in occupied)
-    ]
+
+    def overlaps_running(issue: BoardIssue) -> bool:
+        mine = expected_files(issue.body)
+        return any(mine & occupied_set for occupied_set in occupied)
+
+    candidates = [issue for issue in issues if eligible(issue) is None]
+    if occupied and on_skip is not None:
+        for issue in candidates:
+            if overlaps_running(issue):
+                on_skip(issue, "its expected files overlap a delivery in flight")
+    candidates = [issue for issue in candidates if not overlaps_running(issue)]
     if not candidates:
         return None
     # Inheritance must consider the blocked issues too: they are precisely
