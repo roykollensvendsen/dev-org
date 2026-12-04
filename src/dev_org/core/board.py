@@ -233,6 +233,7 @@ def select(
     issues: list[BoardIssue],
     *,
     running_files: collections.abc.Iterable[frozenset[str]] = (),
+    age: collections.abc.Mapping[str, int] = {},
 ) -> BoardIssue | None:
     """The next delivery: the highest-priority eligible issue, or None.
 
@@ -244,6 +245,12 @@ def select(
     left for a later cycle: two deliveries must not touch the same file
     concurrently (issue #335, interference gate), so the selection skips it
     even when it is highest-priority.
+
+    ``age`` maps an issue's external id to how long it has waited, in
+    selection rounds. Each waiting round improves the issue's effective
+    priority by one step (never beyond ``1``), so a long-waiting lower-band
+    issue is not starved forever behind a stream of new high-band work
+    (issue #335 AC5, ADR-DEV-023: anti-starvation aging).
     """
     occupied = [frozenset(files) for files in running_files if files]
     candidates = [
@@ -254,12 +261,25 @@ def select(
     ]
     if not candidates:
         return None
-    return min(candidates, key=lambda issue: (_priority(issue), _number(issue)))
+    return min(candidates, key=lambda issue: (effective_priority(issue, age), _number(issue)))
+
+
+def effective_priority(issue: BoardIssue, age: collections.abc.Mapping[str, int] = {}) -> int:
+    """An issue's effective priority: its label priority, aged by waiting.
+
+    Each round an issue has waited improves its priority by one step, never
+    beyond ``1`` (the highest band). An issue that has waited four rounds
+    competes as if it were four bands higher, so a prio:9 issue that has
+    outlived a high-band stream is finally chosen. The age is read from the
+    map by external id; an issue with no entry ages not at all.
+    """
+    return max(1, _priority(issue) - age.get(issue.external_id, 0))
 
 
 __all__ = [
     "READY_LABEL",
     "BoardIssue",
+    "effective_priority",
     "eligible",
     "expected_files",
     "has_expected_files",

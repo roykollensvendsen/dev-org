@@ -80,6 +80,12 @@ class BoardLoop:
         #: these, so two deliveries never touch the same file concurrently
         #: (issue #335, interference gate).
         self._running_files: list[frozenset[str]] = []
+        #: The selection round at which each open issue was first seen. The
+        #: gap grows with every round the issue waits and is handed to the
+        #: selection as its age, so a long-waiting issue is not starved
+        #: (issue #335 AC5, ADR-DEV-023: anti-starvation aging).
+        self._first_seen: dict[str, int] = {}
+        self._round = 0
         self._stop_requested = False
         self._remote_stop = stop_requested if stop_requested is not None else _never_stop
 
@@ -113,8 +119,15 @@ class BoardLoop:
         caller decides whether to wait and re-fetch.
         """
         issues = self.fetch()
+        self._round += 1
+        for issue in issues:
+            if issue.external_id not in self._first_seen:
+                self._first_seen[issue.external_id] = self._round
+        age = {
+            external_id: self._round - first_round for external_id, first_round in self._first_seen.items()
+        }
         candidates = [issue for issue in issues if issue.external_id not in self._started]
-        chosen = self.select_fn(candidates, running_files=self._running_files)
+        chosen = self.select_fn(candidates, running_files=self._running_files, age=age)
         if chosen is None:
             self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
             return None

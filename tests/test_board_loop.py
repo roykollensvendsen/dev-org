@@ -555,3 +555,47 @@ def test_interrupt_writes_a_marker_the_loop_stops_on_and_then_consumes(monkeypat
     # 3. work --loop consumes the marker so a fresh start is not stopped.
     cli._consume_stop_marker()  # noqa: SLF001 - the loop-wide marker surface
     assert not (tmp_path / "loop-stop").exists()
+
+
+def test_a_waited_issue_ages_one_round_per_selection():
+    """The loop ages a waiting issue and passes its age to the selection.
+
+    Each selection round the loop records issues it has not seen before and
+    hands the selection an ``age`` map that grows with every round an issue
+    stays unchosen. This test captures the map at each call, proving the
+    bookkeeping reaches the selection — the mechanics behind AC5's
+    anti-starvation behaviour (which ``test_select_lets_a_long_waiting_*``
+    proves at the decision level).
+    """
+    board = [
+        BoardIssue(
+            external_id="1",
+            title="fixed",
+            labels=frozenset({"ready", "type:delivery", "prio:9"}),
+            body="## Expected files\n- src/a.py\n",
+        ),
+        BoardIssue(
+            external_id="2",
+            title="other",
+            labels=frozenset({"ready", "type:delivery", "prio:3"}),
+            body="## Expected files\n- src/b.py\n",
+        ),
+    ]
+    seen_ages: list[dict[str, int]] = []
+
+    def capturing_select(candidates, *, running_files=(), age=None):
+        del candidates, running_files
+        seen_ages.append(age or {})
+
+    loop = BoardLoop(
+        fetch=lambda: [BoardIssue(**vars(issue)) for issue in board],
+        deliver=lambda _chosen: None,
+        select_fn=capturing_select,
+    )
+
+    run_with(loop, [], max_cycles=3)
+
+    round1, round2, round3 = seen_ages
+    assert round1["1"] == 0
+    assert round2["1"] == 1
+    assert round3["1"] == 2
