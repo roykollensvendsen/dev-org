@@ -54,6 +54,7 @@ COMMAND_HELP: dict[str, str] = {
     "reconstruct": "re-append events from the temporary trace into the durable log",
     "ready-check": "report whether one issue is ready for the loop to pick",
     "roles": "resolve a role address to its current live sessions",
+    "sandbox": "run one job in a rented room and bring the result home",
     "session": "drill into one delivery's engine session and print its transcript",
     "sessions": "register or revoke a client session for an actor",
     "send": "send a low-level message to a session or role",
@@ -203,6 +204,19 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "roles": (Option(("--role",), "the role address to resolve to its live sessions"),),
+    "sandbox": (
+        Option(("--provider",), "the rented-room provider to run on (no adapter yet; #350)"),
+        Option(("--commit",), "the commit to run the job at (default HEAD)"),
+        Option(
+            ("--command",),
+            "the one command the room runs (default: the test suite with a JUnit report)",
+            dest="job_command",
+        ),
+        Option(("--result",), "comma-separated result files to bring home (default dev-org-results.xml)"),
+        Option(("--out",), "where the untrusted results go (default: a new directory outside the tree)"),
+        Option(("--lifetime",), "seconds after which the provider ends the room (default 2400)"),
+        Option(("--timeout",), "seconds the command may run (default 1800)"),
+    ),
     "session": (_TASK, _ATTEMPT, *_IDENTITY),
     "sessions": (
         Option(("--sessions-action",), "register, revoke, or list", dest="sessions_action"),

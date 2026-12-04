@@ -430,6 +430,39 @@ export DEVORG_PAID_RUNS=on
 export DEVORG_SPEND_CAP_USD_PER_DAY=1
 ```
 
+## Running one job in a rented room
+
+`dev-org sandbox run` runs one job, by default the test suite, in a rented
+room and brings the result home (issue #369, epic #198). It packs the
+repository at `--commit` (default `HEAD`) as a git bundle, makes one room
+with a lifetime, a spend cap and a `dev-org` label, runs `--command` in a
+clone of the bundle, and fetches each `--result` file with its SHA-256 into
+`--out`, a directory outside the working tree, because what comes back is
+untrusted; a result never overwrites a file already there or follows a link.
+The room is ended whatever happened, and the command prints what it cost, or
+that the cost is unknown. No secret enters the room: no model key, no GitHub
+token, nothing from the hub's environment. The room's network is closed, so
+the default `--command`, `uv run --offline pytest`, needs an image that
+already holds the project's dependencies.
+
+A room costs money, so a paid run is off until `DEVORG_PAID_RUNS=on` is set,
+and it also needs a daily cap in `DEVORG_SPEND_CAP_USD_PER_DAY` and the
+PostgreSQL operations journal (issue #345). A refused run makes no room and
+never runs the job locally instead:
+
+```console
+$ DEVORG_PAID_RUNS=off dev-org sandbox run --provider cathedral
+dev-org sandbox: a run on cathedral costs money and stays off until DEVORG_PAID_RUNS=on is set; no room was made and nothing runs locally instead.
+```
+
+No provider has an adapter yet (the Cathedral one is issue #350), so even
+with the go switched on the run is refused by name:
+
+```console
+$ DEVORG_PAID_RUNS=on dev-org sandbox run --provider cathedral
+dev-org sandbox: no adapter for provider 'cathedral' (adapters: none yet); no room was made and nothing runs locally instead.
+```
+
 ## A day of work
 
 The everyday loop is *pick → watch → steer → review → merge*. Each stage is a
