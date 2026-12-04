@@ -13,6 +13,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from decimal import Decimal
+
     from dev_org.state.pg_store import PostgresStore
 
 
@@ -60,6 +62,17 @@ class PostgresOperationJournal:
         """
         existing = self.get(operation_key)
         return existing is not None and str(existing.get("token") or "") == token
+
+    def reserve_within_cap(
+        self, operation: dict[str, object], *, cap: Decimal
+    ) -> tuple[dict[str, object] | None, Decimal]:
+        """Record a charge only while its day's total stays within ``cap``.
+
+        Check and record are one step in the database, so two processes
+        sharing this journal share the cap (issue #345). Returns the stored
+        row, or ``None`` when refused, and the day's total before the charge.
+        """
+        return self.store.reserve_within_cap(operation, cap=cap)
 
     def release(self, operation_key: str) -> None:
         """Release a durable lease so a genuinely new delivery can retry."""
