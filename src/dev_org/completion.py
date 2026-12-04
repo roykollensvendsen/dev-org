@@ -48,6 +48,7 @@ COMMAND_HELP: dict[str, str] = {
     "inbox": "a session reads its own durable message inbox",
     "interrupt": "ask a running work --loop to stop gracefully at its next boundary",
     "knowledge": "share or query a durable knowledge item (experience memory)",
+    "merge": "arm gated auto-merge for one PR at a time, or switch it off",
     "message": "send a question, answer, or handover on a task's thread",
     "model": "show how a delivery's engine model is chosen",
     "node": "list the dispatch nodes a delivery can run on, and how",
@@ -163,6 +164,14 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "inbox": (Option(("--session",), "the session id whose inbox to read", dest="session_id"),),
+    "merge": (
+        _REPO,
+        Option(("--state",), "the durable state file (default ~/.config/dev-org/merge-state.json)"),
+        Option(("--off",), "switch automatic merging off and disarm live auto-merges", action="store_true"),
+        Option(("--on",), "switch automatic merging on", action="store_true"),
+        Option(("--shadow",), "start a fresh shadow period of N rounds (0 arms immediately)", kind="int"),
+        Option(("--status",), "print the durable merge state without changing it", action="store_true"),
+    ),
     "knowledge": (
         Option(("--scope",), "record scope: organization, role, project, component, or worker"),
         Option(("--problem",), "the problem or context the record answers"),

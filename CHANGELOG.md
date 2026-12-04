@@ -8,6 +8,17 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `dev-org merge` arms gated auto-merge for one PR at a time (t-GH-266,
+  epic #198; DEL-R21, GIT-R22 in the outside-in specification): a pass
+  reads the open PRs, applies the gates (not a draft or partial; risk
+  class and required reviews satisfied; no blocking review finding), and
+  arms at most one PR through `gh pr merge --auto --rebase`. Shadow mode
+  logs `would merge` for the configured rounds before any live arm, the
+  merge identity is separate from every implementer, the next PR is
+  rebased after a merge, and `--off`/`--on`/`--shadow`/`--status` switch
+  it. The merge surface lives in `core/merge.py` behind the `MergeGateway`
+  contract; PR review, risk and branch protection are read through the
+  GitHub adapter.
 - A rented machine can no longer be started without a spending cap that
   every process shares (issue #345, epic #198; specification 7.2). A paid
   run is off until `DEVORG_PAID_RUNS=on` is set, and is refused without a

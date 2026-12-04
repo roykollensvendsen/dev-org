@@ -10,16 +10,22 @@ mounted in the sandbox.
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
 import time
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import jwt
 
 from dev_org.gateway.migration import WORK_V1
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping, Sequence
 
 #: GitHub's REST API returns dynamically shaped JSON; internally we treat it
 #: as Any and shape it into the contract's dict[str, object] at the edge.
@@ -71,18 +77,27 @@ class GitHubAdapter:
     """Talk to GitHub as the dev-org-app installation."""
 
     def __init__(
-        self, *, app_id: int, private_key_path: str | Path, repo: str, host: str = "api.github.com"
+        self,
+        *,
+        app_id: int,
+        private_key_path: str | Path,
+        repo: str,
+        host: str = "api.github.com",
+        gh_runner: Callable[[Sequence[str], Mapping[str, str]], tuple[int, str, str]] | None = None,
     ) -> None:
         """Bind the adapter to the app credentials and the target repository.
 
         The private key is read lazily on first use, so constructing the
-        adapter does not require the file to exist yet.
+        adapter does not require the file to exist yet. ``gh_runner`` is an
+        injectable ``gh`` command runner for tests; production uses the real
+        ``gh`` binary with an installation token.
         """
         self.app_id = app_id
         self.private_key_path = Path(private_key_path)
         self._private_key: str | None = None
         self.repo = repo
         self.host = host
+        self._gh_runner = gh_runner
 
     def _key(self) -> str:
         """Read the private key once and cache it."""
@@ -287,6 +302,138 @@ class GitHubAdapter:
         """Find the open PR for a branch, or None."""
         prs = self._api_list("GET", f"/repos/{self.repo}/pulls?state=open&head={self._head_ref(branch)}")
         return str(prs[0]["number"]) if prs else None
+
+    # -- MergeAdapter contract (t-GH-266) ------------------------------------
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        """Return open PRs shaped for the merge decision.
+
+        The list endpoint carries draft, labels, author, and the auto-merge
+        request; reviews, files, and branch protection are read separately
+        by the caller that needs them.
+        """
+        prs = self._api_list("GET", f"/repos/{self.repo}/pulls?state=open&per_page=100")
+        shaped: list[dict[str, object]] = []
+        for pr in prs:
+            head = pr.get("head")
+            user = pr.get("user")
+            shaped.append(
+                {
+                    "number": str(pr.get("number") or ""),
+                    "title": str(pr.get("title") or ""),
+                    "body": str(pr.get("body") or ""),
+                    "branch": str(head.get("ref") or "") if isinstance(head, dict) else "",
+                    "author": str(user.get("login") or "") if isinstance(user, dict) else "",
+                    "draft": bool(pr.get("draft")),
+                    "labels": [
+                        str(label.get("name") or "")
+                        for label in (pr.get("labels") or [])
+                        if isinstance(label, dict)
+                    ],
+                    "auto_merge_armed": pr.get("auto_merge") is not None,
+                    "head_sha": str(head.get("sha") or "") if isinstance(head, dict) else "",
+                    "merged": False,
+                }
+            )
+        return shaped
+
+    def pr_files(self, *, pr: str) -> list[str]:
+        """The paths a PR changes, for the caller's risk classifier."""
+        files = self._api_list("GET", f"/repos/{self.repo}/pulls/{pr}/files?per_page=100")
+        return [str(item.get("filename") or "") for item in files]
+
+    def pr_reviews(self, *, pr: str) -> list[dict[str, object]]:
+        """The PR's reviews, for the caller's review gate."""
+        return self._api_list("GET", f"/repos/{self.repo}/pulls/{pr}/reviews?per_page=100")
+
+    def branch_protection(self) -> dict[str, object]:
+        """Whether the base branch requires checks and strict up-to-date.
+
+        An unreadable protection endpoint is reported as neither, so the
+        merge service fails closed rather than assuming a safety net.
+        """
+        try:
+            data = self._api("GET", f"/repos/{self.repo}/branches/main/protection")
+        except RuntimeError:
+            return {"required_checks": False, "strict": False}
+        checks = data.get("required_status_checks")
+        if not isinstance(checks, dict):
+            return {"required_checks": False, "strict": False}
+        contexts = checks.get("contexts")
+        named = checks.get("checks")
+        has_checks = bool(contexts) or bool(named)
+        return {"required_checks": has_checks, "strict": bool(checks.get("strict"))}
+
+    def arm_auto_merge(self, *, pr: str, actor: str, context: Mapping[str, object]) -> None:
+        """Arm GitHub auto-merge for one PR through the gh CLI.
+
+        The command is exactly ``gh pr merge --auto --rebase``: GitHub then
+        merges only when the required checks pass on the strict, up-to-date
+        head. ``actor`` and ``context`` are the gateway's policy evidence;
+        the CLI command itself is the same whichever service identity runs it.
+        """
+        del actor, context  # the gateway service already enforced them
+        self._run_gh(["pr", "merge", "--auto", "--rebase", pr, "--repo", self.repo])
+
+    def disarm_auto_merge(self, *, pr: str) -> None:
+        """Turn off auto-merge for one PR through the gh CLI."""
+        self._run_gh(["pr", "merge", "--disable-auto", pr, "--repo", self.repo])
+
+    def rebase_pr(self, *, pr: str) -> bool:
+        """Ask GitHub to update one PR branch with a rebase.
+
+        Returns False on a conflict or any other refusal, so the caller leaves
+        the PR alone instead of force-resolving it (issue 13).
+        """
+        try:
+            self._api(
+                "PUT",
+                f"/repos/{self.repo}/pulls/{pr}/update-branch",
+                body={"update_method": "rebase"},
+            )
+        except RuntimeError as error:
+            message = str(error).lower()
+            return "up to date" in message or "up-to-date" in message
+        return True
+
+    def pr_merged(self, *, pr: str) -> bool:
+        """Whether one PR has merged."""
+        data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
+        return bool(data.get("merged") or data.get("merged_at"))
+
+    def main_head_sha(self) -> str:
+        """The current head of main."""
+        return self._base_sha("main")
+
+    def _run_gh(self, args: Sequence[str]) -> str:
+        """Run one gh command with a token; return stdout or raise.
+
+        ``GH_TOKEN``/``GITHUB_TOKEN`` from the environment wins (an operator
+        shell); otherwise the app's short-lived installation token is used.
+        """
+        gh = shutil.which("gh")
+        if gh is None:
+            msg = "gh is not installed"
+            raise RuntimeError(msg)
+        env = dict(os.environ)
+        token = env.get("GH_TOKEN") or env.get("GITHUB_TOKEN") or self._installation_token()
+        env["GH_TOKEN"] = token
+        if self._gh_runner is not None:
+            returncode, stdout, stderr = self._gh_runner([gh, *args], env)
+        else:
+            done = subprocess.run(  # noqa: S603 - gh with our own arguments
+                [gh, *args],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=120,
+                check=False,
+            )
+            returncode, stdout, stderr = done.returncode, done.stdout, done.stderr
+        if returncode != 0:
+            msg = f"gh {' '.join(args)} failed: {stderr.strip()[-300:]}"
+            raise RuntimeError(msg)
+        return stdout
 
     # -- helpers ------------------------------------------------------------
 

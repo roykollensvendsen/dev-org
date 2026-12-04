@@ -13,8 +13,11 @@ import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from dev_org.gateway.protocol import MergeAdapter
+from dev_org.policy.engine import MERGE
+
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from dev_org.gateway.protocol import BoardAdapter, GitPrAdapter
     from dev_org.policy.engine import PolicyEngine
@@ -97,7 +100,7 @@ class GatewayService:
     stale owner is rejected, A22). The journal makes retry idempotent.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the five base inputs plus the optional merge surface
         self,
         *,
         board: BoardAdapter,
@@ -105,13 +108,20 @@ class GatewayService:
         policy: PolicyEngine,
         journal: OperationJournal | PostgresOperationJournal | None = None,
         ownership: Callable[[], bool] = lambda: True,
+        merge: MergeAdapter | None = None,
     ) -> None:
-        """Bind the gateway to its adapters, policy, journal, and ownership check."""
+        """Bind the gateway to its adapters, policy, journal, and ownership check.
+
+        ``merge`` is the separate PR-merge surface (t-GH-266). It is optional
+        because a delivery gateway only opens PRs; the promotion service wires
+        the same GitHub adapter here under the merge policy.
+        """
         self.board = board
         self.git = git
         self.policy = policy
         self.journal = journal or OperationJournal()
         self._owns = ownership
+        self.merge = merge
 
     def read_issue(self, external_id: str) -> dict[str, object]:
         """Read an issue through the board adapter (read-only use case)."""
@@ -120,6 +130,91 @@ class GatewayService:
     def fetch_changes(self) -> list[dict[str, object]]:
         """Fetch changed issues from the board, for reconciliation."""
         return self.board.fetch_changes()
+
+    # -- merge surface (t-GH-266) -------------------------------------------
+
+    def list_open_prs(self) -> list[Mapping[str, object]]:
+        """Read the open PRs through the merge adapter."""
+        return list(self._merge_adapter().list_open_prs())
+
+    def arm_auto_merge(
+        self,
+        *,
+        pr: str,
+        actor: str,
+        context: Mapping[str, object],
+    ) -> None:
+        """Arm auto-merge for one PR under the merge mandate.
+
+        The promotion role, the gate facts, and ownership are checked before
+        the external call; the operation is journaled so a repeated pass is
+        idempotent. The implementer's profile has no merge rule, so the policy
+        denies it by default.
+        """
+        gate_context = {
+            "not_partial": True,
+            "risk_satisfied": True,
+            "review_satisfied": True,
+            **context,
+        }
+        decision = self.policy.evaluate(
+            actor=actor,
+            role="promotion",
+            action=MERGE,
+            resource=pr,
+            context=gate_context,
+        )
+        if decision.decision != "allow":
+            msg = f"merge denied for {actor}: {decision.rationale}"
+            raise PermissionError(msg)
+        if not self._owns():
+            msg = f"actor {actor} no longer owns the merge reservation for {pr}"
+            raise PermissionError(msg)
+        operation = ExternalOperation(
+            operation_key=f"merge-{pr}-{uuid.uuid4().hex[:8]}",
+            actor=actor,
+            operation="arm_auto_merge",
+            payload={"pr": pr, **gate_context},
+        )
+        self.journal.record(operation)
+        self._merge_adapter().arm_auto_merge(pr=pr, actor=actor, context=gate_context)
+        operation.status = "done"
+        self.journal.record(operation)
+
+    def disarm_auto_merge(self, *, pr: str, actor: str = "promotion-service") -> None:
+        """Disarm auto-merge for one PR under the merge mandate."""
+        decision = self.policy.evaluate(
+            actor=actor,
+            role="promotion",
+            action=MERGE,
+            resource=pr,
+            context={"not_partial": True, "risk_satisfied": True, "review_satisfied": True},
+        )
+        if decision.decision != "allow":
+            msg = f"merge denied for {actor}: {decision.rationale}"
+            raise PermissionError(msg)
+        self._merge_adapter().disarm_auto_merge(pr=pr)
+
+    def rebase_pr(self, *, pr: str) -> bool:
+        """Rebase one PR through the merge adapter (issue 13)."""
+        return bool(self._merge_adapter().rebase_pr(pr=pr))
+
+    def pr_merged(self, *, pr: str) -> bool:
+        """Whether one PR has merged."""
+        return bool(self._merge_adapter().pr_merged(pr=pr))
+
+    def main_head_sha(self) -> str:
+        """The base branch head, for rebase-after-merge detection."""
+        return str(self._merge_adapter().main_head_sha())
+
+    def _merge_adapter(self) -> MergeAdapter:
+        """The merge adapter, or the Git adapter when it also implements it."""
+        if self.merge is not None:
+            return self.merge
+        if isinstance(self.git, MergeAdapter):
+            return self.git
+        msg = "this gateway has no merge adapter"
+        raise RuntimeError(msg)
 
     def open_pr(  # noqa: PLR0913 - the five delivery fields plus draft and labels
         self,

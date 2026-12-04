@@ -138,7 +138,9 @@ def resolve_profile(env: Mapping[str, str] | None = None) -> ContextProfile:
 #: context is refused them with the mandate reason. Delivery and publishing are
 #: the hub surface; ``reconstruct`` (durable-log recovery) and ``sessions``
 #: (client-session administration) are hub recovery/administration.
-PRIVILEGED_COMMANDS: frozenset[str] = frozenset({"deliver", "work", "reconstruct", "steer", "sessions"})
+PRIVILEGED_COMMANDS: frozenset[str] = frozenset(
+    {"deliver", "work", "merge", "reconstruct", "steer", "sessions"}
+)
 
 
 def is_privileged(command: str) -> bool:
