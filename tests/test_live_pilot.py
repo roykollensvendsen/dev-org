@@ -20,6 +20,7 @@ real, dispatched, and judged — not that any particular plan is correct.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from datetime import UTC, datetime
 
@@ -37,6 +38,11 @@ ISSUE = 63
 
 def _gh_authed() -> bool:
     """Whether an authenticated gh client is reachable right now."""
+    # Asked at import time, so it must answer rather than raise: a machine
+    # with no gh at all would otherwise stop the whole collection and no
+    # test would run (issue #355).
+    if shutil.which("gh") is None:
+        return False
     probe = subprocess.run(
         ["gh", "auth", "status", "-h", "github.com"],
         capture_output=True,
