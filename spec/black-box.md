@@ -86,7 +86,7 @@ How to read it:
 
 | Surface | Direction | What flows | Specified on |
 |---|---|---|---|
-| Command line | the operator to dev-org, and back | commands such as `dev-org status` and `dev-org answer <issue> "<text>"`; views at 80 or 40 columns, `--json` and exit codes | [command line](surfaces/command-line.md) |
+| Command line | the operator to dev-org, and back | commands such as `dev-org status` and `dev-org answer <issue> "<your answer>"`; views at 80 or 40 columns, `--json` and exit codes | [command line](surfaces/command-line.md) |
 | The log | dev-org to the operator | one line for each event, read with `dev-org log`; one record shape for programs | [log](surfaces/log.md) |
 | tmux | dev-org to the operator | the session `devorg`: the overview, the log, and a window for each delivery | [tmux](surfaces/tmux.md) |
 | Voice | both ways, through the voice bridge | a question or an order as spoken; a sentence to read aloud; news when something needs the operator | [voice](surfaces/voice.md) |
@@ -94,8 +94,8 @@ How to read it:
 | The board and comments | dev-org to the operator | one card for each open issue, the stamp, notes that ask or report | [board and issues](surfaces/board-and-issues.md) |
 | Branches, commits, pull requests | dev-org to GitHub, read by the operator | the branch `devorg/13-two-decimal-prices`, messages with trailers, bodies with evidence, merges | [commits and pull requests](surfaces/commits-and-pull-requests.md) |
 | Checks | GitHub to dev-org | the result of the checks on each pull request | [commits and pull requests](surfaces/commits-and-pull-requests.md) |
-| Reviews | the operator to dev-org, on GitHub | A review by the operator that requests changes on dev-org's pull request. It goes as words to a new attempt on the same branch. Reviews and comments by anyone else never reach the engine | [commits and pull requests](surfaces/commits-and-pull-requests.md) |
-| The engine | dev-org to the engine, and back | The operator's words go in. The issue's text goes in only when `ready` came from the operator, or from dev-org for an approved split, and only they have edited the body since. Otherwise the delivery is refused with the reason `untrusted_text`. Out come edits, commits, a report, questions, and the time, tokens and money the engine says it used, marked `(claimed)` | [delivery](delivery.md) |
+| Reviews | the operator to dev-org, on GitHub | A review by the operator that requests changes on dev-org's pull request. It goes as words to a new attempt on the same branch. Reviews and comments by anyone else never reach the engine (GIT-R28, GIT-E19) | [commits and pull requests](surfaces/commits-and-pull-requests.md) |
+| The engine | dev-org to the engine, and back | The operator's words go in. The issue's text goes in only when `ready` came from the operator, or from dev-org for an approved split, and only they have edited the body since. Otherwise the delivery is refused with the reason `untrusted_text` (DEL-R39). Out come edits, commits, a report, questions, and the time, tokens and money the engine says it used, marked `(claimed)` | [delivery](delivery.md) |
 | The model provider | the engine to the provider | the engine's requests; a refusal pauses the loop | [delivery](delivery.md) |
 | Settings | the operator to dev-org, on the hub | the project, engine, model, limits and protected paths; dev-org's GitHub identity | [delivery](delivery.md) |
 | Report and record | dev-org to the owner | how an iteration went; whether a new generation is at least as good | [generations](generations.md) |
@@ -111,7 +111,7 @@ The first five rows are outside dev-org. The last is its own loop.
 | Credit at the model provider | merges of green pull requests | new attempts; the loop pauses | `LOOP PAUSED: 3 need you`, and the fix (CLI-E20, VOICE-E19) |
 | tmux | every delivery | only the views | `dev-org attach` says tmux is missing; every fact is still in `status`, `show` and `log` (TMUX-E11, TMUX-R28) |
 | The voice bridge | everything but voice | the answers by voice | the assistant says "I cannot reach dev-org on your machine. Nothing was sent."; every fact is still at the terminal |
-| The loop's own process, ended without a stop | the log, the board and every view | picks and merges; the attempt in flight ends as `stopped` | `LOOP LOST:` before the count, "the loop ended at 09:24 without a stop", and `next: dev-org start`, as in the variant `loop-killed` before its restart |
+| The loop's own process, ended without a stop | the log, the board and every view | picks and merges; the attempt in flight ends as `stopped` | `LOOP LOST:` before the count, "the loop ended at 09:24 without a stop", and the command `dev-org start` on a line of its own, as in the variant `loop-killed` before its restart (CLI-E26) |
 
 ## The surfaces at a glance
 
@@ -210,7 +210,7 @@ tmux: the status line, and row 1 of window 13 on a phone
   2 need you status loop 12◷ [13●] 15? 16◐
   ● #13 running                since 09:21
 the board: the stamp, and the card of #13
-  2 need you · 09:31 CET
+  2 need you · 09:30 CET
   #13 Prices show two decimals everywhere
     ● running since 09:21, attempt 1
 voice: the first sentence of devorg_status, and of devorg_delivery
@@ -258,7 +258,7 @@ way to answer. The rest of the operator's part is in the table.
 |---|---|---|
 | Say what is wanted, and when it may start | write the issue, then add `ready` and a priority | BOARD-E2, BOARD-E6 |
 | Answer a question | `dev-org answer 15 "<your answer>"`, or by voice | BOARD-E7, VOICE-E5 |
-| Stop one delivery now, and leave the others running | `dev-org stop 13` at a terminal, never by voice. The work so far stays on its branch, and `dev-org deliver 13` starts it again | the [command line](surfaces/command-line.md), DEL-R37 |
+| Stop one delivery now, and leave the others running | `dev-org stop 13` at a terminal, never by voice. The work so far stays on its branch, and `dev-org deliver 13` starts it again | CLI-E24, DEL-R45 |
 | Approve a change in a protected class | read the pull request, then `dev-org approve 12` | GIT-E15, DEL-E6 |
 | Approve a split | `dev-org show 16`, then `dev-org approve 16` | CLI-E5, BOARD-E8 |
 | Fix what stopped dev-org | add credit, then `dev-org start`; after 3 failed attempts, fix the cause, then `dev-org deliver 13` | CLI-E20, DEL-E12, BOARD-E14 |

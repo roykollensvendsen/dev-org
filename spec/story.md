@@ -97,7 +97,7 @@ Commits of the story:
 | `8c1d2e7` | #11 | 09:10:15 | `test: Cover a cart that qualifies for free shipping` | 1 |
 | `9a4c7d2` | #12 | 09:19:40 | `fix: Show a message when the cart is empty` | 2 |
 | | #13 | 09:27:55 | `fix: Format every price with two decimals` | 4 |
-| | #16 | yesterday 16:39:35 | dev-org's own commit of the work the engine left | 2 |
+| `7be2c05` | #16 | yesterday 16:39:35 | `chore: Keep unfinished work on orders export`, dev-org's own commit of the work the engine left | 2 |
 
 The hashes of #11 are those on `main` after the merge by rebase. On the
 branch, its newest commit was `d94b6f0`. The branch of #16 holds three
@@ -155,9 +155,9 @@ budget with work half done.
 | Time | What happens |
 |---|---|
 | 16:09:30 | Attempt 1 on #16 starts: opencode, deepseek-v4-flash, local. |
-| 16:39:30 | dev-org ends the engine's turn after 30m 00s: out of time. |
+| 16:39:30 | dev-org ends the engine's turn after 30m 00s: out of time. The engine reports what it used, as "What each attempt used" gives it. |
 | 16:39:35 | dev-org commits the work the engine left, 2 files. The branch now holds 3 commits. |
-| 16:40:13 | The local checks fail: 2 tests failed, `test_export_has_one_row_per_order_line` and `test_order_rows_add_up_to_the_total`. |
+| 16:40:13 | The local checks fail, in 38s: 2 tests failed, `test_export_has_one_row_per_order_line` and `test_order_rows_add_up_to_the_total`. |
 | 16:40:20 | The branch `devorg/16-orders-export` is pushed. |
 | 16:40:24 | Draft pull request #19 is opened, labelled `partial` and `needs:split`. The attempt ends as `PARTIAL`, with 2 of 4 criteria met (claimed). dev-org asks the operator to approve a split, and writes the proposal on #16 (BOARD-E8). |
 
@@ -171,6 +171,33 @@ the operator. It asked: "Which payment provider should invoices use: the
 card provider's own invoice product, or a separate one?" The issue is
 labelled `needs:human`.
 
+## What each attempt used
+
+What the engine reported it used, for each attempt the examples show. The
+log, `dev-org show` (row `used`) and a pull request print it as the log page
+says, marked `(claimed)`, and never estimate it (LOG-R23). The scripted
+engine reports these numbers as they stand. Where only a rounded form is
+given, it reports that number exactly: 21k tokens is 21,000.
+
+| Issue and attempt | Where | Engine time | Tokens | Money |
+|---|---|---|---|---|
+| #16, attempt 1 | yesterday | 30m 00s | 96k | USD 0.27 |
+| #15, attempt 1 | this morning | 18m 44s | 58k | USD 0.17 |
+| #11, attempt 1 | the base story | 10m 43s | 41,000 | USD 0.12 |
+| #12, attempt 1 | the base story | 7m 56s | 30,410 | USD 0.0912 |
+| #12, attempt 2 | `checks-red` | 4m 50s | 18,820 | USD 0.0571 |
+| #12, attempt 2 | `review-changes` | 3m 33s | 14,300 | USD 0.0429 |
+| #13, attempt 1 | `no-credit` | 12m 08s | 47,210 | USD 0.1412 |
+| #13, attempt 1 | `three-fails` | 5m 28s | 21k | USD 0.06 |
+| #13, attempt 2 | `three-fails` | nothing: the engine process died | | |
+| #13, attempt 3 | `three-fails` | 7m 15s | 33k | USD 0.10 |
+| #13, attempt 1 | `loop-killed`, `delivery-stopped` | nothing: its turn was ended before it reported | | |
+
+The engine time each engine reports equals its turn as dev-org measured it,
+with one exception. For #15 the engine reported 18m 44s, for a turn that
+dev-org measured as 18m 50s, from 08:31:10 to 08:50:00. Views show the
+engine's own figure, marked `(claimed)`.
+
 ## Named variants
 
 A variant is the base story with one change, for a failure or an empty case.
@@ -181,19 +208,19 @@ caption gives the time it is read.
 |---|---|
 | `empty` | A new project. The loop starts at 09:00:00 and runs, no issue is written or ready, and nothing has happened yet. The main branch holds only its first commit, from 1 December. |
 | `log-down` | From 09:28:00 the log store cannot be read: "connection refused". Deliveries go on, and dev-org keeps the events on the hub. The loop is not paused. Examples read later than 09:31 see the store back at 09:36:20, with 2 kept events written in order. |
-| `no-credit` | At 09:33:10 the model provider refuses #13's next request: no credit left. The engine's turn ends after 12m 08s. Attempt 1 ends as `stopped`, keeping 1 commit and 1 file not committed. The loop pauses, and the pause needs the operator, as the item `loop`. #13 waits for the loop to start again. At 09:34, 3 need the operator. At 09:40:00 the operator runs `dev-org start`. The loop resumes, and attempt 2 on #13 starts at 09:40:05 from the kept work. The same look picks #17, which starts at 09:40:07. |
-| `checks-red` | At 09:28:30 the checks on pull request #22 fail: 1 test failed, `test_empty_cart_message`, in 7m 50s. Attempt 1 on #12 ends as `FAILED` after 16m 23s. Attempt 2 starts at 09:29:05 on the same branch, beside #13. It commits `test: Give the empty-cart test a cart of its own` (`c3d9e12`) at 09:33:40. Its local checks pass in 36s at 09:34, and it pushes at 09:35:00. |
-| `quiet` | The clock is 09:41. #13 has shown no sign of life since 09:30:40. dev-org writes `QUIET` at 09:40:40. The engine process still runs, and the attempt ends by 09:51:02 at the latest. |
-| `loop-stopped` | At 09:26:10 the operator ran `dev-org stop`. The loop is `stopped` from that moment: it starts nothing and merges nothing. The stop never cuts an attempt, so #13's attempt 1 runs on to its own end, and its line says it runs on after the stop. At 09:31 it still runs. The loop's process exits when that attempt ends. |
+| `no-credit` | At 09:33:10 the model provider refuses #13's next request: no credit left. The engine's turn ends after 12m 08s, and the engine reports what it used, as "What each attempt used" gives it. Attempt 1 ends as `stopped`, keeping 1 commit and 1 file not committed. The loop pauses, and the pause needs the operator, as the item `loop`. #13 waits for the loop to start again. At 09:34, 3 need the operator. At 09:40:00 the operator runs `dev-org start`. The loop resumes, and attempt 2 on #13 starts at 09:40:05 from the kept work. The same look picks #17, which starts at 09:40:07. |
+| `checks-red` | At 09:28:30 the checks on pull request #22 fail: 1 test failed, `test_empty_cart_message`, in 7m 50s. Attempt 1 on #12 ends as `FAILED` after 16m 23s. Attempt 2 starts at 09:29:05 on the same branch, beside #13. It commits `test: Give the empty-cart test a cart of its own` (`c3d9e12`) at 09:33:40. The engine's turn ends after 4m 50s; it reports 18,820 tokens and USD 0.0571. Its local checks pass in 36s at 09:34, and it pushes at 09:35:00. The checks on pull request #22 pass at 09:42:50: 6 of 6, in 7m 50s. dev-org merges and closes #12 at 09:43:05, and cleans up at 09:43:06. What each attempt used is in "What each attempt used". |
+| `quiet` | The clock is 09:41. #13 has shown no sign of life since 09:30:40. dev-org writes `QUIET` at 09:40:40. The engine process still runs, and the attempt ends by 09:51:02 at the latest. The fixture asks for looks at 09:31:00 and 09:41:00. The look at 09:31:00 picks #17, which shares no file with #13, and it starts at 09:31:02. The look at 09:41:00 writes only the board. |
+| `loop-stopped` | At 09:26:10 the operator ran `dev-org stop`. The loop is `stopped` from that moment: it starts nothing and merges nothing. The stop never cuts an attempt, so #13's attempt 1 runs on to its own end, and its line says it runs on after the stop. At 09:31 it still runs. The loop's process exits when that attempt ends. The fixture asks for a look at 09:31:00. The stopped loop picks nothing, writes the stamp and moves #17 to Ready. |
 | `protected` | Pull request #22 also changes `.github/workflows/checks.yml`, in the protected class `ci`. Its checks pass at 09:28:30: 6 of 6, in 7m 50s. dev-org asks the operator for an approval. The operator approves at 09:34:50 with `dev-org approve 12`. dev-org merges and closes #12 at 09:34:52, and cleans up at 09:34:53. |
-| `three-fails` | Three attempts on #13 end without a pull request. Attempt 1 changes nothing: it ends at 09:26:30. Attempt 2 starts at 09:27:05, and its engine process dies at 09:31:49. Attempt 3 starts at 09:32:05 and commits at 09:38:55. The same look picks #17, which starts at 09:32:07. Its local checks fail at 09:40:02 on `test_price_has_two_decimals`. dev-org pushes the branch at 09:40:05 and asks the operator: kind `stopped`. |
-| `loop-killed` | The loop process is killed at 09:24:30. Nobody asked it to stop, so until the restart the loop is `lost`: examples read at 09:25:00 show it so. dev-org starts it again at 09:25:05. #13's attempt 1 ends as `stopped`, because the loop went down, keeping 2 files not committed. At 09:25:06 dev-org stops the one engine process it started, and leaves alone two that are not its own. Attempt 2 starts at 09:25:07. The same course stands in for a restart of the hub. |
+| `three-fails` | Three attempts on #13 end without a pull request. Attempt 1 changes nothing: it ends at 09:26:30. Attempt 2 starts at 09:27:05, and its engine process dies at 09:31:49. Attempt 3 starts at 09:32:05 and commits at 09:38:55. The same look picks #17, which starts at 09:32:07. Its local checks fail at 09:40:02 on `test_price_has_two_decimals`. dev-org pushes the branch at 09:40:05 and asks the operator: kind `stopped`. What each attempt used is in "What each attempt used". |
+| `loop-killed` | The loop process is killed at 09:24:30. Nobody asked it to stop, so until the restart the loop is `lost`: examples read at 09:25:00 show it so. dev-org starts it again at 09:25:05. #13's attempt 1 ends as `stopped`, because the loop went down, keeping 2 files not committed. At 09:25:06 dev-org stops the one engine process it started, and leaves alone two that are not its own. Attempt 2 starts at 09:25:07. The same course stands in for a restart of the hub. The old loop's last event is #13's edit at 09:24:30, logged just before the kill. |
 | `split-approved` | At 09:31 the operator runs `dev-org approve 16`. dev-org creates #23, "The order spreadsheet has one row for each order line": priority 3, `ready`, criteria 3 and 4 of #16, files `shop/export.py` and `tests/test_export.py`, depending on #16. #16 keeps criteria 1 and 2 and is ready again. #23 waits for #16 to merge. |
 | `no-file-list` | Under `## Expected files`, #17 has one line of prose instead of one path on each line: "`shop/mail.py`, the confirmation template and a test." When the operator marks it ready at 09:30:20, it is not a slice. dev-org says so on #17 at its next look. #17 waits, and nothing is ready at 09:31. |
 | `deliver-waiting` | At 09:31:00 the operator runs `dev-org deliver 14`. It is refused, because #14 depends on #12, which is still open. No attempt starts. |
 | `board-writes-fail` | From 09:30:30 every write to GitHub fails, while reads work. Deliveries go on, and dev-org tries each write again at every look. The board stays as it was at the last good write. |
-| `github-down` | Since 09:29 GitHub has not answered: "connection timed out". dev-org's own records still answer. The loop pauses, starts, pushes and merges nothing, and resumes by itself when GitHub answers. |
-| `review-changes` | At 09:31:30 the operator submits a review on pull request #22 that requests changes: "Link to the shop's products, not only to the front page", with the line comment "Use the products page here" on `shop/templates/cart.html`. At its next look, 09:32:05, dev-org starts attempt 2 on #12, on the same branch, with those words. Attempt 2 commits `fix: Link an empty cart to the shop's products`, its local checks pass in 36s, and it pushes at 09:36:30. Attempt 1 is not counted as failed. |
+| `github-down` | Since 09:29 GitHub has not answered: "connection timed out". dev-org's own records still answer. The loop pauses, starts, pushes and merges nothing, and resumes by itself when GitHub answers. The fixture asks for a look at 09:28:00 (09:28:05 under the alternative of OD-DEL-13). It finds nothing new and writes only the board, so it is the last whose writes reach GitHub. |
+| `review-changes` | At 09:31:30 the operator submits a review on pull request #22 that requests changes: "Link to the shop's products, not only to the front page", with the line comment "Use the products page here" on `shop/templates/cart.html`. At its next look, 09:32:05, dev-org starts attempt 2 on #12, on the same branch, with those words. Attempt 2 commits `fix: Link an empty cart to the shop's products`. The engine's turn ends after 3m 33s. Its local checks pass in 36s, and it pushes at 09:36:30. Attempt 1 is not counted as failed. |
 | `delivery-stopped` | At 09:31:00 the operator runs `dev-org stop 13`. #13's attempt 1 ends at once as `stopped`, after 9m 58s, for the reason `stopped_by_operator`. Its work stays on its branch: 1 commit and 1 file not committed. #13 needs the operator, kind `stopped`: "stopped by you at 09:31". It is picked again only after `dev-org deliver 13`. The loop runs on, and 3 need the operator. |
 
 ## Limits in force
@@ -248,10 +275,10 @@ says what the story puts in them.
 - **Folders given from outside.** The settings, the log, the kept events and
   every file dev-org makes go to folders the test owns.
 
-The product must also honour four settings from the environment: `COLUMNS`
-for the width, `TZ` for the zone, `NO_COLOR` for colour, and `HOME` for the
-home folder. A test sets them, so the operator's own files are never read or
-changed (DEL-R38).
+A test also sets the width (`COLUMNS`) and colour (`NO_COLOR`) as the
+command-line page says, and the zone (`TZ`), which the program reads as any
+program does. The folders and the clock come through the seams of GEN-R44,
+so the operator's own files are never read or changed (DEL-R38).
 
 **The looks.** In the fixture the loop never looks by itself. The test sets
 the clock, then asks for exactly one look with `dev-org start --once`
@@ -261,8 +288,11 @@ say why nothing starts: 09:00:05, 09:01:05, 09:12:05, 09:13:05, 09:20:02,
 and write no line, so the fixture leaves those looks out. So an example
 never depends on the 60-second rhythm, which is tested on its own.
 
-The base story asks for no look after 09:22:00. So #17, marked ready at
-09:30:20, is still next to be picked at 09:31:00. A variant that runs past
+The base story asks for one more look, at 09:30:00 (09:30:05 under the
+alternative of OD-DEL-13). It finds nothing new and writes no line in the log,
+only the board's stamp, so the board at 09:31 reads `· 09:30 CET`. #17 is
+marked ready only at 09:30:20, so that look does not pick it, and it is
+still next to be picked at 09:31:00. A variant that runs past
 09:31 asks only for the looks its row names. At each of them the loop does
 all that a look does, and that picks #17 if a place is free.
 
@@ -295,8 +325,7 @@ generations page.
   seconds past the minute, and the variants keep that rhythm (09:25:05,
   09:27:05, 09:29:05, 09:32:05, 09:40:05). The merge at 09:20:02, the pick
   of #13 at 09:21:00 and the look at 09:22:00 do not. The examples are not
-  affected, because the fixture asks for each look. The recommended fix
-  moves the pick of #13 to 09:21:05, so attempt 1 starts at 09:21:07. The
-  alternative keeps the times and says that a merge may come between looks.
-  Either changes examples on several pages, so it waits for the owner, on
-  the open-decisions page.
+  affected, because the fixture asks for each look. The default keeps the
+  times. The alternative moves the pick of #13 to 09:21:05, so attempt 1
+  starts at 09:21:07. It changes examples on several pages, so it waits for
+  the owner, as OD-DEL-13 on the delivery page.

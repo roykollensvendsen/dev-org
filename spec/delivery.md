@@ -113,6 +113,9 @@ example/shop, checked 08:59 CET
   isolation   note  the engine runs as your user, with no container.
                     This is an accepted risk for this generation.
 
+generation   1 (program 1.0.0), from no frozen specification
+installed    1 (current)
+
 start the loop with:
   dev-org start
 ```
@@ -272,7 +275,7 @@ dev-org must start no further attempt and must ask the operator. A `stopped`
 attempt keeps its number but is not counted. `dev-org deliver <issue>` then
 counts failures from 0 again, and the numbering goes on. So a view gives the
 attempt's number alone, and the failures against the limit apart from it:
-`attempt 2 follows; 1 of 3 failed`. Today: nothing counts attempts, and
+`attempt 2 follows, 1 of 3 failed`. Today: nothing counts attempts, and
 nothing asks the operator. See DEL-E12.
 
 **DEL-R15** `target` At most two deliveries may be `running` at once, and only
@@ -291,8 +294,8 @@ installed program may be needed. Today: a shell script does it. See DEL-E15.
 again within 60 seconds. It must also come back after a restart of the hub,
 unless a stop request is in place (OD-DEL-7). Until it runs again, every view
 shows the loop as `lost`: `dev-org status` opens with `LOOP LOST:` and names
-`dev-org start`. The new loop writes `loop stopped` with the cause and when
-the old one was last seen, then `loop started`. Today: the script starts a
+`dev-org start`. The new loop writes `loop stopped` with the cause and the
+time of the old one's last event, then `loop started`. Today: the script starts a
 missing loop, but nothing restarts the script, which has died unnoticed for
 hours. See DEL-E15.
 
@@ -326,9 +329,10 @@ delivery now, the operator uses `dev-org stop <issue>` (DEL-R45).
 ```text
 $ dev-org stop
 loop stopped at 09:31 CET, as you asked
-  nothing new starts, and nothing merges
+  nothing new starts, nothing is cut
   #13 runs on after the stop, until its pull request opens
   PR #22 keeps waiting for its checks
+  nothing merges until the loop starts again
   dev-org start
 ```
 
@@ -358,6 +362,7 @@ it, as the operator. See DEL-E1.
 - Its branch is up to date with the main branch.
 - It changes nothing in a protected class.
 - It is not labelled `needs:human`, the operator's way to hold it back (GIT-R29).
+- The loop is not stopped (CLI-R26).
 
 **DEL-R22** `target` A pull request that changes something in a protected
 class must wait for the operator. dev-org asks once, when the checks are
@@ -374,9 +379,11 @@ Whether a migration is a seventh class is OD-DEL-11.
 The one exception is a change that only moves a rule or an example from
 `target` to `built`, together with the test that proves it (GEN-R18).
 dev-org tells it from the diff. Under the paths of `specification`, each
-changed line only turns `target` into `built`, removes a `Today:` sentence,
-or names the proof. The test it names is on the branch. Such a change merges
-as if it were outside the class; any other change to the specification waits.
+changed line only turns `target` into `built`, removes the `Today:` sentence
+that status ends, rewrites a not-run marker's reason, or names the proof. The marker itself stays, as the vocabulary requires. Each test it
+names is on the branch and passes in its checks. Such a change merges as if
+it were outside the class, with the rule `status_only` (GIT-R23); any other
+change to the specification waits.
 
 **Example DEL-E6.** Variant `protected`: pull request #22 also changes a CI file, so dev-org asks before it merges. Status: target.
 <!-- not run: target example; the product does not print this yet -->
@@ -518,8 +525,12 @@ exists. Today: no command says it. See DEL-E2.
 **DEL-R32** `target` `dev-org doctor` must make every check that DEL-E2 shows,
 and name each missing thing with the way to fix it. All are required for a
 delivery except `log`, `tmux`, `leftovers` and the `isolation` note; the
-`loop` line also checks the loop's service once it is set up. It exits 0 when
-nothing required is missing, and 1 when something is. GitHub or the provider
+`loop` line also checks the loop's service once it is set up. After the
+note it prints the two generation lines of GEN-R38, outside the 14 checks.
+A `current` generation that is missing or broken, or whose record exists
+and is not `baseline` or `qualified`, is missing. Generation 1, before it
+writes its own record (GEN-R39), counts as in place. It exits 0 when nothing required is
+missing, and 1 when something is. GitHub or the provider
 out of reach is a finding, never exit code 3 (CLI-R24). Today: no such
 command exists. See DEL-E2.
 
@@ -547,7 +558,7 @@ It writes nothing to the log. This holds for `dev-org next` and every
 issue the loop refused seconds later; `deliver --dry-run` reads nothing. See
 DEL-E8.
 
-**Example DEL-E8.** At 09:31 the operator tries #14, first as a dry run and then for real, then reads its log; only the real command writes a line there, and `...` stands for the log's header. Status: target.
+**Example DEL-E8.** Variant `deliver-waiting`: at 09:31 the operator tries #14, first as a dry run and then for real, then reads its log; only the real command writes a line there, and `...` stands for the log's header. Status: target.
 <!-- not run: target example; the product does not print this yet -->
 ```text
 $ dev-org deliver 14 --dry-run
@@ -774,7 +785,7 @@ the command changes nothing and exits 1, as the command-line page shows.
 this. Today: no command ends one delivery; the operator can only ask the
 loop to stop after it. See DEL-E20.
 
-**Example DEL-E20.** At 09:31 the operator ends #13's attempt with `dev-org stop 13`; the log of #13 from its last edit. Status: target.
+**Example DEL-E20.** Variant `delivery-stopped`: at 09:31 the operator ends #13's attempt with `dev-org stop 13`; the log of #13 from its last edit. Status: target.
 <!-- not run: target example; today no command ends one delivery -->
 ```text
 09:30:40  #13  edited         shop/templates/cart.html (claimed)
@@ -832,7 +843,7 @@ log says `loop resumed`, and attempt 2 continues from the kept work.
                               in 7m 50s
 09:28:30  #12  FAILED         attempt 1 after 16m 23s: checks failed on PR #22
                               used: 7m 56s, 30k tokens, USD 0.09 (claimed)
-                              then: attempt 2 follows; 1 of 3 failed
+                              then: attempt 2 follows, 1 of 3 failed
 09:29:05  #12  started        attempt 2: opencode, deepseek-v4-flash, local
 ```
 
@@ -847,11 +858,11 @@ run at once, the limit; attempt 2 is not tested for overlap again.
 09:26:30  #13  engine done    turn ended after 5m 28s; 0 commits
 09:26:30  #13  FAILED         attempt 1 after 5m 28s: the engine changed nothing
                               used: 5m 28s, 21k tokens, USD 0.06 (claimed)
-                              then: attempt 2 follows; 1 of 3 failed
+                              then: attempt 2 follows, 1 of 3 failed
 09:27:05  #13  started        attempt 2: opencode, deepseek-v4-flash, local
 09:31:49  #13  FAILED         attempt 2 after 4m 44s: the engine process ended
                               used: unknown
-                              then: attempt 3 follows; 2 of 3 failed
+                              then: attempt 3 follows, 2 of 3 failed
 09:32:05  #13  started        attempt 3: opencode, deepseek-v4-flash, local
 09:38:55  #13  committed      fix: Format every price with two… (4 files)
 09:39:20  #13  engine done    turn ended after 7m 15s; 1 commit
@@ -898,7 +909,7 @@ dev-org tests the store on its own, so the loss is seen with nothing to write.
 **Example DEL-E15.** Variant `loop-killed`: the loop process is killed at 09:24:30, and it is started again. Status: target.
 <!-- not run: target example; the product does not print this yet -->
 ```text
-09:25:05       loop stopped   ended without a stop request; last seen 09:24:30
+09:25:05       loop stopped   ended without a stop request; last event 09:24:30
 09:25:05       loop started   version 1.0.0; looks every 60s, up to 2 at once;
                               started again by dev-org
 09:25:05  #13  stopped        attempt 1 after 4m 03s: the loop went down
@@ -1015,7 +1026,7 @@ or `stopped`). A refusal carries no `attempt`, `outcome` or `kept`.
 The log page gives the words of a `delivery.finished` line. The text is
 `attempt <n> after <duration>: ` and the reason's words. A `stopped` end
 that keeps anything adds a `kept:` line, leaving out a count of zero. A
-`then:` line holds the words of `next`, such as `attempt 2 follows; 1 of 3
+`then:` line holds the words of `next`, such as `attempt 2 follows, 1 of 3
 failed`.
 `kept` is in every `delivery.finished`. A `partial` end also carries
 `"criteria": {"met": 2, "of": 4}`, named in the record's `claimed` field.
@@ -1145,6 +1156,19 @@ Each rule's "Today:" sentence says where generation 1 differs, and the
 > and overridable per issue: fully automatic, plan approval, manual".
 > Depends on it: DEL-R21, DEL-R22, DEL-E16, OD-GIT-2, OD-BOARD-3,
 > OD-BOARD-12.
+
+> **Open decision OD-DEL-13.** When the loop looks, in the story.
+> The story's early looks fall at 09:00:05, 09:01:05, 09:12:05 and
+> 09:13:05, the later ones at 09:21:00 and 09:22:00, and no 60-second
+> rhythm gives both. Default: the times stay. The fixture asks for each
+> look, so no example depends on the 60-second rhythm, which is tested on
+> its own. Alternative: the pick of #13 moves to 09:21:05; attempt 1 starts
+> at 09:21:07 and has run 9m 53s at 09:31.
+> Depends on it: the story's looks, OD-DEL-10, and every example that shows
+> the pick or the start of #13: BOX-E2, DEL-E12, DEL-E13, DEL-E18, DEL-E20,
+> GEN-E8, BOARD-E1, BOARD-E6, BOARD-E15, CLI-E1, CLI-E2, CLI-E4, CLI-E7,
+> CLI-E10, CLI-E19, CLI-E21, CLI-E23, CLI-E24, LOG-E3, LOG-E4, LOG-E12,
+> LOG-E16, TMUX-E5, TMUX-E6, TMUX-E7, TMUX-E14.
 
 ## How this page is checked
 

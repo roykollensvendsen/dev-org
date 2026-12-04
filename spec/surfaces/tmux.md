@@ -125,7 +125,7 @@ closing it stops nothing.
 ```text
 ● #13 running                since 09:21
 Prices show two decimals everywhere
-attempt 1 of 3, out of time at 09:51
+attempt 1, 0 of 3 failed, ends by 09:51
 opencode, deepseek-v4-flash, local
 seen    09:30 edited …/cart.html
 checked 09:27 fix: Format every price w…
@@ -148,7 +148,7 @@ next    engine turn, then local checks
 How to read it:
 
 - In ten seconds: row 1, row 2 and the last bar of the pane. #13 is running since 09:21, it is about prices, and it needs nothing from you.
-- Rows 3 and 4 say who works, and when the attempt runs out of time at the latest. `next` is what dev-org does next by itself.
+- Rows 3 and 4 say who works, how many attempts failed, and when the attempt runs out of time at the latest. `next` is what dev-org does next by itself.
 - `seen` is the newest thing the engine reported; dev-org has not checked it. `checked` is the newest thing dev-org checked itself: the commit is on the branch. At 40 columns the word `committed` is left out, because the commit subject says it.
 - The truth bar under the header says when the log was read. Below it are #13's own log rows, newest last; at 40 columns each takes two rows, the time and the word, then the text. Nothing on this screen scrolls.
 
@@ -157,7 +157,7 @@ How to read it:
 ```text
 ● #13 running                                                        since 09:21
 Prices show two decimals everywhere
-attempt 1 of 3, out of time at 09:51
+attempt 1, 0 of 3 failed, ends by 09:51
 opencode, deepseek-v4-flash, local
 seen    09:30 edited shop/templates/cart.html
 checked 09:27 committed fix: Format every price with two decimals (4 files)
@@ -229,9 +229,9 @@ still said so after the delivery had ended without a result. See TMUX-E1.
 **TMUX-R5** `target` dev-org draws the status line of its own session. It
 holds line 1 of `dev-org status`, never cut, then one space and each window as
 its name and mark, one space apart, the current one in brackets. Windows 0 and
-1 carry no mark, except on `loop` while the loop is paused. A pause that needs
-the operator (reason `no_credit` or `no_access`) shows `loop?`, and any other
-pause `loop‖`. From 80 columns `devorg` stands at the right. When line 1 and
+1 carry no mark, except on `loop` while a pause needs the operator (reason
+`no_credit` or `no_access`): it shows `loop?`. Any other pause shows `loop`
+with no mark; the alarm `LOOP PAUSED:` says it. From 80 columns `devorg` stands at the right. When line 1 and
 the whole list do not fit the client's width, the list keeps only the windows
 that wait on the operator, `loop?` among them. They stay in index order, the
 current one in brackets if it is one of them. Only a list that still does not
@@ -314,7 +314,7 @@ neither window exists. See TMUX-E4 and TMUX-E5.
 header rows, its log rows, and the needs block, which ends on the pane's last
 row. Blank rows fill the space above the needs block. The rows and their order
 are the same at every width; only the cut moves. It reads no keys and ignores
-Ctrl-c: the operator speaks with `dev-org say 13 "<text>"` from any shell. Row
+Ctrl-c: the operator speaks with `dev-org say 13 "<your words>"` from any shell. Row
 1, row 2 and the needs bar answer by themselves what it is, how it stands, and
 whether it needs the operator. Today: the view pane follows every delivery.
 See TMUX-E6 and TMUX-E7.
@@ -335,9 +335,9 @@ TMUX-E16.
 |---|---|---|---|
 | 1 | mark, `#13` and state word from the first column; `since 09:21` ending at the last | the newest event that changed the state, and its time, as `dev-org status` reads them; for quiet, the time of the last sign of life | `#13 view broken`, with no mark, `since` the first failed read |
 | 2 | the title | the issue title, as recorded at `delivery.picked` | `title unknown` |
-| 3 | `attempt 1 of 3`, then `out of time at 09:51` while the engine runs as far as the log knows, or `no model runs` | `delivery.started`, its end time with the minute cut down, and later events | `attempt unknown` |
+| 3 | `attempt 1, 0 of 3 failed`, the failed attempts counted apart as the vocabulary says, then `, ends by 09:51` while the engine runs as far as the log knows, or `, no model runs` | `delivery.started`, its end time with the minute cut down, and later events | `attempt unknown` |
 | 4 | engine, model and node | `delivery.started` | `model unknown`, and so on, in its place |
-| 5 | `seen`: time, word and text | the newest `work.edited` or `session.ended`: what the engine reported | `nothing yet`, or `unknown since 09:28` |
+| 5 | `seen`: time, word and text | the time of the newest sign of life, as the vocabulary defines it; then the word and text of the newest `work.edited` or `session.ended` at or before it: what the engine reported | `nothing yet`, or `unknown since 09:28` |
 | 6 | `checked`: time, word and text | the newest `work.committed`, `checks.local`, `branch.pushed`, `pr.opened`, `pr.checks`, `pr.merged` or `issue.closed`: what dev-org checked | `nothing yet`, or `unknown since 09:28` |
 | 7 | `next` | the state, as TMUX-R17 says | `unknown since 09:28` |
 | 8 | the truth bar | the view's own last good read of the log | never: it is the view's own clock |
@@ -345,7 +345,8 @@ TMUX-E16.
 **TMUX-R16** `target` `seen` and `checked` come from different events and are
 never copied from each other. Each is the newest log line of its kind in the
 current attempt: the time as `HH:MM`, the log's word and its text, without
-`(claimed)`. A new attempt starts them at `nothing yet`. A delivery window
+`(claimed)`. The time of `seen` is that of the newest sign of life, as row 5
+says, so it agrees with `seen` in `dev-org status` (CLI-R25). A new attempt starts them at `nothing yet`. A delivery window
 shows clock times, never ages, so a frozen screen is old but never false.
 Another day is named as CLI-R16 says: `since yesterday 16:40`. In the narrow
 form, rows 5 and 6 leave out the words `committed`, `engine done` and
@@ -372,7 +373,7 @@ TMUX-E19 and TMUX-E20.
 | needs you: a question | `nothing until you answer` |
 | needs you: an approval or a split; partial | `nothing until you approve` |
 | needs you: it stopped | `nothing until you deliver it again` |
-| failed, with attempts left | `attempt 2 of 3 follows` |
+| failed, with attempts left | `attempt 2 follows, 1 of 3 failed` |
 | waiting on the paused loop | `attempt 2 when the loop resumes` |
 | waiting on another issue | `attempt 2 when #12 merges` |
 | done | `nothing: the delivery has ended` |
@@ -406,10 +407,10 @@ TMUX-E15.
 ```text
 ✗ #12 failed                 since 09:28
 An empty cart says so instead of showin…
-attempt 1 of 3, no model runs
+attempt 1, 1 of 3 failed, no model runs
 ...
 checked 09:28 CHECKS FAILED PR #22: 1 t…
-next    attempt 2 of 3 follows
+next    attempt 2 follows, 1 of 3 failed
 ...
 -- #12 needs nothing from you ----------
 Attempt 1 failed: checks failed on PR
@@ -463,10 +464,10 @@ moment of the change. See TMUX-E1, TMUX-E9, TMUX-E16 and TMUX-E17.
 |---|---|---|
 | The loop starts (`loop.started`) | A session that carries `@devorg` is reused as it is. A new one gets windows 0 and 1, and a window for each issue in flight or waiting on the operator. | 2 s |
 | An issue is picked or refused (`delivery.picked`, `delivery.refused`) | Window 1 shows the line. No window opens. | 5 s |
-| An attempt starts (`delivery.started`) | The issue's window opens in the background, or goes on with `attempt 2 of 3`. No client is moved. | 2 s |
+| An attempt starts (`delivery.started`) | The issue's window opens in the background, or goes on with `attempt 2, 1 of 3 failed`. No client is moved. | 2 s |
 | Anything else happens to it | Its header and log rows are drawn again in place. | 5 s |
 | It needs you (`operator.asked`) | Its mark in the list, `@devorg_need` and `@waiting` set, the count up, the needs block filled. The answer undoes it all. | 5 s |
-| The loop pauses (`loop.paused`) | When the pause needs the operator (reason `no_credit` or `no_access`), window 1's mark is `?` and it carries `@waiting`. Any other pause gives it `‖` and no `@waiting`. The status line starts with `LOOP PAUSED:`. | 5 s |
+| The loop pauses (`loop.paused`) | When the pause needs the operator (reason `no_credit` or `no_access`), window 1's mark is `?` and it carries `@waiting`. Any other pause leaves its mark empty, and sets no `@waiting`. The status line starts with `LOOP PAUSED:`. | 5 s |
 | It merges and is cleaned up (`cleanup.done`) | Its window closes. | 5 s |
 | You close a window | The work goes on. The window comes back when its state changes, or with `dev-org attach`. | - |
 | The whole session `devorg` is closed while the tmux server is up | The work goes on. While the loop runs, the session comes back at once as a new one: windows 0 and 1, and a window for each issue in flight or waiting on the operator, as when the loop starts. No client is moved. | 5 s |
@@ -562,7 +563,7 @@ CLI-E16, and window 1 shows `loop started` and one folded `idle` line (LOG-E9).
 ```text
 ? #15 needs you              since 08:50
 Choose between card and invoice at chec…
-attempt 1 of 3, no model runs
+attempt 1, 0 of 3 failed, no model runs
 opencode, deepseek-v4-flash, local
 seen    08:50 turn ended after 18m 50s:…
 checked nothing yet
@@ -591,7 +592,7 @@ money while it waits for you.
 ```text
 ‖ #13 quiet                  since 09:30
 Prices show two decimals everywhere
-attempt 1 of 3, out of time at 09:51
+attempt 1, 0 of 3 failed, ends by 09:51
 opencode, deepseek-v4-flash, local
 seen    09:30 edited …/cart.html
 checked 09:27 fix: Format every price w…
@@ -607,7 +608,7 @@ earlier: dev-org log 13
 -- #13 needs nothing from you ----------
 look, speak to it, or wait
   dev-org transcript 13
-  dev-org say 13 "<text>"
+  dev-org say 13 "<your words>"
 ```
 
 Last seen at 09:30, found quiet at 09:40, out of time at 09:51 at the latest.
@@ -619,7 +620,7 @@ Row 1 dates quiet from the last sign of life, as every view does. Quiet is not
 ```text
 … #13 waiting                since 09:33
 Prices show two decimals everywhere
-attempt 1 of 3, no model runs
+attempt 1, 0 of 3 failed, no model runs
 opencode, deepseek-v4-flash, local
 seen    09:33 turn ended after 12m 08s:…
 checked 09:27 fix: Format every price w…
@@ -649,7 +650,7 @@ it is TMUX-E22.
 ```text
 #13 view broken              since 09:28
 Prices show two decimals everywhere
-attempt 1 of 3, out of time at 09:51
+attempt 1, 0 of 3 failed, ends by 09:51
 opencode, deepseek-v4-flash, local
 seen    unknown since 09:28
 checked unknown since 09:28
@@ -688,7 +689,7 @@ again within 10 seconds; otherwise `dev-org attach 13` starts it.
 ```text
 ✓ #11 done                   since 09:20
 The cart total includes shipping
-attempt 1 of 3, no model runs
+attempt 1, 0 of 3 failed, no model runs
 opencode, deepseek-v4-flash, local
 seen    09:10 turn ended after 10m 43s;…
 checked 09:20 done in 19m 57s, 1 attemp…
@@ -727,7 +728,7 @@ window's `next` row reads `runs on after the stop; no merge` (TMUX-R17).
 ```text
 ◐ #16 partial      since yesterday 16:40
 Orders can be exported as a spreadsheet
-attempt 1 of 3, no model runs
+attempt 1, 0 of 3 failed, no model runs
 ...
 next    nothing until you approve
 -- log ok, read 09:31:00 CET -----------
@@ -778,7 +779,7 @@ TMUX-E1 does, or the `--json` of `status`, `show` and `log`.
 | `@devorg_view` | every window | `status`, `loop` or `delivery` | what the window shows |
 | `@devorg_issue` | a delivery window | `13` | the issue, digits only |
 | `@devorg_state` | every window | a state word; for `loop`: `running`, `paused`, `stopped` or `lost`; for `status`: the worst of the log, the board and the engine, `ok`, `stale` or `unreachable` | the state now; `unknown` when the view cannot read |
-| `@devorg_mark` | every window | the mark of that state | empty when the state is unknown, and on windows 0 and 1, except on `loop` while it is paused: `?` when the pause needs the operator, `‖` for any other pause |
+| `@devorg_mark` | every window | the mark of that state | empty when the state is unknown, and on windows 0 and 1, except on `loop` while it is paused: `?` when the pause needs the operator |
 | `@devorg_need` | a window that waits on the operator | `question`, `approval`, `split` or `stopped` | the kind of need; unset otherwise |
 | `@devorg_read` | every window | `2026-12-02T08:31:00Z` | the view's last good read, in UTC |
 | `@devorg_drawn` | every window | `1796200260` | the real time of the view's last drawing, in seconds since 1970; only for the `stale` mark |

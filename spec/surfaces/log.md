@@ -223,7 +223,7 @@ On a phone, read the Word and Text columns; the rest is for builders.
 | `issue.closed` | `closed` | checked; `used` claimed | `pr`, `duration_s`, `attempts`, `commits`, `board_state`, `used` | `done in <duration>, <n> attempt; the board shows <state>`; `used:` for every attempt together (LOG-R23) |
 | `delivery.finished` | `PARTIAL`, `FAILED`, `stopped` | checked; `criteria` and `used` claimed | `outcome`, `reason`, `duration_s`, `used`, `kept`, `next`, and for `PARTIAL` `criteria` | `attempt <n> after <duration>: ` and the reason's words; `used:` for this attempt (LOG-R23); `kept:` on a `stopped` end that keeps anything; `then:` the words of `next` |
 | `delivery.quiet` | `QUIET` | checked | `silent_s`, `last_sign_at`, `engine_alive`, `ends_by` | `no sign of life for <duration>; ` and `the engine still runs`, `the engine process has ended` or `unknown whether the engine runs`; `then: the attempt ends by <time>` |
-| `operator.asked` | `NEEDS YOU` | checked | `kind`, `ask`, `read_first`, `answer_with` | `<kind>: ` and what is asked, a question in quotation marks; `next:` the command of `read_first` when there is one, then `next:` the command of `answer_with` |
+| `operator.asked` | `NEEDS YOU` | checked | `kind`, `asks`, `read_first`, `answer_with` | `<kind>: ` and what is asked, a question in quotation marks; `next:` the command of `read_first` when there is one, then `next:` the command of `answer_with` |
 | `operator.answered` | `answered` | checked | `asked_event`, `kind`, `text`, `by` | `the operator approved <what>`, `the operator ran <command>`, or `the operator answered: ` and the words in quotation marks |
 | `operator.said` | `said` | checked | `text`, `session` | the words in quotation marks |
 | `source.lost` | `LOG DOWN` | checked | `source`, `error` | `cannot reach the log store: <error>`; `then: events are kept on the hub` |
@@ -238,12 +238,12 @@ The issue and the attempt number sit on the record itself, outside `payload`. A 
 |---|---|
 | `loop.idle` `reason` | `nothing_ready`: `no issue is ready`, or `no other issue is ready` while a delivery runs. `files_overlap`: `#12 and #13 wait: they share files with #11`. `at_limit`: `2 of 2 deliveries are running`. `paused`: `paused: ` and the pause's words. |
 | `loop.paused` `reason` | `no_credit`: `no credit at the model provider`. `no_access`: `the model provider refuses the key`. `provider_limit`: `the model provider's limit is reached`. `github_unreachable`: `GitHub cannot be reached`. |
-| `loop.stopped` `reason` | `operator`: `the operator asked`, written at the moment the operator asks. `lost`: `ended without a stop request; last seen HH:MM:SS`, written by the next start. |
+| `loop.stopped` `reason` | `operator`: `the operator asked`, written at the moment the operator asks. `lost`: `ended without a stop request; last event HH:MM:SS`, written by the next start. |
 | `delivery.picked` `reason` | `highest_priority`: `priority <p>, ready, depends on nothing open`. `operator`: `the operator asked for it`. |
 | `delivery.refused` `reason` | `not_ready`: `it is not a slice marked ready`. `depends_on_open_issue`: `it depends on #12, which is still open`. `files_overlap`: `it shares files with #13, which runs`. `in_flight`: `a delivery of #13 is already in flight`. `at_limit`: `2 of 2 deliveries are running`. `loop_paused`: `the loop is paused`. `not_set_up`: `a check of dev-org doctor fails`. `done`: `the issue is closed`. `needs_operator`: `it waits for the operator`. `untrusted_text`: `someone other than the operator marked it ready or changed its text`. `node_unreachable`: `the node rented-1 does not answer`. |
 | `delivery.finished` `reason` | `PARTIAL`: `out_of_time`: `out of time, 2 of 4 criteria met`. `FAILED`: `no_change`: `the engine changed nothing`. `engine_died`: `the engine process ended`. `local_checks_failed`: `local checks failed`. `pr_checks_failed`: `checks failed on PR #22`. `conflict`: `the branch conflicts with the main branch`. `stopped`: `no_credit`: `no credit at the model provider`. `no_access`, `provider_limit`: the words of `loop.paused`. `question`: `it asked the operator`. `pr_closed`: `PR #22 was closed without a merge`. `loop_ended`: `the loop went down`. `stopped_by_operator`: `stopped by the operator`. `ready_removed`: `ready was taken off the issue`. `issue_closed`: `the issue was closed`. |
-| `session.ended` `stop_reason` | `finished`: no words. `question`: `a question`. `out_of_time`: `out of time`, as in `ended by dev-org after 30m 00s: out of time; 2 commits`. `no_credit`: `no credit`. `stopped_by_operator`: `stopped by the operator`, as in `ended by dev-org after 9m 58s: stopped by the operator; 1 commit`. |
-| `pr.merged` `rule` | `green_complete_unprotected`: `checks green, complete, not protected`. `operator_approved`: `approved by the operator (protected: <class>)`. `by_hand`: `none; the operator merged by hand`. |
+| `session.ended` `stop_reason` | `finished`: no words. `question`: `a question`. `out_of_time`: `out of time`, as in `ended by dev-org after 30m 00s: out of time; 2 commits`. `no_credit`: `no credit`. `no_access`: `the model provider refuses the key`. `provider_limit`: `the model provider's limit is reached`. `stopped_by_operator`: `stopped by the operator`, as in `ended by dev-org after 9m 58s: stopped by the operator; 1 commit`. `ready_removed`: `ready was taken off`, as in `ended by dev-org after 9m 58s: ready was taken off; 1 commit`. `issue_closed`: `the issue was closed`. |
+| `pr.merged` `rule` | `green_complete_unprotected`: `checks green, complete, not protected`. `operator_approved`: `approved by the operator (protected: <class>)`. `by_hand`: `none; the operator merged by hand`. `status_only`: `checks green, complete; only statuses in the specification changed`. |
 | `pr.blocked` `reason` | `conflict`: `conflicts with the main branch in <n> file`. `protected`: `changes a protected class: <class>`. |
 | `operator.asked` `kind` | `question`: answered with `dev-org answer`, as `dev-org answer 15 "<your answer>"`. `approval`: answered with `dev-org approve`. `split`: `read_first` is `dev-org show 16` and `answer_with` is `dev-org approve 16`, so the line has two `next:` lines. `stopped`: answered by the command on the `next:` line; a delivery the operator stopped reads `stopped: stopped by you at 09:31`, then `next: dev-org deliver 13`. |
 | `board.repaired` `cause` | `missing`: `it was missing`. `dragged`: `it was dragged by hand`. `behind`: `it was behind the issue`. `closed_without_merge`: `the issue was closed without a merge`. |
@@ -253,7 +253,7 @@ Every `payload` field has one type:
 
 | Field | Type and values |
 |---|---|
-| `version`, `title`, `subject`, `branch`, `url`, `ask`, `answer_with`, `text`, `command`, `error`, `session` | string, whole and uncut |
+| `version`, `title`, `subject`, `branch`, `url`, `asks`, `answer_with`, `text`, `command`, `error`, `session` | string, whole and uncut |
 | `resumes`, `next`, `read_first` | string or `null`: the command that ends a pause; the words of `then:`; the command whose output the operator reads before answering, `null` when there is none |
 | `interval_s`, `running_at_once`, `attempt_minutes`, `attempts`, `of`, `failures`, `priority`, `pr`, `passed`, `total`, `files_changed`, `commits`, `kept_events` | integer; `of` is the limit on failed attempts, 3; `failures` is how many attempts of the delivery ended `FAILED` and count against that limit when this one starts (DEL-R14), so attempt 2 after a `stopped` attempt 1 has `failures` 0 |
 | every name that ends in `_s` | integer, whole seconds |
@@ -429,7 +429,7 @@ example/shop, read 09:31 CET
 How to read it:
 
 - The loop wrote `idle` at 09:00:05, and again at 09:10:05, 09:20:05 and 09:30:05, each time after 10 minutes without an event. The four fold into one line.
-- `again at 09:30:05` is the loop's newest sign of life. A loop that died would leave this time behind, and views would show it as lost as soon as its process is gone (LOG-R7).
+- `again at 09:30:05` is the loop's newest event. A loop that died would leave this time behind, and views would show it as lost as soon as its process is gone (LOG-R7).
 
 **Example LOG-E10.** Variant `checks-red`: checks fail on pull request #22, and attempt 2 on #12 starts, 80 columns. Status: target.
 <!-- not run: target example; the product has no log command yet -->
@@ -447,7 +447,7 @@ example/shop, read 09:31 CET
                               in 7m 50s
 09:28:30  #12  FAILED         attempt 1 after 16m 23s: checks failed on PR #22
                               used: 7m 56s, 30k tokens, USD 0.09 (claimed)
-                              then: attempt 2 follows; 1 of 3 failed
+                              then: attempt 2 follows, 1 of 3 failed
 09:29:05  #12  started        attempt 2: opencode, deepseek-v4-flash, local
 ```
 
@@ -508,6 +508,9 @@ example/shop, read 09:41 CET
 #13 Prices show two decimals everywhere
 09:40:05  #13  started        attempt 2: opencode, deepseek-v4-flash, local
                               kept: 1 commit, 1 file not committed
+09:40:05  #17  picked         The order confirmation e-mail shows the delivery…
+                              why: priority 3, ready, depends on nothing open
+09:40:07  #17  started        attempt 1: opencode, deepseek-v4-flash, local
 hint: 2 need you; dev-org status lists them
 ```
 
@@ -515,7 +518,7 @@ How to read it:
 
 - Four lines in one second, one cause: the turn ended, the attempt stopped, the loop paused, and the operator is asked. Line 1 went from 2 to 3 and carries the alarm.
 - `stopped` is in small letters: the work did not fail by its own fault, and it is kept. The title line names #13, because its `picked` line is not in view.
-- `dev-org start` answers the question and ends the pause. Attempt 2 starts from what attempt 1 kept, and says so.
+- `dev-org start` answers the question and ends the pause. Attempt 2 starts from what attempt 1 kept, and says so. The same look picks #17, which starts at 09:40:07, as the story says.
 
 **Example LOG-E12.** Variant `quiet`: #13 has shown no sign of life since 09:30:40, read at 09:41:00, 40 columns. Status: target.
 <!-- not run: target example; the product has no log command yet -->
@@ -620,7 +623,7 @@ example/shop, read 09:31 CET
 -- Wednesday 2 December 2026 --
 #13 Prices show two decimals everywhere
 ...
-09:25:05       loop stopped   ended without a stop request; last seen 09:24:30
+09:25:05       loop stopped   ended without a stop request; last event 09:24:30
 09:25:05       loop started   version 1.0.0; looks every 60s, up to 2 at once;
                               started again by dev-org
 09:25:05  #13  stopped        attempt 1 after 4m 03s: the loop went down
@@ -637,7 +640,7 @@ hint: 2 need you; dev-org status lists them
 How to read it:
 
 - At 09:25:00 the loop's lock names a process that is gone, and nobody asked it to stop: line 1 says `LOOP LOST`, and the hint says when it ended and how to start it. The log itself has no line for the loss yet.
-- The new loop writes the end the old one never wrote, with the time it was last seen, so nothing is listed as running for ever. dev-org stops only the engine process it can prove it started. Attempt 2 continues from the kept files.
+- The new loop writes the end the old one never wrote, with the time of its last event, so nothing is listed as running for ever. dev-org stops only the engine process it can prove it started. Attempt 2 continues from the kept files.
 - The engine was ended before it reported what it used, so attempt 1 reads `used: unknown`, never 0.
 
 ## For programs

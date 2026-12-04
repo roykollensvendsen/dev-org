@@ -151,7 +151,7 @@ by hand.
 | Page | Rules built | Rules target | Examples built | Examples target | Open decisions |
 |---|---|---|---|---|---|
 | [black-box.md](black-box.md) | 0 | 7 | 0 | 2 | 2 |
-| [delivery.md](delivery.md) | 4 | 41 | 0 | 20 | 12 |
+| [delivery.md](delivery.md) | 4 | 41 | 0 | 20 | 13 |
 | [generations.md](generations.md) | 0 | 47 | 0 | 19 | 13 |
 | [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 1 | 41 | 0 | 16 | 12 |
 | [surfaces/command-line.md](surfaces/command-line.md) | 2 | 37 | 1 | 29 | 7 |
@@ -159,7 +159,7 @@ by hand.
 | [surfaces/log.md](surfaces/log.md) | 0 | 23 | 0 | 19 | 4 |
 | [surfaces/tmux.md](surfaces/tmux.md) | 1 | 29 | 0 | 22 | 7 |
 | [surfaces/voice.md](surfaces/voice.md) | 0 | 36 | 0 | 27 | 8 |
-| **All pages** | **9** | **289** | **1** | **174** | **74** |
+| **All pages** | **9** | **289** | **1** | **174** | **75** |
 <!-- counts:end -->
 
 ## The principles every page follows

@@ -19,7 +19,7 @@ every example are on [the reference story](story.md).
 | project | One repository with its board, rules and limits. A hub serves one project in this generation. |
 | board | Where issues live and are ordered: GitHub Issues with labels, shown on a GitHub project board. The labels steer. The project board only shows, and dev-org keeps it true. The authority for what is to be done. |
 | card, column, `Now` | On the project board, each open issue that is not an epic is one card. It stands in one of six columns: `Needs you`, `Running`, `Checking`, `Ready`, `Waiting`, `Done`. Its field `Now` holds the mark, the state word and what matters, in at most 38 characters. |
-| stamp | The project board's short description: line 1 of `dev-org status`, then ` · ` and the time dev-org last made the board true, as `2 need you · 09:31 CET`. |
+| stamp | The project board's short description: line 1 of `dev-org status`, then ` · ` and the time dev-org last made the board true, as `2 need you · 09:30 CET`. |
 | issue | One piece of wanted change, stated as an outcome someone could check. |
 | epic | An issue that only collects other issues. Never delivered by itself. |
 | children | The issues of an epic: those whose body starts with `Part of epic #<n>`, less those closed as not planned. |
@@ -152,7 +152,7 @@ fourth, `lost`, when it died.
 | `running` | It looks every 60 seconds: it picks, starts and merges. |
 | `paused` | dev-org paused it, and the line says why. It starts no attempt. It still merges green pull requests and takes `answer` and `approve`, unless GitHub is the cause. A pause for lack of credit, or for a refused key, needs the operator: it is an item of its own, named `loop`. A pause for a limit that resets, or for GitHub, ends by itself. |
 | `stopped` | The operator asked it to stop with `dev-org stop`, and it is stopped from that moment. Nothing new starts and nothing merges. `dev-org stop` with no issue never cuts an attempt: one already running runs on to its own end, and views say so on that attempt's line, `runs on after the stop`. The process exits when the last attempt ends (DEL-R19). The operator chose it, so it does not count as needing the operator. |
-| `lost` | The loop's lock names a process that is gone, and nobody asked it to stop. Line 1 of `dev-org status` carries the alarm `LOOP LOST:`, a later line reads `the loop ended at 09:24 without a stop`, and the hint is `next: dev-org start`. It holds until the next start writes the old loop's end. dev-org starts it again within 60 seconds (DEL-R17). |
+| `lost` | The loop's lock names a process that is gone, and nobody asked it to stop. Line 1 of `dev-org status` carries the alarm `LOOP LOST:`, a later line reads `the loop ended at 09:24 without a stop`, and the command `dev-org start` follows on a line of its own (CLI-E26). It holds until the next start writes the old loop's end. dev-org starts it again within 60 seconds (DEL-R17). |
 
 The story's variant `loop-killed` shows a lost loop before its restart.
 
@@ -176,7 +176,9 @@ that holds: `LOOP LOST:`, `LOOP PAUSED:`, `LOG DOWN:`, `loop stopped:`
 letters. The same line
 heads `dev-org status`, a view of the whole log, the tmux status line and the
 board's stamp. The tmux status line adds `STALE:` when its own overview has
-stopped drawing (TMUX-R8).
+stopped drawing (TMUX-R8). A report or a record names its file in capitals
+before the count, as `ITERATION 1: 1 needs you` (GEN-R7). That word is no
+alarm.
 
 ## What needs you
 
@@ -190,7 +192,8 @@ stopped drawing (TMUX-R8).
 | stopped | attempts used up, as #13 in the variant `three-fails`; a delivery the operator stopped with `dev-org stop <issue>`, `stopped by you at <time>`; or the loop paused, as in `no-credit` | fix the cause, then `dev-org deliver <issue>` or `dev-org start` |
 
 - Each item says what is asked, in full, and ends with the exact way to
-  answer. `<your answer>` stands for the operator's words. A command with a
+  answer. `<your answer>` and `<your words>` stand for the operator's
+  words, in `answer` and in `say` (CLI-R1). A command with a
   placeholder is never run as it stands: text that is a single `<...>` token
   is refused (CLI-R1).
 - The kind `stopped` is a need. The loop state `stopped`, which the operator
@@ -209,8 +212,11 @@ stopped drawing (TMUX-R8).
 - **Voice** says "issue 13, two-decimal prices" the first time: the number
   and the short name. After that it says "issue 13". A pull request is "its
   pull request", never a second number (VOICE-R8).
-- **Attempts are numbered** per issue: `attempt 2`, or `attempt 2 of 3`
-  against the limit.
+- **Attempts are numbered** per issue: `attempt 2`. Against the limit,
+  failed attempts are counted apart, after a comma: `attempt 2, 1 of 3
+  failed`. When a failure leaves attempts, the next is announced as
+  `attempt 2 follows, 1 of 3 failed`. A stopped attempt keeps its number
+  and is not counted as failed. Never write `attempt 2 of 3`.
 - **A pull request** is `PR #22` in a view, and "pull request #22" in a
   sentence.
 - **The loop** is the handle `loop` where it needs the operator.
@@ -339,6 +345,7 @@ Within one version, fields are only added.
 | `dev-org.transcript-entry.v1` | `dev-org transcript <issue> --json`, one per line | command line |
 | `dev-org.doctor.v1` | `dev-org doctor --json` | command line |
 | `dev-org.whoami.v1` | `dev-org whoami --json` | command line |
+| `dev-org.flow.v1` | `dev-org flow --json` | command line |
 | `dev-org.result.v1` | every command that changes something | command line |
 | `dev-org.error.v1` | every error with `--json`, on stderr | command line |
 | `dev-org.event.v1` | `dev-org log --json`, one per line | [log](surfaces/log.md) |

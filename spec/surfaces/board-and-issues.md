@@ -24,7 +24,7 @@ The example stacks the columns in the order of the swipes. It draws the data dev
 <!-- not run: target example; today the project board is not kept -->
 ```text
 example/shop
-2 need you · 09:31 CET
+2 need you · 09:30 CET
 
 Needs you · 2
 #16 Orders can be exported as a spreads…
@@ -40,20 +40,20 @@ Checking · 1
 #12 An empty cart says so instead of sh…
   ◷ checking since 09:20, PR #22
 
-Ready · 1
-#17 The order confirmation e-mail shows…
-  ○ ready, priority 3, next to be picked
+Ready · 0
 
-Waiting · 1
+Waiting · 2
 #14 Checkout keeps the cart when the co…
   … waiting for #12 to merge
+#17 The order confirmation e-mail shows…
+  … waiting: not marked ready
 
 Done · 1
 #11 The cart total includes shipping
   ✓ done: PR #21 merged at 09:20
 ```
 
-How to read it: line 1 is the project's title, and line 2 dev-org's stamp: how many things need you, and when dev-org last made the board true. A running loop renews it every 60 seconds, so a stamp more than two minutes old means the loop is not running or cannot write to the board.
+How to read it: line 1 is the project's title, and line 2 dev-org's stamp: how many things need you, and when dev-org last made the board true. A running loop renews it every 60 seconds, so a stamp more than two minutes old means the loop is not running or cannot write to the board. Here it is from the look at 09:30 (the story). #17 was marked ready at 09:30:20, after that look, so its card moves at the next look (BOARD-R20); `dev-org status` already lists it as next, because status reads the labels.
 
 A card is two lines. The first is the number and the title, which the app cuts. The second is the field `Now`, which dev-org writes: mark, state word, and what matters in that state. It can be read aloud as it stands. `Needs you` is the first column, with the oldest ask on top, as in `dev-org status`. The epic #10 has no card: its progress stands on the epic itself (BOARD-E3).
 
@@ -158,9 +158,9 @@ How to read it: the first paragraph is the whole message, and it is meant to be 
 
 **BOARD-R1** `target` dev-org must decide from the issues (their labels, their bodies, and whether and how they were closed), their pull requests and its own log. It never reads the project board to decide. Today: the product never reads the project board, and no test proves it. See BOARD-E6.
 
-**BOARD-R2** `target` Every open issue that is not an epic must be exactly one card on the project board, in the column of its state. An epic, and an issue closed without a merge, has no card. `dev-org init` makes the six columns, so they say 0 from the first day. Today: 24 of 185 issues are on the board, and none of the 50 open ones. See BOARD-E1 and BOARD-E11.
+**BOARD-R2** `target` Every open issue that is not an epic must be exactly one card on the project board, in the column of its state. An epic, and an issue closed without a merge, has no card. The six columns exist from the first day, so they say 0. Today: 24 of 185 issues are on the board, and none of the 50 open ones. See BOARD-E1 and BOARD-E11.
 
-dev-org's board is the GitHub project its settings name; `dev-org init` creates one, titled with the repository, when none is named. On a project it did not create, `init` changes `Status` only after the operator's yes, shown first by `--dry-run`. It adds the six values and the field `Now`. Cards on another value move, and the old values stay for the operator to remove.
+dev-org's board is the GitHub project its settings name. `dev-org init` is to set it up, but it is not built in this generation (CLI-R32, CLI-E13). Until it is, the operator creates the project, its six `Status` values and the field `Now` by hand. Once built, `init` creates the project, titled with the repository, when none is named. On a project it did not create, `init` changes `Status` only after the operator's yes, shown first by `--dry-run`. It adds the six values and the field `Now`. Cards on another value move, and the old values stay for the operator to remove.
 
 **BOARD-R3** `target` The project's short description must be dev-org's stamp: line 1 of `dev-org status`, word for word (CLI-R9), then ` · <HH:MM> <zone>`. So it counts the cards in `Needs you`, and a loop dev-org paused when the pause needs the operator (reason `no_credit` or `no_access`). It reads `1 needs you` for one, and may carry one alarm of CLI-R9 in front. The time is the minute of the newest look whose writes all reached GitHub. The loop writes the stamp at every look, paused or stopped too, and once more as it pauses, stops or exits; a card moved between looks does not change it. A loop that died writes nothing, so the stamp never shows `LOOP LOST:`: its age says it (BOARD-E1). On a later day the date stands before the time. Today: nothing on the board says how old it is. See BOARD-E1 and BOARD-E12.
 
@@ -184,7 +184,7 @@ dev-org's board is the GitHub project its settings name; `dev-org init` creates 
 - A criterion's text is its item without `- [ ] ` or `- [x] `; `- [X] ` is ticked too. A continuation line loses its two spaces and joins the text after one space. An item with no text is another line.
 - A path is relative to the repository root, with `/` between its parts. It has no space, no `\`, no `.` or `..` part, no leading `/`, and none of `*`, `?` and `[`. A path that ends in `/` means everything under that directory.
 - Words after `- #<number>` start with a space and a letter, so `- #16, #17` is another line. A number in those words is not read. Lines such as `Blocked by #12`, `Size: S`, `Parallel: yes` or `Executor: deepseek` are not read anywhere.
-- The template is the body of BOARD-E2 with the words taken out. `dev-org init` proposes it in a pull request as `.github/ISSUE_TEMPLATE/slice.md`, so the GitHub app offers it; the parser, not the form, is the rule.
+- The template is the body of BOARD-E2 with the words taken out. Once built, `dev-org init` proposes it in a pull request as `.github/ISSUE_TEMPLATE/slice.md`, so the GitHub app offers it; until then the operator adds that file by hand; the parser, not the form, is the rule.
 
 **BOARD-R5** `target` A slice is an issue that follows BOARD-R4. It should keep three counts: a title of at most 60 characters, counted in Unicode code points; two or three acceptance criteria; and one to eight expected files. The three numbers are a first guess, judged by BOARD-R26. An issue over a count is a large slice: it may still be picked, and `dev-org show` says so (OD-BOARD-6). The title states one outcome someone could check; that part is the writer's, and no program judges it. Today: nothing counts. See BOARD-E2 and BOARD-E8.
 
@@ -236,7 +236,7 @@ How to read it: the body is shown indented by four spaces; the issue holds it wi
 
 ### Labels
 
-**BOARD-R9** `target` dev-org must know the labels of this table and no others. `dev-org init`, and the loop as it starts, create a missing one with the description shown. A label that exists keeps its colour and description, and no `area:` label is ever created. Today: of these, only the three priority labels have a description. See BOARD-E6.
+**BOARD-R9** `target` dev-org must know the labels of this table and no others. The loop as it starts, and `dev-org init` once it is built, create a missing one with the description shown. A label that exists keeps its colour and description, and no `area:` label is ever created. Today: of these, only the three priority labels have a description. See BOARD-E6.
 
 | Label | Description on GitHub | Who sets it | What it does to the loop |
 |---|---|---|---|
@@ -255,11 +255,11 @@ How to read it: the body is shown indented by four spaces; the issue holds it wi
 
 **BOARD-R11** `target` No label outside the table may change what the loop does: dev-org ignores it and leaves it alone. Today: `area:policy`, `area:mandate`, `policy` and `mandate` keep an issue from ever being picked. Only a one-pass `dev-org work` that finds nothing to pick says so, one line for each open issue, and on the newest main branch `ready-check` too. See BOARD-E5.
 
-**BOARD-R12** `target` dev-org's own labels are `needs:human`, `needs:split` and `partial`. `needs:human` comes off when the operator answers with `dev-org answer`, `approve` or `deliver`, or takes it off by hand. Either way the next attempt gets every comment the operator wrote since the question. Comments by anyone else never reach the engine (the delivery page, reason `untrusted_text`). `needs:split` comes off with the operator's yes, or by hand. Today: `needs:human` is on no issue, and `needs:split` goes on the pull request only. See BOARD-E7 and BOARD-E9.
+**BOARD-R12** `target` dev-org's own labels are `needs:human`, `needs:split` and `partial`. `needs:human` comes off when the operator answers with `dev-org answer`, `approve` or `deliver`, or takes it off by hand. Either way the next attempt gets every comment the operator wrote since the question. Comments by anyone else never reach the engine (DEL-R39, reason `untrusted_text`). `needs:split` comes off with the operator's yes, or by hand. Today: `needs:human` is on no issue, and `needs:split` goes on the pull request only. See BOARD-E7 and BOARD-E9.
 
 ### When an issue is ready, and which one is picked
 
-**BOARD-R13** `target` An issue that is not an epic is ready when three things hold. It carries `ready`, the operator's go: added by the operator, or by dev-org for a split the operator approved, and nobody else has edited the body since. That guard is the delivery page's rule on whose text reaches the engine; a delivery it refuses gets the reason `untrusted_text`. When the guard fails, the issue waits with `… waiting: ready set by someone else` or `… waiting: edited by someone else`, until the operator adds `ready` again. The parser finds no fault (BOARD-R6), so it is a slice; a note does not count. Every issue under `## Depends on` is closed as completed. Otherwise it waits, and `Now` names the first that fails. A dependency closed as not planned is not met: the issue waits with `… waiting: #16 closed, not done` until a person rewrites the line. Today: the product checks the label but not who set it, a file list and open "Blocked by" lines, each in a looser way. See BOARD-E6 and BOARD-E13.
+**BOARD-R13** `target` An issue that is not an epic is ready when three things hold. It carries `ready`, the operator's go: added by the operator, or by dev-org for a split the operator approved, and nobody else has edited the body since. That guard is the delivery page's rule on whose text reaches the engine (DEL-R39); a delivery it refuses gets the reason `untrusted_text`. When the guard fails, the issue waits with `… waiting: ready set by someone else` or `… waiting: edited by someone else`, until the operator adds `ready` again. The parser finds no fault (BOARD-R6), so it is a slice; a note does not count. Every issue under `## Depends on` is closed as completed. Otherwise it waits, and `Now` names the first that fails. A dependency closed as not planned is not met: the issue waits with `… waiting: #16 closed, not done` until a person rewrites the line. Today: the product checks the label but not who set it, a file list and open "Blocked by" lines, each in a looser way. See BOARD-E6 and BOARD-E13.
 
 **BOARD-R14** `built` The loop never picks an issue labelled `type:epic`, and never one that lacks the label `ready`. See BOARD-E6, for its selection, not its board. Proven by `tests/test_board.py::test_an_epic_is_not_eligible` and `tests/test_board.py::test_a_delivery_without_the_ready_label_is_not_eligible`.
 
@@ -328,7 +328,7 @@ How to read it, issue by issue:
 | 9 | BOARD-R13 holds | ready | GitHub |
 | 10 | anything else | waiting | GitHub |
 
-A sign of life is what DEL-R18 names. An issue's pull request is the newest open one whose branch starts with `devorg/<issue>-`; one that a person opened does not count.
+A sign of life is as the vocabulary defines it (DEL-R18). An issue's pull request is the newest open one whose branch starts with `devorg/<issue>-`; one that a person opened does not count.
 
 **BOARD-R19** `target` `Now` must be a mark, a state word and what matters in that state, in at most 38 characters, in the forms below. It gives times, never ages: `09:21` for a time today, `1 Dec 16:40` for another day, and dev-org rewrites the line when the day changes. Where a line would pass 38 characters, the words after the state word are cut with `…`; the mark and the state word are never cut. See BOARD-E1 and BOARD-E12.
 
@@ -573,23 +573,23 @@ no-credit, seen at 09:34
 quiet, seen at 09:41
   stamp  2 need you · 09:41 CET
   #13    Running   ‖ quiet since 09:30, attempt 1
+  #17    Running   ● running since 09:31, attempt 1
 log-down, seen at 09:31
-  stamp  LOG DOWN: at least 2 need you · 09:31 CET
+  stamp  LOG DOWN: at least 2 need you · 09:30 CET
 checks-red, seen at 09:28:40, then at 09:29:10
   stamp  2 need you · 09:28 CET
   #12    Ready     ✗ failed at 09:28: checks on PR #22
-  #17    Waiting   … waiting: not marked ready
   stamp  2 need you · 09:29 CET
   #12    Running   ● running since 09:29, attempt 2
-  #17    Waiting   … waiting: not marked ready
-board-writes-fail or github-down, seen at 09:31
+board-writes-fail, seen at 09:31
   stamp  2 need you · 09:30 CET
-  #17    Waiting   … waiting: not marked ready
+github-down, seen at 09:31
+  stamp  2 need you · 09:28 CET
 ```
 
 How to read it: the loop is stopped from 09:26:10, when the operator asked. It starts and merges nothing, but #13 runs on after the stop (DEL-R19). So the loop's process lives, and it keeps the board true (BOARD-R21): the stamp is new, and #17, marked ready at 09:30:20, stands in `Ready`, held by the stop. When #13's attempt ends, the process exits, and from then on the stamp grows old. In `no-credit` the stamp counts 3, and `Needs you` still holds 2 cards: the third is the loop, which has no card. #13 waits, its work kept (DEL-E10).
 
-In `log-down` the stamp copies line 1 of `dev-org status` word for word (BOARD-R3), so it says `at least 2`, as CLI-E18 does. The loop counts from the events it keeps on the hub (DEL-R29), so every card stays true. In `checks-red` the failed card stands in `Ready`, because the loop moves next, and #17 is not yet marked ready. Attempt 2 runs beside #13, though both expect `shop/templates/cart.html`: a later attempt needs only a free place (DEL-R15). When GitHub cannot be written from 09:30:30, or not even read, the stamp shows the last good write. Every card says what it said then, and `dev-org status` names the board as stale or unreachable.
+In `log-down` the stamp copies line 1 of `dev-org status` word for word (BOARD-R3), so it says `at least 2`, as CLI-E18 does. The loop counts from the events it keeps on the hub (DEL-R29), so every card stays true. In `checks-red` the failed card stands in `Ready`, because the loop moves next, and #17 is not yet marked ready. Attempt 2 runs beside #13, though both expect `shop/templates/cart.html`: a later attempt needs only a free place (DEL-R15). When GitHub cannot be written from 09:30:30, the stamp shows the last good write, at the look of 09:30. When GitHub has not answered since 09:29, the last good write is from the look of 09:28. Every card says what it said then, and `dev-org status` names the board as stale or unreachable.
 
 **BOARD-R40** `target` When the operator marks an issue ready and the parser finds a fault, dev-org writes a `not-a-slice` comment. Its first line is `**Not started.** #<n> is marked ready, but it is not a slice:`, and under it stand the words of each fault, as `- <words>`, in the order of BOARD-R6. Then comes the part of the template that the first fault concerns, written as it should be. The hidden last line carries the codes, as `<!-- devorg:not-a-slice no_files -->`. dev-org writes a new one only when the codes differ from the newest such line on the issue. Today: such an issue is passed over without a word. See BOARD-E13.
 
@@ -633,7 +633,7 @@ Fix the cause, then allow three more attempts on the hub:
 
 How to read it: no pull request is open, so the note stands on the issue (BOARD-R23). The card of #13 reads `? needs you: 3 of 3 attempts failed`.
 
-**BOARD-R42** `target` An edit to an issue while an attempt runs must not change that attempt: it goes on with the text it started with. dev-org notices the edit at its next look and writes one line in the log, under the event the log page names for it. When `ready` was taken off, or the issue was closed, the attempt ends at once, as `dev-org stop <issue>` ends one. Its work stays on its branch (DEL-R37), and the log line says which of the two happened. It asks nothing, because the person's change is the answer: the card goes to `Waiting` with `… waiting: not marked ready`, or off the board. An edit by anyone but the operator or dev-org also holds the next attempt (BOARD-R13). The pull request reads the criteria from the issue when it is written, and says so when they changed after the attempt started; the commits page owns those words. Today: a delivery reads the issue as it starts, and no later edit is noticed.
+**BOARD-R42** `target` An edit to an issue while an attempt runs must not change that attempt: it goes on with the text it started with. dev-org notices the edit at its next look and writes one line in the log, under the event `issue.edited`, which the log page owns. When `ready` was taken off, or the issue was closed, the attempt ends at once, as `dev-org stop <issue>` ends one. Its work stays on its branch (DEL-R37), and the log line says which of the two happened. It asks nothing, because the person's change is the answer: the card goes to `Waiting` with `… waiting: not marked ready`, or off the board. An edit by anyone but the operator or dev-org also holds the next attempt (BOARD-R13). The pull request reads the criteria from the issue when it is written, and says so when they changed after the attempt started; the commits page owns those words. Today: a delivery reads the issue as it starts, and no later edit is noticed.
 
 ## For programs
 

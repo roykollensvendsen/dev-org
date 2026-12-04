@@ -144,7 +144,7 @@ PROPOSALS FOR SPECIFICATION 0.42: 4
   3   Replace the generation rule with a procedure and a scorecard.
   4   Record every attempt with its outcome, and every step-in.
 
-NEEDS YOU (2)
+NEEDS YOU 2
 ? Approve specification 0.42,
   or send it back.
   Merge its pull request on
@@ -218,7 +218,7 @@ OUT: THE SPECIFICATION
     builders agree with each other  44 of 48   was 38
     builders match the product      97 of 144   was 49
 
-NEEDS YOU (1)
+NEEDS YOU 1
 ? #95 Approve specification 0.43,
   or send it back with a review
   that asks for changes.
@@ -249,12 +249,12 @@ MUST NOT LOSE
   built examples of this text       0               pass every one
   held-out examples                 none yet        pass every one
 MUST NOT GET WORSE
-  task set: ended as expected       not delivered   stay within tolerance
+  task set: ended as expected       no pass yet     stay within tolerance
 BUILDER TEST
   builder set: ended as expected    not named       do as well as its parent
 REPORTED ONLY
-  engine time for the task set      not delivered   never decides
-  cost of the task set              not delivered   never decides
+  engine time for the task set      no pass yet     never decides
+  cost of the task set              no pass yet     never decides
 
 NOT IN THE SUITE YET
   examples run from README.md       31
@@ -318,7 +318,7 @@ REPORTED ONLY
   engine time for the task set        3h 05m         3h 40m
   cost of the task set              unknown        unknown
 
-NEEDS YOU (1)
+NEEDS YOU 1
 ? #96 Switch to generation 2?
   Nothing switches by itself.
   Yes, at the command line:
@@ -390,7 +390,7 @@ columns, down to the first blank line. Its first line names the file and
 counts its own `NEEDS YOU` items. A report then gives the generation, the
 period, when and from what it was written, and two deciding numbers. A
 record gives the verdict, when and from what, a line per tier that decides,
-and closing sentences. The last block, `NEEDS YOU (<n>)`, fits 40 columns
+and closing sentences. The last block, `NEEDS YOU <n>`, fits 40 columns
 and is left out at 0. An item starts with `? `; under it, indented by two,
 come any explanation, then the exact lines to type. An empty block keeps
 its heading and the line `none`.
@@ -542,9 +542,12 @@ its criteria, the rules and examples it builds, and is merged only when
 they pass as tests. The same pull request turns their status to `built`,
 adds the tests that prove them, and changes nothing else in the
 specification. This is the one change to the specification that does not
-wait for the owner (GEN-R18, DEL-R22). dev-org tells it from the diff.
-Under `spec/`, each changed line only turns `target` into `built` or names
-a test, and each test it names is in the same pull request.
+wait for the owner (GEN-R18). dev-org tells it from the diff, as DEL-R22
+and GIT-R23 say. Under `spec/`, each changed line only turns `target` into
+`built`, removes the `Today:` sentence that status ends, rewrites the reason
+of the example's not-run marker, or names the proof. The marker itself
+stays, as the vocabulary requires. Each test it names is on the branch and passes
+in its checks.
 
 **GEN-R47** `target` Before the build, a session of the parent writes its
 slices as issues on the new board (OD-GEN-13). It reads only the new
@@ -795,12 +798,14 @@ its deliveries' time limits is named by `dev-org start`, and `dev-org stop`
 then ends it, when the record proves dev-org started it (DEL-R36). No event
 is lost. The parent stays installed while its child is current.
 
-**GEN-R38** `target` `dev-org doctor` prints the two lines of GEN-E9. The
+**GEN-R38** `target` `dev-org doctor` prints the two lines of GEN-E9, after
+the checks of DEL-R32 and outside their count, as DEL-E2 shows. The
 second names each installed generation with `(current)`, `(fallback)` or
 its record's verdict, or says `none: this program runs from a development
 checkout`. Doctor exits with code 1 when `current` is missing or broken, or
-its record is not `baseline` or `qualified`; the switch's last line then
-starts nothing. Only the owner removes an installed generation.
+its record exists and is not `baseline` or `qualified`; the switch's last
+line then starts nothing. Generation 1, before it writes its own record
+(GEN-R39), counts as in place. Only the owner removes an installed generation.
 
 **Example GEN-E9.** The two lines `dev-org doctor` prints about generations, after the switch of GEN-E5. Status: target.
 <!-- not run: target example; the product has no generations to name -->
@@ -903,18 +908,26 @@ script.
 ```json
 {"schema": "dev-org.engine-script.v1"}
 {"issue": 11, "attempt": 1, "at": "2026-12-02T08:01:30Z", "do": "edit", "patch": "11-1/a.diff"}
+{"issue": 11, "attempt": 1, "at": "2026-12-02T08:03:15Z", "do": "edit", "patch": "11-1/b.diff"}
+{"issue": 11, "attempt": 1, "at": "2026-12-02T08:04:50Z", "do": "edit", "patch": "11-1/c.diff"}
+{"issue": 11, "attempt": 1, "at": "2026-12-02T08:06:20Z", "do": "edit", "patch": "11-1/d.diff"}
 {"issue": 11, "attempt": 1, "at": "2026-12-02T08:06:40Z", "do": "commit", "message": "feat: Add shipping to the cart total"}
-{"issue": 11, "attempt": 1, "at": "2026-12-02T08:08:30Z", "do": "edit", "patch": "11-1/b.diff"}
+{"issue": 11, "attempt": 1, "at": "2026-12-02T08:08:30Z", "do": "edit", "patch": "11-1/e.diff"}
 {"issue": 11, "attempt": 1, "at": "2026-12-02T08:10:15Z", "do": "commit", "message": "test: Cover a cart that qualifies for free shipping"}
-{"issue": 11, "attempt": 1, "at": "2026-12-02T08:10:50Z", "do": "end", "report": "11-1/report.json"}
+{"issue": 11, "attempt": 1, "at": "2026-12-02T08:10:50Z", "do": "end", "report": "11-1/report.json", "used": {"engine_s": 643, "tokens": 41000, "money": {"amount": "0.12", "currency": "USD"}}}
 ```
 
 - `do` is one of `edit`, `commit`, `say` (with `text`), `ask` (with `question`),
   `refuse` (with `reason`: `no_credit`, `no_access` or `provider_limit`),
   `die` and `end`. A step can only come after its attempt has started.
   An attempt with no `end` runs until its time is used up.
+- The four edits before the first commit touch `shop/cart.py`,
+  `shop/templates/cart.html`, `tests/test_cart.py` and `shop/cart.py`
+  again, so the log folds them into `4 edits in 3 files, last at 09:06:20`.
 - `report` names the engine's report on the attempt, in the shape of the
-  commits page (`dev-org.engine-report.v1`).
+  commits page (`dev-org.engine-report.v1`). `used` is what the engine
+  reports it used, in the shape of the log's `used` field; a part it does
+  not report is `null`. The values are the story's.
 
 **GEN-R45** `target` Later capability stays text until it is core. A
 capability is core when an example on a page of Parts 1 to 4 needs it: a
@@ -984,7 +997,7 @@ The log has not been readable since 09:28 (connection refused).
 Every number that comes from the log is unknown. None is zero.
 This file stands in for the report until the log is back.
 
-NEEDS YOU (1)
+NEEDS YOU 1
 ? The log store does not answer.
   Find the cause with:
   dev-org doctor
@@ -998,7 +1011,7 @@ NEEDS YOU (1)
 **Example GEN-E12.** The variant `no-credit` during pass 2 of the task set for candidate 2: the item generation 1 adds to what needs you, 40 columns. Status: target.
 <!-- not run: target example; the product has no task set and does not pause on a refusal -->
 ```text
-NEEDS YOU (1)
+NEEDS YOU 1
 ? No credit left at the provider.
   Pass 2 of 3 of the task set for
   candidate 2 is void: #13 was
@@ -1106,6 +1119,7 @@ differ.
   ],
   "needs_you": [
     {"issue": 96, "kind": "question", "asks": "Switch to generation 2?",
+     "read_first": null, "answer_with": "dev-org answer 96 \"no\"",
      "lines": [
       "Nothing switches by itself.", "Yes, at the command line:",
       "cd ~/.local/state/dev-org/generations", "ln -sfn 2 current",
@@ -1120,8 +1134,10 @@ How to read it:
 - A pair is "how many, of how many". Unknown is `null`, never `0`.
   `built_examples` counts the must-not-lose list of GEN-R20, and `floor` is
   the least the builder test accepts (GEN-R28).
-- `say` is the sentence for the voice surface, verdict first. `lines` holds
-  an item's printed lines without `? ` and indent. `tier` names the three
+- `say` is the sentence for the voice surface, verdict first. An item of
+  `needs_you` has the shape of CLI-E21: `kind`, `asks`, `read_first` and
+  `answer_with`. `lines` is added, and holds the item's printed lines
+  without `? ` and indent. `tier` names the three
   tiers and the builder test.
 - Times are ISO 8601 in UTC, the commit is the full hash, and a real twin
   has absolute paths; the example writes `~` because the repository is
@@ -1246,7 +1262,8 @@ The rules' own `Today:` sentences give the rest.
 > the daily surface (CLI-R34) stay, named in the help (CLI-E12).
 > Alternative: rented machines are left out too, and `--node` goes. Or
 > everything no page shows is left out, the nine commands too.
-> Depends on it: GEN-R45, GEN-E5, GEN-E15, DEL-R42, DEL-E19.
+> Depends on it: GEN-R45, GEN-E5, GEN-E15, DEL-R42, DEL-E19, CLI-R34,
+> CLI-E12.
 
 > **Open decision OD-GEN-9.** How a program version names its generation.
 > Default: the first number is the generation, and generation 1 is tagged

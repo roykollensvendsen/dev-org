@@ -12,8 +12,8 @@ depend on it (GEN-R3). So a decision you leave alone blocks nothing.
 
 This page only collects. Each decision is stated in full on its own page,
 with the rules and examples that depend on it, and that page is the one to
-change. There are 74 decisions on nine pages, and two choices that have no
-page of their own yet. The story and the status page have no decisions of
+change. There are 75 decisions on nine pages, and one choice that has no
+page of its own yet. The story and the status page have no decisions of
 their own.
 
 Read the twelve below in ten minutes. The rest are choices the writers
@@ -32,7 +32,7 @@ last, for the builder.
 - **Default.** dev-org merges its own pull request when it is complete, green, up to date, and outside the six protected classes of the [delivery page](delivery.md). Under the default your own sessions' pull requests are no longer merged for you. In dev-org's own repository the specification and its examples are protected. A change that only moves a rule or an example from `target` to `built`, with the test that proves it, merges by itself (GEN-R18). Every other change to an example waits for you.
 - **If you choose the other.** You merge everything, as the old specification says: every green pull request waits for you, and the story's merge of #21 at 09:20 waits too. Or dev-org merges everything green, as the script does today: nothing waits for you, and the protected classes go. Or a third: dev-org also merges a person's pull request labelled `merge-when-green`, under the same rule and protected classes, so your sessions are merged for you again.
 - **You will notice.** A protected pull request shows in `dev-org status` as an approval that needs you, answered with `dev-org approve <issue>`. The log's `merged` line names who merged and under which rule.
-- **On its page.** OD-GIT-2 on the [commits page](surfaces/commits-and-pull-requests.md). Depends on it: GIT-R22, GIT-R23, GIT-E6, GIT-E15, DEL-R22, and the `merged` line of the log (OD-LOG-3).
+- **On its page.** OD-GIT-2 on the [commits page](surfaces/commits-and-pull-requests.md). Depends on it: GIT-R22, GIT-R23, GIT-R29, GIT-E6, GIT-E15, DEL-R22, GEN-R3, GEN-R9, GEN-R18, GEN-R43, and the `merged` line of the log (OD-LOG-3).
 
 ### 2. Whether routine work waits for you
 
@@ -43,7 +43,7 @@ last, for the builder.
 - **You will notice.** Under the default, #16's split is a `needs you` item of kind split in every view, until you type `dev-org approve 16`.
 - **On its page.** OD-BOARD-3 and OD-BOARD-10 on the [board page](surfaces/board-and-issues.md), one question in two parts. Depends on it: BOARD-R13, BOARD-R28, BOARD-R30, BOARD-R31, BOARD-R38, BOARD-E6, BOARD-E8, BOARD-E9, BOARD-E16.
 
-### 3. Where a delivery's engine runs
+### 3. What a delivery's tmux window shows
 
 - **Question.** Does a delivery's tmux window show dev-org's view of the work, or the engine itself, running and typed into?
 - **Default.** dev-org's view, drawn from the log. You speak to a delivery with `dev-org say`, from any shell.
@@ -58,7 +58,7 @@ last, for the builder.
 - **If you choose the other.** Look only: the three write tools go, and the bridge needs no change. Or more: also "deliver this issue now", or approving a merge with a yes bound to the pull request's newest commit. For the yes itself, a tenth tool `devorg_confirm` that the bridge offers to the voice alone. That too is a change to your bridge, made in the same change as the plug-in.
 - **You will notice.** Until the bridge is changed, a yes by voice gets: "The voice bridge cannot take a yes for dev-org yet. Nothing was sent. At a terminal: <command>."
 - **Needs a change to your bridge.** Yes for steering, under either way of carrying out a yes. No for look only.
-- **On its page.** OD-VOICE-2, OD-VOICE-6 and OD-VOICE-8 on the [voice page](surfaces/voice.md). Depends on it: VOICE-R16, VOICE-R17, VOICE-R21, VOICE-R22, VOICE-R27, VOICE-E5, VOICE-E8, VOICE-E20, and the refusal table.
+- **On its page.** OD-VOICE-2, OD-VOICE-6 and OD-VOICE-8 on the [voice page](surfaces/voice.md). Depends on it: VOICE-R16, VOICE-R17, VOICE-R21, VOICE-R22, VOICE-R27, VOICE-R28, VOICE-E5, VOICE-E8, VOICE-E13, VOICE-E14, VOICE-E15, VOICE-E20, VOICE-E23, VOICE-E24, VOICE-E25, and the refusal table.
 
 ### 5. Which engine does which work
 
@@ -91,7 +91,7 @@ last, for the builder.
 - **Default.** A fresh build, in a new repository with no code that you create. A cheap trial comes first: generation 1 builds `status` and `log` in an empty repository, and that sets the budget. The budget is 200 attempts, 14 days and a money cap you name. The new dev-org still counts as at least as good when it does worse on at most one delivery in ten.
 - **If you choose the other.** The same repository is changed until the examples pass. That is cheaper, but what lives only in the code never reaches the text. Or no cap on attempts or days, only the money cap. Or no tolerance at all.
 - **You will notice.** You name the money cap, and you decide the switch to the new generation yourself (OD-GEN-3).
-- **On its page.** OD-GEN-1, OD-GEN-5 and OD-GEN-7 on the [generations page](generations.md). Depends on it: GEN-R14, GEN-R15, GEN-R16, GEN-R26, GEN-R28, GEN-E5, GEN-E15. Under the other answer to OD-GEN-1, OD-GEN-2 and OD-GEN-4 lose most of their point.
+- **On its page.** OD-GEN-1, OD-GEN-5 and OD-GEN-7 on the [generations page](generations.md). Depends on it: GEN-R14, GEN-R15, GEN-R16, GEN-R17, GEN-R22, GEN-R23, GEN-R26, GEN-R28, GEN-E5, GEN-E7, GEN-E12, GEN-E15, GEN-E16, GEN-E17. Under the other answer to OD-GEN-1, OD-GEN-2 and OD-GEN-4 lose most of their point.
 
 ### 9. A container for each delivery
 
@@ -248,6 +248,7 @@ voice bridge, which is a program of its own.
 | [OD-DEL-10](delivery.md) | How often the loop looks at the board | Every 60 seconds, as today: the `look_every` line in the table of limits | Every 2 minutes, as the old specification says |
 | [OD-DEL-11](delivery.md) | Whether a migration, a change to the shape of stored data, is a protected class of its own | No; the six classes stand, and a migration merges by itself when green unless its paths fall in one of them | A seventh class with the key `migrations`, as the owner also asked |
 | [OD-DEL-12](delivery.md) | Whether a project can switch its level of autonomy | Not in this generation; every project has one level, and a protected class waits for the operator | Three levels a project sets, automatic, plan approval and manual, which a label on an issue can override |
+| [OD-DEL-13](delivery.md) | When the loop looks in the story. The early looks fall at 09:00:05, 09:01:05, 09:12:05 and 09:13:05, the later ones at 09:21:00 and 09:22:00, and no 60-second rhythm gives both | The times stay. The fixture asks for each look, so no example depends on the 60-second rhythm, which is tested on its own | The pick of #13 moves to 09:21:05; attempt 1 starts at 09:21:07 and has run 9m 53s at 09:31 |
 
 ### Generations
 
@@ -257,7 +258,7 @@ voice bridge, which is a program of its own.
 | [OD-GEN-2](generations.md) | What the builder may read | The frozen specification, the open part of the suite and the reference project; each request for the old source is a recorded defect | The builder reads the old source freely |
 | [OD-GEN-3](generations.md) | Who decides the switch | The owner, every time, at the command line | dev-org switches when the scorecard says qualified, and goes back by itself when its own check fails |
 | [OD-GEN-4](generations.md) | Whether part of the suite is held out | Yes, a small part on a second project, kept on a machine the hub's user cannot read | Nothing is held out |
-| [OD-GEN-5](generations.md) | The budget for one generation | 200 attempts, 14 days and a money cap the owner names; three passes of at most 6 hours; five slices in the builder set | No cap on attempts or days, only the money cap |
+| [OD-GEN-5](generations.md) | The budget for one generation | 200 attempts, 14 days and a money cap the owner names; three passes of at most 6 hours; five slices in the builder set | No cap on attempts or days, only the money cap; or the least that still compares for generation 2: one pass each, the builder set, nothing held out, one blind builder |
 | [OD-GEN-6](generations.md) | A second engine as a cross-check | Not in the build of generation 2; a second model family answers the blind questions instead | A second engine builds five slices of every build, and each visible difference is a defect |
 | [OD-GEN-7](generations.md) | How much worse still counts as at least as good | One delivery in ten, rounded up, counted from the best result on record | No tolerance; a wider one while the task set is small; or counted from the parent alone |
 | [OD-GEN-8](generations.md) | What the candidate for generation 2 leaves out | The seven things under GEN-R45; rented machines stay, with the example DEL-E19, and today's nine commands outside the daily surface stay, named in the help | Rented machines are left out too; or everything no surface page shows is left out, those too |
@@ -267,14 +268,13 @@ voice bridge, which is a program of its own.
 | [OD-GEN-12](generations.md) | Whether anyone answers during a pass | Nobody; only the end state and its kind are compared | A scripted operator gives both generations the same answers, and step-ins become a second measure |
 | [OD-GEN-13](generations.md) | Who writes the slices of a build | A session of the parent that reads only the new repository, before the build starts; the owner reads them and marks them ready | The owner's own sessions write them, knowing the old code, and the record says who wrote them |
 
-## Two choices that have no page of their own yet
+## A choice that has no page of its own yet
 
-These two are still open, but no page states them as an open decision with
-an identifier. Each names the page that should.
+This one is still open, but no page states it as an open decision with an
+identifier. It names the page that should.
 
 | Choice | Default | Alternative | Belongs on |
 |---|---|---|---|
-| When the loop looks in the story. The early looks fall at 09:00:05, 09:01:05, 09:12:05 and 09:13:05, the later ones at 09:21:00 and 09:22:00, and no 60-second rhythm gives both | The pick of #13 moves to 09:21:05. Attempt 1 then starts at 09:21:07, and at 09:31 it has been running for 9m 53s | The times stay, and a rule says what moves a look | The [delivery page](delivery.md), beside OD-DEL-10; the story and every example that shows #13's pick or start follow it |
 | How the [status page](status.md) is kept true | Whoever writes the iteration report rewrites the status page in the same pull request, a program makes the counts, and the owner approves | The page stays written by hand, and is rewritten only when the owner asks | The [generations page](generations.md), which owns the iteration report |
 
 ## The six places where the old text and the product disagree

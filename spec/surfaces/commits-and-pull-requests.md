@@ -137,7 +137,7 @@ words the ear can follow. `Issue: #13` names the issue and closes nothing.
 ```markdown
 Status: complete. 3 of 3 criteria met, all checked. Local checks passed.
 Needs you: nothing. dev-org merges this when the checks here are green.
-Written by dev-org at 09:11 CET, 2 Dec 2026, before the checks here ran.
+Written by dev-org on 2 Dec at 09:11 CET, before the checks here ran.
 
 ## Intent
 
@@ -173,7 +173,7 @@ The cost is worked out in one place, which the cart and the checkout both ask.
 ## The details, for whoever maintains this
 
 - Issue #11, attempt 1, 0 of 3 failed: opencode, deepseek-v4-flash, local.
-- Used: 10m 43s of 30m engine time; 41k tokens and USD 0.12 (claimed).
+- Used: 10m 43s, 41k tokens, USD 0.12 (claimed).
 - Commits: 2, in shop/cart.py, shop/templates/cart.html and tests/test_cart.py.
 - Branch: devorg/11-cart-total-shipping, from main at 2f6a1c9.
 - Intent, What changed and the reviewer's points are the engine's words.
@@ -472,9 +472,9 @@ Needs you: nothing. You hold this back with needs:human.
 Needs you: not yet. It changes ci, so it will need your approval.
 Needs you: an approval (ci). Read it, then: dev-org approve 12
 Needs you: a split. Read the proposal on #16, then: dev-org approve 16
-Needs you: stopped, 3 of 3 failed. Fix the cause, then: dev-org deliver 12
+Needs you: stopped, 3 of 3 attempts failed. Fix it, then: dev-org deliver 12
 Needs you: stopped by you at <time>. To go on: dev-org deliver 12
-Written by dev-org at 09:11 CET, 2 Dec 2026, <when>.
+Written by dev-org on 2 Dec at 09:11 CET, <when>.
 
 <when>  before the checks here ran, after the checks here passed or failed,
         after the local checks failed, after the operator approved,
@@ -487,7 +487,8 @@ and `Claimed` together, with `(claimed)` when one is `Claimed`. `ci` is the
 key of the first protected class touched, in the order of DEL-E16, followed
 by ` +<k>` when there are more. A push writes `before the checks here ran`,
 and their result writes the line again. A time reads `HH:MM` and the zone,
-`CET` or `CEST`, with the seconds dropped.
+`CET` or `CEST`, with the seconds dropped. Line 3 gives the day too, as the
+vocabulary writes a time on GitHub: `2 Dec at 09:11 CET`.
 
 **GIT-R13** `target` The parts must follow in the order of this table, under
 exactly those headings. A line ends where a sentence or a list item ends, and
@@ -521,7 +522,7 @@ dev-org writes the parts that are its own in these fixed lines:
 
 ## The details, for whoever maintains this
 - Issue #<n>, attempt <a>, <f> of <max> failed: <engine>, <model>, <node>.
-- Used: <d> of <limit> engine time; <tokens> and <money> (claimed).
+- Used: <engine time>, <tokens>, <money> (claimed).
 - Commits: <k>[, the newest by dev-org], in <files>.
 - Branch: <branch>, from main at <sha>.
 - <parts> are the engine's words.
@@ -530,11 +531,12 @@ dev-org writes the parts that are its own in these fixed lines:
 
 The second line of "How it was checked" follows passed checks, the third
 failed ones. `<f>` counts the issue's failed attempts, as DEL-R14 counts
-them. `<tokens>` reads like `41k tokens` and `<money>` like `USD 0.12`, in
-the currency the engine names; both are the engine's report, never an
-estimate. When the engine reported nothing, the part after the semicolon
-reads `tokens and money unknown.`, with no `(claimed)`. The log page owns
-these forms. The part in
+them. `<engine time>` reads like `10m 43s`, `<tokens>` like `41k tokens` and
+`<money>` like `USD 0.12`, in the currency the engine names; all three are
+the engine's report, never an estimate. A part the engine did not report
+reads as the log page says (`tokens unknown`, `money unknown`); with no
+report at all the line is `- Used: unknown.`, with no `(claimed)`. The log
+page owns these forms (LOG-R23). The part in
 brackets stands when GIT-R8 made the newest commit.
 
 dev-org reads the criteria from the issue each time it writes the body. When
@@ -654,7 +656,7 @@ DEL-R21 holds. A protected change waits for `dev-org approve <issue>`
 missing label. When its branch has fallen behind, it first rebases it
 (DEL-R24); that rebase is no attempt, leaves no comment and keeps every
 message. dev-org never rebases, merges or deletes what it did not open.
-Nothing merges while the loop is stopped (DEL-R19), or while a pull request
+Nothing merges while the loop is stopped (DEL-R21, CLI-R26), or while a pull request
 is held (GIT-R28, GIT-R29). Today: a script outside the product merges,
 under the operator's login, any open pull request that is not a draft or
 `partial` once GitHub reports it green and clean. It takes a person's too,
@@ -683,8 +685,8 @@ and all 159 merges carry the operator's login. See GIT-E6.
 The last row is the one exception to the protected class of the
 specification. It holds when each change under the specification's paths
 turns one rule or example from `target` to `built`. Only the lines that
-status needs may change with it: the named test, and the "Today:" sentence
-or marker it ends. Each named test must exist on the branch and pass in its checks. Any
+status needs may change with it: the named test, the "Today:" sentence
+it ends, and the reason of the not-run marker. Each named test must exist on the branch and pass in its checks. Any
 other change there waits for `dev-org approve`.
 
 **GIT-R24** `target` After a merge dev-org must take these steps in order,
@@ -716,7 +718,7 @@ attempt has pushed and the checks here are green again, dev-org does not
 merge. The new attempt counts as failed only if it fails (DEL-R14). Other
 words never reach the engine, and dev-org acts on none of them: a review
 that approves or only comments, a plain comment, and anything by another
-login. The delivery page says the same for an issue's text. Today: nothing
+login. The delivery page says the same for an issue's text (DEL-R39). Today: nothing
 reads a review. See GIT-E19 and GIT-E20.
 
 **GIT-R29** `target` dev-org must never merge a pull request labelled
@@ -732,7 +734,7 @@ script holds back only a draft or a pull request labelled `partial`.
 ```markdown
 Status: complete. Changes asked for at 09:31 CET; attempt 2 is running.
 Needs you: nothing. dev-org merges this when the checks here are green.
-Written by dev-org at 09:32 CET, 2 Dec 2026, after a review asked for changes.
+Written by dev-org on 2 Dec at 09:32 CET, after a review asked for changes.
 ```
 
 **Example GIT-E20.** Variant `review-changes`: the comment attempt 2 adds to pull request #22 when it pushes at 09:36:30. Status: target.
@@ -773,7 +775,7 @@ why; `dev-org status` does: no issue is ready.
 ```markdown
 Status: partial. Out of time; 2 of 4 criteria met (claimed).
 Needs you: a split. Read the proposal on #16, then: dev-org approve 16
-Written by dev-org at 16:40 CET, 1 Dec 2026, after the local checks failed.
+Written by dev-org on 1 Dec at 16:40 CET, after the local checks failed.
 
 ## Intent
 
@@ -813,10 +815,10 @@ Rows for each order line were begun, and their tests do not pass yet.
 ## The details, for whoever maintains this
 
 - Issue #16, attempt 1, 0 of 3 failed: opencode, deepseek-v4-flash, local.
-- Used: 30m 00s of 30m engine time; 96k tokens and USD 0.27 (claimed).
+- Used: 30m 00s, 96k tokens, USD 0.27 (claimed).
 - Commits: 3, the newest by dev-org, in shop/export.py,
   shop/templates/orders.html and tests/test_export.py.
-- Branch: devorg/16-orders-export, from main at 1d8b5f2.
+- Branch: devorg/16-orders-export, from main at 2f6a1c9.
 - Intent and What changed are the engine's words.
 - The criteria are the issue's words. The rest is dev-org's own record.
 
@@ -852,7 +854,7 @@ Needs you: nothing.
 - Why: at 09:28 the checks here failed: 1 test, `test_empty_cart_message`.
 - New: `test: Give the empty-cart test a cart of its own`.
 - Local checks at 09:34: passed, in 36s. Criteria: 2 of 2, all checked.
-- Attempt 2, 1 of 3 failed: opencode, deepseek-v4-flash, local, 5m 05s of 30m.
+- Attempt 2, 1 of 3 failed: opencode, deepseek-v4-flash, local, 4m 50s of 30m.
 
 <!-- devorg:attempt -->
 ```
@@ -979,7 +981,7 @@ whose `pull_request` member is this object, and exits with code 3.
 | `author` | the login, such as `dev-org-app[bot]` | `null` |
 | `outcome` | `complete`, `partial`: the pull request's outcome, not the attempt's `outcome` of the delivery page | `null` when dev-org did not open it |
 | `last_line` | `closes`, `stays_open` | `null` when the body has neither |
-| `needs_you` | `null`, or `{"kind": "split", "read_first": "dev-org show 16", "answer_with": "dev-org approve 16"}` with the kind `approval`, `split` or `stopped`, the shape of CLI-E21. `read_first` is `null` when nothing must be read first. "Not yet" and a hold by `needs:human` are `null`. A question waits on the issue, never here | never |
+| `needs_you` | `null`, or `{"kind": "split", "asks": "a split is proposed", "read_first": "dev-org show 16", "answer_with": "dev-org approve 16"}` with the kind `approval`, `split` or `stopped`, the shape of CLI-E21. `asks` holds what is asked, in full, as in CLI-E21. `read_first` is `null` when nothing must be read first. "Not yet" and a hold by `needs:human` are `null`. A question waits on the issue, never here | never |
 | `criteria[].state` | `checked`, `claimed`, `not_met`, `unknown` | `unknown` |
 | `criteria[].evidence` | the test's full name; the body shows the part after `::` | `null` |
 | `local_checks.state` | `passed`, `failed`, `not_run` | `unknown` |
@@ -1084,7 +1086,12 @@ gh pr list --state all --limit 500 --author 'app/dev-org-app' \
 
 > **Open decision OD-GIT-2.** When dev-org may merge by itself, and which classes are protected.
 > Default: its own pull request, complete, green, up to date and outside the
-> six protected classes of the delivery page. Under the default your own
+> six protected classes of the delivery page. In dev-org's own repository
+> the specification and its examples are protected: a change that only
+> moves a rule or example from `target` to `built` with its test merges by
+> itself (GEN-R18, GIT-R23), and every other change to an example waits for
+> the owner. Whether a migration is a seventh class is OD-DEL-11. Under the
+> default your own
 > sessions' pull requests are no longer merged for you: today the script
 > merges them, and sessions made most commits of dev-org's own repository.
 > Alternative: the operator merges everything, as the old specification
@@ -1092,7 +1099,8 @@ gh pr list --state all --limit 500 --author 'app/dev-org-app' \
 > dev-org also merges a person's pull request labelled `merge-when-green`,
 > under the same rule and protected classes. That label would join the
 > board page's list.
-> Depends on it: GIT-R22, GIT-R23, GIT-R29, GIT-E6, GIT-E15.
+> Depends on it: GIT-R22, GIT-R23, GIT-R29, GIT-E6, GIT-E15, DEL-R22,
+> GEN-R3, GEN-R9, GEN-R18, GEN-R43.
 
 > **Open decision OD-GIT-3.** One pull-request layout for a person's session and for dev-org.
 > Default: two. A person's session keeps the project's own template and
