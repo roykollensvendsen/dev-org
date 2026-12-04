@@ -251,6 +251,11 @@ def select(
     priority by one step (never beyond ``1``), so a long-waiting lower-band
     issue is not starved forever behind a stream of new high-band work
     (issue #335 AC5, ADR-DEV-023: anti-starvation aging).
+
+    Dependency-chain inheritance applies on top of age: an issue whose
+    dependent is high-priority inherits that priority, so a dependency the
+    highest-priority work waits on is not starved behind other work (issue
+    #335 AC6, ADR-DEV-023: priority inheritance).
     """
     occupied = [frozenset(files) for files in running_files if files]
     candidates = [
@@ -261,7 +266,10 @@ def select(
     ]
     if not candidates:
         return None
-    return min(candidates, key=lambda issue: (effective_priority(issue, age), _number(issue)))
+    # Inheritance must consider the blocked issues too: they are precisely
+    # the dependents whose priority flows upstream to a candidate dependency.
+    inherited = inherited_priorities(issues, age)
+    return min(candidates, key=lambda issue: (inherited[issue.external_id], _number(issue)))
 
 
 def effective_priority(issue: BoardIssue, age: collections.abc.Mapping[str, int] = {}) -> int:
@@ -276,6 +284,40 @@ def effective_priority(issue: BoardIssue, age: collections.abc.Mapping[str, int]
     return max(1, _priority(issue) - age.get(issue.external_id, 0))
 
 
+def inherited_priorities(
+    issues: collections.abc.Iterable[BoardIssue],
+    age: collections.abc.Mapping[str, int] = {},
+) -> dict[str, int]:
+    """Every issue's effective priority, with dependency-chain inheritance.
+
+    An issue blocked by a dependency cannot start until that dependency is
+    delivered. Its priority therefore flows upstream: if a prio:1 issue
+    depends on a prio:4 issue, the prio:4 runs as if it were prio:1, or the
+    chain starves behind other work (ADR-DEV-023, priority inheritance;
+    issue #335 AC6). The base is each issue's own aged priority; the
+    inheritance is propagated to a fixed point, so a chain of any length
+    passes the highest priority all the way up to its root dependencies.
+    """
+    effective = {issue.external_id: effective_priority(issue, age) for issue in issues}
+    dependents: dict[str, list[str]] = {}
+    for issue in issues:
+        for blocked_by in issue.blocked_by:
+            dependents.setdefault(blocked_by, []).append(issue.external_id)
+    changed = True
+    while changed:
+        changed = False
+        for issue in issues:
+            dependents_of = dependents.get(issue.external_id, [])
+            inherited = min(
+                (effective[d] for d in dependents_of),
+                default=effective[issue.external_id],
+            )
+            if inherited < effective[issue.external_id]:
+                effective[issue.external_id] = inherited
+                changed = True
+    return effective
+
+
 __all__ = [
     "READY_LABEL",
     "BoardIssue",
@@ -283,6 +325,7 @@ __all__ = [
     "eligible",
     "expected_files",
     "has_expected_files",
+    "inherited_priorities",
     "overlap_partners",
     "parse_blocked_by",
     "priority_of",

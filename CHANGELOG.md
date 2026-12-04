@@ -8,6 +8,12 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The selection now inherits priority through dependency chains
+  (t-GH-335, AC6; ADR-DEV-023 priority inheritance): an issue the
+  highest-priority work depends on runs at that priority, so a dependency
+  chain is not starved behind unrelated work. `inherited_priorities`
+  propagates each issue's effective priority upstream to a fixed point;
+  `select` orders by the inherited value (which includes the AC5 aging).
 - The selection now ages waiting issues (t-GH-335, AC5; ADR-DEV-023
   anti-starvation): every round an issue stays unchosen improves its
   effective priority by one step, never beyond the top band, so a
