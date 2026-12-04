@@ -52,6 +52,7 @@ decision nobody writes down.
 | [ADR-DEV-021](ADR-DEV-021-ci-red-retry-policy-core-contract.md) | The CI red-retry/stuck policy lives in the core as a contract, not in a board adapter | Accepted |
 | [ADR-DEV-023](ADR-DEV-023-delivery-scheduler-kernel-principles.md) | The delivery scheduler borrows the kernel scheduler's principles (work conservation, fresh eligibility, readiness with reasons, classes), not its mechanics | Accepted |
 | [ADR-DEV-022](ADR-DEV-022-risk-classes-from-paths-and-labels.md) | Risk classes are decided from paths and labels, in the core, raise-only, without a human gate | Accepted |
+| [ADR-DEV-024](ADR-DEV-024-rented-machine-sandbox-bundle-transport.md) | Work in a rented machine goes in and out as a git bundle, trust stays on the hub, and a sandbox is not a worker node (amends the remote-node-dispatch record) | Proposed |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing
