@@ -368,10 +368,11 @@ closing sentence the bridge gives for a question to confirm. It counts toward
 no limit. See VOICE-E5.
 
 **VOICE-R17** `target` Step two calls the tool in `confirm_with` with only the
-`code`; by default that is the same tool (OD-VOICE-6). Only a clear yes leads
+`code`; that is the same tool (OD-VOICE-6). Only a clear yes leads
 to it: "yes, but", a new question, another number or silence is a no. When
 the answer is not a clear yes, the assistant first says that nothing was
-sent. Which changes wait for a yes is OD-VOICE-8. See VOICE-E13.
+sent. Answering, saying words to a delivery, and starting or stopping the
+loop all wait for a yes (OD-VOICE-8). See VOICE-E13.
 
 **VOICE-R18** `target` A code works once, for 120 seconds, for that question
 and the plug-in's own token. The plug-in keeps at most one open code. A step
@@ -856,7 +857,7 @@ command-line page owns.
 | A lead session the bridge can reach | dev-org names no lead session, and the bridge has no address for one. Deliveries run in OpenCode sessions, which the bridge cannot reach. |
 | Voice goes through the operator's bridge | No voice path exists. An earlier voice epic closed with only a session row type delivered. The old specification has the voice app connect straight to dev-org's tool server. |
 
-## Open decisions
+## Decisions
 
 > **Open decision OD-VOICE-1.** How the assistant reaches dev-org.
 > Default: a dev-org plug-in in the operator's voice bridge. It adds one
@@ -866,7 +867,8 @@ command-line page owns.
 > time to an answer, what the assistant can do, and the fewest moving parts.
 > Depends on it: VOICE-E1, VOICE-R23, VOICE-R28, VOICE-R29, VOICE-R31.
 
-> **Open decision OD-VOICE-2.** What voice may change, and when.
+> **Settled decision OD-VOICE-2.** What voice may change, and when.
+> Settled by the owner on 4 December 2026: the default.
 > Default: the voice client's token may look and steer: answer a question,
 > say words to a running delivery, start and stop the loop. These are built
 > once the six look tools work on the phone. Alternative: look only in this
@@ -896,7 +898,8 @@ command-line page owns.
 > generation; such matters wait for a terminal.
 > Depends on it: VOICE-R2, VOICE-E9.
 
-> **Open decision OD-VOICE-6.** How a spoken yes is carried out.
+> **Settled decision OD-VOICE-6.** How a spoken yes is carried out.
+> Settled by the owner on 4 December 2026: the default.
 > Default: the same steer tool, called again with only the code, so the
 > plug-in keeps the nine tools this specification names. It needs the bridge
 > to mark which calls come from the voice. Until it does, every step two
@@ -920,7 +923,8 @@ command-line page owns.
 > bridge's news already carries.
 > Depends on it: VOICE-R23, VOICE-E10, VOICE-E19.
 
-> **Open decision OD-VOICE-8.** Which voice changes wait for a spoken yes.
+> **Settled decision OD-VOICE-8.** Which voice changes wait for a spoken yes.
+> Settled by the owner on 4 December 2026: the default.
 > Default: all three: answering, saying words to a delivery, and starting or
 > stopping the loop. Alternative: starting and stopping the loop, which are
 > easy to undo, happen at once and are said back; the other two keep the yes.

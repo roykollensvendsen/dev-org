@@ -1075,7 +1075,7 @@ gh pr list --state all --limit 500 --author 'app/dev-org-app' \
 | Criteria ticked after the merge | Nobody ticks them. |
 | No delivery edits a changelog | A hand-kept file: 18 entries for 159 merged pull requests. |
 
-## Open decisions
+## Decisions
 
 > **Open decision OD-GIT-1.** Rebase or squash when a pull request is merged.
 > Default: rebase, as today. Every commit lands as written, so each must be
@@ -1084,7 +1084,8 @@ gh pr list --state all --limit 500 --author 'app/dev-org-app' \
 > trailers of each attempt are lost.
 > Depends on it: GIT-R9, GIT-R21, GIT-E1, GIT-E13.
 
-> **Open decision OD-GIT-2.** When dev-org may merge by itself, and which classes are protected.
+> **Settled decision OD-GIT-2.** When dev-org may merge by itself, and which classes are protected.
+> Settled by the owner on 4 December 2026: the default.
 > Default: its own pull request, complete, green, up to date and outside the
 > six protected classes of the delivery page. In dev-org's own repository
 > the specification and its examples are protected: a change that only
@@ -1102,7 +1103,8 @@ gh pr list --state all --limit 500 --author 'app/dev-org-app' \
 > Depends on it: GIT-R22, GIT-R23, GIT-R29, GIT-E6, GIT-E15, DEL-R22,
 > GEN-R3, GEN-R9, GEN-R18, GEN-R43.
 
-> **Open decision OD-GIT-3.** One pull-request layout for a person's session and for dev-org.
+> **Settled decision OD-GIT-3.** One pull-request layout for a person's session and for dev-org.
+> Settled by the owner on 4 December 2026: the default.
 > Default: two. A person's session keeps the project's own template and
 > commit rules. In dev-org's own repository that is the owner's template,
 > with its check boxes and its "Testing done": each new test seen red before
@@ -1138,7 +1140,8 @@ gh pr list --state all --limit 500 --author 'app/dev-org-app' \
 > where it has none. Alternative: the whole table for every project.
 > Depends on it: GIT-R3, GIT-R25, the message table.
 
-> **Open decision OD-GIT-8.** Review per commit, or per pull request.
+> **Settled decision OD-GIT-8.** Review per commit, or per pull request.
+> Settled by the owner on 4 December 2026: the default.
 > The owner's wish of 2 December was "review per commit instead of one long
 > self-review at the end"; the default goes against it.
 > Default: per pull request, in "What a reviewer should push on". It costs

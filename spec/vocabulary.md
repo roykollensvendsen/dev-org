@@ -4,7 +4,7 @@ This page fixes what every other page shares. That is the words, the state
 of a piece of work with its mark and colour, and the handles. It is also how
 times and widths are written, what dev-org marks as its own, the action
 classes and the exit codes. It ends with the form of rules, examples and
-open decisions. A
+decisions. A
 surface page may add a word for its own surface, but it never gives a word
 of this page a second meaning. The facts of the invented project behind
 every example are on [the reference story](story.md).
@@ -299,12 +299,15 @@ These are its marks.
   A dry run makes the same checks as the real command and changes nothing.
   Its last line reads `nothing was` and the command's own word, such as
   `nothing was started`.
-- `dev-org stop <issue>` ends that issue's running attempt now. It is a
-  steer command that voice does not offer: voice refuses it and gives the
-  command to type at a terminal.
+- By voice, the steer class is three actions: answering a question, saying
+  words to a running delivery, and starting or stopping the loop
+  (OD-VOICE-2). `dev-org deliver` and `dev-org stop <issue>` are steer
+  commands that voice does not offer. `dev-org stop <issue>` ends that
+  issue's running attempt now; voice refuses it and gives the command to
+  type at a terminal.
 - No command waits for typed input.
-- A spoken yes is carried by a code that works once, for 120 seconds. Which
-  voice changes wait for a yes is an open decision (OD-VOICE-8).
+- A spoken yes is carried by a code that works once, for 120 seconds. Every
+  change made by voice waits for a yes (OD-VOICE-8).
 - A command from inside an engine session carries `DEVORG_ATTEMPT`, so it is
   never the operator. A steer or decide command refuses it with exit code 4
   (DEL-R23).
@@ -382,9 +385,9 @@ These marks let a test read the pages. The repository's reader,
 `scripts/spec_pages.py`, checks them.
 
 **Prefixes.** `BOX`, `CLI`, `LOG`, `TMUX`, `VOICE`, `BOARD`, `GIT`, `DEL`,
-`GEN`. Rules are `<PREFIX>-R<n>`, examples `<PREFIX>-E<n>`, and open
-decisions `OD-<PREFIX>-<n>`. Each page numbers from 1, in page order. This
-page, the story and the status page define no identifiers.
+`GEN`. Rules are `<PREFIX>-R<n>`, examples `<PREFIX>-E<n>`, and decisions,
+open or settled, `OD-<PREFIX>-<n>`. Each page numbers from 1, in page
+order. This page, the story and the status page define no identifiers.
 
 **Status.** A rule or an example has exactly one of two values.
 
@@ -454,6 +457,21 @@ written to the default.
 > Default: the status overview. Alternative: the help text; today it
 > prints one line of advice.
 > Depends on it: CLI-R2, CLI-E12.
+```
+
+**A settled decision** is a decision the owner has answered, so it is no
+longer open. It keeps its identifier and its place on its page, and opens
+with `Settled decision`. The line after its question says who settled it,
+when, and to what. The pages are written to that answer, and the decision
+leaves the lists of open decisions for the list of settled ones.
+
+<!-- not run: the form of a settled decision, from the command-line page -->
+```text
+> **Settled decision OD-CLI-2.** Whether the daily commands are renamed now.
+> Settled by the owner on 4 December 2026: the default.
+> Default: rename now, and keep each old name as an alias for one generation.
+> Alternative: keep today's names and change only what they print and return.
+> Depends on it: CLI-R33, CLI-E12, and the command names on every page.
 ```
 
 **Status words of the status page.** The [status page](status.md) says how

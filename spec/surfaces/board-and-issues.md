@@ -710,9 +710,10 @@ The numbers come from dev-org's own repository as saved on 3 December 2026 at 23
 | Ready: marked, a slice, dependencies done (BOARD-R13) | On the newest main branch 0 of 50 open issues can be picked: 50 lack `ready`, 48 lack a file list it can read, 10 wait for an open issue. A dependency is written in three ways. |
 | A split proposed by dev-org and approved by the operator (BOARD-R28) | `partial` and `needs:split` are on 2 pull requests, both closed unmerged. No issue was split. Of the 13 pull requests that ran out of time, 11 were merged anyway. |
 
-## Open decisions
+## Decisions
 
-> **Open decision OD-BOARD-1.** Whether labels or board columns are the switch.
+> **Settled decision OD-BOARD-1.** Whether labels or board columns are the switch.
+> Settled by the owner on 4 December 2026: the default.
 > Default: labels. The issue carries all that steers; the board is a display that dev-org keeps, and a dragged card is put back.
 > Alternative: the `Ready` column is the switch, as the owner first asked; dev-org then reads the board at every look.
 > Depends on it: BOARD-R1, BOARD-R21, BOARD-R38, BOARD-E6.
@@ -722,10 +723,11 @@ The numbers come from dev-org's own repository as saved on 3 December 2026 at 23
 > Alternative: GitHub's links are the source, and the body lines go. The phone then shows a progress bar and a "blocked" mark by itself. Whether dev-org's own identity may set them is not verified.
 > Depends on it: BOARD-R4, BOARD-R13, BOARD-R33, BOARD-E2, BOARD-E3.
 
-> **Open decision OD-BOARD-3.** Who may mark an issue ready. It is one question with OD-BOARD-10: whether routine work waits for the operator.
+> **Settled decision OD-BOARD-3.** Who may mark an issue ready. It is one question with OD-BOARD-10: whether routine work waits for the operator.
+> Settled by the owner on 4 December 2026: the default.
 > Default: the operator only; dev-org adds `ready` only to the slices of a split the operator approved. Its cost: nothing starts that the operator has not marked, so a night with no slice marked ready delivers nothing.
-> Alternative: dev-org marks an issue ready itself once it is a slice, so that nothing waits for the operator's go. Its cost: a wrong slice runs once, with its engine time, before the operator sees it; he holds one back with `needs:human`. The guard on whose text reaches the engine (BOARD-R13) then needs another way to know a text is the operator's.
-> The owner's words on 2 December: "start delivering immediately [...] without asking"; each new issue goes where "the work loop actually picks them up". And in his handover note: "[The owner] reads the board and the issue comments and steps in himself if he wants to."
+> Alternative: dev-org marks an issue ready itself once it is a slice, so that nothing waits for the operator's go. Its cost: a wrong slice runs once, with its engine time, before the operator sees it; the operator holds one back with `needs:human`. The guard on whose text reaches the engine (BOARD-R13) then needs another way to know a text is the operator's.
+> The owner's words on 2 December: "start delivering immediately [...] without asking"; each new issue goes where "the work loop actually picks them up". And in the owner's handover note: "[The owner] reads the board and the issue comments and steps in [...] if [the owner] wants to."
 > Depends on it: BOARD-R13, BOARD-R31, BOARD-R38, BOARD-E6, OD-BOARD-10.
 
 > **Open decision OD-BOARD-4.** Whether an iteration is a milestone.
@@ -733,7 +735,8 @@ The numbers come from dev-org's own repository as saved on 3 December 2026 at 23
 > Alternative: one epic collects the slices of an iteration, with no cap.
 > Depends on it: BOARD-R34, BOARD-R37, GEN-R4, GEN-R6, GEN-E1, GEN-E3.
 
-> **Open decision OD-BOARD-5.** Whether an executor line in an issue means anything.
+> **Settled decision OD-BOARD-5.** Whether an executor line in an issue means anything.
+> Settled by the owner on 4 December 2026: the default.
 > Default: no. The template has no `Size:`, `Parallel:` or `Executor:` line. The counts of BOARD-R5 stand for size, the file list for parallel work, and `needs:human` for work a person must do.
 > Alternative: a label `engine:<name>` that the loop reads to choose the engine and the model for that issue, and `dev-org deliver <issue> --engine <name>` for one delivery. Claude Code would then take planning, review and the slices marked hard, and OpenCode with a cheap model the routine slices. Generation 2 must then keep a Claude Code engine beside OpenCode.
 > The owner's words on 2 December: "routing by difficulty and risk (DeepSeek routine slices; Claude Code planning, hard tasks, reviews, self-improvement)", and each issue carries "size, parallelisable yes/no, and an 'executor' tag". Cost of the default: every slice runs on one engine, and a hard one runs out of time where a stronger engine might not. Cost of the alternative: two engines to build, test and pay for, and a label someone must set right.
@@ -760,10 +763,11 @@ The numbers come from dev-org's own repository as saved on 3 December 2026 at 23
 > Alternative: the five of the old specification (`Ready`, `In progress`, `Blocked`, `In review`, `Done`), or today's three, kept true by dev-org.
 > Depends on it: BOARD-R2, BOARD-R17, BOARD-R18, BOARD-R22, BOARD-E1, BOARD-E6, BOARD-E11, BOARD-E12.
 
-> **Open decision OD-BOARD-10.** Whether a split waits for the operator.
+> **Settled decision OD-BOARD-10.** Whether a split waits for the operator.
+> Settled by the owner on 4 December 2026: the default.
 > Default: yes. dev-org proposes, and `dev-org approve 16` carries it out.
 > Alternative: dev-org carries out a proposal that meets BOARD-R29 at once and writes the note as news; the operator undoes it by editing the issues. The owner has asked that only real decisions wait for a person: "only real decisions reach a human" (2 December).
-> Cost of the default: every delivery that runs out of time waits for a yes at a terminal, since a split is not taken by voice. Today that would be 13 of 37 pull requests, about one in three (BOARD-R26). Cost of the alternative: a poor split runs before the operator reads it, and he mends it by editing the issues. This is one question with OD-BOARD-3.
+> Cost of the default: every delivery that runs out of time waits for a yes at a terminal, since a split is not taken by voice. Today that would be 13 of 37 pull requests, about one in three (BOARD-R26). Cost of the alternative: a poor split runs before the operator reads it, and the operator mends it by editing the issues. This is one question with OD-BOARD-3.
 > Depends on it: BOARD-R28, BOARD-R30, BOARD-R31, BOARD-E8, BOARD-E9, BOARD-E16, OD-BOARD-3.
 
 > **Open decision OD-BOARD-11.** Whether a policy label still holds an issue back.
@@ -771,12 +775,13 @@ The numbers come from dev-org's own repository as saved on 3 December 2026 at 23
 > Alternative: as today, `area:policy` holds the issue before any engine runs, and `Now` reads `… waiting: policy, needs your go`.
 > Depends on it: BOARD-R9, BOARD-R11, BOARD-E5.
 
-> **Open decision OD-BOARD-12.** Whether an issue gets a written plan before work starts.
+> **Settled decision OD-BOARD-12.** Whether an issue gets a written plan before work starts.
+> Settled by the owner on 4 December 2026: the default.
 > Default: no planning step in this generation. The writer of a slice plans, in `## Why` and the criteria.
 > Alternative: before the first attempt, a planning session posts a `plan` comment on the issue: the alternatives, the choice with reasons, and the proposed slices. The delivery goes on without waiting.
 > The owner asked for the alternative on 2 December: "Planning phase before an issue starts: explore alternatives, choose with reasons, break into slices with acceptance criteria; design up front instead of fixing after implementation." Cost of the default: no engine time before the attempt, and a poor design shows only in the attempt or its review. Cost of the alternative: one more engine session for each slice, at most one attempt's 30 minutes; how long a plan takes is not measured yet.
-> In a generation's build, the slices are written before the build starts (GEN-R14). Under the default the generations page names who writes them; a planning session would make that writer an engine, on the record.
-> Depends on it: BOARD-R4, BOARD-R23, BOARD-R29, GEN-R14.
+> In a generation's build, the slices are written before the build starts (GEN-R47). Under the default the generations page names who writes them; a planning session would make that writer an engine, on the record.
+> Depends on it: BOARD-R4, BOARD-R23, BOARD-R29, GEN-R47.
 
 ## How this page is checked
 

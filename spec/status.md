@@ -7,7 +7,7 @@ operator's machine ran an older build that day: commit `49094c0`, 26 commits
 behind. The page is true of those two commits only.
 `git log --oneline b87de61..main` lists what has changed since.
 
-The page is about generation 1 and nothing else. Under the default of
+The page is about generation 1 and nothing else. As the owner settled in
 OD-GEN-1, the next generation is built in a new repository that starts with
 the frozen specification (GEN-R14). There this page starts as an empty
 account. It has the same headings, and under each one the words "Nothing is
@@ -22,7 +22,9 @@ In short:
   the product keeps the loop alive and merges.
 - About a third of the source is used by no command.
 - Thirteen known faults make what the operator sees untrue.
-- Six choices wait for the owner. They are listed last.
+- Six places where the old specification and the product disagree are
+  listed last. The owner settled four of them on 4 December 2026, and two
+  still wait.
 
 The page is read against version 0.40 of the
 [old specification](../dev-org-specification.md):
@@ -262,34 +264,40 @@ the list when a test proves its rule, and its number is never used again.
 
 ## Where the old specification and the product disagree
 
-There are six places. Each is an open decision for the owner.
-`spec/open-decisions.md` holds them, and the other pages are written to the
-defaults. This list says where the two stand today.
+There are six places. Each is a decision for the owner, and
+`spec/open-decisions.md` lists them. The owner settled four of them on 4
+December 2026, and two are still open. The other pages are written to the
+settled answers and to the defaults. This list says where the old
+specification and the product stand today.
 
 1. **How often the loop looks.** Old text: every 2 minutes. Today: every 60
    seconds. Default: 60 seconds (OD-DEL-10).
 2. **Time budget.** Old text: 90 minutes on the clock, 60 minutes of model
    time, 3 attempts. Today: 30 minutes of engine time, and nothing counts
-   attempts. Default: 30 minutes for each attempt, 3 attempts, then
+   attempts. Settled: 30 minutes for each attempt, 3 attempts, then
    `needs you` (OD-DEL-5).
 3. **What steers selection.** Old text: status on the GitHub project board.
-   Today: labels on issues. Default: labels steer, and dev-org keeps the
+   Today: labels on issues. Settled: labels steer, and dev-org keeps the
    board true as a display (OD-BOARD-1).
 4. **Board columns.** Old text: Ready, In progress, Blocked, In review,
    Done. Today: Todo, In Progress, Done, and nothing keeps them up to date.
    Default: columns that cover every state (OD-BOARD-9).
 5. **Isolation of a delivery.** Old text: a container for each attempt.
-   Today: a git worktree, with the engine as the operator's user. Default:
+   Today: a git worktree, with the engine as the operator's user. Settled:
    the worktree; the missing container is a written, accepted risk
    (OD-DEL-2).
 6. **Who merges.** Old text: a person; no agent merges. Today: a shell
-   script merges green pull requests under the operator's login. Default:
-   dev-org merges green, complete pull requests under its own identity.
-   Changes in a protected class, such as the specification, the merge rules
-   or CI, need the operator (DEL-R22, OD-GIT-2).
+   script merges green pull requests under the operator's login. Settled:
+   dev-org merges its own pull requests, complete, green and up to date,
+   under its own identity. A pull request from the owner's own session
+   waits for a merge by hand. Changes in a protected class, such as the
+   specification, the merge rules or CI, need the operator (DEL-R22,
+   OD-GIT-2).
 
 Supervision goes with the last choice: keeping the loop alive, noticing
 quiet work, pausing when a provider refuses, and merging. DEL-R16 makes it
-part of the product. Today: the script of steps 1 and 12 keeps the loop
+part of the product. Who merges is settled above. What keeps the loop alive
+(OD-DEL-7) and whether supervision actions are events (OD-LOG-3) are still
+open. Today: the script of steps 1 and 12 keeps the loop
 alive and merges. Its only sign of quiet work is a silent log, and then it
 stops the whole loop. Nothing pauses the loop.

@@ -77,6 +77,13 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   drift. The documentation skill now points agents at these pages. The
   product itself does not change with this entry: nearly every example is
   `target`, and that count is the measured gap the next iteration works on.
+  On 4 December 2026 the owner settled the twelve choices that change the
+  operator's day most, 18 decisions in all, among them who merges, three
+  attempts per issue, labels as the switch, and a fresh build for the next
+  generation. Each now reads as a settled decision on its page, with the
+  date. The test fails when a settled one is still listed among the open
+  ones, or an open one has no row there; 57 remain open, each with a
+  default.
 - A rented remote node is now refused by name until it is switched on
   (t-GH-292, epic #198): `deliver` and `work` with `--node targon` or
   `--node hippius` stop with a message naming the node and the

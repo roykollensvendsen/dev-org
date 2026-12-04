@@ -153,8 +153,8 @@ NEEDS YOU 2
   Approving takes every default
   you leave. Change one, or mark
   it hold, in the same pull
-  request, in its line in
-  spec/open-decisions.md.
+  request, on the page that
+  states it.
 ```
 
 How to read it:
@@ -407,7 +407,7 @@ class, so that pull request waits for the owner's `dev-org approve <issue>`.
 Sending it back is a review on that pull request that asks for changes.
 dev-org passes its text and line comments to a new attempt on the same
 branch, as the commits page says of the operator's review. This rule,
-GEN-R3, GEN-R18 and GEN-R43 rest on the open decision about who merges,
+GEN-R3, GEN-R18 and GEN-R43 rest on who merges, which the owner settled in
 OD-GIT-2.
 
 ### Specification defects
@@ -1188,10 +1188,11 @@ The rules' own `Today:` sentences give the rest.
 | Cost and time are reported (GEN-R27) | Cost is shown as unavailable. `dev-org flow` reports time from ready to merged and time in checks. No report uses it, and engine time is not summed. |
 | A candidate is built, compared and switched in (GEN-R14 to GEN-R37, GEN-R46, GEN-R47) | The generation test of the old section 9.3 imports no product code. Modules for a candidate environment, a comparison and an activation with a way back exist. No command uses them. The loop runs from a development checkout moved forward by hand; on 3 December it was 26 commits behind. |
 
-## Open decisions
+## Decisions
 
-> **Open decision OD-GEN-1.** Whether a generation is a fresh build or the
+> **Settled decision OD-GEN-1.** Whether a generation is a fresh build or the
 > same repository carried forward.
+> Settled by the owner on 4 December 2026: the default.
 > Default: a fresh build, in a new repository with no code that the owner
 > creates. Under both, a cheap trial comes first: generation 1 builds
 > `status` and `log` in an empty repository, and that sets the budget.
@@ -1223,7 +1224,8 @@ The rules' own `Today:` sentences give the rest.
 > candidate could pass by copying the examples.
 > Depends on it: GEN-R18, GEN-R19, GEN-R20, GEN-E5, GEN-E13, GEN-E15.
 
-> **Open decision OD-GEN-5.** The budget for one generation.
+> **Settled decision OD-GEN-5.** The budget for one generation.
+> Settled by the owner on 4 December 2026: the default.
 > Default: 200 attempts, 14 days and a money cap the owner names; three
 > passes of at most 6 hours; five slices in the builder set. At 30 minutes
 > of engine time an attempt, the build may use `100h 00m`. Each
@@ -1244,8 +1246,9 @@ The rules' own `Today:` sentences give the rest.
 > slices of every build, and each visible difference is a defect.
 > Depends on it: GEN-R12, GEN-R40.
 
-> **Open decision OD-GEN-7.** How much worse still counts as at least as
+> **Settled decision OD-GEN-7.** How much worse still counts as at least as
 > good.
+> Settled by the owner on 4 December 2026: the default.
 > Default: for the task set, one delivery in ten, rounded up, from the best
 > result on record. The best of several noisy results drifts upward, so a
 > later candidate may be refused by chance. The builder test names new

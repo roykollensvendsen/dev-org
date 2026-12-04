@@ -22,7 +22,7 @@ checked against its examples.
 | Part 2 | [Commits and pull requests](surfaces/commits-and-pull-requests.md) | Every string dev-org writes on GitHub, and how it merges. |
 | Part 3 | [What one delivery promises](delivery.md) | The steps from picked to merged, the limits, and what happens when a step fails. |
 | Part 4 | [Iterations and generations](generations.md) | How one round of work goes, and how a new dev-org is built and compared with the old one. |
-| Decisions | [Open decisions](open-decisions.md) | Every choice that waits for the owner, with the default the pages are written to. |
+| Decisions | [Open decisions](open-decisions.md) | Every choice that waits for the owner, with the default the pages are written to, and the ones the owner settled. |
 | Today | [What exists today](status.md) | A dated account of what the product really does, against this specification. |
 | The inside | [The system specification](../dev-org-specification.md) | Roles, services, state, security and architecture: how dev-org is built inside. |
 
@@ -34,12 +34,13 @@ checked against its examples.
 2. Read the examples on [the command line](surfaces/command-line.md) and
    [tmux](surfaces/tmux.md). Skip the rules; the examples show what you
    will see.
-3. Read the twelve that matter most, at the top of
-   [the open decisions](open-decisions.md). Each has a default. Change a
-   default, or leave it. When you approve a frozen version, every default
-   you left is taken and recorded as "taken by default" (GEN-R3). The other
-   decisions need no answer. Mark one `hold` to keep it open; the loop then
-   refuses the slices that depend on it.
+3. Read [the open decisions](open-decisions.md). You settled the twelve
+   that matter most on 4 December 2026; the page lists them at its end, and
+   the other pages are written to them. Of the decisions still open, read
+   the few at the top first. Each has a default. Change a default, or leave
+   it. When you approve a frozen version, every default you left is taken
+   and recorded as "taken by default" (GEN-R3). Mark one `hold` to keep it
+   open; the loop then refuses the slices that depend on it.
 
 **An agent that builds.**
 
@@ -54,11 +55,11 @@ checked against its examples.
    sentence that starts "Today:" tells what generation 1 does. Read it as
    "In generation 1:"; it binds nothing.
 
-## How to read a rule, an example and an open decision
+## How to read a rule, an example and a decision
 
-Every rule, example and open decision has an identifier. It is defined once
+Every rule, example and decision has an identifier. It is defined once
 and can be cited from an issue, a test or another page. Rules read
-`<PREFIX>-R<n>`, examples `<PREFIX>-E<n>`, open decisions `OD-<PREFIX>-<n>`.
+`<PREFIX>-R<n>`, examples `<PREFIX>-E<n>`, decisions `OD-<PREFIX>-<n>`.
 The prefix names the page: `CLI` for the command line, `DEL` for a delivery.
 
 **A rule.** This is DEL-R30, from the delivery page, as it stands there.
@@ -103,6 +104,24 @@ test that proves the example compares the product with this text.
 The page is written to the default. If the owner picks the alternative, the
 rules and examples it names change with it.
 
+**A settled decision.** This is OD-DEL-5, from the delivery page, which the
+owner settled.
+
+<!-- not run: a settled decision quoted from spec/delivery.md -->
+```markdown
+> **Settled decision OD-DEL-5.** The limit on attempts.
+> Settled by the owner on 4 December 2026: the default.
+> Default: three failed attempts on an issue, each with at most 30 minutes of
+> engine time; then the operator is asked. Alternative: no limit, as today; or
+> the old specification's three attempts within 60 minutes of model time.
+> Depends on it: DEL-R11, DEL-R12, DEL-R14, DEL-E4, DEL-E12, DEL-E16.
+```
+
+The line under the question says who settled it, when, and to what, and
+the pages are written to that answer. The decision keeps its identifier, so an issue or a
+test that cites it still finds it, and it leaves the lists of open
+decisions.
+
 **The two statuses.**
 
 - `built`: the product does exactly this today, and a test in the
@@ -136,9 +155,11 @@ contract between the owner, the builders and the tests.
 - A test in the repository,
   [`tests/test_spec_examples.py`](../tests/test_spec_examples.py), checks the
   form of every page. Each identifier must be defined once, and each one
-  cited must exist. Each `built` must name a proof that exists. Each open
-  decision must be listed on [the open decisions page](open-decisions.md).
-  The counts below must be the counts the pages hold.
+  cited must exist. Each `built` must name a proof that exists. On
+  [the open decisions page](open-decisions.md) each open decision must have
+  its row. A settled one must say when it was settled, and stand there only
+  among the settled ones. The counts below must be the counts the pages
+  hold.
 - [`scripts/spec_pages.py`](../scripts/spec_pages.py) does the same reading
   by hand. With `--write` it fills in the counts below.
 
@@ -148,18 +169,18 @@ What each page holds, by status. The table is written by the script, never
 by hand.
 
 <!-- counts:start -->
-| Page | Rules built | Rules target | Examples built | Examples target | Open decisions |
-|---|---|---|---|---|---|
-| [black-box.md](black-box.md) | 0 | 7 | 0 | 2 | 2 |
-| [delivery.md](delivery.md) | 4 | 41 | 0 | 20 | 13 |
-| [generations.md](generations.md) | 0 | 47 | 0 | 19 | 13 |
-| [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 1 | 41 | 0 | 16 | 12 |
-| [surfaces/command-line.md](surfaces/command-line.md) | 2 | 37 | 1 | 29 | 7 |
-| [surfaces/commits-and-pull-requests.md](surfaces/commits-and-pull-requests.md) | 1 | 28 | 0 | 20 | 9 |
-| [surfaces/log.md](surfaces/log.md) | 0 | 23 | 0 | 19 | 4 |
-| [surfaces/tmux.md](surfaces/tmux.md) | 1 | 29 | 0 | 22 | 7 |
-| [surfaces/voice.md](surfaces/voice.md) | 0 | 36 | 0 | 27 | 8 |
-| **All pages** | **9** | **289** | **1** | **174** | **75** |
+| Page | Rules built | Rules target | Examples built | Examples target | Open decisions | Settled decisions |
+|---|---|---|---|---|---|---|
+| [black-box.md](black-box.md) | 0 | 7 | 0 | 2 | 2 | 0 |
+| [delivery.md](delivery.md) | 4 | 41 | 0 | 20 | 11 | 2 |
+| [generations.md](generations.md) | 0 | 47 | 0 | 19 | 10 | 3 |
+| [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 1 | 41 | 0 | 16 | 7 | 5 |
+| [surfaces/command-line.md](surfaces/command-line.md) | 2 | 37 | 1 | 29 | 6 | 1 |
+| [surfaces/commits-and-pull-requests.md](surfaces/commits-and-pull-requests.md) | 1 | 28 | 0 | 20 | 6 | 3 |
+| [surfaces/log.md](surfaces/log.md) | 0 | 23 | 0 | 19 | 4 | 0 |
+| [surfaces/tmux.md](surfaces/tmux.md) | 1 | 29 | 0 | 22 | 6 | 1 |
+| [surfaces/voice.md](surfaces/voice.md) | 0 | 36 | 0 | 27 | 5 | 3 |
+| **All pages** | **9** | **289** | **1** | **174** | **57** | **18** |
 <!-- counts:end -->
 
 ## The principles every page follows
@@ -216,18 +237,19 @@ outcome comes before the mechanism, in English only.
 ## What the owner asked for
 
 The owner's wishes, in English and in short, with the date each was said.
-Each points to the rule or decision that answers it. Where a default goes
-against a wish, the table says so, and that decision states the wish.
+Each points to the rule or decision that answers it. Where a decision goes
+against a wish, the table says so, and that decision states the wish. Where
+the owner settled it so, the table says when.
 
 | Said on | Wish | Answered by |
 |---|---|---|
-| 2 December | Only real decisions reach a person; routine choices are made without one. | GEN-R3, OD-GIT-2. The defaults of OD-BOARD-3 and OD-BOARD-10 go against it. |
+| 2 December | Only real decisions reach a person; routine choices are made without one. | GEN-R3, OD-GIT-2. OD-BOARD-3 and OD-BOARD-10 go against it, as the owner settled them on 4 December. |
 | 2 December | dev-org merges by itself behind gates such as green checks; half-done work never merges. | DEL-R21, GIT-R18, OD-GIT-2. |
-| 2 December | Each commit is reviewed, not one long self-review at the end. | OD-GIT-8. The default goes against it. |
-| 2 December | A planning step before an issue starts. | OD-BOARD-12. The default goes against it. |
-| 2 December | Routine slices on a cheap model; a stronger engine for planning, hard slices and review. | OD-BOARD-5. The default goes against it. |
+| 2 December | Each commit is reviewed, not one long self-review at the end. | OD-GIT-8. It goes against the wish, as the owner settled it on 4 December. |
+| 2 December | A planning step before an issue starts. | OD-BOARD-12. It goes against the wish, as the owner settled it on 4 December. |
+| 2 December | Routine slices on a cheap model; a stronger engine for planning, hard slices and review. | OD-BOARD-5. It goes against the wish, as the owner settled it on 4 December. |
 | 2 December | Small commands rather than a dashboard. | OD-BOX-1. |
-| 2 December | Sessions that matter run in tmux, where the voice bridge can see them and talk to them. | OD-TMUX-2. The default goes against it. |
+| 2 December | Sessions that matter run in tmux, where the voice bridge can see them and talk to them. | OD-TMUX-2. It goes against the wish, as the owner settled it on 4 December. |
 | 3 December | dev-org builds the next dev-org from this specification, at least as good as the one before. | GEN-R14, GEN-R20, GEN-R22. |
 | 3 December | Each round makes the specification, the process and the product better. | GEN-R42. |
 | 3 December | The specification describes dev-org from the outside in, with exact examples of each surface, for people and agents alike. | The parts above, and P8. |
@@ -254,8 +276,10 @@ A wish that is not in the frozen version waits for the next one.
 - **Identifiers stay.** A rule, example or decision keeps its identifier for
   as long as it exists, because issues and tests cite it.
 - **Decisions are recorded where they apply.** When the owner settles an
-  open decision, the pages that depend on it are updated. The decision
-  leaves [the open decisions page](open-decisions.md) in the same pull
-  request. When the owner approves a frozen version, every decision the
-  owner has not changed or marked `hold` takes its default, recorded as
-  "taken by default" (GEN-R3).
+  open decision, its quote becomes a settled decision with the date, and
+  the pages that depend on it are written to the answer. In the same pull
+  request it leaves the open lists of
+  [the open decisions page](open-decisions.md) for the list of settled
+  ones at its end. When the owner approves a frozen version, every open
+  decision the owner has not changed or marked `hold` takes its default,
+  recorded as "taken by default" (GEN-R3).
