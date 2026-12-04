@@ -56,6 +56,15 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   the narrow `SandboxIO` contract beside `ExecutionBackend`, and section 10.2
   gains the proxy mode under credential isolation. The acceptance cases land
   with the implementation, where their evidence tests exist.
+- A rented sandbox now has its own narrow contract (issue #344, epic #198):
+  `SandboxIO` in `providers/sandbox_io.py` makes a room, runs a command in
+  it, moves a file in and out, changes the network of a running room, ends
+  it and lists what is still alive. An operation a backend cannot do raises
+  `UnsupportedOperation` and reads `False` in `describe`; it is never
+  imitated. `end` returns `None` when the cost is not known, never zero.
+  `FakeSandbox` is the in-memory stand-in. The contract tests take a
+  factory so a real adapter can be held to them later; so far they have
+  run against the stand-in only. `ExecutionBackend` is unchanged.
 - A rented remote node is now refused by name until it is switched on
   (t-GH-292, epic #198): `deliver` and `work` with `--node targon` or
   `--node hippius` stop with a message naming the node and the
