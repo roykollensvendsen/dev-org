@@ -1,6 +1,20 @@
 # dev-org – system specification
 
-**Version 0.41 · 03 December 2026 · Implementation specification for the MVP**
+**Version 0.42 · 04 December 2026 · Implementation specification for the MVP**
+
+## How this specification is organised
+
+The specification is read from the outside in. What the operator sees comes first, and it is specified by example in the pages under [`spec/`](spec/README.md):
+
+- the system as a black box, with the words and the one story every example uses;
+- one page per surface: the command line, the log, tmux, voice from the phone, the board and issues, and commits and pull requests;
+- what one delivery promises, and how iterations and generations are built and compared.
+
+This document describes the inside: roles, architecture, policy, state, and the acceptance tests.
+
+Where the two differ on what the operator sees, the pages under `spec/` apply. On the inside this document applies until it is revised. [`spec/status.md`](spec/status.md) says what exists today, and [`spec/open-decisions.md`](spec/open-decisions.md) lists the choices that wait for the owner. Six policy choices where the pages depart from sections 3.3, 10.2, 10.3, 10.4 and 10.5 are listed at the end of [`spec/status.md`](spec/status.md). Once the owner approves the pages, their defaults apply there too.
+
+Three parts of this document are overtaken by those pages. The daily commands are specified in [`spec/surfaces/command-line.md`](spec/surfaces/command-line.md); the command table in section 7.2 lists commands of later delivery steps, and none of them exists yet. The operator journey of section 8.8 is told step by step, with examples, in [`spec/black-box.md`](spec/black-box.md). The generations of section 9.3 get a procedure and a scorecard in [`spec/generations.md`](spec/generations.md).
 
 ## 1. Purpose and delivery
 
