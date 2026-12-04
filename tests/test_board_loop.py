@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import tempfile
 
 from dev_org import cli
-from dev_org.core.board import BoardIssue, eligible
+from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.core.board_loop import BoardLoop
+from dev_org.gateway.local import LocalBoard
 
 
 def issue(number: str, **kwargs: object) -> BoardIssue:
@@ -598,3 +600,57 @@ def test_a_waited_issue_ages_one_round_per_selection():
     assert round1["1"] == 0
     assert round2["1"] == 1
     assert round3["1"] == 2
+
+
+def test_local_board_drives_the_selection_end_to_end():
+    """A synthetic local board drives selection without a live board (A87).
+
+    `--repo local:<dir>` reads the file-based board adapter: issues live as
+    JSON files, the loop selects among them exactly as it would on GitHub,
+    and nothing touches the network. This is the documented end-to-end proof
+    the synthetic-board acceptance case A87 demands.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        board = LocalBoard(directory)
+        board.save_issue(
+            "61",
+            {
+                "external_id": "61",
+                "internal_id": "61",
+                "title": "high, blocked",
+                "state": "Open",
+                "labels": ["ready", "type:delivery", "prio:1"],
+                "body": "## Expected files\n- src/a.py\nBlocked by #62",
+            },
+        )
+        board.save_issue(
+            "62",
+            {
+                "external_id": "62",
+                "internal_id": "62",
+                "title": "the dependency",
+                "state": "Open",
+                "labels": ["ready", "type:delivery", "prio:4"],
+                "body": "## Expected files\n- src/b.py\n",
+            },
+        )
+        board.save_issue(
+            "63",
+            {
+                "external_id": "63",
+                "internal_id": "63",
+                "title": "unrelated lower band",
+                "state": "Open",
+                "labels": ["ready", "type:delivery", "prio:3"],
+                "body": "## Expected files\n- src/c.py\n",
+            },
+        )
+
+        issues = cli._fetch_open_issues(f"local:{directory}")  # noqa: SLF001
+        by_number = {issue.external_id: issue for issue in issues}
+
+        # The local path resolves dependencies against its own open set and
+        # carries the body, so the readiness gate and inheritance work: #62
+        # inherits prio:1 and wins over the unrelated prio:3.
+        assert by_number["61"].blocked_by == frozenset({"62"})
+        assert select(issues).external_id == "62"
