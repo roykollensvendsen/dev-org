@@ -1194,7 +1194,8 @@ The rules' own `Today:` sentences give the rest.
 > same repository carried forward.
 > Settled by the owner on 4 December 2026: the default.
 > Default: a fresh build, in a new repository with no code that the owner
-> creates. Under both, a cheap trial comes first: generation 1 builds
+> creates. The owner named the repository `devorg` on 4 December 2026.
+> Under both, a cheap trial comes first: generation 1 builds
 > `status` and `log` in an empty repository, and that sets the budget.
 > Alternative: the same repository is changed until the examples pass.
 > That is cheaper, but what lives only in the code never reaches the text.
@@ -1233,6 +1234,7 @@ The rules' own `Today:` sentences give the rest.
 > `7h 30m`. GEN-E5 used 81 attempts, and `3h 05m` for three passes. The
 > suite and the held-out part use the scripted engine, so no engine time.
 > The blind test is four engine sessions for each freeze.
+> The owner named the money cap at USD 150 on 4 December 2026.
 > Alternative: no cap on attempts or days, only the money cap. Or the
 > least that still compares, for generation 2: one pass for each
 > generation, the builder set, nothing held out (OD-GEN-4), and one blind
@@ -1258,8 +1260,9 @@ The rules' own `Today:` sentences give the rest.
 > lets falls add up.
 > Depends on it: GEN-R26, GEN-R28, GEN-E5, GEN-E7, GEN-E15.
 
-> **Open decision OD-GEN-8.** What the candidate for generation 2 leaves
+> **Settled decision OD-GEN-8.** What the candidate for generation 2 leaves
 > out.
+> Settled by the owner on 4 December 2026: the default.
 > Default: the seven things under GEN-R45. Rented machines stay, with the
 > example of the delivery page (DEL-R42, DEL-E19). The nine commands outside
 > the daily surface (CLI-R34) stay, named in the help (CLI-E12).

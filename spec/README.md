@@ -173,14 +173,14 @@ by hand.
 |---|---|---|---|---|---|---|
 | [black-box.md](black-box.md) | 0 | 7 | 0 | 2 | 2 | 0 |
 | [delivery.md](delivery.md) | 4 | 41 | 0 | 20 | 11 | 2 |
-| [generations.md](generations.md) | 0 | 47 | 0 | 19 | 10 | 3 |
+| [generations.md](generations.md) | 0 | 47 | 0 | 19 | 9 | 4 |
 | [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 1 | 41 | 0 | 16 | 7 | 5 |
 | [surfaces/command-line.md](surfaces/command-line.md) | 2 | 37 | 1 | 29 | 6 | 1 |
 | [surfaces/commits-and-pull-requests.md](surfaces/commits-and-pull-requests.md) | 1 | 28 | 0 | 20 | 6 | 3 |
 | [surfaces/log.md](surfaces/log.md) | 0 | 23 | 0 | 19 | 4 | 0 |
 | [surfaces/tmux.md](surfaces/tmux.md) | 1 | 29 | 0 | 22 | 6 | 1 |
 | [surfaces/voice.md](surfaces/voice.md) | 0 | 36 | 0 | 27 | 5 | 3 |
-| **All pages** | **9** | **289** | **1** | **174** | **57** | **18** |
+| **All pages** | **9** | **289** | **1** | **174** | **56** | **19** |
 <!-- counts:end -->
 
 ## The principles every page follows
