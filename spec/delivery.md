@@ -346,8 +346,8 @@ no change, and the loop goes on. See DEL-E10.
 
 ### Who may merge
 
-Who merges is the open decision OD-GIT-2 on the commits page; these rules
-are written to its default. Note for the owner: green pull requests that the
+Who merges is OD-GIT-2 on the commits page, which the owner settled on 4
+December 2026; these rules are written to it. Note for the owner: green pull requests that the
 operator's own sessions open are merged by the script today; here they wait
 for a merge by hand.
 
@@ -513,8 +513,8 @@ judges a generation. The suite and the reference project are protected by
 their paths, which binds dev-org's code. The runner that compares examples
 stays with the parent, outside the candidate's repository (GEN-R18). The
 issue's text is the one way a stranger's words could reach the engine, so
-DEL-R39 guards it. The owner accepts this risk for this generation by
-approving this page (OD-DEL-2).
+DEL-R39 guards it. The owner accepted this risk for this generation on 4
+December 2026 (OD-DEL-2).
 
 **DEL-R31** `target` dev-org must never claim more isolation than it has.
 `dev-org doctor` prints the accepted risk on every call until a container
@@ -1067,7 +1067,7 @@ may the `text` and `next` fields.
 Each rule's "Today:" sentence says where generation 1 differs, and the
 [status page](status.md) tells the whole of today's path.
 
-## Open decisions
+## Decisions
 
 > **Open decision OD-DEL-1.** Whether the log store must be up for a delivery to run.
 > Default: no. Deliveries go on, events are kept on the hub and written when
@@ -1075,7 +1075,8 @@ Each rule's "Today:" sentence says where generation 1 differs, and the
 > Alternative: yes, as the old specification says: the loop pauses.
 > Depends on it: DEL-R29, DEL-E14.
 
-> **Open decision OD-DEL-2.** Whether a delivery needs a container.
+> **Settled decision OD-DEL-2.** Whether a delivery needs a container.
+> Settled by the owner on 4 December 2026: the default.
 > Default: not in this generation. The engine runs as the operator's user,
 > and `dev-org doctor` prints that risk. Alternative: a container for each
 > attempt before anything else is built, as the old specification says.
@@ -1093,7 +1094,8 @@ Each rule's "Today:" sentence says where generation 1 differs, and the
 > from the last commit; or refuse the issue until it is cleaned up, as today.
 > Depends on it: DEL-R37, DEL-R45, DEL-E10, DEL-E15, DEL-E20.
 
-> **Open decision OD-DEL-5.** The limit on attempts.
+> **Settled decision OD-DEL-5.** The limit on attempts.
+> Settled by the owner on 4 December 2026: the default.
 > Default: three failed attempts on an issue, each with at most 30 minutes of
 > engine time; then the operator is asked. Alternative: no limit, as today; or
 > the old specification's three attempts within 60 minutes of model time.
@@ -1139,7 +1141,7 @@ Each rule's "Today:" sentence says where generation 1 differs, and the
 > wait for the operator.
 > The owner has said both. On 2 December: "security, migrations, permissions
 > always need approval", and "risky areas (security, migrations,
-> permissions) wait for [the owner]". In his handover note: "Risky areas are
+> permissions) wait for [the owner]". In the owner's handover note: "Risky areas are
 > noted, not blocked".
 > Depends on it: DEL-R22, DEL-E16, OD-GIT-2.
 

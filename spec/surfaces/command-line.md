@@ -1057,13 +1057,14 @@ Stable: the schema names, the field names shown, the state words, the four kinds
 | Help in one fixed form, with examples that work | 25 commands in one flat list, under notes on how the parser is built, then eight workflow lines; command help cites issues and code names. |
 | `doctor`, `whoami`, `--version` | None of the three exists. |
 
-## Open decisions
+## Decisions
 
 > **Open decision OD-CLI-1.** What `dev-org` prints with no command.
 > Default: the status overview. Alternative: the help text; today it prints one line of advice.
 > Depends on it: CLI-R2, CLI-E12.
 
-> **Open decision OD-CLI-2.** Whether the daily commands are renamed now.
+> **Settled decision OD-CLI-2.** Whether the daily commands are renamed now.
+> Settled by the owner on 4 December 2026: the default.
 > Default: rename now, and keep each old name as an alias for one generation.
 > Alternative: keep today's names and change only what they print and return.
 > Depends on it: CLI-R33, CLI-E12, and the command names on every page.

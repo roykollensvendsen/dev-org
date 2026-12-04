@@ -821,14 +821,15 @@ Generation 1, as seen on the evening of 3 December 2026:
 | Exact targets, only what carries `@devorg`, screens proven on a real tmux | Sessions are looked up by prefix. `dev-org tmux --apply` with no record of deliveries removes every `devorg-` session. Tests fake tmux and none reads a screen |
 | `dev-org status` lists, `dev-org attach` creates | `dev-org tmux` lists, and `dev-org tmux --apply` creates the sessions; CLI-R33 keeps both as old names |
 
-## Open decisions
+## Decisions
 
 > **Open decision OD-TMUX-1.** One session with a window per delivery, or one
 > session per delivery. Default: one session `devorg`, so one status line shows
 > everything. Alternative: one session per delivery, as today.
 > Depends on it: TMUX-R1, TMUX-R2, TMUX-R5, TMUX-E1, TMUX-E2.
 
-> **Open decision OD-TMUX-2.** dev-org's own view, or the engine's own screen.
+> **Settled decision OD-TMUX-2.** dev-org's own view, or the engine's own screen.
+> Settled by the owner on 4 December 2026: the default.
 > The owner asked that sessions that matter run in tmux, where the voice
 > bridge can see them and talk to them. Today's engine cannot: it talks to
 > dev-org through its standard input and output, so it cannot also own a tmux
@@ -836,7 +837,7 @@ Generation 1, as seen on the evening of 3 December 2026:
 > delivery with `dev-org say` from any shell. Under the default the voice
 > bridge's own session tools never see a delivery: the voice reaches one only
 > through dev-org's plug-in, and speaking to it by voice works only once
-> OD-VOICE-6 is settled. Alternative: an
+> the bridge marks which calls come from the voice (OD-VOICE-6). Alternative: an
 > engine that runs in the window, with its own screen and typed input. That
 > needs a new way for dev-org to talk to the engine.
 > Depends on it: TMUX-R14 to TMUX-R20, TMUX-E6.

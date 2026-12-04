@@ -7,14 +7,16 @@ proven yet. The number of ``target`` examples is the measured gap between the
 specification and the product, and the start page prints it.
 
 A number nobody checks is a number that drifts, and the repository standard is
-that a rule states its mechanism. This test is the mechanism for three rules of
+that a rule states its mechanism. This test is the mechanism for four rules of
 the specification itself:
 
 * ``built`` names its proof. An example fenced ``console`` is run and compared
   by ``tests/test_documented_commands.py``. Every other built example, and
   every built rule, names the test that proves it, and that test exists;
-* every rule, example and open decision can be cited, so each has one
+* every rule, example and decision can be cited, so each has one
   identifier, defined once, and every mention of one points at something real;
+* every open decision has its row on the decisions page, and a decision the
+  owner settled says who settled it and when, and is listed only as settled;
 * the counts on the start page are the counts the pages actually hold.
 
 The reading itself lives in ``scripts/spec_pages.py``, so that a writer can run
@@ -106,6 +108,8 @@ def test_the_reader_reports_a_page_that_breaks_the_form(tmp_path):
         "<!-- not run: target example -->\n"
         "```text\n" + "x" * 41 + "\n```\n"
         "> **Open decision** with no identifier.\n"
+        "\n"
+        "> **Settled decision** with no identifier.\n"
         "[a link](missing-page.md)\n",
     )
     said = "\n".join(page.faults)
@@ -116,6 +120,7 @@ def test_the_reader_reports_a_page_that_breaks_the_form(tmp_path):
         "CLI-E2 is target, and a console block is run and compared",
         "41 columns wide and the limit is 40",
         "an open decision must read",
+        "a settled decision must read",
         "leads nowhere",
     ):
         assert expected in said, f"the reader stayed silent about: {expected}\nit said:\n{said}"
@@ -150,6 +155,116 @@ def test_the_reader_reports_what_is_marked_built_without_a_proof(tmp_path):
     assert "CLI-E1 is marked built and names no test" in said
     for honest in ("CLI-R3", "CLI-E2", "CLI-E3"):
         assert honest not in said, f"{honest} has a proof and was reported anyway:\n{said}"
+
+
+def test_a_settled_decision_says_who_settled_it_and_when(tmp_path):
+    """An answer the owner gave is marked as one wherever it stands on the page, so it is not asked again."""
+    page = _read_alone(
+        tmp_path,
+        "> **Settled decision OD-CLI-1.** What `dev-org` prints with no\n"
+        "> command, asked over two lines.\n"
+        "> Settled by the owner on 4 December 2026: the default.\n"
+        "> Default: the status overview. Alternative: the help text.\n"
+        "\n"
+        "> **Settled decision OD-CLI-2.** Whether the daily commands are\n"
+        "> renamed now, asked over two lines.\n"
+        "> Default: rename now. Alternative: keep today's names.\n"
+        "\n"
+        "A paragraph after the quote.\n"
+        "\n"
+        "> **Settled decision OD-CLI-3.** A quote that runs into the next one.\n"
+        "> Default: one. Alternative: two.\n"
+        "> **Settled decision OD-CLI-4.** The next one, which says when.\n"
+        "> Settled by the owner on 5 December 2026: the alternative.\n"
+        "\n"
+        "> **Open decision OD-CLI-5.** Still open, and says it was settled.\n"
+        "> Settled by the owner on 4 December 2026: the default.\n"
+        "\n"
+        "> Settled by the owner on 4 December 2026: the default.\n"
+        "\n"
+        "> **Settled decision OD-CLI-6.** The last on the page, and it never says when.\n",
+    )
+    assert page.settled == ["OD-CLI-1", "OD-CLI-2", "OD-CLI-3", "OD-CLI-4", "OD-CLI-6"]
+    assert page.decisions == ["OD-CLI-5"], "a settled decision was counted as open, or the reverse"
+    said = "\n".join(page.faults)
+    for expected in (
+        "page.md:6: OD-CLI-2 is settled and does not say when the owner settled it",
+        "page.md:12: OD-CLI-3 is settled and does not say when the owner settled it",
+        "page.md:18: OD-CLI-5 is open and says it was settled",
+        "page.md:20: a line says a decision was settled, outside any settled decision",
+        "page.md:22: OD-CLI-6 is settled and does not say when the owner settled it",
+    ):
+        assert expected in said, f"the reader stayed silent about: {expected}\nit said:\n{said}"
+    for honest in ("OD-CLI-1", "OD-CLI-4"):
+        assert honest not in said, f"{honest} says when it was settled and was reported anyway:\n{said}"
+    assert len(page.faults) == 5, f"a fault was reported twice, or one too many:\n{said}"
+
+
+def test_the_decisions_page_lists_the_open_ones_apart_from_the_settled_ones(tmp_path):
+    """An open decision has its row there; a settled one stands only among the settled ones."""
+    page = _read_alone(
+        tmp_path,
+        "> **Settled decision OD-CLI-1.** Settled, and still in the table of open ones.\n"
+        "> Settled by the owner on 4 December 2026: the default.\n"
+        "\n"
+        "> **Settled decision OD-CLI-2.** Settled, and still among those to read first.\n"
+        "> Settled by the owner on 4 December 2026: the default.\n"
+        "\n"
+        "> **Settled decision OD-CLI-3.** Settled, named, and not among the settled ones.\n"
+        "> Settled by the owner on 4 December 2026: the default.\n"
+        "\n"
+        "> **Settled decision OD-CLI-4.** Settled, and never named on the decisions page.\n"
+        "> Settled by the owner on 4 December 2026: the default.\n"
+        "\n"
+        "> **Settled decision OD-CLI-5.** Settled, and listed where it belongs.\n"
+        "> Settled by the owner on 4 December 2026: the default.\n"
+        "\n"
+        "> **Open decision OD-CLI-6.** Open, with its row.\n"
+        "\n"
+        "> **Open decision OD-CLI-7.** Open, named, and without a row.\n",
+    )
+    assert not page.faults, "\n".join(page.faults)
+    listing = tmp_path / "open-decisions.md"
+    listing.write_text(
+        "OD-CLI-3 and OD-CLI-7 are named here, above every list.\n"
+        "\n"
+        "## Read these first\n"
+        "\n"
+        "- OD-CLI-2, settled and still here, and OD-CLI-6.\n"
+        "\n"
+        "## Every open decision, page by page\n"
+        "\n"
+        "### The command line\n"
+        "\n"
+        "| Decision | Question | Default | Alternative |\n"
+        "|---|---|---|---|\n"
+        "| [OD-CLI-1](page.md) | Settled | The default | The alternative |\n"
+        "| [OD-CLI-6](page.md) | Open | The default | The alternative |\n"
+        "\n"
+        "## Settled by the owner\n"
+        "\n"
+        "1. OD-CLI-1, OD-CLI-2 and OD-CLI-5.\n"
+    )
+    original = READER.DECISIONS_PAGE
+    READER.DECISIONS_PAGE = listing
+    try:
+        faults = "\n".join(READER.across([page]))
+        listing.write_text("A page with no sections, which names OD-CLI-1.\n")
+        bare = "\n".join(READER.across([page]))
+    finally:
+        READER.DECISIONS_PAGE = original
+    for expected in (
+        "OD-CLI-1 is settled on spec/page.md and still listed as open on spec/open-decisions.md",
+        "OD-CLI-2 is settled on spec/page.md and still listed as open",
+        "OD-CLI-3 is settled on spec/page.md and missing from the settled ones",
+        "OD-CLI-4 (spec/page.md) is missing from spec/open-decisions.md",
+        "OD-CLI-7 is open on spec/page.md and has no row among the open decisions",
+    ):
+        assert expected in faults, f"the reader stayed silent about: {expected}\nit said:\n{faults}"
+    for honest in ("OD-CLI-5", "OD-CLI-6"):
+        assert honest not in faults, f"{honest} is listed where it belongs and was reported:\n{faults}"
+    assert "spec/open-decisions.md has no section '## Read these first'" in bare
+    assert "| 0 | 0 | 0 | 0 | 2 | 5 |" in READER.counts_table([page])
 
 
 def test_an_example_is_read_back_exactly_as_the_page_shows_it(tmp_path):

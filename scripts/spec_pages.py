@@ -2,11 +2,16 @@
 """Read the outside-in specification and say what it holds and whether its form is sound.
 
 The pages under ``spec/`` describe what the operator sees, with examples. Each
-rule, example and open decision has an identifier, and each rule and example
+rule, example and decision has an identifier, and each rule and example
 has a status: ``built`` (the product does this and a test proves it) or
 ``target`` (required, not proven yet). The number of ``target`` examples is the
 measured gap between the specification and the product, so the numbers have to
 be true, and a page that drops its form would hide a requirement.
+
+A decision is open until the owner settles it. A settled decision says on its
+page who settled it and when. On the decisions page every open decision has
+its row, and a settled one stands only among the settled ones, so an answer
+the owner gave is never asked for again.
 
 ``built`` is a claim, so it names its proof. An example fenced ``console`` is
 run and compared by ``tests/test_documented_commands.py``. Every other built
@@ -42,6 +47,19 @@ RULE = re.compile(r"^\*\*([A-Z]+-R\d+)\*\* `(built|target)` \S")
 LOOSE_RULE = re.compile(r"^\*\*[A-Z]+-R\d+\b")
 DECISION = re.compile(r"^> \*\*Open decision (OD-[A-Z]+-\d+)\.\*\* \S")
 LOOSE_DECISION = re.compile(r"^>?\s*\*\*Open decision\b")
+SETTLED = re.compile(r"^> \*\*Settled decision (OD-[A-Z]+-\d+)\.\*\* \S")
+LOOSE_SETTLED = re.compile(r"^>?\s*\*\*Settled decision\b")
+#: The line in a settled decision's quote that says who settled it, when, and to what.
+SETTLED_BY = re.compile(r"^> Settled by the owner on \d{1,2} [A-Z][a-z]+ \d{4}: \S")
+#: Any line that says a decision was settled, in that form or not.
+SAYS_SETTLED = re.compile(r"^>?\s*Settled by the owner\b")
+SETTLED_FORM = "'> Settled by the owner on <day> <Month> <year>: <the answer>.'"
+#: The sections of the decisions page: two list the open decisions, one the settled ones.
+READ_FIRST = "## Read these first"
+OPEN_LIST = "## Every open decision, page by page"
+SETTLED_LIST = "## Settled by the owner"
+#: A row of a table on the open decisions page, which lists a decision as open.
+LISTED_OPEN = re.compile(r"^\| \[(OD-[A-Z]+-\d+)\]\(")
 MENTION = re.compile(r"\b(OD-[A-Z]{2,6}-\d+|[A-Z]{2,6}-[RE]\d+)\b")
 LINK = re.compile(r"\[[^\]]+\]\(([^)#\s]+)(?:#[^)]*)?\)")
 DECLARED_WIDTH = re.compile(r"\b(\d{2,3}) columns\b")
@@ -62,6 +80,8 @@ class Page:
     rules: dict[str, str] = dataclasses.field(default_factory=dict)
     examples: dict[str, str] = dataclasses.field(default_factory=dict)
     decisions: list[str] = dataclasses.field(default_factory=list)
+    #: Decisions the owner has settled: still cited, no longer open.
+    settled: list[str] = dataclasses.field(default_factory=list)
     #: The text of each example, by identifier: what a test compares the product with.
     bodies: dict[str, str] = dataclasses.field(default_factory=dict)
     #: Examples fenced console, which the documentation test runs and compares.
@@ -82,6 +102,21 @@ def pages() -> list[pathlib.Path]:
     return sorted(SPEC.rglob("*.md"))
 
 
+def _unsettled_form(page: Page, quoted: tuple[str, int]) -> str:
+    """The fault for a settled decision whose quote never says who settled it, and when."""
+    ident, number = quoted
+    said = f"{ident} is settled and does not say when the owner settled it"
+    return f"spec/{page.name}:{number}: {said}: {SETTLED_FORM}"
+
+
+def _settled_outside(where: str, quoted: tuple[str, int] | None) -> str:
+    """The fault for a line that says a decision was settled, where no settled decision stands."""
+    if quoted is None:
+        return f"{where}: a line says a decision was settled, outside any settled decision"
+    ident = quoted[0]
+    return f"{where}: {ident} is open and says it was settled; it must open '> **Settled decision {ident}.**'"
+
+
 def read(path: pathlib.Path) -> Page:  # noqa: C901, PLR0912, PLR0915 - one pass over the lines, kept in one place
     """Read one page: what it defines, what it mentions, and where its form is broken."""
     page = Page(name=str(path.relative_to(SPEC)))
@@ -91,8 +126,15 @@ def read(path: pathlib.Path) -> Page:  # noqa: C901, PLR0912, PLR0915 - one pass
     shown: str | None = None  # the example whose block is open
     body: list[str] = []
     open_rule: str | None = None  # the rule whose paragraph is being read
+    quoted: tuple[str, int] | None = None  # the decision whose quote is being read, and its line
+    settling = False  # whether that decision is settled
+    said_who = False  # whether a settled decision's quote says who settled it, and when
     for number, line in enumerate(lines, start=1):
         where = f"spec/{page.name}:{number}"
+        if quoted and not line.startswith(">"):
+            if settling and not said_who:
+                page.faults.append(_unsettled_form(page, quoted))
+            quoted = None
         fence = FENCE.match(line)
         if fence and not inside:
             inside, word, opened_at, open_rule = True, fence.group(1).strip(), number, None
@@ -152,11 +194,24 @@ def read(path: pathlib.Path) -> Page:  # noqa: C901, PLR0912, PLR0915 - one pass
         proof = PROOF.search(line)
         if open_rule and proof:
             page.proofs[open_rule] = "::".join(proof.groups())
-        decision = DECISION.match(line)
-        if decision:
-            page.decisions.append(decision.group(1))
+        heading = DECISION.match(line) or SETTLED.match(line)
+        if heading:
+            if quoted and settling and not said_who:
+                page.faults.append(_unsettled_form(page, quoted))
+            settling = SETTLED.match(line) is not None
+            (page.settled if settling else page.decisions).append(heading.group(1))
+            quoted, said_who = (heading.group(1), number), False
         elif LOOSE_DECISION.match(line):
             page.faults.append(f"{where}: an open decision must read '> **Open decision OD-PAGE-n.** text'")
+        elif LOOSE_SETTLED.match(line):
+            page.faults.append(
+                f"{where}: a settled decision must read '> **Settled decision OD-PAGE-n.** text'"
+            )
+        elif SAYS_SETTLED.match(line):
+            if quoted and settling:
+                said_who = said_who or SETTLED_BY.match(line) is not None
+            else:
+                page.faults.append(_settled_outside(where, quoted))
         page.mentions.update(MENTION.findall(line))
         for target in LINK.findall(line):
             if (
@@ -165,6 +220,8 @@ def read(path: pathlib.Path) -> Page:  # noqa: C901, PLR0912, PLR0915 - one pass
                 and not (path.parent / target).exists()
             ):
                 page.faults.append(f"{where}: the link to {target} leads nowhere")
+    if quoted and settling and not said_who:
+        page.faults.append(_unsettled_form(page, quoted))
     if inside:
         page.faults.append(f"spec/{page.name}:{opened_at}: this block is never closed")
     if waiting:
@@ -194,7 +251,7 @@ def across(read_pages: list[Page]) -> list[str]:
     faults: list[str] = []
     owner: dict[str, str] = {}
     for page in read_pages:
-        for ident in [*page.rules, *page.examples, *page.decisions]:
+        for ident in [*page.rules, *page.examples, *page.decisions, *page.settled]:
             if ident in owner:
                 faults.append(f"{ident} is defined on spec/{owner[ident]} and again on spec/{page.name}")
             owner[ident] = page.name
@@ -204,12 +261,63 @@ def across(read_pages: list[Page]) -> list[str]:
             for ident in sorted(page.mentions - owner.keys())
         )
     if DECISIONS_PAGE.exists():
-        listed = set(MENTION.findall(DECISIONS_PAGE.read_text(encoding="utf-8")))
+        faults.extend(_listing(read_pages))
+    return faults
+
+
+def _sections(text: str) -> dict[str, list[str]]:
+    """The lines under each second-level heading of a page, by the heading."""
+    sections: dict[str, list[str]] = {"": []}
+    heading = ""
+    for line in text.splitlines():
+        if line.startswith("## "):
+            heading = line.strip()
+            sections.setdefault(heading, [])
+        else:
+            sections[heading].append(line)
+    return sections
+
+
+def _listing(read_pages: list[Page]) -> list[str]:
+    """Faults in how the decisions page lists each decision: the open ones apart from the settled ones.
+
+    An open decision has its row in the list of every open decision. A settled
+    one is named among the settled ones, and neither in that list nor among
+    the few to read first.
+    """
+    text = DECISIONS_PAGE.read_text(encoding="utf-8")
+    sections = _sections(text)
+    name = f"spec/{DECISIONS_PAGE.name}"
+    faults = [
+        f"{name} has no section {heading!r}"
+        for heading in (READ_FIRST, OPEN_LIST, SETTLED_LIST)
+        if heading not in sections
+    ]
+    named = set(MENTION.findall(text))
+    rows = {row.group(1) for row in map(LISTED_OPEN.match, sections.get(OPEN_LIST, [])) if row}
+    listed_open = rows | set(MENTION.findall("\n".join(sections.get(READ_FIRST, []))))
+    listed_settled = set(MENTION.findall("\n".join(sections.get(SETTLED_LIST, []))))
+    for page in read_pages:
+        where = f"spec/{page.name}"
         faults.extend(
-            f"{ident} (spec/{page.name}) is missing from spec/{DECISIONS_PAGE.name}"
-            for page in read_pages
+            f"{ident} ({where}) is missing from {name}"
+            for ident in [*page.decisions, *page.settled]
+            if ident not in named
+        )
+        faults.extend(
+            f"{ident} is open on {where} and has no row among the open decisions on {name}"
             for ident in page.decisions
-            if ident not in listed
+            if ident in named and ident not in rows
+        )
+        faults.extend(
+            f"{ident} is settled on {where} and still listed as open on {name}"
+            for ident in page.settled
+            if ident in listed_open
+        )
+        faults.extend(
+            f"{ident} is settled on {where} and missing from the settled ones on {name}"
+            for ident in page.settled
+            if ident in named and ident not in listed_settled
         )
     return faults
 
@@ -247,11 +355,10 @@ def unproven(read_pages: list[Page]) -> list[str]:
 
 def counts_table(read_pages: list[Page]) -> str:
     """The table the start page carries: what each page holds, by status."""
-    rows = [
-        "| Page | Rules built | Rules target | Examples built | Examples target | Open decisions |",
-        "|---|---|---|---|---|---|",
-    ]
-    totals = [0, 0, 0, 0, 0]
+    columns = ["Page", "Rules built", "Rules target", "Examples built", "Examples target"]
+    columns += ["Open decisions", "Settled decisions"]
+    rows = ["| " + " | ".join(columns) + " |", "|---" * len(columns) + "|"]
+    totals = [0, 0, 0, 0, 0, 0]
     for page in read_pages:
         numbers = [
             page.count("rules", "built"),
@@ -259,6 +366,7 @@ def counts_table(read_pages: list[Page]) -> str:
             page.count("examples", "built"),
             page.count("examples", "target"),
             len(page.decisions),
+            len(page.settled),
         ]
         if not any(numbers):
             continue
