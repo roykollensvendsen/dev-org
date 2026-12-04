@@ -21,6 +21,21 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   and file overlap with other open issues. The report and the selection
   cannot drift apart: `eligible` is defined as the first element of the new
   `wait_reasons` in `core/board.py`. `--json` carries the priority too.
+- A proposed decision record says how work runs in a rented machine and who
+  is trusted with what (issue #343, epic #198): the repository goes in as a
+  git bundle and the result comes back as one, the GitHub App key, push, pull
+  request, lease and authoritative check stay on the hub, and a returned
+  bundle is untrusted until it has been quarantined and checked at home in
+  Podman with no network. A disposable, spend-capped model key may enter a
+  TrajRL machine only, behind a proxy the agent cannot read; Cathedral stays
+  keyless. Paid runs are off by default, and payment by Bittensor hotkey is
+  never built in. ADR-DEV-024 amends ADR-DEV-018 (remote-node dispatch) and
+  stays Proposed until the TrajRL hand trial is done; its unmeasured points
+  are listed as open.
+  Specification version 0.40 -> 0.41: section 7.2 names bundle transport and
+  the narrow `SandboxIO` contract beside `ExecutionBackend`, and section 10.2
+  gains the proxy mode under credential isolation. The acceptance cases land
+  with the implementation, where their evidence tests exist.
 - A rented remote node is now refused by name until it is switched on
   (t-GH-292, epic #198): `deliver` and `work` with `--node targon` or
   `--node hippius` stop with a message naming the node and the

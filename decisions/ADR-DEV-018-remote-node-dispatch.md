@@ -4,6 +4,9 @@
 
 Accepted. Decided by implementation of issue #201 (phase 4 of epic #198).
 
+Transport amended by ADR-DEV-024, which is still Proposed: the placement in
+the engine layer and the task-keyed lease below stand.
+
 ## Context
 
 Deliveries today run only in the local `dev-org-delivery` workspace: the
