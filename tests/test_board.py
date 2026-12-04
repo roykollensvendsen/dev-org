@@ -13,8 +13,11 @@ from dev_org.core.board import (
     eligible,
     expected_files,
     has_expected_files,
+    overlap_partners,
     parse_blocked_by,
+    priority_of,
     select,
+    wait_reasons,
 )
 
 
@@ -218,3 +221,51 @@ def test_select_defaults_priority_when_no_label():
     chosen = select(board)
     assert chosen is not None
     assert chosen.external_id == "31"  # explicit prio:1 beats the default
+
+
+def test_priority_of_reads_the_label_and_defaults_to_nine():
+    assert priority_of(issue("1", labels=("prio:2",))) == 2
+    assert priority_of(issue("2", labels=("type:delivery",))) == 9
+    assert priority_of(issue("3", labels=("prio:banana",))) == 9  # malformed defaults
+
+
+def test_eligible_is_the_first_wait_reason_so_they_cannot_drift():
+    """The selection and the report share one gate list (AC3).
+
+    `eligible` is defined as the first element of `wait_reasons`, so a gate
+    added to the report is automatically enforced by the selection, and a
+    report that says nothing missing means the selection will pick it.
+    """
+    blocked = issue("7", blocked_by=("9",))
+    assert wait_reasons(blocked)[0] == eligible(blocked)
+    assert eligible(issue("8", labels=("type:delivery",))) is None
+    assert wait_reasons(issue("8", labels=("type:delivery",))) == []
+
+
+def test_wait_reasons_names_every_gate_the_operator_cares_about():
+    """AC3: priority, dependency, interference, PR/branch, human decision.
+
+    One report lists every reason the issue waits, so the operator sees why
+    with one command instead of reading the board.
+    """
+    peer = issue("21", body="## Expected files\n- src/board.py\n")
+    blocked = issue(
+        "20",
+        labels=("prio:3", "needs:human"),
+        body="## Expected files\n- src/board.py\n- tests/test_board.py\n",
+        has_open_pr=True,
+    )
+    reasons = wait_reasons(blocked, peers=(peer,))
+    joined = "\n".join(reasons)
+    assert "human" in joined
+    assert "open PR" in joined
+    assert "overlap" in joined
+    assert "#21" in joined
+
+
+def test_overlap_partners_lists_peer_ids_and_ignores_self_and_disjoint_peers():
+    mine = issue("30", body="## Expected files\n- src/board.py\n")
+    overlapping = issue("31", body="## Expected files\n- src/board.py\n- tests/test_board.py\n")
+    disjoint = issue("32", body="## Expected files\n- docs/work-protocol.md\n")
+    assert overlap_partners(mine, (mine, overlapping, disjoint)) == ["31"]
+    assert overlap_partners(mine, (mine, disjoint)) == []

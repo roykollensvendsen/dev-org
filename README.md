@@ -70,10 +70,12 @@ order before starting the loop; without board access (no token) it says so
 plainly. The exact number and title depend on the board at that moment.
 
 `dev-org ready-check <n>` reports why an issue is not ready for the loop
-to pick: it must carry the `ready` label, list its expected files, and
-have no open `Blocked by` dependency. `--json` prints the same report as
-JSON and exits non-zero when the issue is not ready, so a script can gate
-on it (an issue that does not exist is not ready):
+to pick, listing every gate it fails: its `prio:N` priority, the `ready`
+label, expected files, open `Blocked by` dependencies, an open PR or
+branch, a human-decision label, and file overlap with other open issues.
+`--json` prints the same report as JSON and exits non-zero when the
+issue is not ready, so a script can gate on it (an issue that does not
+exist is not ready):
 
 ```console
 $ dev-org ready-check 999999 --json

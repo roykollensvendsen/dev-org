@@ -8,6 +8,12 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `dev-org ready-check <n>` now reports every gate an issue fails in one
+  place (t-GH-335, AC3): its `prio:N` priority, the `ready` label, expected
+  files, open dependencies, an open PR or branch, a human-decision label,
+  and file overlap with other open issues. The report and the selection
+  cannot drift apart: `eligible` is defined as the first element of the new
+  `wait_reasons` in `core/board.py`. `--json` carries the priority too.
 - A rented remote node is now refused by name until it is switched on
   (t-GH-292, epic #198): `deliver` and `work` with `--node targon` or
   `--node hippius` stop with a message naming the node and the
