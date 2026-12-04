@@ -299,8 +299,10 @@ link or `#`. Engine, model and node stay in the fields. See VOICE-E6.
 
 **VOICE-R11** `target` In `devorg_delivery`, what the engine reported and what
 dev-org checked are separate sentences, after "Seen:" and "Checked:".
-Elsewhere "last seen" alone marks what the engine reported. A commit, a check
-result and a merge are checked; an edit is seen. See VOICE-E6.
+"Seen:" says what the engine reported in its newest sign of life, as the
+vocabulary defines it, and how long ago. Elsewhere "last seen" alone gives
+how long ago. A commit, a check result and a merge are checked; an edit is seen. See
+VOICE-E6.
 
 **VOICE-R12** `target` A state is said with the state word every surface
 shows. Running and quiet are as the vocabulary defines them. See VOICE-E12.
@@ -318,8 +320,8 @@ shows. Running and quiet are as the vocabulary defines them. See VOICE-E12.
 In the variant quiet, at 09:41:
 13  quiet      is quiet: no sign of life for 10 minutes.
 In the variant checks-red, at 09:29:00:
-12  failed     failed 30 seconds ago: its checks did not pass. Attempt 2 of 3
-               follows.
+12  failed     failed 30 seconds ago: its checks did not pass. Attempt 2
+               follows, 1 of 3 failed.
 ```
 
 **VOICE-R13** `target` What cannot be read is `null` in the fields and "I do
@@ -721,7 +723,7 @@ Assistant:  The loop is not running. It ended 30 seconds ago without being
             question.
 ```
 
-How to read it: the first two sentences are the alarm, as `LOOP LOST` heads `dev-org status`. The age stands where a view shows the time, 09:24:30, because a `say` holds no clock time (VOICE-R9). The step is the voice form of `next: dev-org start`.
+How to read it: the first two sentences are the alarm, as `LOOP LOST` heads `dev-org status`. The age stands where a view shows the time, 09:24:30, because a `say` holds no clock time (VOICE-R9). The step is the voice form of the command `dev-org start` that `dev-org status` shows.
 
 **Example VOICE-E27.** Dialogue: no dev-org tool answers, because the bridge, the hub or the plug-in cannot be reached. Status: target.
 <!-- not run: target example; the assistant's own words, set by VOICE-E16 -->

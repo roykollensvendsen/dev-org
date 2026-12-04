@@ -316,7 +316,7 @@ follow it with:
   dev-org log 17 --follow
 ```
 
-**Example CLI-E10.** `say`, `answer` and `approve`, the last first as a dry run, typed in this order. Status: target.
+**Example CLI-E10.** `say`, `answer` and `approve`, the last first as a dry run, typed in this order; the approve is the variant `split-approved`. Status: target.
 <!-- not run: target example; today only "steer" exists, with typed identity -->
 ```text
 $ dev-org say 13 "Keep the currency symbol in front of the amount."
@@ -354,7 +354,7 @@ How to read these three:
 - `seen` still reads 20s ago after `say`: your words are no sign of life from the engine.
 - After the split #16 is ready again, behind #15, and goes on from its draft. The new #23 waits for it (BOARD-E9).
 
-**Example CLI-E24.** `dev-org stop 13` ends one delivery's attempt now, first as a dry run; then `stop 17`, where nothing runs. Status: target.
+**Example CLI-E24.** Variant `delivery-stopped`: `dev-org stop 13` ends one delivery's attempt now, first as a dry run; then `stop 17`, where nothing runs. Status: target.
 <!-- not run: target example; today nothing ends one delivery, and "interrupt" stops the whole loop -->
 ```text
 $ dev-org stop 13 --dry-run
@@ -424,6 +424,9 @@ example/shop, checked 09:31 CET
   leftovers   ok    nothing dev-org made is left without a delivery
   isolation   note  the engine runs as your user, with no container.
                     This is an accepted risk for this generation.
+
+generation   1 (program 1.0.0), from no frozen specification
+installed    1 (current)
 $ dev-org whoami
 you are the operator
 example/shop, on the hub
@@ -693,7 +696,7 @@ Today: `ready-check` gives the `ready` row, and nothing gives the others. Cost i
 **CLI-R23** `target` `transcript` prints the newest five entries of the newest attempt, oldest first, under a header that says whose account it is. It never shows a password, token, key or connection string: `[REDACTED]` stands in its place. It never shows the value of an environment variable, the content of a file, or another project's transcript. `--all` prints every entry of the attempt, and adds the engine's private reasoning, which the header's count leaves out. See CLI-E7.
 Today: `session` prints no times, needs typed identity, masks secrets as `[REDACTED]`, and prints the whole transcript with the reasoning cut short.
 
-**CLI-R24** `target` `doctor` makes the checks DEL-R32 names, one row each: name, state and what was found. The state is `ok`, `note` or `MISSING`, in a column as wide as the widest state shown, plus two. Rows come in the order of DEL-E2, then notes, then what is missing, with the way to fix it. The first line is `all 14 in place` or `1 of 14 missing: model`, then `, 1 note` when there are notes. The exit code is 1 when a delivery needs what is missing. A source that is down is a finding here, so `doctor` never exits 3. A credential's place is named, never its value. `whoami` says who the caller is, how dev-org knows, and which action classes the caller may use. See CLI-E11 and CLI-E20.
+**CLI-R24** `target` `doctor` makes the checks DEL-R32 names, one row each: name, state and what was found. The state is `ok`, `note` or `MISSING`, in a column as wide as the widest state shown, plus two. Rows come in the order of DEL-E2, then notes, then what is missing, with the way to fix it. The two generation lines of GEN-R38 follow, after a blank line. The first line is `all 14 in place` or `1 of 14 missing: model`, then `, 1 note` when there are notes. The exit code is 1 when a delivery needs what is missing. A source that is down is a finding here, so `doctor` never exits 3. A credential's place is named, never its value. `whoami` says who the caller is, how dev-org knows, and which action classes the caller may use. See CLI-E11 and CLI-E20.
 Today: neither command exists.
 
 ### Commands that change something
@@ -738,7 +741,7 @@ _dev-org() {
 **CLI-R32** `target` A command the specification names and the product lacks prints an error and exits 5, and help marks it `(not built yet)`. See CLI-E12 and CLI-E13.
 Today: `init` prints "not implemented yet" and exits 0.
 
-**CLI-R33** `target` Every old name below works for one generation. It runs the new command, accepts the old spelling of the issue, and first prints one warning on stderr. `work` delivers what `next` would pick. Old options with no new meaning, `--watch <n>` and the four identity options, are accepted, ignored and named in the warning. See CLI-E7.
+**CLI-R33** `target` Every old name below works for one generation. It runs the new command, accepts the old spelling of the issue, and first prints one warning on stderr. `work` delivers what `next` would pick. `--watch <n>` becomes `--follow`, and its number is ignored. `--cursor` and the four identity options are accepted, ignored and named in the warning. See CLI-E7.
 Today: only the old names exist.
 
 | Today | From now on |
