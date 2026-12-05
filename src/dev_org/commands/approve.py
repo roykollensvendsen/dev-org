@@ -70,7 +70,9 @@ def approve(args: argparse.Namespace) -> int:
         )
         return 1
     try:
-        result = carry_out_split(board, number, now=datetime.now(UTC), dry_run=bool(getattr(args, "dry_run", False)))
+        result = carry_out_split(
+            board, number, now=datetime.now(UTC), dry_run=bool(getattr(args, "dry_run", False))
+        )
     except SplitError as error:
         print(f"dev-org approve: {error}")  # noqa: T201
         return 1
@@ -86,11 +88,17 @@ def _result_line(result: ApproveResult) -> str:
     if result.status == "already_done":
         created = ", ".join(f"#{number}" for _, number in result.created)
         suffix = f" ({created})" if created else ""
-        return f"dev-org approve: the split of #{result.issue} was already carried out{suffix}; nothing created twice."
+        return (
+            f"dev-org approve: the split of #{result.issue} was already carried out"
+            f"{suffix}; nothing created twice."
+        )
     if result.status == "planned":
         parts = ", ".join(f"part {part}" for part in result.planned_parts)
         suffix = f" ({parts})" if parts else ""
-        return f"dev-org approve: would carry out the split of #{result.issue}{suffix}; dry run, nothing written."
+        return (
+            f"dev-org approve: would carry out the split of #{result.issue}"
+            f"{suffix}; dry run, nothing written."
+        )
     if result.created:
         created = ", ".join(f"#{number}" for _, number in result.created)
         return f"dev-org approve: split #{result.issue} into {created}."

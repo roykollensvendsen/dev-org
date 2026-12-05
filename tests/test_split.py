@@ -78,7 +78,9 @@ def test_parse_slice_reads_the_board_grammar():
 
 def test_the_newest_proposal_wins_and_a_human_note_is_malformed():
     first = render_proposal_comment(
-        _proposal(SplitPart(part=1, criteria=(1, 2), issue=16), SplitPart(part=2, criteria=(3, 4), title="T")),
+        _proposal(
+            SplitPart(part=1, criteria=(1, 2), issue=16), SplitPart(part=2, criteria=(3, 4), title="T")
+        ),
         first_paragraph="First.",
     )
     second = render_proposal_comment(
@@ -149,7 +151,7 @@ def test_a_part_keeps_two_or_three_criteria_and_never_a_circle():
         SplitPart(part=1, criteria=(1, 2), title="One", depends_on_parts=(2,)),
         SplitPart(part=2, criteria=(3, 4), title="Two", depends_on_parts=(1,)),
     )
-    with pytest.raises(SplitError, match="circle|part 1 builds"):
+    with pytest.raises(SplitError, match=r"circle|part 1 builds"):
         validate_proposal(circle, issue=16, total_criteria=4, min_parts=2)
 
 
@@ -197,7 +199,9 @@ def test_building_from_a_surface_places_every_target_rule_once():
 
 
 def test_a_new_slice_gets_the_old_priority_areas_and_ready():
-    labels = labels_for_new_slice(("type:delivery", "prio:2", "area:shop", "ready", "needs:split", "area:policy"))
+    labels = labels_for_new_slice(
+        ("type:delivery", "prio:2", "area:shop", "ready", "needs:split", "area:policy")
+    )
     assert labels == ("prio:2", "area:shop", "area:policy", "type:delivery", "ready")
 
 

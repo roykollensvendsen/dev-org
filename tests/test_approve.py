@@ -51,7 +51,9 @@ class FakeBoard:
         self.fail_on_create: int | None = None
         self.writes: list[str] = []
 
-    def seed(self, number: int, *, title: str, body: str, labels: list[str], milestone: str | None = None) -> None:
+    def seed(
+        self, number: int, *, title: str, body: str, labels: list[str], milestone: str | None = None
+    ) -> None:
         """Put one issue on the board."""
         self.issues[number] = {
             "external_id": str(number),
@@ -77,7 +79,8 @@ class FakeBoard:
         self.creates += 1
         if self.fail_on_create == self.creates:
             self.fail_on_create = None
-            raise RuntimeError("the board went away mid-split")
+            msg = "the board went away mid-split"
+            raise RuntimeError(msg)
         number = self.next_number
         self.next_number += 1
         self.writes.append(f"create #{number}: {title}")
@@ -127,7 +130,20 @@ def _body(criteria: tuple[str, ...], *, epic: int | None = None) -> str:
         lines.extend([f"Part of epic #{epic}", ""])
     lines.extend(["## Why", "", "The orders page cannot be exported.", "", "## Acceptance criteria", ""])
     lines.extend(f"- [ ] {text}" for text in criteria)
-    lines.extend(["", "## Expected files", "", "- shop/export.py", "- tests/test_export.py", "", "## Depends on", "", "- nothing", ""])
+    lines.extend(
+        [
+            "",
+            "## Expected files",
+            "",
+            "- shop/export.py",
+            "- tests/test_export.py",
+            "",
+            "## Depends on",
+            "",
+            "- nothing",
+            "",
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -158,7 +174,9 @@ def _timeout_board() -> FakeBoard:
             ),
         ),
     )
-    board.comments[16].append(render_proposal_comment(proposal, first_paragraph="**Needs you: a split.** Proposed."))
+    board.comments[16].append(
+        render_proposal_comment(proposal, first_paragraph="**Needs you: a split.** Proposed.")
+    )
     return board
 
 
@@ -196,7 +214,7 @@ def test_approve_splits_an_umbrella_and_takes_ready_off():
     """No part keeps the umbrella: ready goes, and ## Split into appears."""
     board = FakeBoard()
     board.next_number = 41
-    six = CRITERIA + ("The file names the shop once at the top.", "An empty order downloads a header only.")
+    six = (*CRITERIA, "The file names the shop once at the top.", "An empty order downloads a header only.")
     board.seed(
         40,
         title="Board gap: orders",
@@ -232,7 +250,10 @@ def test_approve_splits_an_umbrella_and_takes_ready_off():
     assert "ready" not in board.issues[40]["labels"]
     assert "needs:split" not in board.issues[40]["labels"]
     body = str(board.issues[40]["body"])
-    assert "## Split into\n\n- #41 Export exists\n- #42 One row per order line\n- #43 Header and empty order" in body
+    assert (
+        "## Split into\n\n- #41 Export exists\n- #42 One row per order line\n- #43 Header and empty order"
+        in body
+    )
     assert "Part of epic #10" in str(board.issues[41]["body"])
     assert parse_slice(str(board.issues[42]["body"])).depends_on == (41,)
     assert [c.text for c in parse_slice(str(board.issues[43]["body"])).criteria] == list(six[4:])
@@ -241,7 +262,7 @@ def test_approve_splits_an_umbrella_and_takes_ready_off():
 def test_approve_goes_on_where_a_failed_run_stopped():
     board = _timeout_board()
     # Add a third part so the middle failure leaves a slice already made.
-    board.issues[16]["body"] = _body(CRITERIA + ("A seventh thing.", "An eighth thing."), epic=None)
+    board.issues[16]["body"] = _body((*CRITERIA, "A seventh thing.", "An eighth thing."), epic=None)
     proposal = SplitProposal(
         kind="split",
         parts=(
@@ -257,7 +278,8 @@ def test_approve_goes_on_where_a_failed_run_stopped():
     with pytest.raises(RuntimeError, match="went away"):
         carry_out_split(board, 16, now=NOW)
     assert 23 in board.issues
-    assert [c.text for c in parse_slice(str(board.issues[16]["body"])).criteria] == list(CRITERIA) + [
+    assert [c.text for c in parse_slice(str(board.issues[16]["body"])).criteria] == [
+        *list(CRITERIA),
         "A seventh thing.",
         "An eighth thing.",
     ]
@@ -288,7 +310,7 @@ def test_no_proposal_changes_nothing_and_says_to_split_by_hand():
 
 def test_a_proposal_that_does_not_cover_the_issue_changes_nothing():
     board = _timeout_board()
-    board.issues[16]["body"] = _body(CRITERIA + ("A fifth criterion nobody placed.",))
+    board.issues[16]["body"] = _body((*CRITERIA, "A fifth criterion nobody placed."))
     with pytest.raises(SplitError, match="criterion 5 is in no part"):
         carry_out_split(board, 16, now=NOW)
     assert board.creates == 0

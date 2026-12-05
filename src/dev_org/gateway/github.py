@@ -246,9 +246,7 @@ class GitHubAdapter:
 
     # -- split surface (t-GH-434): create issues, comment, labels, PRs ------
 
-    def create_issue(
-        self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None
-    ) -> str:
+    def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:
         """Create one issue with its labels and milestone; return its number.
 
         The issues API takes a milestone's number, not its title, so a named
@@ -264,9 +262,7 @@ class GitHubAdapter:
 
     def _milestone_number(self, title: str) -> int:
         """The number of the milestone with this title, or a concrete error."""
-        milestones = self._api_list(
-            "GET", f"/repos/{self.repo}/milestones?state=all&per_page=100"
-        )
+        milestones = self._api_list("GET", f"/repos/{self.repo}/milestones?state=all&per_page=100")
         for milestone in milestones:
             if str(milestone.get("title") or "") == title:
                 number = milestone.get("number")
@@ -302,7 +298,7 @@ class GitHubAdapter:
         number = external_id.removeprefix("GH-")
         for pr in self.list_open_prs():
             branch = str(pr.get("branch") or "")
-            if branch.startswith(f"devorg-t-GH-{number}-") or branch.startswith(f"devorg/{number}-"):
+            if branch.startswith((f"devorg-t-GH-{number}-", f"devorg/{number}-")):
                 return {"number": pr.get("number"), "draft": pr.get("draft"), "labels": pr.get("labels")}
         return None
 

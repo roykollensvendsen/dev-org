@@ -17,7 +17,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 RULE_LINE = re.compile(r"^\*\*([A-Z]{2,6}-R\d+)\*\* `(built|target)`\s*(.*)$")
 
