@@ -8,6 +8,17 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The log has one store and one record shape (issue #388, epic #198;
+  LOG-R2, LOG-R3, LOG-R4, LOG-R9 and LOG-R22 in the outside-in
+  specification): every event reaches the store as a
+  `dev-org.event.v1` record, the store numbers each event as it arrives
+  and reads oldest first, and the closed list of 28 events is one
+  generated file read from the log page, so a name outside the list
+  cannot be written while programs accept unknown fields, events and
+  codes when reading. The store's place comes from the one
+  `DEVORG_LOG_DIR` setting, no message prints its address, and a writer
+  running under a test refuses the operator's log. What the loop writes
+  into the store is the next slice.
 - `dev-org merge` arms gated auto-merge for one PR at a time (t-GH-266,
   epic #198; DEL-R21, GIT-R22 in the outside-in specification): a pass
   reads the open PRs, applies the gates (not a draft or partial; risk

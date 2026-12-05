@@ -51,6 +51,7 @@ from dev_org.core.delivery import (
     delivery_branch,
     make_policy,
 )
+from dev_org.core.log import FileLogStore
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
@@ -361,6 +362,19 @@ def _validate_dispatch(node: str, model: str | None) -> None:
     if model is not None and (not model.strip() or any(part.isspace() for part in model)):
         message = f"the model {model!r} is not a single token"
         raise DeliveryError(message)
+
+
+def log_store(place: str | pathlib.Path | None = None) -> FileLogStore:
+    """The one log store, from the one log setting (LOG-R2, LOG-R9).
+
+    This composition root (ADR-DEV-013) chooses the concrete store: the
+    core contract in :mod:`dev_org.core.log` knows the record shape, the
+    closed catalogue and the order, never where the store lives. The
+    place comes from ``place``, else the ``DEVORG_LOG_DIR`` setting,
+    else the operator default. Writers that run under a test are
+    refused at the operator's place by the store itself.
+    """
+    return FileLogStore(place)
 
 
 def _loop_event_sink() -> Callable[[str, dict[str, object]], None]:

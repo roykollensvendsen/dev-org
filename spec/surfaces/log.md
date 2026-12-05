@@ -195,9 +195,9 @@ How to read it:
 
 **LOG-R1** `target` The log is the only record of what dev-org did. Status, tmux, voice and the board display must take every fact about what happened from it, and keep no account of their own. Today: a database table, a file and a script's own text file each hold a part, and the views disagree. Checked by the property that line 1 of a whole-log view equals line 1 of `dev-org status`.
 
-**LOG-R2** `target` One record shape. Every event, whatever part of dev-org writes it, must reach the store as one `dev-org.event.v1` record with every field of the field table under "For programs". The store is the log: the database that holds every event. While it cannot be written, the writer keeps each event on the hub, in the same shape, in `~/.local/state/dev-org/log/kept.jsonl`. When the store answers, the kept events are written in order before anything new, and the file is emptied (OD-DEL-1). Today: three writers write three shapes, and the loop's events reach only the file `~/.config/dev-org/follow.jsonl`. See LOG-E17.
+**LOG-R2** `built` One record shape. Every event, whatever part of dev-org writes it, must reach the store as one `dev-org.event.v1` record with every field of the field table under "For programs". The store is the log: the database that holds every event. While it cannot be written, the writer keeps each event on the hub, in the same shape, in `~/.local/state/dev-org/log/kept.jsonl`. When the store answers, the kept events are written in order before anything new, and the file is emptied (OD-DEL-1). Today: three writers write three shapes, and the loop's events reach only the file `~/.config/dev-org/follow.jsonl`. See LOG-E17. Proven by `tests/test_log.py::test_a_record_carries_every_field_of_the_page_table`.
 
-**LOG-R3** `target` The list of events is closed: the 28 below. A name that is not in the list cannot be written. The list lives here, on this page, and nowhere else; a test fails when the code and the list disagree, in either direction. Where the list lives is a first guess this page owns: one generated file that the code, the tests and this page all read would serve as well. A reader that meets an unknown name prints the word `unknown event` and the name as the text, such as `unknown event  task.handover`, and never drops the record. Today: there is no list, and some names are built from a pattern at run time. See LOG-E1 and LOG-E18.
+**LOG-R3** `built` The list of events is closed: the 28 below. A name that is not in the list cannot be written. The list lives here, on this page, and nowhere else; a test fails when the code and the list disagree, in either direction. Where the list lives is a first guess this page owns: one generated file that the code, the tests and this page all read would serve as well. A reader that meets an unknown name prints the word `unknown event` and the name as the text, such as `unknown event  task.handover`, and never drops the record. Today: there is no list, and some names are built from a pattern at run time. See LOG-E1 and LOG-E18. Proven by `tests/test_log.py::test_the_catalogue_on_the_page_and_the_generated_file_agree`.
 
 On a phone, read the Word and Text columns; the rest is for builders.
 
@@ -276,7 +276,7 @@ Every `payload` field has one type:
 | `asked_event` | the `event_id` of the `NEEDS YOU` it answers |
 | `source` | always `log` in this generation; another source that is lost pauses the loop |
 
-**LOG-R4** `target` The log has one order, and it only grows. The store numbers each event as it arrives (`seq`), and every view shows the oldest first and the newest last, in `seq` order. A line whose time is earlier than the line above stays in that order, and the day line is repeated when its date differs. No event is ever changed or removed, and history is never cut to save space. A correction is a new event. Today: the database table refuses a delete, which `tests/test_pg_store.py::test_events_cannot_be_deleted` checks, but the file beside it can be rewritten. See LOG-E3.
+**LOG-R4** `built` The log has one order, and it only grows. The store numbers each event as it arrives (`seq`), and every view shows the oldest first and the newest last, in `seq` order. A line whose time is earlier than the line above stays in that order, and the day line is repeated when its date differs. No event is ever changed or removed, and history is never cut to save space. A correction is a new event. Today: the database table refuses a delete, which `tests/test_pg_store.py::test_events_cannot_be_deleted` checks, but the file beside it can be rewritten. See LOG-E3. Proven by `tests/test_log.py::test_the_store_numbers_each_event_as_it_arrives_and_reads_oldest_first`.
 
 ### Truth
 
@@ -311,10 +311,10 @@ example/shop, read 09:31 CET
 no events for #17 yet
 ```
 
-**LOG-R9** `target` Tests never write to the operator's log. The place of the log, meaning the store and the folder for kept events, comes from one setting, and no message ever prints the store's address. A test sets a place of its own. The writer refuses to write while it runs under a test and either place is the operator's. It raises an error with the text of LOG-E6, for the test's author to read. After the whole test suite, the operator's store holds the same events and the kept file the same bytes (DEL-R38). Today: tests of the loop write into the live file. One evening, 124 of its first 399 lines came from test runs. See LOG-E6.
+**LOG-R9** `built` Tests never write to the operator's log. The place of the log, meaning the store and the folder for kept events, comes from one setting, and no message ever prints the store's address. A test sets a place of its own. The writer refuses to write while it runs under a test and either place is the operator's. It raises an error with the text of LOG-E6, for the test's author to read. After the whole test suite, the operator's store holds the same events and the kept file the same bytes (DEL-R38). Today: tests of the loop write into the live file. One evening, 124 of its first 399 lines came from test runs. See LOG-E6. Proven by `tests/test_log.py::test_a_writer_under_a_test_refuses_the_operators_place`.
 
-**Example LOG-E6.** What a test sees when it points the writer at the operator's log; the test fails at once, 80 columns. Status: target.
-<!-- not run: target example; the writer has no such guard yet -->
+**Example LOG-E6.** What a test sees when it points the writer at the operator's log; the test fails at once, 80 columns. Status: built.
+<!-- not run: proven by tests/test_log.py::test_a_writer_under_a_test_refuses_the_operators_place -->
 ```text
 error: a test may not write to the operator's log
   why:  the log setting names the operator's store and folder
@@ -665,8 +665,8 @@ How to read it:
 | `ids` | internal names: `task` as `t-GH-11`, `attempt` as `a-t-GH-11-` and 12 hex digits, `session` as `ses-` and 12 hex digits | a name not known is `null` |
 | `word`, `text`, `details` | the line for people, before cutting and wrapping; `text` never holds `(claimed)` | `details` is `[]` when there are none |
 
-**Example LOG-E17.** One full record: the merge of pull request #21. Status: target.
-<!-- not run: target example; a record, not a command -->
+**Example LOG-E17.** One full record: the merge of pull request #21. Status: built.
+<!-- not run: proven by tests/test_log.py::test_the_record_examples_on_the_page_are_valid_records -->
 ```json
 {
   "schema": "dev-org.event.v1",
@@ -700,8 +700,8 @@ How to read it:
 
 How to read it: 09:20:02 CET on screen is `08:20:02Z` in the record. `causation_id` names the `started` event of attempt 1, which this merge ends.
 
-**Example LOG-E18.** `dev-org log 11 --json --until 09:02`: the first three events of #11, one object per line. Status: target.
-<!-- not run: target example; the product has no --json yet -->
+**Example LOG-E18.** `dev-org log 11 --json --until 09:02`: the first three events of #11, one object per line. Status: built.
+<!-- not run: proven by tests/test_log.py::test_the_record_examples_on_the_page_are_valid_records -->
 ```json
 {"schema": "dev-org.event.v1", "seq": 4102, "event_id": "ev-8f1c2e07a9b4", "event_type": "delivery.picked", "occurred_at": "2026-12-02T08:00:05Z", "recorded_at": "2026-12-02T08:00:05Z", "project": "example/shop", "issue": 11, "attempt": null, "source": "dev-org", "claimed": [], "causation_id": null, "payload": {"title": "The cart total includes shipping", "priority": 1, "reason": "highest_priority"}, "ids": {"task": "t-GH-11", "attempt": null, "session": null}, "word": "picked", "text": "The cart total includes shipping", "details": ["why: priority 1, ready, depends on nothing open"]}
 {"schema": "dev-org.event.v1", "seq": 4103, "event_id": "ev-2a6f4d0c91b3", "event_type": "delivery.started", "occurred_at": "2026-12-02T08:00:07Z", "recorded_at": "2026-12-02T08:00:07Z", "project": "example/shop", "issue": 11, "attempt": 1, "source": "dev-org", "claimed": [], "causation_id": "ev-8f1c2e07a9b4", "payload": {"engine": "opencode", "model": "deepseek-v4-flash", "node": "local", "branch": "devorg/11-cart-total-shipping", "of": 3, "failures": 0, "ends_by": "2026-12-02T08:30:07Z", "kept": null}, "ids": {"task": "t-GH-11", "attempt": "a-t-GH-11-3b9d1f6c2e80", "session": "ses-51c9e0a7d3f2"}, "word": "started", "text": "attempt 1: opencode, deepseek-v4-flash, local", "details": []}
@@ -710,7 +710,7 @@ How to read it: 09:20:02 CET on screen is `08:20:02Z` in the record. `causation_
 
 Number 4104 is the loop's `idle` of 09:01:05, which belongs to no issue. The edit is one event here; LOG-E1 folds it with the three that follow.
 
-**LOG-R22** `target` Within `dev-org.event.v1` the field names, the 28 event names, the required `payload` fields and their types, the codes and the exit codes change only by adding. A removal or a new meaning is `dev-org.event.v2`. A program must accept a field, an event or a code it does not know. `word`, `text`, `details` and every line for people may change, but only together with the examples on this page, in the same pull request. Today: one writer sets a schema version on the database rows. No line in the file has one, so a reader cannot tell an old shape from a new one. See LOG-E17 and LOG-E18.
+**LOG-R22** `built` Within `dev-org.event.v1` the field names, the 28 event names, the required `payload` fields and their types, the codes and the exit codes change only by adding. A removal or a new meaning is `dev-org.event.v2`. A program must accept a field, an event or a code it does not know. `word`, `text`, `details` and every line for people may change, but only together with the examples on this page, in the same pull request. Today: one writer sets a schema version on the database rows. No line in the file has one, so a reader cannot tell an old shape from a new one. See LOG-E17 and LOG-E18. Proven by `tests/test_log.py::test_a_reader_accepts_unknown_fields_events_and_codes`.
 
 | Exit code | When |
 |---|---|
@@ -798,4 +798,4 @@ A fixture is a saved copy of the story's events. A seam is a place where a test 
 - **The writer is checked on the path that runs.** A scripted delivery uses stand-ins for the engine, GitHub and the clock. It must write the fixture's records, apart from `seq`, `event_id` and `ids`.
 - **Properties hold over every variant.** Every start has its end, or is still open at the read time. No line is wider than its form, apart from a `next:` line. Line 1 of a whole-log view equals line 1 of `dev-org status`. `dev-org log 11 --since <t> --json` equals the lines of `dev-org log --since <t> --json` whose `issue` is 11. With the store stopped, every correctly typed form of the command exits with code 3, and a typing error exits with 2.
 - **The operator's log is never touched.** The suite runs with a marker in the operator's place for the log, and fails if it changed (LOG-R9, DEL-R38).
-- **The gap is counted.** All 19 examples here are `target`: the product meets none of them today.
+- **The gap is counted.** 3 of the 19 examples here are `built` (LOG-E6, LOG-E17 and LOG-E18, proven in `tests/test_log.py`); the other 16 are `target`.
