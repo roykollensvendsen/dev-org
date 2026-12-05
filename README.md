@@ -88,6 +88,17 @@ $ dev-org ready-check 999999 --json
 {"ready": false, "missing": ["no such issue"]}
 ```
 
+`dev-org approve <n>` carries out the newest split proposal on an issue
+exactly once: it creates each new slice the proposal names, rewrites the
+issue's criteria with a line naming what moved, writes the `answered`
+comment, and takes `needs:split` off. `--dry-run` prints the parts that
+would be created and writes nothing:
+
+```console
+$ dev-org approve
+dev-org approve: an issue number is required.
+```
+
 `dev-org merge` arms gated auto-merge for one PR at a time: it reads the
 open pull requests, applies the gates (not a draft, risk satisfied,
 review without a blocking finding), and arms at most one PR. Shadow mode
