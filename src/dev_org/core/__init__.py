@@ -32,6 +32,13 @@ from dev_org.core.evaluation import CountingCi, ReplayEvaluator, ReplayEvent, Re
 from dev_org.core.extensions import Extension, ExtensionLifecycle
 from dev_org.core.handover import HandoverError, HandoverService
 from dev_org.core.lifecycle import TaskLifecycle
+from dev_org.core.log import (
+    FileLogStore,
+    InvalidRecordError,
+    LogRecord,
+    OperatorLogWriteRefusedError,
+    make_record,
+)
 from dev_org.core.manifest import (
     MANIFEST_VERSION,
     ContractRequirement,
@@ -127,12 +134,15 @@ __all__ = [
     "Extension",
     "ExtensionLifecycle",
     "ExtensionManifest",
+    "FileLogStore",
     "HandoverError",
     "HandoverService",
     "HealthCheck",
     "ImprovementBudget",
+    "InvalidRecordError",
     "LeaseRefusedError",
     "LeaseState",
+    "LogRecord",
     "ManifestKind",
     "ManifestLoader",
     "ManifestRefusedError",
@@ -149,6 +159,7 @@ __all__ = [
     "NodeStatus",
     "NodeStatusService",
     "NodeStatusView",
+    "OperatorLogWriteRefusedError",
     "ParallelAssignmentService",
     "PolicyController",
     "ProjectMapping",
@@ -183,6 +194,7 @@ __all__ = [
     "higher_risk",
     "independent_review_required",
     "make_merge_policy",
+    "make_record",
     "parse_blocked_by",
     "ready_reasons",
     "review_summary",
