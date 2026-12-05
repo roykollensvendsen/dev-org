@@ -38,8 +38,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from dev_org.core.slice_parser import (
     Criterion,
@@ -50,12 +49,17 @@ from dev_org.core.slice_parser import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
+    from datetime import datetime
 
     from dev_org.core.spec_surface import SpecSurface
 
 #: The labels a split takes off (BOARD-R12, BOARD-R30).
 NEEDS_SPLIT_LABEL = "needs:split"
 READY_LABEL = "ready"
+
+#: A part keeps two or three criteria (BOARD-R5).
+MIN_CRITERIA = 2
+MAX_CRITERIA = 3
 
 #: The hidden last lines that mark a proposal and its carry-out (BOARD-R23).
 SPLIT_MARKER = "<!-- devorg:split -->"
@@ -85,9 +89,7 @@ class SplitBoard(Protocol):
         """Return the issue's comment bodies in the order they were written."""
         ...
 
-    def create_issue(
-        self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None
-    ) -> str:
+    def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:
         """Create one issue with its labels and milestone; return its number."""
         ...
 
@@ -207,6 +209,7 @@ def _opt_int(value: object) -> int | None:
 def proposal_from_dict(data: Mapping[str, object]) -> SplitProposal:
     """Read one BOARD-E16 proposal object; malformed input is a SplitError."""
     try:
+        raw_parts = data.get("parts")
         parts = tuple(
             SplitPart(
                 part=int(item["part"]),
@@ -221,7 +224,7 @@ def proposal_from_dict(data: Mapping[str, object]) -> SplitProposal:
                 why=str(item["why"]) if isinstance(item.get("why"), str) else None,
                 rules=_strs(item.get("rules")),
             )
-            for item in data.get("parts") or []
+            for item in (raw_parts if isinstance(raw_parts, list) else [])
             if isinstance(item, dict)
         )
         return SplitProposal(
@@ -238,7 +241,7 @@ def proposal_from_dict(data: Mapping[str, object]) -> SplitProposal:
         raise SplitError(msg) from error
 
 
-def proposal_to_dict(proposal: SplitProposal) -> dict[str, object]:
+def proposal_to_dict(proposal: SplitProposal) -> dict[str, object]:  # noqa: C901, PLR0912 - the BOARD-E16 writer's optional fields; kept as one for review
     """The BOARD-E16 object for a proposal, ready to embed in a comment."""
     parts: list[dict[str, object]] = []
     for part in proposal.parts:
@@ -320,9 +323,7 @@ def render_proposal_comment(proposal: SplitProposal, *, first_paragraph: str) ->
 # -- validation and building ----------------------------------------------
 
 
-def _coverage_errors(
-    numbers: Iterable[int], universe: Iterable[int], *, what: str
-) -> list[str]:
+def _coverage_errors(numbers: Iterable[Any], universe: Iterable[Any], *, what: str) -> list[str]:
     """Every universe number in no part or in two, named one by one."""
     placed = list(numbers)
     errors: list[str] = []
@@ -355,7 +356,7 @@ def _has_cycle(parts: Sequence[SplitPart]) -> bool:
     return any(visit(part.part) for part in parts)
 
 
-def validate_proposal(
+def validate_proposal(  # noqa: C901, PLR0912, PLR0913 - walks every part and field against BOARD-R29; one reader for review
     proposal: SplitProposal,
     *,
     issue: int,
@@ -389,7 +390,7 @@ def validate_proposal(
         if sorted(numbers) != list(range(1, len(numbers) + 1)):
             errors.append("the part numbers are not 1..N in order")
         for part in proposal.parts:
-            if not 2 <= len(part.criteria) <= 3:
+            if not MIN_CRITERIA <= len(part.criteria) <= MAX_CRITERIA:
                 errors.append(f"part {part.part} keeps {len(part.criteria)} criteria, not 2 or 3")
             if part.issue is not None and part.issue != issue:
                 errors.append(f"part {part.part} names issue #{part.issue}, not #{issue} or a new slice")
@@ -419,14 +420,16 @@ def validate_proposal(
         )
         rules = [rule for part in proposal.parts for rule in part.rules]
         errors.extend(_coverage_errors(rules, target_rules, what="rule") if target_rules else [])
-        for rule in sorted(set(rules) - set(target_rules)):
-            errors.append(f"rule {rule} is not a target rule of the surface")
+        errors.extend(
+            f"rule {rule} is not a target rule of the surface"
+            for rule in sorted(set(rules) - set(target_rules))
+        )
     if errors:
         msg = "the split proposal does not cover the issue: " + "; ".join(errors)
         raise SplitError(msg)
 
 
-def build_surface_proposal(
+def build_surface_proposal(  # noqa: PLR0913 - the surface-grouping inputs; keyword-only callers
     *,
     issue: int,
     criteria_texts: Sequence[str],
@@ -501,7 +504,7 @@ def _when(when: datetime) -> str:
     return f"{_day(when)} at {when.strftime('%H:%M')} {zone}"
 
 
-def render_slice_body(
+def render_slice_body(  # noqa: PLR0913 - the slice body's fields; keyword-only callers
     *,
     issue: int,
     total_criteria: int,
@@ -543,8 +546,7 @@ def render_slice_body(
     lines.extend(["", "## Depends on", ""])
     if depends_on:
         lines.extend(
-            f"- #{number} {title}".rstrip() if title else f"- #{number}"
-            for number, title in depends_on
+            f"- #{number} {title}".rstrip() if title else f"- #{number}" for number, title in depends_on
         )
     else:
         lines.append("- nothing")
@@ -552,7 +554,7 @@ def render_slice_body(
     return "\n".join(lines) + "\n"
 
 
-def render_answered_comment(
+def render_answered_comment(  # noqa: PLR0913 - the answered-comment fields; keyword-only callers
     *,
     issue: int,
     proposal: SplitProposal,
@@ -574,12 +576,15 @@ def render_answered_comment(
                 clauses.append(f"#{issue} keeps criteria {numbers}")
             else:
                 clauses.append(f"the new #{created[part.part]} takes criteria {numbers}")
-        sentences = [lead, ", ".join(clauses[:-1]) + (", and " if len(clauses) > 1 else "") + clauses[-1] + "." if clauses else lead]
+        sentences = [
+            lead,
+            ", ".join(clauses[:-1]) + (", and " if len(clauses) > 1 else "") + clauses[-1] + "."
+            if clauses
+            else lead,
+        ]
     lines = [*sentences, ""]
     if kept_part is not None:
-        keeps_pr = next(
-            (part.keeps_pr for part in proposal.parts if part.part == kept_part), None
-        )
+        keeps_pr = next((part.keeps_pr for part in proposal.parts if part.part == kept_part), None)
         shown_pr = keeps_pr if keeps_pr is not None else (pr if proposal.kind == "split" else None)
         if shown_pr is not None:
             lines.append(
@@ -590,8 +595,10 @@ def render_answered_comment(
             continue
         waited_on = [created[dep] for dep in part.depends_on_parts if dep in created]
         waited_on.extend(number for number in part.depends_on)
-        for number in waited_on:
-            lines.append(f"#{created[part.part]} depends on #{number}, so it waits until #{number} is merged.")
+        lines.extend(
+            f"#{created[part.part]} depends on #{number}, so it waits until #{number} is merged."
+            for number in waited_on
+        )
     if lines[-1] != "":
         lines.append("")
     lines.append(ANSWERED_MARKER)
@@ -657,7 +664,7 @@ def _criteria_texts(
     return texts
 
 
-def carry_out_split(
+def carry_out_split(  # noqa: C901, PLR0912, PLR0915 - the whole carry-out walk; split into helpers by a later refactor
     board: SplitBoard,
     issue_number: str | int,
     *,
@@ -717,9 +724,7 @@ def carry_out_split(
         proposal,
         issue=issue,
         total_criteria=total,
-        target_rules=proposal.target_rules or tuple(
-            rule for part in proposal.parts for rule in part.rules
-        ),
+        target_rules=proposal.target_rules or tuple(rule for part in proposal.parts for rule in part.rules),
     )
     kept_part = next((p.part for p in proposal.parts if p.issue == issue), None)
     umbrella = proposal.kind == "split" and kept_part is None
@@ -757,7 +762,7 @@ def carry_out_split(
     new_parts = [p.part for p in proposal.parts if p.issue != issue]
     if dry_run:
         return ApproveResult(
-            status="planned" if proposal.kind == "split" else "planned",
+            status="planned",
             issue=issue,
             planned_parts=tuple(new_parts),
             kept_part=kept_part,
@@ -777,9 +782,7 @@ def carry_out_split(
         _remove_labels(board, str(issue), old_labels, (NEEDS_SPLIT_LABEL,))
         if pr_number is not None:
             _remove_labels(board, str(pr_number), pr_labels, (NEEDS_SPLIT_LABEL,))
-        return ApproveResult(
-            status="carried_out", issue=issue, kept_part=kept_part, pr=pr_number
-        )
+        return ApproveResult(status="carried_out", issue=issue, kept_part=kept_part, pr=pr_number)
 
     created: dict[int, int] = dict(created_known)
     titles: dict[int, str] = {issue: str(old.get("title") or "")}
@@ -803,36 +806,30 @@ def carry_out_split(
             expected_files=files_by_part[part.part],
             when=now,
         )
-        number = board.create_issue(
+        slice_number = board.create_issue(
             title=part.title or "",
             body=body,
             labels=labels_for_new_slice(old_labels),
             milestone=milestone,
         )
-        created[part.part] = int(number)
-        titles[int(number)] = part.title or ""
+        created[part.part] = int(slice_number)
+        titles[int(slice_number)] = part.title or ""
 
     kept_criteria: tuple[Criterion, ...] = ()
     if kept_part is not None:
-        kept = next(p for p in proposal.parts if p.part == kept_part)
+        kept_slice = next(p for p in proposal.parts if p.part == kept_part)
         ticked = {criterion.n: criterion.ticked for criterion in form.criteria}
         kept_criteria = tuple(
             Criterion(n=number, ticked=ticked.get(number, False), text=texts[number])
-            for number in kept.criteria
+            for number in kept_slice.criteria
         )
-    moved = tuple(
-        (part.criteria, created[part.part])
-        for part in proposal.parts
-        if part.issue != issue
-    )
+    moved = tuple((part.criteria, created[part.part]) for part in proposal.parts if part.issue != issue)
     split_into = (
         tuple((created[part.part], part.title or "") for part in proposal.parts if part.issue != issue)
         if umbrella
         else None
     )
-    new_body = rewrite_after_split(
-        old_body, kept=kept_criteria, moved=moved, split_into=split_into
-    )
+    new_body = rewrite_after_split(old_body, kept=kept_criteria, moved=moved, split_into=split_into)
     if new_body != old_body:
         board.update_issue(str(issue), {"body": new_body})
     board.add_issue_comment(
@@ -878,9 +875,7 @@ def _resolved_depends(
     return tuple(resolved)
 
 
-def _remove_labels(
-    board: SplitBoard, number: str, current: tuple[str, ...], remove: Iterable[str]
-) -> None:
+def _remove_labels(board: SplitBoard, number: str, current: tuple[str, ...], remove: Iterable[str]) -> None:
     """Take labels off an issue or PR, writing only when something changes."""
     dropping = set(remove)
     remaining = tuple(label for label in current if label not in dropping)
