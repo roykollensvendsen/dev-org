@@ -156,6 +156,28 @@ def test_the_loop_leaves_an_ineligible_issue_for_later():
     assert recorded.started == []
 
 
+def test_the_loop_never_picks_an_issue_without_the_ready_label():
+    """A prio:1 issue without ``ready`` is left for later; only ready issues start.
+
+    Regression for the 2026-12-05 night, when a stale checkout's selection
+    picked non-ready prio:1 issues and started engine sessions. The
+    select-level gate is BOARD-R14; this locks it at the loop level.
+    """
+    unready = BoardIssue(
+        external_id="1",
+        title="issue 1",
+        labels=frozenset({"type:delivery", "prio:1"}),
+        body="## Expected files\n- src/x.py\n",
+    )
+    ready = issue("2", labels=("type:delivery", "prio:2"))
+    loop, recorded, sleeps = make_loop([unready, ready])
+
+    deliveries = run_with(loop, sleeps, max_cycles=1)
+
+    assert deliveries == 1
+    assert recorded.started == ["2"]
+
+
 def test_the_loop_never_starts_a_second_owner_for_the_same_issue():
     """An issue already started this run is not picked again (A05, in-process)."""
     loop, recorded, sleeps = make_loop([issue("7", labels=("type:delivery",))])
