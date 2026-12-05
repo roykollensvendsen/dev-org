@@ -74,6 +74,14 @@ This is the first question `dev-org split` (once automated) must ask.
 
 ## When CI is red or the merge is blocked
 
+- **Run the gates with the exact CI invocation.** `uv run pytest -q`, not
+  `python -m pytest`: the two differ in sys.path (`python -m` adds the
+  working directory; the console script does not), so a test can pass
+  locally and fail in CI. An editable install masks import errors that a
+  fresh CI install surfaces — `import tests...` worked locally and failed
+  in CI on 2026-12-05. Make cross-test imports robust with
+  `pythonpath = ["."]` in `pyproject.toml` instead of relying on how
+  pytest was started.
 - Read the failed CI run's log (`gh run view <id> --log-failed`) before
   touching anything: distinguish a real failure from the known transient
   infra flakes (a `Failed to spawn: ruff` from a `--locked` sync without
