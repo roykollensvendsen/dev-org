@@ -101,6 +101,39 @@ This is the first question `dev-org split` (once automated) must ask.
   lines (F821 undefined name, RET503 missing return) that git's merge does
   not.
 
+## Completing a delivery whose PR opened half-finished
+
+The built product ends a delivery when the pull request opens, so a PR can
+arrive with failing gates and no one left to fix it: the loop will not
+re-pick an issue with an open PR, and the engine session is over. Observed
+2026-12-05: a delivery opened with 37 lint and 7 type errors, all checks
+red, sitting as a draft labelled `partial, needs:split`. Bringing it to
+merge is hand work. Checklist:
+
+1. **Run the gates the CI runs, in the delivery's worktree, first**: `ruff
+   check .`, `ruff format --check .`, `mypy src`, and the full `pytest`
+   suite. The failures are the to-do list; fix them in order — lint first
+   (auto-fixes, then manual), then the type errors (usually reused locals
+   and annotation-only imports). Never paper over a failing test.
+2. **Environment discipline**: run everything with `env -u OPENAI_API_KEY`.
+   A foreign ambient key makes engine sessions fail with a misleading
+   "requires more credits" error and produced false diagnostics all one
+   night; the project's engine key belongs in the settings (issue #436),
+   never in the ambient environment.
+3. **When every check passes**: take the PR out of draft and remove
+   `partial` and `needs:split` in the same step (GIT-R20), then rebase onto
+   the newest main. A rebase conflict in the spec README counts block is
+   resolved by regenerating, never by hand-folding:
+   `python3 scripts/spec_pages.py --write`.
+4. **After the merge**: close the issue the PR served and tick the checked
+   criteria, or the loop re-picks it — an issue whose PR merged stays
+   `ready` and would be delivered again (seen on #434 the same day). The
+   merge itself stays the operator's for a protected class (OD-GIT-2).
+5. **The rig side**: exactly one watch and one loop per rig. Old
+   automations outlive their sessions and resurrect stale checkouts whose
+   old selection picks non-ready issues; dedup, and retire an automation
+   when its rig moves.
+
 ## When the delivery was aborted and work preserved
 
 A delivery killed mid-run leaves its implementation uncommitted on the
