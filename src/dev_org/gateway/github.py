@@ -222,12 +222,19 @@ class GitHubAdapter:
         """
         number = external_id.removeprefix("GH-")
         issue = self._api("GET", f"/repos/{self.repo}/issues/{number}")
+        milestone = issue.get("milestone")
         return {
             "external_id": str(issue["number"]),
             "revision": str(issue.get("updated_at", "")),
             "title": issue.get("title", ""),
             "state": issue.get("state", ""),
             "body": issue.get("body") or "",
+            "labels": [
+                str(label.get("name") or "")
+                for label in (issue.get("labels") or [])
+                if isinstance(label, dict)
+            ],
+            "milestone": str(milestone.get("title") or "") if isinstance(milestone, dict) else None,
         }
 
     def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
@@ -236,6 +243,72 @@ class GitHubAdapter:
         if body:
             number = external_id.removeprefix("GH-")
             self._api("PATCH", f"/repos/{self.repo}/issues/{number}", body=body)
+
+    # -- split surface (t-GH-434): create issues, comment, labels, PRs ------
+
+    def create_issue(
+        self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None
+    ) -> str:
+        """Create one issue with its labels and milestone; return its number.
+
+        The issues API takes a milestone's number, not its title, so a named
+        milestone is looked up first; a name no milestone carries is a
+        concrete error, never a silently milestone-less slice (the milestone
+        is part of what a split copies, BOARD-R37).
+        """
+        payload: JSON = {"title": title, "body": body, "labels": list(labels)}
+        if milestone:
+            payload["milestone"] = self._milestone_number(milestone)
+        issue = self._api("POST", f"/repos/{self.repo}/issues", body=payload)
+        return str(issue["number"])
+
+    def _milestone_number(self, title: str) -> int:
+        """The number of the milestone with this title, or a concrete error."""
+        milestones = self._api_list(
+            "GET", f"/repos/{self.repo}/milestones?state=all&per_page=100"
+        )
+        for milestone in milestones:
+            if str(milestone.get("title") or "") == title:
+                number = milestone.get("number")
+                if isinstance(number, int):
+                    return number
+        msg = f"milestone {title!r} not found in {self.repo}"
+        raise RuntimeError(msg)
+
+    def issue_comments(self, external_id: str) -> list[str]:
+        """The issue's comment bodies, oldest first, as a split reads them."""
+        number = external_id.removeprefix("GH-")
+        comments = self._api_list("GET", f"/repos/{self.repo}/issues/{number}/comments?per_page=100")
+        return [str(comment.get("body") or "") for comment in comments]
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Write one comment on an issue (a PR number comments on the PR)."""
+        number = external_id.removeprefix("GH-")
+        self._api("POST", f"/repos/{self.repo}/issues/{number}/comments", body={"body": body})
+
+    def set_issue_labels(self, external_id: str, labels: tuple[str, ...]) -> None:
+        """Replace an issue's labels with the given set."""
+        number = external_id.removeprefix("GH-")
+        self._api("PATCH", f"/repos/{self.repo}/issues/{number}", body={"labels": list(labels)})
+
+    def open_pr_for_issue(self, external_id: str) -> dict[str, object] | None:
+        """The open delivery PR of an issue, shaped for the split check.
+
+        A delivery branch names its issue -- ``devorg-t-GH-<n>-fix`` today,
+        ``devorg/<n>-...`` in the board grammar -- so the open PRs are
+        matched on either shape, with the trailing dash keeping #1 from
+        matching #16's branch.
+        """
+        number = external_id.removeprefix("GH-")
+        for pr in self.list_open_prs():
+            branch = str(pr.get("branch") or "")
+            if branch.startswith(f"devorg-t-GH-{number}-") or branch.startswith(f"devorg/{number}-"):
+                return {"number": pr.get("number"), "draft": pr.get("draft"), "labels": pr.get("labels")}
+        return None
+
+    def mark_pr_ready(self, pr: str) -> None:
+        """Take a draft pull request out of draft (a ``finish`` proposal)."""
+        self._api("PATCH", f"/repos/{self.repo}/pulls/{pr}", body={"draft": False})
 
     # -- export (section 4: dev-org.work.v1) -------------------------------
 

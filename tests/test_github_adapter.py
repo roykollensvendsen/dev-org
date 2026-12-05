@@ -74,6 +74,40 @@ def test_read_issue_strips_the_gh_prefix(monkeypatch):
     assert seen == ["/repos/owner/repo/issues/78"]
 
 
+def test_create_issue_posts_labels_and_the_milestone_number(monkeypatch):
+    """A split slice is created with its labels and copied milestone (t-GH-434)."""
+    adapter = make_adapter()
+    seen: list[dict[str, object]] = []
+
+    def fake_api(method, path, **kwargs):
+        seen.append({"method": method, "path": path, **kwargs})
+        return {"number": 23}
+
+    def fake_list(method, path, **kwargs):
+        del method, kwargs
+        assert path.startswith("/repos/owner/repo/milestones")
+        return [{"title": "Iteration 1", "number": 7}]
+
+    monkeypatch.setattr(adapter, "_api", fake_api)
+    monkeypatch.setattr(adapter, "_api_list", fake_list)
+    number = adapter.create_issue(
+        title="Rows", body="body", labels=("prio:3", "type:delivery", "ready"), milestone="Iteration 1"
+    )
+    assert number == "23"
+    payload = seen[0]["body"]
+    assert isinstance(payload, dict)
+    assert payload["labels"] == ["prio:3", "type:delivery", "ready"]
+    assert payload["milestone"] == 7
+
+
+def test_create_issue_refuses_a_milestone_it_cannot_find(monkeypatch):
+    """An unknown milestone name stops the creation instead of dropping it."""
+    adapter = make_adapter()
+    monkeypatch.setattr(adapter, "_api_list", lambda *_a, **_k: [{"title": "Other", "number": 1}])
+    with pytest.raises(RuntimeError, match="milestone 'Iteration 9' not found"):
+        adapter.create_issue(title="Rows", body="body", labels=(), milestone="Iteration 9")
+
+
 def test_update_issue_strips_the_gh_prefix(monkeypatch):
     """The prefixed id is stripped for PATCH too."""
     adapter = make_adapter()

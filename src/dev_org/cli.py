@@ -15,6 +15,7 @@ import types
 from typing import TYPE_CHECKING, Any
 
 from dev_org import service as _service
+from dev_org.commands import approve as _approve
 from dev_org.commands import check as _check
 from dev_org.commands import compare as _compare
 from dev_org.commands import completion as _completion
@@ -50,6 +51,7 @@ if TYPE_CHECKING:
 #: Every verb this command has. The documentation test requires each one to
 #: appear in a worked example, so a verb cannot be added without one.
 COMMANDS: tuple[str, ...] = (
+    "approve",
     "check",
     "compare",
     "completion",
@@ -82,6 +84,7 @@ COMMANDS: tuple[str, ...] = (
 #: command name -> the handler that runs it; shared by dispatch and by the
 #: per-command help descriptions build_parser attaches.
 _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
+    "approve": _approve.approve,
     "check": _check.check,
     "compare": _compare.compare,
     "completion": _completion.completion,
@@ -114,6 +117,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
 #: Historical command entry points. They remain on ``dev_org.cli`` because
 #: callers and tests invoke them directly; each is now implemented by its own
 #: command module.
+approve = _approve.approve
 check = _check.check
 compare = _compare.compare
 completion = _completion.completion
@@ -209,6 +213,12 @@ def build_parser() -> argparse.ArgumentParser:
                 "issue",
                 nargs="?",
                 help="the issue number whose readiness to report",
+            )
+        if name == "approve":
+            subparser.add_argument(
+                "issue",
+                nargs="?",
+                help="the issue number whose newest split proposal to carry out",
             )
         for option in COMMAND_OPTIONS[name]:
             _add_option(subparser, option)

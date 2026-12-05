@@ -1,0 +1,914 @@
+"""Split: propose, validate, and carry out breaking one issue into slices.
+
+An umbrella issue covering a whole surface is too big for one delivery
+(BOARD-R5 allows two or three criteria, and one issue is one pull
+request). The session that faces such an issue -- or a surface page whose
+``target`` rules outnumber one slice -- builds a split proposal (BOARD-R29,
+BOARD-E16): every criterion of the issue stands in exactly one part, word
+for word, each part keeps two or three criteria, a part that builds on the
+issue depends on it, and no parts depend in a circle. Reading a surface
+page is :mod:`dev_org.core.spec_surface`; reading an issue body is
+:mod:`dev_org.core.slice_parser`.
+
+``dev-org approve <issue>`` then carries the newest proposal out exactly
+once (BOARD-R30, BOARD-R31): each new slice is created with the template
+body and the old issue's epic line, priority, milestone and ``area:``
+labels plus ``type:delivery`` and ``ready``; the old issue's criteria are
+rewritten with a line naming what moved; the ``answered`` comment is
+written; and ``needs:split`` comes off the issue and its pull request. For
+an umbrella no part keeps (the operator marked ``needs:split`` by hand)
+``ready`` also comes off, so the loop never picks the whole issue
+(BOARD-R14), and a ``## Split into`` list names the slices. A split never
+runs while a delivery of the issue is in flight, and a run that stops in
+the middle goes on where it stopped: a part already created is found by
+its hidden ``<!-- devorg:split-slice <issue> part <n> -->`` line and is
+not created twice. Attempt counting and the report a run is judged by stay
+the delivery surface's (DEL-R14, BOARD-R26): carrying out a split starts
+no attempt and changes no count.
+
+The proposal travels as the JSON object of BOARD-E16 inside the newest
+``<!-- devorg:split -->`` comment on the issue, which is where
+``dev-org show`` reads its ``proposed`` field from. This module knows only
+the :class:`SplitBoard` contract; choosing the concrete board adapter is
+the caller's job (ADR-DEV-012).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from datetime import datetime
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+from dev_org.core.slice_parser import (
+    Criterion,
+    criteria_numbers_text,
+    parse_slice,
+    rewrite_after_split,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, Sequence
+
+    from dev_org.core.spec_surface import SpecSurface
+
+#: The labels a split takes off (BOARD-R12, BOARD-R30).
+NEEDS_SPLIT_LABEL = "needs:split"
+READY_LABEL = "ready"
+
+#: The hidden last lines that mark a proposal and its carry-out (BOARD-R23).
+SPLIT_MARKER = "<!-- devorg:split -->"
+ANSWERED_MARKER = "<!-- devorg:answered -->"
+
+_SPLIT_SLICE = re.compile(r"<!-- devorg:split-slice (\d+) part (\d+) -->")
+_JSON_FENCE = re.compile(r"```json\n(.*?)```", re.DOTALL)
+
+
+class SplitError(RuntimeError):
+    """A split proposal cannot be carried out; the message says why."""
+
+
+@runtime_checkable
+class SplitBoard(Protocol):
+    """The board surface a carried-out split needs, and nothing more."""
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Return one issue with title, body, labels, and milestone."""
+        ...
+
+    def fetch_changes(self) -> list[dict[str, object]]:
+        """Return open issues with their bodies, for the marker search."""
+        ...
+
+    def issue_comments(self, external_id: str) -> list[str]:
+        """Return the issue's comment bodies in the order they were written."""
+        ...
+
+    def create_issue(
+        self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None
+    ) -> str:
+        """Create one issue with its labels and milestone; return its number."""
+        ...
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Update the owned fields of one issue (here: its body)."""
+        ...
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Write one comment on an issue."""
+        ...
+
+    def open_pr_for_issue(self, external_id: str) -> dict[str, object] | None:
+        """The open delivery PR of an issue, or None: number, draft, labels."""
+        ...
+
+    def set_issue_labels(self, external_id: str, labels: tuple[str, ...]) -> None:
+        """Replace an issue's (or a PR's) labels with the given set."""
+        ...
+
+    def mark_pr_ready(self, pr: str) -> None:
+        """Take a draft pull request out of draft (a ``finish`` proposal)."""
+        ...
+
+
+@dataclass(frozen=True)
+class SplitPart:
+    """One part of a proposal: the criteria it takes and what it builds on."""
+
+    part: int
+    criteria: tuple[int, ...]
+    issue: int | None = None
+    title: str | None = None
+    depends_on: tuple[int, ...] = ()
+    depends_on_parts: tuple[int, ...] = ()
+    expected_files: tuple[str, ...] = ()
+    keeps_pr: int | None = None
+    short_name: str | None = None
+    why: str | None = None
+    rules: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SplitProposal:
+    """A split proposal as BOARD-E16 carries it: kind, parts, and context."""
+
+    kind: str
+    parts: tuple[SplitPart, ...] = ()
+    surface: str | None = None
+    target_rules: tuple[str, ...] = ()
+    attempt: int | None = None
+    pr: int | None = None
+    asked_at: str | None = None
+
+
+@dataclass(frozen=True)
+class PartGroup:
+    """One group a session makes when building a proposal from a surface.
+
+    The grouping itself is the session's judgement -- which target rules
+    belong together, and which part is the thinnest whole that works end
+    to end (BOARD-R27) comes first -- while :func:`build_surface_proposal`
+    checks the arithmetic: three to six parts, two or three criteria each,
+    every criterion and every target rule in exactly one part.
+    """
+
+    criteria: tuple[int, ...]
+    title: str | None = None
+    rules: tuple[str, ...] = ()
+    depends_on: tuple[int, ...] = ()
+    depends_on_parts: tuple[int, ...] = ()
+    expected_files: tuple[str, ...] = ()
+    keep_issue: bool = False
+    short_name: str | None = None
+    why: str | None = None
+
+
+@dataclass(frozen=True)
+class ApproveResult:
+    """What one ``approve`` run did, for the command to print."""
+
+    status: str
+    issue: int
+    created: tuple[tuple[int, int], ...] = ()
+    planned_parts: tuple[int, ...] = ()
+    kept_part: int | None = None
+    umbrella: bool = False
+    pr: int | None = None
+
+
+def split_slice_marker(issue: int, part: int) -> str:
+    """The hidden line tying a created slice to its part (BOARD-R31)."""
+    return f"<!-- devorg:split-slice {issue} part {part} -->"
+
+
+# -- the proposal object (BOARD-E16) --------------------------------------
+
+
+def _ints(value: object) -> tuple[int, ...]:
+    """A tuple of ints from a JSON list; anything else reads as empty."""
+    if not isinstance(value, list):
+        return ()
+    return tuple(int(item) for item in value if isinstance(item, int))
+
+
+def _strs(value: object) -> tuple[str, ...]:
+    """A tuple of strings from a JSON list; anything else reads as empty."""
+    if not isinstance(value, list):
+        return ()
+    return tuple(str(item) for item in value if isinstance(item, str))
+
+
+def _opt_int(value: object) -> int | None:
+    """An int from a JSON value, or None when it is not one."""
+    return value if isinstance(value, int) else None
+
+
+def proposal_from_dict(data: Mapping[str, object]) -> SplitProposal:
+    """Read one BOARD-E16 proposal object; malformed input is a SplitError."""
+    try:
+        parts = tuple(
+            SplitPart(
+                part=int(item["part"]),
+                criteria=_ints(item.get("criteria")),
+                issue=_opt_int(item.get("issue")),
+                title=str(item["title"]) if isinstance(item.get("title"), str) else None,
+                depends_on=_ints(item.get("depends_on")),
+                depends_on_parts=_ints(item.get("depends_on_parts")),
+                expected_files=_strs(item.get("expected_files")),
+                keeps_pr=_opt_int(item.get("keeps_pr")),
+                short_name=str(item["short_name"]) if isinstance(item.get("short_name"), str) else None,
+                why=str(item["why"]) if isinstance(item.get("why"), str) else None,
+                rules=_strs(item.get("rules")),
+            )
+            for item in data.get("parts") or []
+            if isinstance(item, dict)
+        )
+        return SplitProposal(
+            kind=str(data.get("kind") or ""),
+            parts=parts,
+            surface=str(data["surface"]) if isinstance(data.get("surface"), str) else None,
+            target_rules=_strs(data.get("target_rules")),
+            attempt=_opt_int(data.get("attempt")),
+            pr=_opt_int(data.get("pr")),
+            asked_at=str(data["asked_at"]) if isinstance(data.get("asked_at"), str) else None,
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        msg = f"the split proposal is malformed: {error}"
+        raise SplitError(msg) from error
+
+
+def proposal_to_dict(proposal: SplitProposal) -> dict[str, object]:
+    """The BOARD-E16 object for a proposal, ready to embed in a comment."""
+    parts: list[dict[str, object]] = []
+    for part in proposal.parts:
+        entry: dict[str, object] = {
+            "part": part.part,
+            "issue": part.issue,
+            "criteria": list(part.criteria),
+            "depends_on": list(part.depends_on),
+        }
+        if part.title is not None:
+            entry["title"] = part.title
+        if part.depends_on_parts:
+            entry["depends_on_parts"] = list(part.depends_on_parts)
+        if part.expected_files:
+            entry["expected_files"] = list(part.expected_files)
+        if part.keeps_pr is not None:
+            entry["keeps_pr"] = part.keeps_pr
+        if part.short_name is not None:
+            entry["short_name"] = part.short_name
+        if part.why is not None:
+            entry["why"] = part.why
+        if part.rules:
+            entry["rules"] = list(part.rules)
+        parts.append(entry)
+    result: dict[str, object] = {"kind": proposal.kind, "parts": parts}
+    if proposal.surface is not None:
+        result["surface"] = proposal.surface
+    if proposal.target_rules:
+        result["target_rules"] = list(proposal.target_rules)
+    if proposal.attempt is not None:
+        result["attempt"] = proposal.attempt
+    if proposal.pr is not None:
+        result["pr"] = proposal.pr
+    if proposal.asked_at is not None:
+        result["asked_at"] = proposal.asked_at
+    return result
+
+
+def parse_proposal_comment(comment: str) -> SplitProposal | None:
+    """The proposal a split comment carries, or None when it carries none.
+
+    A comment is a split proposal when it ends with the hidden
+    ``<!-- devorg:split -->`` line and holds the BOARD-E16 object in a
+    ``json`` fence. A marked comment without that block is malformed, not
+    absent: the newest proposal must be readable before anything runs.
+    """
+    if SPLIT_MARKER not in comment:
+        return None
+    match = _JSON_FENCE.search(comment)
+    if match is None:
+        msg = "the newest split proposal carries no machine-readable proposal block"
+        raise SplitError(msg)
+    try:
+        data = json.loads(match.group(1))
+    except ValueError as error:
+        msg = f"the split proposal block is not valid JSON: {error}"
+        raise SplitError(msg) from error
+    if not isinstance(data, dict):
+        msg = "the split proposal block is not a JSON object"
+        raise SplitError(msg)
+    return proposal_from_dict(data)
+
+
+def newest_proposal(comments: Sequence[str]) -> tuple[SplitProposal, int] | None:
+    """The newest split proposal and its comment's index, or None."""
+    for index in range(len(comments) - 1, -1, -1):
+        proposal = parse_proposal_comment(comments[index])
+        if proposal is not None:
+            return (proposal, index)
+    return None
+
+
+def render_proposal_comment(proposal: SplitProposal, *, first_paragraph: str) -> str:
+    """A split comment carrying a proposal: words for the operator, then JSON."""
+    block = json.dumps(proposal_to_dict(proposal), indent=2, ensure_ascii=False)
+    return f"{first_paragraph}\n\n```json\n{block}\n```\n\n{SPLIT_MARKER}\n"
+
+
+# -- validation and building ----------------------------------------------
+
+
+def _coverage_errors(
+    numbers: Iterable[int], universe: Iterable[int], *, what: str
+) -> list[str]:
+    """Every universe number in no part or in two, named one by one."""
+    placed = list(numbers)
+    errors: list[str] = []
+    for number in sorted(set(universe)):
+        count = placed.count(number)
+        if count == 0:
+            errors.append(f"{what} {number} is in no part")
+        elif count > 1:
+            errors.append(f"{what} {number} is in two parts")
+    return errors
+
+
+def _has_cycle(parts: Sequence[SplitPart]) -> bool:
+    """Whether following depends_on_parts leads back to its own part."""
+    graph = {part.part: part.depends_on_parts for part in parts}
+    visiting: set[int] = set()
+    visited: set[int] = set()
+
+    def visit(node: int) -> bool:
+        if node in visited:
+            return False
+        if node in visiting:
+            return True
+        visiting.add(node)
+        found = any(visit(neighbour) for neighbour in graph.get(node, ()))
+        visiting.discard(node)
+        visited.add(node)
+        return found
+
+    return any(visit(part.part) for part in parts)
+
+
+def validate_proposal(
+    proposal: SplitProposal,
+    *,
+    issue: int,
+    total_criteria: int,
+    target_rules: Sequence[str] = (),
+    min_parts: int = 2,
+    max_parts: int = 6,
+) -> None:
+    """Check a proposal against BOARD-R29; raise SplitError naming every fault.
+
+    Every criterion of the issue (numbered as the slice parser numbers
+    them) stands in exactly one part; when ``target_rules`` are given,
+    every one of them stands in exactly one part too and no other rule is
+    claimed. Each part keeps two or three criteria. A part that builds on
+    the issue depends on it, no part depends on itself, and no parts depend
+    in a circle. The first part builds on no other part: it is the thinnest
+    whole that works end to end (BOARD-R27), in the order the session
+    numbered them.
+    """
+    errors: list[str] = []
+    if proposal.kind not in {"split", "finish"}:
+        errors.append(f"the proposal kind {proposal.kind!r} is neither split nor finish")
+    if proposal.kind == "finish" and any(part.issue is None for part in proposal.parts):
+        errors.append("a finish proposal creates no new slice, so every part keeps the issue")
+    if proposal.kind == "split":
+        if not min_parts <= len(proposal.parts) <= max_parts:
+            errors.append(
+                f"the proposal has {len(proposal.parts)} parts, not between {min_parts} and {max_parts}"
+            )
+        numbers = [part.part for part in proposal.parts]
+        if sorted(numbers) != list(range(1, len(numbers) + 1)):
+            errors.append("the part numbers are not 1..N in order")
+        for part in proposal.parts:
+            if not 2 <= len(part.criteria) <= 3:
+                errors.append(f"part {part.part} keeps {len(part.criteria)} criteria, not 2 or 3")
+            if part.issue is not None and part.issue != issue:
+                errors.append(f"part {part.part} names issue #{part.issue}, not #{issue} or a new slice")
+            if part.issue is None and not (part.title or "").strip():
+                errors.append(f"part {part.part} is a new slice with no title")
+            if part.issue == issue and issue in part.depends_on:
+                errors.append(f"part {part.part} keeps #{issue} and also depends on it")
+            for dependency in part.depends_on_parts:
+                if dependency == part.part:
+                    errors.append(f"part {part.part} depends on itself")
+                elif dependency not in numbers:
+                    errors.append(f"part {part.part} depends on part {dependency}, which is not there")
+        if 1 in numbers:
+            first = next(part for part in proposal.parts if part.part == 1)
+            if first.depends_on_parts:
+                errors.append("part 1 builds on another part; the first part is the thinnest whole")
+        if sum(1 for part in proposal.parts if part.issue == issue) > 1:
+            errors.append(f"more than one part keeps #{issue}")
+        if _has_cycle(proposal.parts):
+            errors.append("the parts depend on each other in a circle")
+        errors.extend(
+            _coverage_errors(
+                (n for part in proposal.parts for n in part.criteria),
+                range(1, total_criteria + 1),
+                what="criterion",
+            )
+        )
+        rules = [rule for part in proposal.parts for rule in part.rules]
+        errors.extend(_coverage_errors(rules, target_rules, what="rule") if target_rules else [])
+        for rule in sorted(set(rules) - set(target_rules)):
+            errors.append(f"rule {rule} is not a target rule of the surface")
+    if errors:
+        msg = "the split proposal does not cover the issue: " + "; ".join(errors)
+        raise SplitError(msg)
+
+
+def build_surface_proposal(
+    *,
+    issue: int,
+    criteria_texts: Sequence[str],
+    surface: SpecSurface,
+    groups: Sequence[PartGroup],
+    min_parts: int = 3,
+    max_parts: int = 6,
+) -> SplitProposal:
+    """Build a validated proposal from a session's grouping of a surface.
+
+    ``groups`` is the session's judgement made explicit: the target rules
+    of ``surface`` grouped into parts, first the thinnest whole that works
+    end to end (BOARD-R27), each part naming the criteria numbers it takes
+    (the criteria themselves stay the issue's words, checked here by
+    number against ``criteria_texts``). Three to six parts by default --
+    the shape of the hand-made run this replaces -- each keeping two or
+    three criteria, with every criterion and every target rule in exactly
+    one part. A group that keeps the issue (``keep_issue``) proposes the
+    timeout shape of BOARD-E8; otherwise every part is a new slice and the
+    issue is the umbrella they split from.
+    """
+    parts = tuple(
+        SplitPart(
+            part=index,
+            criteria=group.criteria,
+            issue=issue if group.keep_issue else None,
+            title=None if group.keep_issue else group.title,
+            depends_on=group.depends_on,
+            depends_on_parts=group.depends_on_parts,
+            expected_files=group.expected_files,
+            short_name=group.short_name,
+            why=group.why,
+            rules=group.rules,
+        )
+        for index, group in enumerate(groups, start=1)
+    )
+    proposal = SplitProposal(
+        kind="split",
+        parts=parts,
+        surface=surface.name,
+        target_rules=surface.target_ids(),
+    )
+    validate_proposal(
+        proposal,
+        issue=issue,
+        total_criteria=len(criteria_texts),
+        target_rules=surface.target_ids(),
+        min_parts=min_parts,
+        max_parts=max_parts,
+    )
+    return proposal
+
+
+def labels_for_new_slice(old_labels: Iterable[str]) -> tuple[str, ...]:
+    """A new slice's labels: the old priority and areas, plus delivery, ready."""
+    copied = [label for label in old_labels if label.startswith(("prio:", "area:"))]
+    labels = [*copied, "type:delivery", READY_LABEL]
+    return tuple(dict.fromkeys(labels))
+
+
+# -- rendering the slice bodies and comments ------------------------------
+
+
+def _day(when: datetime) -> str:
+    """A date as the board writes one: ``2 Dec``, never with a leading zero."""
+    return f"{when.day} {when.strftime('%b')}"
+
+
+def _when(when: datetime) -> str:
+    """An absolute moment as BOARD-R7 writes one: ``2 Dec at 09:31 CET``."""
+    zone = when.tzname() or "UTC"
+    return f"{_day(when)} at {when.strftime('%H:%M')} {zone}"
+
+
+def render_slice_body(
+    *,
+    issue: int,
+    total_criteria: int,
+    epic: int | None,
+    part: SplitPart,
+    criteria_texts: Mapping[int, str],
+    depends_on: tuple[tuple[int, str | None], ...],
+    expected_files: tuple[str, ...],
+    when: datetime,
+) -> str:
+    """One new slice's body in the template shape of BOARD-E9.
+
+    The criteria stand word for word; ``## Why`` says from which issue and
+    when it was split, with the operator's approval, and the session's own
+    words for this part when it gave any. The hidden marker is the last
+    line, which a second run looks for before creating the part again.
+    """
+    lines: list[str] = []
+    if epic is not None:
+        lines.append(f"Part of epic #{epic}")
+        lines.append("")
+    if part.short_name:
+        lines.append(f"Short name: {part.short_name}")
+        lines.append("")
+    lines.extend(["## Why", ""])
+    lines.append(f"Split from #{issue} on {_day(when)}, with the operator's approval.")
+    if part.why:
+        lines.extend(part.why.splitlines())
+    else:
+        noun = "criterion" if len(part.criteria) == 1 else "criteria"
+        lines.append(
+            f"This slice takes {len(part.criteria)} of #{issue}'s {total_criteria} "
+            f"acceptance {noun}, word for word."
+        )
+    lines.extend(["", "## Acceptance criteria", ""])
+    lines.extend(f"- [ ] {criteria_texts[number]}" for number in part.criteria)
+    lines.extend(["", "## Expected files", ""])
+    lines.extend(f"- {path}" for path in expected_files)
+    lines.extend(["", "## Depends on", ""])
+    if depends_on:
+        lines.extend(
+            f"- #{number} {title}".rstrip() if title else f"- #{number}"
+            for number, title in depends_on
+        )
+    else:
+        lines.append("- nothing")
+    lines.extend(["", split_slice_marker(issue, part.part)])
+    return "\n".join(lines) + "\n"
+
+
+def render_answered_comment(
+    *,
+    issue: int,
+    proposal: SplitProposal,
+    created: Mapping[int, int],
+    kept_part: int | None,
+    pr: int | None,
+    when: datetime,
+) -> str:
+    """The ``answered`` comment a carried-out split writes (BOARD-E10)."""
+    if proposal.kind == "finish":
+        lead = f"**Answered.** The operator approved finishing #{issue} on {_when(when)}."
+        sentences = [lead]
+    else:
+        lead = f"**Answered.** The operator approved the split of #{issue} on {_when(when)}."
+        clauses: list[str] = []
+        for part in proposal.parts:
+            numbers = criteria_numbers_text(part.criteria)
+            if part.part == kept_part:
+                clauses.append(f"#{issue} keeps criteria {numbers}")
+            else:
+                clauses.append(f"the new #{created[part.part]} takes criteria {numbers}")
+        sentences = [lead, ", ".join(clauses[:-1]) + (", and " if len(clauses) > 1 else "") + clauses[-1] + "." if clauses else lead]
+    lines = [*sentences, ""]
+    if kept_part is not None:
+        keeps_pr = next(
+            (part.keeps_pr for part in proposal.parts if part.part == kept_part), None
+        )
+        shown_pr = keeps_pr if keeps_pr is not None else (pr if proposal.kind == "split" else None)
+        if shown_pr is not None:
+            lines.append(
+                f"The next attempt on #{issue} goes on from the branch of draft pull request #{shown_pr}."
+            )
+    for part in proposal.parts:
+        if part.part == kept_part or part.part not in created:
+            continue
+        waited_on = [created[dep] for dep in part.depends_on_parts if dep in created]
+        waited_on.extend(number for number in part.depends_on)
+        for number in waited_on:
+            lines.append(f"#{created[part.part]} depends on #{number}, so it waits until #{number} is merged.")
+    if lines[-1] != "":
+        lines.append("")
+    lines.append(ANSWERED_MARKER)
+    return "\n".join(lines) + "\n"
+
+
+# -- carrying a proposal out (BOARD-R30) -----------------------------------
+
+
+def _labels_of(raw: object) -> tuple[str, ...]:
+    """An issue's label names from a board row (names or API objects)."""
+    if not isinstance(raw, list):
+        return ()
+    labels: list[str] = []
+    for item in raw:
+        if isinstance(item, str):
+            labels.append(item)
+        elif isinstance(item, dict) and isinstance(item.get("name"), str):
+            labels.append(str(item["name"]))
+    return tuple(labels)
+
+
+def _existing_slices(board: SplitBoard, issue: int) -> dict[int, int]:
+    """Part numbers already created for this issue, found by hidden marker."""
+    found: dict[int, int] = {}
+    for raw in board.fetch_changes():
+        body = str(raw.get("body") or "")
+        for source, part in _SPLIT_SLICE.findall(body):
+            if int(source) == issue:
+                found[int(part)] = int(str(raw.get("external_id") or "0"))
+    return found
+
+
+def _criteria_texts(
+    board: SplitBoard,
+    issue: int,
+    proposal: SplitProposal,
+    existing: Mapping[int, int],
+    total: int,
+) -> dict[int, str]:
+    """Criterion texts by number, from the issue and any slice already made.
+
+    On a resume after the old body was already rewritten, the moved
+    criteria texts live only in the slices an earlier run created; reading
+    them back (in part order) restores the word-for-word text without ever
+    guessing it.
+    """
+    texts: dict[int, str] = {}
+    old = board.read_issue(str(issue))
+    for criterion in parse_slice(str(old.get("body") or "")).criteria:
+        texts[criterion.n] = criterion.text
+    for part in proposal.parts:
+        number = existing.get(part.part)
+        if number is None:
+            continue
+        made = parse_slice(str(board.read_issue(str(number)).get("body") or ""))
+        for criteria_number, made_criterion in zip(part.criteria, made.criteria, strict=False):
+            if criteria_number in texts and texts[criteria_number] != made_criterion.text:
+                msg = f"criterion {criteria_number} reads two ways on #{issue} and #{number}"
+                raise SplitError(msg)
+            texts.setdefault(criteria_number, made_criterion.text)
+    del total  # the caller checks coverage; texts for unmade parts must exist there
+    return texts
+
+
+def carry_out_split(
+    board: SplitBoard,
+    issue_number: str | int,
+    *,
+    now: datetime,
+    dry_run: bool = False,
+) -> ApproveResult:
+    """Carry out the newest split proposal of one issue, exactly once.
+
+    Reads the issue and its comments, takes the newest ``devorg:split``
+    proposal, and -- in BOARD-R30's order -- creates each new slice,
+    rewrites the old issue's criteria with a line naming what moved,
+    writes the ``answered`` comment, and takes ``needs:split`` off the
+    issue and its pull request. An umbrella no part keeps also loses
+    ``ready`` and gains the ``## Split into`` list. A part already created
+    (found by its hidden marker) is not created twice, so a run that
+    stopped in the middle goes on where it stopped, and a run after a
+    finished carry-out writes nothing at all. With ``dry_run`` nothing is
+    written: the result names the parts that would be created.
+
+    Raises :class:`SplitError` -- changing nothing -- when no proposal is
+    proposed, when the proposal does not cover the issue, when a delivery
+    of the issue is in flight, or when a new slice would have no files.
+    """
+    issue = int(str(issue_number).removeprefix("#"))
+    old = board.read_issue(str(issue))
+    old_body = str(old.get("body") or "")
+    old_labels = _labels_of(old.get("labels"))
+    milestone_raw = old.get("milestone")
+    milestone = str(milestone_raw) if isinstance(milestone_raw, str) and milestone_raw else None
+    comments = board.issue_comments(str(issue))
+    newest = newest_proposal(comments)
+    if newest is None:
+        msg = f"no split is proposed for #{issue}; split it by hand"
+        raise SplitError(msg)
+    proposal, proposal_index = newest
+    existing = _existing_slices(board, issue)
+    created_known = {part: existing[part] for part in existing if any(p.part == part for p in proposal.parts)}
+    if any(ANSWERED_MARKER in comment for comment in comments[proposal_index + 1 :]):
+        kept = next((p.part for p in proposal.parts if p.issue == issue), None)
+        return ApproveResult(
+            status="already_done",
+            issue=issue,
+            created=tuple(sorted(created_known.items())),
+            kept_part=kept,
+            umbrella=proposal.kind == "split" and kept is None,
+        )
+
+    form = parse_slice(old_body)
+    texts = _criteria_texts(board, issue, proposal, existing, len(form.criteria))
+    total = max([len(form.criteria), *(n for p in proposal.parts for n in p.criteria), 0])
+    for part in proposal.parts:
+        for number in part.criteria:
+            if number not in texts:
+                msg = f"criterion {number} of #{issue} cannot be read word for word"
+                raise SplitError(msg)
+    validate_proposal(
+        proposal,
+        issue=issue,
+        total_criteria=total,
+        target_rules=proposal.target_rules or tuple(
+            rule for part in proposal.parts for rule in part.rules
+        ),
+    )
+    kept_part = next((p.part for p in proposal.parts if p.issue == issue), None)
+    umbrella = proposal.kind == "split" and kept_part is None
+
+    pr_row = board.open_pr_for_issue(str(issue))
+    pr_number: int | None = None
+    pr_labels: tuple[str, ...] = ()
+    if pr_row is not None:
+        pr_text = str(pr_row.get("number") or "")
+        pr_number = int(pr_text) if pr_text.isdigit() else None
+        pr_labels = _labels_of(pr_row.get("labels"))
+        awaiting_split = bool(pr_row.get("draft")) and NEEDS_SPLIT_LABEL in pr_labels
+        if not awaiting_split:
+            msg = (
+                f"a delivery of #{issue} is in flight (pull request #{pr_text}); "
+                "a split never runs while a delivery is in flight"
+            )
+            raise SplitError(msg)
+    if proposal.pr is not None and pr_number is None:
+        pr_number = proposal.pr
+
+    # Preflight: every new slice must have a title (validated) and files,
+    # resolved before anything is created, so a run never starts and stops
+    # on a part it cannot make.
+    files_by_part: dict[int, tuple[str, ...]] = {}
+    for part in proposal.parts:
+        if part.issue == issue:
+            continue
+        files = part.expected_files or form.expected_files
+        if not files:
+            msg = f"part {part.part} names no expected files, and #{issue} lists none to copy"
+            raise SplitError(msg)
+        files_by_part[part.part] = files
+
+    new_parts = [p.part for p in proposal.parts if p.issue != issue]
+    if dry_run:
+        return ApproveResult(
+            status="planned" if proposal.kind == "split" else "planned",
+            issue=issue,
+            planned_parts=tuple(new_parts),
+            kept_part=kept_part,
+            umbrella=umbrella,
+            pr=pr_number,
+        )
+
+    if proposal.kind == "finish":
+        if pr_number is not None:
+            board.mark_pr_ready(str(pr_number))
+        board.add_issue_comment(
+            str(issue),
+            render_answered_comment(
+                issue=issue, proposal=proposal, created={}, kept_part=None, pr=pr_number, when=now
+            ),
+        )
+        _remove_labels(board, str(issue), old_labels, (NEEDS_SPLIT_LABEL,))
+        if pr_number is not None:
+            _remove_labels(board, str(pr_number), pr_labels, (NEEDS_SPLIT_LABEL,))
+        return ApproveResult(
+            status="carried_out", issue=issue, kept_part=kept_part, pr=pr_number
+        )
+
+    created: dict[int, int] = dict(created_known)
+    titles: dict[int, str] = {issue: str(old.get("title") or "")}
+    for part in proposal.parts:
+        if part.title:
+            titles[part.part] = part.title
+    for part in proposal.parts:
+        if part.issue == issue or part.part in created:
+            if part.part in created and part.title is None:
+                made_title = str(board.read_issue(str(created[part.part])).get("title") or "")
+                titles[created[part.part]] = made_title
+            continue
+        depends = _resolved_depends(part, created, titles, board)
+        body = render_slice_body(
+            issue=issue,
+            total_criteria=total,
+            epic=form.epic,
+            part=part,
+            criteria_texts=texts,
+            depends_on=depends,
+            expected_files=files_by_part[part.part],
+            when=now,
+        )
+        number = board.create_issue(
+            title=part.title or "",
+            body=body,
+            labels=labels_for_new_slice(old_labels),
+            milestone=milestone,
+        )
+        created[part.part] = int(number)
+        titles[int(number)] = part.title or ""
+
+    kept_criteria: tuple[Criterion, ...] = ()
+    if kept_part is not None:
+        kept = next(p for p in proposal.parts if p.part == kept_part)
+        ticked = {criterion.n: criterion.ticked for criterion in form.criteria}
+        kept_criteria = tuple(
+            Criterion(n=number, ticked=ticked.get(number, False), text=texts[number])
+            for number in kept.criteria
+        )
+    moved = tuple(
+        (part.criteria, created[part.part])
+        for part in proposal.parts
+        if part.issue != issue
+    )
+    split_into = (
+        tuple((created[part.part], part.title or "") for part in proposal.parts if part.issue != issue)
+        if umbrella
+        else None
+    )
+    new_body = rewrite_after_split(
+        old_body, kept=kept_criteria, moved=moved, split_into=split_into
+    )
+    if new_body != old_body:
+        board.update_issue(str(issue), {"body": new_body})
+    board.add_issue_comment(
+        str(issue),
+        render_answered_comment(
+            issue=issue,
+            proposal=proposal,
+            created=created,
+            kept_part=kept_part,
+            pr=pr_number,
+            when=now,
+        ),
+    )
+    remove = (NEEDS_SPLIT_LABEL, READY_LABEL) if umbrella else (NEEDS_SPLIT_LABEL,)
+    _remove_labels(board, str(issue), old_labels, remove)
+    if pr_number is not None:
+        _remove_labels(board, str(pr_number), pr_labels, (NEEDS_SPLIT_LABEL,))
+    return ApproveResult(
+        status="carried_out",
+        issue=issue,
+        created=tuple(sorted(created.items())),
+        kept_part=kept_part,
+        umbrella=umbrella,
+        pr=pr_number,
+    )
+
+
+def _resolved_depends(
+    part: SplitPart,
+    created: Mapping[int, int],
+    titles: dict[int, str],
+    board: SplitBoard,
+) -> tuple[tuple[int, str | None], ...]:
+    """A part's dependencies as issue numbers with titles, resolved in order."""
+    resolved: list[tuple[int, str | None]] = []
+    numbers = [*part.depends_on, *(created[p] for p in part.depends_on_parts if p in created)]
+    for number in numbers:
+        title = titles.get(number)
+        if title is None:
+            title = str(board.read_issue(str(number)).get("title") or "") or None
+            titles[number] = title or ""
+        resolved.append((number, title or None))
+    return tuple(resolved)
+
+
+def _remove_labels(
+    board: SplitBoard, number: str, current: tuple[str, ...], remove: Iterable[str]
+) -> None:
+    """Take labels off an issue or PR, writing only when something changes."""
+    dropping = set(remove)
+    remaining = tuple(label for label in current if label not in dropping)
+    if remaining != current:
+        board.set_issue_labels(number, remaining)
+
+
+__all__ = [
+    "ANSWERED_MARKER",
+    "NEEDS_SPLIT_LABEL",
+    "READY_LABEL",
+    "SPLIT_MARKER",
+    "ApproveResult",
+    "PartGroup",
+    "SplitBoard",
+    "SplitError",
+    "SplitPart",
+    "SplitProposal",
+    "build_surface_proposal",
+    "carry_out_split",
+    "labels_for_new_slice",
+    "newest_proposal",
+    "parse_proposal_comment",
+    "proposal_from_dict",
+    "proposal_to_dict",
+    "render_answered_comment",
+    "render_proposal_comment",
+    "render_slice_body",
+    "split_slice_marker",
+    "validate_proposal",
+]

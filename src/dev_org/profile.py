@@ -139,7 +139,7 @@ def resolve_profile(env: Mapping[str, str] | None = None) -> ContextProfile:
 #: the hub surface; ``reconstruct`` (durable-log recovery) and ``sessions``
 #: (client-session administration) are hub recovery/administration.
 PRIVILEGED_COMMANDS: frozenset[str] = frozenset(
-    {"deliver", "work", "merge", "reconstruct", "steer", "sessions"}
+    {"approve", "deliver", "work", "merge", "reconstruct", "steer", "sessions"}
 )
 
 
