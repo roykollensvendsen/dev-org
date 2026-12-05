@@ -11,6 +11,7 @@ import json
 
 from dev_org import cli
 from dev_org.cli import _loop_event_sink
+from dev_org.service import _read_trace_records
 
 
 def test_the_loop_sink_writes_the_runners_task_id(tmp_path, monkeypatch) -> None:
@@ -36,3 +37,21 @@ def test_a_sink_event_without_an_external_id_is_harmless(tmp_path, monkeypatch) 
     record = json.loads(trace.read_text(encoding="utf-8").splitlines()[0])
     assert record["task_id"] == ""
     assert record["event_type"] == "loop.no_eligible"
+
+
+def test_the_trace_reader_skips_a_torn_final_line(tmp_path) -> None:
+    """A kill mid-append must not stop the loop: a torn line is skipped.
+
+    Regression for the 2026-12-05 night, when a loop killed mid-write left
+    a torn JSON line at the trace tail; the reader's tolerance is the
+    property LOG-R24 pins (the writer's atomic append is its other half).
+    """
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(
+        '{"event_type": "loop.picked", "task_id": "t-GH-1"}\n'
+        '{"event_type": "task.progress", "task_id": "t-GH-1", "occurred_at": "2026-12-05T09:0'
+    )
+
+    records = _read_trace_records(trace)
+
+    assert [record["event_type"] for record in records] == ["loop.picked"]
