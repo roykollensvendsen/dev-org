@@ -256,6 +256,12 @@ def build_parser() -> argparse.ArgumentParser:
                 nargs="?",
                 help="the issue number whose readiness to report",
             )
+        if name == "log":
+            subparser.add_argument(
+                "issue",
+                nargs="?",
+                help="the issue number whose events to show (the whole log when absent)",
+            )
         if name == "approve":
             subparser.add_argument(
                 "issue",

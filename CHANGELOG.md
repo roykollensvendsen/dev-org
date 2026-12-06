@@ -8,6 +8,29 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The log page folds, filters, follows and speaks JSON (issue #391,
+  epic #198; LOG-R8 and LOG-R16 to LOG-R21 and LOG-R23 in the
+  outside-in specification). `dev-org log` shows the newest 200 events
+  that match the question when `--since` is absent, counted before
+  folding and oldest first, and `--since` lifts the limit;
+  `dev-org log 13` shows the events of #13 only, with #13 as line 1.
+  `--since` and `--until` read the page's time forms — `09:15`,
+  `2026-12-01`, `2026-12-01T09:15`, `2h` or `today` — and a time that
+  cannot be read, `--until` before `--since`, or `--follow` with
+  `--until` is a usage error with exit code 2 and nothing on stdout.
+  Neighbouring `edited` and `idle` repeats fold into one line that
+  shows time, never a count of looks. `--follow` prints the same view,
+  line 1 once, then keeps reading until Ctrl-C: a new event adds its
+  line, a fold that grows rewrites its own lines, and the live line
+  says the clock and what needs you. `--json` prints the same events
+  as `dev-org.event.v1` records, one per line and nothing else, and an
+  error is one `dev-org.error.v1` object on stderr. A step that took
+  time says how long on the line that ends it, an attempt's end and
+  `closed` carry their `used:` line as the engine reported it — summed
+  from the exact numbers and never estimated — and when the log store
+  cannot be read, only the error of CLI-R18 is printed with exit code
+  3, its `why:` naming the cause and, when the hub holds the `LOG
+  DOWN` event, since when.
 - The log page reads at any width (issue #390, epic #198; LOG-R10 to
   LOG-R15 in the outside-in specification): `dev-org log` prints the log
   as the page the operator reads. Every event is one line of at most 80
