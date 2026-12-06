@@ -21,7 +21,7 @@
 
 set -u
 
-LOG="$HOME/.config/dev-org/night-watch.log"
+LOG="${NIGHT_WATCH_LOG:-$HOME/.config/dev-org/night-watch.log}"
 INTERVAL="${NIGHT_WATCH_INTERVAL:-20}"   # seconds between rounds
 LOOP_PATTERN="dev-org work --loop"
 REPO="roykollensvendsen/dev-org"
@@ -48,8 +48,11 @@ loop_running() {
 #: never answers) would sit alive and silent for the whole night. The lease
 #: TTL (issue #253) makes the restart safe: the stuck run's claim expires and
 #: a fresh loop takes the issue over.
-STUCK_AFTER_S=600   # 10 minutes without any new event
-LOOP_EVENTS="$HOME/.config/dev-org/follow.jsonl"
+STUCK_AFTER_S=1200   # 20 minutes: an in-flight attempt gets its full 30-min window, a real hang still dies
+LOOP_EVENTS="${LOOP_EVENTS:-$HOME/.config/dev-org/follow.jsonl}"
+#: Where scripts/night-blockage.sh writes its operator notice; the health
+#: call names it when a blockage is active.
+BLOCKED_FILE="${BLOCKED_FILE:-$HOME/.config/dev-org/BLOCKED.md}"
 
 loop_stuck() {
     # A loop is stuck only when it has been alive long enough to have
@@ -87,6 +90,8 @@ last_event_epoch() {
 
 ensure_loop_healthy() {
     if ! loop_running; then
+        # Test hook: a --health test never starts the real loop.
+        [ "${NIGHT_WATCH_NO_START:-0}" = "1" ] && return 0
         start_loop
         return
     fi
@@ -103,8 +108,29 @@ ensure_loop_healthy() {
 
 start_loop() {
     # A fresh loop, once per round; nohup keeps it alive after the watch dies.
-    (cd "$DEV_ORG_HOME" && nohup uv run dev-org work --loop --interval 60 >>"$LOG" 2>&1 &)
+    # OPENAI_API_KEY is unset so the engine's own key (the configured
+    # provider) is used, never a stray environment key.
+    (cd "$DEV_ORG_HOME" && env -u OPENAI_API_KEY nohup uv run dev-org work --loop --interval 60 >>"$LOG" 2>&1 &)
     log "loop started"
+}
+
+#: A delivery that fails leaves a local branch/worktree with uncommitted work
+#: (disk full, engine death). GitHub does not know about that branch, so the
+#: loop keeps picking the issue and every delivery refuses "has uncommitted
+#: work from an aborted delivery" — grinding with result:1 without progress
+#: (Dec 2026). Instead of grinding silently, the watch asks
+#: scripts/night-blockage.sh each round; that script detects a blockage
+#: (disk, aborted branches, a run of failed deliveries) and writes a clear
+#: BLOCKED notice with the exact resume commands, so the operator is told
+#: loudly and can fix and resume easily. The detection lives in its own
+#: script so the health cron, the morning report, and the regression tests
+#: use the exact same check (no drift).
+check_blockage() {
+    local blocked=false
+    if ! bash "$DEV_ORG_HOME/scripts/night-blockage.sh" "$@"; then
+        blocked=true
+    fi
+    [ "$blocked" = false ]
 }
 
 # Rebase one PR's branch on origin/main in a throwaway clone. Never
@@ -192,21 +218,32 @@ if [ "${1:-}" = "--health" ]; then
         log "watch was dead; this run takes over"
     fi
     ensure_loop_healthy
-    if [ "$watch_alive" = false ]; then
+    # Test hook: a --health test never starts the real loop nor calls gh.
+    if [ "$watch_alive" = false ] && [ "${NIGHT_WATCH_NO_START:-0}" != "1" ]; then
         merge_green_prs 2 >/dev/null 2>&1
     fi
+    # A blockage (grinding, disk, aborted branches) must be visible to every
+    # health call, not only the loop's own rounds — the health call is the
+    # operator's 30-minute window into the rig.
+    check_blockage || blocked=true
 
     now=$(date '+%H:%M')
     loop_pid=$(pgrep -f "$LOOP_PATTERN" | head -1 || echo dead)
     last_epoch=$(last_event_epoch)
     last=$( [ "$last_epoch" -gt 0 ] && date -d @"$last_epoch" '+%H:%M:%S' || echo none)
-    printf '%s health: loop=%s last_event=%s\n' "$now" "$loop_pid" "$last" >>"$LOG"
-    echo "night-watch health: loop=$loop_pid last_event=$last"
+    if [ "${blocked:-false}" = true ]; then
+        printf '%s health: loop=%s last_event=%s BLOCKED (see %s)\n' "$now" "$loop_pid" "$last" "$BLOCKED_FILE" >>"$LOG"
+        echo "night-watch health: loop=$loop_pid last_event=$last BLOCKED (see $BLOCKED_FILE)"
+    else
+        printf '%s health: loop=%s last_event=%s\n' "$now" "$loop_pid" "$last" >>"$LOG"
+        echo "night-watch health: loop=$loop_pid last_event=$last"
+    fi
     exit 0
 fi
 while true; do
     ensure_loop_healthy
     merge_green_prs  # unlimited: the loop may rebase everything
+    check_blockage
     # Keep the log bounded: a long night writes a lot.
     if [ "$(wc -l <"$LOG" 2>/dev/null || echo 0)" -gt "$LOG_CAP_LINES" ]; then
         tail -n "$LOG_CAP_LINES" "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"
