@@ -299,7 +299,7 @@ An engine-independent checkpoint must contain the goal and criteria revision, ma
 
 Register the wait condition durably and check whether the event has already occurred. Periodic, cheap reconciliation must fetch lost events. An inactive queue must entail zero model calls and zero active agent processes. A durable receiver for events must still be available, or be wakable by the infrastructure.
 
-**Progress requirements:** The project states a measurable deadline from "ready issue and free qualified capacity" to start. Heartbeats and verifiable progress are measured separately. On repeated failure a bounded attempt and cost budget is used. The service can switch strategy, hand over, or escalate. On total resource shortage the view must state what blocks and what would wake the work.
+**Progress requirements:** The project states a measurable deadline from "ready issue and free qualified capacity" to start. Heartbeats and verifiable progress are measured separately. On repeated failure a bounded attempt and cost budget is used. The service can switch strategy, hand over, or escalate. On total resource shortage the view must state what blocks and what would wake the work. A continuous orchestration loop must detect a run that repeatedly fails the same blockage with no verifiable progress and stop escalating it — writing one clear, operator-readable blockage notice naming the cause and the exact resume action — rather than grinding an unbounded repeat of the same attempt. A reservation or resource shortage that removes capacity must be reported to the operator, never absorbed silently.
 
 ## 6. Test cost, integration, and conflicts
 
