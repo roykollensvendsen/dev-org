@@ -49,6 +49,7 @@ COMMAND_HELP: dict[str, str] = {
     "inbox": "a session reads its own durable message inbox",
     "interrupt": "ask a running work --loop to stop gracefully at its next boundary",
     "knowledge": "share or query a durable knowledge item (experience memory)",
+    "log": "the log page: what happened, one event per line, at any width",
     "merge": "arm gated auto-merge for one PR at a time, or switch it off",
     "message": "send a question, answer, or handover on a task's thread",
     "model": "show how a delivery's engine model is chosen",
@@ -93,6 +94,11 @@ _ATTEMPT = Option(
     dest="attempt_id",
 )
 _TEXT = Option(("--text",), "the text to send")
+_NARROW = Option(
+    ("--narrow",),
+    "show the 40-column form even when the terminal is wider",
+    action="store_true",
+)
 
 #: The identity-scope options the operator surfaces (session, steer) share.
 _IDENTITY: tuple[Option, ...] = (
@@ -192,6 +198,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             dest="authorized_projects",
         ),
     ),
+    "log": (_NARROW,),
     "interrupt": (),
     "message": (
         _TASK,

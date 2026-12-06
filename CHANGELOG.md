@@ -8,6 +8,22 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The log page reads at any width (issue #390, epic #198; LOG-R10 to
+  LOG-R15 in the outside-in specification): `dev-org log` prints the log
+  as the page the operator reads. Every event is one line of at most 80
+  columns in four columns — time, issue, a word from the closed
+  catalogue, the text — with two spaces between them, and the narrow form
+  fits 40 columns: the first line holds time, issue and word, and the
+  text and every detail line follow below it, two columns in. Every view
+  opens with two lines: the count of what needs the operator with the
+  first alarm that holds in front, and the project, the time of reading
+  and the zone, once. Times are local on screen and UTC in the record, a
+  day line stands before the first event and at every change of day, the
+  word column holds only the catalogue's words or `unknown event`, and no
+  text is lost to the width: a title or a commit subject is cut after its
+  last whole word, and any other text wraps. Folding, filters,
+  following, `--json`, the step durations and the failure exit are the
+  next slices of the log page.
 - The loop writes truthfully into the log (issue #389, epic #198;
   LOG-R5, LOG-R6 and LOG-R7 in the outside-in specification). Every start
   the loop opens it also closes: a start left behind by a dead loop is ended

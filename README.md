@@ -167,6 +167,30 @@ eval "$(dev-org completion bash)"        # bash
 source <(dev-org completion zsh)         # zsh
 ```
 
+`dev-org log` is the log page: the log is the only record of what dev-org
+did, and this is its printed form. Every event is one line of at most 80
+columns in four columns — time, issue, a word from the closed catalogue,
+the text — and the narrow form fits 40 columns on a phone. Every view
+opens with two lines: the count of what needs the operator, with the first
+alarm that holds in front, and the project, the time of reading and the
+zone. The command's own surface:
+
+```console
+$ dev-org log --help
+usage: dev-org log [-h] [--narrow]
+
+Show the log: every event as one line of four columns, oldest first. The view
+opens with the two lines every view opens with: the count of what needs the
+operator, with the first alarm that holds in front, and the project, the time
+of reading and the zone. The whole log is shown; filters, folding and
+following are the next slice of the log page. The narrow form (40 columns) is
+chosen when the terminal is narrower than 80 columns, or with --narrow.
+
+options:
+  -h, --help  show this help message and exit
+  --narrow    show the 40-column form even when the terminal is wider
+```
+
 `dev-org follow` is the organisation's event stream: it reads the durable
 event log (PostgreSQL, issue #90) and prints each event with its timestamp —
 the moment, event type, task, attempt, the engine/model that ran it, and the
