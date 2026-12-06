@@ -131,11 +131,74 @@ jobs:
       - name: Messages in English
         run: python scripts/english.py ${{ steps.range.outputs.range }}
 
+  # A docs-only PR still must not smuggle in a letter English never uses,
+  # and the few tests that read documents (README, AGENTS.md, the spec,
+  # decisions) must still see the change they depend on — so this job runs
+  # exactly those tests, plus nothing else, instead of a full suite over
+  # 900 tests. The push to main runs the full `checks` suite regardless,
+  # so a documents test missed here cannot land on main unverified.
+  # Which files a pull request (or push) touches decides what needs to run.
+  # A docs-only change cannot break Python code, so it must not pay for the
+  # full suite (mypy + coverage over 900 tests); it needs only the English
+  # gate plus the few tests that read documents. `code` covers everything
+  # that can affect running code — including the workflow itself, because a
+  # CI change must be checked by CI. The push to main runs the full suite
+  # regardless of `changes` (see the `checks` job's if), so a docs change
+  # whose real gate was missed cannot land on main unverified.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.changed.outputs.code }}
+      docs: ${{ steps.changed.outputs.docs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Which kinds of files changed
+        id: changed
+        run: |
+          if [ -n "${{ github.event.pull_request.base.sha }}" ]; then
+            range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            before='${{ github.event.before }}'
+            if [ -n "$before" ] && [ "$before" != "0000000000000000000000000000000000000000" ] \
+               && git cat-file -e "$before^{commit}" 2>/dev/null; then
+              range="$before..${{ github.sha }}"
+            else
+              range=""
+            fi
+          fi
+          if [ -z "$range" ]; then
+            # First commit or unknown base: run everything; it is cheap to be safe.
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          code=false
+          docs=false
+          for f in $(git diff --name-only "$range"); do
+            case "$f" in
+              src/*|tests/*|pyproject.toml|uv.lock|.github/workflows/*|scripts/*.py)
+                code=true ;;
+              *)
+                docs=true ;;
+            esac
+          done
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "docs=$docs" >> "$GITHUB_OUTPUT"
+
   checks:
     runs-on: ubuntu-latest
     # The default is 360; the suite runs twice (its own step and the
     # project's own check), so allow for both full runs plus lint and types.
     timeout-minutes: 15
+    needs: changes
+    # The job always runs, so the required `checks (3.14)` status exists on
+    # every PR; only the heavy steps are skipped on a docs-only change. A
+    # push to main always pays for the full suite: main is the last line of
+    # defence, so a docs change whose real gate was missed cannot land
+    # unverified.
     strategy:
       fail-fast: false           # one version failing should not hide another
       matrix:                    # every version pyproject.toml claims to support
@@ -176,15 +239,23 @@ jobs:
       # --locked alone would install only the runtime dependencies and the
       # lint / type / test steps below would find no ruff, mypy or pytest.
       - run: uv sync --locked --all-extras
+      # On a docs-only change nothing that can affect Python code changed, so
+      # lint, types and the suite are skipped; the document-reading tests at
+      # the end are then the only steps that still need to see the change.
+      # A push to main runs every step below regardless (see the matrix's
+      # `if` on the suite steps).
       - name: Lint and format
+        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
         run: uv run ruff check . && uv run ruff format --check .
       - name: Types
+        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
         run: uv run mypy src
       - name: Let the backup tests use the service's own pg_dump
         # tests/test_backup.py runs pg_dump/pg_restore inside the database
         # container so the tools match the server version. The service
         # container is the only postgres:16 container on this runner; without
         # its name the backup tests would skip even though the database is up.
+        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
         run: |
           name=$(docker ps --filter "ancestor=postgres:16" --format '{{.Names}}' | head -n 1)
           if [ -z "$name" ]; then
@@ -195,10 +266,23 @@ jobs:
       - name: The rules that guard the rules
         # Coverage is measured and printed, with no threshold yet: a number
         # picked before there is data is a guess with a gate on it.
+        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
         run: uv run pytest -q -p no:cacheprovider --strict-markers --cov
       - name: The project's own check
         # dev-org check runs the same fast gates (ruff, format, mypy, pytest)
         # the individual steps above run, plus the database tests once more
         # against the postgres service. It is the check a delivery runner
         # invokes, so CI proves that command itself stays green.
+        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
         run: uv run dev-org check
+      # A docs-only change still must not smuggle in a letter English never
+      # uses, and the few tests that read documents (README, AGENTS.md, the
+      # spec, decisions) still need to see the change they depend on.
+      - name: Documents stay English and the reading tests still pass
+        if: needs.changes.outputs.code != 'true'
+        run: |
+          uv run pytest -q -p no:cacheprovider \
+            tests/test_english_only.py \
+            tests/test_documented_commands.py \
+            tests/test_documentation.py \
+            tests/test_acceptance_references.py
