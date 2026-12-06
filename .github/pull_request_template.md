@@ -40,6 +40,13 @@
       before, in words somebody who has never seen this project could follow.
       Everything above the details section states that intent and what changed,
       without requiring a file name, setting or abbreviation to be explained.
+- [ ] No body claims checks passed. CI and the checks above show what ran and
+      what it showed; a claim in the body is not evidence.
+- [ ] One commit is one change: every commit on this branch passes the
+      project's checks alone, because a rebase puts each of them on main by
+      itself.
+- [ ] Every commit's type follows what changed, never who made it: a change
+      to tests only is `test`, to documents only `docs`.
 - [ ] The PR body ends with a `Closes #N` line naming the issue it delivers, so
       GitHub links the two and closes the issue on merge. A `closes #3` in the
       title alone does nothing.
