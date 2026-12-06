@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import unreachable
 from dev_org.core.merge import (
     MergeDecision,
     MergeService,
@@ -41,8 +42,7 @@ def merge(args: argparse.Namespace) -> int:
     ``--shadow N`` starts a fresh N-round shadow period, and ``--status``
     prints the durable state.
     """
-    if service._gate_privileged("merge"):
-        return 1
+    service._gate_privileged("merge")
     store = _merge_state_store(args)
     repo = str(getattr(args, "repo", "roykollensvendsen/dev-org"))
 
@@ -201,7 +201,11 @@ def _merge_pass(args: argparse.Namespace, *, quiet: bool = False) -> int:
     adapter = _merge_adapter(repo)
     if adapter is None:
         if not quiet:
-            print("dev-org merge: GitHub App id/key missing; cannot read pull requests.")  # noqa: T201
+            raise unreachable(
+                "GitHub cannot be reached",
+                why="the GitHub App id or key is missing",
+                next_step="dev-org doctor",
+            )
         return 1
     store = _merge_state_store(args)
     merge_service = MergeService(
@@ -211,9 +215,12 @@ def _merge_pass(args: argparse.Namespace, *, quiet: bool = False) -> int:
     )
     try:
         snapshots = _merge_snapshots(adapter)
-    except Exception as error:  # noqa: BLE001 - a read failure must not arm anything
-        print(f"dev-org merge: could not read pull requests: {error}")  # noqa: T201
-        return 1
+    except Exception as error:  # a read failure must not arm anything
+        raise unreachable(
+            "the pull requests cannot be read",
+            why=str(error),
+            next_step="dev-org doctor",
+        ) from error
     decision: MergeDecision = merge_service.run_once(snapshots)
     if not quiet:
         print(f"dev-org merge: {decision.reason}")  # noqa: T201

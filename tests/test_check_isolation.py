@@ -12,6 +12,17 @@ from __future__ import annotations
 import subprocess
 
 from dev_org import cli
+from dev_org.cli_shell import CliError
+
+
+def _ran(args: object) -> int:
+    """The check's exit code, whether it returned one or raised the shell's error."""
+    try:
+        return cli.check(args)
+    except CliError as error:
+        code = int(error.exit)
+    assert code in (0, 1)
+    return code
 
 
 def test_check_isolates_and_restores_the_trace(tmp_path, monkeypatch) -> None:
@@ -22,9 +33,7 @@ def test_check_isolates_and_restores_the_trace(tmp_path, monkeypatch) -> None:
     original = trace.read_text(encoding="utf-8")
 
     args = type("Args", (), {"command": "check"})()
-    result = cli.check(args)
-
-    assert result in (0, 1)  # the check ran without a trace-induced crash
+    assert _ran(args) in (0, 1)  # the check ran without a trace-induced crash
     assert trace.exists()  # restored
     assert trace.read_text(encoding="utf-8") == original  # unchanged
     assert not (tmp_path / "follow.jsonl.check-bak").exists()  # no leftover
@@ -35,9 +44,7 @@ def test_check_with_no_trace_leaves_nothing_behind(tmp_path, monkeypatch) -> Non
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
 
     args = type("Args", (), {"command": "check"})()
-    result = cli.check(args)
-
-    assert result in (0, 1)
+    assert _ran(args) in (0, 1)
     assert not (tmp_path / "follow.jsonl.check-bak").exists()
 
 

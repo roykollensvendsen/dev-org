@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 
 import psycopg
 
+from dev_org import cli_shell
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.agents.session_history import (
@@ -900,26 +901,28 @@ def _delivery_sink() -> OpenCodeApcAdapter | None:
         return None
 
 
-def _gate_privileged(command: str) -> bool:
-    """Refuse a privileged command outside its mandate; True when it was refused.
+def _gate_privileged(command: str) -> None:
+    """Refuse a privileged command outside its mandate; raise when refused.
 
     The profile mechanism (issue #211): the same program never grants a
     privileged command to a context that lacks the mandate to hold it. A
     session trying ``deliver`` or ``work``, or a node trying the hub's
     durable-log recovery, is refused with the mandate reason naming the command
-    and the context. An unverifiable context (no explicit node/session token)
-    is left to the command's own store fallback, so the read views the
-    documentation shows keep their established degraded output; it is never
-    treated as the hub.
+    and the context, as a "not allowed" answer with exit code 4 (CLI-R6). An
+    unverifiable context (no explicit node/session token) is left to the
+    command's own store fallback, so the read views the documentation shows
+    keep their established degraded output; it is never treated as the hub.
     """
     try:
         profile = resolve_profile()
     except ProfileError:
-        return False  # unverifiable: no explicit node/session mandate to gate on
+        return  # unverifiable: no explicit node/session mandate to gate on
     if allowed(profile, command):
-        return False
-    print(f"dev-org {command}: {mandate_reason(profile, command)}")  # noqa: T201
-    return True
+        return
+    raise cli_shell.not_allowed(
+        mandate_reason(profile, command),
+        next_step="dev-org --help",
+    )
 
 
 def _resolved_context() -> str:
@@ -936,6 +939,19 @@ def _resolved_context() -> str:
     except ProfileError as error:
         return f"unverifiable: {error}"
     return f"{profile}"
+
+
+def _log_unreadable() -> cli_shell.CliError:
+    """The one answer when the durable log cannot be read (CLI-R18, exit 3).
+
+    Every command that needs the log says the same three lines, so "could not
+    be read" never looks like "there is nothing" (CLI-R8).
+    """
+    return cli_shell.unreachable(
+        "the log cannot be read",
+        why="the durable log store is unreachable",
+        next_step="dev-org doctor",
+    )
 
 
 def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
@@ -1113,14 +1129,15 @@ def _session_record_for_task(task_id: str, attempt_id: str | None = None) -> dic
     return None
 
 
-def _operator_scope(args: argparse.Namespace, *, verb: str) -> PrincipalContext | None:
+def _operator_scope(args: argparse.Namespace, *, verb: str) -> PrincipalContext:
     """Verify the ---actor/---project identity and project scope for a command.
 
     The operator surfaces (transcript read, steering) require a caller who
     presents a verified identity and a project scope (section 3.2). Returns
-    the verified context, or None after printing an explicit refusal; a
-    caller who brings no identity, or an identity the verifier does not
-    accept, is denied. ``verb`` names the commanding surface in the refusal.
+    the verified context; a caller who brings no identity, or an identity the
+    verifier does not accept, is refused as "not allowed" (exit 4), never
+    guessed into a default. ``verb`` names the commanding surface in the
+    refusal.
     """
     claims: dict[str, object] = {
         "actor_id": args.actor_id or "",
@@ -1133,11 +1150,15 @@ def _operator_scope(args: argparse.Namespace, *, verb: str) -> PrincipalContext 
     try:
         return verify_identity(claims)
     except IdentityDeniedError as error:
-        print(f"dev-org {verb}: denied: {error}")  # noqa: T201
-        return None
+        message = f"you may not use {verb} here"
+        raise cli_shell.not_allowed(
+            message,
+            why=str(error),
+            next_step="on the hub, run this as the operator",
+        ) from error
 
 
-def _session_caller_scope(args: argparse.Namespace) -> PrincipalContext | None:
+def _session_caller_scope(args: argparse.Namespace) -> PrincipalContext:
     """Verify the session ---actor/---project identity and project scope."""
     return _operator_scope(args, verb="session")
 
@@ -2067,13 +2088,16 @@ def _dispatched_engine(
     return dispatched
 
 
+<<<<<<< HEAD
 def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns every refusal before the run
+=======
+def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: PLR0911 - the mandate gate adds a legit refusal branch
+>>>>>>> 8c77bce (feat: Give the command line one shell for streams and exit codes)
     """Shared delivery setup and run; the exit code."""
     # The delivery/merge/publish surface is the operator's hub mandate (issue
     # #211): a session or node context that attempts it is refused before any
     # writing starts, with the mandate reason naming the command and profile.
-    if _gate_privileged("deliver"):
-        return 1
+    _gate_privileged("deliver")
     #: The shared main working copy from which per-delivery worktrees are
     #: created. /tmp/opencode is the harness-approved scratch area for this
     #: machine; dev-org delivers itself from this checkout.

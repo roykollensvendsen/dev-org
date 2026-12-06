@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from dev_org.cli_shell import CliError, Exit
 from dev_org.commands import approve as approve_command
 from dev_org.core.slice_parser import Criterion, parse_slice
 from dev_org.core.split import (
@@ -337,9 +338,11 @@ def test_a_dry_run_writes_nothing():
     assert board.writes == []
 
 
-def test_the_approve_command_needs_an_issue_number(capsys):
-    assert approve_command.approve(argparse.Namespace(issue="", repo="owner/repo", dry_run=False)) == 2
-    assert "an issue number is required" in capsys.readouterr().out
+def test_the_approve_command_needs_an_issue_number():
+    with pytest.raises(CliError) as refusal:
+        approve_command.approve(argparse.Namespace(issue="", repo="owner/repo", dry_run=False))
+    assert refusal.value.exit == Exit.USAGE
+    assert "needs an issue number" in refusal.value.message
 
 
 def test_the_approve_command_carries_out_the_split(capsys, monkeypatch):

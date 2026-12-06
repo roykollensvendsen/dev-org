@@ -5,12 +5,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import Exit, not_allowed, result, unreachable, usage
 
 if TYPE_CHECKING:
     import argparse
 
 
-def steer(args: argparse.Namespace) -> int:  # noqa: PLR0911 - the mandate gate is a legit refusal branch
+def steer(args: argparse.Namespace) -> int:
     """Send a prompt into a running delivery session to debug and steer (#156).
 
     Delivers the operator's text to the engine session for a task through
@@ -28,43 +29,49 @@ def steer(args: argparse.Namespace) -> int:  # noqa: PLR0911 - the mandate gate 
     access, such as an observer, or any client without the required scope) is
     refused before any engine write. Each authorized steer leaves admission
     and consumption evidence in the durable log, attributed to the operator,
-    the session, and the task.
+    the session, and the task. A refusal is "not allowed" (exit 4), an
+    unreachable engine is exit 3, and a task with no session is "there is
+    nothing" on stdout with exit 0 (CLI-R8).
     """
     task_id = args.task_id or ""
     text = args.text or ""
     attempt_id = args.attempt_id or ""
+    if not task_id:
+        raise usage("steer needs a task", next_step="dev-org steer --help")
     # Steering is the operator's hub mandate (issue #211): a node can steer a
     # delivery it runs, but a session never can — refused with the mandate reason
     # before any session write.
-    if service._gate_privileged("steer"):
-        return 1
+    service._gate_privileged("steer")
     record = service._session_record_for_task(task_id, attempt_id or None)
     if not record or not record.get("session_id"):
         del args
         suffix = f" attempt {attempt_id} for" if attempt_id else "for"
-        print(f"dev-org steer: no engine session recorded {suffix} task {task_id}.")  # noqa: T201
-        return 0
+        result(f"no engine session recorded {suffix} task {task_id}.")
+        return Exit.OK
     # 1. verified identity and project scope, before any engine session write.
     scope = service._operator_scope(args, verb="steer")
-    if scope is None:
-        return 1  # the refusal message is already printed
     if not service._in_task_scope(scope, record):
-        print(  # noqa: T201
-            f"dev-org steer: denied: caller {scope.actor_id} is outside the project scope of task {task_id}."
+        raise not_allowed(
+            f"you may not steer {task_id}",
+            why=f"caller {scope.actor_id} is outside the project scope of the task",
+            next_step="on the hub, run this as the operator",
         )
-        return 1
     # 2. a read-only operator cannot steer: the role must be able to write.
     if not service._can_steer(scope.role):
-        print(  # noqa: T201
-            f"dev-org steer: denied: role {scope.role} is read-only and cannot steer a session."
+        raise not_allowed(
+            f"you may not steer {task_id}",
+            why=f"role {scope.role} is read-only",
+            next_step="ask an operator or worker role to steer",
         )
-        return 1
     session_id = str(record["session_id"])
     try:
         message_id = service.SessionSteer().steer(session_id=session_id, text=text)
     except service.SteerError as error:
-        print(f"dev-org steer: {error}")  # noqa: T201
-        return 1
+        raise unreachable(
+            "the engine could not be reached",
+            why=str(error),
+            next_step="dev-org session --task " + task_id,
+        ) from error
     # 3. admission (the server receipt) and consumption evidence, attributed
     #    to the operator and the session, appended to the durable log.
     service._record_steer_evidence(
@@ -74,5 +81,5 @@ def steer(args: argparse.Namespace) -> int:  # noqa: PLR0911 - the mandate gate 
         task_id=task_id,
         attempt_id=attempt_id,
     )
-    print(f"dev-org steer: delivered to {session_id} (message {message_id}).")  # noqa: T201
-    return 0
+    result(f"delivered to {session_id} (message {message_id}).")
+    return Exit.OK

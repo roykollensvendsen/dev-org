@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import Exit, issue_arg, result
 
 if TYPE_CHECKING:
     import argparse
@@ -18,8 +19,8 @@ def deliver(args: argparse.Namespace) -> int:
     (``~/.config/dev-org/dev-org-app.pem``). The engine is OpenCode over
     ACP, run in a fresh working copy of this repository.
     """
-    issue = args.issue
+    issue = issue_arg(getattr(args, "issue", "") or None, command="deliver")
     if args.dry_run:
-        print(f"dev-org deliver: would deliver GH-{issue} on {args.repo} (dry run, no PR)")  # noqa: T201
-        return 0
+        result(f"dev-org deliver: would deliver GH-{issue} on {args.repo} (dry run, no PR)")
+        return Exit.OK
     return service._run_delivery(args, external_id=f"GH-{issue}")

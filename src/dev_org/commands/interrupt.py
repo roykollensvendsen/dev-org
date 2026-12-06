@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import failed
 
 if TYPE_CHECKING:
     import argparse
@@ -28,8 +29,11 @@ def interrupt(args: argparse.Namespace) -> int:
         # reports the request, not a confirmed termination (the loop records
         # the actual stop in its audit trail when it reaches the boundary).
         service.STOP_MARKER.write_text("", encoding="utf-8")
-    except OSError:
-        print("dev-org interrupt: could not write the stop request; nothing sent.")  # noqa: T201
-        return 1
+    except OSError as error:
+        raise failed(
+            "the stop request could not be written",
+            why=str(error),
+            next_step="dev-org interrupt",
+        ) from error
     print("dev-org interrupt: requested the running loop to stop at its next cycle boundary.")  # noqa: T201
     return 0

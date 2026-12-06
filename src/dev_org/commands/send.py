@@ -30,8 +30,7 @@ def send(args: argparse.Namespace) -> int:
     del args
     store = service._durable_store()
     if store is None:
-        print("dev-org send: durable log unreachable; nothing to send.")  # noqa: T201
-        return 0
+        raise service._log_unreadable()
     task = store.get_task(task_id)
     if task is None:
         print(f"dev-org send: no task {task_id} in the durable log.")  # noqa: T201

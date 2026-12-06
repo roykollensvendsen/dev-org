@@ -12,7 +12,10 @@ from __future__ import annotations
 import argparse
 from datetime import UTC, datetime
 
+import pytest
+
 from dev_org import cli
+from dev_org.cli_shell import CliError, Exit
 from dev_org.state.models import Event
 
 
@@ -50,30 +53,37 @@ def test_an_engine_without_a_transcript_reports_unavailable(monkeypatch, capsys)
     """A second engine with no transcript surface is offline, not empty."""
     monkeypatch.setattr(cli, "_durable_events", lambda: [_start_event(engine="codex", project_id="p-1")])
 
-    code = cli.session(_args())
+    with pytest.raises(CliError) as refusal:
+        cli.session(_args())
 
-    assert code == 2
-    assert "transcript unavailable (offline) for engine codex" in capsys.readouterr().out
+    assert refusal.value.exit == Exit.UNREACHABLE
+    assert "transcript cannot be read" in refusal.value.message
+    assert "engine codex" in (refusal.value.why or "")
+    assert capsys.readouterr().out == ""
 
 
 def test_a_caller_outside_the_task_scope_is_denied(monkeypatch, capsys) -> None:
     """A caller whose project is outside the task's scope is refused."""
     monkeypatch.setattr(cli, "_durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
 
-    code = cli.session(_args(project_id="p-999"))
+    with pytest.raises(CliError) as refusal:
+        cli.session(_args(project_id="p-999"))
 
-    assert code == 1
-    assert "denied" in capsys.readouterr().out
+    assert refusal.value.exit == Exit.NOT_ALLOWED
+    assert "may not read" in refusal.value.message
+    assert capsys.readouterr().out == ""
 
 
 def test_a_caller_with_no_identity_is_denied(monkeypatch, capsys) -> None:
     """Missing identity claims are refused by default, not guessed."""
     monkeypatch.setattr(cli, "_durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
 
-    code = cli.session(_args(actor_id="", project_id=""))
+    with pytest.raises(CliError) as refusal:
+        cli.session(_args(actor_id="", project_id=""))
 
-    assert code == 1
-    assert "denied" in capsys.readouterr().out
+    assert refusal.value.exit == Exit.NOT_ALLOWED
+    assert "you may not use session" in refusal.value.message
+    assert capsys.readouterr().out == ""
 
 
 def test_an_in_scope_caller_reads_the_redacted_transcript(monkeypatch, capsys) -> None:

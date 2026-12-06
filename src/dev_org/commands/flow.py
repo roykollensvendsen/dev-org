@@ -25,8 +25,7 @@ def flow(args: argparse.Namespace) -> int:
     as_json = bool(getattr(args, "json", False))
     store = service._durable_store(read_only=True)
     if store is None:
-        print("dev-org flow: durable log unreachable; nothing to report yet.")  # noqa: T201
-        return 0
+        raise service._log_unreadable()
     view = FlowView(store=store)
     report = view.report()
     report["durable_log_reachable"] = True
