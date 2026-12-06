@@ -19,8 +19,13 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
+from dev_org.core import tmux_views
+
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
+    from datetime import datetime
+
+    from dev_org.core.log import LogRecord
 
 #: How a tmux command answers: (exit code, combined output).
 TmuxResult = tuple[int, str]
@@ -128,6 +133,46 @@ class TmuxSessions:
                 self.run(["tmux", "kill-session", "-t", name])
                 removed.append(name)
         return removed
+
+    def apply_delivery_needs(
+        self,
+        target: str,
+        records: Sequence[LogRecord],
+        issue: int,
+        *,
+        read_at: datetime,
+        read_failed: bool = False,
+    ) -> list[str]:
+        """Write one delivery window's need options from the log; return diagnostics.
+
+        A window that waits on the operator carries ``@devorg_need`` set to
+        its kind and ``@waiting`` set to ``box`` (TMUX-R6); the drawing that
+        follows the answer finds no need and unsets both, within one redraw
+        of the caller. The count of what needs the operator is never set
+        here: it is line 1 of ``dev-org status``, not a count of windows.
+        A view that cannot read the log leaves the options as they were
+        (TMUX-E16). A refusal before any engine runs opens no window, so a
+        delivery with no ``delivery.started`` gets no options either
+        (TMUX-R19). A tmux failure is a diagnostic, never raised.
+        """
+        if read_failed:
+            return []
+        options = (
+            tmux_views.window_options(records, issue, read_at=read_at)
+            if tmux_views.opens_window(records, issue)
+            else {}
+        )
+        diagnostics: list[str] = []
+        for key in ("@devorg_need", "@waiting"):
+            if key in options:
+                code, out = self.run(["tmux", "set-option", "-t", target, key, options[key]])
+                if code != 0:
+                    diagnostics.append(f"{target}: cannot set {key}: {out.strip()}")
+            else:
+                code, out = self.run(["tmux", "unset-option", "-t", target, key])
+                if code != 0:
+                    diagnostics.append(f"{target}: cannot unset {key}: {out.strip()}")
+        return diagnostics
 
     def _render_view(self, row: dict[str, object]) -> str | None:
         """The view command for one row: fixed command or rendered per row."""

@@ -8,6 +8,19 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A delivery window draws its own delivery, in place, at any width (issue
+  #410, epic #198; TMUX-R10 to R12, R14 to R19 in the outside-in
+  specification). The window shows eight header rows — the mark and state
+  with `since`, the title, the attempt with `ends by` or `no model runs`,
+  the engine, model and node, then `seen` and `checked` from two different
+  events, `next`, and the truth bar — then the issue's own log rows and a
+  needs block ending on the pane's last row. Rows that do not fit give way
+  in a fixed order, the oldest log rows first and then the header rows, and
+  no row wraps: text is cut at the right, a path at the left at a `/`, and a
+  command is never cut. A window that waits on the operator carries
+  `@devorg_need` and `@waiting` until the answer clears both, a failed
+  attempt shows why it failed, and one ended by a cause outside the work
+  waits instead.
 - `dev-org status` and `dev-org next` answer what waits and why
   (t-GH-394, epic #198; CLI-R9 to CLI-R13 and CLI-R21 in the
   outside-in specification). The overview counts what needs the
