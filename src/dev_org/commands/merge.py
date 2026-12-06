@@ -30,7 +30,7 @@ from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.service import GatewayService
 
 
-def merge(args: argparse.Namespace) -> int:
+def merge(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal branch per gate
     """Arm gated auto-merge for one PR at a time, or switch the service off.
 
     The default is one merge pass: it reads the open PRs, applies the gates,
@@ -41,6 +41,11 @@ def merge(args: argparse.Namespace) -> int:
     ``--shadow N`` starts a fresh N-round shadow period, and ``--status``
     prints the durable state.
     """
+    # DEL-R23: an engine session never merges. The attempt mark in this
+    # process's environment is refused with exit code 4 before any GitHub write.
+    attempt_refusal = service._gate_attempt_mark("merge")
+    if attempt_refusal:
+        return attempt_refusal
     if service._gate_privileged("merge"):
         return 1
     store = _merge_state_store(args)
