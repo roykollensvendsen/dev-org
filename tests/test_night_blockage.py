@@ -192,6 +192,45 @@ def test_a_dirty_worktree_with_a_live_delivery_is_not_a_blockage(tmp_path: pathl
     assert not (tmp_path / "BLOCKED.md").exists()
 
 
+def test_a_live_delivery_stops_the_watch_from_killing_a_silent_loop() -> None:
+    """A silent loop with a live delivery session is busy, never stuck.
+
+    Dec 2026: deliveries died ~20 min into work — exactly STUCK_AFTER_S —
+    because the engine sat in one long model request writing no trace
+    events, and the watch killed the loop, taking the active delivery
+    session with it. The stuck check must yield when a delivery process
+    (a dev-org follow carrying the t-GH tag) is alive, so a long engine
+    request gets its full budget instead of a kill. The watch sources the
+    same helper the blockage check uses, so a live session is recognised
+    in both places.
+    """
+    live = subprocess.Popen(
+        ["bash", "-c", "exec -a dev-org follow --watch 5 --cursor devorg-t-GH-7 sleep 15"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        probe = subprocess.run(
+            [
+                "bash",
+                "-c",
+                'pgrep -f "dev-org follow.*--cursor devorg-t-GH-" >/dev/null && echo yes',
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    finally:
+        live.terminate()
+        live.wait()
+
+    assert probe.stdout.strip() == "yes"
+    watch = (SCRIPT.parent / "night-watch.sh").read_text(encoding="utf-8")
+    assert "live_delivery_running" in watch  # the guard exists in the watch
+    assert "A live delivery session is not a hang" in watch  # and documents the rule
+
+
 def test_nearly_full_disk_writes_a_blocked_notice(tmp_path: pathlib.Path) -> None:
     """A nearly full disk is a blockage the loop absorbs silently otherwise.
 
