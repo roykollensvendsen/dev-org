@@ -53,6 +53,7 @@ COMMAND_HELP: dict[str, str] = {
     "merge": "arm gated auto-merge for one PR at a time, or switch it off",
     "message": "send a question, answer, or handover on a task's thread",
     "model": "show how a delivery's engine model is chosen",
+    "next": "what would be picked next, and why",
     "node": "list the dispatch nodes a delivery can run on, and how",
     "reconstruct": "re-append events from the temporary trace into the durable log",
     "ready-check": "report whether one issue is ready for the loop to pick",
@@ -221,6 +222,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--kind",), "question, answer, or handover (default question)"),
         Option(("--reply-to",), "the question's message id to answer", dest="reply_to"),
     ),
+    "next": (),
     "node": (Option(("--node",), "the dispatch node to inspect (local|targon|hippius)"),),
     "reconstruct": (),
     "ready-check": (

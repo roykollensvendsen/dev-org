@@ -1,22 +1,435 @@
-"""The ``status`` command: what runs, what is next, what needs you.
+"""The ``status`` command: what runs, what is next, what needs you (CLI-R9-CLI-R13).
 
-The overview itself is built by its own slice (CLI-R9-CLI-R12); until it is,
-the command is named by the specification and honestly reports that this
-generation does not have it yet (CLI-R32). ``dev-org`` with no command runs
-exactly this command (CLI-R2).
+One screen answers "what is going on": the first line counts what needs the
+operator and names the first alarm that holds; the header says when the view
+was read and whether the loop is alive; then RUNNING, CHECKING, NEXT, TODAY
+and NEEDS YOU, in that order, every open issue that is not an epic in
+exactly one block; and last, what waits on the operator, each item ending
+with the command that answers it.
+
+The facts come from three sources through the seams below — the board, the
+durable log and the loop's own state — so the view reads them the same way
+in production and in a test, and the view's words come from
+:mod:`dev_org.cli_view`, the vocabulary every view shares.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.cli_shell import not_built
+from dev_org import cli_shell, cli_view, service
+from dev_org.core import board as board_core
 
 if TYPE_CHECKING:
     import argparse
 
+    from dev_org.core.board import BoardIssue
+    from dev_org.state.models import Attempt
+    from dev_org.state.store import Store
+
+# One issue, its newest attempt, and the state word its line two starts with.
+type Entry = "tuple[BoardIssue, Attempt | None, str]"
+
+#: The deliveries that may run at once (the overview's ``1 of 2``).
+AT_ONCE = 2
+
+#: The time an attempt gets before it is out of time (the ``of 30m``).
+ATTEMPT_BUDGET = timedelta(minutes=30)
+
+#: A block shows at most this many issues, then ``  and N more``; NEEDS YOU
+#: is never shortened (CLI-R11).
+MAX_SHOWN = 5
+
+
+# --------------------------------------------------------------------------
+# The seams: the board, the log, the loop, the clock. A test replaces each.
+# --------------------------------------------------------------------------
+
+
+def _now() -> datetime:
+    """The moment the view is read, in local time."""
+    return datetime.now().astimezone()
+
+
+def _board(repo: str) -> list[BoardIssue]:
+    """Every open issue, as the selector sees it."""
+    return service._fetch_open_issues(repo)
+
+
+def _store() -> Store | None:
+    """The durable log, read-only, or None when it cannot be reached."""
+    try:
+        return service._durable_store(read_only=True)
+    except Exception:  # noqa: BLE001 - any failure here is one answer: the log is down
+        return None
+
+
+def _loop_state(*, board_ok: bool) -> cli_view.Loop:
+    """What the loop is doing, from what this process can see of it.
+
+    A stop request marker means the operator stopped the loop. A board that
+    cannot be reached pauses the loop (the delivery page, CLI-R9). Otherwise
+    the loop runs. A lost loop is named by the lock it writes; until the loop
+    writes one, this reader never claims one.
+    """
+    if not board_ok:
+        return cli_view.Loop(state="paused", at=_now(), cause="the board cannot be reached")
+    if service.STOP_MARKER.exists():
+        return cli_view.Loop(state="stopped", at=_now())
+    return cli_view.Loop(state="running")
+
+
+def _issue_number(task_id: str, external_id: str | None) -> str | None:
+    """The issue number a stored task stands for, when it stands for one.
+
+    A task carries the board's own id in ``external_id``, and the loop names
+    its tasks ``t-GH-<number>``; either way the number is the issue the
+    operator types.
+    """
+    if external_id and external_id.isdigit():
+        return external_id
+    if task_id.startswith("t-GH-"):
+        number = task_id.removeprefix("t-GH-")
+        if number.isdigit():
+            return number
+    return None
+
+
+def _attempt_of(store: Store | None, number: str) -> Attempt | None:
+    """The newest attempt of the issue's task, or None when there is none."""
+    if store is None:
+        return None
+    newest: Attempt | None = None
+    for task in store.all_tasks():
+        if _issue_number(task.id, task.external_id) != number:
+            continue
+        for attempt in store.attempts_for_task(task.id):
+            if newest is None or attempt.started_at > newest.started_at:
+                newest = attempt
+    return newest
+
+
+def _last_sign(store: Store | None, attempt: Attempt | None) -> datetime | None:
+    """The newest event of an attempt: its last sign of life."""
+    if store is None or attempt is None:
+        return None
+    newest: datetime | None = None
+    for event in store.events_for_attempt(attempt.id):
+        if newest is None or event.occurred_at > newest:
+            newest = event.occurred_at
+    return newest
+
+
+# --------------------------------------------------------------------------
+# The classification: every open issue that is not an epic in one block
+# --------------------------------------------------------------------------
+
+
+def _needs_you_kind(issue: BoardIssue, attempt: Attempt | None) -> str | None:
+    """What the issue asks of the operator, or None when it asks nothing."""
+    if attempt is not None and attempt.status == "waiting":
+        return "question"
+    if attempt is not None and attempt.status == "interrupted":
+        return "stopped"
+    labels = issue.labels
+    if "partial" in labels or "needs:split" in labels:
+        return "split"
+    if "needs:human" in labels or "needs:decision" in labels:
+        return "question"
+    return None
+
+
+def _classify(issues: list[BoardIssue], store: Store | None, *, now: datetime) -> dict[str, list[Entry]]:
+    """Every open issue that is not an epic, in exactly one block (CLI-R11).
+
+    Quiet counts in RUNNING, failed in NEXT, partial in NEEDS YOU; an issue
+    not marked ready or lacking its files waits in NEXT.
+    """
+    names = ("running", "checking", "next", "today", "needs_you")
+    blocks: dict[str, list[Entry]] = {name: [] for name in names}
+    for issue in issues:
+        if "type:epic" in issue.labels:
+            continue
+        attempt = _attempt_of(store, issue.external_id)
+        kind = _needs_you_kind(issue, attempt)
+        if kind is not None:
+            blocks["needs_you"].append((issue, attempt, kind))
+        elif attempt is not None and attempt.status == "running":
+            seen = _last_sign(store, attempt)
+            quiet = seen is not None and (now - seen) >= cli_view.QUIET_AFTER
+            blocks["running"].append((issue, attempt, "quiet" if quiet else "running"))
+        elif attempt is not None and attempt.status == "failed":
+            blocks["next"].append((issue, attempt, "failed"))
+        elif attempt is not None and attempt.status == "completed":
+            block, state = _place_completed(issue, attempt, now)
+            blocks[block].append((issue, attempt, state))
+        elif board_core.eligible(issue) is None:
+            blocks["next"].append((issue, attempt, "ready"))
+        else:
+            blocks["next"].append((issue, attempt, "waiting"))
+    return blocks
+
+
+def _place_completed(issue: BoardIssue, attempt: Attempt, now: datetime) -> tuple[str, str]:
+    """Where a completed attempt stands: checking, done today, or the gates."""
+    if issue.has_open_pr:
+        return "checking", "checking"
+    if _ended_today(attempt, now):
+        return "today", "done"
+    if board_core.eligible(issue) is None:
+        return "next", "ready"
+    return "next", "waiting"
+
+
+def _ended_today(attempt: Attempt | None, now: datetime) -> bool:
+    """Whether an attempt ended since local midnight (the TODAY block)."""
+    if attempt is None or attempt.ended_at is None:
+        return False
+    midnight = now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+    return cli_view.local(attempt.ended_at) >= midnight
+
+
+def _has_priority(issue: BoardIssue) -> bool:
+    """Whether the issue carries a ``prio:N`` label; absent priority comes last."""
+    return any(label.startswith("prio:") for label in issue.labels)
+
+
+# --------------------------------------------------------------------------
+# The lines: two per issue, a command on its own line
+# --------------------------------------------------------------------------
+
+
+def _mark_of(state: str) -> str:
+    """The mark one block state wears: its own word, or the needs-you mark."""
+    if state == "split":
+        return "partial"
+    if state in ("question", "stopped"):
+        return "needs you"
+    return state
+
+
+def _issue_line(issue: BoardIssue, state: str, width: int, *, ascii_marks: bool) -> str:
+    """Line one: the mark, the number and the title (CLI-R10)."""
+    mark = cli_view.mark(_mark_of(state), ascii_marks=ascii_marks)
+    title = cli_view.cut(issue.title, max(width - 4, 1), ascii_marks=ascii_marks)
+    return f"{mark} #{issue.external_id} {title}"
+
+
+def _needs_you_commands(issue: BoardIssue, kind: str) -> list[str]:
+    """The commands that answer one needs-you item (CLI-R12).
+
+    A split ends with two commands: ``show``, because the proposal must be
+    read before the yes, then ``approve``.
+    """
+    number = issue.external_id
+    if kind == "split":
+        return [f"dev-org show {number}", f"dev-org approve {number}"]
+    if kind == "question":
+        return [f'dev-org answer {number} "<your answer>"']
+    if kind == "stopped":
+        return [f"dev-org deliver {number}"]
+    return [f"dev-org show {number}"]
+
+
+def _needs_you_fact(kind: str) -> str:
+    """Line two of a needs-you item: the state word, then what is asked."""
+    if kind == "split":
+        return "needs you: partial, must be split"
+    if kind == "question":
+        return "needs you: a question waits"
+    if kind == "stopped":
+        return "needs you: stopped"
+    return "needs you"
+
+
+def _in_flight_line(attempt: Attempt | None, state: str, *, now: datetime) -> str:
+    """Line two of an issue the log knows: running, quiet, checking, failed, done."""
+    budget = cli_view.limit(ATTEMPT_BUDGET.total_seconds())
+    started = attempt.started_at if attempt is not None else None
+    elapsed = cli_view.duration((now - cli_view.local(started)).total_seconds()) if started else ""
+    ended = attempt.ended_at if attempt is not None else None
+    if state == "running":
+        return f"running {elapsed} of {budget}"
+    if state == "quiet":
+        return f"quiet, running {elapsed} of {budget}"
+    if state == "checking":
+        waited = cli_view.age((now - cli_view.local(ended)).total_seconds()) if ended else ""
+        return f"checking{(' ' + waited) if waited else ''}: pull request open"
+    if state == "failed":
+        return "failed"
+    when = f": {cli_view.clock(ended)}" if ended else ""
+    return f"done{when}"
+
+
+def _gate_line(issue: BoardIssue, state: str, *, picked: str | None) -> str:
+    """Line two of an issue the log does not know: ready, or what holds it."""
+    if state == "ready":
+        band = f", priority {board_core.priority_of(issue)}" if _has_priority(issue) else ""
+        if picked == issue.external_id:
+            return f"ready{band}, next to be picked"
+        return f"ready{band}"
+    if issue.blocked_by:
+        return f"waiting for #{min(issue.blocked_by, key=int)}"
+    if board_core.READY_LABEL not in issue.labels:
+        return "waiting to be marked ready"
+    return "waiting for its list of files"
+
+
+@dataclass(frozen=True)
+class _View:
+    """What every line of the view needs to know about the moment and the page."""
+
+    now: datetime
+    width: int
+    ascii_marks: bool
+    picked: str | None = None
+
+
+def _state_line(issue: BoardIssue, attempt: Attempt | None, state: str, view: _View) -> str:
+    """Line two: the state word, then the fact that matters (CLI-R10)."""
+    if state in ("running", "quiet", "checking", "failed", "done"):
+        return _in_flight_line(attempt, state, now=view.now)
+    return _gate_line(issue, state, picked=view.picked)
+
+
+def _block(
+    name: str,
+    count_text: str,
+    entries: list[Entry],
+    view: _View,
+    *,
+    needs_you: bool = False,
+) -> list[str]:
+    """One block: its header with the count, then the issues.
+
+    NEEDS YOU is never shortened and each item ends with the command that
+    answers it, alone on its line after two spaces (CLI-R12, CLI-R13).
+    """
+    lines = [f"{name} {count_text}"]
+    shown = entries if needs_you else entries[:MAX_SHOWN]
+    for issue, attempt, state in shown:
+        lines.append(_issue_line(issue, state, view.width, ascii_marks=view.ascii_marks))
+        if needs_you:
+            lines.append(f"  {_needs_you_fact(state)}")
+            lines.extend(f"  {command}" for command in _needs_you_commands(issue, state))
+        else:
+            lines.append(f"  {_state_line(issue, attempt, state, view)}")
+    if not needs_you and len(entries) > MAX_SHOWN:
+        lines.append(f"  and {len(entries) - MAX_SHOWN} more")
+    return lines
+
+
+# --------------------------------------------------------------------------
+# The command
+# --------------------------------------------------------------------------
+
+
+def _order_blocks(blocks: dict[str, list[Entry]]) -> tuple[list[Entry], list[Entry]]:
+    """The order CLI-R11 fixes: longest-standing first, pick order, newest last.
+
+    Returns the ready and the waiting entries of NEXT, after the blocks have
+    been put in their order; the caller reads the other blocks as they stand.
+    """
+
+    def started_first(entry: Entry) -> float:
+        started = entry[1].started_at if entry[1] is not None else None
+        return cli_view.local(started).timestamp() if started else 0.0
+
+    def wait_key(entry: Entry) -> tuple[int, float, int]:
+        ended = entry[1].ended_at if entry[1] is not None else None
+        if ended is None:
+            return (1, 0.0, int(entry[0].external_id))
+        return (0, cli_view.local(ended).timestamp(), int(entry[0].external_id))
+
+    blocks["running"].sort(key=started_first)
+    blocks["checking"].sort(key=started_first)
+    ready = [entry for entry in blocks["next"] if entry[2] == "ready"]
+    waiting = [entry for entry in blocks["next"] if entry[2] != "ready"]
+    ready.sort(key=lambda entry: (board_core.priority_of(entry[0]), int(entry[0].external_id)))
+    blocks["needs_you"].sort(key=wait_key)
+    blocks["today"].sort(key=lambda entry: int(entry[0].external_id))
+    blocks["next"] = ready + waiting
+    return ready, waiting
+
+
+def _sources(*, board_ok: bool, log_ok: bool, board_error: str, now: datetime) -> list[cli_view.Source]:
+    """The two sources the overview reads, with what each could not say."""
+    return [
+        cli_view.Source(
+            name="board",
+            state=cli_view.SourceState.OK if board_ok else cli_view.SourceState.UNREACHABLE,
+            read_at=now if board_ok else None,
+            since=None if board_ok else now,
+            reason=None if board_ok else board_error,
+        ),
+        cli_view.Source(
+            name="log",
+            state=cli_view.SourceState.OK if log_ok else cli_view.SourceState.UNREACHABLE,
+            read_at=now if log_ok else None,
+            since=None if log_ok else now,
+            reason=None if log_ok else "the durable log cannot be read",
+        ),
+    ]
+
 
 def status(args: argparse.Namespace) -> int:
-    """Show what runs, what is next, and what needs the operator."""
+    """Show what runs, what is next, and what needs the operator (CLI-R9-CLI-R13).
+
+    ``dev-org status`` (and ``dev-org`` alone, CLI-R2) answers "what is
+    going on" in one screen: the first line counts what needs the operator
+    and names the first alarm that holds; the header says when it was read
+    and whether the loop is alive; RUNNING, CHECKING, NEXT, TODAY and NEEDS
+    YOU follow in that order, each with its count, every open issue that is
+    not an epic in exactly one block; and last, what waits on the operator,
+    each item ending with the command that answers it.
+    """
     del args
-    raise not_built("status")
+    now = _now()
+    repo = "roykollensvendsen/dev-org"
+    board_ok, board_error = True, ""
+    try:
+        issues = _board(repo)
+    except Exception as error:  # noqa: BLE001 - every board failure is one answer: paused
+        issues, board_ok, board_error = [], False, str(error)
+    store = _store()
+    log_ok = store is not None
+    loop = _loop_state(board_ok=board_ok)
+    sources = _sources(board_ok=board_ok, log_ok=log_ok, board_error=board_error, now=now)
+
+    blocks = _classify(issues, store, now=now)
+    ready, waiting = _order_blocks(blocks)
+    picked = ready[0][0].external_id if ready else None
+    needs = len(blocks["needs_you"])
+    view = _View(now=now, width=cli_view.view_width(), ascii_marks=cli_view.ascii_marks(), picked=picked)
+
+    today_failed = sum(1 for e in blocks["next"] if e[2] == "failed" and _ended_today(e[1], now))
+    today_partial = sum(1 for e in blocks["needs_you"] if e[2] == "split" and _ended_today(e[1], now))
+
+    lines = [cli_view.alarm(needs, loop=loop, sources=sources, complete=board_ok and log_ok, now=now)]
+    lines.append(cli_view.read_line(repo, now))
+    lines.extend(cli_view.header(loop, sources, now=now))
+    lines.append("")
+    lines.extend(_block("RUNNING", f"{len(blocks['running'])} of {AT_ONCE}", blocks["running"], view))
+    lines.extend(_block("CHECKING", str(len(blocks["checking"])), blocks["checking"], view))
+    lines.extend(_block("NEXT", f"{len(ready)} ready, {len(waiting)} waiting", blocks["next"], view))
+    lines.extend(
+        _block(
+            "TODAY",
+            f"{len(blocks['today'])} merged, {today_failed} failed, {today_partial} partial",
+            blocks["today"],
+            view,
+        )
+    )
+    lines.append("")
+    lines.extend(_block("NEEDS YOU", str(needs), blocks["needs_you"], view, needs_you=True))
+
+    if not blocks["running"] and picked is None:
+        cli_shell.hint("nothing runs and nothing is ready: mark an issue ready on the board")
+    for line in lines:
+        cli_shell.result(line)
+    return 0
+
+
+__all__ = ["status"]

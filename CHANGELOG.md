@@ -8,6 +8,18 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `dev-org status` and `dev-org next` answer what waits and why
+  (t-GH-394, epic #198; CLI-R9 to CLI-R13 and CLI-R21 in the
+  outside-in specification). The overview counts what needs the
+  operator on its first line, with the first alarm that holds in
+  front (`LOOP LOST:`, `LOOP PAUSED:`, `LOG DOWN:`, `loop stopped:`),
+  lists RUNNING, CHECKING, NEXT, TODAY and NEEDS YOU in that order,
+  each with its count even at 0, every open issue that is not an epic
+  in exactly one block, and ends with what waits on the operator, each
+  item with the command that answers it. `next` makes the checks the
+  loop makes before a start and names what decided with `why:` and
+  `when:`, counting every other open issue once on the line of its
+  cause.
 - The log page folds, filters, follows and speaks JSON (issue #391,
   epic #198; LOG-R8 and LOG-R16 to LOG-R21 and LOG-R23 in the
   outside-in specification). `dev-org log` shows the newest 200 events

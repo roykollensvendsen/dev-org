@@ -33,8 +33,7 @@ from typing import TYPE_CHECKING, Any
 
 import psycopg
 
-from dev_org import cli_shell
-from dev_org import cli_view
+from dev_org import cli_shell, cli_view
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.agents.session_history import (

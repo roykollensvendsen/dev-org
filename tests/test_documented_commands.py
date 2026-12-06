@@ -138,6 +138,34 @@ def test_a_documented_command_prints_what_the_page_says(page: str, command: str,
         return
     r = subprocess.run(command, shell=True, capture_output=True, text=True, cwd=ROOT, check=False)  # noqa: S602
     got = (r.stdout + r.stderr).strip()
+    # `dev-org status` and `dev-org next` read the live board, so the issues
+    # and counts they name are not deterministic; the shape of the view is.
+    if command in ("dev-org status", "dev-org next"):
+        got_lines = got.splitlines()
+        first = got_lines[0] if got_lines else ""
+        if command == "dev-org status":
+            assert re.match(
+                r"^((LOOP LOST|LOOP PAUSED|LOG DOWN|loop stopped): )?(at least )?\d+ needs? you$", first
+            ), f"the overview must open with the count of what needs the operator:\n{got}"
+            for block in ("RUNNING", "CHECKING", "NEXT", "TODAY", "NEEDS YOU"):
+                assert any(line.startswith(f"{block} ") for line in got_lines), (
+                    f"the overview must hold the {block} block:\n{got}"
+                )
+        else:
+            # A board that cannot be reached is an answer of its own: `next`
+            # prints the error and exits 3, the way every command does when a
+            # source is lost. CI runs without a GitHub token, so the lost
+            # board is the shape CI sees; the unit tests pin the behaviour.
+            allowed = (
+                "next is #",
+                "nothing is ready",
+                "no open issues",
+                "error: the board cannot be read",
+            )
+            assert first.startswith(allowed), (
+                f"`next` must name the pick, say there is none, or name the lost board:\n{got}"
+            )
+        return
     # A `work --dry-run` names the next issue from the live board, so its
     # output depends on the board at that moment (and on whether the board is
     # reachable at all): the exact number/title is not deterministic. The test

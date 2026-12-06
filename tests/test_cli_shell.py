@@ -14,6 +14,7 @@ itself, so a later command inherits it instead of re-deciding it:
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -37,6 +38,7 @@ from dev_org.cli_shell import (
     usage,
     warning,
 )
+from dev_org.commands import status as status_module
 
 if TYPE_CHECKING:
     import argparse
@@ -218,17 +220,28 @@ def test_no_command_runs_status(capsys: pytest.CaptureFixture[str], monkeypatch:
     assert ran == ["status", "status"]
 
 
-def test_no_command_and_status_agree_while_status_is_not_built(
+def test_no_command_and_status_agree_when_status_is_built(
     capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """CLI-R2 holds before the overview exists too: both say the same."""
+    """CLI-R2 holds with the built overview too: both print the same view.
+
+    The board, the log and the clock are held at the seams, so the two runs
+    compare the same deterministic view: an empty board and a lost log read
+    ``LOG DOWN: 0 need you`` and every block stands at its zero count.
+    """
+    monkeypatch.setattr(status_module, "_board", lambda _repo: [])
+    monkeypatch.setattr(status_module, "_store", lambda: None)
+    monkeypatch.setattr(status_module, "_now", lambda: datetime(2026, 12, 2, 9, 31, tzinfo=UTC))
     alone = cli.main([])
     alone_output = capsys.readouterr()
     typed = cli.main(["status"])
     typed_output = capsys.readouterr()
-    assert alone == typed == Exit.NOT_BUILT
+    assert alone == typed == Exit.OK
     assert alone_output == typed_output
-    assert alone_output.err.startswith('error: "status" is not built yet\n')
+    assert alone_output.out.startswith("LOG DOWN: at least 0 need you\n")
+    assert "RUNNING 0 of 2" in alone_output.out
+    assert "NEEDS YOU 0" in alone_output.out
 
 
 def test_an_unknown_command_names_the_nearest(capsys: pytest.CaptureFixture[str]) -> None:

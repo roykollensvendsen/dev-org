@@ -1,0 +1,458 @@
+"""The overview and the pick: what waits and why (CLI-R9 to CLI-R13, CLI-R21).
+
+These pin the contract of issue t-GH-394 at the commands themselves, with
+the board, the log and the clock replaced by the seams of the command
+modules, so the story is the reference story of the command-line page:
+
+- ``status`` counts what needs the operator on its first line, with the
+  first alarm that holds in front, and prints RUNNING, CHECKING, NEXT,
+  TODAY and NEEDS YOU in that order, every open issue that is not an epic
+  in exactly one block, what waits on the operator last, each item ending
+  with the command that answers it.
+- ``next`` makes the checks the loop makes before a start and names what
+  decided, with ``why:`` and ``when:``, and counts every other open issue
+  once, on the line of its cause.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from dev_org import cli, service
+from dev_org.commands import next as next_cmd_module
+from dev_org.commands import status as status_module
+from dev_org.core.board import BoardIssue
+
+#: The moment the reference story is read: 2026-12-02, 09:31 UTC.
+NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC).astimezone()
+
+
+def _files(*names: str) -> str:
+    """An issue body whose "Expected files" list names the files."""
+    bullets = "".join(f"- {name}\n" for name in names)
+    return f"## Expected files\n\n{bullets}"
+
+
+BODY_FILES = _files("src/shop/cart.py")
+
+
+def _issue(  # noqa: PLR0913 - the story names every fact of an issue
+    number: str,
+    title: str,
+    *,
+    labels: tuple[str, ...] = (),
+    blocked: tuple[str, ...] = (),
+    pr: bool = False,
+    body: str = BODY_FILES,
+) -> BoardIssue:
+    """One issue of the reference story."""
+    return BoardIssue(
+        external_id=number,
+        title=title,
+        labels=frozenset(labels),
+        has_open_pr=pr,
+        body=body,
+        blocked_by=frozenset(blocked),
+    )
+
+
+#: The story of CLI-E1 as the board holds it at 09:31. #11 is done today and
+#: #10 is the epic that collects the others.
+STORY = [
+    _issue("10", "Epic: Make the shop whole", labels=("type:epic",)),
+    _issue("11", "The cart total includes shipping", labels=("prio:2",)),
+    _issue(
+        "12", "An empty cart says so instead of showing a blank page", labels=("ready", "prio:2"), pr=True
+    ),
+    _issue("13", "Prices show two decimals everywhere", labels=("ready", "prio:2")),
+    _issue(
+        "14", "Checkout keeps the cart when the connection drops", labels=("ready", "prio:3"), blocked=("12",)
+    ),
+    _issue("15", "Choose between card and invoice at checkout", labels=("needs:human", "prio:2")),
+    _issue("16", "Orders can be exported as a spreadsheet", labels=("partial", "prio:3")),
+    _issue(
+        "17",
+        "The order confirmation e-mail shows the delivery date",
+        labels=("ready", "prio:3"),
+        body=_files("src/shop/email.py"),
+    ),
+]
+
+#: The same story as ``next`` reads it: #11 is merged and closed, so the
+#: board holds the other seven.
+STORY_NEXT = [issue for issue in STORY if issue.external_id != "11"]
+
+#: The attempts the durable log holds for the story, by issue number.
+ATTEMPTS = {
+    "11": SimpleNamespace(
+        status="completed",
+        started_at=NOW - timedelta(hours=2),
+        ended_at=NOW - timedelta(minutes=11),
+    ),
+    "12": SimpleNamespace(
+        status="completed",
+        started_at=NOW - timedelta(hours=1),
+        ended_at=NOW - timedelta(minutes=10),
+    ),
+    "13": SimpleNamespace(
+        status="running",
+        started_at=NOW - timedelta(minutes=9, seconds=58),
+        ended_at=None,
+    ),
+    "15": SimpleNamespace(
+        status="waiting",
+        started_at=NOW - timedelta(minutes=50),
+        ended_at=NOW - timedelta(minutes=41),
+    ),
+    "16": SimpleNamespace(
+        status="completed",
+        started_at=NOW - timedelta(days=1),
+        ended_at=NOW - timedelta(days=1),
+    ),
+}
+
+
+def _attempt_of(_store: object, number: str) -> object | None:
+    """The story's attempt for one issue, as the seam hands it out."""
+    return ATTEMPTS.get(number)
+
+
+@pytest.fixture(autouse=True)
+def story_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The story at a fixed moment: board, log, loop and clock all held."""
+    monkeypatch.setenv("LC_ALL", "C.UTF-8")
+    monkeypatch.delenv("COLUMNS", raising=False)
+    monkeypatch.setattr(status_module, "_now", lambda: NOW)
+    monkeypatch.setattr(next_cmd_module, "_now", lambda: NOW)
+    monkeypatch.setattr(status_module, "_board", lambda _repo: list(STORY))
+    monkeypatch.setattr(next_cmd_module, "_board", lambda _repo: list(STORY_NEXT))
+    monkeypatch.setattr(status_module, "_store", object)
+    monkeypatch.setattr(next_cmd_module, "_store", lambda: None)
+    monkeypatch.setattr(status_module, "_attempt_of", _attempt_of)
+    monkeypatch.setattr(status_module, "_last_sign", lambda _store, _attempt: None)
+    monkeypatch.setattr(
+        next_cmd_module,
+        "_in_flight",
+        lambda issues, _store: {issue.external_id: issue for issue in issues if issue.external_id == "13"},
+    )
+    monkeypatch.setattr(service, "STOP_MARKER", SimpleNamespace(exists=lambda: False))
+
+
+def _run_status(capsys: pytest.CaptureFixture[str]) -> list[str]:
+    """Run ``status`` through the parser and return its stdout lines."""
+    assert cli.main(["status"]) == 0
+    return capsys.readouterr().out.splitlines()
+
+
+def _run_next(capsys: pytest.CaptureFixture[str]) -> list[str]:
+    """Run ``next`` through the parser and return its stdout lines."""
+    assert cli.main(["next"]) == 0
+    return capsys.readouterr().out.splitlines()
+
+
+# --------------------------------------------------------------------------
+# CLI-R9: the first line counts what needs the operator, alarm in front
+# --------------------------------------------------------------------------
+
+
+def test_the_first_line_counts_what_needs_the_operator(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Two items: ``2 need you``; one would read ``1 needs you``."""
+    lines = _run_status(capsys)
+    assert lines[0] == "2 need you"
+    monkeypatch.setattr(
+        status_module, "_board", lambda _repo: [issue for issue in STORY if issue.external_id != "15"]
+    )
+    lines = _run_status(capsys)
+    assert lines[0] == "1 needs you"
+
+
+def test_a_stopped_loop_stands_in_front_of_the_count(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The operator chose it, so it stands in small letters: ``loop stopped:``."""
+    monkeypatch.setattr(service, "STOP_MARKER", SimpleNamespace(exists=lambda: True))
+    lines = _run_status(capsys)
+    assert lines[0] == "loop stopped: 2 need you"
+    assert "loop stopped" in "\n".join(lines)
+
+
+def test_a_lost_board_pauses_the_loop_and_shows_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """GitHub that cannot be reached pauses the loop: ``LOOP PAUSED:``."""
+
+    def down(_repo: str) -> list[BoardIssue]:
+        msg = "the board cannot be reached"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(status_module, "_board", down)
+    lines = _run_status(capsys)
+    assert lines[0].startswith("LOOP PAUSED: ")
+    assert lines[0].endswith("need you")
+
+
+def test_a_lost_log_is_named_before_the_count(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With the loop running and the board ok, a lost log reads ``LOG DOWN:``."""
+    monkeypatch.setattr(status_module, "_store", lambda: None)
+    lines = _run_status(capsys)
+    assert lines[0].startswith("LOG DOWN: ")
+
+
+def test_status_exits_zero_even_when_the_loop_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CLI-R6: the code says what the command did, not whether the org is healthy."""
+    monkeypatch.setattr(service, "STOP_MARKER", SimpleNamespace(exists=lambda: True))
+    assert cli.main(["status"]) == 0
+
+
+# --------------------------------------------------------------------------
+# CLI-R10: an issue is always two lines
+# --------------------------------------------------------------------------
+
+
+def test_an_issue_is_the_mark_number_and_title_then_its_state(capsys: pytest.CaptureFixture[str]) -> None:
+    """Line one is mark, number and title; line two starts with the state word."""
+    lines = _run_status(capsys)
+    joined = "\n".join(lines)
+    assert "● #13 Prices show two decimals everywhere" in lines
+    index = lines.index("● #13 Prices show two decimals everywhere")
+    assert lines[index + 1].startswith("  running ")
+    assert "of 30m" in lines[index + 1]
+    assert "✓ #11 The cart total includes shipping" in joined
+
+
+# --------------------------------------------------------------------------
+# CLI-R11: the five blocks, in order, each with its count, also when 0
+# --------------------------------------------------------------------------
+
+
+def test_the_blocks_come_in_one_order_each_with_its_count(capsys: pytest.CaptureFixture[str]) -> None:
+    """RUNNING, CHECKING, NEXT, TODAY and NEEDS YOU, in that order."""
+    lines = _run_status(capsys)
+    headers = [line for line in lines if re.match(r"^(RUNNING|CHECKING|NEXT|TODAY|NEEDS YOU) ", line)]
+    assert [re.match(r"^(RUNNING|CHECKING|NEXT|TODAY|NEEDS YOU) ", h).group(1) for h in headers] == [
+        "RUNNING",
+        "CHECKING",
+        "NEXT",
+        "TODAY",
+        "NEEDS YOU",
+    ]
+    assert headers[0].startswith("RUNNING 1 of 2")
+    assert "CHECKING 1" in headers
+    assert "NEXT 1 ready, 1 waiting" in headers
+    assert "TODAY 1 merged, 0 failed, 0 partial" in headers
+    assert "NEEDS YOU 2" in headers
+
+
+def test_every_zero_block_still_shows_its_count(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An empty board is a true answer, and every block still stands."""
+    monkeypatch.setattr(status_module, "_board", lambda _repo: [])
+    monkeypatch.setattr(status_module, "_attempt_of", lambda _store, _number: None)
+    lines = _run_status(capsys)
+    assert lines[0] == "0 need you"
+    joined = "\n".join(lines)
+    assert "RUNNING 0 of 2" in joined
+    assert "CHECKING 0" in joined
+    assert "NEXT 0 ready, 0 waiting" in joined
+    assert "TODAY 0 merged, 0 failed, 0 partial" in joined
+    assert "NEEDS YOU 0" in joined
+
+
+def test_every_open_issue_that_is_not_an_epic_stands_in_exactly_one_block(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Quiet in RUNNING, failed in NEXT, partial in NEEDS YOU; the epic stands nowhere."""
+    lines = _run_status(capsys)
+    body = "\n".join(lines)
+    for number in ("11", "12", "13", "14", "15", "16", "17"):
+        assert body.count(f" #{number} ") == 1, f"#{number} does not stand in exactly one block"
+    assert " #10 " not in body  # the epic collects, and stands in no block
+
+
+def test_a_block_shows_at_most_five_issues_then_says_how_many_more(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Six waiting issues: five stand, then ``  and 1 more``."""
+    many = [_issue(str(100 + i), f"Issue {i}", labels=("prio:3",)) for i in range(6)]
+    monkeypatch.setattr(status_module, "_board", lambda _repo: many)
+    monkeypatch.setattr(status_module, "_attempt_of", lambda _store, _number: None)
+    lines = _run_status(capsys)
+    assert "  and 1 more" in lines
+
+
+def test_needs_you_is_never_shortened(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Six items that need the operator: all six stand."""
+    many = [_issue(str(200 + i), f"Question {i}", labels=("needs:human",)) for i in range(6)]
+    monkeypatch.setattr(status_module, "_board", lambda _repo: many)
+    monkeypatch.setattr(status_module, "_attempt_of", lambda _store, _number: None)
+    lines = _run_status(capsys)
+    assert "  and" not in "\n".join(lines)
+    assert sum(1 for line in lines if line.startswith("? #")) == 6
+
+
+def test_nothing_running_and_nothing_ready_gives_a_hint(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A ``hint:`` line on stderr names the cause."""
+    monkeypatch.setattr(
+        status_module,
+        "_board",
+        lambda _repo: [_issue("14", "Waiting work", labels=("ready", "prio:3"), blocked=("12",))],
+    )
+    monkeypatch.setattr(status_module, "_attempt_of", lambda _store, _number: None)
+    cli.main(["status"])
+    captured = capsys.readouterr()
+    assert captured.err.startswith("hint: ")
+
+
+# --------------------------------------------------------------------------
+# CLI-R12 and CLI-R13: what waits, last, each ending with its command
+# --------------------------------------------------------------------------
+
+
+def test_what_waits_on_the_operator_is_listed_last_with_the_answering_command(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """After one blank line, each item ends with the command that answers it."""
+    lines = _run_status(capsys)
+    needs = lines.index("NEEDS YOU 2")
+    assert lines[needs - 1] == ""
+    block = lines[needs:]
+    assert '  dev-org answer 15 "<your answer>"' in block
+    assert "  dev-org show 16" in block
+    assert "  dev-org approve 16" in block
+    # the split ends with two commands: show, then approve
+    assert block.index("  dev-org show 16") < block.index("  dev-org approve 16")
+    # the last line of the view answers the last item
+    assert block[-1].startswith("  dev-org ")
+
+
+def test_a_command_stands_alone_on_its_line_after_two_spaces(capsys: pytest.CaptureFixture[str]) -> None:
+    """CLI-R13: never cut, never wrapped; copying its line gives the whole command."""
+    lines = _run_status(capsys)
+    commands = [line for line in lines if line.startswith("  dev-org ")]
+    assert commands
+    for line in commands:
+        assert len(line) <= 80
+        assert not line.endswith("…")
+        assert not line.endswith("...")
+    assert '  dev-org answer 15 "<your answer>"' in lines
+
+
+def test_the_newest_item_is_last(capsys: pytest.CaptureFixture[str]) -> None:
+    """The item whose wait began newest stands last, so the last line is the command."""
+    lines = _run_status(capsys)
+    needs = lines.index("NEEDS YOU 2")
+    numbers = [int(m.group(1)) for line in lines[needs:] if (m := re.match(r"\S #(\d+) ", line))]
+    # #16 has been partial since yesterday; #15 asked 41m ago: the newest is last.
+    assert numbers == [16, 15]
+
+
+# --------------------------------------------------------------------------
+# CLI-R21: next names what would be picked, and why
+# --------------------------------------------------------------------------
+
+
+def test_next_names_the_pick_with_why_and_when(capsys: pytest.CaptureFixture[str]) -> None:
+    """The only ready issue at its priority, at the next look."""
+    lines = _run_next(capsys)
+    assert lines[0] == "next is #17"
+    joined = "\n".join(lines)
+    assert "why: the only ready issue (priority 3)" in joined
+    assert "when: at the next look, within 60s" in joined
+    assert "○ #17 The order confirmation e-mail shows the delivery date" in joined
+
+
+def test_next_with_several_ready_names_what_decided(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The highest priority of the ready issues decides."""
+    extra = _issue(
+        "18", "Invoices use their own page", labels=("ready", "prio:2"), body=_files("src/shop/invoice.py")
+    )
+    monkeypatch.setattr(next_cmd_module, "_board", lambda _repo: [*STORY_NEXT, extra])
+    lines = _run_next(capsys)
+    assert lines[0] == "next is #18"
+    assert "  why: highest priority 2 of 2 ready issues" in lines
+
+
+def test_next_when_the_loop_is_stopped_says_when_it_would_start(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A stopped loop picks when the loop starts again, not at the next look."""
+    monkeypatch.setattr(service, "STOP_MARKER", SimpleNamespace(exists=lambda: True))
+    lines = _run_next(capsys)
+    assert "  when: when the loop starts again" in lines
+
+
+def test_next_when_the_board_is_lost_prints_the_error_and_exits_three(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A lost board is the shell's error (CLI-R6, CLI-R7): exit 3, next step status."""
+
+    def down(_repo: str) -> list[BoardIssue]:
+        msg = "the board cannot be reached"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(next_cmd_module, "_board", down)
+    assert cli.main(["next"]) == 3
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("error: the board cannot be read")
+    assert "next: dev-org status" in captured.err
+
+
+def test_next_counts_every_other_open_issue_once_on_the_line_of_its_cause(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The other issues stand once each, on the line of their cause."""
+    lines = _run_next(capsys)
+    joined = "\n".join(lines)
+    assert "the other 6 open issues" in joined
+    assert "1 epic        #10 collects the others" in joined
+    assert "2 in flight   #12 #13" in joined
+    assert "1 waiting     #14 for #12" in joined
+    assert "2 need you    #15 #16" in joined
+
+
+def test_next_when_nothing_is_ready_says_soonest_and_exits_zero(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Nothing ready: the first line says so, ``soonest:`` names the furthest blocker."""
+    monkeypatch.setattr(
+        next_cmd_module,
+        "_board",
+        lambda _repo: [_issue("14", "Checkout keeps the cart", labels=("ready", "prio:3"), blocked=("12",))],
+    )
+    assert cli.main(["next"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "nothing is ready"
+    assert "soonest: #14 when #12 is delivered" in lines
+
+
+def test_next_with_no_open_issues_says_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With no open issue at all, the block of causes is ``no open issues``."""
+    monkeypatch.setattr(next_cmd_module, "_board", lambda _repo: [])
+    assert cli.main(["next"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert "no open issues" in lines
+
+
+def test_next_is_a_command_of_the_parser(capsys: pytest.CaptureFixture[str]) -> None:
+    """``dev-org next`` is reached through the one table, like every command."""
+    assert "next" in cli.COMMANDS
+    assert cli.main(["next"]) == 0
+    capsys.readouterr()

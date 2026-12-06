@@ -1,0 +1,40 @@
+Red run for the t-GH-394 tests, recorded 2026-12-06 (issue #394, epic #198).
+
+Method: status.py was returned to its state on origin/main (it answered
+"not built yet"), and the new tests were run against that state. Every
+test was red; the implementation was then restored and all 22 turned
+green.
+
+$ PYTHONPATH=src python3 -m pytest tests/test_cli_status.py -q
+    def story_env(monkeypatch: pytest.MonkeyPatch) -> None:
+        """The story at a fixed moment: board, log, loop and clock all held."""
+        monkeypatch.setenv("LC_ALL", "C.UTF-8")
+        monkeypatch.delenv("COLUMNS", raising=False)
+>       monkeypatch.setattr(status_module, "_now", lambda: NOW)
+E       AttributeError: <module 'dev_org.commands.status' from '/home/roy/.local/share/dev-org/worktrees/devorg-t-GH-394-fix/src/dev_org/commands/status.py'> has no attribute '_now'
+
+tests/test_cli_status.py:129: AttributeError
+=========================== short test summary info ============================
+ERROR tests/test_cli_status.py::test_the_first_line_counts_what_needs_the_operator
+ERROR tests/test_cli_status.py::test_a_stopped_loop_stands_in_front_of_the_count
+ERROR tests/test_cli_status.py::test_a_lost_board_pauses_the_loop_and_shows_it
+ERROR tests/test_cli_status.py::test_a_lost_log_is_named_before_the_count - A...
+ERROR tests/test_cli_status.py::test_status_exits_zero_even_when_the_loop_is_stopped
+ERROR tests/test_cli_status.py::test_an_issue_is_the_mark_number_and_title_then_its_state
+ERROR tests/test_cli_status.py::test_the_blocks_come_in_one_order_each_with_its_count
+ERROR tests/test_cli_status.py::test_every_zero_block_still_shows_its_count
+ERROR tests/test_cli_status.py::test_every_open_issue_that_is_not_an_epic_stands_in_exactly_one_block
+ERROR tests/test_cli_status.py::test_a_block_shows_at_most_five_issues_then_says_how_many_more
+ERROR tests/test_cli_status.py::test_needs_you_is_never_shortened - Attribute...
+ERROR tests/test_cli_status.py::test_nothing_running_and_nothing_ready_gives_a_hint
+ERROR tests/test_cli_status.py::test_what_waits_on_the_operator_is_listed_last_with_the_answering_command
+ERROR tests/test_cli_status.py::test_a_command_stands_alone_on_its_line_after_two_spaces
+ERROR tests/test_cli_status.py::test_the_newest_item_is_last - AttributeError...
+ERROR tests/test_cli_status.py::test_next_names_the_pick_with_why_and_when - ...
+ERROR tests/test_cli_status.py::test_next_with_several_ready_names_what_decided
+ERROR tests/test_cli_status.py::test_next_when_the_loop_is_stopped_says_when_it_would_start
+ERROR tests/test_cli_status.py::test_next_counts_every_other_open_issue_once_on_the_line_of_its_cause
+ERROR tests/test_cli_status.py::test_next_when_nothing_is_ready_says_soonest_and_exits_zero
+ERROR tests/test_cli_status.py::test_next_with_no_open_issues_says_so - Attri...
+ERROR tests/test_cli_status.py::test_next_is_a_command_of_the_parser - Attrib...
+22 errors in 0.29s
