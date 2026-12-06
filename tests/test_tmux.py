@@ -8,11 +8,13 @@ comes from WorkView's own staleness/status data, never a separate guess.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
-from dev_org import cli
+from dev_org import cli, cli_view
 from dev_org.cli import _event_from_trace
 from dev_org.commands.tmux import _tmux_state
+from dev_org.core import tmux_views
+from dev_org.core.log import make_record
 from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.state.models import Attempt, Event, Task
@@ -301,3 +303,818 @@ def test_one_reconciler_creates_a_seeded_session_on_cold_start(tmp_path, monkeyp
     assert len(created) == 1
     assert "opencode" in created[0][7]
     assert "acme/m1" in created[0][7]
+
+
+# ---------------------------------------------------------------------------
+# The delivery window (issue #410, TMUX-R10 to R19)
+# ---------------------------------------------------------------------------
+
+CET = timezone(timedelta(hours=1), "CET")
+READ_AT = datetime(2026, 12, 2, 9, 31, tzinfo=CET)
+_USED = {"engine_s": 600, "tokens": 1000, "money": None}
+
+
+def _win_rec(event_type, payload, **overrides):
+    """One log record for the window tests, at a story time held in UTC."""
+    when = overrides.pop("when", "2026-12-02T08:21:00Z")
+    return make_record(event_type, "example/shop", payload, occurred_at=when, **overrides)
+
+
+def _picked(issue=13, *, when="2026-12-02T08:21:00Z", title="Prices show two decimals everywhere"):
+    """A picked record naming the issue's title."""
+    return _win_rec(
+        "delivery.picked",
+        {"title": title, "priority": 2, "reason": "highest_priority"},
+        issue=issue,
+        when=when,
+        text=title,
+        details=["why: priority 2, ready, depends on nothing open"],
+    )
+
+
+def _started(issue=13, *, attempt=1, when="2026-12-02T08:21:02Z", failures=0, model="deepseek-v4-flash"):
+    """A started record: engine, model, node, its limit and its ends-by."""
+    return _win_rec(
+        "delivery.started",
+        {
+            "engine": "opencode",
+            "model": model,
+            "node": "local",
+            "branch": f"devorg/{issue}-two-decimal-prices",
+            "of": 3,
+            "failures": failures,
+            "ends_by": "2026-12-02T08:51:02Z",
+            "kept": None,
+        },
+        issue=issue,
+        attempt=attempt,
+        when=when,
+        text=f"attempt {attempt}: opencode, {model}, local",
+    )
+
+
+def _edited(issue, files, when, *, attempt=1):
+    """One engine-claimed edit record."""
+    return _win_rec(
+        "work.edited",
+        {"files": files},
+        issue=issue,
+        attempt=attempt,
+        when=when,
+        source="engine",
+        claimed=("files",),
+        text=files[0] if len(files) == 1 else f"{len(files)} files",
+    )
+
+
+def _committed(issue=13, *, when="2026-12-02T08:27:55Z", attempt=1):
+    """Dev-org's own commit record: subject and file count."""
+    return _win_rec(
+        "work.committed",
+        {
+            "commit": "a" * 40,
+            "subject": "fix: Format every price with two decimals",
+            "files_changed": 4,
+            "by": "dev-org",
+        },
+        issue=issue,
+        attempt=attempt,
+        when=when,
+        text="fix: Format every price with two decimals (4 files)",
+    )
+
+
+def _story13():
+    """#13 running at 09:31 CET, as TMUX-E6 draws it: a folded edit run included."""
+    records = [_picked(), _started()]
+    edit_times = [
+        "2026-12-02T08:22:10Z",
+        "2026-12-02T08:23:10Z",
+        "2026-12-02T08:24:10Z",
+        "2026-12-02T08:25:10Z",
+        "2026-12-02T08:26:10Z",
+        "2026-12-02T08:27:31Z",
+    ]
+    edit_files = [
+        ["shop/templates/cart.html"],
+        ["shop/templates/cart.html", "shop/prices.py"],
+        ["shop/prices.py"],
+        ["shop/checkout.py"],
+        ["shop/templates/cart.html", "shop/totals.py"],
+        ["shop/totals.py"],
+    ]
+    records.extend(_edited(13, files, when) for files, when in zip(edit_files, edit_times, strict=True))
+    records.append(_committed())
+    records.append(_edited(13, ["shop/templates/cart.html"], "2026-12-02T08:30:40Z"))
+    return records
+
+
+def _window(records, issue=13, *, width=40, height=19, **kwargs):
+    """The delivery window of one issue at one size, read at the story time."""
+    return tmux_views.render_delivery_window(
+        records, issue, width=width, height=height, read_at=READ_AT, **kwargs
+    )
+
+
+def test_the_delivery_window_renders_at_forty_columns() -> None:
+    """TMUX-E6 row for row: eight header rows, log rows, needs bar on the last row."""
+    assert _window(_story13()) == [
+        "● #13 running                since 09:21",
+        "Prices show two decimals everywhere",
+        "attempt 1, 0 of 3 failed, ends by 09:51",
+        "opencode, deepseek-v4-flash, local",
+        "seen    09:30 edited …/cart.html",
+        "checked 09:27 fix: Format every price w…",
+        "next    engine turn, then local checks",
+        "-- log ok, read 09:31:00 CET -----------",
+        "09:21:00 picked",
+        "  Prices show two decimals everywhere",
+        "09:21:02 started",
+        "  attempt 1: opencode, deepseek-v4-flas…",
+        "09:22:10 edited",
+        "  6 edits in 4 files, last at… (claimed)",
+        "09:27:55 committed",
+        "  fix: Format every price with two deci…",
+        "09:30:40 edited",
+        "  shop/templates/cart.html (claimed)",
+        "-- #13 needs nothing from you ----------",
+    ]
+
+
+def test_the_same_window_renders_at_eighty_columns() -> None:
+    """TMUX-E7: the same rows at 80 columns, one row per event, blanks above the bar."""
+    lines = _window(_story13(), width=80)
+    assert lines[0] == "● #13 running                                                        since 09:21"
+    assert lines[4] == "seen    09:30 edited shop/templates/cart.html"
+    assert lines[5] == "checked 09:27 committed fix: Format every price with two decimals (4 files)"
+    assert lines[7].startswith("-- log ok, read 09:31:00 CET ")
+    assert lines[8] == "09:21:00 picked        Prices show two decimals everywhere"
+    assert lines[11] == "09:27:55 committed     fix: Format every price with two decimals (4 files)"
+    assert lines[-1] == "-- #13 needs nothing from you --------------------------------------------------"
+    assert all(cli_view.display_width(line) <= 80 for line in lines)
+
+
+def test_no_row_wraps_at_any_width_from_forty() -> None:
+    """No row passes its width, and the header order is the same at every width."""
+    for width in (40, 41, 60, 79, 80, 120):
+        lines = _window(_story13(), width=width, height=25)
+        assert len(lines) == 25
+        assert all(cli_view.display_width(line) <= width for line in lines), width
+        assert lines[0].startswith("● #13 running")
+        assert lines[1] == "Prices show two decimals everywhere"
+        assert lines[2].startswith("attempt 1, 0 of 3 failed")
+        assert lines[-1].startswith("-- #13 needs nothing from you")
+
+
+def test_a_path_is_cut_at_the_left_and_claimed_is_never_cut() -> None:
+    """A long path keeps its file name; ``(claimed)`` stands whole at the end."""
+    records = [
+        _picked(),
+        _started(),
+        _edited(13, ["shop/templates/cart/checkout.html"], "2026-12-02T08:30:40Z"),
+    ]
+    lines = _window(records)
+    edited = [line for line in lines if line.endswith("(claimed)")]
+    assert edited
+    assert all(line.endswith("(claimed)") for line in edited)
+    assert "  …/cart/checkout.html (claimed)" in edited
+    assert lines[4] == "seen    09:30 edited …/checkout.html"
+
+
+def test_a_branch_name_is_not_cut_like_a_path() -> None:
+    """A branch is cut at the right, never at the left at its slash."""
+    pushed = _win_rec(
+        "branch.pushed",
+        {"branch": "devorg/13-two-decimal-prices-everywhere", "commit": "b" * 40, "rebased_at": None},
+        issue=13,
+        attempt=1,
+        when="2026-12-02T08:28:00Z",
+        text="devorg/13-two-decimal-prices-everywhere",
+    )
+    lines = _window([_picked(), _started(), pushed])
+    assert lines[5] == "checked 09:28 pushed devorg/13-two-deci…"
+
+
+def test_seen_and_checked_come_from_different_events() -> None:
+    """Seen is the engine's edit; checked is dev-org's commit — never copied."""
+    lines = _window(_story13())
+    assert lines[4].startswith("seen    09:30 edited")
+    assert lines[5].startswith("checked 09:27 fix:")
+    only_edit = _window([_picked(), _started(), _edited(13, ["a/b.py"], "2026-12-02T08:25:00Z")])
+    assert only_edit[4].startswith("seen    09:25 edited")
+    assert only_edit[5] == "checked nothing yet"
+    only_commit = _window([_picked(), _started(), _committed()])
+    assert only_commit[4] == "seen    nothing yet"
+    assert only_commit[5].startswith("checked 09:27")
+
+
+def test_a_new_attempt_starts_seen_and_checked_again() -> None:
+    """Attempt 2 has seen nothing itself yet, whatever attempt 1 claimed."""
+    lines = _window(
+        [
+            _picked(),
+            _started(),
+            _edited(13, ["a/b.py"], "2026-12-02T08:25:00Z"),
+            _started(attempt=2, when="2026-12-02T08:40:00Z", failures=0),
+        ]
+    )
+    assert lines[2].startswith("attempt 2, 0 of 3 failed")
+    assert lines[4] == "seen    nothing yet"
+    assert lines[5] == "checked nothing yet"
+
+
+def test_unknowns_read_unknown_and_a_true_nothing_reads_nothing_yet() -> None:
+    """No title, a ``default`` model, no start: each unknown stands in its place."""
+    lines = _window([_started(model="default")])
+    assert lines[1] == "title unknown"
+    assert lines[3] == "opencode, model unknown, local"
+    no_start = _window([_picked()])
+    assert no_start[2] == "attempt unknown"
+    assert no_start[3] == "engine unknown, model unknown, node unk…"
+    wide = _window([_picked()], width=80)
+    assert wide[3] == "engine unknown, model unknown, node unknown"
+
+
+def test_the_truth_bar_names_ok_stale_and_unreachable() -> None:
+    """``-- log <state>, read HH:MM:SS CET``: stale past fifteen seconds, down on failure."""
+    ok = _window(_story13())
+    assert ok[7] == "-- log ok, read 09:31:00 CET -----------"
+    stale_last = READ_AT - timedelta(seconds=16)
+    stale = _window(_story13(), last_good_read_at=stale_last)
+    assert stale[7].startswith("-- log stale, read 09:30:44 CET")
+    boundary = _window(_story13(), last_good_read_at=READ_AT - timedelta(seconds=15))
+    assert boundary[7].startswith("-- log ok, read 09:30:45 CET")
+    failed_since = datetime(2026, 12, 2, 9, 28, tzinfo=CET)
+    last_good = datetime(2026, 12, 2, 9, 27, 58, tzinfo=CET)
+    down = _window(
+        _story13(),
+        last_good_read_at=last_good,
+        read_failed=True,
+        failed_since=failed_since,
+    )
+    assert down[0] == "#13 view broken              since 09:28"
+    assert down[4] == "seen    unknown since 09:28"
+    assert down[5] == "checked unknown since 09:28"
+    assert down[6] == "next    unknown since 09:28"
+    assert down[7] == "-- log unreachable, read 09:27:58 CET --"
+    assert "-- the view cannot read the log --------" in down
+    assert "  dev-org doctor" in down
+
+
+def test_oldest_log_rows_give_way_then_header_rows_in_order() -> None:
+    """Give-way: log rows, then rows 7, 6, 5, 4, 3, 8 — never 1, 2 or the needs bar."""
+    records = _story13()
+
+    def present(*, height):
+        return _window(records, height=height)
+
+    ten = present(height=10)
+    assert ten[8] == "earlier: dev-org log 13"
+    assert not any("picked" in line for line in ten)
+    nine = present(height=9)
+    assert not any(line.startswith("next") for line in nine)
+    assert nine[0].startswith("● #13 running")
+    assert nine[1].startswith("Prices show")
+    assert nine[-1].startswith("-- #13 needs nothing")
+    eight = present(height=8)
+    assert not any(line.startswith("checked") for line in eight)
+    five = present(height=5)
+    assert five[0].startswith("● #13 running")
+    assert five[1].startswith("Prices show")
+    assert five[2].startswith("-- log ok, read")
+    assert not any(line.startswith(("seen", "checked", "next", "attempt")) for line in five)
+    four = present(height=4)
+    assert not any(line.startswith("-- log") for line in four)
+    assert four[-1].startswith("-- #13 needs nothing")
+
+
+def test_the_starting_line_and_the_in_place_frame() -> None:
+    """A new pane shows ``#13 view starting``; a frame home-first adds no scrollback."""
+    assert tmux_views.starting_line(13) == "#13 view starting"
+    assert tmux_views.REDRAW_INTERVAL_S == 5
+    lines = _window(_story13())
+    frame = tmux_views.in_place_frame(lines, clear=True)
+    assert frame.startswith("\033[H\033[2J")
+    assert frame.count("\n") == len(lines) - 1
+    assert frame.endswith("\033[J")
+    again = tmux_views.in_place_frame(lines)
+    assert again.startswith("\033[H")
+    assert "\033[2J" not in again
+
+
+def test_a_question_carries_its_options_until_it_is_answered() -> None:
+    """TMUX-E13/R6: the ask sets ``@devorg_need`` and ``@waiting``; the answer clears both."""
+    ask = _win_rec(
+        "operator.asked",
+        {
+            "kind": "question",
+            "asks": "\"Which payment provider should invoices use: the card provider's own "
+            'invoice product, or a separate one?"',
+            "read_first": None,
+            "answer_with": 'dev-org answer 15 "<your answer>"',
+        },
+        issue=15,
+        when="2026-12-02T07:50:00Z",
+        text="question: Which payment provider?",
+    )
+    records = [
+        _picked(issue=15, when="2026-12-02T07:49:00Z", title="Choose between card and invoice at checkout"),
+        _started(issue=15, when="2026-12-02T07:49:30Z"),
+        ask,
+    ]
+    lines = _window(records, issue=15)
+    assert lines[0].startswith("? #15 needs you")
+    assert lines[6] == "next    nothing until you answer"
+    assert lines[-9] == "-- #15 needs you: a question -----------"
+    assert '  dev-org answer 15 "<your answer>"' in lines
+    assert "  dev-org transcript 15" in lines
+    assert lines[-1] == "  dev-org transcript 15"
+    assert tmux_views.window_options(records, 15, read_at=READ_AT) == {
+        "@devorg_need": "question",
+        "@waiting": "box",
+    }
+    answered = _win_rec(
+        "operator.answered",
+        {"asked_event": ask.event_id, "kind": "question", "text": "the card provider", "by": "operator"},
+        issue=15,
+        when="2026-12-02T09:35:00Z",
+        text="the operator answered",
+    )
+    assert tmux_views.window_options([*records, answered], 15, read_at=READ_AT) == {}
+
+
+def test_the_session_service_writes_and_clears_the_need_options() -> None:
+    """TmuxSessions set/unsets the two options; a failed read leaves them alone."""
+    ask = _win_rec(
+        "operator.asked",
+        {"kind": "question", "asks": '"Which way?"', "read_first": None, "answer_with": None},
+        issue=15,
+        when="2026-12-02T07:50:00Z",
+    )
+    records = [_started(issue=15), ask]
+    sent: list[list[str]] = []
+
+    def run(command):
+        sent.append(command)
+        return (0, "")
+
+    service = TmuxSessions(run=run)
+    assert service.apply_delivery_needs("@12", records, 15, read_at=READ_AT) == []
+    assert ["tmux", "set-option", "-t", "@12", "@devorg_need", "question"] in sent
+    assert ["tmux", "set-option", "-t", "@12", "@waiting", "box"] in sent
+    sent.clear()
+    answered = _win_rec(
+        "operator.answered",
+        {"asked_event": ask.event_id, "kind": "question", "text": "this", "by": "operator"},
+        issue=15,
+        when="2026-12-02T09:35:00Z",
+    )
+    assert service.apply_delivery_needs("@12", [*records, answered], 15, read_at=READ_AT) == []
+    assert ["tmux", "unset-option", "-t", "@12", "@devorg_need"] in sent
+    assert ["tmux", "unset-option", "-t", "@12", "@waiting"] in sent
+    sent.clear()
+    assert service.apply_delivery_needs("@12", records, 15, read_at=READ_AT, read_failed=True) == []
+    assert sent == []
+
+
+def test_a_failed_attempt_shows_why_and_what_follows() -> None:
+    """TMUX-E10/R19: a fault of the work reads ``failed``, with its reason below the bar."""
+    records = [
+        _picked(
+            issue=12,
+            when="2026-12-02T08:12:05Z",
+            title="An empty cart says so instead of showing a blank page",
+        ),
+        _started(issue=12, when="2026-12-02T08:15:00Z"),
+        _win_rec(
+            "pr.opened",
+            {"pr": 22, "url": "https://example.invalid/pr/22", "draft": False, "labels": []},
+            issue=12,
+            attempt=1,
+            when="2026-12-02T08:20:00Z",
+            text="#22; waits for checks; no model runs",
+        ),
+        _win_rec(
+            "pr.checks",
+            {
+                "pr": 22,
+                "outcome": "failed",
+                "passed": 5,
+                "total": 6,
+                "duration_s": 480,
+                "failed": ["test_empty_cart_message"],
+                "commit": "c" * 40,
+            },
+            issue=12,
+            attempt=1,
+            when="2026-12-02T08:28:00Z",
+            text="PR #22: 1 test failed (test_empty_cart_message)",
+        ),
+        _win_rec(
+            "delivery.finished",
+            {
+                "outcome": "failed",
+                "reason": "pr_checks_failed",
+                "duration_s": 420,
+                "used": _USED,
+                "kept": None,
+                "next": "attempt 2 follows, 1 of 3 failed",
+            },
+            issue=12,
+            attempt=1,
+            when="2026-12-02T08:28:30Z",
+            claimed=("used",),
+            text="attempt 1 after 7m 00s: checks failed on PR #22: 1 test failed (test_empty_cart_message)",
+        ),
+    ]
+    lines = _window(records, issue=12)
+    assert lines[0].startswith("✗ #12 failed")
+    assert lines[2] == "attempt 1, 1 of 3 failed, no model runs"
+    assert lines[5].startswith("checked 09:28 CHECKS FAILED PR #22: 1 t…")
+    assert lines[6] == "next    attempt 2 follows, 1 of 3 failed"
+    assert "-- #12 needs nothing from you ----------" in lines
+    assert "Attempt 1 failed: checks failed on PR" in lines
+    assert "#22: 1 test failed" in lines
+    assert "(test_empty_cart_message)." in lines
+
+
+def test_an_attempt_ended_outside_the_work_waits_on_the_loop() -> None:
+    """TMUX-E15/R19: no credit ends the attempt through no fault of it — ``waiting``."""
+    records = [
+        _picked(when="2026-12-02T08:21:00Z"),
+        _started(when="2026-12-02T08:21:02Z"),
+        _committed(when="2026-12-02T08:27:55Z"),
+        _win_rec(
+            "session.ended",
+            {
+                "duration_s": 728,
+                "stop_reason": "no_credit",
+                "ended_by": "dev-org",
+                "commits": 1,
+                "used": _USED,
+            },
+            issue=13,
+            attempt=1,
+            when="2026-12-02T08:33:10Z",
+            claimed=("used",),
+            text="turn ended after 12m 08s: no credit; 1 commit",
+        ),
+        _win_rec(
+            "delivery.finished",
+            {
+                "outcome": "stopped",
+                "reason": "no_credit",
+                "duration_s": 728,
+                "used": _USED,
+                "kept": {"commits": 1, "uncommitted_files": 0},
+                "next": "attempt 2 when the loop resumes",
+            },
+            issue=13,
+            attempt=1,
+            when="2026-12-02T08:33:10Z",
+            claimed=("used",),
+            text="attempt 1 after 12m 08s: no credit at the model provider",
+        ),
+        _win_rec(
+            "loop.paused",
+            {"reason": "no_credit", "resumes": "dev-org start"},
+            when="2026-12-02T08:33:10Z",
+            text="The model provider has no credit left; nothing new starts",
+        ),
+    ]
+    lines = _window(records, height=21)
+    assert lines[0].startswith("… #13 waiting")
+    assert lines[2] == "attempt 1, 0 of 3 failed, no model runs"
+    assert lines[6] == "next    attempt 2 when the loop resumes"
+    assert "-- the loop needs you: it is paused ----" in lines
+    assert "The model provider has no credit left." in lines
+    assert "#13 keeps its work and waits." in lines
+    assert "add credit at the provider, then:" in lines
+    assert "  dev-org start" in lines
+    assert tmux_views.window_options(records, 13, read_at=READ_AT) == {}
+
+
+def test_three_failed_attempts_need_the_operator() -> None:
+    """Used-up attempts read needs you, of the kind stopped."""
+    records = [_picked()]
+    for attempt in (1, 2, 3):
+        records.append(_started(attempt=attempt, when=f"2026-12-02T08:2{attempt}:00Z", failures=attempt - 1))
+        records.append(
+            _win_rec(
+                "delivery.finished",
+                {
+                    "outcome": "failed",
+                    "reason": "pr_checks_failed",
+                    "duration_s": 60,
+                    "used": _USED,
+                    "kept": None,
+                    "next": None,
+                },
+                issue=13,
+                attempt=attempt,
+                when=f"2026-12-02T08:2{attempt}:30Z",
+                claimed=("used",),
+                text=f"attempt {attempt} after 1m 00s: checks failed on PR #22",
+            )
+        )
+    lines = _window(records, height=21)
+    assert lines[0].startswith("? #13 needs you")
+    assert lines[6] == "next    nothing until you deliver it ag…"
+    assert any(line.startswith("-- #13 needs you: it stopped") for line in lines)
+    assert tmux_views.window_options(records, 13, read_at=READ_AT) == {
+        "@devorg_need": "stopped",
+        "@waiting": "box",
+    }
+
+
+def test_a_refusal_before_any_engine_opens_no_window() -> None:
+    """Picked and refused, never started: no window, no need options."""
+    refused = _win_rec(
+        "delivery.refused",
+        {"reason": "depends_on_open_issue", "detail": {"issue": 12}},
+        issue=14,
+        when="2026-12-02T08:20:00Z",
+        text="it depends on #12, which is still open",
+    )
+    records = [_picked(issue=14, when="2026-12-02T08:19:00Z"), refused]
+    assert tmux_views.opens_window(records, 14) is False
+    assert tmux_views.opens_window([*records, _started(issue=14)], 14) is True
+    assert tmux_views.window_options(records, 14, read_at=READ_AT) == {}
+
+
+def test_a_quiet_delivery_waits_for_a_sign_of_life() -> None:
+    """TMUX-E14: quiet dates from the last sign of life and offers look/say commands."""
+    quiet_at = datetime(2026, 12, 2, 9, 41, tzinfo=CET)
+    records = [
+        _picked(),
+        _started(),
+        _edited(13, ["shop/templates/cart.html"], "2026-12-02T08:30:40Z"),
+        _win_rec(
+            "delivery.quiet",
+            {
+                "silent_s": 600,
+                "last_sign_at": "2026-12-02T08:30:40Z",
+                "engine_alive": None,
+                "ends_by": "2026-12-02T08:51:02Z",
+            },
+            issue=13,
+            attempt=1,
+            when="2026-12-02T08:40:40Z",
+            text="no sign of life for 10m 00s; unknown whether the engine runs",
+        ),
+    ]
+    lines = tmux_views.render_delivery_window(records, 13, width=40, height=19, read_at=quiet_at)
+    assert lines[0].startswith("‖ #13 quiet")
+    assert lines[0].endswith("since 09:30")
+    assert lines[6] == "next    wait for a sign of life"
+    assert lines[-3] == "look, speak to it, or wait"
+    assert lines[-2] == "  dev-org transcript 13"
+    assert lines[-1] == '  dev-org say 13 "<your words>"'
+    assert tmux_views.window_options(records, 13, read_at=quiet_at) == {}
+
+
+def test_checking_and_a_stopped_loop_name_what_follows() -> None:
+    """Checking waits on PR checks; running after the stop runs on, merging nothing."""
+    opened = _win_rec(
+        "pr.opened",
+        {"pr": 22, "url": "https://example.invalid/pr/22", "draft": False, "labels": []},
+        issue=13,
+        attempt=1,
+        when="2026-12-02T08:28:00Z",
+        text="#22; waits for checks; no model runs",
+    )
+    checking = _window([_picked(), _started(), opened])
+    assert checking[0].startswith("◷ #13 checking")
+    assert checking[2].endswith("no model runs")
+    assert checking[6] == "next    checks on PR #22, then merge"
+    stopped = _win_rec(
+        "loop.stopped",
+        {"reason": "operator", "ran_s": 600, "last_event_at": "2026-12-02T08:26:10Z", "runs_on": [13]},
+        when="2026-12-02T08:26:10Z",
+        text="the operator asked",
+    )
+    running_on = _window([_picked(), _started(), stopped])
+    assert running_on[6] == "next    runs on after the stop; no merge"
+
+
+def test_a_command_too_wide_gives_way_to_show() -> None:
+    """A command is never cut: wider than the pane, it gives way to ``dev-org show``."""
+    ask = _win_rec(
+        "operator.asked",
+        {
+            "kind": "question",
+            "asks": '"Which way?"',
+            "read_first": None,
+            "answer_with": 'dev-org answer 15 "a very long answer that will not fit here at all"',
+        },
+        issue=15,
+        when="2026-12-02T07:50:00Z",
+    )
+    lines = _window([_started(issue=15), ask], issue=15)
+    assert "  dev-org show 15" in lines
+    assert not any("very long answer" in line for line in lines)
+
+
+def test_outside_text_is_drawn_without_escapes() -> None:
+    """A title holding an escape sequence shows ``?`` there, never the sequence."""
+    lines = _window([_picked(title="Bad \x1b[31mtitle"), _started()])
+    assert "\x1b" not in "\n".join(lines)
+    assert "Bad ?[31mtitle" in lines[1]
+
+
+def test_a_partial_delivery_asks_for_a_split() -> None:
+    """TMUX-E20: partial since yesterday, the split proposed, show then approve."""
+    ask = _win_rec(
+        "operator.asked",
+        {
+            "kind": "split",
+            "asks": "Out of time with 2 of 4 criteria met (claimed). "
+            "Proposed: #16 keeps criteria 1 and 2, and a new issue takes 3 and 4.",
+            "read_first": "dev-org show 16",
+            "answer_with": "dev-org approve 16",
+        },
+        issue=16,
+        when="2026-12-01T15:40:00Z",
+        text="split: Out of time",
+    )
+    records = [
+        _picked(issue=16, when="2026-12-01T15:00:00Z", title="Orders can be exported as a spreadsheet"),
+        _started(issue=16, when="2026-12-01T15:00:30Z"),
+        _win_rec(
+            "delivery.finished",
+            {
+                "outcome": "partial",
+                "reason": "out_of_time",
+                "duration_s": 1800,
+                "used": _USED,
+                "kept": {"commits": 1, "uncommitted_files": 0},
+                "next": None,
+                "criteria": {"met": 2, "of": 4},
+            },
+            issue=16,
+            attempt=1,
+            when="2026-12-01T15:40:00Z",
+            claimed=("used", "criteria"),
+            text="attempt 1 after 30m 00s: out of time, 2 of 4 criteria met",
+        ),
+        ask,
+    ]
+    lines = _window(records, issue=16, height=21)
+    assert lines[0].startswith("◐ #16 partial")
+    assert lines[0].endswith("since yesterday 16:40")
+    assert lines[6] == "next    nothing until you approve"
+    assert any(line.startswith("-- #16 needs you: a split") for line in lines)
+    assert "read the proposed split" in lines
+    assert "  dev-org show 16" in lines
+    assert "then say yes" in lines
+    assert lines[-1] == "  dev-org approve 16"
+    assert tmux_views.window_options(records, 16, read_at=READ_AT) == {
+        "@devorg_need": "split",
+        "@waiting": "box",
+    }
+
+
+def test_a_done_delivery_tells_seen_and_checked_apart() -> None:
+    """TMUX-E18: the engine said done at 09:10; dev-org had proved it by 09:20."""
+    records = [
+        _picked(issue=11, when="2026-12-02T08:00:05Z", title="The cart total includes shipping"),
+        _started(issue=11, when="2026-12-02T08:00:07Z"),
+        _win_rec(
+            "session.ended",
+            {
+                "duration_s": 643,
+                "stop_reason": "finished",
+                "ended_by": "engine",
+                "commits": 2,
+                "used": _USED,
+            },
+            issue=11,
+            attempt=1,
+            when="2026-12-02T08:10:00Z",
+            claimed=("used",),
+            text="turn ended after 10m 43s; 2 commits",
+        ),
+        _win_rec(
+            "pr.merged",
+            {"pr": 21, "merge_commit": "d" * 40, "by": "dev-org", "rule": "green_complete_unprotected"},
+            issue=11,
+            attempt=1,
+            when="2026-12-02T08:20:02Z",
+            text="PR #21 by dev-org",
+        ),
+        _win_rec(
+            "issue.closed",
+            {
+                "pr": 21,
+                "duration_s": 1197,
+                "attempts": 1,
+                "commits": 2,
+                "board_state": "done",
+                "used": _USED,
+            },
+            issue=11,
+            attempt=1,
+            when="2026-12-02T08:20:02Z",
+            claimed=("used",),
+            text="done in 19m 57s, 1 attempt; the board shows done",
+        ),
+    ]
+    lines = _window(records, issue=11)
+    assert lines[0].startswith("✓ #11 done")
+    assert lines[4] == "seen    09:10 turn ended after 10m 43s;…"
+    assert lines[5] == "checked 09:20 done in 19m 57s, 1 attemp…"
+    assert lines[6] == "next    nothing: the delivery has ended"
+    assert lines[-1].startswith("-- #11 needs nothing from you")
+
+
+def test_an_approval_waits_for_the_operators_yes() -> None:
+    """An approval ask: its bar, its next row and its options."""
+    ask = _win_rec(
+        "operator.asked",
+        {
+            "kind": "approval",
+            "asks": "it changes a protected file (ci): .github/workflows/checks.yml",
+            "read_first": None,
+            "answer_with": "dev-org approve 12",
+        },
+        issue=12,
+        when="2026-12-02T08:28:30Z",
+    )
+    records = [_started(issue=12), ask]
+    lines = _window(records, issue=12)
+    assert lines[6] == "next    nothing until you approve"
+    assert any(line.startswith("-- #12 needs you: an approval") for line in lines)
+    assert "  dev-org approve 12" in lines
+    assert tmux_views.window_options(records, 12, read_at=READ_AT) == {
+        "@devorg_need": "approval",
+        "@waiting": "box",
+    }
+
+
+def test_engine_done_moves_next_to_local_checks_then_push() -> None:
+    """After ``engine done`` the engine turn is over: local checks, then push."""
+    ended = _win_rec(
+        "session.ended",
+        {"duration_s": 600, "stop_reason": "finished", "ended_by": "engine", "commits": 1, "used": _USED},
+        issue=13,
+        attempt=1,
+        when="2026-12-02T08:31:00Z",
+        claimed=("used",),
+        text="turn ended after 10m 00s; 1 commit",
+    )
+    lines = _window([_picked(), _started(), ended])
+    assert lines[6] == "next    local checks, then push"
+
+
+def test_waiting_on_another_issue_names_it_in_next() -> None:
+    """A stopped attempt waiting on a merge says which merge it waits for."""
+    finished = _win_rec(
+        "delivery.finished",
+        {
+            "outcome": "stopped",
+            "reason": "files_overlap",
+            "duration_s": 60,
+            "used": _USED,
+            "kept": None,
+            "next": "attempt 2 when #12 merges",
+        },
+        issue=13,
+        attempt=1,
+        when="2026-12-02T08:25:00Z",
+        claimed=("used",),
+        text="attempt 1 after 1m 00s: it shares files with #12, which runs",
+    )
+    lines = _window([_picked(), _started(), finished])
+    assert lines[0].startswith("… #13 waiting")
+    assert lines[6] == "next    attempt 2 when #12 merges"
+
+
+def test_an_ascii_pane_uses_ascii_marks_and_cuts() -> None:
+    """Without UTF-8 the marks are ASCII and the cut is ``...`` (TMUX-R9)."""
+    lines = _window(_story13(), utf8=False)
+    assert lines[0].startswith("* #13 running")
+    assert any(line.endswith("...") for line in lines)
+
+
+def test_a_needs_block_too_tall_cuts_its_sentences_not_its_commands() -> None:
+    """Still too tall: sentences give way to ``more:``, commands stand whole."""
+    ask = _win_rec(
+        "operator.asked",
+        {
+            "kind": "question",
+            "asks": "\"Which payment provider should invoices use: the card provider's own "
+            'invoice product, or a separate one?"',
+            "read_first": None,
+            "answer_with": 'dev-org answer 15 "<your answer>"',
+        },
+        issue=15,
+        when="2026-12-02T07:50:00Z",
+    )
+    records = [_started(issue=15), ask]
+    lines = _window(records, issue=15, height=10)
+    assert len(lines) == 10
+    assert lines[0].startswith("? #15 needs you")
+    assert any(line.startswith("-- #15 needs you: a question") for line in lines)
+    assert "more: dev-org show 15" in lines
+    assert '  dev-org answer 15 "<your answer>"' in lines
+    assert lines[-1] == "  dev-org transcript 15"
