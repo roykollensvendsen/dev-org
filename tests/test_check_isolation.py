@@ -48,6 +48,34 @@ def test_check_with_no_trace_leaves_nothing_behind(tmp_path, monkeypatch) -> Non
     assert not (tmp_path / "follow.jsonl.check-bak").exists()
 
 
+def test_check_never_passes_the_real_engine_optin_to_a_gate(tmp_path, monkeypatch) -> None:
+    """A check strips DEVORG_REAL_ENGINES, so no gate can start a real engine (t-GH-384).
+
+    The opt-in exists for a manual run of one live adapter test; a check is
+    never that run, even in a shell where the operator exported the flag.
+    """
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    monkeypatch.setenv("DEVORG_REAL_ENGINES", "1")
+    seen: list[dict[str, str] | None] = []
+
+    def fake_run(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if kwargs.get("shell"):  # a gate; the hook install below is not one
+            env = kwargs.get("env")
+            seen.append(env if isinstance(env, dict) else None)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr("dev_org.commands.check.subprocess.run", fake_run)
+
+    args = type("Args", (), {"command": "check"})()
+    result = cli.check(args)
+
+    assert result == 0
+    assert seen  # every gate ran through the fake
+    for env in seen:
+        assert env is not None
+        assert "DEVORG_REAL_ENGINES" not in env
+
+
 def test_check_points_the_checkout_at_the_repository_hooks(tmp_path, monkeypatch) -> None:
     """Install is how `dev-org check` arms the pre-commit hook, so it must work.
 

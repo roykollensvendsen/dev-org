@@ -311,6 +311,14 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The full test suite no longer starts a real engine (t-GH-384, epic #198;
+  DEL-R38 and LOG-R9). The adapter contract checks now deliver a message
+  through injected doubles at each adapter's engine seam instead of
+  reaching the live engine. A case that needs a real engine carries the
+  `real_engine` marker, which is skipped unless the operator passes
+  `--real-engines` or sets `DEVORG_REAL_ENGINES=1`. `dev-org check` strips
+  that opt-in from its gates, and a session guard fails the suite if the
+  operator's log store or kept-events file changed.
 - A delivery now runs the model the project settings name, never the
   engine's own default (issue #383, epic #198; DEL-R41 and OD-BOARD-5 in the
   outside-in specification). The ACP delivery session used to start with no

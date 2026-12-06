@@ -6,12 +6,13 @@ qualifies against the same contract (section 10 step 2). The same cases run
 against each adapter, so neither transport nor engine can drift from the
 contract.
 
-Only the parts that do not burn model tokens are exercised here: capability
-reporting, session creation, and message delivery. The parts that need a
-long-lived engine session (follow run, interrupt, resume, result delivery)
-are marked and land with issue #12's handover tests. Claude Code runs only
-through its headless ``--print`` surface with the user's own login (A51); no
-key is set or read here.
+Only the parts that do not burn model tokens run by default: capability
+reporting, session creation, and message delivery. Message delivery is checked
+with injected doubles at each adapter's engine seam, so no engine process
+starts and no provider is called (DEL-R38). The cases that need a live engine
+are marked ``real_engine`` and run only with ``--real-engines`` or
+``DEVORG_REAL_ENGINES=1``. Claude Code runs only through its headless
+``--print`` surface with the user's own login (A51); no key is set or read here.
 """
 
 from __future__ import annotations
@@ -74,16 +75,76 @@ def test_each_adapter_is_a_runtime_checkable_agent_adapter(adapter):
     assert isinstance(adapter, AgentAdapter)
 
 
-@pytest.mark.parametrize("adapter", ADAPTERS)
-def test_deliver_message_routes_to_a_recipient(adapter):
-    # Message delivery is the one contract call that is cheap and synchronous
-    # enough to try against the local engine. If the engine is not reachable
-    # the test is skipped, not failed: the adapter contract is checked by the
-    # capability tests above, and the live path is the engine's job.
-    try:
+@pytest.mark.parametrize(
+    "adapter",
+    [
+        pytest.param(OpenCodeApcAdapter(command="opencode", version="2.0.29"), id="opencode-acp"),
+        pytest.param(HermesApcAdapter(command=HERMES_ACP, version=HERMES_VERSION), id="hermes"),
+    ],
+)
+def test_acp_deliver_message_reaches_the_recipient_through_an_injected_double(
+    adapter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ACP adapters steer the message into the recipient's session.
+
+    The steer is the one engine-facing call in message delivery, so it is
+    replaced with a recording double: the contract is checked without
+    starting an engine or reaching a live session (DEL-R38).
+    """
+    steers: list[tuple[str, str]] = []
+
+    class RecordingSteer:
+        def steer(self, *, session_id: str, text: str) -> str:
+            steers.append((session_id, text))
+            return "msg-1"
+
+    monkeypatch.setattr("dev_org.agents.acp_adapter.SessionSteer", RecordingSteer)
+
+    adapter.deliver_message("m-1", "dev-org", "recipient-session", "t-1", "ping")
+
+    assert steers == [("recipient-session", "[dev-org] ping")]
+
+
+def test_http_deliver_message_reaches_the_recipient_through_an_injected_double(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The HTTP adapter prompts the recipient session through its API seam."""
+    adapter = OpenCodeHttpAdapter(command="opencode", version="2.0.29")
+    calls: list[tuple[str, dict[str, object] | None, dict[str, str] | None]] = []
+
+    def fake_api(
+        operation: str, payload: dict[str, object] | None = None, params: dict[str, str] | None = None
+    ) -> dict[str, object]:
+        calls.append((operation, payload, params))
+        return {"data": {"id": "msg-1"}}
+
+    monkeypatch.setattr(adapter, "_api", fake_api)
+
+    adapter.deliver_message("m-1", "dev-org", "recipient-session", "t-1", "ping")
+
+    assert calls == [("session.prompt", {"text": "ping"}, {"sessionID": "recipient-session"})]
+
+
+def test_claude_code_deliver_message_goes_through_the_courier_double(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The Claude Code courier is the engine seam; the double records its prompt."""
+    adapter = ClaudeCodeAdapter(command="claude", version=CLAUDE_CODE_VERSION)
+    prompts: list[str] = []
+
+    monkeypatch.setattr(adapter, "_courier", prompts.append)
+
+    adapter.deliver_message("m-1", "dev-org", "recipient-session", "t-1", "ping")
+
+    assert prompts == ["Deliver to session recipient-session:\n<message>ping</message>"]
+
+
+def test_codex_deliver_message_refuses_instead_of_starting_an_engine() -> None:
+    """Codex has no qualified message path yet, and says so without an engine."""
+    adapter = CodexAdapter(command="codex", version=CODEX_VERSION)
+
+    with pytest.raises(NotImplementedError):
         adapter.deliver_message("m-1", "dev-org", "recipient-session", "t-1", "ping")
-    except Exception:  # noqa: BLE001 - engine not running or session absent
-        pytest.skip("engine is not reachable for a live message")
 
 
 def test_claude_code_adapter_reports_the_pinned_version_and_honest_capabilities():
@@ -707,15 +768,31 @@ def test_stale_local_main_does_not_drop_engine_work(tmp_path) -> None:
     )
 
 
-def test_http_start_work_creates_a_session():
-    """The HTTP adapter creates a real session and binds it to the attempt."""
+def test_http_start_work_binds_the_session_from_an_injected_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The HTTP adapter creates a session and binds it to the attempt.
+
+    The API is the adapter's engine seam, so it is replaced with a recording
+    double: the contract is checked without starting an engine or reaching a
+    live session (DEL-R38).
+    """
     adapter = OpenCodeHttpAdapter(command="opencode", version="2.0.29")
     attempt = Attempt(id="a-1", task_id="t-1")
-    try:
-        adapter.start_work(make_task(), attempt, "mandate", "budget", "/tmp/opencode")  # noqa: S108 - a scratch dir for the live probe
-    except Exception:  # noqa: BLE001 - engine not running
-        pytest.skip("OpenCode engine is not reachable for a live session")
-    assert attempt.engine_session_id  # the adapter recorded the engine session
+    calls: list[tuple[str, dict[str, object] | None, dict[str, str] | None]] = []
+
+    def fake_api(
+        operation: str, payload: dict[str, object] | None = None, params: dict[str, str] | None = None
+    ) -> dict[str, object]:
+        calls.append((operation, payload, params))
+        return {"data": {"id": "ses-1"}}
+
+    monkeypatch.setattr(adapter, "_api", fake_api)
+
+    adapter.start_work(make_task(), attempt, "mandate", "budget", "/tmp/opencode")  # noqa: S108 - a scratch workspace, never opened
+
+    assert attempt.engine_session_id == "ses-1"  # the adapter recorded the engine session
+    assert calls[0] == ("session.create", {"directory": "/tmp/opencode"}, None)  # noqa: S108
+    assert calls[1][0] == "session.prompt"  # the start brief reached the new session
+    assert calls[1][2] == {"sessionID": "ses-1"}
 
 
 # Claude Code: deterministic contract behavior ---------------------------
@@ -752,6 +829,7 @@ def test_claude_code_follow_run_normalizes_a_transcript_without_a_model():
     assert adapter.follow_run(attempt) == []
 
 
+@pytest.mark.real_engine
 def test_claude_code_live_start_work_runs_a_turn_with_the_subscription_login(tmp_path):
     """A51/A17 live: the unmodified CLI works under the user's own login.
 
@@ -797,6 +875,7 @@ def test_claude_code_runs_without_an_api_key_environment_variable():
     assert not hasattr(adapter, "api_key")
 
 
+@pytest.mark.real_engine
 def test_claude_code_is_logged_in_as_a_first_party_subscription():
     """A51: the local CLI reports a native login; the probe is read-only.
 
@@ -846,6 +925,7 @@ def test_codex_runs_without_an_api_key_environment_variable():
     assert not hasattr(adapter, "api_key")
 
 
+@pytest.mark.real_engine
 def test_codex_live_start_work_runs_a_turn_without_an_api_key():
     """A50 live: the unmodified CLI works under the ChatGPT login.
 
@@ -895,6 +975,7 @@ def test_hermes_adapter_reports_the_pinned_version_and_honest_capabilities():
     assert caps.resume == "supported"
 
 
+@pytest.mark.real_engine
 def test_hermes_live_start_work_runs_a_turn_through_its_own_acp_server(tmp_path):
     """Hermes answers a real turn through its own ACP server.
 
