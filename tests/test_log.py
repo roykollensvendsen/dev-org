@@ -1,6 +1,6 @@
-"""The log store, the one record shape, and the printed page (t-GH-388, t-GH-390).
+"""The log store, the one record shape, and the printed page (t-GH-388, t-GH-390, t-GH-391).
 
-These tests prove two slices of the log surface. The store slice
+These tests prove the slices of the log surface. The store slice
 (LOG-R2, R3, R4, R9, R22): every event reaches one store as a
 ``dev-org.event.v1`` record, the store numbers each event as it arrives
 and reads oldest first, a name outside the closed catalogue cannot be
@@ -9,7 +9,10 @@ reading, and a writer running under a test refuses the operator's place
 while a test sets a place of its own. The page slice (LOG-R10 to R15):
 each event is one line of at most 80 columns in four columns, the narrow
 form fits 40, every view opens with two lines, the word column holds only
-the catalogue's words, and no text is lost to the width.
+the catalogue's words, and no text is lost to the width. The interaction
+slice (LOG-R8, R16 to R21, R23): the step durations, the folds, the
+200-event limit, the ``--since``/``--until`` forms, ``--follow``,
+``--json``, the ``used:`` report, and the unreadable-store failure.
 """
 
 from __future__ import annotations
@@ -20,10 +23,12 @@ import pathlib
 import re
 import sys
 from datetime import UTC, datetime, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 
-from dev_org import service
+from dev_org import cli, service
+from dev_org.commands import log as log_cmd
 from dev_org.core import log_view
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
@@ -36,14 +41,24 @@ from dev_org.core.log import (
     LoopLog,
     OperatorLogWriteRefusedError,
     UnknownEventError,
+    format_duration,
+    format_money,
+    format_tokens,
     make_record,
     operator_place,
+    used_line,
     validate_record,
     word_for,
 )
 from dev_org.core.log_catalogue import EVENT_CATALOGUE
 
 ROOT = pathlib.Path(__file__).parent.parent
+
+#: The command's seams a test drives: the time reader and the follow loops.
+parse_time = log_cmd._parse_time  # noqa: SLF001
+parse_form = log_cmd._parse_form  # noqa: SLF001
+follow_view = log_cmd._follow_view  # noqa: SLF001
+follow_json = log_cmd._follow_json  # noqa: SLF001
 
 
 def _spec_pages():
@@ -1258,9 +1273,803 @@ def test_a_wider_issue_column_moves_the_word_and_text_right() -> None:
     assert small_line[32:] == "The cart total includes shipping"
 
 
-def test_an_empty_log_says_so_and_an_unknown_issue_is_refused() -> None:
-    """A read log that holds nothing says so; an issue the log does not know is refused."""
+def test_a_log_that_holds_nothing_for_the_question_says_so() -> None:
+    """A read log that holds nothing for the question says so, and is never an error (LOG-R8)."""
     lines = log_view.render([], project="example/shop", read_at=READ_AT)
     assert lines == ["0 need you", "example/shop, read 09:31 CET", "no events yet"]
-    with pytest.raises(ValueError, match="no events of #99"):
-        log_view.render([], project="example/shop", read_at=READ_AT, issue=99)
+    # An issue the log holds nothing of: the header and the one line that
+    # says so, not a refusal — the log was read and it holds nothing yet.
+    lines = log_view.render([], project="example/shop", read_at=READ_AT, issue=99)
+    assert lines == ["○ #99", "example/shop, read 09:31 CET", "no events for #99 yet"]
+
+
+# -- the interaction: durations, folds, filters, follow, JSON, used, failure --
+
+#: The story's morning, one minute per record, starting at 07:00 UTC.
+_LIMIT_BASE = datetime(2026, 12, 2, 7, 0, tzinfo=UTC)
+
+
+def _at(minutes: int) -> str:
+    """One record time a minute after the limit test's base."""
+    return (_LIMIT_BASE + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _idle(text: str, *, minutes: int = 0, repeat: bool = False):
+    """One ``idle`` record for the fold and limit tests."""
+    return _rec(
+        "loop.idle",
+        {"reason": "nothing_ready", "waiting": [], "held_by": [], "running": [], "repeat": repeat},
+        when=_at(minutes),
+        text=text,
+    )
+
+
+def _edit(files: list[str], *, minutes: int = 0, attempt: int = 1):
+    """One ``edited`` record of issue #11, attempt 1, as the engine reports it."""
+    return _rec(
+        "work.edited",
+        {"files": files},
+        issue=11,
+        attempt=attempt,
+        source="engine",
+        claimed=("files",),
+        when=_at(minutes),
+        text=", ".join(files),
+    )
+
+
+def _event_lines(lines: list[str]) -> list[str]:
+    """The event lines of a view: the ones that start with a time."""
+    return [line for line in lines if re.match(r"^\d{2}:\d{2}:\d{2}  ", line)]
+
+
+def test_a_step_that_took_time_says_so_on_the_line_that_ends_it() -> None:
+    """A step that took time says how long on the line that ends it (LOG-R16)."""
+    # The duration forms of the page.
+    assert format_duration(38) == "38s"
+    assert format_duration(462) == "7m 42s"
+    assert format_duration(1800) == "30m 00s"
+    assert format_duration(3900) == "1h 05m"
+    # The lines that end the steps carry the duration, and the record
+    # keeps whole seconds in duration_s.
+    checks = _rec(
+        "checks.local",
+        {"outcome": "passed", "duration_s": 38, "command": "uv run pytest", "failed": []},
+        when="2026-12-02T08:11:30Z",
+        text="local checks, in 38s",
+    )
+    engine = _rec(
+        "session.ended",
+        {
+            "duration_s": 643,
+            "stop_reason": "finished",
+            "ended_by": "engine",
+            "commits": 2,
+            "used": {"engine_s": 643, "tokens": 41000, "money": None},
+        },
+        issue=11,
+        attempt=1,
+        claimed=("used",),
+        when="2026-12-02T08:10:50Z",
+        text="turn ended after 10m 43s; 2 commits",
+    )
+    closed = _rec(
+        "issue.closed",
+        {
+            "pr": 21,
+            "duration_s": 1197,
+            "attempts": 1,
+            "commits": 2,
+            "board_state": "done",
+            "used": {"engine_s": 643, "tokens": 41000, "money": {"amount": "0.12", "currency": "USD"}},
+        },
+        issue=11,
+        attempt=1,
+        claimed=("used",),
+        when="2026-12-02T08:20:02Z",
+        text="done in 19m 57s, 1 attempt; the board shows done",
+    )
+    lines = log_view.render([checks, engine, closed], project="example/shop", read_at=READ_AT)
+    assert any("local checks, in 38s" in line for line in lines)
+    assert any("turn ended after 10m 43s; 2 commits" in line for line in lines)
+    assert any("done in 19m 57s, 1 attempt; the board shows done" in line for line in lines)
+    for record in (checks, engine, closed):
+        assert isinstance(record.payload["duration_s"], int)
+
+
+def test_the_view_shows_the_newest_200_and_since_lifts_the_limit() -> None:
+    """Without --since the newest 200 events are shown, counted before folding (LOG-R18)."""
+    distinct = [_idle(f"line {i}", minutes=i) for i in range(250)]
+    lines = log_view.render(distinct, project="example/shop", read_at=READ_AT)
+    # The limit leaves older events out, and the view says so on line 3.
+    assert lines[2] == "older events not shown: use --since"
+    shown = _event_lines(lines)
+    assert len(shown) == 200
+    # The newest 200: the first shown is record 50, in the page's zone.
+    first = (_LIMIT_BASE + timedelta(minutes=50)).astimezone(READ_AT.tzinfo)
+    assert shown[0].startswith(f"{first:%H:%M:%S}")
+    # --since lifts the limit: every event is shown, and no line 3.
+    lines = log_view.render(distinct, project="example/shop", read_at=READ_AT, since=_LIMIT_BASE)
+    assert "older events not shown: use --since" not in lines
+    assert len(_event_lines(lines)) == 250
+    # The count is before folding: 250 identical idles fold to one line,
+    # but the fold covers the newest 200, not all 250.
+    same = [_idle("no issue is ready", minutes=i, repeat=i > 0) for i in range(250)]
+    lines = log_view.render(same, project="example/shop", read_at=READ_AT)
+    shown = _event_lines(lines)
+    assert len(shown) == 1
+    first = (_LIMIT_BASE + timedelta(minutes=50)).astimezone(READ_AT.tzinfo)
+    last = (_LIMIT_BASE + timedelta(minutes=249)).astimezone(READ_AT.tzinfo)
+    assert shown[0].startswith(f"{first:%H:%M:%S}")
+    assert f"again at {last:%H:%M:%S}" in shown[0]
+
+
+def test_one_issue_view_shows_that_issue_only_with_it_as_line_one() -> None:
+    """dev-org log 13 shows the events of #13 only, with #13 as line 1 (LOG-R18)."""
+    records = [*_story(), *_closed11()]
+    lines = log_view.render(records, project="example/shop", read_at=READ_AT, issue=13)
+    assert lines[0] == "● #13 Prices show two decimals everywhere"
+    assert lines[1] == "example/shop, read 09:31 CET"
+    for line in _event_lines(lines):
+        assert "#13" in line
+    assert not any("#11" in line or "#12" in line for line in lines)
+
+
+def test_times_are_read_in_the_forms_the_page_names() -> None:
+    """--since/--until read the page's forms, and a form that does not read is refused (LOG-R20)."""
+    now = datetime(2026, 12, 2, 10, 0, tzinfo=CET)
+    # HH:MM or HH:MM:SS: that time today, and yesterday when later than now.
+    assert parse_time("09:00", "--since", now=now) == datetime(2026, 12, 2, 9, 0, tzinfo=CET)
+    assert parse_time("11:00", "--since", now=now) == datetime(2026, 12, 1, 11, 0, tzinfo=CET)
+    assert parse_time("09:00:30", "--since", now=now) == datetime(2026, 12, 2, 9, 0, 30, tzinfo=CET)
+    # YYYY-MM-DD: the start of that day, local.
+    assert parse_time("2026-12-01", "--since", now=now) == datetime(2026, 12, 1, 0, 0, tzinfo=CET)
+    # YYYY-MM-DDTHH:MM: local, or the exact moment when a zone is named.
+    assert parse_time("2026-12-01T16:40", "--since", now=now) == datetime(2026, 12, 1, 16, 40, tzinfo=CET)
+    assert parse_time("2026-12-01T16:40:24", "--since", now=now) == datetime(
+        2026, 12, 1, 16, 40, 24, tzinfo=CET
+    )
+    assert parse_time("2026-12-01T16:40Z", "--since", now=now) == datetime(2026, 12, 1, 16, 40, tzinfo=UTC)
+    assert parse_time("2026-12-01T16:40+02:00", "--since", now=now) == datetime(
+        2026, 12, 1, 16, 40, tzinfo=timezone(timedelta(hours=2))
+    )
+    # A number and s, m, h or d: that long before now.
+    assert parse_time("2h", "--since", now=now) == datetime(2026, 12, 2, 8, 0, tzinfo=CET)
+    assert parse_time("30m", "--since", now=now) == datetime(2026, 12, 2, 9, 30, tzinfo=CET)
+    assert parse_time("45s", "--since", now=now) == datetime(2026, 12, 2, 9, 59, 15, tzinfo=CET)
+    assert parse_time("1d", "--since", now=now) == datetime(2026, 12, 1, 10, 0, tzinfo=CET)
+    # today and yesterday: the start of those days, local.
+    assert parse_time("today", "--since", now=now) == datetime(2026, 12, 2, 0, 0, tzinfo=CET)
+    assert parse_time("yesterday", "--since", now=now) == datetime(2026, 12, 1, 0, 0, tzinfo=CET)
+    # A time that cannot be read reads as no form at all.
+    for bad in ("teatime", "25:00", "09:60", "2026-13-01", "2026-02-30", "2e", "half past nine", ""):
+        assert parse_form(bad, now=now) is None
+
+
+def test_a_time_that_cannot_be_read_is_a_usage_error_with_nothing_on_stdout(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    """A bad time, an inverted window, or --follow with --until: exit 2, nothing on stdout."""
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path))
+    assert cli.main(["log", "--since", "teatime"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    # The error of LOG-E8, character for character.
+    assert captured.err.splitlines() == [
+        'error: cannot read "teatime" as a time for --since',
+        "  why:  a time reads like 09:15, 2026-12-01, 2026-12-01T09:15, 2h or today",
+        "  next: dev-org log --help",
+    ]
+    # --until before --since, and --follow with --until, are the same kind of error.
+    for argv in (
+        ["log", "--since", "09:00", "--until", "08:00"],
+        ["log", "--follow", "--until", "08:00"],
+        ["log", "--until", "teatime"],
+    ):
+        capsys.readouterr()
+        assert cli.main(argv) == 2
+        assert capsys.readouterr().out == ""
+
+
+def test_neighbouring_repeats_fold_showing_time_never_a_count() -> None:
+    """Neighbouring repeats fold into one line showing time, never a count of looks (LOG-R17)."""
+    # Four edits of one attempt fold, at the time of the first (LOG-E1).
+    edits = [
+        _rec(
+            "work.edited",
+            {"files": ["shop/cart.py"]},
+            issue=11,
+            attempt=1,
+            source="engine",
+            claimed=("files",),
+            when="2026-12-02T08:01:30Z",
+            text="shop/cart.py",
+        ),
+        _rec(
+            "work.edited",
+            {"files": ["shop/cart.py", "shop/templates/cart.html"]},
+            issue=11,
+            attempt=1,
+            source="engine",
+            claimed=("files",),
+            when="2026-12-02T08:03:00Z",
+            text="shop/cart.py, shop/templates/cart.html",
+        ),
+        _rec(
+            "work.edited",
+            {"files": ["shop/templates/cart.html"]},
+            issue=11,
+            attempt=1,
+            source="engine",
+            claimed=("files",),
+            when="2026-12-02T08:05:00Z",
+            text="shop/templates/cart.html",
+        ),
+        _rec(
+            "work.edited",
+            {"files": ["tests/test_cart.py"]},
+            issue=11,
+            attempt=1,
+            source="engine",
+            claimed=("files",),
+            when="2026-12-02T08:06:20Z",
+            text="tests/test_cart.py",
+        ),
+    ]
+    lines = log_view.render(edits, project="example/shop", read_at=READ_AT)
+    assert lines == [
+        "0 need you",
+        "example/shop, read 09:31 CET",
+        "-- Wednesday 2 December 2026 --",
+        "09:01:30  #11  edited         4 edits in 3 files, last at 09:06:20 (claimed)",
+    ]
+    # One file reads 1 file.
+    pair = [_edit(["shop/cart.py"], minutes=1), _edit(["shop/cart.py"], minutes=2)]
+    lines = log_view.render(pair, project="example/shop", read_at=READ_AT)
+    assert "2 edits in 1 file, last at" in _event_lines(lines)[0]
+    # Four idle repeats with the same words fold, ending in again at (LOG-E9).
+    idles = [
+        _rec(
+            "loop.idle",
+            {"reason": "nothing_ready", "waiting": [], "held_by": [], "running": [], "repeat": i > 0},
+            when=f"2026-12-02T08:{minute:02d}:05Z",
+            text="no issue is ready",
+        )
+        for i, minute in enumerate((0, 10, 20, 30))
+    ]
+    lines = log_view.render(idles, project="example/shop", read_at=READ_AT)
+    assert _event_lines(lines) == ["09:00:05       idle           no issue is ready; again at 09:30:05"]
+    # Any other line between them ends the fold.
+    committed = _rec(
+        "work.committed",
+        {
+            "commit": "8c1d2e74a90b3f6d5e21c07f9ab4d3e8f6a1b2c0",
+            "subject": "fix: one",
+            "files_changed": 1,
+            "by": "dev-org",
+        },
+        issue=11,
+        attempt=1,
+        when="2026-12-02T08:02:00Z",
+        text="fix: one (1 file)",
+    )
+    mixed = [_edit(["a.py"], minutes=1), committed, _edit(["b.py"], minutes=3)]
+    lines = log_view.render(mixed, project="example/shop", read_at=READ_AT)
+    assert len(_event_lines(lines)) == 3
+    # Edits of different attempts do not fold.
+    attempts = [_edit(["a.py"], minutes=1, attempt=1), _edit(["b.py"], minutes=2, attempt=2)]
+    lines = log_view.render(attempts, project="example/shop", read_at=READ_AT)
+    assert len(_event_lines(lines)) == 2
+    # Idle lines with different words do not fold.
+    different = [_idle("no issue is ready", minutes=0), _idle("paused: no credit", minutes=10)]
+    lines = log_view.render(different, project="example/shop", read_at=READ_AT)
+    assert len(_event_lines(lines)) == 2
+
+
+def test_follow_prints_the_view_then_keeps_reading_until_ctrl_c(tmp_path, capsys) -> None:
+    """--follow prints the view, line 1 once, then keeps reading until Ctrl-C (LOG-R19)."""
+    store = FileLogStore(tmp_path)
+    store.append(
+        _rec(
+            "delivery.picked",
+            {"title": "Prices show two decimals everywhere", "priority": 2, "reason": "highest_priority"},
+            issue=13,
+            when="2026-12-02T08:21:00Z",
+            text="Prices show two decimals everywhere",
+        )
+    )
+    store.append(
+        _rec(
+            "delivery.started",
+            {
+                "engine": "opencode",
+                "model": "deepseek-v4-flash",
+                "node": "local",
+                "branch": "devorg/13-two-decimal-prices",
+                "of": 3,
+                "failures": 0,
+                "ends_by": "2026-12-02T08:51:02Z",
+                "kept": None,
+            },
+            issue=13,
+            attempt=1,
+            when="2026-12-02T08:21:02Z",
+            text="attempt 1: opencode, deepseek-v4-flash, local",
+        )
+    )
+    records = store.read_all()
+    fed = [
+        _rec(
+            "work.edited",
+            {"files": ["shop/cart.html"]},
+            issue=13,
+            attempt=1,
+            source="engine",
+            claimed=("files",),
+            when="2026-12-02T08:30:40Z",
+            text="shop/cart.html",
+        ),
+        _rec(
+            "work.edited",
+            {"files": ["shop/templates/cart.html"]},
+            issue=13,
+            attempt=1,
+            source="engine",
+            claimed=("files",),
+            when="2026-12-02T08:31:00Z",
+            text="shop/templates/cart.html",
+        ),
+        _rec(
+            "work.committed",
+            {
+                "commit": "8c1d2e74a90b3f6d5e21c07f9ab4d3e8f6a1b2c0",
+                "subject": "fix: Format every price with two decimals",
+                "files_changed": 2,
+                "by": "dev-org",
+            },
+            issue=13,
+            attempt=1,
+            when="2026-12-02T08:32:00Z",
+            text="fix: Format every price with two decimals (2 files)",
+        ),
+    ]
+    clock = [READ_AT]
+    calls = [0]
+
+    def feed(seconds: float) -> None:
+        calls[0] += 1
+        clock[0] += timedelta(seconds=seconds)
+        if calls[0] <= len(fed):
+            store.append(fed[calls[0] - 1])
+        if calls[0] > len(fed) + 1:
+            raise KeyboardInterrupt
+
+    code = follow_view(
+        store,
+        records,
+        issue=13,
+        since=None,
+        project="example/shop",
+        read_at=READ_AT,
+        narrow=False,
+        color=False,
+        utf8=True,
+        clock=lambda: clock[0],
+        sleep=feed,
+        terminal=True,
+    )
+    # Ctrl-C ends the follow with exit code 0.
+    assert code == 0
+    out = capsys.readouterr().out
+    # The view is printed and line 1 is printed once.
+    assert out.count("● #13 Prices show two decimals everywhere") == 1
+    # A new event adds its line, and the fold that grows rewrites its own lines.
+    assert "2 edits in 2 files, last at 09:31:00 (claimed)" in out
+    assert "committed" in out
+    # The live line says the clock and the count, and is rewritten.
+    assert "now 09:31:00, 0 need you" in out
+    assert out.count("need you") >= 2
+    # A new event's line reaches the screen within 2 seconds of the store.
+    assert log_cmd.POLL_S <= 2.0
+
+
+def test_a_pipe_gets_the_same_lines_as_a_look_back(tmp_path, capsys) -> None:
+    """A follow that is not a terminal has no live line and folds once ended (LOG-R19)."""
+    store = FileLogStore(tmp_path)
+    store.append(
+        _rec(
+            "delivery.picked",
+            {"title": "Prices show two decimals everywhere", "priority": 2, "reason": "highest_priority"},
+            issue=13,
+            when="2026-12-02T08:21:00Z",
+            text="Prices show two decimals everywhere",
+        )
+    )
+    records = store.read_all()
+    fed = [
+        _rec(
+            "work.edited",
+            {"files": ["shop/cart.html"]},
+            issue=13,
+            attempt=1,
+            source="engine",
+            claimed=("files",),
+            when="2026-12-02T08:30:40Z",
+            text="shop/cart.html",
+        ),
+        _rec(
+            "work.edited",
+            {"files": ["shop/templates/cart.html"]},
+            issue=13,
+            attempt=1,
+            source="engine",
+            claimed=("files",),
+            when="2026-12-02T08:31:00Z",
+            text="shop/templates/cart.html",
+        ),
+    ]
+    calls = [0]
+
+    def feed(_seconds: float) -> None:
+        calls[0] += 1
+        if calls[0] <= len(fed):
+            store.append(fed[calls[0] - 1])
+        if calls[0] > len(fed):
+            raise KeyboardInterrupt
+
+    code = follow_view(
+        store,
+        records,
+        issue=None,
+        since=None,
+        project="example/shop",
+        read_at=READ_AT,
+        narrow=False,
+        color=False,
+        utf8=True,
+        clock=lambda: READ_AT,
+        sleep=feed,
+        terminal=False,
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    # No live line, and no colour: the pipe gets the same lines as a look back.
+    assert "now " not in out
+    expected = log_view.render([*records, *fed], project="example/shop", read_at=READ_AT)
+    assert out.splitlines() == expected
+
+
+def test_a_follow_that_loses_the_log_ends_with_three_while_it_is_down(tmp_path, capsys) -> None:
+    """A follow that loses the log keeps its lines, retries, and ends with 3 while down."""
+    store = FileLogStore(tmp_path)
+    store.append(
+        _rec(
+            "delivery.picked",
+            {"title": "Prices show two decimals everywhere", "priority": 2, "reason": "highest_priority"},
+            issue=13,
+            when="2026-12-02T08:21:00Z",
+            text="Prices show two decimals everywhere",
+        )
+    )
+    records = store.read_all()
+    calls = [0]
+
+    def feed(_seconds: float) -> None:
+        calls[0] += 1
+        if calls[0] == 1:
+            # The store goes down between two reads.
+            (tmp_path / "events.jsonl").write_text("bad{{\n", encoding="utf-8")
+        if calls[0] > 2:
+            raise KeyboardInterrupt
+
+    code = follow_view(
+        store,
+        records,
+        issue=None,
+        since=None,
+        project="example/shop",
+        read_at=READ_AT,
+        narrow=False,
+        color=False,
+        utf8=True,
+        clock=lambda: READ_AT,
+        sleep=feed,
+        terminal=True,
+    )
+    # Ctrl-C ends the follow with 3 while the log cannot be read (LOG-R19).
+    assert code == 3
+    out = capsys.readouterr().out
+    # The lines kept, and the live line says the log is down and retrying.
+    assert "09:21:00  #13  picked" in out
+    assert "LOG DOWN, retrying" in out
+
+
+def test_json_follow_is_a_stream_of_new_events(tmp_path, capsys) -> None:
+    """--follow with --json is a stream: new events append their objects (LOG-R21)."""
+    store = FileLogStore(tmp_path)
+    store.append(
+        _rec(
+            "delivery.picked",
+            {"title": "Prices show two decimals everywhere", "priority": 2, "reason": "highest_priority"},
+            issue=13,
+            when="2026-12-02T08:21:00Z",
+            text="Prices show two decimals everywhere",
+        )
+    )
+    records = store.read_all()
+    calls = [0]
+
+    def feed(_seconds: float) -> None:
+        calls[0] += 1
+        if calls[0] == 1:
+            store.append(
+                _rec(
+                    "delivery.started",
+                    {
+                        "engine": "opencode",
+                        "model": "deepseek-v4-flash",
+                        "node": "local",
+                        "branch": "devorg/13-two-decimal-prices",
+                        "of": 3,
+                        "failures": 0,
+                        "ends_by": "2026-12-02T08:51:02Z",
+                        "kept": None,
+                    },
+                    issue=13,
+                    attempt=1,
+                    when="2026-12-02T08:21:02Z",
+                    text="attempt 1: opencode, deepseek-v4-flash, local",
+                )
+            )
+        if calls[0] > 2:
+            raise KeyboardInterrupt
+
+    code = follow_json(store, records, issue=None, since=None, until=None, sleep=feed)
+    assert code == 0
+    objects = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [obj["event_type"] for obj in objects] == ["delivery.picked", "delivery.started"]
+
+
+def test_json_prints_one_object_per_line_and_nothing_else(tmp_path, monkeypatch, capsys) -> None:
+    """--json prints the same events in the same order, one object per line, nothing else (LOG-R21)."""
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path))
+    store = FileLogStore(tmp_path)
+    story = [*_story(), *_closed11()]
+    edits = [_edit(["a.py"], minutes=0), _edit(["b.py"], minutes=1), _edit(["c.py"], minutes=2)]
+    for record in [*story, *edits]:
+        store.append(record)
+    assert cli.main(["log", "--json"]) == 0
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    # No header, no day line, no fold: one object per event, in store order.
+    assert len(lines) == len(story) + len(edits)
+    objects = [json.loads(line) for line in lines]
+    assert all(obj["schema"] == "dev-org.event.v1" for obj in objects)
+    assert [obj["event_type"] for obj in objects] == [record.event_type for record in [*story, *edits]]
+    # The issue question filters the stream, and the page reads the same way.
+    assert cli.main(["log", "13", "--json"]) == 0
+    objects = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert objects
+    assert all(obj["issue"] == 13 for obj in objects)
+    assert cli.main(["log", "13"]) == 0
+    page = capsys.readouterr().out.splitlines()
+    # The page names #13 as line 1; the mark is the state the log shows now.
+    assert page[0].endswith("#13 Prices show two decimals everywhere")
+    # --json has the same limit: the newest 200 without --since.
+    many_place = tmp_path / "many"
+    monkeypatch.setenv(LOG_DIR_ENV, str(many_place))
+    many_store = FileLogStore(many_place)
+    for index in range(250):
+        many_store.append(_idle(f"line {index}", minutes=index))
+    assert cli.main(["log", "--json"]) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 200
+
+
+def test_an_error_is_one_json_object_on_stderr(tmp_path, monkeypatch, capsys) -> None:
+    """With --json an error is one dev-org.error.v1 object on stderr (LOG-R21, CLI-R35)."""
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path))
+    (tmp_path / "events.jsonl").write_text("not json{{{\n", encoding="utf-8")
+    assert cli.main(["log", "--json"]) == 3
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    err_lines = captured.err.splitlines()
+    assert len(err_lines) == 1
+    obj = json.loads(err_lines[0])
+    assert obj["schema"] == "dev-org.error.v1"
+    assert obj["code"] == "unreachable"
+    assert obj["exit"] == 3
+    assert obj["error"] == "the log cannot be read"
+    assert obj["next"] == "dev-org doctor"
+    # A command typed wrongly is the same object with the usage code.
+    assert cli.main(["log", "--since", "teatime", "--json"]) == 2
+    captured = capsys.readouterr()
+    obj = json.loads(captured.err.splitlines()[0])
+    assert obj["schema"] == "dev-org.error.v1"
+    assert obj["code"] == "usage"
+    assert obj["exit"] == 2
+
+
+def test_used_is_shown_as_reported_and_summed_over_turns() -> None:
+    """What the engine used is shown as it reported it and summed from exact numbers (LOG-R23)."""
+    # One report reads as the page gives it.
+    assert (
+        used_line([{"engine_s": 643, "tokens": 41000, "money": {"amount": "0.12", "currency": "USD"}}])
+        == "10m 43s, 41k tokens, USD 0.12"
+    )
+    # Tokens: under 1,000 the number; whole thousands; millions with one decimal.
+    assert format_tokens(950) == "950 tokens"
+    assert format_tokens(49230) == "49k tokens"
+    assert format_tokens(1234567) == "1.2M tokens"
+    # Money: rounded half up to two decimals; two currencies are never added.
+    assert format_money({"USD": Decimal("0.1483")}) == "USD 0.15"
+    assert (
+        used_line(
+            [
+                {"engine_s": None, "tokens": None, "money": {"amount": "0.12", "currency": "USD"}},
+                {"engine_s": None, "tokens": None, "money": {"amount": "0.05", "currency": "EUR"}},
+            ]
+        )
+        == "engine time unknown, tokens unknown, EUR 0.05 and USD 0.12"
+    )
+    # A part only some reports named reads at least.
+    assert (
+        used_line(
+            [
+                {"engine_s": 100, "tokens": 30410, "money": None},
+                {"engine_s": None, "tokens": None, "money": None},
+            ]
+        )
+        == "at least 1m 40s, at least 30k tokens, money unknown"
+    )
+    # None of the three reported: the line reads unknown, and carries no claim.
+    assert used_line([{"engine_s": None, "tokens": None, "money": None}]) == "unknown"
+    # The sum over the attempts of a delivery, rounded once (LOG-E19).
+    turns = [
+        {"engine_s": 476, "tokens": 30410, "money": {"amount": "0.0912", "currency": "USD"}},
+        {"engine_s": 290, "tokens": 18820, "money": {"amount": "0.0571", "currency": "USD"}},
+    ]
+    assert used_line(turns) == "12m 46s, 49k tokens, USD 0.15"
+    # An attempt's end without a merge and closed carry the line, claimed.
+    failed = _rec(
+        "delivery.finished",
+        {
+            "outcome": "failed",
+            "reason": "pr_checks_failed",
+            "duration_s": 983,
+            "used": {"engine_s": 476, "tokens": 30410, "money": {"amount": "0.0912", "currency": "USD"}},
+            "kept": None,
+            "next": None,
+        },
+        issue=12,
+        attempt=1,
+        claimed=("used",),
+        when="2026-12-02T08:28:30Z",
+        text="attempt 1 after 16m 23s: checks failed on PR #22",
+    )
+    lines = log_view.render([failed], project="example/shop", read_at=READ_AT, issue=12)
+    assert any(line.endswith("used: 7m 56s, 30k tokens, USD 0.09 (claimed)") for line in lines)
+    closed = _rec(
+        "issue.closed",
+        {
+            "pr": 22,
+            "duration_s": 1860,
+            "attempts": 2,
+            "commits": 3,
+            "board_state": "done",
+            "used": {"engine_s": 766, "tokens": 49230, "money": {"amount": "0.1483", "currency": "USD"}},
+        },
+        issue=12,
+        attempt=2,
+        claimed=("used",),
+        when="2026-12-02T08:43:05Z",
+        text="done in 31m 00s, 2 attempts; the board shows done",
+    )
+    lines = log_view.render([closed], project="example/shop", read_at=READ_AT, issue=12)
+    assert any(line.endswith("used: 12m 46s, 49k tokens, USD 0.15 (claimed)") for line in lines)
+    # An engine done record keeps the engine's report for its turn, and shows no line.
+    turn = _rec(
+        "session.ended",
+        {
+            "duration_s": 476,
+            "stop_reason": "finished",
+            "ended_by": "engine",
+            "commits": 1,
+            "used": {"engine_s": 476, "tokens": 30410, "money": {"amount": "0.0912", "currency": "USD"}},
+        },
+        issue=12,
+        attempt=1,
+        claimed=("used",),
+        when="2026-12-02T08:20:03Z",
+        text="turn ended after 7m 56s; 1 commit",
+    )
+    lines = log_view.render([turn], project="example/shop", read_at=READ_AT, issue=12)
+    assert not any("used:" in line for line in lines)
+    assert json.loads(turn.to_json_line())["payload"]["used"]["tokens"] == 30410
+
+
+def test_an_unreadable_log_prints_only_the_error_and_exits_three(tmp_path, monkeypatch, capsys) -> None:
+    """An unreadable log prints only the error of CLI-R18 and exits 3 (LOG-R8)."""
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path))
+    (tmp_path / "events.jsonl").write_text("bad{{\n", encoding="utf-8")
+    assert cli.main(["log"]) == 3
+    captured = capsys.readouterr()
+    # Only the error: nothing on stdout, and no time without a LOG DOWN event.
+    assert captured.out == ""
+    assert captured.err.splitlines() == [
+        "error: the log cannot be read",
+        "  why:  the log store holds a line that cannot be read",
+        "  next: dev-org doctor",
+    ]
+    # With the LOG DOWN event kept on the hub, why: says since when.
+    down = make_record(
+        "source.lost",
+        "example/shop",
+        {"source": "log", "error": "connection refused"},
+        occurred_at="2026-12-02T08:28:00Z",
+        text="cannot reach the log store",
+    )
+    (tmp_path / "kept.jsonl").write_text(down.to_json_line() + "\n", encoding="utf-8")
+    assert cli.main(["log"]) == 3
+    captured = capsys.readouterr()
+    since = datetime.fromisoformat("2026-12-02T08:28:00Z").astimezone()
+    assert captured.err.splitlines()[1] == (
+        f"  why:  the log store holds a line that cannot be read since {since:%H:%M}"
+    )
+    # A log that was read and holds nothing for the question is not an error.
+    empty = tmp_path / "empty"
+    monkeypatch.setenv(LOG_DIR_ENV, str(empty))
+    assert cli.main(["log"]) == 0
+    assert "no events yet" in capsys.readouterr().out
+    assert cli.main(["log", "17"]) == 0
+    assert "no events for #17 yet" in capsys.readouterr().out
+    # When the hub holds kept events, line 2 ends in the count.
+    kept_place = tmp_path / "kept-note"
+    monkeypatch.setenv(LOG_DIR_ENV, str(kept_place))
+    kept_place.mkdir()
+    (kept_place / "events.jsonl").write_text("", encoding="utf-8")
+    (kept_place / "kept.jsonl").write_text(down.to_json_line() + "\n", encoding="utf-8")
+    assert cli.main(["log"]) == 0
+    page = capsys.readouterr().out.splitlines()
+    assert page[1].endswith("; 1 event not yet in the log")
+
+
+def test_a_window_that_holds_nothing_names_the_newest() -> None:
+    """A question whose window holds nothing names the newest event (LOG-R8, LOG-E5)."""
+    story = _story()  # #11's newest is its started at 09:00:07 CET.
+    lines = log_view.render(
+        story,
+        project="example/shop",
+        read_at=READ_AT,
+        issue=11,
+        since=datetime(2026, 12, 2, 9, 10, tzinfo=CET),
+    )
+    assert lines[2] == "no events for #11 since 09:10:00; the newest is from 09:00:07"
+    # Equal times give an empty view: --since includes its moment and
+    # --until leaves it out (LOG-R20).
+    lines = log_view.render(
+        story,
+        project="example/shop",
+        read_at=READ_AT,
+        issue=11,
+        since=datetime(2026, 12, 2, 9, 0, 6, tzinfo=CET),
+        until=datetime(2026, 12, 2, 9, 0, 6, tzinfo=CET),
+    )
+    assert lines[2] == "no events for #11 since 09:00:06; the newest is from 09:00:07"
+    # The day stands with the time when the newest is not today.
+    yesterday = [
+        _rec(
+            "delivery.picked",
+            {"title": "The cart total includes shipping", "priority": 1, "reason": "highest_priority"},
+            issue=11,
+            when="2026-12-01T08:00:05Z",
+            text="The cart total includes shipping",
+        )
+    ]
+    lines = log_view.render(
+        yesterday,
+        project="example/shop",
+        read_at=READ_AT,
+        issue=11,
+        since=datetime(2026, 12, 2, 0, 0, tzinfo=CET),
+    )
+    assert lines[2] == "no events for #11 since 00:00:00; the newest is from 2026-12-01 09:00:05"

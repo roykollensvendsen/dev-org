@@ -198,7 +198,20 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             dest="authorized_projects",
         ),
     ),
-    "log": (_NARROW,),
+    "log": (
+        _NARROW,
+        Option(
+            ("--since",),
+            "show events from this time on: 09:15, 2026-12-01, 2026-12-01T09:15, 2h or today",
+        ),
+        Option(("--until",), "show events up to this time, its own moment left out"),
+        Option(("--follow",), "keep reading the log until Ctrl-C", action="store_true"),
+        Option(
+            ("--json",),
+            "print the events as dev-org.event.v1 records, one per line",
+            action="store_true",
+        ),
+    ),
     "interrupt": (),
     "message": (
         _TASK,

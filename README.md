@@ -173,22 +173,40 @@ columns in four columns — time, issue, a word from the closed catalogue,
 the text — and the narrow form fits 40 columns on a phone. Every view
 opens with two lines: the count of what needs the operator, with the first
 alarm that holds in front, and the project, the time of reading and the
-zone. The command's own surface:
+zone. Neighbouring repeats fold into one line that shows time; without
+`--since` the newest 200 events are shown; `--since` and `--until` look
+back over the page's time forms; `--follow` keeps reading until Ctrl-C;
+and `--json` prints the events as records, one object per line. The
+command's own surface:
 
 ```console
 $ dev-org log --help
-usage: dev-org log [-h] [--narrow]
+usage: dev-org log [-h] [--narrow] [--since SINCE] [--until UNTIL] [--follow]
+                   [--json]
+                   [issue]
 
-Show the log: every event as one line of four columns, oldest first. The view
-opens with the two lines every view opens with: the count of what needs the
-operator, with the first alarm that holds in front, and the project, the time
-of reading and the zone. The whole log is shown; filters, folding and
-following are the next slice of the log page. The narrow form (40 columns) is
-chosen when the terminal is narrower than 80 columns, or with --narrow.
+Show the log: the events of the whole log or of one issue, oldest first. The
+page opens with the two lines every view opens with: the count of what needs
+the operator, with the first alarm that holds in front, and the project, the
+time of reading and the zone. Then come the day lines and one event per line;
+neighbouring repeats fold into one line that shows time. Without --since the
+newest 200 events are shown; --since and --until look back over the page's
+time forms; --follow keeps reading until Ctrl-C; --json prints the events as
+records, one object per line. The narrow form (40 columns) is chosen when the
+terminal is narrower than 80 columns, or with --narrow.
+
+positional arguments:
+  issue          the issue number whose events to show (the whole log when
+                 absent)
 
 options:
-  -h, --help  show this help message and exit
-  --narrow    show the 40-column form even when the terminal is wider
+  -h, --help     show this help message and exit
+  --narrow       show the 40-column form even when the terminal is wider
+  --since SINCE  show events from this time on: 09:15, 2026-12-01,
+                 2026-12-01T09:15, 2h or today
+  --until UNTIL  show events up to this time, its own moment left out
+  --follow       keep reading the log until Ctrl-C
+  --json         print the events as dev-org.event.v1 records, one per line
 ```
 
 `dev-org follow` is the organisation's event stream: it reads the durable

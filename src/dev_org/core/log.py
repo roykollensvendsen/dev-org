@@ -47,6 +47,7 @@ import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, TypeGuard, cast
 
@@ -185,6 +186,10 @@ IDLE_REPEAT_S = 600
 #: How long an attempt may go without a sign of life before one ``QUIET`` (LOG-R7).
 QUIET_S = 600
 
+#: The token boundaries of the ``used:`` line (LOG-R23): thousands, then millions.
+_TOKENS_THOUSAND = 1_000
+_TOKENS_MILLION = 1_000_000
+
 #: The payload fields only the engine stated, per event (LOG-R6).
 CLAIMED_FIELDS: dict[str, tuple[str, ...]] = {
     "work.edited": ("files",),
@@ -290,6 +295,115 @@ def format_duration(seconds: int) -> str:
         return f"{minutes}m {rest:02d}s"
     hours, minutes = divmod(minutes, 60)
     return f"{hours}h {minutes:02d}m"
+
+
+def format_tokens(total: int) -> str:
+    """Every token of a turn or a sum, in and out together (LOG-R23).
+
+    Under 1,000 the number itself; then whole thousands, rounded half up;
+    from a million, millions with one decimal.
+    """
+    if total < _TOKENS_THOUSAND:
+        return f"{total} tokens"
+    if total < _TOKENS_MILLION:
+        thousands = (Decimal(total) / _TOKENS_THOUSAND).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+        return f"{thousands}k tokens"
+    millions = (Decimal(total) / _TOKENS_MILLION).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    return f"{millions}M tokens"
+
+
+def format_money(totals: Mapping[str, Decimal]) -> str:
+    """The money a sum holds, one part per currency (LOG-R23).
+
+    Amounts in two currencies are never added: each currency is summed on
+    its own and the parts read ``USD 0.12 and EUR 0.05``. Each amount is
+    rounded half up to two decimals, once.
+    """
+    parts = []
+    for currency in sorted(totals):
+        amount = totals[currency].quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        parts.append(f"{currency} {amount:.2f}")
+    return " and ".join(parts)
+
+
+def _used_int(report: Mapping[str, object], part: str) -> int | None:
+    """One integer part of one engine's report, None when it did not report it."""
+    value = report.get(part)
+    return value if _is_int(value) else None
+
+
+def _used_money(report: Mapping[str, object]) -> tuple[str, Decimal] | None:
+    """The money part of one engine's report, None when it did not report it."""
+    value = report.get("money")
+    if not isinstance(value, Mapping):
+        return None
+    amount, currency = value.get("amount"), value.get("currency")
+    if not isinstance(amount, str) or not isinstance(currency, str):
+        return None
+    try:
+        return currency, Decimal(amount)
+    except InvalidOperation:
+        return None
+
+
+def used_line(reports: Sequence[Mapping[str, object]]) -> str:
+    """The text after ``used: `` over one or more engine reports (LOG-R23).
+
+    What the engine used is shown as it reported it and never estimated.
+    The sum is made from the exact numbers and rounded once. A part only
+    some of the reports named reads ``at least``; a part none named reads
+    ``unknown``; and when the engine reported none of the three, the whole
+    line reads ``unknown``. One report is the report of one turn; several
+    are the turns of one attempt or the attempts of one delivery.
+    """
+    parts: list[str] = []
+    engine = _summed_ints(reports, "engine_s")
+    if engine is None:
+        parts.append("engine time unknown")
+    else:
+        total, whole = engine
+        parts.append(format_duration(total) if whole else f"at least {format_duration(total)}")
+    tokens = _summed_ints(reports, "tokens")
+    if tokens is None:
+        parts.append("tokens unknown")
+    else:
+        total, whole = tokens
+        word = format_tokens(total)
+        parts.append(word if whole else f"at least {word}")
+    money = _summed_money(reports)
+    if money is None:
+        parts.append("money unknown")
+    else:
+        totals, whole = money
+        word = format_money(totals)
+        parts.append(word if whole else f"at least {word}")
+    if all(part.endswith("unknown") for part in parts):
+        return "unknown"
+    return ", ".join(parts)
+
+
+def _summed_ints(reports: Sequence[Mapping[str, object]], part: str) -> tuple[int, bool] | None:
+    """The exact sum of one integer part, and whether every report named it."""
+    named = [value for value in (_used_int(report, part) for report in reports) if value is not None]
+    if not named:
+        return None
+    return sum(named), len(named) == len(reports)
+
+
+def _summed_money(reports: Sequence[Mapping[str, object]]) -> tuple[dict[str, Decimal], bool] | None:
+    """The exact sum per currency of one money part, and whether every report named it."""
+    totals: dict[str, Decimal] = {}
+    named = 0
+    for report in reports:
+        part = _used_money(report)
+        if part is None:
+            continue
+        currency, amount = part
+        named += 1
+        totals[currency] = totals.get(currency, Decimal(0)) + amount
+    if not named:
+        return None
+    return totals, named == len(reports)
 
 
 def _numbers(numbers: Sequence[int]) -> str:
@@ -1309,11 +1423,14 @@ __all__ = [
     "OperatorLogWriteRefusedError",
     "UnknownEventError",
     "format_duration",
+    "format_money",
+    "format_tokens",
     "idle_words",
     "make_record",
     "operator_place",
     "pause_words",
     "stop_words",
+    "used_line",
     "validate_record",
     "word_for",
 ]
