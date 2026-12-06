@@ -334,7 +334,13 @@ class AcpAdapter:
             "words (the readable.py limit) and the whole message under 80 "
             "words. Stage only the files of the current step with "
             "`git add <files>` — never `git add -A` — and make one commit per "
-            "logical change. Leave the tree clean when you are done."
+            "logical change. Leave the tree clean when you are done. "
+            "When the work is complete, write the pull request's intent to "
+            "`.dev-org/PR-INTENT.md` in the workspace: two to five plain "
+            "sentences saying what this change is for and where it stood "
+            "before, in words a newcomer could follow — no commit hashes, no "
+            "file names up front, no AI phrasing. Do not commit that file; "
+            "it stays untracked for the delivery to read."
         )
 
     async def _wait_and_commit(

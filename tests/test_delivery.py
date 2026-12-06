@@ -308,6 +308,55 @@ def test_the_pr_body_is_built_from_the_deliverys_own_commits(workspace: pathlib.
     assert "boilerplate" not in body  # no "real engine, real commit" filler
 
 
+def test_pr_intent_note_written_by_the_engine_becomes_the_why(workspace: pathlib.Path) -> None:
+    """The engine's own plain-language PR intent wins over the issue's text.
+
+    Spec (progress requirements): a self-delivered PR opens with an intent
+    written by the engine that made the change, not a mechanical restatement
+    of the issue's metadata. The adapter's mandate asks the engine to write
+    `.dev-org/PR-INTENT.md` in the workspace; whatever it says becomes the
+    `## Why` section of the PR body. The note is untracked (in .gitignore),
+    so the aborted-work guard does not treat it as leftover work.
+    """
+    note_dir = workspace / ".dev-org"
+    note_dir.mkdir()
+    (note_dir / "PR-INTENT.md").write_text(
+        "The log must not repeat the issue metadata: this change makes the "
+        "record say only what the delivery read back from its source.\n",
+        encoding="utf-8",
+    )
+    # The note is ignored by git (repository .gitignore carries .dev-org/),
+    # so the delivery's aborted-work guard and engine commit see no file.
+    (workspace / ".gitignore").write_text(".dev-org/\n", encoding="utf-8")
+    _git(workspace, "add", ".gitignore")
+    _git(workspace, "commit", "-q", "-m", "test: ignore the delivery note dir")
+
+    runner, git = _make_runner(workspace)
+    runner.deliver(external_id="GH-77")
+
+    branch = next(iter(git.bodies))
+    body = git.bodies[branch]
+    assert "## Why" in body
+    assert "not repeat the issue metadata" in body  # the engine's own words
+    assert "Improve the docs." not in body  # the issue's text is not used
+
+
+def test_pr_intent_note_missing_falls_back_to_the_issue_mandate(workspace: pathlib.Path) -> None:
+    """No PR-INTENT.md means the PR body uses the issue's own why.
+
+    The engine may not leave a note (an older adapter, a failed write); the
+    body must then fall back to the issue-derived mandate, never be empty.
+    """
+    runner, git = _make_runner(workspace)
+
+    runner.deliver(external_id="GH-77")
+
+    branch = next(iter(git.bodies))
+    body = git.bodies[branch]
+    assert "## Why" in body
+    assert "Improve the docs." in body  # the issue's own mandate is the fallback
+
+
 def test_a_self_delivered_pr_body_always_ends_with_its_closes_line(workspace: pathlib.Path) -> None:
     """The PR body ends with a Closes line for the delivered issue (issue #244).
 
@@ -425,6 +474,35 @@ def test_the_pr_body_why_skips_bootstrap_comments() -> None:
     assert "bootstrap" not in why  # the comment is gone
     assert "share one identity" in why  # the real mandate is shown
     assert "<!--" not in why
+
+
+def test_the_pr_body_why_skips_slice_metadata_and_reads_the_why_heading() -> None:
+    """The Why section is the issue's intent, never the slice header.
+
+    The epic's split issues open with ``Part of epic #N`` / ``Short name``
+    on their own lines, then carry a ``## Why`` heading. The first real
+    paragraph under that heading is the intent; the metadata block and the
+    trailing sections (like Acceptance criteria) must not leak into it.
+    This is the exact shape GH-389 (PR #454) had when its body showed the
+    metadata instead of the intent.
+    """
+    issue = {
+        "title": "Log writes only what is known",
+        "body": (
+            "Part of epic #198\n"
+            "Short name: log-writes-only-what-is-known\n\n"
+            "## Why\n\n"
+            "The log never says more than is known: a word is written only "
+            "after dev-org checked the fact at its source.\n\n"
+            "## Acceptance criteria\n\n"
+            "- [ ] Every start has an end"
+        ),
+    }
+    why = _why(issue)
+    assert "Part of epic" not in why
+    assert "Short name" not in why
+    assert "Acceptance criteria" not in why
+    assert "never says more than is known" in why
 
 
 def test_the_pr_body_why_falls_back_to_the_title() -> None:
