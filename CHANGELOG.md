@@ -47,6 +47,16 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   last whole word, and any other text wraps. Folding, filters,
   following, `--json`, the step durations and the failure exit are the
   next slices of the log page.
+- The command line's views share one vocabulary (t-GH-393, epic #198;
+  CLI-R14 to CLI-R16 in the outside-in specification): a view is at most 80
+  columns, or the narrow form at 40, with the terminal's width, `COLUMNS`
+  or 80 deciding; every state is its mark and its word, in UTF-8 or the
+  ASCII marks, with colour only on a terminal and never with `NO_COLOR`;
+  times are local and the zone is named once, and ages, durations, limits
+  and other days are cut down as the page says. `tmux` shows each delivery
+  as its mark and word, calls a delivery quiet after ten minutes, and marks
+  engine-reported progress `(claimed)`; `follow` reads local time, names
+  its zone, and wraps its rows to the view's width.
 - The loop writes truthfully into the log (issue #389, epic #198;
   LOG-R5, LOG-R6 and LOG-R7 in the outside-in specification). Every start
   the loop opens it also closes: a start left behind by a dead loop is ended
