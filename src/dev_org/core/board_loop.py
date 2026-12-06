@@ -25,7 +25,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue, expected_files, select
+from dev_org.core.board import AttemptText, BoardIssue, declared_files, edit_notice, pick
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -51,7 +51,7 @@ class BoardLoop:
         *,
         fetch: Callable[[], list[BoardIssue]],
         deliver: Callable[[BoardIssue], object],
-        select_fn: Callable[..., BoardIssue | None] = select,
+        select_fn: Callable[..., BoardIssue | None] = pick,
         on_event: Callable[[str, dict[str, object]], None] | None = None,
         stop_requested: Callable[[], bool] | None = None,
         reconcile: Callable[[bool], list[object]] | None = None,
@@ -98,6 +98,11 @@ class BoardLoop:
         #: selection as its age, so a long-waiting issue is not starved
         #: (issue #335 AC5, ADR-DEV-023: anti-starvation aging).
         self._first_seen: dict[str, int] = {}
+        #: What each attempt started with, so a later edit is noticed once
+        #: without changing the attempt's text (BOARD-R42).
+        self._attempt_text: dict[str, AttemptText] = {}
+        #: Issues whose edit line was already written: one line each.
+        self._reported_edits: set[str] = set()
         self._round = 0
         self._stop_requested = False
         self._remote_stop = stop_requested if stop_requested is not None else _never_stop
@@ -132,6 +137,7 @@ class BoardLoop:
         caller decides whether to wait and re-fetch.
         """
         issues = self.fetch()
+        self._notice_edits(issues)
         self._round += 1
         for issue in issues:
             if issue.external_id not in self._first_seen:
@@ -153,7 +159,12 @@ class BoardLoop:
             self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
             return None
         self._started.add(chosen.external_id)
-        self._running_files.append(expected_files(chosen.body))
+        self._running_files.append(declared_files(chosen))
+        self._attempt_text[chosen.external_id] = AttemptText(
+            external_id=chosen.external_id,
+            body=chosen.body,
+            ready="ready" in chosen.labels,
+        )
         number = _issue_number(chosen)
         if number is not None:
             self._running_issues.append(number)
@@ -240,7 +251,7 @@ class BoardLoop:
             number = _issue_number(issue)
             if number is None:
                 continue
-            if any(expected_files(issue.body) & files for files in occupied):
+            if any(declared_files(issue) & files for files in occupied):
                 overlapping.append(number)
         if overlapping:
             self.log.idle(
@@ -251,6 +262,36 @@ class BoardLoop:
             )
         else:
             self.log.idle(reason="nothing_ready", waiting=waiting, running=running)
+
+    def _notice_edits(self, issues: list[BoardIssue]) -> None:
+        """Write one ``issue.edited`` line for a change since an attempt started.
+
+        The attempt itself is untouched: it already has the text it started
+        with (BOARD-R42). An issue that left the open board is skipped here,
+        because a merged delivery and a closed issue look the same from the
+        open list; the delivery path owns that ending.
+        """
+        by_id = {issue.external_id: issue for issue in issues}
+        for external_id, started in self._attempt_text.items():
+            if external_id in self._reported_edits:
+                continue
+            current = by_id.get(external_id)
+            if current is None:
+                continue
+            notice = edit_notice(started, current)
+            if notice is None:
+                continue
+            self._reported_edits.add(external_id)
+            self._emit("issue.edited", {"external_id": external_id, **notice})
+            if self.log is not None:
+                number = _issue_number(current)
+                if number is not None:
+                    self.log.edited(
+                        issue=number,
+                        change=[notice["change"]],
+                        by=notice["by"],
+                        next=notice["next"],
+                    )
 
     def _emit(self, event_type: str, payload: dict[str, object]) -> None:
         """Send one loop event to the audit sink."""

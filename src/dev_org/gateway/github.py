@@ -287,6 +287,19 @@ class GitHubAdapter:
         number = external_id.removeprefix("GH-")
         self._api("PATCH", f"/repos/{self.repo}/issues/{number}", body={"labels": list(labels)})
 
+    def label_names(self) -> list[str]:
+        """Every label name the repository has, for the BOARD-R9 table check."""
+        labels = self._api_list("GET", f"/repos/{self.repo}/labels?per_page=100")
+        return [str(label.get("name") or "") for label in labels]
+
+    def create_label(self, name: str, description: str) -> None:
+        """Create one missing label with its description (BOARD-R9).
+
+        Never called for an ``area:`` label: that family is the writer's.
+        An existing label is left alone, so its colour and description stay.
+        """
+        self._api("POST", f"/repos/{self.repo}/labels", body={"name": name, "description": description})
+
     def open_pr_for_issue(self, external_id: str) -> dict[str, object] | None:
         """The open delivery PR of an issue, shaped for the split check.
 
