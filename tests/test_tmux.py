@@ -11,7 +11,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from dev_org import cli
-from dev_org.cli import _ANSI, _event_from_trace, _tmux_colour
+from dev_org.cli import _event_from_trace
+from dev_org.commands.tmux import _tmux_state
 from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.state.models import Attempt, Event, Task
@@ -36,26 +37,27 @@ class FakeTmux:
         return (0, "")
 
 
-def _row(status: str, *, stale: bool = False) -> dict[str, object]:
-    """A work-view row as the tmux command sees it."""
-    return {"status": status, "stale": stale, "task_id": "t-1", "title": "T"}
+def _row(status: str, *, seconds: int = 0) -> dict[str, object]:
+    """A work-view row as the tmux command sees it, in state for `seconds`."""
+    return {"status": status, "in_state_seconds": seconds, "task_id": "t-1", "title": "T"}
 
 
-def test_a_working_delivery_is_green() -> None:
-    """A running, fresh delivery is green (working)."""
-    assert _tmux_colour(_row("running")) == "green"
+def test_a_working_delivery_is_running() -> None:
+    """A running, fresh delivery is the vocabulary's running."""
+    assert _tmux_state(_row("running")) == "running"
 
 
-def test_a_stale_delivery_is_yellow() -> None:
-    """A running delivery past the freshness window is yellow (waiting)."""
-    assert _tmux_colour(_row("running", stale=True)) == "yellow"
+def test_a_silent_delivery_is_quiet_after_ten_minutes() -> None:
+    """A running delivery with no sign of life for ten minutes is quiet."""
+    assert _tmux_state(_row("running", seconds=9 * 60)) == "running"
+    assert _tmux_state(_row("running", seconds=10 * 60)) == "quiet"
 
 
-def test_a_stopped_delivery_is_red() -> None:
-    """A completed or failed delivery is red (stopped)."""
-    assert _tmux_colour(_row("failed")) == "red"
-    assert _tmux_colour(_row("completed")) == "red"
-    assert _tmux_colour(_row("interrupted")) == "red"
+def test_an_ended_delivery_keeps_its_own_state() -> None:
+    """A failed attempt is failed; a completed one waits on its PR."""
+    assert _tmux_state(_row("failed")) == "failed"
+    assert _tmux_state(_row("interrupted")) == "failed"
+    assert _tmux_state(_row("completed")) == "checking"
 
 
 def test_the_colour_comes_from_the_work_view_data() -> None:
@@ -85,13 +87,7 @@ def test_the_colour_comes_from_the_work_view_data() -> None:
 
     row = WorkView(store=store).snapshot()[0]
     assert row["stale"] is True
-    assert _tmux_colour(row) == "yellow"
-
-
-def test_the_ansi_colours_are_defined_for_every_state() -> None:
-    """The colour map covers every status the work view can emit."""
-    for state in ("green", "yellow", "red", "off"):
-        assert state in _ANSI
+    assert _tmux_state(row) == "quiet"
 
 
 def test_apply_tmux_view_is_best_effort_and_silent_on_no_trace(tmp_path, monkeypatch) -> None:

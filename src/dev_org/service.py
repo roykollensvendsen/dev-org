@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 
 import psycopg
 
+from dev_org import cli_view
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.agents.session_history import (
@@ -805,11 +806,12 @@ def _print_follow_batch(
     documented-command tests pin.
     """
     what = "in the organisation log" if started_fresh else "new since the last refresh"
+    read = _read_note()
     steps = _collapse_steps(events)
     identity = steps[-1].identity if steps else None
-    lines = _render_follow_lines(events)
+    lines = _fitted_lines(_render_follow_lines(events), wrap=not watch)
     if not watch:
-        print(f"dev-org follow: {len(events)} event(s) {what} ({len(steps)} distinct step(s))")  # noqa: T201
+        print(f"dev-org follow: {len(events)} event(s) {what} ({len(steps)} distinct step(s)){read}")  # noqa: T201
         for line in lines:
             print(line)  # noqa: T201
         return identity
@@ -820,7 +822,7 @@ def _print_follow_batch(
     if state is None:
         state = _FollowWatchState()
     if not state.summary_shown:
-        print(f"dev-org follow: {len(events)} event(s) {what} ({len(steps)} distinct step(s))")  # noqa: T201
+        print(f"dev-org follow: {len(events)} event(s) {what} ({len(steps)} distinct step(s)){read}")  # noqa: T201
         state.summary_shown = True
     if identity is not None and identity == _follow_last_identity.get() and lines:
         # A continuation of the step already on screen: rewrite its line in
@@ -864,14 +866,15 @@ def _follow_lookback(*, task: str | None, since: str | None, until: str | None) 
         print(f"dev-org follow: no events {scope}.")  # noqa: T201
         return 0
     if task:
-        print(f"dev-org follow: {len(steps)} distinct step(s) for {task}")  # noqa: T201
+        print(f"dev-org follow: {len(steps)} distinct step(s) for {task}{_read_note()}")  # noqa: T201
     else:
         print(  # noqa: T201
             f"dev-org follow: {len(steps)} distinct step(s)"
             + (f" from {since}" if since else "")
             + (f" to {until}" if until else "")
+            + _read_note()
         )
-    for line in _render_follow_lines(events):
+    for line in _fitted_lines(_render_follow_lines(events)):
         print(line)  # noqa: T201
     return 0
 
@@ -1397,6 +1400,33 @@ def _follow_model_map(events: list[Event]) -> dict[tuple[str, str | None], str]:
     return models
 
 
+def _read_note() -> str:
+    """When the view read the log, with the zone named once (CLI-R16, CLI-R17)."""
+    now = datetime.now().astimezone()
+    return f", read {cli_view.clock(now)} {cli_view.zone_name(now)}".rstrip()
+
+
+def _fitted_lines(lines: list[str], *, width: int | None = None, wrap: bool = True) -> list[str]:
+    """Every line of a view made to fit the view's width (CLI-R14).
+
+    A line that fits is kept as it is. A longer one wraps at its last space
+    that fits, its continuation two columns in, so nothing is lost to a
+    narrow terminal. ``wrap=False`` cuts instead, for the live stream: there
+    one line is redrawn in place, so it must stay one line.
+    """
+    limit = cli_view.view_width() if width is None else width
+    ascii_marks = cli_view.ascii_marks()
+    fitted: list[str] = []
+    for line in lines:
+        if cli_view.display_width(line) <= limit:
+            fitted.append(line)
+        elif wrap:
+            fitted.extend(cli_view.wrap(line, limit, indent=2))
+        else:
+            fitted.append(cli_view.cut(line, limit, ascii_marks=ascii_marks))
+    return fitted
+
+
 def _render_follow_lines(events: list[Event]) -> list[str]:
     """The follow rows for events: throttled, with payload insight and identity.
 
@@ -1410,7 +1440,7 @@ def _render_follow_lines(events: list[Event]) -> list[str]:
     lines: list[str] = []
     for step in _collapse_steps(events):
         at = step.occurred_at
-        time = at.strftime("%H:%M:%S") if at else "??:??:??"
+        time = cli_view.clock_seconds(at) if at else "??:??:??"
         task = step.task_id or "-"
         attempt = step.attempt_id or "-"
         model = (models.get((step.task_id, step.attempt_id)) if step.task_id else None) or "-"
@@ -1429,23 +1459,6 @@ def _render_follow_lines(events: list[Event]) -> list[str]:
             parts.append(count)
         lines.append("  " + " ".join(parts))
     return lines
-
-
-#: tmux status colours: green = working, yellow = stale/waiting, red = stopped.
-_ANSI = {"green": "\033[32m", "yellow": "\033[33m", "red": "\033[31m", "off": "\033[0m"}
-
-
-def _tmux_colour(row: dict[str, object]) -> str:
-    """The tmux status colour for one work-view row, from its own data.
-
-    A finished or failed attempt is red (stopped); a row whose last activity
-    is older than the freshness window is yellow (waiting/stale); anything
-    still moving is green. The colour is derived from WorkView's own status
-    and staleness, never guessed (section 8.2).
-    """
-    if row["status"] in ("completed", "failed", "interrupted"):
-        return "red"
-    return "yellow" if row["stale"] else "green"
 
 
 def _load_trace(trace: pathlib.Path, store: InMemoryStore) -> int:
