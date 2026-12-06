@@ -30,6 +30,8 @@ from dev_org.core.board import BoardIssue, expected_files, select
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from dev_org.core.log import LoopLog
+
 #: How long to wait between iterations when the board is fetched again.
 DEFAULT_INTERVAL_S = 60
 
@@ -44,7 +46,7 @@ class BoardLoop:
     and result is auditable.
     """
 
-    def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile: six distinct, caller-owned inputs
+    def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
         self,
         *,
         fetch: Callable[[], list[BoardIssue]],
@@ -53,6 +55,7 @@ class BoardLoop:
         on_event: Callable[[str, dict[str, object]], None] | None = None,
         stop_requested: Callable[[], bool] | None = None,
         reconcile: Callable[[bool], list[object]] | None = None,
+        log: LoopLog | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -67,12 +70,22 @@ class BoardLoop:
         flag, that lists and repairs leftover state. It is optional so an
         embedder that does not need startup reconciliation keeps the old
         surface.
+
+        ``log`` is the loop's own writer (LOG-R5, LOG-R7): when given, the
+        loop writes ``loop started`` before its first look, ``idle`` for a
+        look that starts nothing, and ``loop stopped`` at the end, and
+        closes the starts a dead loop left behind. It is optional so a
+        caller that only needs the selection keeps the old surface.
         """
         self.fetch = fetch
         self.deliver = deliver
         self.select_fn = select_fn
         self.on_event = on_event or _no_event
         self.reconcile = reconcile
+        self.log = log
+        #: The issues whose deliveries this run started, in step with
+        #: ``_running_files``: the loop's best account of what is in flight.
+        self._running_issues: list[int] = []
         #: Issues this run has already started; they are never re-picked.
         self._started: set[str] = set()
         #: Declared files of the started deliveries, one frozenset per issue.
@@ -136,10 +149,14 @@ class BoardLoop:
 
         chosen = self.select_fn(candidates, running_files=self._running_files, age=age, on_skip=report_skip)
         if chosen is None:
+            self._write_idle(candidates)
             self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
             return None
         self._started.add(chosen.external_id)
         self._running_files.append(expected_files(chosen.body))
+        number = _issue_number(chosen)
+        if number is not None:
+            self._running_issues.append(number)
         self._emit(
             "loop.picked",
             {"external_id": chosen.external_id, "title": chosen.title},
@@ -176,27 +193,76 @@ class BoardLoop:
         """
         if self.reconcile is not None:
             self.reconcile(dry_run)
+        if self.log is not None and not dry_run:
+            self.log.recover()
+            self.log.started(
+                interval_s=int(interval_s),
+                running_at_once=1,
+                started_by="dev-org",
+            )
         deliveries = 0
         cycles = 0
-        while (max_cycles is None or cycles < max_cycles) and not self._stopping():
-            cycles += 1
-            if self.run_once() is not None:
-                deliveries += 1
-            # Stop between cycles: the delivery that just ran finished (or was
-            # checkpointed by its engine) before the loop stops; the request
-            # that arrived while it ran is recorded here as a request, not as
-            # a termination of the delivery (issue #225).
-            if self._stopping():
-                self._emit("loop.stopping", {"deliveries": deliveries, "cycles": cycles})
-                break
-            # Pace the periodic re-fetch, except after the last bounded cycle.
-            if max_cycles is None or cycles < max_cycles:
-                sleep(interval_s)
+        try:
+            while (max_cycles is None or cycles < max_cycles) and not self._stopping():
+                cycles += 1
+                if self.run_once() is not None:
+                    deliveries += 1
+                # Stop between cycles: the delivery that just ran finished (or was
+                # checkpointed by its engine) before the loop stops; the request
+                # that arrived while it ran is recorded here as a request, not as
+                # a termination of the delivery (issue #225).
+                if self._stopping():
+                    self._emit("loop.stopping", {"deliveries": deliveries, "cycles": cycles})
+                    break
+                # Pace the periodic re-fetch, except after the last bounded cycle.
+                if max_cycles is None or cycles < max_cycles:
+                    sleep(interval_s)
+        finally:
+            if self.log is not None and not dry_run:
+                self.log.stopped(reason="operator", runs_on=self.log.running_issues)
         return deliveries
+
+    def _write_idle(self, candidates: list[BoardIssue]) -> None:
+        """Write the idle line for a look that starts nothing (LOG-R7).
+
+        The reason is the first one that holds: files shared with a
+        delivery this run started, or nothing ready. ``waiting`` names the
+        issues left over and ``held_by`` the started deliveries they share
+        files with.
+        """
+        if self.log is None:
+            return
+        running = list(self._running_issues)
+        waiting = [number for issue in candidates if (number := _issue_number(issue)) is not None]
+        occupied = [files for files in self._running_files if files]
+        overlapping: list[int] = []
+        for issue in candidates:
+            number = _issue_number(issue)
+            if number is None:
+                continue
+            if any(expected_files(issue.body) & files for files in occupied):
+                overlapping.append(number)
+        if overlapping:
+            self.log.idle(
+                reason="files_overlap",
+                waiting=overlapping,
+                held_by=running,
+                running=running,
+            )
+        else:
+            self.log.idle(reason="nothing_ready", waiting=waiting, running=running)
 
     def _emit(self, event_type: str, payload: dict[str, object]) -> None:
         """Send one loop event to the audit sink."""
         self.on_event(event_type, payload)
+
+
+def _issue_number(issue: BoardIssue) -> int | None:
+    """An issue's number, or None when the board's id is not a number."""
+    try:
+        return int(issue.external_id)
+    except ValueError:
+        return None
 
 
 def _no_event(event_type: str, payload: dict[str, object]) -> None:

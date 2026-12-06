@@ -177,10 +177,10 @@ by hand.
 | [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 2 | 40 | 0 | 16 | 7 | 5 |
 | [surfaces/command-line.md](surfaces/command-line.md) | 2 | 37 | 1 | 29 | 6 | 1 |
 | [surfaces/commits-and-pull-requests.md](surfaces/commits-and-pull-requests.md) | 1 | 28 | 0 | 20 | 6 | 3 |
-| [surfaces/log.md](surfaces/log.md) | 5 | 18 | 3 | 16 | 4 | 0 |
+| [surfaces/log.md](surfaces/log.md) | 8 | 15 | 3 | 16 | 4 | 0 |
 | [surfaces/tmux.md](surfaces/tmux.md) | 1 | 29 | 0 | 22 | 6 | 1 |
 | [surfaces/voice.md](surfaces/voice.md) | 0 | 36 | 0 | 27 | 5 | 3 |
-| **All pages** | **15** | **283** | **4** | **171** | **56** | **19** |
+| **All pages** | **18** | **280** | **4** | **171** | **56** | **19** |
 <!-- counts:end -->
 
 ## The principles every page follows
