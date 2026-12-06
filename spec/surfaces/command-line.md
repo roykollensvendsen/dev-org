@@ -532,7 +532,7 @@ How to read it: one row for each measure, always in this order. `today` starts a
 Today: `deliver --issue 17`, and `--task t-GH-17` on seven other commands.
 
 **CLI-R2** `built` `dev-org` with no command prints exactly what `dev-org status` prints, with the same exit code. See CLI-E12.
-Proof: `tests/test_cli_shell.py::test_no_command_runs_status` and `tests/test_cli_shell.py::test_no_command_and_status_agree_while_status_is_not_built`.
+Proof: `tests/test_cli_shell.py::test_no_command_runs_status` and `tests/test_cli_shell.py::test_no_command_and_status_agree_when_status_is_built`.
 
 **CLI-R3** `target` The caller's identity is never typed. On the hub, whoever runs the program as the operator's user is the operator. Any other client holds a token given by `dev-org login`. No command needs an address, password or file name typed or set by hand. On the hub dev-org finds its own log store, and `doctor` names what it could not find. See CLI-E11 and CLI-E14.
 Today: `session` and `steer` take four typed identity options, and the code marks them verified. The log store's address is built into the program, and the README's examples set another by hand.
@@ -617,11 +617,11 @@ error: you may not read the transcript of #13
 
 ### The shape of every view
 
-**CLI-R9** `target` The first line answers the question that was asked. In `status` it counts what needs the operator: `1 needs you`, and `need you` for any other count. One word may stand in front of the count, the first of these that holds: `LOOP LOST:`, `LOOP PAUSED:`, `LOG DOWN:`, `loop stopped:`. The list is closed. An alarm is in capitals; a state the operator chose is in small letters. The loop is lost when its lock names a process that is gone and nobody asked it to stop. GitHub that cannot be reached pauses the loop (the delivery page), so it shows as `LOOP PAUSED:`. Any other source that is not `ok` is named in the header (CLI-R17). See CLI-E18, CLI-E19, CLI-E20 and CLI-E26.
-Today: no command counts what needs the operator.
+**CLI-R9** `built` The first line answers the question that was asked. In `status` it counts what needs the operator: `1 needs you`, and `need you` for any other count. One word may stand in front of the count, the first of these that holds: `LOOP LOST:`, `LOOP PAUSED:`, `LOG DOWN:`, `loop stopped:`. The list is closed. An alarm is in capitals; a state the operator chose is in small letters. The loop is lost when its lock names a process that is gone and nobody asked it to stop. GitHub that cannot be reached pauses the loop (the delivery page), so it shows as `LOOP PAUSED:`. Any other source that is not `ok` is named in the header (CLI-R17). See CLI-E18, CLI-E19, CLI-E20 and CLI-E26.
+Proof: `tests/test_cli_status.py::test_the_first_line_counts_what_needs_the_operator`, `tests/test_cli_status.py::test_a_stopped_loop_stands_in_front_of_the_count`, `tests/test_cli_status.py::test_a_lost_board_pauses_the_loop_and_shows_it` and `tests/test_cli_status.py::test_a_lost_log_is_named_before_the_count`.
 
-**CLI-R10** `target` An issue is always the same two lines. Line one is mark, number and title. Line two starts with the state word, then gives the fact that matters in that state. A third line appears only where the table names one. `quiet` counts from the last sign of life, the time the board's `quiet since` gives. An attempt's count of failures stands apart from its number, because a stopped attempt keeps its number and is not counted (DEL-R14). See CLI-E1, CLI-E19, CLI-E24 and CLI-E25.
-Today: one issue has seven spellings.
+**CLI-R10** `built` An issue is always the same two lines. Line one is mark, number and title. Line two starts with the state word, then gives the fact that matters in that state. A third line appears only where the table names one. `quiet` counts from the last sign of life, the time the board's `quiet since` gives. An attempt's count of failures stands apart from its number, because a stopped attempt keeps its number and is not counted (DEL-R14). See CLI-E1, CLI-E19, CLI-E24 and CLI-E25.
+Proof: `tests/test_cli_status.py::test_an_issue_is_the_mark_number_and_title_then_its_state`.
 
 | State | Line two | Line three, when there is one |
 |---|---|---|
@@ -635,14 +635,14 @@ Today: one issue has seven spellings.
 | failed | `failed 30s ago: checks failed on PR #22` | `attempt 2 follows, 1 of 3 failed` |
 | done | `done: PR #21 merged at 09:20` | |
 
-**CLI-R11** `target` `status` prints RUNNING, CHECKING, NEXT, TODAY and NEEDS YOU, in that order, each with its count, also when it is 0. Every open issue that is not an epic is in exactly one block: quiet in RUNNING, failed in NEXT, partial in NEEDS YOU. An issue not marked ready, or lacking its list of files, is waiting in NEXT. RUNNING and CHECKING list the longest-standing first, and a quiet delivery counts in `1 of 2`. NEXT is in pick order, ready before waiting. TODAY lists the issues done since local midnight, the newest last; its failed and partial counts point to issues in other blocks. A block shows at most five issues, then `  and 4 more`; NEEDS YOU is never shortened. When nothing runs and nothing is ready, a `hint:` line names the cause. See CLI-E1 and CLI-E16.
-Today: there is no overview; `tmux` lists ended work as running.
+**CLI-R11** `built` `status` prints RUNNING, CHECKING, NEXT, TODAY and NEEDS YOU, in that order, each with its count, also when it is 0. Every open issue that is not an epic is in exactly one block: quiet in RUNNING, failed in NEXT, partial in NEEDS YOU. An issue not marked ready, or lacking its list of files, is waiting in NEXT. RUNNING and CHECKING list the longest-standing first, and a quiet delivery counts in `1 of 2`. NEXT is in pick order, ready before waiting. TODAY lists the issues done since local midnight, the newest last; its failed and partial counts point to issues in other blocks. A block shows at most five issues, then `  and 4 more`; NEEDS YOU is never shortened. When nothing runs and nothing is ready, a `hint:` line names the cause. See CLI-E1 and CLI-E16.
+Proof: `tests/test_cli_status.py::test_the_blocks_come_in_one_order_each_with_its_count`, `tests/test_cli_status.py::test_every_zero_block_still_shows_its_count`, `tests/test_cli_status.py::test_every_open_issue_that_is_not_an_epic_stands_in_exactly_one_block`, `tests/test_cli_status.py::test_a_block_shows_at_most_five_issues_then_says_how_many_more`, `tests/test_cli_status.py::test_needs_you_is_never_shortened` and `tests/test_cli_status.py::test_nothing_running_and_nothing_ready_gives_a_hint`.
 
 **CLI-R12** `target` What waits on the operator is listed last, after one blank line. Each item says what is asked, in full, and ends with the command that answers it. A split ends with two commands: `show`, because its proposal must be read before the yes, then `approve`. The newest item is last. A paused loop that needs the operator, for lack of credit or a refused key (`no_credit`, `no_access`), is an item of its own, named `loop`, last of all. Any other pause ends by itself and is no item. Nothing that waits on the operator lapses or is answered by default, and dev-org sends no reminder: the item stays, and its age grows. See CLI-E1, CLI-E20 and CLI-E25.
 Today: nothing lists what waits on the operator.
 
-**CLI-R13** `target` A command the operator is meant to run stands alone on its line, after two spaces. It is never cut and never wrapped. See CLI-E2.
-Today: the one next step the product offers, the line `dev-org` prints alone, names three commands inside one sentence.
+**CLI-R13** `built` A command the operator is meant to run stands alone on its line, after two spaces. It is never cut and never wrapped. See CLI-E2.
+Proof: `tests/test_cli_status.py::test_a_command_stands_alone_on_its_line_after_two_spaces`.
 
 **CLI-R14** `built` No line is wider than 80 columns. The width is the terminal's, or `COLUMNS` when stdout is not a terminal, or else 80, and never more than 80. A width under 80, or `--narrow`, gives the narrow form, at 40 columns even on a narrower screen. The narrow form is the same view. In a list a title that does not fit keeps one column less than the width, drops trailing spaces, and ends with `…`. In `show` a title wraps, and goes on two spaces in. Any other long line wraps at the last space that fits, under the first character of the text it continues. See CLI-E2 and CLI-E6.
 Proof: `tests/test_cli_views.py::test_the_width_is_the_terminals_or_columns_or_eighty`, `tests/test_cli_views.py::test_a_width_under_eighty_or_the_flag_gives_the_narrow_form`, `tests/test_cli_views.py::test_a_title_is_cut_to_the_width_with_an_ellipsis` and `tests/test_cli_views.py::test_a_long_line_wraps_under_its_text`.
@@ -675,8 +675,8 @@ Today: `tmux` shows a delivery quiet after ten minutes; no overview shows an iss
 
 ### What each command holds
 
-**CLI-R21** `target` `next` makes the checks the loop makes before a start (DEL-R33, DEL-R34). Pick order is priority, lowest number first, then issue number; an issue with no priority comes last. `why:` names what decided, and every other open issue is counted once, on the line of its cause. `when:` reads `at the next look, within 60s`, or `when the loop starts again`. When nothing is ready the first line says so, `soonest:` names the waiting issue whose blocker is furthest on, or `none`, and the exit code is 0. With no open issue at all, the block of causes is the one line `no open issues`. See CLI-E3, CLI-E17 and CLI-E27.
-Today: `work --dry-run` gives no reason.
+**CLI-R21** `built` `next` makes the checks the loop makes before a start (DEL-R33, DEL-R34). Pick order is priority, lowest number first, then issue number; an issue with no priority comes last. `why:` names what decided, and every other open issue is counted once, on the line of its cause. `when:` reads `at the next look, within 60s`, or `when the loop starts again`. When nothing is ready the first line says so, `soonest:` names the waiting issue whose blocker is furthest on, or `none`, and the exit code is 0. With no open issue at all, the block of causes is the one line `no open issues`. See CLI-E3, CLI-E17 and CLI-E27.
+Proof: `tests/test_cli_status.py::test_next_names_the_pick_with_why_and_when`, `tests/test_cli_status.py::test_next_with_several_ready_names_what_decided`, `tests/test_cli_status.py::test_next_when_the_loop_is_stopped_says_when_it_would_start`, `tests/test_cli_status.py::test_next_counts_every_other_open_issue_once_on_the_line_of_its_cause`, `tests/test_cli_status.py::test_next_when_nothing_is_ready_says_soonest_and_exits_zero` and `tests/test_cli_status.py::test_next_with_no_open_issues_says_so`.
 
 **CLI-R22** `target` `show` prints the issue, the read line, then the rows below in this order. A row with no answer yet says so in words. See CLI-E4, CLI-E5 and CLI-E6.
 Today: `ready-check` gives the `ready` row, and nothing gives the others. Cost is not recorded.

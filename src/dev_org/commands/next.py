@@ -1,0 +1,251 @@
+"""The ``next`` command: what would be picked next, and why (CLI-R21).
+
+``next`` makes the checks the loop makes before a start (DEL-R33, DEL-R34)
+and names what decided: ``why:`` says what decided the pick, and every
+other open issue is counted once, on the line of its cause. ``when:`` says
+when the pick would happen: at the next look while the loop runs, or when
+the loop starts again while it does not.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from dev_org import cli_shell, cli_view, service
+from dev_org.core import board as board_core
+
+if TYPE_CHECKING:
+    import argparse
+
+    from dev_org.core.board import BoardIssue
+    from dev_org.state.store import Store
+
+#: The labels that mark an issue as waiting on the operator.
+NEEDS_YOU_LABELS = ("needs:human", "partial", "needs:split", "needs:decision")
+
+
+def _now() -> datetime:
+    """The moment the view is read, in local time."""
+    return datetime.now().astimezone()
+
+
+def _board(repo: str) -> list[BoardIssue]:
+    """Every open issue, as the selector sees it."""
+    return service._fetch_open_issues(repo)
+
+
+def _store() -> Store | None:
+    """The durable log, read-only, or None when it cannot be reached."""
+    try:
+        return service._durable_store(read_only=True)
+    except Exception:  # noqa: BLE001 - any failure here is one answer: no log facts
+        return None
+
+
+def _issue_number(task_id: str, external_id: str | None) -> str | None:
+    """The issue number a stored task stands for, when it stands for one."""
+    if external_id and external_id.isdigit():
+        return external_id
+    if task_id.startswith("t-GH-"):
+        number = task_id.removeprefix("t-GH-")
+        if number.isdigit():
+            return number
+    return None
+
+
+def _in_flight(issues: list[BoardIssue], store: Store | None) -> dict[str, BoardIssue]:
+    """The issues whose attempt is in flight now, by issue number."""
+    if store is None:
+        return {}
+    by_number = {issue.external_id: issue for issue in issues}
+    in_flight: dict[str, BoardIssue] = {}
+    for task in store.all_tasks():
+        number = _issue_number(task.id, task.external_id)
+        if number is None or number not in by_number:
+            continue
+        for attempt in store.attempts_for_task(task.id):
+            if attempt.status == "running" and attempt.ended_at is None:
+                in_flight[number] = by_number[number]
+    return in_flight
+
+
+def _loop_state(*, board_ok: bool) -> cli_view.Loop:
+    """What the loop is doing: the same reading ``status`` makes."""
+    if not board_ok:
+        return cli_view.Loop(state="paused", at=_now(), cause="the board cannot be reached")
+    if service.STOP_MARKER.exists():
+        return cli_view.Loop(state="stopped", at=_now())
+    return cli_view.Loop(state="running")
+
+
+def _ready_candidates(issues: list[BoardIssue], running: dict[str, BoardIssue]) -> list[BoardIssue]:
+    """The issues the loop would consider, with the interference gate applied.
+
+    The loop's checks before a start are the selector's: the issue is marked
+    ready, waits on no open dependency, lists its files, has no open PR or
+    branch, and its files do not overlap a delivery in flight (DEL-R33).
+    """
+    occupied = [board_core.expected_files(issue.body) for issue in running.values()]
+    candidates = []
+    for issue in issues:
+        if board_core.eligible(issue) is not None:
+            continue
+        mine = board_core.expected_files(issue.body)
+        if any(mine & used for used in occupied if used):
+            continue
+        candidates.append(issue)
+    return candidates
+
+
+def _has_priority(issue: BoardIssue) -> bool:
+    """Whether the issue carries a ``prio:N`` label; absent priority comes last."""
+    return any(label.startswith("prio:") for label in issue.labels)
+
+
+def _band(issue: BoardIssue) -> str:
+    """The issue's priority in words: ``priority 3``, or ``no priority``."""
+    return f"priority {board_core.priority_of(issue)}" if _has_priority(issue) else "no priority"
+
+
+def _why(chosen: BoardIssue, candidates: list[BoardIssue]) -> str:
+    """What decided the pick, in the words of CLI-R21 and CLI-E3."""
+    priority = board_core.priority_of(chosen)
+    band = _band(chosen)
+    if len(candidates) == 1:
+        return f"the only ready issue ({band})"
+    others = [board_core.priority_of(i) for i in candidates if i.external_id != chosen.external_id]
+    if others and priority < min(others):
+        return f"highest {band} of {len(candidates)} ready issues"
+    tied = sum(1 for issue in candidates if board_core.priority_of(issue) == priority)
+    return f"lowest number of {tied} ready issues with {band}"
+
+
+def _when(loop: cli_view.Loop) -> str:
+    """When the pick would happen: at the next look, or when the loop starts."""
+    if loop.state == "running":
+        return "at the next look, within 60s"
+    return "when the loop starts again"
+
+
+def _cause_of(issue: BoardIssue, running: dict[str, BoardIssue]) -> tuple[str, str]:
+    """The cause one issue stands under, and its place in that line."""
+    number = issue.external_id
+    if "type:epic" in issue.labels:
+        return "epic", f"#{number}"
+    if number in running or issue.has_open_pr:
+        return "in flight", f"#{number}"
+    if any(label in issue.labels for label in NEEDS_YOU_LABELS):
+        return "need you", f"#{number}"
+    if issue.blocked_by:
+        return "waiting", f"#{number} for #{min(issue.blocked_by, key=int)}"
+    if board_core.READY_LABEL not in issue.labels or not board_core.has_expected_files(issue.body):
+        return "waiting", f"#{number}"
+    return "need you", f"#{number}"
+
+
+_CAUSE_LINES = (
+    ("in flight", "in flight"),
+    ("waiting", "waiting"),
+    ("need you", "need you"),
+    ("epic", "epic"),
+)
+
+
+def _causes(issues: list[BoardIssue], chosen: BoardIssue | None, running: dict[str, BoardIssue]) -> list[str]:
+    """Every other open issue, counted once, on the line of its cause (CLI-R21)."""
+    groups: dict[str, list[str]] = {name: [] for name, _ in _CAUSE_LINES}
+    for issue in issues:
+        if chosen is not None and issue.external_id == chosen.external_id:
+            continue
+        cause, text = _cause_of(issue, running)
+        groups[cause].append(text)
+    lines: list[str] = []
+    for key, word in _CAUSE_LINES:
+        listed = groups[key]
+        if not listed:
+            continue
+        if key == "epic":
+            verb = "collects" if len(listed) == 1 else "collect"
+            lines.append(f"  {len(listed)} {word}        {' '.join(listed)} {verb} the others")
+        else:
+            lines.append(f"  {len(listed)} {word:<12}{' '.join(listed)}")
+    return lines
+
+
+def _soonest(issues: list[BoardIssue]) -> str:
+    """The waiting issue whose blocker is furthest on, or ``none`` (CLI-R21).
+
+    "Furthest on" is the waiting issue that waits on the fewest other open
+    issues and, among those, the lowest-numbered: the oldest wait, which
+    the loop reaches first when its blocker clears.
+    """
+    blocked = [issue for issue in issues if issue.blocked_by and "type:epic" not in issue.labels]
+    if not blocked:
+        return "none"
+    chosen = min(blocked, key=lambda issue: (len(issue.blocked_by), int(issue.external_id)))
+    return f"#{chosen.external_id} when #{min(chosen.blocked_by, key=int)} is delivered"
+
+
+def next_cmd(args: argparse.Namespace) -> int:
+    """Name what would be picked next, and why (CLI-R21).
+
+    ``dev-org next`` makes the checks the loop makes before a start and
+    names the issue it would pick, with ``why:`` saying what decided and
+    ``when:`` saying when. Every other open issue is counted once, on the
+    line of its cause. When nothing is ready it says so and names the
+    waiting issue whose blocker is furthest on; with no open issue at all
+    it says ``no open issues``. It changes nothing and exits 0.
+    """
+    del args
+    now = _now()
+    repo = "roykollensvendsen/dev-org"
+    try:
+        issues = _board(repo)
+    except Exception as error:
+        raise cli_shell.unreachable(
+            "the board cannot be read", why=str(error), next_step="dev-org status"
+        ) from error
+    store = _store()
+    loop = _loop_state(board_ok=True)
+    running = _in_flight(issues, store)
+    candidates = _ready_candidates(issues, running)
+    chosen = board_core.select(
+        issues,
+        running_files=[board_core.expected_files(issue.body) for issue in running.values()],
+    )
+    if chosen is not None and not any(issue.external_id == chosen.external_id for issue in candidates):
+        chosen = None
+
+    width = cli_view.view_width()
+    use_ascii = cli_view.ascii_marks()
+    lines: list[str] = []
+    if not issues:
+        lines = ["nothing is ready", cli_view.read_line(repo, now), "", "no open issues"]
+    elif chosen is None:
+        lines = ["nothing is ready", cli_view.read_line(repo, now), "", f"soonest: {_soonest(issues)}"]
+    else:
+        priority = board_core.priority_of(chosen)
+        mark = cli_view.mark("ready", ascii_marks=use_ascii)
+        title = cli_view.cut(chosen.title, max(width - 4, 1), ascii_marks=use_ascii)
+        band = f", priority {priority}" if _has_priority(chosen) else ""
+        lines = [
+            f"next is #{chosen.external_id}",
+            cli_view.read_line(repo, now),
+            "",
+            f"{mark} #{chosen.external_id} {title}",
+            f"  ready{band}, next to be picked",
+            f"  why: {_why(chosen, candidates)}",
+            f"  when: {_when(loop)}",
+        ]
+    others = [issue for issue in issues if chosen is None or issue.external_id != chosen.external_id]
+    if others:
+        plural = "s" if len(others) != 1 else ""
+        lines.extend(["", f"the other {len(others)} open issue{plural}"])
+        lines.extend(_causes(issues, chosen, running))
+    for line in lines:
+        cli_shell.result(line)
+    return 0
+
+
+__all__ = ["next_cmd"]

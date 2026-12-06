@@ -34,6 +34,7 @@ from dev_org.commands import log as _log
 from dev_org.commands import merge as _merge
 from dev_org.commands import message as _message
 from dev_org.commands import model as _model
+from dev_org.commands import next as _next
 from dev_org.commands import node as _node
 from dev_org.commands import ready_check as _ready_check
 from dev_org.commands import reconstruct as _reconstruct
@@ -75,6 +76,7 @@ COMMANDS: tuple[str, ...] = (
     "merge",
     "message",
     "model",
+    "next",
     "node",
     "reconstruct",
     "ready-check",
@@ -110,6 +112,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "merge": _merge.merge,
     "message": _message.message,
     "model": _model.model,
+    "next": _next.next_cmd,
     "node": _node.node,
     "reconstruct": _reconstruct.reconstruct,
     "ready-check": _ready_check.ready_check,
@@ -145,6 +148,7 @@ knowledge = _knowledge.knowledge
 log = _log.log
 message = _message.message
 model = _model.model
+next_cmd = _next.next_cmd
 node = _node.node
 reconstruct = _reconstruct.reconstruct
 roles_cmd = _roles.roles_cmd

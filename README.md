@@ -23,14 +23,57 @@ $ dev-org check
 All checks passed!
 ```
 
-`dev-org status` is the overview, and `dev-org` alone runs it; the overview itself is
-not built yet:
+`dev-org status` is the overview, and `dev-org` alone runs it; it counts what
+needs the operator, names the blocks, and ends with what waits, each item
+with the command that answers it:
 
 ```console
 $ dev-org status
-error: "status" is not built yet
-  why:  the specification names it; this generation does not have it
-  next: dev-org --help
+2 need you
+roykollensvendsen/dev-org, read 09:31 CET
+loop running; board, log ok
+
+RUNNING 1 of 2
+● #394 status and next: what waits and why
+  running 9m 58s of 30m
+
+CHECKING 0
+NEXT 1 ready, 1 waiting
+○ #395 The next slice
+  ready, priority 3, next to be picked
+… #396 A blocked slice
+  waiting for #395
+TODAY 1 merged, 0 failed, 0 partial
+✓ #393 A view at any width
+  done: 09:20
+
+NEEDS YOU 2
+? #397 A question waits
+  needs you: a question waits
+  dev-org answer 397 "<your answer>"
+◐ #398 A split is proposed
+  needs you: partial, must be split
+  dev-org show 398
+  dev-org approve 398
+```
+
+`dev-org next` names what the loop would pick, and why:
+
+```console
+$ dev-org next
+next is #395
+roykollensvendsen/dev-org, read 09:31 CET
+
+○ #395 The next slice
+  ready, priority 3, next to be picked
+  why: the only ready issue (priority 3)
+  when: at the next look, within 60s
+
+the other 5 open issues
+  1 in flight   #394
+  1 waiting     #396 for #395
+  2 need you    #397 #398
+  1 epic        #390 collects the others
 ```
 
 
