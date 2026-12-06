@@ -4,6 +4,8 @@ These are short, repository-specific working rules. The requirements on architec
 
 - Write all content in English: documentation, commit messages, code comments, and replies. English never needs the joined a-e, the slashed o, or the ringed a, and `tests/test_english_only.py` fails a commit that brings one of them into a tracked file. Do not leave a Norwegian phrase behind in a file you touch, even one you did not write.
 
+- Name the thing you mean, always. A bare `#447` is ambiguous, so write `issue #447` or `PR #447` (or `GH-447` for the issue) on every reference in chat, commit messages, PR bodies, and reports. When a delivery connects the two, name both: `PR #449 (issue #450)`. States have fixed verbs too: an issue is `open`/`closed`, a pull request is `open`/`draft`/`merged`/`closed` — never say "merged" about an issue or "issue" about a pull request. If you are not sure whether something is an issue or a PR, check with `gh` before writing it, and say so when it matters to the reader (for example, "the PR's checks" vs "the issue's labels").
+
 - State the intent first in every commit message and pull request: what the change is for and where it stood before, in words somebody who has never seen this project could follow. No file name, setting, or abbreviation before that sentence is explained. The `write-commit` skill has the detail; `scripts/readable.py` warns when the body gets hard to read.
 
 - Anchor changes in a backlog issue with acceptance criteria. If the issue is not ready, clarify the criteria, dependencies, or contracts before implementation.
