@@ -31,6 +31,9 @@ def work(args: argparse.Namespace) -> int:
     """
     if args.dry_run:
         return service._work_dry_run(args.repo)
+    # The loop knows exactly the labels of BOARD-R9 and creates a missing one
+    # with its description before the first look (never an area: label).
+    service._ensure_loop_labels(args.repo)
 
     def deliver(issue: service.BoardIssue) -> object:
         return service._run_delivery(args, external_id=f"GH-{issue.external_id}")

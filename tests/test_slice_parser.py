@@ -1,0 +1,194 @@
+"""The slice parser: the whole grammar, one fault at a time (BOARD-R4, R6).
+
+The parser reads every issue body by one grammar: the epic line, the
+short-name line, and the six sections, with the faults of BOARD-R6 reported
+in their table order. These tests pin the two worked examples (BOARD-E2 as a
+slice, BOARD-E5 with its five codes) and break BOARD-E2 once per code, so a
+code can neither disappear nor fire beside another.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from dev_org.core.slice_parser import (
+    FAULT_ORDER,
+    FAULT_WORDS,
+    SECTION_NAMES,
+    parse_issue,
+)
+
+E2 = """Part of epic #10
+Short name: two-decimal prices
+
+## Why
+
+Prices show in three ways.
+
+## Acceptance criteria
+
+- [ ] Every price has two decimals.
+- [ ] A whole amount shows two zeros: `49.00`, never `49`.
+- [ ] One function formats every price; a test covers 49, 49.5 and 49.999.
+
+## Out of scope
+
+The order confirmation e-mail: #17 changes that template.
+
+## Expected files
+
+- shop/money.py
+- shop/templates/product.html
+- shop/templates/order.html
+- shop/templates/cart.html
+- tests/test_prices.py
+
+## Depends on
+
+- nothing
+"""
+
+E5 = """## Part of epic #10
+## Acceptance criteria
+- [ ] the e-mail shows the delivery date;
+- [ ] a test covers an order with two delivery dates.
+## Expected files
+`shop/mail.py`, `tests/test_mail.py`.
+Blocked by #12. Size: S. Parallel: yes. Executor: deepseek.
+"""
+
+CONTEXT = {
+    "title": "Prices show two decimals everywhere",
+    "labels": ("type:delivery", "prio:2", "ready"),
+    "epic_numbers": {10},
+    "known_issues": {10, 11, 12, 13, 14, 15, 16, 17},
+    "self_number": 13,
+}
+
+
+def codes(parsed) -> tuple[list[str], list[str]]:
+    """The fault and note codes of one parse, each in report order."""
+    return [fault.code for fault in parsed.faults], [note.code for note in parsed.notes]
+
+
+def test_board_e2_is_a_slice_with_the_form_of_board_e15():
+    parsed = parse_issue(E2, **CONTEXT)
+    assert parsed.is_slice
+    assert codes(parsed) == ([], [])
+    assert parsed.epic == 10
+    assert parsed.short_name == "two-decimal prices"
+    form = parsed.form
+    assert form["faults"] == []
+    assert form["notes"] == []
+    assert form["depends_on"] == []
+    assert form["expected_files"] == [
+        "shop/money.py",
+        "shop/templates/product.html",
+        "shop/templates/order.html",
+        "shop/templates/cart.html",
+        "tests/test_prices.py",
+    ]
+    criteria = form["criteria"]
+    assert isinstance(criteria, list)
+    assert [criterion["n"] for criterion in criteria] == [1, 2, 3]
+    assert criteria[0]["text"] == "Every price has two decimals."
+
+
+def test_board_e5_reports_its_five_codes_in_order():
+    parsed = parse_issue(
+        E5,
+        title="The confirmation e-mail shows the delivery date",
+        labels=("type:delivery", "ready", "area:policy"),
+    )
+    assert not parsed.is_slice
+    assert codes(parsed) == (
+        ["no_priority", "no_why", "no_files", "bad_file", "no_depends"],
+        [],
+    )
+
+
+def broken(code: str) -> tuple[str, dict[str, object]]:  # noqa: C901, PLR0912 - one case per code
+    """BOARD-E2 broken in exactly one way for ``code``, with its context."""
+    context: dict[str, object] = dict(CONTEXT)
+    body = E2
+    if code == "no_type":
+        context["labels"] = ("prio:2",)
+    elif code == "no_priority":
+        context["labels"] = ("type:delivery",)
+    elif code == "long_title":
+        context["title"] = "A title that is longer than sixty characters, counted as code points"
+    elif code == "bad_epic":
+        context["epic_numbers"] = {11}
+    elif code == "twice":
+        body = f"{E2}\n## Source\n\n## Source\n"
+    elif code == "no_why":
+        body = body.replace("## Why\n\nPrices show in three ways.\n\n", "")
+    elif code == "no_criteria":
+        body = body.replace(
+            "## Acceptance criteria\n\n"
+            "- [ ] Every price has two decimals.\n"
+            "- [ ] A whole amount shows two zeros: `49.00`, never `49`.\n"
+            "- [ ] One function formats every price; a test covers 49, 49.5 and 49.999.\n\n",
+            "",
+        )
+    elif code == "criteria_count":
+        body = body.replace(
+            "- [ ] One function formats every price; a test covers 49, 49.5 and 49.999.",
+            "- [ ] One function formats every price; a test covers 49, 49.5 and 49.999.\n"
+            "- [ ] A fourth criterion.",
+        )
+    elif code == "no_files":
+        body = body.split("## Expected files")[0] + "## Depends on\n\n- nothing\n"
+    elif code == "bad_file":
+        body = body.replace("- shop/money.py", "- shop/money py")
+    elif code == "too_many_files":
+        body = body.replace(
+            "- tests/test_prices.py",
+            "- tests/test_prices.py\n- shop/a.py\n- shop/b.py\n- shop/c.py\n- shop/d.py",
+        )
+    elif code == "no_depends":
+        body = body.split("## Depends on")[0]
+    elif code == "bad_depends":
+        body = body.replace("- nothing", "- #99")
+    elif code == "circle":
+        body = body.replace("- nothing", "- #13")
+    else:  # pragma: no cover - a new code must be added here
+        pytest.fail(f"no broken body for {code}")
+    return body, context
+
+
+@pytest.mark.parametrize("code", FAULT_ORDER)
+def test_each_board_r6_code_comes_alone(code):
+    body, context = broken(code)
+    parsed = parse_issue(body, **context)  # type: ignore[arg-type]
+    faults, notes = codes(parsed)
+    if code in {"long_title", "criteria_count", "too_many_files"}:
+        assert (faults, notes) == ([], [code])
+    else:
+        assert (faults, notes) == ([code], [])
+
+
+def test_an_issue_with_no_fault_is_a_slice():
+    assert parse_issue(E2, **CONTEXT).is_slice
+    assert not parse_issue(E2, **{**CONTEXT, "labels": ()}).is_slice
+
+
+def test_the_template_holds_the_grammar_and_the_fault_words():
+    template = (Path(__file__).parent.parent / ".github" / "ISSUE_TEMPLATE" / "slice.md").read_text()
+    headings = tuple(line for line in template.splitlines() if line.startswith("## "))
+    assert headings == SECTION_NAMES
+    words: dict[str, str] = {}
+    reading = False
+    for line in template.splitlines():
+        if "reported with these words" in line:
+            reading = True
+            continue
+        if reading:
+            match = re.match(r"^ {4}(\w+): (.+)$", line)
+            if match:
+                words[match.group(1)] = match.group(2)
+    assert tuple(words) == FAULT_ORDER
+    assert words == FAULT_WORDS

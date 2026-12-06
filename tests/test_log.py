@@ -637,8 +637,11 @@ def test_the_board_loop_writes_no_idle_when_it_starts_something(tmp_path) -> Non
     ready = BoardIssue(
         external_id="6",
         title="clear",
-        labels=frozenset({"ready"}),
-        body="## Expected files\n- src/y.py\n",
+        labels=frozenset({"ready", "type:delivery", "prio:2"}),
+        body=(
+            "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
+            "## Expected files\n\n- src/y.py\n\n## Depends on\n\n- nothing\n"
+        ),
     )
     loop = BoardLoop(fetch=lambda: [ready], deliver=lambda _issue: None, log=log)
 

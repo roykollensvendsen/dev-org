@@ -52,6 +52,7 @@ from dev_org.core.delivery import (
     delivery_branch,
     make_policy,
 )
+from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.log import FileLogStore
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.queue_insight import QueueInsight
@@ -1555,6 +1556,44 @@ def _gh() -> str:
         message = "gh is not installed"
         raise DeliveryError(message)
     return found
+
+
+def _ensure_loop_labels(repo: str) -> tuple[str, ...]:
+    """Create the BOARD-R9 labels a loop start finds missing, never an area: one.
+
+    The loop knows exactly the table's labels. An existing label keeps its
+    colour and description; a missing one is created with the description
+    the table gives. Best effort: an unreadable or unwritable board leaves
+    the loop to run as before, since labels only steer the pick.
+    """
+    if repo.startswith("local:"):
+        return ()
+    gh = _gh()
+    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
+        [gh, "label", "list", "-R", repo, "--limit", "200", "--json", "name"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if probe.returncode != 0:
+        return ()
+    try:
+        listed = json.loads(probe.stdout)
+    except ValueError:
+        return ()
+    existing = {str(item.get("name")) for item in listed if isinstance(item, dict) and item.get("name")}
+
+    def create(name: str, description: str) -> None:
+        subprocess.run(  # noqa: S603 - gh with our own arguments
+            [gh, "label", "create", name, "-R", repo, "--description", description],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+
+    return ensure_labels(existing, create)
 
 
 def _fetch_open_issues(repo: str) -> list[BoardIssue]:
