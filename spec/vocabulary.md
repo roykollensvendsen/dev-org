@@ -406,9 +406,10 @@ wrapped; a reader joins it either way.
 
 <!-- not run: the form of a target rule, wrapped from the command-line page -->
 ```text
-**CLI-R2** `target` `dev-org` with no command prints exactly what
-`dev-org status` prints, with the same exit code. See CLI-E12.
-Today: it prints one line of advice and exits 0.
+**CLI-R5** `target` Results go to stdout. Errors, warnings, hints and progress
+go to stderr, and such a line starts with `error:`, `warning:` or `hint:`.
+...
+Today: nearly every line goes to stdout.
 ```
 
 **A built rule names its proof.** Somewhere in the rule's own paragraph,

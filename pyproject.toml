@@ -67,8 +67,10 @@ ignore = ["D203", "D213", "COM812", "ISC001", "CPY001", "D401"]
 "src/dev_org/gateway/github.py" = ["ANN401"]
 # Command modules are thin adapters over the use cases in dev_org.service;
 # the underscore names are the historical CLI helper surface, kept stable
-# for the tests and callers that patch them (t-GH-267).
-"src/dev_org/commands/*" = ["SLF001"]
+# for the tests and callers that patch them (t-GH-267). Their error messages
+# are assembled at the call site, because each names the command's own state,
+# and the shell's constructors are where the exit code and shape are decided.
+"src/dev_org/commands/*" = ["SLF001", "EM101", "EM102", "TRY003"]
 
 [tool.mypy]
 python_version = "3.14"

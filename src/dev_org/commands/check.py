@@ -7,6 +7,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import failed
 
 if TYPE_CHECKING:
     import argparse
@@ -51,8 +52,11 @@ def check(args: argparse.Namespace) -> int:
         for gate in gates:
             result = subprocess.run(gate, shell=True, capture_output=True, text=True, check=False)  # noqa: S602
             if result.returncode:
-                print("checks failed; run the gates to see the errors")  # noqa: T201
-                return 1
+                raise failed(
+                    "the checks failed",
+                    why="one of the gates exited non-zero",
+                    next_step="run the gates yourself to see their errors",
+                )
         print("All checks passed!")  # noqa: T201
         return 0
     finally:

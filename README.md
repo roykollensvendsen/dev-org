@@ -23,12 +23,25 @@ $ dev-org check
 All checks passed!
 ```
 
+`dev-org status` is the overview, and `dev-org` alone runs it; the overview itself is
+not built yet:
+
+```console
+$ dev-org status
+error: "status" is not built yet
+  why:  the specification names it; this generation does not have it
+  next: dev-org --help
+```
+
+
 `dev-org init` is the engine-independent startup operation described in the
 specification; it is not implemented yet:
 
 ```console
 $ dev-org init
-dev-org init: not implemented yet; issue #4 defines the startup contract
+error: "init" is not built yet
+  why:  the specification names it; this generation does not have it
+  next: dev-org --help
 ```
 
 `dev-org deliver` runs one live delivery: it takes a real issue, has the
@@ -96,7 +109,9 @@ would be created and writes nothing:
 
 ```console
 $ dev-org approve
-dev-org approve: an issue number is required.
+error: approve needs an issue number
+  why:  nothing came after "approve"
+  next: dev-org approve --help
 ```
 
 `dev-org merge` arms gated auto-merge for one PR at a time: it reads the
@@ -198,7 +213,9 @@ machine):
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org reconstruct
-dev-org reconstruct: durable log unreachable; nothing could be reconstructed
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org session` drills into one delivery's engine session: it reads the
@@ -215,7 +232,7 @@ transcript surface reports that as unavailable rather than an empty success:
 
 ```console
 $ dev-org session --task t-GH-999
-dev-org session: no engine session recorded for task t-GH-999.
+no engine session recorded for task t-GH-999.
 ```
 
 `dev-org steer` talks to a running delivery session: it sends the
@@ -228,7 +245,7 @@ unreachable steer names the concrete cause:
 
 ```console
 $ dev-org steer --task t-GH-999 --text "check the failing test"
-dev-org steer: no engine session recorded for task t-GH-999.
+no engine session recorded for task t-GH-999.
 ```
 
 `dev-org workload` shows workload by role and by agent: it groups every
@@ -240,7 +257,9 @@ so honestly (the fallback shown below is the same on every machine):
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org workload
-dev-org workload: durable log unreachable; nothing to show.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org flow` reports throughput from the durable event log. Its first
@@ -253,7 +272,9 @@ every machine):
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org flow
-dev-org flow: durable log unreachable; nothing to report yet.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org compare` compares actors by workload measures — volume, priority
@@ -265,7 +286,9 @@ is the same on every machine):
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org compare
-dev-org compare: durable log unreachable; nothing to show.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org message` sends a question, answer, or handover through the
@@ -278,7 +301,9 @@ shown below is the same on every machine):
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org message --task t-GH-999 --from worker --to maintainer --text "question?"
-dev-org message: durable log unreachable; nothing to send.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 The low-level communication and knowledge primitives (epic #198, phase 3) are
@@ -295,7 +320,9 @@ changes ownership or mandate — content is untrusted (section 4.3):
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org send --task t-GH-999 --from worker --to maintainer --text "is ci green?"
-dev-org send: durable log unreachable; nothing to send.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org inbox` lets a session read its own durable inbox — the channel
@@ -303,7 +330,9 @@ messages addressed to its role, from the event log:
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org inbox --session ses-1
-dev-org inbox: durable log unreachable; nothing to show.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org roles` resolves a role address to its current live sessions, so a
@@ -312,7 +341,9 @@ role rules). A revoked session is no longer current and is excluded:
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org roles --role maintainer
-dev-org roles: durable log unreachable; nothing to show.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org thread` lists an inspectable question/answer/handover conversation by
@@ -320,7 +351,9 @@ following its `causation_id`/`in_reply_to` chain:
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org thread --thread msg-1
-dev-org thread: durable log unreachable; nothing to show.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org knowledge` shares or queries a durable fact or finding through the
@@ -329,7 +362,9 @@ a worker is not authorized for is refused, never partially leaked:
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org knowledge share --problem "ci blocks merge" --approach "run dev-org check first"
-dev-org knowledge: durable log unreachable; nothing to do.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org cooperate` runs one composed cooperation recipe end to end — a role
@@ -339,7 +374,9 @@ shared knowledge):
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org cooperate --task t-GH-999
-dev-org cooperate: durable log unreachable; nothing to do.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org sessions` manages the client sessions an actor holds across
@@ -350,7 +387,9 @@ fallback shown below is the same on every machine):
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org sessions
-dev-org sessions: durable log unreachable.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org tmux` is the work view rendered as a "dev-org" group for tmux:
@@ -522,7 +561,7 @@ dev-org tmux: no deliveries in flight right now.
 
 ```console
 $ dev-org steer --task t-GH-999 --text "check the failing test"
-dev-org steer: no engine session recorded for task t-GH-999.
+no engine session recorded for task t-GH-999.
 ```
 
 **Review** what a delivery actually did (read the transcript, or just its
@@ -530,7 +569,7 @@ distinct steps):
 
 ```console
 $ dev-org session --task t-GH-999
-dev-org session: no engine session recorded for task t-GH-999.
+no engine session recorded for task t-GH-999.
 ```
 
 **Merge** the pull request the delivery opened, on the board.

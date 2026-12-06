@@ -30,6 +30,7 @@ import pytest
 
 from dev_org import cli
 from dev_org import profile as pf
+from dev_org.cli_shell import CliError, Exit
 from dev_org.core.message_channel import MessageChannel
 from dev_org.state.messages import MessageInbox
 from dev_org.state.models import Task
@@ -225,23 +226,23 @@ def test_mandate_reason_names_the_command_and_the_context() -> None:
     assert "hub profile" in reason
 
 
-def test_cli_refuses_privileged_command_under_session(capsys, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Delivering from a session context prints the mandate reason and stops."""
+def test_cli_refuses_privileged_command_under_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Delivering from a session context is refused with the mandate reason."""
     _clear(monkeypatch)
     monkeypatch.setenv("DEVORG_SESSION_TOKEN", _SESSION["DEVORG_SESSION_TOKEN"])
-    assert cli._gate_privileged("deliver") is True  # noqa: SLF001
-    err = capsys.readouterr().out
-    assert "outside the session context mandate" in err
-    assert "deliver" in err
+    with pytest.raises(CliError) as refusal:
+        cli._gate_privileged("deliver")  # noqa: SLF001
+    assert refusal.value.exit == Exit.NOT_ALLOWED
+    assert "outside the session context mandate" in refusal.value.message
+    assert "deliver" in refusal.value.message
 
 
-def test_hub_profile_is_not_refused_for_a_privileged_command(capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_hub_profile_is_not_refused_for_a_privileged_command(monkeypatch: pytest.MonkeyPatch) -> None:
     """The operator's hub profile runs the full surface (control for AC3)."""
     _clear(monkeypatch)
     monkeypatch.setenv("DEVORG_PG_DSN", _HUB["DEVORG_PG_DSN"])
     monkeypatch.setenv("DEVORG_CTRL_TOKEN", _HUB["DEVORG_CTRL_TOKEN"])
-    assert cli._gate_privileged("deliver") is False  # noqa: SLF001
-    assert capsys.readouterr().out == ""
+    assert cli._gate_privileged("deliver") is None  # noqa: SLF001
 
 
 # ---------------------------------------------------------------------------

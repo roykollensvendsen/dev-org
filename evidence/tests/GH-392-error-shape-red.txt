@@ -1,0 +1,14 @@
+            "error: nothing is running on #15, so nobody would hear this",
+            "  why:  #15 needs you: its session stopped at 08:50 to ask a question",
+            '  next: dev-org answer 15 "<your answer>"',
+        ]
+E       assert ['error: noth...our answer>"'] == ['error: noth...our answer>"']
+E         
+E         At index 1 diff: '  next: dev-org answer 15 "<your answer>"' != '  why:  #15 needs you: its session stopped at 08:50 to ask a question'
+E         Right contains one more item: '  next: dev-org answer 15 "<your answer>"'
+E         Use -v to get more diff
+
+tests/test_cli_shell.py:91: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_cli_shell.py::test_an_error_is_at_most_three_lines - assert...
+1 failed in 0.14s

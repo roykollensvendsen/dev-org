@@ -24,25 +24,18 @@ def reconstruct(args: argparse.Namespace) -> int:
     It is an operator recovery action (section 3): it only appends to the
     durable log and never touches the board or the work.
     """
-    if service._gate_privileged("reconstruct"):
-        return 1
+    service._gate_privileged("reconstruct")
     del args
     trace = service.CONFIG_DIR / "follow.jsonl"
     # Direct durable-store reach is hub-only (issue #211): without believable
     # hub credentials this operator-recovery action refuses to connect at all.
     if not service.hub_credentialed():
-        print(  # noqa: T201
-            "dev-org reconstruct: durable log unreachable; nothing could be reconstructed"
-        )
-        return 0
+        raise service._log_unreadable()
     try:
         dsn = os.environ.get("DEVORG_PG_DSN", service.DEFAULT_HUB_DSN)
         conn = service.psycopg.connect(dsn)
     except Exception:  # noqa: BLE001 - no durable log reachable
-        print(  # noqa: T201
-            "dev-org reconstruct: durable log unreachable; nothing could be reconstructed"
-        )
-        return 0
+        raise service._log_unreadable() from None
     try:
         store = service.PostgresStore(conn)
         records = service._read_trace_records(trace)
@@ -63,8 +56,7 @@ def reconstruct(args: argparse.Namespace) -> int:
         total = len(events)
     except Exception:  # noqa: BLE001 - a reconstruction must never crash the CLI
         conn.close()
-        print("dev-org reconstruct: could not read the trace; nothing reconstructed")  # noqa: T201
-        return 0
+        raise service._log_unreadable() from None
     else:
         conn.close()
     print(  # noqa: T201

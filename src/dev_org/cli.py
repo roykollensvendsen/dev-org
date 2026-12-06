@@ -10,10 +10,13 @@ keeps the historical ``dev_org.cli`` names importable for callers and tests.
 from __future__ import annotations
 
 import argparse
+import difflib
+import re
 import sys
 import types
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
+from dev_org import cli_shell
 from dev_org import service as _service
 from dev_org.commands import approve as _approve
 from dev_org.commands import check as _check
@@ -38,6 +41,7 @@ from dev_org.commands import sandbox as _sandbox
 from dev_org.commands import send as _send
 from dev_org.commands import session as _session
 from dev_org.commands import sessions as _sessions
+from dev_org.commands import status as _status
 from dev_org.commands import steer as _steer
 from dev_org.commands import thread as _thread
 from dev_org.commands import tmux as _tmux
@@ -47,6 +51,9 @@ from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+#: The command ``dev-org`` runs when it is typed alone (CLI-R2).
+DEFAULT_COMMAND = "status"
 
 #: Every verb this command has. The documentation test requires each one to
 #: appear in a worked example, so a verb cannot be added without one.
@@ -74,6 +81,7 @@ COMMANDS: tuple[str, ...] = (
     "session",
     "sessions",
     "send",
+    "status",
     "steer",
     "thread",
     "tmux",
@@ -107,6 +115,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "session": _session.session,
     "sessions": _sessions.sessions_cmd,
     "send": _send.send,
+    "status": _status.status,
     "steer": _steer.steer,
     "thread": _thread.thread,
     "tmux": _tmux.tmux,
@@ -139,6 +148,7 @@ sandbox = _sandbox.sandbox
 session = _session.session
 sessions_cmd = _sessions.sessions_cmd
 send = _send.send
+status = _status.status
 steer = _steer.steer
 thread = _thread.thread
 tmux = _tmux.tmux
@@ -162,6 +172,34 @@ _reexport_service()
 del _reexport_service
 
 
+class _Parser(argparse.ArgumentParser):
+    """argparse that speaks the shell's error shape (CLI-R7) and exit code 2.
+
+    argparse's own error ends the process with a two-line usage message on
+    stderr. A typed-wrong command is one of the six answers (CLI-R6), so it
+    is raised as :class:`~dev_org.cli_shell.CliError` and rendered like every
+    other error. An unknown command also names the nearest one, as CLI-E13
+    shows.
+    """
+
+    def error(self, message: str) -> NoReturn:
+        match = _INVALID_COMMAND.search(message)
+        if match:
+            typed = match.group(1)
+            nearest = difflib.get_close_matches(typed, COMMANDS, n=1)
+            said = f'there is no command "{typed}"'
+            why = f'the nearest command is "{nearest[0]}"' if nearest else None
+            step = f"dev-org {nearest[0]}" if nearest else "dev-org --help"
+            raise cli_shell.usage(said, why=why, next_step=step)
+        raise cli_shell.usage(message, next_step="dev-org --help")
+
+
+#: The one argparse message that is about the command word itself. An option's
+#: own invalid choice ("argument shell: ...") is a different thing and keeps
+#: argparse's words.
+_INVALID_COMMAND = re.compile(r"^argument <command>: invalid choice: '([^']+)'")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """The dev-org argument parser: one subparser per command (t-GH-202).
 
@@ -171,7 +209,7 @@ def build_parser() -> argparse.ArgumentParser:
     epilog turns that surface into the everyday workflows by naming, for each
     workflow stage, the command that reaches it.
     """
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="dev-org",
         description=__doc__,
         epilog=_workflow_epilog(),
@@ -258,16 +296,25 @@ def _workflow_epilog() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Parse arguments and dispatch. Returns a process exit code."""
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    if args.command == "deliver" and not args.issue:
-        parser.error("deliver needs --issue <number>")
-    handler = _HANDLER.get(args.command)
-    if handler is not None:
-        return handler(args)
-    sys.stdout.write("dev-org: nothing to do yet; try 'dev-org check', 'dev-org work', or 'dev-org init'\n")
-    return 0
+    """Parse arguments and dispatch. Returns one of the six exit codes."""
+    try:
+        parser = build_parser()
+        args = parser.parse_args(argv)
+        if args.command is None:
+            # The same namespace `dev-org status` gets, so the two can never
+            # drift apart (CLI-R2).
+            args = parser.parse_args([DEFAULT_COMMAND])
+        handler = _HANDLER.get(args.command)
+        if handler is None:
+            raise cli_shell.not_built(args.command)
+        return int(cli_shell.run(handler, args))
+    except cli_shell.CliError as error:
+        cli_shell.render_error(error)
+        return int(error.exit)
+    except BrokenPipeError:
+        # A reader such as `head` closed stdout: end at once, quietly (CLI-R5).
+        cli_shell.end_on_closed_stdout()
+        return int(cli_shell.Exit.OK)
 
 
 class _CliCompatModule(types.ModuleType):

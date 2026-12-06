@@ -18,8 +18,11 @@ from __future__ import annotations
 import argparse
 from datetime import UTC, datetime
 
+import pytest
+
 from dev_org import cli
 from dev_org.agents.session_steer import SteerError
+from dev_org.cli_shell import CliError, Exit
 from dev_org.state.models import Event
 
 
@@ -71,12 +74,12 @@ def test_a_read_only_operator_is_refused_before_any_engine_write(monkeypatch, ca
     evidence: list[Event] = []
     monkeypatch.setattr(cli, "_append_steer_event", evidence.append)
 
-    code = cli.steer(_args(role="observer"))
+    with pytest.raises(CliError) as refusal:
+        cli.steer(_args(role="observer"))
 
-    out = capsys.readouterr().out
-    assert code == 1
-    assert "read-only" in out
-    assert "cannot steer" in out
+    assert refusal.value.exit == Exit.NOT_ALLOWED
+    assert "read-only" in (refusal.value.why or "")
+    assert capsys.readouterr().out == ""
     assert delivering.calls == []  # no engine session write happened
     assert evidence == []  # a refused steer leaves no admission evidence
 
@@ -87,35 +90,38 @@ def test_an_unknown_role_is_refused(monkeypatch) -> None:
     delivering = _DeliveringSteer()
     monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
 
-    code = cli.steer(_args(role="mystery-role"))
+    with pytest.raises(CliError) as refusal:
+        cli.steer(_args(role="mystery-role"))
 
-    assert code == 1
+    assert refusal.value.exit == Exit.NOT_ALLOWED
     assert delivering.calls == []
 
 
-def test_a_caller_outside_the_task_scope_is_refused(monkeypatch, capsys) -> None:
+def test_a_caller_outside_the_task_scope_is_refused(monkeypatch) -> None:
     """A project-scoped caller outside the task's own scope is denied."""
     monkeypatch.setattr(cli, "_durable_events", lambda: [_start_event(project_id="p-1")])
     delivering = _DeliveringSteer()
     monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
 
-    code = cli.steer(_args(project_id="p-999"))
+    with pytest.raises(CliError) as refusal:
+        cli.steer(_args(project_id="p-999"))
 
-    assert code == 1
-    assert "outside the project scope" in capsys.readouterr().out
+    assert refusal.value.exit == Exit.NOT_ALLOWED
+    assert "outside the project scope" in (refusal.value.why or "")
     assert delivering.calls == []
 
 
-def test_a_caller_with_no_identity_is_refused(monkeypatch, capsys) -> None:
+def test_a_caller_with_no_identity_is_refused(monkeypatch) -> None:
     """Missing identity claims are denied by default, not guessed."""
     monkeypatch.setattr(cli, "_durable_events", lambda: [_start_event(project_id="p-1")])
     delivering = _DeliveringSteer()
     monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
 
-    code = cli.steer(_args(actor_id="", project_id=""))
+    with pytest.raises(CliError) as refusal:
+        cli.steer(_args(actor_id="", project_id=""))
 
-    assert code == 1
-    assert "denied" in capsys.readouterr().out
+    assert refusal.value.exit == Exit.NOT_ALLOWED
+    assert "you may not use steer" in refusal.value.message
     assert delivering.calls == []
 
 
@@ -146,7 +152,7 @@ def test_an_authorized_operator_is_accepted_with_admission_and_consumption_evide
         assert event.payload["session_id"] == "ses_194"
 
 
-def test_an_unreachable_session_surfaces_a_diagnostic_not_a_false_admission(monkeypatch, capsys) -> None:
+def test_an_unreachable_session_surfaces_a_diagnostic_not_a_false_admission(monkeypatch) -> None:
     """A connection failure is named; no admission receipt is claimed."""
     monkeypatch.setattr(cli, "_durable_events", lambda: [_start_event(project_id="p-1")])
 
@@ -160,10 +166,11 @@ def test_an_unreachable_session_surfaces_a_diagnostic_not_a_false_admission(monk
     evidence: list[Event] = []
     monkeypatch.setattr(cli, "_append_steer_event", evidence.append)
 
-    code = cli.steer(_args())
+    with pytest.raises(CliError) as refusal:
+        cli.steer(_args())
 
-    assert code == 1
-    assert "could not reach" in capsys.readouterr().out
+    assert refusal.value.exit == Exit.UNREACHABLE
+    assert "could not reach" in (refusal.value.why or "")
     assert evidence == []  # never a false admission
 
 

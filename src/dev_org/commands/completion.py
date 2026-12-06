@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.cli_shell import Exit, result
 from dev_org.completion import script as completion_script
 
 if TYPE_CHECKING:
@@ -18,7 +19,9 @@ def completion(args: argparse.Namespace) -> int:
     is generated from the same command-and-option table the parser reads, so
     the words it completes are always the options ``--help`` documents — the
     two cannot drift. It is a view over the command surface; nothing here
-    touches the board or the work.
+    touches the board or the work. Each line goes through the shell's result
+    writer, so piping it into ``head`` ends it quietly (CLI-R5).
     """
-    print(completion_script(args.shell).rstrip("\n"))  # noqa: T201
-    return 0
+    for line in completion_script(args.shell).rstrip("\n").splitlines():
+        result(line)
+    return Exit.OK
