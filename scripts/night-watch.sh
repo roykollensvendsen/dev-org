@@ -61,9 +61,19 @@ loop_stuck() {
     # must not be killed before it has had a chance to write. Once the loop
     # has been running for more than STUCK_AFTER_S, the trace's newest event
     # must be recent; an old one means the engine session is hanging.
+    #
+    # A live delivery session is not a hang, even when the trace is silent:
+    # the engine can sit in one long model request without writing progress
+    # for longer than the stuck window (observed Dec 2026: deliveries died
+    # ~20 min into work, exactly at the 1200s window, because the kill took
+    # the active session with it). When a delivery process carrying a task
+    # tag is alive, the loop is busy: wait, never kill.
     local loop_pid last last_epoch started_epoch now
     loop_pid=$(pgrep -f "$LOOP_PATTERN" | head -1)
     [ -n "$loop_pid" ] || return 1
+    if live_delivery_running; then
+        return 1  # a session is in flight; the loop is busy, not stuck
+    fi
     # lstart is locale-dependent (e.g. "to. des." in Norwegian); parse in C.
     started_epoch=$(LC_ALL=C ps -o lstart= -p "$loop_pid" 2>/dev/null | LC_ALL=C xargs -I{} date -d "{}" +%s 2>/dev/null || echo 0)
     now=$(date +%s)
@@ -71,6 +81,17 @@ loop_stuck() {
     [ "$started_epoch" -gt 0 ] && [ $((now - started_epoch)) -lt "$STUCK_AFTER_S" ] && return 1
     last_epoch=$(last_event_epoch)
     [ "$last_epoch" -gt 0 ] && [ $((now - last_epoch)) -gt "$STUCK_AFTER_S" ]
+}
+
+#: Whether any delivery session is live right now. dev-org shows a running
+#: delivery through its tmux view and follow process, both of which carry the
+#: ``t-GH-<number>`` tag in their command line. A hit means the loop is
+#: waiting on an engine, so it must not be killed as stuck; the blocked-
+#: branch cleanup (night-blockage.sh) already distinguishes live sessions
+#: from aborted ones the same way.
+live_delivery_running() {
+    pgrep -f "dev-org follow.*--cursor devorg-t-GH-" >/dev/null 2>&1 \
+        || pgrep -f "DEV-ORG t-GH-[0-9]" >/dev/null 2>&1
 }
 
 #: The newest event's occurred_at as a Unix epoch, or 0 when none is readable.
