@@ -25,7 +25,7 @@ import subprocess
 import uuid
 from typing import Protocol, runtime_checkable
 
-from dev_org.agents.protocol import DeliveryPartialError, EngineError
+from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.core.risk import RiskClass, RiskClassifier, risk_section
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state.models import Attempt, Task
@@ -202,6 +202,12 @@ class DeliveryRunner:
         except DeliveryPartialError as partial:
             commit = partial.commit
             partial_reason = partial.reason
+        except ModelUnknownError as error:
+            # The one cause the operator can act on by naming another model:
+            # it is reported as such, and the delivery ends here rather than
+            # retrying with the engine's own default (DEL-R41).
+            message = f"model unknown: {error}"
+            raise DeliveryError(message) from None
         except EngineError as error:
             message = f"the engine could not deliver: {error}"
             raise DeliveryError(message) from None

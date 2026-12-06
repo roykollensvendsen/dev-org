@@ -401,18 +401,21 @@ $ dev-org node --node targon
 dev-org node: targon
   runs the engine session over ssh on a rented TEE node (targon)
   requires: an ssh transport to the node (a bittensor compute lease)
-  model: the engine model from --model, else the OpenCode config
+  model: from --model, else [project] model in the project settings
 ```
 
 `dev-org model` states how a delivery's engine model is chosen — the explicit
-`--model` on the delivery verb if given, else the OpenCode config's model,
-else the engine default — and that the choice is recorded with the session:
+`--model` on the delivery verb if given, else the project settings'
+`[project] model` — and that the choice is recorded with the session. There
+is no fallback to the engine's own default: a delivery with neither is
+refused before a session starts.
 
 ```console
 $ dev-org model
 dev-org model: how a delivery's engine model is chosen
   --model <model>   set it for one delivery (recorded in the session)
-  (none)            the OpenCode config model, else the engine default
+  (none)            [project] model in ~/.config/dev-org/config.toml
+  no fallback       without either, a delivery is refused
   applies to nodes: local, targon, hippius
 ```
 
@@ -421,7 +424,7 @@ model, deliver, and work commands — a typo is never silently run on a default.
 `deliver` and `work` take `--node local|targon|hippius` and `--model <model>`:
 `--node` routes the engine session to that node (a `targon`/`hippius` session
 runs remotely over ssh, never locally), and `--model` is used and recorded
-rather than the config default. A run on a rented node costs money, so it is
+for that one run rather than the settings model. A run on a rented node costs money, so it is
 switched off by default: until `DEVORG_REMOTE_DISPATCH=on` is set, naming
 `targon` or `hippius` on `deliver` or `work` is refused with a message that
 names the node and the switch, and nothing runs locally instead. The existing `session` (transcript/history),

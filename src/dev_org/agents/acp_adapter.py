@@ -32,7 +32,12 @@ from typing import TYPE_CHECKING, Any
 from acp.client.connection import Client, InitialSessionConfigOption2, TextContentBlock  # type: ignore[attr-defined]  # SDK does not export these in __all__
 from acp.stdio import spawn_agent_process
 
-from dev_org.agents.protocol import Capabilities, DeliveryPartialError, EngineError
+from dev_org.agents.protocol import (
+    Capabilities,
+    DeliveryPartialError,
+    EngineError,
+    ModelUnknownError,
+)
 from dev_org.agents.session_steer import SessionSteer
 from dev_org.state.models import Event
 
@@ -60,6 +65,19 @@ _SUBJECT_LIMIT = 72
 #: capitalization rule (``subject_capitalized``) applies to the descriptive
 #: word after it.
 _SUBJECT_TYPE = re.compile(r"^([a-z][\w-]*(?:\([^)]*\))?!?:)(.*)$", re.DOTALL)
+
+#: Words an engine uses when it refuses a model it does not offer. The
+#: message must also name a model, so an unrelated "not found" is never
+#: read as an unknown model (DEL-R41's clear refusal).
+_MODEL_UNKNOWN_MARKERS = (
+    "not found",
+    "unknown",
+    "does not exist",
+    "not supported",
+    "not available",
+    "invalid model",
+    "no such model",
+)
 
 
 class _Client(Client):
@@ -228,6 +246,52 @@ class AcpAdapter:
         async with self._connection() as conn:
             await conn.prompt(session_id=session_id, prompt=[TextContentBlock(type="text", text=text)])
 
+    def _model_config_options(self) -> list[Any] | None:
+        """The session options that pin the engine to the chosen model.
+
+        The caller chooses the model (the project settings' or ``--model``);
+        the adapter only passes it, as ``config_options`` on ``new_session``
+        (DEL-R41, issue #151). ``None`` only when no model was given, which a
+        real delivery never does: the entry refuses it before a session
+        starts, so the engine can never fall back to a model of its own.
+        """
+        if not self.model:
+            return None
+        return [InitialSessionConfigOption2(config_id="model", value=self.model)]
+
+    @staticmethod
+    def _is_model_unknown(error: BaseException) -> bool:
+        """Whether an engine error says the provider does not know the model."""
+        text = str(error).lower()
+        return "model" in text and any(marker in text for marker in _MODEL_UNKNOWN_MARKERS)
+
+    def _raise_if_model_unknown(self, error: BaseException) -> None:
+        """Turn a provider's unknown-model refusal into the delivery's cause.
+
+        The delivery ends with ``ModelUnknownError`` and never retries with
+        the engine's default model (DEL-R41): a fallback would hide which
+        model failed. Any other error is left to the caller unchanged.
+        """
+        if isinstance(error, ModelUnknownError):
+            raise error  # already translated; never wrap the cause twice
+        if not self._is_model_unknown(error):
+            return
+        message = f"the provider does not know the model {self.model!r}: {error}"
+        raise ModelUnknownError(message) from None
+
+    async def _new_session(self, conn: ClientSideConnection, workspace: str) -> Any:
+        """Start one ACP session with the chosen model, refusing a fallback.
+
+        Every session the adapter starts goes through here, so the delivery
+        path and the start path can never diverge on the model (the fault
+        behind DEL-R41: ``deliver_issue`` sent no model at all).
+        """
+        try:
+            return await conn.new_session(cwd=workspace, config_options=self._model_config_options())
+        except Exception as error:
+            self._raise_if_model_unknown(error)
+            raise
+
     # -- AgentAdapter contract -------------------------------------------
 
     def start_work(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> None:
@@ -241,11 +305,8 @@ class AcpAdapter:
                 # Send the configured model (if any) so the session does not
                 # fall back to OpenCode's free default ("Free usage limit
                 # reached" bug); the caller chooses the model, the adapter
-                # only passes it (issue #151).
-                config_options: list[Any] | None = None
-                if self.model:
-                    config_options = [InitialSessionConfigOption2(config_id="model", value=self.model)]
-                new = await conn.new_session(cwd=workspace, config_options=config_options)
+                # only passes it (issue #151, DEL-R41).
+                new = await self._new_session(conn, workspace)
                 attempt.engine_session_id = new.session_id
                 # Journal the session as started before the first prompt, so
                 # follow_run can show "starting session" instead of nothing:
@@ -282,7 +343,10 @@ class AcpAdapter:
                 # The attempt's own run identity: every event journaled by
                 # this delivery is attributed to this attempt (issue #193).
                 self._current_attempt_id = attempt.id
-                new = await conn.new_session(cwd=workspace)
+                # The delivery session carries the chosen model too. Before
+                # DEL-R41 only start_work did, so a real delivery ran on the
+                # engine's default while the log named the configured model.
+                new = await self._new_session(conn, workspace)
                 attempt.engine_session_id = new.session_id
                 self._record_session(task, workspace)
                 text = f"Start task {task.id}: {task.title}\nMandate: {mandate}\nBudget: {budget}"
@@ -672,19 +736,21 @@ class AcpAdapter:
 
         return git
 
-    @staticmethod
-    async def _session_still_running(session_done: asyncio.Task[object]) -> bool:
+    async def _session_still_running(self, session_done: asyncio.Task[object]) -> bool:
         """Whether the session is still working; a failed session is EngineError.
 
         Returns True when the session has not finished yet (keep polling).
-        A session that raised is surfaced as EngineError; a finished one
-        returns False so the caller finalizes the delivery.
+        A session that raised is surfaced as EngineError, or as
+        ModelUnknownError when the cause is a model the provider does not
+        know (DEL-R41); a finished one returns False so the caller finalizes
+        the delivery.
         """
         try:
             await asyncio.wait_for(asyncio.shield(session_done), timeout=5)
         except TimeoutError:
             return True  # still working
         except Exception as error:  # noqa: BLE001 - every session failure is a delivery failure
+            self._raise_if_model_unknown(error)
             msg = f"the engine session failed: {error}"
             raise EngineError(msg) from None
         return False

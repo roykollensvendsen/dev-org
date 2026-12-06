@@ -11,14 +11,14 @@ if TYPE_CHECKING:
 
 
 def model(args: argparse.Namespace) -> int:
-    """Show how a delivery's engine model is chosen (t-GH-208).
+    """Show how a delivery's engine model is chosen (issue #208, DEL-R41).
 
     An observation/set primitive: states the engine-model resolution a delivery
     uses — the explicit ``--model`` on the delivery verb if given, else the
-    OpenCode config's model, else the engine default — and that the choice is
-    recorded in the delivery's session. ``--model`` on ``deliver``/``work``
-    sets the model for one delivery session; this command shows the rule and
-    the nodes it applies to. Nothing here touches the board, the store, or the
+    project settings' ``[project] model`` — and that the choice is recorded in
+    the delivery's session. There is no fallback to the engine's own default:
+    a delivery with neither is refused. ``--model`` sets the model for one
+    delivery session only. Nothing here touches the board, the store, or the
     work.
     """
     target = getattr(args, "node", None)
@@ -30,6 +30,7 @@ def model(args: argparse.Namespace) -> int:
             return 1
     print("dev-org model: how a delivery's engine model is chosen")  # noqa: T201
     print("  --model <model>   set it for one delivery (recorded in the session)")  # noqa: T201
-    print("  (none)            the OpenCode config model, else the engine default")  # noqa: T201
+    print("  (none)            [project] model in ~/.config/dev-org/config.toml")  # noqa: T201
+    print("  no fallback       without either, a delivery is refused")  # noqa: T201
     print(f"  applies to nodes: {', '.join(service.DISPATCH_NODES)}")  # noqa: T201
     return 0

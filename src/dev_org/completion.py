@@ -83,7 +83,7 @@ _NODE = Option(
 )
 _MODEL = Option(
     ("--model",),
-    "deliver/work: run this delivery's engine session with this model instead of the config default (#208)",
+    "deliver/work: run this delivery with this model instead of the settings model (DEL-R41)",
 )
 _TASK = Option(("--task",), "the task id (e.g. t-GH-77) this command works on", dest="task_id")
 _ATTEMPT = Option(

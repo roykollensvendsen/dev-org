@@ -25,6 +25,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tomllib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -237,6 +238,10 @@ REMOTE_DISPATCH_SWITCH = "DEVORG_REMOTE_DISPATCH"
 CONFIG_DIR = pathlib.Path.home() / ".config" / "dev-org"
 KEYS_FILE = CONFIG_DIR / "keys.env"
 PEM_FILE = CONFIG_DIR / "dev-org-app.pem"
+#: The project settings (DEL-E16): ``[project]`` names the engine, model and
+#: node every attempt runs with. The model there is the one a delivery uses;
+#: there is no fallback to the engine's own default (DEL-R41).
+PROJECT_SETTINGS_FILE = CONFIG_DIR / "config.toml"
 
 #: The loop-wide graceful-stop marker: `dev-org interrupt` writes it, and a
 #: running `dev-org work --loop` polls it at each cycle boundary so a separate
@@ -1860,7 +1865,9 @@ def _record_session_start(start: dict[str, object]) -> None:
         "payload": {
             "session_started": True,
             "agent_reported": True,
-            "model": str(start.get("model") or "default"),
+            # A model nobody recorded is unknown, never a word like
+            # "default" that reads as a real choice (LOG-R6, DEL-R41).
+            "model": str(start.get("model") or "unknown"),
             "attempt_id": str(start.get("attempt_id") or "a-" + str(start["task_id"])),
             **({"node": node_id} if node_id else {}),
         },
@@ -1925,27 +1932,35 @@ def _verb(args: argparse.Namespace) -> str:
     return getattr(args, "command", "deliver") or "deliver"
 
 
-def _engine_model() -> str | None:
-    """The engine model for delivery sessions, from the OpenCode config.
+def _project_settings() -> dict[str, object]:
+    """The ``[project]`` table of the project settings, or empty.
 
-    Reads ``model`` from the OpenCode configuration OpenCode itself uses
-    (the operator's own windows point at ``engy/deepseek-v4-flash-0731``);
-    without it, a delivery session falls back to the free default and hits
-    the "Free usage limit reached" bug (issue #151). None means the caller
-    leaves the engine's own default in place.
+    DEL-E16 fixes ``~/.config/dev-org/config.toml`` as the place, with
+    ``engine`` and ``model`` required and ``node`` meaning ``local`` when
+    absent. A missing or unreadable file yields nothing, and the caller
+    decides whether that is a refusal (a delivery needs a model) or
+    acceptable (an observation that has nothing to show).
     """
-    scratch = pathlib.Path("/tmp/opencode/opencode.jsonc")  # noqa: S108 - the harness-approved delivery config
-    for candidate in (scratch, pathlib.Path.home() / ".config/opencode/opencode.jsonc"):
-        try:
-            text = candidate.read_text(encoding="utf-8")
-            # Strip //-comments (the config is JSONC, not JSON).
-            clean = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("//"))
-            config = json.loads(clean)
-            model = config.get("model")
-            if isinstance(model, str) and model:
-                return model
-        except OSError, ValueError:
-            continue
+    try:
+        with PROJECT_SETTINGS_FILE.open("rb") as handle:
+            data = tomllib.load(handle)
+    except OSError, tomllib.TOMLDecodeError:
+        return {}
+    project = data.get("project")
+    return dict(project) if isinstance(project, dict) else {}
+
+
+def _engine_model() -> str | None:
+    """The model the project settings name, or None (DEL-R41).
+
+    The ``[project] model`` line is the model every attempt runs with.
+    There is deliberately no fallback to the engine's own default: a
+    delivery with no model is refused before a session starts, because a
+    silent fallback hides which model spent the money and which one failed.
+    """
+    model = _project_settings().get("model")
+    if isinstance(model, str) and model.strip():
+        return model.strip()
     return None
 
 
@@ -2052,7 +2067,7 @@ def _dispatched_engine(
     return dispatched
 
 
-def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: C901, PLR0911 - the mandate gate adds a legit refusal branch
+def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns every refusal before the run
     """Shared delivery setup and run; the exit code."""
     # The delivery/merge/publish surface is the operator's hub mandate (issue
     # #211): a session or node context that attempts it is refused before any
@@ -2072,10 +2087,21 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     # refusal, never a silent fallback to the default (issue #208).
     node_id = getattr(args, "node", None)
     explicit_model = getattr(args, "model", None)
+    # The model is the operator's --model for this one run, else the project
+    # settings' [project] model. There is no third source: the engine's own
+    # default never runs a delivery (DEL-R41, OD-BOARD-5). --model changes
+    # nothing on disk, so the settings keep their model for the next run.
+    chosen_model = explicit_model or _engine_model()
     try:
-        _validate_dispatch(node_id or "local", explicit_model)
+        _validate_dispatch(node_id or "local", chosen_model)
     except DeliveryError as error:
         print(f"dev-org {_verb(args)}: {error}")  # noqa: T201
+        return 1
+    if not chosen_model:
+        number = external_id.removeprefix("GH-")
+        print(f"error: {external_id} was not delivered: no model is named")  # noqa: T201
+        print(f"  why:  [project] model is missing from {PROJECT_SETTINGS_FILE}")  # noqa: T201
+        print(f"  next: add it there, or run dev-org deliver {number} --model <model>")  # noqa: T201
         return 1
     app_id = _read_key("GITHUB_APP_ID")
     if not app_id or not PEM_FILE.exists():
@@ -2117,10 +2143,9 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     # the delivery runs; it is an observability sink, not the store (#90). The
     # engine also appends each event to the durable log when it is reachable.
     trace = CONFIG_DIR / "follow.jsonl"
-    # The model is the caller's explicit --model if given, else the OpenCode
-    # config's model, else the engine default: a chosen model is used and is
-    # recorded with the delivery, never only the config default (issue #208).
-    chosen_model = explicit_model or _engine_model()
+    # The model resolved above is the one the session gets: it is handed to
+    # the adapter as the engine's own session setting, so the engine never
+    # falls back to a model of its own (DEL-R41, issue #151).
     engine: EngineAdapter = OpenCodeApcAdapter(
         trace_path=trace, event_sink=_durable_event_sink(), model=chosen_model
     )
@@ -2167,7 +2192,10 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         "external_id": external_id,
         "title": external_id,
         "engine": engine_name,
-        "model": chosen_model or "default",
+        # The model that actually runs, never a word like "default": the
+        # started line must name the model of the settings or --model
+        # (DEL-R41, LOG-R6).
+        "model": chosen_model,
         "attempt_id": attempt_id,
         "node": node_id or "local",
     }
@@ -2179,7 +2207,16 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         # The delivery failed; release this run's own claim so the issue stays
         # retryable on the board (a genuine retry, not a concurrent duplicate).
         journal.release(claim_key)
-        print(f"dev-org deliver: {error}")  # noqa: T201
+        cause = str(error)
+        if cause.lower().startswith("model unknown"):
+            # CLI-R7: what is wrong, the cause, and one step. The model is
+            # the one thing the operator can change for the next run.
+            number = external_id.removeprefix("GH-")
+            print(f"error: {external_id} was not delivered")  # noqa: T201
+            print(f"  why:  {cause}")  # noqa: T201
+            print(f"  next: dev-org deliver {number} --model <a model the provider knows>")  # noqa: T201
+        else:
+            print(f"dev-org deliver: {error}")  # noqa: T201
         return 1
     except Exception as error:  # noqa: BLE001 - any failure must give the lease back
         # A failure that is not a DeliveryError (e.g. a gateway RuntimeError

@@ -142,8 +142,8 @@ def _stub_delivery(monkeypatch, tmp_path) -> dict:
         "_remote_engine",
         staticmethod(lambda *, delegate, node_id: _RemoteMarker(node_id)),  # noqa: ARG005 - signature must match the entry's call
     )
-    # A deterministic resolver standing in for the OpenCode config default, so
-    # the test can tell the passed model from the config default.
+    # A deterministic resolver standing in for the project settings' model, so
+    # the test can tell the passed model from the settings model.
     monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "config-default-model"))
     return captured
 
@@ -155,7 +155,7 @@ class _RemoteMarker:
 
 
 def test_a_chosen_model_is_recorded_instead_of_the_config_default(monkeypatch, tmp_path) -> None:
-    """A chosen model is used and recorded, not the OpenCode config default."""
+    """A chosen model is used and recorded, not the project settings' model."""
     captured = _stub_delivery(monkeypatch, tmp_path)
     args = argparse.Namespace(
         workspace=str(tmp_path), repo="owner/repo", node="local", model="my-model", command="deliver"

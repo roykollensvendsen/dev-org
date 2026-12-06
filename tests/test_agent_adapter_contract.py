@@ -37,7 +37,12 @@ from dev_org.agents import (
     OpenCodeApcAdapter,
     OpenCodeHttpAdapter,
 )
-from dev_org.agents.protocol import AgentAdapter, DeliveryPartialError, EngineError
+from dev_org.agents.protocol import (
+    AgentAdapter,
+    DeliveryPartialError,
+    EngineError,
+    ModelUnknownError,
+)
 from dev_org.state.models import Attempt, Task
 
 #: Where hermes-acp lives; it is not on PATH, so the adapter needs the full path.
@@ -967,3 +972,93 @@ def test_start_work_sends_the_configured_model_to_new_session(monkeypatch) -> No
     assert options[0].config_id == "model"  # type: ignore[union-attr]
     assert options[0].value == "engy/deepseek-v4-flash-0731"  # type: ignore[union-attr]
     assert attempt.engine_session_id == "sid-1"
+
+
+def test_deliver_issue_sends_the_configured_model_to_new_session(monkeypatch) -> None:
+    """The delivery path carries the model too, never the engine's default.
+
+    Issue #151's proof covered only ``start_work``; the real delivery calls
+    ``deliver_issue``, which sent no model at all, so the engine ran its own
+    default while the log named the configured model (DEL-R41).
+    """
+    captured: dict[str, object] = {}
+
+    class FakeConn:
+        """A connection double that records the new_session call."""
+
+        async def new_session(self, *, cwd: str, config_options: list[object] | None = None) -> object:
+            del cwd
+            captured["config_options"] = config_options
+            return type("NewSession", (), {"session_id": "sid-1"})()
+
+        async def prompt(self, *, session_id: str, prompt: list[object]) -> None:
+            del session_id, prompt
+
+    class FakeCtx:
+        """An async context manager yielding the fake connection."""
+
+        async def __aenter__(self) -> FakeConn:
+            return FakeConn()
+
+        async def __aexit__(self, *exc: object) -> None:
+            del exc
+
+    adapter = AcpAdapter(command="fake-acp", version="test", model="engy/deepseek-v4-flash-0731")
+    monkeypatch.setattr(adapter, "_connection", FakeCtx)
+
+    async def fake_wait(**kwargs: object) -> str:
+        del kwargs
+        return "deadbeef"
+
+    monkeypatch.setattr(adapter, "_wait_and_commit", fake_wait)
+    monkeypatch.setattr(adapter, "_normalize_engine_subjects", lambda _workspace: "deadbeef")
+    attempt = Attempt(id="a-1", task_id="t-1")
+    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
+
+    adapter.deliver_issue(task=task, attempt=attempt, mandate="m", budget="1s", workspace="/tmp/opencode")  # noqa: S108 - the harness-approved scratch dir
+
+    options = captured["config_options"]
+    assert options is not None
+    assert len(options) == 1
+    assert options[0].config_id == "model"  # type: ignore[union-attr]
+    assert options[0].value == "engy/deepseek-v4-flash-0731"  # type: ignore[union-attr]
+    assert attempt.engine_session_id == "sid-1"
+
+
+def test_an_unknown_model_ends_the_session_with_a_clear_cause(monkeypatch) -> None:
+    """A model the provider does not know is refused, never swapped for its default.
+
+    The observed fault was ``model 'ergo-1.0' not found``: the engine fell
+    back to its own default instead of ending. The adapter reports the cause
+    as ``ModelUnknownError`` and starts no second session (DEL-R41).
+    """
+    calls: list[object] = []
+
+    class FakeConn:
+        """A connection double whose provider refuses the model."""
+
+        async def new_session(self, *, cwd: str, config_options: list[object] | None = None) -> object:
+            del cwd
+            calls.append(config_options)
+            failure = "model 'ergo-1.0' not found"
+            raise RuntimeError(failure)
+
+    class FakeCtx:
+        """An async context manager yielding the refusing connection."""
+
+        async def __aenter__(self) -> FakeConn:
+            return FakeConn()
+
+        async def __aexit__(self, *exc: object) -> None:
+            del exc
+
+    adapter = AcpAdapter(command="fake-acp", version="test", model="ergo-1.0")
+    monkeypatch.setattr(adapter, "_connection", FakeCtx)
+    attempt = Attempt(id="a-1", task_id="t-1")
+    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
+
+    with pytest.raises(ModelUnknownError, match=r"ergo-1\.0"):
+        adapter.start_work(task=task, attempt=attempt, mandate="m", budget="1s", workspace="/tmp/opencode")  # noqa: S108 - the harness-approved scratch dir
+
+    assert len(calls) == 1  # one session with the named model; no fallback retry
+    assert attempt.engine_session_id is None

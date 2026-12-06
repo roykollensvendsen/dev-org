@@ -279,6 +279,7 @@ def test_a_named_unavailable_node_is_a_blockage_not_a_silent_local_run(
     monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
     monkeypatch.setattr(cli, "_remote_engine", staticmethod(lambda **_: None))  # no dispatch possible
+    monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
     monkeypatch.setenv("DEVORG_REMOTE_DISPATCH", "on")  # switched on, yet no transport
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo", node="node-targon")
     code = cli._run_delivery(args, external_id="GH-201")  # noqa: SLF001 - direct entry test
@@ -314,6 +315,7 @@ def test_a_switched_off_remote_node_is_refused_and_not_run_locally(
     monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
     monkeypatch.setattr(cli, "_remote_engine", staticmethod(remote_engine))
+    monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
     monkeypatch.delenv("DEVORG_REMOTE_DISPATCH", raising=False)
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo", node="targon")
 
