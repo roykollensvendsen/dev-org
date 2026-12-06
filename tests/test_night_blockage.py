@@ -1,0 +1,323 @@
+"""The night watch must notice a blockage, not grind silently.
+
+The 2026-12-05/06 night: disk filled, deliveries aborted one after another,
+each left local uncommitted work, and every retry refused while the loop
+kept "delivering" (`result:1`) — about 790 failures against 60 successes,
+with no operator notice until a human reviewed the morning traces. This
+test recreates exactly that state and proves the watch's blockage check
+writes the clear BLOCKED notice with resume commands; it also proves the
+notice clears once the state is healthy again.
+
+The check is a standalone bash script, so the health cron, the night
+watch, the morning report, and this test all run the exact same code (no
+drift between detection and the operator message).
+"""
+
+import json
+import pathlib
+import subprocess
+
+ROOT = pathlib.Path(__file__).parent.parent
+SCRIPT = ROOT / "scripts" / "night-blockage.sh"
+
+
+def write_deliveries(path: pathlib.Path, results: list[str]) -> None:
+    """Append fake follow-trace deliveries with the given results."""
+    with path.open("w", encoding="utf-8") as handle:
+        for number, result in enumerate(results, start=1):
+            payload = {
+                "event_type": "loop.delivered",
+                "task_id": f"t-GH-{number}",
+                "source": "dev-org-loop-test",
+                "occurred_at": f"2026-12-06T00:{number:02d}:00+00:00",
+                "payload": {"external_id": str(number), "result": result},
+            }
+            handle.write(json.dumps(payload) + "\n")
+
+
+def run_check(tmp_path: pathlib.Path, env_extra: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """Run the blockage script against throwaway state.
+
+    The subprocess env replaces the whole environment, and the script reads
+    its defaults through ``$HOME``, so ``HOME`` is pinned to the tmp dir:
+    the check runs against throwaway state and can never touch the real
+    rig's ``~/.config``.
+    """
+    block_file = tmp_path / "BLOCKED.md"
+    log_file = tmp_path / "night-watch.log"
+    env = {
+        **env_extra,
+        "HOME": str(tmp_path),
+        "BLOCKED_FILE": str(block_file),
+        "NIGHT_WATCH_LOG": str(log_file),
+        "PATH": "/usr/bin:/bin",
+    }
+    return subprocess.run(
+        ["bash", str(SCRIPT)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+def make_aborted_worktree(tmp_path: pathlib.Path) -> pathlib.Path:
+    """A delivery worktree with uncommitted work, like an abort leaves.
+
+    The real aborted delivery is a git worktree whose branch has a clean
+    head and a dirty working tree (the engine's edits were never committed).
+    The blockage check reads it with ``git status --porcelain``, so the
+    test must be a real repository — a bare directory with stray files
+    would not be detected and the test would silently prove nothing.
+    """
+    worktrees = tmp_path / "worktrees"
+    worktrees.mkdir()
+    worktree = worktrees / "devorg-t-GH-7-fix"
+    worktree.mkdir()
+    subprocess.run(
+        ["git", "init", "-q", "-b", "devorg-t-GH-7-fix", str(worktree)],
+        check=True,
+        capture_output=True,
+    )
+    baseline = worktree / "base.py"
+    baseline.write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(worktree),
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "user.name=Test Runner",
+            "add",
+            "base.py",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(worktree),
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "user.name=Test Runner",
+            "commit",
+            "-q",
+            "-m",
+            "baseline",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    # The abort's signature: uncommitted work on a clean-head branch.
+    (worktree / "half-done.py").write_text("unfinished edit\n", encoding="utf-8")
+    return worktrees
+
+
+def test_grinding_deliveries_write_a_blocked_notice(tmp_path: pathlib.Path) -> None:
+    """Thirty failing deliveries in a row => a BLOCKED notice is written.
+
+    The 2026-12-06 state had ~790 `result:1` deliveries and zero successes
+    at the window's tail: the loop was alive, "working", and going nowhere.
+    The check must say so in a file a person can read at a glance, with the
+    exact resume command.
+    """
+    trace = tmp_path / "follow.jsonl"
+    write_deliveries(trace, ["1"] * 30)  # every delivery failed (result:1)
+
+    result = run_check(tmp_path, {"LOOP_EVENTS": str(trace), "WORKTREES": str(tmp_path / "empty")})
+
+    assert result.returncode == 1  # a blockage was detected
+    blocked = tmp_path / "BLOCKED.md"
+    assert blocked.exists()
+    text = blocked.read_text(encoding="utf-8")
+    assert "DEV-ORG BLOCKED" in text
+    assert "Grinding" in text or "result:1" in text
+    assert "night-rescue.sh" in text  # the resume command is written out
+
+
+def test_aborted_delivery_branches_write_a_blocked_notice(tmp_path: pathlib.Path) -> None:
+    """A local worktree with uncommitted work => BLOCKED, the retry would refuse.
+
+    An aborted delivery leaves the branch dirty even though GitHub knows
+    nothing about it, so the loop's own guard refuses the retry forever.
+    Exactly 23 such worktrees blocked the 2026-12-06 night.
+    """
+    worktrees = make_aborted_worktree(tmp_path)
+    trace = tmp_path / "follow.jsonl"
+    write_deliveries(trace, ["1"])  # one delivery, too few for the grind window
+
+    result = run_check(tmp_path, {"LOOP_EVENTS": str(trace), "WORKTREES": str(worktrees)})
+
+    assert result.returncode == 1
+    text = (tmp_path / "BLOCKED.md").read_text(encoding="utf-8")
+    assert "Aborted delivery branches" in text
+    assert "worktree" in text
+
+
+def test_a_dirty_worktree_with_a_live_delivery_is_not_a_blockage(tmp_path: pathlib.Path) -> None:
+    """A dirty worktree is an *aborted* delivery only when no session holds it.
+
+    The 2026-12-06 afternoon regression: the health cron restarted the loop,
+    which began a fresh delivery on GH-383 — its worktree was dirty (normal
+    mid-edit work) while a live follow process named the issue. The first
+    check counted it as aborted and wrote BLOCKED for normal work. A live
+    session's dirty tree must not page the operator.
+    """
+    worktrees = make_aborted_worktree(tmp_path)
+    trace = tmp_path / "follow.jsonl"
+    write_deliveries(trace, ["1"])
+
+    # A live delivery's follow process names the issue it is working on.
+    # exec -a renames argv[0] so the command line carries the issue tag the
+    # blockage check searches for, exactly like dev-org's own follow --watch
+    # does when it renders a live session.
+    live = subprocess.Popen(
+        ["bash", "-c", "exec -a devorg-t-GH-7-follow sleep 60"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        result = run_check(tmp_path, {"LOOP_EVENTS": str(trace), "WORKTREES": str(worktrees)})
+    finally:
+        live.terminate()
+        live.wait()
+
+    assert result.returncode == 0  # live work, not a blockage
+    assert not (tmp_path / "BLOCKED.md").exists()
+
+
+def test_nearly_full_disk_writes_a_blocked_notice(tmp_path: pathlib.Path) -> None:
+    """A nearly full disk is a blockage the loop absorbs silently otherwise.
+
+    The night's root cause: 100% full disk made every delivery abort. The
+    check pins the free bytes via the test hook and must say "disk".
+    """
+    trace = tmp_path / "follow.jsonl"
+    write_deliveries(trace, ["1"])
+    free_2gb = 2 * 1024 * 1024 * 1024  # 2 GiB left, under the 5 GiB threshold
+
+    result = run_check(
+        tmp_path,
+        {
+            "LOOP_EVENTS": str(trace),
+            "WORKTREES": str(tmp_path / "empty"),
+            "BLOCKED_DISK_FREE_BYTES": str(free_2gb),
+            "BLOCKED_DISK_FREE_GB": "5",
+        },
+    )
+
+    assert result.returncode == 1
+    text = (tmp_path / "BLOCKED.md").read_text(encoding="utf-8")
+    assert "Disk is nearly full" in text
+    assert "free" in text
+    assert "GB" in text
+
+
+def test_a_healthy_state_clears_a_previous_notice(tmp_path: pathlib.Path) -> None:
+    """Once the blockage is gone (disk freed, branches stashed), BLOCKED clears.
+
+    After fixing the cause and stashing the aborted branches, the same check
+    that wrote the notice must remove it: one source of truth, no stale
+    alert the morning report keeps quoting.
+    """
+    worktrees = make_aborted_worktree(tmp_path)
+    trace = tmp_path / "follow.jsonl"
+    write_deliveries(trace, ["1"])
+    blocked = tmp_path / "BLOCKED.md"
+
+    # First: blocked state (an aborted worktree), notice written.
+    first = run_check(tmp_path, {"LOOP_EVENTS": str(trace), "WORKTREES": str(worktrees)})
+    assert first.returncode == 1
+    assert blocked.exists()
+
+    # Now the operator stashed the branch; the worktree is clean.
+    (worktrees / "devorg-t-GH-7-fix" / "half-done.py").unlink()
+
+    second = run_check(tmp_path, {"LOOP_EVENTS": str(trace), "WORKTREES": str(worktrees)})
+
+    assert second.returncode == 0
+    assert not blocked.exists()
+
+
+def test_a_mixed_outcome_stream_is_not_a_grind(tmp_path: pathlib.Path) -> None:
+    """Successes interspersed between failures are normal work, not a blockage.
+
+    The grind check must only fire on a run of *consecutive* failures (the
+    Dec night's signature: all failing, zero succeeding), so a live system
+    with occasional failures does not page the operator.
+    """
+    trace = tmp_path / "follow.jsonl"
+    mixed = [
+        "1",
+        "0",
+        "1",
+        "1",
+        "0",
+        "1",
+        "1",
+        "1",
+        "0",
+        "1",
+        "1",
+        "0",
+        "1",
+        "1",
+        "1",
+        "0",
+        "1",
+        "1",
+        "0",
+        "1",
+    ]
+    write_deliveries(trace, mixed)  # window 20; several successes among them
+
+    result = run_check(
+        tmp_path,
+        {
+            "LOOP_EVENTS": str(trace),
+            "WORKTREES": str(tmp_path / "empty"),
+            "GRIND_WINDOW": "20",
+        },
+    )
+
+    assert result.returncode == 0
+    assert not (tmp_path / "BLOCKED.md").exists()
+
+
+def test_the_health_call_reports_a_blockage(tmp_path: pathlib.Path) -> None:
+    """The 30-minute health cron must surface the BLOCKED flag in one line.
+
+    The night-watch `--health` path is the operator's regular window into
+    the rig; when a blockage is active the one-line answer must carry
+    "BLOCKED" so the automation log and the morning report see it.
+    """
+    trace = tmp_path / "follow.jsonl"
+    write_deliveries(trace, ["1"] * 30)
+    watch = ROOT / "scripts" / "night-watch.sh"
+    env = {
+        "HOME": str(tmp_path),
+        "BLOCKED_FILE": str(tmp_path / "BLOCKED.md"),
+        "NIGHT_WATCH_LOG": str(tmp_path / "night-watch.log"),
+        "LOOP_EVENTS": str(trace),
+        "DEVORG_WORKTREES_ROOT": str(tmp_path / "empty"),
+        "BLOCKED_DISK_FREE_GB": "0",  # never a disk blockage in this scenario
+        "BLOCKED_DEV_ORG_HOME": str(ROOT),
+        "NIGHT_WATCH_NO_START": "1",  # never start the real loop or merge in a test
+        "PATH": "/usr/bin:/bin",
+    }
+    result = subprocess.run(
+        ["bash", str(watch), "--health"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+    assert "BLOCKED" in result.stdout  # the one-liner tells the operator
