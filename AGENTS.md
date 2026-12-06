@@ -10,6 +10,8 @@ These are short, repository-specific working rules. The requirements on architec
 
 - State the intent first in every commit message and pull request: what the change is for and where it stood before, in words somebody who has never seen this project could follow. No file name, setting, or abbreviation before that sentence is explained. The `write-commit` skill has the detail; `scripts/readable.py` warns when the body gets hard to read.
 
+- Never touch tmux: never `tmux kill-server`, `tmux kill-session`, `pkill`, or `kill -9` against anything that could be a tmux server, client, or its child processes. dev-org and the operator's workspace run inside the shared tmux server; killing the server destroys every session on it, including the operator's working flat and the delivery loop's views, and the server cannot always be told apart from a session by name or pattern (the Dec 2026 282-cleanup killed it this way). A stale delivery session is left alone and reported as an issue, never killed by pattern. When a test needs an isolated server, point `TMUX_TMPDIR` at throwaway state instead (issue #330).
+
 - Anchor changes in a backlog issue with acceptance criteria. If the issue is not ready, clarify the criteria, dependencies, or contracts before implementation.
 - Read the relevant parts of the specification and map the affected modules, data owners, interfaces, and verification before splitting up or starting parallel work.
 - Prefer small, runnable end-to-end deliveries. The MVP is a modular monolith; do not create a new service or abstraction without a documented need and real consumers.
