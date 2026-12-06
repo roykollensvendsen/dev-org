@@ -8,6 +8,17 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The loop writes truthfully into the log (issue #389, epic #198;
+  LOG-R5, LOG-R6 and LOG-R7 in the outside-in specification). Every start
+  the loop opens it also closes: a start left behind by a dead loop is ended
+  by the next one with the reason `lost` and the last event's time, an
+  attempt's end closes its open `QUIET`, and `loop stopped` closes an open
+  `LOOP PAUSED`. `idle` is written at the first look that starts nothing,
+  rewritten when its reason changes, and repeated after ten minutes without
+  any event in the log. A record may claim only what the engine stated:
+  `claimed` must name exactly the engine's fields, and a checked word such
+  as `committed`, `merged` or `closed` can never be written with the engine
+  as its source.
 - The log has one store and one record shape (issue #388, epic #198;
   LOG-R2, LOG-R3, LOG-R4, LOG-R9 and LOG-R22 in the outside-in
   specification): every event reaches the store as a

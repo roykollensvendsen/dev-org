@@ -36,6 +36,7 @@ from dev_org.core.log import (
     FileLogStore,
     InvalidRecordError,
     LogRecord,
+    LoopLog,
     OperatorLogWriteRefusedError,
     make_record,
 )
@@ -143,6 +144,7 @@ __all__ = [
     "LeaseRefusedError",
     "LeaseState",
     "LogRecord",
+    "LoopLog",
     "ManifestKind",
     "ManifestLoader",
     "ManifestRefusedError",
