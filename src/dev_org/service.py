@@ -42,6 +42,8 @@ from dev_org.agents.session_history import (
     transcript_supported,
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
+from dev_org.core.attempt_mark import REFUSAL_EXIT
+from dev_org.core.attempt_mark import refusal as _attempt_refusal
 from dev_org.core.board import BoardIssue, eligible, parse_blocked_by, select
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.comm import SessionComms, UnknownRoleError
@@ -901,6 +903,21 @@ def _delivery_sink() -> OpenCodeApcAdapter | None:
         return OpenCodeApcAdapter(model=_engine_model())
     except Exception:  # noqa: BLE001 - a missing sink never fails the channel
         return None
+
+
+def _gate_attempt_mark(command: str) -> int:
+    """Refuse a steer or decide command that an engine session carries (DEL-R23).
+
+    Returns 0 when the command may run, and the refusal exit code (4) when
+    this process carries ``DEVORG_ATTEMPT``: the process is an engine at work,
+    and an engine never steers, approves, merges, or changes who may merge.
+    Only the operator's own hub process has no mark.
+    """
+    reason = _attempt_refusal(command)
+    if reason is None:
+        return 0
+    print(f"dev-org {command}: {reason}")  # noqa: T201
+    return REFUSAL_EXIT
 
 
 def _gate_privileged(command: str) -> None:

@@ -108,6 +108,14 @@ class PullRequest:
     strict_up_to_date: bool = True
     head_sha: str = ""
     main_sha: str = ""
+    #: The protected classes this change touches (DEL-R22); empty means none.
+    protected: frozenset[str] = frozenset()
+    #: Whether the operator approved this exact head, or this PR at all.
+    approved: bool = False
+    #: The head the operator's approval was given for; a new push needs a new one.
+    approval_head: str = ""
+    #: Whether the change is only a status move with its proof (GIT-R23).
+    status_only: bool = False
 
     def __post_init__(self) -> None:
         """Normalise the identifier and labels so callers may pass either form."""
@@ -209,6 +217,8 @@ class MergeState:
     shadow_rounds: int = DEFAULT_SHADOW_ROUNDS
     rounds_completed: int = 0
     armed_pr: str | None = None
+    #: Operator approvals of protected PRs: PR number -> approved head sha.
+    approvals: dict[str, str] = field(default_factory=dict)
     last_main_sha: str = ""
     last_action: str = ""
     updated_at: str = ""
@@ -229,6 +239,7 @@ class MergeState:
             "shadow_rounds": self.shadow_rounds,
             "rounds_completed": self.rounds_completed,
             "armed_pr": self.armed_pr,
+            "approvals": dict(self.approvals),
             "last_main_sha": self.last_main_sha,
             "last_action": self.last_action,
             "updated_at": self.updated_at,
@@ -242,6 +253,12 @@ class MergeState:
             shadow_rounds=_as_int(data.get("shadow_rounds"), DEFAULT_SHADOW_ROUNDS),
             rounds_completed=_as_int(data.get("rounds_completed"), 0),
             armed_pr=str(data["armed_pr"]) if data.get("armed_pr") else None,
+            approvals={
+                str(pr): str(sha)
+                for pr, sha in (data.get("approvals") or {}).items()
+            }
+            if isinstance(data.get("approvals"), Mapping)
+            else {},
             last_main_sha=str(data.get("last_main_sha") or ""),
             last_action=str(data.get("last_action") or ""),
             updated_at=str(data.get("updated_at") or ""),
@@ -434,6 +451,10 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
         strict_up_to_date=bool(data.get("strict_up_to_date", True)),
         head_sha=str(data.get("head_sha") or data.get("headRefOid") or ""),
         main_sha=str(data.get("main_sha") or ""),
+        protected=frozenset(str(name) for name in _as_sequence(data.get("protected"))),
+        approved=bool(data.get("approved")),
+        approval_head=str(data.get("approval_head") or ""),
+        status_only=bool(data.get("status_only")),
     )
 
 
@@ -521,6 +542,24 @@ class MergeService:
                 f"review has {pr.blocking_findings} blocking finding(s)",
                 pr.number,
             )
+        # DEL-R22: a protected change waits for the operator. The approval
+        # holds only for the head it was given for: a rebase that changes none
+        # of the protected lines keeps the head's diff, and any other push
+        # moves the head and needs a new approval. A status-only change is the
+        # one exception and merges as if it were outside the class (GIT-R23).
+        if pr.protected and not pr.status_only:
+            approved_head = self.state.approvals.get(pr.number, "")
+            approved = pr.approved or bool(
+                approved_head and (not pr.head_sha or approved_head == pr.head_sha)
+            )
+            if not approved:
+                classes = ", ".join(sorted(pr.protected))
+                return MergeDecision(
+                    "wait",
+                    f"PR #{pr.number} changes a protected class ({classes}); "
+                    "waiting for dev-org approve",
+                    pr.number,
+                )
         return MergeDecision(
             "arm",
             f"risk {pr.risk}, required reviews satisfied, no blocking review finding",
@@ -753,6 +792,10 @@ def _coerce_pr(raw: PullRequest | Mapping[str, object] | object) -> PullRequest:
         strict_up_to_date=bool(getattr(raw, "strict_up_to_date", True)),
         head_sha=str(getattr(raw, "head_sha", "")),
         main_sha=str(getattr(raw, "main_sha", "")),
+        protected=frozenset(str(name) for name in getattr(raw, "protected", ())),
+        approved=bool(getattr(raw, "approved", False)),
+        approval_head=str(getattr(raw, "approval_head", "")),
+        status_only=bool(getattr(raw, "status_only", False)),
     )
 
 

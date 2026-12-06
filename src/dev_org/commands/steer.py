@@ -36,6 +36,12 @@ def steer(args: argparse.Namespace) -> int:
     task_id = args.task_id or ""
     text = args.text or ""
     attempt_id = args.attempt_id or ""
+    # DEL-R23: an engine session never steers. The attempt mark in this
+    # process's environment is refused with exit code 4 before any session
+    # write, so an engine's command never counts as the operator's.
+    attempt_refusal = service._gate_attempt_mark("steer")
+    if attempt_refusal:
+        return attempt_refusal
     if not task_id:
         raise usage("steer needs a task", next_step="dev-org steer --help")
     # Steering is the operator's hub mandate (issue #211): a node can steer a

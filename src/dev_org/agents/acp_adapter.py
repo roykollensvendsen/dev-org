@@ -39,6 +39,7 @@ from dev_org.agents.protocol import (
     ModelUnknownError,
 )
 from dev_org.agents.session_steer import SessionSteer
+from dev_org.core.attempt_mark import ATTEMPT_ENV, mark_for
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
@@ -201,6 +202,10 @@ class AcpAdapter:
         #: the adapter records so the durable log attributes that attempt's
         #: history to its own run instead of sharing the task's id.
         self._current_attempt_id: str | None = None
+        #: The attempt mark this adapter's engine process carries (DEL-R23),
+        #: set when a delivery or attempt starts. An engine session must never
+        #: count as the operator, so the mark rides in its environment.
+        self._attempt_mark: str | None = None
 
     def report_capabilities(self) -> Capabilities:
         """What this ACP engine supports, emulates, or lacks (section 4.1).
@@ -228,11 +233,16 @@ class AcpAdapter:
         """A connected, initialized ACP session with the agent subprocess."""
         # The mark is added to the SDK's trimmed environment, not swapped for it:
         # the engine still sees only the few variables the SDK passes on.
+        env = {OWNER_ENV: str(os.getpid())}
+        if self._attempt_mark:
+            # DEL-R23: the engine session carries its own attempt identity, so
+            # a steer or decide command it runs can be told from the operator.
+            env[ATTEMPT_ENV] = self._attempt_mark
         async with spawn_agent_process(
             _Client(),
             self.command,
             *self.acp_args,
-            env={OWNER_ENV: str(os.getpid())},
+            env=env,
             cwd="/tmp/opencode",
         ) as (
             conn,
@@ -319,6 +329,9 @@ class AcpAdapter:
                     session_id=new.session_id, prompt=[TextContentBlock(type="text", text=prompt)]
                 )
 
+        # DEL-R23: the engine session carries its own attempt identity from
+        # the moment it starts, before any prompt reaches it.
+        self._attempt_mark = mark_for(issue=task.external_id, attempt=attempt.id)
         asyncio.run(_start())
 
     def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
@@ -377,6 +390,9 @@ class AcpAdapter:
                 # which pushes and opens the PR (issue #227).
                 return self._normalize_engine_subjects(workspace)
 
+        # DEL-R23: the engine session carries its own attempt identity from
+        # the moment it starts, before any prompt reaches it.
+        self._attempt_mark = mark_for(issue=task.external_id, attempt=attempt.id)
         return asyncio.run(_deliver())
 
     def delivery_directive(self) -> str:

@@ -42,7 +42,7 @@ def _board_for(repo: str) -> SplitBoard | None:
     return adapter
 
 
-def approve(args: argparse.Namespace) -> int:
+def approve(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal branch per gate
     """Carry out the newest split proposal of one issue (BOARD-R30).
 
     ``dev-org approve 16`` reads the newest ``devorg:split`` proposal on
@@ -57,6 +57,11 @@ def approve(args: argparse.Namespace) -> int:
     that would be created without writing.
     """
     number = str(issue_arg(getattr(args, "issue", "") or None, command="approve"))
+    # DEL-R23: an engine session never approves. The attempt mark in this
+    # process's environment is refused with exit code 4 before any board write.
+    attempt_refusal = service._gate_attempt_mark("approve")
+    if attempt_refusal:
+        return attempt_refusal
     service._gate_privileged("approve")
     repo = str(getattr(args, "repo", "roykollensvendsen/dev-org"))
     board = _board_for(repo)
