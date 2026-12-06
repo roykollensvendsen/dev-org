@@ -13,6 +13,12 @@ if TYPE_CHECKING:
     import argparse
     import pathlib
 
+#: The opt-in that lets a test start a real engine (tests/conftest.py). The
+#: gates are never that opt-in: a check must start no engine and spend no
+#: provider money even in a shell where the operator enabled it for a manual
+#: run (t-GH-384, DEL-R38).
+_REAL_ENGINES_ENV = "DEVORG_REAL_ENGINES"
+
 
 def check(args: argparse.Namespace) -> int:
     """Run the repository's fast checks: the same lines CI runs.
@@ -49,8 +55,11 @@ def check(args: argparse.Namespace) -> int:
         else:
             backup = backup_path
     try:
+        gate_env = {key: value for key, value in os.environ.items() if key != _REAL_ENGINES_ENV}
         for gate in gates:
-            result = subprocess.run(gate, shell=True, capture_output=True, text=True, check=False)  # noqa: S602
+            result = subprocess.run(  # noqa: S602
+                gate, shell=True, capture_output=True, text=True, check=False, env=gate_env
+            )
             if result.returncode:
                 raise failed(
                     "the checks failed",
