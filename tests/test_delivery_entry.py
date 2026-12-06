@@ -25,7 +25,7 @@ import pytest
 
 from dev_org import cli
 from dev_org.cli import _delivery_lease
-from dev_org.core.delivery import DeliveryRunner, make_policy
+from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
 
 
@@ -315,7 +315,7 @@ def test_a_non_delivery_error_releases_the_lease_so_a_retry_can_run(
     monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
     monkeypatch.setattr(cli, "OpenCodeApcAdapter", staticmethod(lambda **_: object()))
     monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
-    monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: None))
+    monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
     monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda **_: None))
     monkeypatch.setattr(cli, "_record_session_start", staticmethod(lambda _start: None))
     monkeypatch.setattr(cli, "DeliveryRunner", FailingRunner)
@@ -358,3 +358,140 @@ def test_the_verified_head_is_the_branchs_post_rebase_head(
     actual = _git_out(workspace, "rev-parse", branch).strip()
     assert head == actual  # the recorded head is the branch's real HEAD
     assert len(head) == 40  # a full sha, not a placeholder
+
+
+class _RecordingRunner(DeliveryRunner):
+    """A runner double: records the attempt and reports one PR, no engine."""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        """Keep the real bindings; only deliver is replaced."""
+        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+        self.attempts: list[str | None] = []
+
+    def deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
+        """Record the attempt and return a finished delivery summary."""
+        self.attempts.append(attempt_id)
+        return {"external_id": external_id, "pr": "PR-1", "branch": "devorg-branch"}
+
+
+def _entry(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: pathlib.Path,
+    *,
+    settings_model: str | None = None,
+    explicit_model: str | None = None,
+    runner: type[DeliveryRunner] | None = None,
+) -> tuple[argparse.Namespace, dict[str, object], pathlib.Path]:
+    """Wire the delivery entry to doubles and a temporary settings file."""
+    captured: dict[str, object] = {}
+    pem = tmp_path / "dev-org-app.pem"
+    pem.write_text("pem")
+    monkeypatch.setattr(cli, "PEM_FILE", pem)
+    monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
+    monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(OperationJournal))
+
+    class HybridAdapter(FakeGit, FakeBoard):
+        pass
+
+    monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
+
+    def make_engine(**kwargs: object) -> object:
+        captured["engine"] = kwargs
+        return object()
+
+    monkeypatch.setattr(cli, "OpenCodeApcAdapter", staticmethod(make_engine))
+    monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
+    monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda **_: None))
+    monkeypatch.setattr(
+        cli, "_record_session_start", staticmethod(lambda start: captured.update(start=start))
+    )
+    settings = tmp_path / "config.toml"
+    if settings_model is not None:
+        settings.write_text(f'[project]\nmodel = "{settings_model}"\n')
+    monkeypatch.setattr(cli, "PROJECT_SETTINGS_FILE", settings)
+    if runner is not None:
+        monkeypatch.setattr(cli, "DeliveryRunner", runner)
+    args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
+    if explicit_model is not None:
+        args.model = explicit_model
+    return args, captured, settings
+
+
+def test_a_delivery_runs_the_model_the_project_settings_name(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The settings' model reaches the session and the started line (DEL-R41)."""
+    args, captured, _ = _entry(
+        monkeypatch, tmp_path, settings_model="engy/settings-model", runner=_RecordingRunner
+    )
+
+    assert cli._run_delivery(args, external_id="GH-77") == 0  # noqa: SLF001 - direct entry test
+
+    engine = captured["engine"]
+    assert isinstance(engine, dict)
+    assert engine["model"] == "engy/settings-model"
+    start = captured["start"]
+    assert isinstance(start, dict)
+    assert start["model"] == "engy/settings-model"
+
+
+def test_an_explicit_model_overrides_one_run_and_leaves_the_settings(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``--model`` changes this run only; the settings file is untouched."""
+    args, captured, settings = _entry(
+        monkeypatch,
+        tmp_path,
+        settings_model="engy/settings-model",
+        explicit_model="engy/one-run",
+        runner=_RecordingRunner,
+    )
+    before = settings.read_text()
+
+    assert cli._run_delivery(args, external_id="GH-77") == 0  # noqa: SLF001 - direct entry test
+
+    engine = captured["engine"]
+    assert isinstance(engine, dict)
+    assert engine["model"] == "engy/one-run"
+    start = captured["start"]
+    assert isinstance(start, dict)
+    assert start["model"] == "engy/one-run"
+    assert settings.read_text() == before  # the override is not written back
+
+
+def test_a_delivery_with_no_model_is_refused_before_an_engine_starts(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No settings model and no --model: refuse, never use the engine default."""
+    args, captured, _ = _entry(monkeypatch, tmp_path)
+
+    assert cli._run_delivery(args, external_id="GH-77") == 1  # noqa: SLF001 - direct entry test
+
+    assert "engine" not in captured  # no adapter was even constructed
+    out = capsys.readouterr().out
+    assert "error:" in out
+    assert "why:" in out
+    assert "[project] model" in out
+    assert "next:" in out
+    assert "--model" in out
+
+
+def test_an_unknown_model_is_reported_with_model_unknown_as_the_cause(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A provider that does not know the model ends the delivery, clearly."""
+
+    class UnknownModelRunner(DeliveryRunner):
+        def deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
+            del external_id, attempt_id
+            cause = "model unknown: the provider does not know the model 'ergo-1.0'"
+            raise DeliveryError(cause)
+
+    args, _, _ = _entry(monkeypatch, tmp_path, settings_model="ergo-1.0", runner=UnknownModelRunner)
+
+    assert cli._run_delivery(args, external_id="GH-77") == 1  # noqa: SLF001 - direct entry test
+
+    out = capsys.readouterr().out
+    assert "error: GH-77 was not delivered" in out
+    assert "why:  model unknown" in out
+    assert "next: dev-org deliver 77 --model" in out

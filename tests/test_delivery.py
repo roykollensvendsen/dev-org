@@ -19,7 +19,7 @@ import subprocess
 import pytest
 
 from dev_org.agents.acp_adapter import AcpAdapter
-from dev_org.agents.protocol import DeliveryPartialError, EngineError
+from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.core.delivery import LABEL_NEEDS_SPLIT, LABEL_PARTIAL, DeliveryError, DeliveryRunner, _why
 from dev_org.state.models import Task
 
@@ -729,6 +729,33 @@ def test_a_delivery_with_no_engine_commit_opens_no_pr(workspace: pathlib.Path) -
         runner.deliver(external_id="GH-78")
 
     assert len(git.prs) == 0  # nothing was opened
+
+
+def test_an_unknown_model_ends_the_delivery_with_its_cause(workspace: pathlib.Path) -> None:
+    """A provider that does not know the model ends the delivery, never a fallback."""
+
+    class UnknownModelEngine:
+        """An adapter whose provider refuses the chosen model."""
+
+        def deliver_issue(
+            self, task: object, attempt: object, mandate: str, budget: str, workspace: str
+        ) -> str:
+            del task, attempt, mandate, budget, workspace
+            message = "the provider does not know the model 'ergo-1.0'"
+            raise ModelUnknownError(message)
+
+    git = FakeGit()
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=UnknownModelEngine(),
+        engine_budget_s=5,
+    )
+
+    with pytest.raises(DeliveryError, match=r"^model unknown"):
+        runner.deliver(external_id="GH-78")
+
+    assert len(git.prs) == 0  # nothing was opened, and no second attempt ran
 
 
 def test_a_repeat_delivery_reuses_the_same_pr(workspace: pathlib.Path) -> None:

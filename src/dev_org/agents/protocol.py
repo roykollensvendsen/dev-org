@@ -46,6 +46,18 @@ class EngineError(RuntimeError):
     """
 
 
+class ModelUnknownError(EngineError):
+    """The engine's provider does not know the model the caller chose.
+
+    A delivery names one model, from the project settings or ``--model``
+    (DEL-R41). When the provider refuses that model, the delivery ends with
+    this cause; it never retries with the engine's own default, because a
+    silent fallback hides which model spent the money and which one failed.
+    It lives in the adapter contract so the core can report the cause
+    without depending on any one engine's adapter.
+    """
+
+
 class DeliveryPartialError(RuntimeError):
     """The engine produced a commit but did not finish the delivery.
 
@@ -103,4 +115,4 @@ class AgentAdapter(Protocol):
         ...
 
 
-__all__ = ["AgentAdapter", "Capabilities", "EngineError"]
+__all__ = ["AgentAdapter", "Capabilities", "EngineError", "ModelUnknownError"]

@@ -210,7 +210,7 @@ On a phone, read the Word and Text columns; the rest is for builders.
 | `loop.stopped` | `loop stopped` | checked | `reason`, `ran_s`, `last_event_at`, `runs_on` | the reason's words, then `; ran <duration>` when it is known; `then: #13 runs on after the stop` for each attempt that runs on |
 | `delivery.picked` | `picked` | checked | `title`, `priority`, `reason` | the title; `why:` the reason's words |
 | `delivery.refused` | `refused` | checked | `reason`, `detail` | the reason's words |
-| `delivery.started` | `started` | checked | `engine`, `model`, `node`, `branch`, `of`, `failures`, `ends_by`, `kept` | `attempt <n>: <engine>, <model>, <node>`; `kept:` when it continues from kept work |
+| `delivery.started` | `started` | checked | `engine`, `model`, `node`, `branch`, `of`, `failures`, `ends_by`, `kept` | `attempt <n>: <engine>, <model>, <node>`; `kept:` when it continues from kept work. `<model>` is the model the attempt runs with, from the project settings or the operator's `--model`, never the engine's own default (DEL-R41) |
 | `work.edited` | `edited` | claimed | `files` | the path, or `<k> files` when one edit touches several; a fold as LOG-R17 says |
 | `work.committed` | `committed` | checked | `commit`, `subject`, `files_changed`, `by` | the subject and ` (<n> files)`; a commit dev-org made for the engine: ` (<n> files, by dev-org)` |
 | `session.ended` | `engine done` | checked; `used` claimed | `duration_s`, `stop_reason`, `ended_by`, `commits`, `used` | `turn ended after <duration>`, or `ended by dev-org after <duration>` when dev-org ended it; then `: ` and the stop reason unless the turn simply finished; then `; <n> commits` |

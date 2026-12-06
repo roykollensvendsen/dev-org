@@ -295,6 +295,15 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A delivery now runs the model the project settings name, never the
+  engine's own default (issue #383, epic #198; DEL-R41 and OD-BOARD-5 in the
+  outside-in specification). The ACP delivery session used to start with no
+  model at all, so the engine picked its own default while the log named the
+  configured one. The model now reaches `new_session` as `config_options` on
+  the delivery path too, `--model` overrides it for exactly one run without
+  changing the settings, and a delivery with no model is refused before any
+  session starts. A model the provider does not know ends the delivery with
+  `model unknown` as the cause instead of falling back.
 - The loop's start-up clean-up no longer stops engine processes it did not
   start. It used to treat every engine process on the machine as left behind,
   so starting a loop stopped the operator's own sessions in other terminals,

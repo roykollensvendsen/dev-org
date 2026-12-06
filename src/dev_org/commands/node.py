@@ -37,7 +37,7 @@ def node(args: argparse.Namespace) -> int:
         print(f"dev-org node: {target}")  # noqa: T201
         print(f"  {run}")  # noqa: T201
         print(f"  requires: {req}")  # noqa: T201
-        print("  model: the engine model from --model, else the OpenCode config")  # noqa: T201
+        print("  model: from --model, else [project] model in the project settings")  # noqa: T201
         return 0
     print(f"dev-org node: {len(service.DISPATCH_NODES)} dispatch node(s) available")  # noqa: T201
     for name in service.DISPATCH_NODES:
