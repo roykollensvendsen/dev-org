@@ -644,19 +644,19 @@ Today: nothing lists what waits on the operator.
 **CLI-R13** `target` A command the operator is meant to run stands alone on its line, after two spaces. It is never cut and never wrapped. See CLI-E2.
 Today: the one next step the product offers, the line `dev-org` prints alone, names three commands inside one sentence.
 
-**CLI-R14** `target` No line is wider than 80 columns. The width is the terminal's, or `COLUMNS` when stdout is not a terminal, or else 80, and never more than 80. A width under 80, or `--narrow`, gives the narrow form, at 40 columns even on a narrower screen. The narrow form is the same view. In a list a title that does not fit keeps one column less than the width, drops trailing spaces, and ends with `…`. In `show` a title wraps, and goes on two spaces in. Any other long line wraps at the last space that fits, under the first character of the text it continues. See CLI-E2 and CLI-E6.
-Today: no command has a narrow form, and a `follow` row read from the log is 111 columns or more.
+**CLI-R14** `built` No line is wider than 80 columns. The width is the terminal's, or `COLUMNS` when stdout is not a terminal, or else 80, and never more than 80. A width under 80, or `--narrow`, gives the narrow form, at 40 columns even on a narrower screen. The narrow form is the same view. In a list a title that does not fit keeps one column less than the width, drops trailing spaces, and ends with `…`. In `show` a title wraps, and goes on two spaces in. Any other long line wraps at the last space that fits, under the first character of the text it continues. See CLI-E2 and CLI-E6.
+Proof: `tests/test_cli_views.py::test_the_width_is_the_terminals_or_columns_or_eighty`, `tests/test_cli_views.py::test_a_width_under_eighty_or_the_flag_gives_the_narrow_form`, `tests/test_cli_views.py::test_a_title_is_cut_to_the_width_with_an_ellipsis` and `tests/test_cli_views.py::test_a_long_line_wraps_under_its_text`.
 
-**CLI-R15** `target` Every state is shown as its mark and its word. No fact lives only in a mark, a colour or a column, so a view makes sense read aloud. Colour is used only when stdout is a terminal and `NO_COLOR` is not set. When `LC_ALL`, else `LC_CTYPE`, else `LANG` does not name UTF-8, the ASCII marks of the vocabulary are used (waiting is `.`). A cut title then keeps three columns less and ends with `...`. See CLI-E1 and CLI-E2.
-Today: no view has marks, `tmux` writes colour codes even into a file, and `NO_COLOR` is ignored.
+**CLI-R15** `built` Every state is shown as its mark and its word. No fact lives only in a mark, a colour or a column, so a view makes sense read aloud. Colour is used only when stdout is a terminal and `NO_COLOR` is not set. When `LC_ALL`, else `LC_CTYPE`, else `LANG` does not name UTF-8, the ASCII marks of the vocabulary are used (waiting is `.`). A cut title then keeps three columns less and ends with `...`. See CLI-E1 and CLI-E2.
+Proof: `tests/test_cli_views.py::test_every_state_is_its_mark_and_word`, `tests/test_cli_views.py::test_colour_only_on_a_terminal_and_never_with_no_color`, `tests/test_cli_views.py::test_the_ascii_marks_where_the_locale_is_not_utf8` and `tests/test_cli_views.py::test_a_cut_title_where_the_locale_is_not_utf8_keeps_three_columns_less`.
 
-**CLI-R16** `target` People see local time as `HH:MM`, and each view names the zone once. An age has one unit, cut down: `20s ago` under a minute, `41m ago` under an hour, then `3h ago`. A duration has its two largest units, the second cut down and written with two digits: `9m 58s`, `5m 05s`, `1h 05m`. A limit keeps its own unit: `of 30m`. Another day is named. In line two of an issue it is the day alone, `since yesterday`; in a `show` row it is day and time, `yesterday 16:40`, then `30 Nov 16:40`. See CLI-E1 and CLI-E5.
-Today: `follow` prints UTC with no zone.
+**CLI-R16** `built` People see local time as `HH:MM`, and each view names the zone once. An age has one unit, cut down: `20s ago` under a minute, `41m ago` under an hour, then `3h ago`. A duration has its two largest units, the second cut down and written with two digits: `9m 58s`, `5m 05s`, `1h 05m`. A limit keeps its own unit: `of 30m`. Another day is named. In line two of an issue it is the day alone, `since yesterday`; in a `show` row it is day and time, `yesterday 16:40`, then `30 Nov 16:40`. See CLI-E1 and CLI-E5.
+Proof: `tests/test_cli_views.py::test_a_view_names_the_zone_once`, `tests/test_cli_views.py::test_an_age_has_one_unit`, `tests/test_cli_views.py::test_a_duration_has_two_units_with_the_second_in_two_digits`, `tests/test_cli_views.py::test_a_limit_keeps_its_own_unit` and `tests/test_cli_views.py::test_another_day_is_named`.
 
 ### Truth
 
 **CLI-R17** `target` Every view that reads the board, the log or the engine says when it read them. That is its second line, or the line after the title when the title wraps. In `status` a header follows, in this order. First the loop: `loop running`, `loop stopped at 09:26, as you asked`, `loop paused since 09:33:` with the cause on the next line, or, for a lost loop, `the loop ended at 09:24 without a stop`. Then the sources that are `ok`, after `loop running; ` or on a line of their own. Then every other source: `board stale, read 09:12`, or `log unreachable since 09:28:` with the cause on the next line. A command follows when NEEDS YOU does not already hold the fix: `dev-org start` for a stopped or lost loop. A source is `stale` when its last good read is older than two looks: 120s with the default limit (DEL-R11). `status` and the voice tools use this one threshold. Other views name a source only when it is not `ok`. A stale source does not change the exit code. See CLI-E1, CLI-E18, CLI-E19, CLI-E20 and CLI-E26.
-Today: no view says when its data was read.
+Today: `follow` says when it read the log; the overview and `show` do not exist yet.
 
 **CLI-R18** `target` When a source cannot be read, `status`, `show` and `next` give the alarm of CLI-R9 and the header of CLI-R17, and print what the other sources give. A fact only the lost source knows, by the table below, reads `unknown since 09:28`, and a count that may be too low reads `at least 2`. Every other command prints only the error, whose `why:` names the cause. The exit code is 3. See CLI-E18.
 Today: `follow --task` and `follow --since` print "durable log unreachable; nothing to show." and exit 0. Plain `follow` says the log is unreachable and shows a temporary trace instead, also with exit code 0.
@@ -668,10 +668,10 @@ Today: `follow --task` and `follow --since` print "durable log unreachable; noth
 | engine | whether a session is alive now |
 
 **CLI-R19** `target` What only the engine reported ends with `(claimed)`, and a transcript says in its header whose account it is. See CLI-E4 and CLI-E7.
-Today: the tmux line "verified" is filled from what the engine reported.
+Today: `tmux` marks engine-reported progress `(claimed)`; there is no transcript view yet.
 
 **CLI-R20** `target` An issue is shown as running only while its attempt is in flight: from `started` until its pull request opens or the attempt ends. The local checks and the push after the engine's turn count as running. It is shown as quiet after 10 minutes without a sign of life. See CLI-E1.
-Today: `tmux` listed 30 to 59 deliveries as running while one or none ran.
+Today: `tmux` shows a delivery quiet after ten minutes; no overview shows an issue in flight yet.
 
 ### What each command holds
 

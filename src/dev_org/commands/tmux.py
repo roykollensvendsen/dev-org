@@ -5,18 +5,40 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import cli_view, service
 
 if TYPE_CHECKING:
     import argparse
 
 
+def _tmux_state(row: dict[str, object]) -> str:
+    """One work-view row as a state of the vocabulary, from its own data.
+
+    A failed or interrupted attempt is ``failed``; a completed one has left the
+    engine and waits on its pull request, so it is ``checking``; a row with no
+    sign of life for ten minutes is ``quiet`` - it should still be running,
+    but has shown nothing - and anything else is ``running``. Nothing is
+    guessed: every input is the row's own.
+    """
+    status = row.get("status")
+    if status in ("failed", "interrupted"):
+        return "failed"
+    if status == "completed":
+        return "checking"
+    seconds = row.get("in_state_seconds")
+    if isinstance(seconds, int) and seconds >= cli_view.QUIET_AFTER.total_seconds():
+        return "quiet"
+    return "running"
+
+
 def tmux(args: argparse.Namespace) -> int:
-    """Show dev-org's deliveries as a tmux group with status colours.
+    """Show dev-org's deliveries as a tmux group, each in its mark and word.
 
     Reads the same progress trace as ``dev-org follow``, but renders each
-    active delivery as one row of a "dev-org" group with a colour: green =
-    working, yellow = stale/waiting, red = stopped. Every row is prefixed
+    active delivery as one row of a "dev-org" group, in the vocabulary's
+    state: running, quiet after ten minutes without a sign of life, checking,
+    failed. Colour only adds, and only on a terminal without ``NO_COLOR``.
+    Every row is prefixed
     ``devorg-`` so an operator can view the group together
     (``tmux list-sessions | grep devorg-``) — the same grouping idea as
     claude-voice's per-programme sessions, from dev-org's own data.
@@ -53,14 +75,20 @@ def tmux(args: argparse.Namespace) -> int:
         print(f"dev-org tmux: created/updated {len(names)} session(s): {', '.join(names)}")  # noqa: T201
         return 0
     print(f"dev-org tmux: {len(rows)} delivery(s) in the dev-org group")  # noqa: T201
+    # Colour only what a terminal will show, and only when NO_COLOR is unset;
+    # marks fall back to ASCII where the locale is not UTF-8 (CLI-R15).
+    colour = cli_view.colour_allowed()
+    ascii_marks = cli_view.ascii_marks()
+    width = cli_view.view_width()
     for row in rows:
-        colour = service._tmux_colour(row)
         name = f"devorg-{row['task_id']}"
-        status = row["status"]
-        progress = row["last_verified_progress"] or "no verified progress yet"
-        print(  # noqa: T201
-            f"{service._ANSI[colour]}  {name} [{status}]{service._ANSI['off']}\n"
-            f"      {row['title']}\n"
-            f"      {progress}"
-        )
+        label = cli_view.state_label(_tmux_state(row), ascii_marks=ascii_marks, colour=colour)
+        title = cli_view.cut(str(row["title"]), width - 6, ascii_marks=ascii_marks)
+        progress = str(row["last_verified_progress"] or "no verified progress yet")
+        if row.get("progress_is_agent_reported"):
+            progress = cli_view.claimed(progress)
+        print(f"  {name} {label}")  # noqa: T201
+        print(f"      {title}")  # noqa: T201
+        for part in cli_view.wrap(progress, width - 6, indent=6):
+            print(part)  # noqa: T201
     return 0
