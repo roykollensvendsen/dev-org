@@ -13,6 +13,7 @@ from __future__ import annotations
 import pytest
 
 from dev_org.cli import _HANDLER, COMMANDS, build_parser
+from dev_org.cli_shell import CliError, Exit
 from dev_org.completion import (
     COMMAND_HELP,
     COMMAND_OPTIONS,
@@ -72,9 +73,10 @@ def test_a_foreign_option_is_refused_for_a_command_that_does_not_take_it() -> No
     """Options belong to commands; a global elsewhere is not accepted here.
 
     ``--issue`` is a deliver option; tmux must refuse it rather than silently
-    accepting a flag nobody on that surface uses. argparse answers ``1`` by
-    raising SystemExit.
+    accepting a flag nobody on that surface uses. The refusal is the shell's
+    typed-wrongly answer (exit 2), raised as ``CliError``.
     """
     parser = build_parser()
-    with pytest.raises(SystemExit):
+    with pytest.raises(CliError) as refusal:
         parser.parse_args(["tmux", "--issue", "5"])
+    assert refusal.value.exit == Exit.USAGE

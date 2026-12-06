@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
+from dev_org.cli_shell import issue_arg, no_such_issue, unreachable
 from dev_org.core.board import BoardIssue, parse_blocked_by, priority_of, wait_reasons
 from dev_org.core.delivery import DeliveryError
 
@@ -100,23 +101,26 @@ def ready_check(args: argparse.Namespace) -> int:
     non-zero when the issue is not ready, so a scheduler or a human can act
     on the outcome. Reading is read-only: nothing here changes the board.
     """
-    number = str(getattr(args, "issue", "") or "")
+    number = str(issue_arg(getattr(args, "issue", "") or None, command="ready-check"))
     repo = str(getattr(args, "repo", "roykollensvendsen/dev-org"))
-    if not number:
-        print("dev-org ready-check: a starting issue number is required.")  # noqa: T201
-        return 2
     try:
         issue = _read_one_issue(repo, number)
     except DeliveryError as error:
-        print(f"dev-org ready-check: {error}")  # noqa: T201
-        return 1
+        raise unreachable(
+            "the board cannot be read",
+            why=str(error),
+            next_step=f"install gh, then: dev-org ready-check {number}",
+        ) from error
     if issue is None:
         report = {"ready": False, "missing": ["no such issue"]}
         if getattr(args, "json", False):
             print(json.dumps(report))  # noqa: T201
-        else:
-            print(f"dev-org ready-check: #{number} is not ready: no such issue")  # noqa: T201
-        return 1
+            return 1
+        raise no_such_issue(
+            f"#{number} does not exist",
+            why="GitHub knows no issue with that number",
+            next_step="dev-org status",
+        )
     peers = _read_peers(repo, number)
     missing = wait_reasons(issue, peers=peers)
     ready = not missing

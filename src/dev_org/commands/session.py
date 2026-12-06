@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from dev_org import service
+from dev_org.cli_shell import Exit, not_allowed, result, unreachable, usage
 
 if TYPE_CHECKING:
     import argparse
@@ -29,35 +30,38 @@ def session(args: argparse.Namespace) -> int:
     unavailable rather than printing an empty transcript.
 
     It is a read-only view (section 3): nothing here changes the board, the
-    store, or the work.
+    store, or the work. The three answers are told apart (CLI-R8): nothing
+    recorded is a line on stdout with exit 0, an unreadable engine is exit 3,
+    and a refused caller is exit 4.
     """
     task_id = args.task_id or ""
     attempt_id = args.attempt_id or ""
+    if not task_id:
+        raise usage("session needs a task", next_step="dev-org session --help")
     record = service._session_record_for_task(task_id, attempt_id or None)
     if not record or not record.get("session_id"):
         suffix = f" attempt {attempt_id} for" if attempt_id else "for"
-        print(f"dev-org session: no engine session recorded {suffix} task {task_id}.")  # noqa: T201
-        return 0
+        result(f"no engine session recorded {suffix} task {task_id}.")
+        return Exit.OK
     if not service.transcript_supported(str(record["engine"])):
         # A second engine that cannot serve history must not masquerade as an
         # empty success; it reports its missing surface explicitly.
-        print(  # noqa: T201
-            f"dev-org session: transcript unavailable (offline) for engine {record['engine']}."
+        raise unreachable(
+            "the transcript cannot be read",
+            why=f"engine {record['engine']} has no transcript surface here",
+            next_step=f"dev-org session --task {task_id}",
         )
-        return 2
     scope = service._session_caller_scope(args)
     del args
-    if scope is None:
-        return 1  # the refusal message is already printed
     if not service._in_task_scope(scope, record):
-        print(  # noqa: T201
-            f"dev-org session: denied: caller {scope.actor_id} is outside the "
-            f"project scope of task {task_id}."
+        raise not_allowed(
+            f"you may not read the transcript of {task_id}",
+            why="the caller's project is outside the task's project scope",
+            next_step="on the hub, run this as the operator",
         )
-        return 1
     # The store path comes from the engine surface (ADR-DEV-015), never from
     # this command hardcoding the engine's storage location.
     history = service.SessionHistory(store=service.opencode_session_store())
     for line in history.render(cast("str", record["session_id"])):
-        print(line)  # noqa: T201
-    return 0
+        result(line)
+    return Exit.OK

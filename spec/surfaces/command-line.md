@@ -531,8 +531,8 @@ How to read it: one row for each measure, always in this order. `today` starts a
 **CLI-R1** `target` Every command has the form at the top of this page: one lower-case word, then the issue, then the text. The issue is typed `13`, or `#13` where the shell passes it on. In bash `#13` must be quoted, because an unquoted `#` starts a comment there. After the issue, every word up to the first option is the text, joined with one space, and `--` ends the options. Quotes are needed only for what the shell would change. Each command that takes text shows one placeholder for it: `<your words>` for `say`, `<your answer>` for `answer`. Empty text is refused with exit code 2, and so is text that is exactly a placeholder in angle brackets, such as `<your answer>` or `<your words>`. So a command copied as it stands sends nothing. No command asks for an internal identifier. See CLI-E12 and CLI-E13.
 Today: `deliver --issue 17`, and `--task t-GH-17` on seven other commands.
 
-**CLI-R2** `target` `dev-org` with no command prints exactly what `dev-org status` prints, with the same exit code. See CLI-E12.
-Today: it prints one line of advice and exits 0.
+**CLI-R2** `built` `dev-org` with no command prints exactly what `dev-org status` prints, with the same exit code. See CLI-E12.
+Proof: `tests/test_cli_shell.py::test_no_command_runs_status` and `tests/test_cli_shell.py::test_no_command_and_status_agree_while_status_is_not_built`.
 
 **CLI-R3** `target` The caller's identity is never typed. On the hub, whoever runs the program as the operator's user is the operator. Any other client holds a token given by `dev-org login`. No command needs an address, password or file name typed or set by hand. On the hub dev-org finds its own log store, and `doctor` names what it could not find. See CLI-E11 and CLI-E14.
 Today: `session` and `steer` take four typed identity options, and the code marks them verified. The log store's address is built into the program, and the README's examples set another by hand.
@@ -545,8 +545,8 @@ Today: only `deliver` and `work` take `--dry-run`.
 **CLI-R5** `target` Results go to stdout. Errors, warnings, hints and progress go to stderr, and such a line starts with `error:`, `warning:` or `hint:`. The `why:` and `next:` lines under an `error:` line go there too; elsewhere a `why:` line is part of the result. When stdout is closed early, as by `head`, the command ends at once, quietly, with exit code 0. See CLI-E13, CLI-E15 and CLI-E16.
 Today: nearly every line goes to stdout.
 
-**CLI-R6** `target` The exit code is one of the six below. It says whether the command did what was asked, not whether the organization is healthy: `status` exits 0 when the loop is stopped.
-Today: an unreadable log, a message that was not sent and a command that is not built all exit 0.
+**CLI-R6** `built` The exit code is one of the six below. It says whether the command did what was asked, not whether the organization is healthy: `status` exits 0 when the loop is stopped.
+Proof: `tests/test_cli_shell.py::test_the_exit_codes_are_the_six_on_the_page` and `tests/test_cli_shell.py::test_a_handler_cannot_return_a_code_outside_the_six`.
 
 | Code | Meaning | `code` with `--json` | Shown in |
 |---|---|---|---|

@@ -21,8 +21,7 @@ def roles_cmd(args: argparse.Namespace) -> int:
     del args
     store = service._durable_store(read_only=True)
     if store is None:
-        print("dev-org roles: durable log unreachable; nothing to show.")  # noqa: T201
-        return 0
+        raise service._log_unreadable()
     comm = service.SessionComms(store=store)
     sessions = comm.resolve(role=role)
     if not sessions:

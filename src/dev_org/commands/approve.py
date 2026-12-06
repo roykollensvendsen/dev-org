@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import failed, issue_arg, unreachable, wrong_state
 from dev_org.core.split import ApproveResult, SplitBoard, SplitError, carry_out_split
 
 if TYPE_CHECKING:
@@ -55,31 +56,33 @@ def approve(args: argparse.Namespace) -> int:
     flight it refuses and creates nothing. ``--dry-run`` shows the parts
     that would be created without writing.
     """
-    number = str(getattr(args, "issue", "") or "")
-    if not number:
-        print("dev-org approve: an issue number is required.")  # noqa: T201
-        return 2
-    if service._gate_privileged("approve"):
-        return 1
+    number = str(issue_arg(getattr(args, "issue", "") or None, command="approve"))
+    service._gate_privileged("approve")
     repo = str(getattr(args, "repo", "roykollensvendsen/dev-org"))
     board = _board_for(repo)
     if board is None:
-        print(  # noqa: T201
-            "dev-org approve: no GitHub board is available here "
-            "(a GitHub repository and the GitHub App credentials are needed); nothing changed."
+        raise unreachable(
+            "the GitHub board cannot be read",
+            why="no GitHub repository or GitHub App credentials are set up here",
+            next_step="dev-org doctor",
         )
-        return 1
     try:
-        result = carry_out_split(
+        outcome = carry_out_split(
             board, number, now=datetime.now(UTC), dry_run=bool(getattr(args, "dry_run", False))
         )
     except SplitError as error:
-        print(f"dev-org approve: {error}")  # noqa: T201
-        return 1
+        raise wrong_state(
+            f"#{number} cannot be approved",
+            why=str(error),
+            next_step=f"dev-org show {number}",
+        ) from error
     except RuntimeError as error:
-        print(f"dev-org approve: {error}; run dev-org approve {number} again to go on where it stopped.")  # noqa: T201
-        return 1
-    print(_result_line(result))  # noqa: T201
+        raise failed(
+            f"#{number} cannot be approved",
+            why=str(error),
+            next_step=f"run dev-org approve {number} again to go on where it stopped",
+        ) from error
+    print(_result_line(outcome))  # noqa: T201
     return 0
 
 

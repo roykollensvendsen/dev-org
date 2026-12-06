@@ -21,8 +21,7 @@ def cooperate(args: argparse.Namespace) -> int:
     """
     store = service._durable_store()
     if store is None:
-        print("dev-org cooperate: durable log unreachable; nothing to do.")  # noqa: T201
-        return 0
+        raise service._log_unreadable()
     task_id = args.task_id or ""
     task = store.get_task(task_id)
     if task is None:

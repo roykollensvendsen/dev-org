@@ -24,8 +24,7 @@ def workload(args: argparse.Namespace) -> int:
     del args
     store = service._durable_store(read_only=True)
     if store is None:
-        print("dev-org workload: durable log unreachable; nothing to show.")  # noqa: T201
-        return 0
+        raise service._log_unreadable()
     rows = service.WorkView(store=store).workload()
     if not rows:
         print("dev-org workload: no attempts recorded yet.")  # noqa: T201

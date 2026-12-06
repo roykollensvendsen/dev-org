@@ -282,6 +282,22 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   a delivery that adds or removes an acceptance test must update the backlog
   pilot statement in the same PR (t-GH-217).
 
+### Changed
+
+- The command line has one shell for its grammar, its two streams and its
+  exit codes (issue #392, epic #198; CLI-R1, CLI-R2, CLI-R5-CLI-R8 in the
+  outside-in specification). `dev-org` alone runs `dev-org status`, an
+  unknown command is a typed-wrongly error naming the nearest command, and
+  an error is at most three lines on stderr: `error:`, then `why:` when the
+  cause is known, then one `next:` step. The exit code is one of six: 0 done
+  or a true "there is nothing", 1 tried and failed, 2 typed wrongly, 3
+  something cannot be reached, 4 not allowed here, 5 not built yet. A stdout
+  closed early, as by `head`, ends the command at once and quietly with 0.
+  The commands that read the durable log now say "the log cannot be read"
+  with 3 instead of showing an empty success; a refused caller gets 4; and a
+  recorded absence stays a result on stdout with 0. `dev-org init` is now
+  the "not built yet" answer with 5.
+
 ### Fixed
 
 - The loop's start-up clean-up no longer stops engine processes it did not

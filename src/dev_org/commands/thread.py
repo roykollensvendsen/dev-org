@@ -21,8 +21,7 @@ def thread(args: argparse.Namespace) -> int:
     del args
     store = service._durable_store(read_only=True)
     if store is None:
-        print("dev-org thread: durable log unreachable; nothing to show.")  # noqa: T201
-        return 0
+        raise service._log_unreadable()
     comm = service.SessionComms(store=store)
     chain = comm.thread(thread_id=thread_id)
     if not chain:

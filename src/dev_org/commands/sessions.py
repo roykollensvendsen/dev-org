@@ -19,8 +19,7 @@ def sessions_cmd(args: argparse.Namespace) -> int:
     later calls are denied immediately. Each registration is a fresh session
     id, so one actor on several clients has separately revocable sessions.
     """
-    if service._gate_privileged("sessions"):
-        return 1
+    service._gate_privileged("sessions")
     action = args.sessions_action or "list"
     actor_id = args.actor_id or ""
     client_type = args.client_type or ""
@@ -28,8 +27,7 @@ def sessions_cmd(args: argparse.Namespace) -> int:
     del args
     store = service._durable_store()
     if store is None:
-        print("dev-org sessions: durable log unreachable.")  # noqa: T201
-        return 0
+        raise service._log_unreadable()
     registry = service.SessionRegistry(store=store)
     if action == "register":
         session = registry.register(
