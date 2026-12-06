@@ -205,6 +205,12 @@ class DeliveryRunner:
         except EngineError as error:
             message = f"the engine could not deliver: {error}"
             raise DeliveryError(message) from None
+        # The engine's own plain-language PR intent (spec progress
+        # requirements): the adapter's mandate asks the engine to write it
+        # to .dev-org/PR-INTENT.md in the workspace. Read it after the
+        # engine finished — the file is never committed, and a missing note
+        # falls back to the issue-derived _why in the PR body.
+        pr_intent = self._read_pr_intent()
         # Main may have moved while the engine worked; dev-org rebases its own
         # branch before opening the PR, so the delivery is never left BEHIND.
         # A conflict is documented, not force-resolved. After the rebase the
@@ -254,6 +260,7 @@ class DeliveryRunner:
                 partial_reason=partial_reason,
                 draft=draft,
                 budget_s=self.engine_budget_s,
+                pr_intent=pr_intent,
             ),
             draft=draft,
             labels=tuple(labels),
@@ -294,6 +301,23 @@ class DeliveryRunner:
         )
 
     # -- git plumbing ------------------------------------------------------
+
+    def _read_pr_intent(self) -> str:
+        """The engine's own plain-language PR intent, or empty.
+
+        The delivery mandate asks the engine to write its intent for the PR
+        body to ``.dev-org/PR-INTENT.md`` in the workspace when it finishes
+        (spec, progress requirements). The file is never committed — it is
+        delivery-local evidence — and a missing note returns empty so the
+        PR body falls back to the issue-derived ``_why``.
+        """
+        active = self._active_dir()
+        note = active / ".dev-org" / "PR-INTENT.md"
+        try:
+            text = note.read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+        return text[:400]
 
     def _ensure_clean_workspace(self, branch: str) -> None:
         """Prepare the working tree a delivery runs in for ``branch``.
@@ -542,14 +566,15 @@ class DeliveryRunner:
         partial_reason: str,
         draft: bool,
         budget_s: int,
+        pr_intent: str = "",
     ) -> str:
         """The pull request body says what happened, honestly.
 
         A PR body that only lists commits explains nothing; this one opens
-        with a plain status line, then states the intent (from the issue's
-        mandate), the change (the branch's own intent-first commits), and
-        the measured verification (the project's documented checks run on
-        the branch, plus the delivery budget). After that come the "what is
+        with a plain status line, then states the intent, the change (the
+        branch's own intent-first commits), and the measured verification
+        (the project's documented checks run on the branch, plus the
+        delivery budget). After that come the "what is
         not done" list (from the issue's unticked acceptance criteria) and,
         when the issue declares high risk, a Risk section. The verified
         ``head`` is the post-rebase commit actually published, so the PR's
@@ -566,7 +591,11 @@ class DeliveryRunner:
         status = _status_line(verification, partial=partial, partial_reason=partial_reason)
         # RULE: a self-delivered PR body opens with its status line
         parts = [f"Status: {status}", f"{title} — delivered end to end by dev-org.", ""]
-        parts.extend(["## Why", _why(issue), ""])
+        # The intent is the engine's own plain-language summary when it left
+        # one (PR-INTENT.md in the workspace); the issue-derived fallback is
+        # only used when the engine wrote nothing (spec, progress
+        # requirements).
+        parts.extend(["## Why", pr_intent.strip() or _why(issue), ""])
         subjects = self._commit_subjects(branch)
         if subjects:
             parts.extend(["## What changed", *[f"- {s}" for s in subjects], ""])
@@ -739,16 +768,60 @@ def _why(issue: dict[str, object]) -> str:
     The issue body is the client's stated desire; the first meaningful
     paragraph is the why. HTML comments (such as the ``dev-org-bootstrap``
     marker) and blank lines are skipped, so the actual mandate is shown,
-    never a comment or nothing. A body with no meaningful paragraph falls
-    back to the title, never to an invented reason.
+    never a comment or nothing. Two issue-writing conventions are handled
+    explicitly so the intent survives them: a body that begins with slice
+    metadata (``Part of epic #N`` / ``Short name: ...`` on their own lines,
+    as the epic's split issues carry) skips those lines instead of showing
+    them as the why; and when the body has a ``## Why`` heading, the first
+    paragraph under it is the intent, even when the heading sits below a
+    metadata block. A body with no meaningful paragraph falls back to the
+    title, never to an invented reason.
     """
     body = str(issue.get("body") or "").strip()
-    if body:
-        for paragraph in body.split("\n\n"):
-            text = _strip_comments(paragraph).strip()
-            if text:
-                return text[:400]
+    if not body:
+        return str(issue.get("title") or "Deliver the requested change.")
+
+    paragraphs = body.split("\n\n")
+    # The intent under an explicit "## Why" heading wins: scan forward from
+    # that heading and use the first real paragraph before the next section.
+    for index, paragraph in enumerate(paragraphs):
+        if _strip_comments(paragraph).strip().lower().startswith("## why"):
+            for later in paragraphs[index + 1 :]:
+                if _is_section(later):
+                    break
+                candidate = _real_why_text(later)
+                if candidate:
+                    return candidate
+    # No heading: the first real paragraph that mentions the work is it,
+    # skipping the slice metadata that opens split issues.
+    for paragraph in paragraphs:
+        candidate = _real_why_text(paragraph)
+        if candidate:
+            return candidate
     return str(issue.get("title") or "Deliver the requested change.")
+
+
+def _real_why_text(paragraph: str) -> str:
+    """The mandate text a paragraph carries, or empty for metadata/sections.
+
+    A line names the project only when it is a plain sentence: the slice
+    header (``Part of epic #N``), the ``Short name`` line, and section
+    headings say nothing about the change itself, so they are skipped.
+    """
+    meaningful = [
+        line.strip()
+        for line in _strip_comments(paragraph).strip().splitlines()
+        if line.strip()
+        and not line.strip().startswith("#")
+        and not line.strip().lower().startswith("part of epic")
+        and not line.strip().lower().startswith("short name")
+    ]
+    return " ".join(meaningful).strip()
+
+
+def _is_section(paragraph: str) -> bool:
+    """Whether a paragraph is a markdown heading (a section boundary)."""
+    return _strip_comments(paragraph).strip().startswith("#")
 
 
 def _strip_comments(paragraph: str) -> str:
