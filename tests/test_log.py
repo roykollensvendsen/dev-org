@@ -1,11 +1,15 @@
-"""The log store and the one record shape (t-GH-388; LOG-R2, R3, R4, R9, R22).
+"""The log store, the one record shape, and the printed page (t-GH-388, t-GH-390).
 
-These tests prove the store slice of the log surface: every event reaches
-one store as a ``dev-org.event.v1`` record, the store numbers each event
-as it arrives and reads oldest first, a name outside the closed catalogue
-cannot be written while programs accept unknown fields, events and codes
-when reading, and a writer running under a test refuses the operator's
-place while a test sets a place of its own.
+These tests prove two slices of the log surface. The store slice
+(LOG-R2, R3, R4, R9, R22): every event reaches one store as a
+``dev-org.event.v1`` record, the store numbers each event as it arrives
+and reads oldest first, a name outside the closed catalogue cannot be
+written while programs accept unknown fields, events and codes when
+reading, and a writer running under a test refuses the operator's place
+while a test sets a place of its own. The page slice (LOG-R10 to R15):
+each event is one line of at most 80 columns in four columns, the narrow
+form fits 40, every view opens with two lines, the word column holds only
+the catalogue's words, and no text is lost to the width.
 """
 
 from __future__ import annotations
@@ -15,11 +19,12 @@ import json
 import pathlib
 import re
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
 from dev_org import service
+from dev_org.core import log_view
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.log import (
@@ -652,3 +657,610 @@ def test_no_end_is_written_for_a_start_that_never_was(tmp_path) -> None:
     log, _ = _loop_log(tmp_path)
     with pytest.raises(LogError, match="no loop start"):
         log.stopped(reason="operator")
+
+
+# -- the printed page: one event, one line, four columns, at any width --
+
+#: The zone of the reference story: the pages are read at 09:31 CET.
+CET = timezone(timedelta(hours=1), "CET")
+READ_AT = datetime(2026, 12, 2, 9, 31, tzinfo=CET)
+
+#: Every word the word column may hold: the catalogue's, and the one the
+#: reader gives an event outside it (LOG-R3, LOG-R14).
+PAGE_WORDS = {word for spec in EVENT_CATALOGUE.values() for word in spec["words"]} | {"unknown event"}
+
+
+def _rec(  # noqa: PLR0913 - one argument per field of the record the page reads
+    event_type,
+    payload,
+    *,
+    issue=None,
+    attempt=None,
+    when="2026-12-02T08:00:00Z",
+    source="dev-org",
+    claimed=(),
+    text="",
+    details=(),
+):
+    """One record for the page tests, at a story time held in UTC."""
+    return make_record(
+        event_type,
+        "example/shop",
+        payload,
+        issue=issue,
+        attempt=attempt,
+        occurred_at=when,
+        source=source,
+        claimed=claimed,
+        text=text,
+        details=details,
+    )
+
+
+def _story():
+    """The reference story's morning: the loop, #11, #12 and #13 (LOG-E3)."""
+    return [
+        _rec(
+            "loop.started",
+            {
+                "version": "1.0.0",
+                "interval_s": 60,
+                "running_at_once": 2,
+                "attempt_minutes": 30,
+                "attempts": 3,
+                "started_by": "dev-org",
+            },
+            when="2026-12-02T08:00:00Z",
+            text="version 1.0.0; looks every 60s, up to 2 at once",
+        ),
+        _rec(
+            "delivery.picked",
+            {"title": "The cart total includes shipping", "priority": 1, "reason": "highest_priority"},
+            issue=11,
+            when="2026-12-02T08:00:05Z",
+            text="The cart total includes shipping",
+            details=["why: priority 1, ready, depends on nothing open"],
+        ),
+        _rec(
+            "delivery.started",
+            {
+                "engine": "opencode",
+                "model": "deepseek-v4-flash",
+                "node": "local",
+                "branch": "devorg/11-cart-total-shipping",
+                "of": 3,
+                "failures": 0,
+                "ends_by": "2026-12-02T08:30:07Z",
+                "kept": None,
+            },
+            issue=11,
+            attempt=1,
+            when="2026-12-02T08:00:07Z",
+            text="attempt 1: opencode, deepseek-v4-flash, local",
+        ),
+        _rec(
+            "delivery.picked",
+            {
+                "title": "An empty cart says so instead of showing a blank page",
+                "priority": 1,
+                "reason": "highest_priority",
+            },
+            issue=12,
+            when="2026-12-02T08:12:05Z",
+            text="An empty cart says so instead of showing a blank page",
+        ),
+        _rec(
+            "delivery.picked",
+            {"title": "Prices show two decimals everywhere", "priority": 2, "reason": "highest_priority"},
+            issue=13,
+            when="2026-12-02T08:21:00Z",
+            text="Prices show two decimals everywhere",
+            details=["why: priority 2, ready, depends on nothing open"],
+        ),
+        _rec(
+            "delivery.started",
+            {
+                "engine": "opencode",
+                "model": "deepseek-v4-flash",
+                "node": "local",
+                "branch": "devorg/13-two-decimal-prices",
+                "of": 3,
+                "failures": 0,
+                "ends_by": "2026-12-02T08:51:02Z",
+                "kept": None,
+            },
+            issue=13,
+            attempt=1,
+            when="2026-12-02T08:21:02Z",
+            text="attempt 1: opencode, deepseek-v4-flash, local",
+        ),
+    ]
+
+
+def _asked(issue, kind, asks, *, when="2026-12-02T07:50:00Z", answer_with=None):
+    """One open ``NEEDS YOU`` for an issue."""
+    return _rec(
+        "operator.asked",
+        {"kind": kind, "asks": asks, "read_first": None, "answer_with": answer_with},
+        issue=issue,
+        when=when,
+        text=f"{kind}: {asks}",
+    )
+
+
+def _closed11():
+    """#11 from picked to closed (LOG-E1's end), merged and closed."""
+    return [
+        _rec(
+            "pr.merged",
+            {
+                "pr": 21,
+                "merge_commit": "8c1d2e74a90b3f6d5e21c07f9ab4d3e8f6a1b2c0",
+                "by": "dev-org",
+                "rule": "green_complete_unprotected",
+            },
+            issue=11,
+            attempt=1,
+            when="2026-12-02T08:20:02Z",
+            text="PR #21 by dev-org",
+            details=["rule: checks green, complete, not protected"],
+        ),
+        _rec(
+            "issue.closed",
+            {
+                "pr": 21,
+                "duration_s": 1197,
+                "attempts": 1,
+                "commits": 2,
+                "board_state": "done",
+                "used": {"engine_s": 643, "tokens": 41000, "money": {"amount": "0.12", "currency": "USD"}},
+            },
+            issue=11,
+            attempt=1,
+            when="2026-12-02T08:20:02Z",
+            claimed=("used",),
+            text="done in 19m 57s, 1 attempt; the board shows done",
+            details=["used: 10m 43s, 41k tokens, USD 0.12"],
+        ),
+    ]
+
+
+def test_each_event_is_one_line_of_four_columns_at_80() -> None:
+    """Each event is one line of at most 80 columns in four columns (LOG-R10)."""
+    lines = log_view.render(_story(), project="example/shop", read_at=READ_AT)
+    assert all(len(line) <= 80 for line in lines)
+    # The page's own lines, character for character (LOG-E1, LOG-E3).
+    assert "09:00:05  #11  picked         The cart total includes shipping" in lines
+    assert "09:00:07  #11  started        attempt 1: opencode, deepseek-v4-flash, local" in lines
+    assert "09:12:05  #12  picked         An empty cart says so instead of showing a blank…" in lines
+    # The loop's own lines leave the issue column empty (LOG-R10).
+    assert "09:00:00       loop started   version 1.0.0; looks every 60s, up to 2 at once" in lines
+    # Every event line: time, two spaces, issue, two spaces, word, two spaces, text.
+    for line in lines:
+        if not re.match(r"^\d{2}:\d{2}:\d{2}  ", line):
+            continue
+        assert line[8:10] == "  "
+        issue = line[10:13].strip()
+        assert issue == "" or re.fullmatch(r"#\d+", issue)
+        assert line[13:15] == "  "
+        word = line[15:28].strip()
+        assert word in PAGE_WORDS
+        if len(line) >= 30:
+            assert line[28:30] == "  "
+
+
+def test_the_narrow_form_fits_40_and_holds_time_issue_and_word() -> None:
+    """The narrow form fits 40 columns; text and details follow two columns in (LOG-R11)."""
+    lines = log_view.render(_story(), project="example/shop", read_at=READ_AT, narrow=True)
+    assert all(len(line) <= 40 for line in lines)
+    # The page's own narrow lines, character for character (LOG-E2).
+    assert "09:00:05  #11  picked" in lines
+    assert "  The cart total includes shipping" in lines
+    assert "  why: priority 1, ready, depends on" in lines
+    assert "  nothing open" in lines
+    assert "09:00:07  #11  started" in lines
+    assert "  attempt 1: opencode," in lines
+    assert "  deepseek-v4-flash, local" in lines
+    # The first line of each event holds time, issue and word at the same
+    # places as at 80; the word ends the line.
+    for line in lines:
+        if not re.match(r"^\d{2}:\d{2}:\d{2}  ", line):
+            continue
+        assert line[8:10] == "  "
+        assert line[10:13].strip() == "" or re.fullmatch(r"#\d+", line[10:13].strip())
+        assert line[13:15] == "  "
+        word = line[15:]
+        assert word in PAGE_WORDS
+        assert len(line) == 15 + len(word)
+
+
+def test_every_view_opens_with_two_lines() -> None:
+    """Every view opens with two lines: the count with its alarm, then the reading (LOG-R12)."""
+    asked = [
+        _asked(15, "question", "Which payment provider should invoices use?"),
+        _asked(16, "split", "the local checks fail, so the work is not finished"),
+    ]
+    records = _story() + asked
+    lines = log_view.render(records, project="example/shop", read_at=READ_AT)
+    # Line 1 of the whole-log view is the first line of `dev-org status`.
+    assert lines[0] == "2 need you"
+    # Line 2 names the project, the time of reading and the zone, once.
+    assert lines[1] == "example/shop, read 09:31 CET"
+    # The first alarm that holds stands in front of the count (CLI-R9).
+    paused = _rec(
+        "loop.paused",
+        {"reason": "no_credit", "resumes": "dev-org start"},
+        text="no credit at the model provider",
+    )
+    down = _rec(
+        "source.lost", {"source": "log", "error": "connection refused"}, text="cannot reach the log store"
+    )
+    stopped = _rec(
+        "loop.stopped",
+        {"reason": "operator", "ran_s": 1570, "last_event_at": "2026-12-02T08:26:10Z", "runs_on": []},
+        text="the operator asked",
+    )
+    assert log_view.first_line([*records, paused]) == "LOOP PAUSED: 3 need you"
+    assert log_view.first_line([*records, down]) == "LOG DOWN: 2 need you"
+    assert log_view.first_line([*records, stopped]) == "loop stopped: 2 need you"
+    assert log_view.first_line([*_story(), asked[0]]) == "1 needs you"
+    assert log_view.first_line(records) == "2 need you"
+    # Line 1 of a one-issue view is the issue as `dev-org show` names it:
+    # mark, number and title, with the mark of the state the log shows.
+    one = log_view.render(records + _closed11(), project="example/shop", read_at=READ_AT, issue=11)
+    assert one[0] == "✓ #11 The cart total includes shipping"
+    assert one[1] == "example/shop, read 09:31 CET"
+    running = log_view.render(records, project="example/shop", read_at=READ_AT, issue=13)
+    assert running[0] == "● #13 Prices show two decimals everywhere"
+    quiet = [
+        *records,
+        _rec(
+            "delivery.quiet",
+            {
+                "silent_s": 620,
+                "last_sign_at": "2026-12-02T08:20:40Z",
+                "engine_alive": True,
+                "ends_by": "2026-12-02T08:51:02Z",
+            },
+            issue=13,
+            attempt=1,
+            when="2026-12-02T08:31:00Z",
+            text="no sign of life for 10m 20s; the engine still runs",
+        ),
+    ]
+    assert log_view.render(quiet, project="example/shop", read_at=READ_AT, issue=13)[0].startswith("‖ #13 ")
+    needs = [
+        *records,
+        _rec(
+            "delivery.picked",
+            {
+                "title": "Choose between card and invoice at checkout",
+                "priority": 2,
+                "reason": "highest_priority",
+            },
+            issue=15,
+            when="2026-12-02T07:40:00Z",
+            text="Choose between card and invoice at checkout",
+        ),
+    ]
+    assert log_view.render(needs, project="example/shop", read_at=READ_AT, issue=15)[0] == (
+        "? #15 Choose between card and invoice at checkout"
+    )
+    partial = [
+        _rec(
+            "delivery.picked",
+            {"title": "Orders can be exported as a spreadsheet", "priority": 2, "reason": "highest_priority"},
+            issue=16,
+            when="2026-12-02T07:40:00Z",
+            text="Orders can be exported as a spreadsheet",
+        ),
+        _rec(
+            "delivery.finished",
+            {
+                "outcome": "partial",
+                "reason": "out_of_time",
+                "duration_s": 1854,
+                "used": {"engine_s": 1800, "tokens": 96000, "money": {"amount": "0.27", "currency": "USD"}},
+                "kept": None,
+                "next": None,
+                "criteria": {"met": 2, "of": 4},
+            },
+            issue=16,
+            attempt=1,
+            when="2026-12-02T08:40:24Z",
+            claimed=("used", "criteria"),
+            text="attempt 1 after 30m 54s: out of time, 2 of 4 criteria met",
+        ),
+    ]
+    assert log_view.render(partial, project="example/shop", read_at=READ_AT, issue=16)[0] == (
+        "◐ #16 Orders can be exported as a spreadsheet"
+    )
+    refused = [
+        _rec(
+            "delivery.picked",
+            {
+                "title": "Checkout keeps the cart when the connection drops",
+                "priority": 2,
+                "reason": "operator",
+            },
+            issue=14,
+            when="2026-12-02T08:31:00Z",
+            text="Checkout keeps the cart when the connection drops",
+        ),
+        _rec(
+            "delivery.refused",
+            {"reason": "depends_on_open_issue", "detail": {"issues": [12]}},
+            issue=14,
+            when="2026-12-02T08:31:00Z",
+            text="it depends on #12, which is still open",
+        ),
+    ]
+    assert log_view.render(refused, project="example/shop", read_at=READ_AT, issue=14)[0] == (
+        "… #14 Checkout keeps the cart when the connection drops"
+    )
+
+
+def test_times_are_local_and_the_zone_is_named_once() -> None:
+    """Times are local on screen, the zone named once, day lines at a change of day (LOG-R13)."""
+    records = [
+        _rec(
+            "loop.started",
+            {
+                "version": "1.0.0",
+                "interval_s": 60,
+                "running_at_once": 2,
+                "attempt_minutes": 30,
+                "attempts": 3,
+                "started_by": "dev-org",
+            },
+            when="2026-12-01T22:00:00Z",
+            text="version 1.0.0; looks every 60s, up to 2 at once",
+        ),
+        _rec(
+            "delivery.picked",
+            {"title": "The cart total includes shipping", "priority": 1, "reason": "highest_priority"},
+            issue=11,
+            when="2026-12-02T08:00:05Z",
+            text="The cart total includes shipping",
+        ),
+    ]
+    lines = log_view.render(records, project="example/shop", read_at=READ_AT)
+    # Line 2 gives the reading at HH:MM and the zone once.
+    assert lines[1] == "example/shop, read 09:31 CET"
+    # 22:00:00Z is 23:00 on Tuesday in the zone; the day line stands before
+    # the first event and again wherever the local date changes.
+    assert lines[2] == "-- Tuesday 1 December 2026 --"
+    assert lines[3] == "23:00:00       loop started   version 1.0.0; looks every 60s, up to 2 at once"
+    assert lines[4] == "-- Wednesday 2 December 2026 --"
+    # Event lines give HH:MM:SS in the local zone: 08:00:05Z is 09:00:05.
+    assert lines[5].startswith("09:00:05  #11  picked")
+
+
+def test_the_word_column_holds_only_the_catalogue_words() -> None:
+    """The word column holds only the catalogue's words or `unknown event` (LOG-R14)."""
+    # Every event of the catalogue reads with one of its words.
+    for event_type, spec in EVENT_CATALOGUE.items():
+        assert word_for(event_type, {}) in spec["words"]
+    # Exactly seven words are in capitals.
+    capitals = {word for spec in EVENT_CATALOGUE.values() for word in spec["words"] if word.isupper()}
+    assert capitals == {
+        "LOOP PAUSED",
+        "CHECKS FAILED",
+        "PARTIAL",
+        "FAILED",
+        "QUIET",
+        "NEEDS YOU",
+        "LOG DOWN",
+    }
+    # A record outside the catalogue is never dropped: it reads as
+    # `unknown event` with its name as the text (LOG-R3).
+    unknown = LogRecord.from_dict(
+        {
+            "event_type": "task.handover",
+            "occurred_at": "2026-12-02T08:00:00Z",
+            "issue": 11,
+            "payload": {},
+            "source": "dev-org",
+        }
+    )
+    lines = log_view.render([unknown], project="example/shop", read_at=READ_AT)
+    assert "09:00:00  #11  unknown event  task.handover" in lines
+    # A record carrying a word the catalogue does not give it prints the
+    # catalogue's word instead.
+    bogus = LogRecord.from_dict(
+        {
+            "event_type": "delivery.picked",
+            "word": "bogus",
+            "occurred_at": "2026-12-02T08:00:05Z",
+            "issue": 11,
+            "payload": {
+                "title": "The cart total includes shipping",
+                "priority": 1,
+                "reason": "highest_priority",
+            },
+            "text": "The cart total includes shipping",
+            "source": "dev-org",
+        }
+    )
+    lines = log_view.render([bogus], project="example/shop", read_at=READ_AT)
+    assert "09:00:05  #11  picked         The cart total includes shipping" in lines
+
+
+def test_a_title_that_does_not_fit_is_cut_after_a_whole_word() -> None:
+    """Titles and subjects are cut after a whole word; other text wraps (LOG-R15)."""
+    picked_long = _rec(
+        "delivery.picked",
+        {
+            "title": "An empty cart says so instead of showing a blank page",
+            "priority": 1,
+            "reason": "highest_priority",
+        },
+        issue=12,
+        when="2026-12-02T08:12:05Z",
+        text="An empty cart says so instead of showing a blank page",
+    )
+    committed_long = _rec(
+        "work.committed",
+        {
+            "commit": "8c1d2e74a90b3f6d5e21c07f9ab4d3e8f6a1b2c0",
+            "subject": "test: Cover a cart that qualifies for free shipping",
+            "files_changed": 1,
+            "by": "dev-org",
+        },
+        issue=11,
+        when="2026-12-02T08:10:15Z",
+        text="test: Cover a cart that qualifies for free shipping (1 file)",
+    )
+    wide = log_view.render([picked_long, committed_long], project="example/shop", read_at=READ_AT)
+    # The page's own cuts at 80: the title cut after its last whole word,
+    # and the subject cut while its file count stays (LOG-E1, LOG-E3).
+    assert "09:12:05  #12  picked         An empty cart says so instead of showing a blank…" in wide
+    assert "09:10:15  #11  committed      test: Cover a cart that qualifies for… (1 file)" in wide
+    # At 40 the same cuts fall, and the text of an event that is not a
+    # title wraps at its room (LOG-E2).
+    committed_short = _rec(
+        "work.committed",
+        {
+            "commit": "8c1d2e74a90b3f6d5e21c07f9ab4d3e8f6a1b2c0",
+            "subject": "feat: Add shipping to the cart total",
+            "files_changed": 3,
+            "by": "dev-org",
+        },
+        issue=11,
+        when="2026-12-02T08:06:40Z",
+        text="feat: Add shipping to the cart total (3 files)",
+    )
+    narrow = log_view.render(
+        [picked_long, committed_short], project="example/shop", read_at=READ_AT, narrow=True
+    )
+    assert all(len(line) <= 40 for line in narrow)
+    assert "09:12:05  #12  picked" in narrow
+    assert "  An empty cart says so instead of…" in narrow
+    assert "09:06:40  #11  committed" in narrow
+    assert "  feat: Add shipping to the… (3 files)" in narrow
+    # Line 1 is cut at the width even inside a word (LOG-E4).
+    story = _story()
+    first = log_view.render(story, project="example/shop", read_at=READ_AT, narrow=True, issue=13)
+    assert first[0] == "● #13 Prices show two decimals everywhe…"
+    # A word longer than the room is broken at the edge.
+    edited = _rec(
+        "work.edited",
+        {"files": ["shop/" + "long" * 10 + ".py"]},
+        issue=11,
+        attempt=1,
+        source="engine",
+        claimed=("files",),
+        when="2026-12-02T08:01:30Z",
+        text="shop/" + "long" * 10 + ".py",
+    )
+    broken = log_view.render([edited], project="example/shop", read_at=READ_AT, narrow=True)
+    assert all(len(line) <= 40 for line in broken)
+    event_at = next(i for i, line in enumerate(broken) if re.match(r"^\d{2}:\d{2}:\d{2}  ", line))
+    parts = broken[event_at + 1 :]
+    # The first line is filled to the edge: the word is broken there.
+    assert len(parts[0]) == 40
+    assert "".join(part[2:] for part in parts) == "shop/" + "long" * 10 + ".py (claimed)"
+    # Where the locale does not name UTF-8, the cut ends in three dots.
+    ascii_lines = log_view.render(
+        [picked_long], project="example/shop", read_at=READ_AT, narrow=True, utf8=False, issue=12
+    )
+    assert ascii_lines[0] == "* #12 An empty cart says so instead o..."
+    assert "  An empty cart says so instead of..." in ascii_lines
+
+
+def test_a_claimed_field_ends_its_line_in_claimed() -> None:
+    """What only the engine stated ends in (claimed) on the line that carries it."""
+    edited = _rec(
+        "work.edited",
+        {"files": ["shop/cart.py"]},
+        issue=11,
+        attempt=1,
+        source="engine",
+        claimed=("files",),
+        when="2026-12-02T08:01:30Z",
+        text="shop/cart.py",
+    )
+    lines = log_view.render([edited], project="example/shop", read_at=READ_AT, issue=11)
+    # An edit claims its files, so the text ends in (claimed) (LOG-E1).
+    assert "09:01:30  #11  edited         shop/cart.py (claimed)" in lines
+    # A closed delivery claims what the engine used: the used: line ends
+    # in it, and the event line itself carries no mark (LOG-R23).
+    closed = _closed11()[1]
+    lines = log_view.render([closed], project="example/shop", read_at=READ_AT, issue=11)
+    assert any(line.endswith("used: 10m 43s, 41k tokens, USD 0.12 (claimed)") for line in lines)
+    assert not any("(claimed)" in line for line in lines if "used:" not in line)
+    # When the engine reported nothing, the line reads used: unknown and
+    # carries no claim.
+    silent = _rec(
+        "delivery.finished",
+        {
+            "outcome": "stopped",
+            "reason": "loop_ended",
+            "duration_s": 243,
+            "used": {"engine_s": None, "tokens": None, "money": None},
+            "kept": {"commits": 2, "uncommitted_files": 1},
+            "next": None,
+        },
+        issue=11,
+        attempt=1,
+        when="2026-12-02T08:25:05Z",
+        claimed=("used",),
+        text="attempt 1 after 4m 03s: the loop went down",
+        details=["used: unknown", "kept: 2 files not committed"],
+    )
+    lines = log_view.render([silent], project="example/shop", read_at=READ_AT, issue=11)
+    assert not any("(claimed)" in line for line in lines)
+    assert any(line.endswith("used: unknown") for line in lines)
+
+
+def test_colour_is_added_only_on_a_terminal() -> None:
+    """Colour only adds, only on a terminal, and never with NO_COLOR (LOG-R14)."""
+    records = _story() + _closed11()
+    plain = log_view.render(records, project="example/shop", read_at=READ_AT)
+    assert not any("\033" in line for line in plain)
+    coloured = log_view.render(records, project="example/shop", read_at=READ_AT, color=True)
+    # started is blue and closed is green; the codes wrap the word only.
+    assert any("\033[34mstarted\033[0m" in line for line in coloured)
+    assert any("\033[32mclosed\033[0m" in line for line in coloured)
+    # The page reads the same aloud: stripping the codes gives the plain page.
+    stripped = [re.sub(r"\033\[\d+m|\033\[0m", "", line) for line in coloured]
+    assert stripped == plain
+
+
+def test_a_wider_issue_column_moves_the_word_and_text_right() -> None:
+    """The issue column is as wide as the widest issue in view, never under 3 (LOG-R10)."""
+    small = _rec(
+        "delivery.picked",
+        {"title": "The cart total includes shipping", "priority": 1, "reason": "highest_priority"},
+        issue=11,
+        when="2026-12-02T08:00:05Z",
+        text="The cart total includes shipping",
+    )
+    big = _rec(
+        "delivery.picked",
+        {"title": "Prices show two decimals everywhere", "priority": 2, "reason": "highest_priority"},
+        issue=4102,
+        when="2026-12-02T08:00:06Z",
+        text="Prices show two decimals everywhere",
+    )
+    lines = log_view.render([small, big], project="example/shop", read_at=READ_AT)
+    # #4102 is five columns wide, so the word and the text move right by two.
+    big_line = next(line for line in lines if "#4102" in line)
+    assert big_line[10:15] == "#4102"
+    assert big_line[15:17] == "  "
+    assert big_line[17:30].strip() == "picked"
+    assert big_line[30:32] == "  "
+    assert big_line[32:] == "Prices show two decimals everywhere"
+    # The smaller issue keeps the same columns, padded to the width.
+    small_line = next(line for line in lines if "#11" in line)
+    assert small_line[10:15] == "#11  "
+    assert small_line[30:32] == "  "
+    assert small_line[32:] == "The cart total includes shipping"
+
+
+def test_an_empty_log_says_so_and_an_unknown_issue_is_refused() -> None:
+    """A read log that holds nothing says so; an issue the log does not know is refused."""
+    lines = log_view.render([], project="example/shop", read_at=READ_AT)
+    assert lines == ["0 need you", "example/shop, read 09:31 CET", "no events yet"]
+    with pytest.raises(ValueError, match="no events of #99"):
+        log_view.render([], project="example/shop", read_at=READ_AT, issue=99)

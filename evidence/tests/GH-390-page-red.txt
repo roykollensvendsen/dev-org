@@ -1,0 +1,20 @@
+Red run for the log page tests (t-GH-390), recorded before the delivery turned them green.
+Base: 414696a (the branch point). The page did not exist: the whole page
+suite failed at import. Run: uv run pytest tests/test_log.py -q
+
+
+==================================== ERRORS ====================================
+______________________ ERROR collecting tests/test_log.py ______________________
+ImportError while importing test module '/tmp/opencode/gh390-red/tests/test_log.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_log.py:27: in <module>
+    from dev_org.core import log_view
+E   ImportError: cannot import name 'log_view' from 'dev_org.core' (/tmp/opencode/gh390-red/src/dev_org/core/__init__.py)
+=========================== short test summary info ============================
+ERROR tests/test_log.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.19s
