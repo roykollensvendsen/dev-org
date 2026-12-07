@@ -76,6 +76,31 @@ the other 5 open issues
   1 epic        #390 collects the others
 ```
 
+`dev-org show` reads one issue, `dev-org transcript` reads what the engine did
+on it, and `dev-org doctor` checks the hub:
+
+```console
+$ dev-org show 395
+○ #395 The next slice
+roykollensvendsen/dev-org, read 09:31 CET
+
+state    ready, priority 3
+ready    3 of 3: marked ready, lists its files, depends on nothing open
+you      nothing is asked of you
+$ dev-org transcript 395
+● #395 The next slice
+roykollensvendsen/dev-org, read 09:31 CET
+the newest attempt, as the engine tells it
+the last 5 of 5 entries; for all of them:
+  dev-org transcript 395 --all
+
+09:25 does  edit src/dev_org/cli.py
+$ dev-org doctor
+all 14 in place, 1 note
+roykollensvendsen/dev-org, checked 09:31 CET
+...
+```
+
 
 `dev-org init` is the engine-independent startup operation described in the
 specification; it is not implemented yet:

@@ -8,6 +8,19 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `dev-org show`, `dev-org transcript` and `dev-org doctor` answer what one
+  issue is, what the engine did, and whether the hub is ready (t-GH-395, epic
+  #198; CLI-R22 to CLI-R24 in the outside-in specification). `show` prints the
+  issue, the read line, then the rows state, waits, ready, attempt, used,
+  branch, commits, checks, PR, latest and you, in that order, and a row with
+  no answer yet says so in words. `transcript` prints the newest five entries
+  of the newest attempt, oldest first, under a header that says whose account
+  it is, with every secret, environment value and file content redacted as
+  `[REDACTED]`; `--all` adds the engine's private reasoning. `doctor` makes
+  the 14 checks of DEL-R32, one row each, with the state in a column as wide
+  as the widest shown plus two, rows in DEL-E2 order then notes then what is
+  missing, the generation lines after a blank line, and exit 1 only when a
+  delivery needs what is missing.
 - A delivery window draws its own delivery, in place, at any width (issue
   #410, epic #198; TMUX-R10 to R12, R14 to R19 in the outside-in
   specification). The window shows eight header rows — the mark and state

@@ -43,6 +43,7 @@ COMMAND_HELP: dict[str, str] = {
     "completion": "print a shell completion script for bash or zsh",
     "cooperate": "run a composed cooperation recipe and print its evidence",
     "deliver": "run one live delivery: a real issue to a real pull request",
+    "doctor": "check what a delivery needs, one row each, and name what is missing",
     "follow": "stream the organisation's event log; look back with a filter",
     "flow": "show throughput from the durable log: how long CI checks take",
     "init": "map the repo, CI, board, and resources; establish project links",
@@ -62,10 +63,12 @@ COMMAND_HELP: dict[str, str] = {
     "session": "drill into one delivery's engine session and print its transcript",
     "sessions": "register or revoke a client session for an actor",
     "send": "send a low-level message to a session or role",
+    "show": "everything about one issue: state, attempts, pull request, checks",
     "status": "what runs, what is next, what needs you",
     "steer": "send a prompt into a running delivery session to debug and steer",
     "thread": "list an inspectable message thread by id",
     "tmux": "render the ongoing deliveries as a colour-coded tmux group",
+    "transcript": "what the engine said and did on one issue's newest attempt",
     "work": "pick the next clear issue from the board and deliver it",
     "workload": "show workload by role and by agent from the durable log",
 }
@@ -142,6 +145,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         _WORKSPACE,
         _DRY_RUN,
     ),
+    "doctor": (),
     "follow": (
         _TASK,
         Option(("--since",), "look back starting at this ISO time (e.g. 2026-12-01T09:00:00)"),
@@ -252,6 +256,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--timeout",), "seconds the command may run (default 1800)"),
     ),
     "session": (_TASK, _ATTEMPT, *_IDENTITY),
+    "show": (_REPO,),
     "sessions": (
         Option(("--sessions-action",), "register, revoke, or list", dest="sessions_action"),
         Option(("--actor",), "the actor the session belongs to", dest="actor_id"),
@@ -272,6 +277,14 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "steer": (_TASK, _ATTEMPT, _TEXT, *_IDENTITY),
     "thread": (Option(("--thread",), "the thread id (a question's message id)", dest="thread_id"),),
     "tmux": (Option(("--apply",), "create or update real devorg- tmux sessions", action="store_true"),),
+    "transcript": (
+        _REPO,
+        Option(
+            ("--all",),
+            "print every entry of the attempt, with the engine's private reasoning",
+            action="store_true",
+        ),
+    ),
     "work": (
         _REPO,
         _NODE,
