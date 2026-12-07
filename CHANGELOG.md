@@ -8,6 +8,20 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `dev-org start` and `dev-org stop` are the operator's switches over the
+  loop, and `stop <issue>` ends one attempt (t-GH-396, epic #198; CLI-R26,
+  CLI-R37, CLI-R39 in the outside-in specification). Both answer at once with
+  the state that now holds; asking for a state that already holds changes
+  nothing and exits 0. A stop holds from the moment it is asked: the
+  selection starts nothing new, an attempt already running is left to reach
+  its pull request, and a start taken before it ends takes the stop back.
+  `start --once` is one look for a test or a quick check, and stops after it
+  as `stop` does. `stop <issue>` writes the issue's stop, keeps its work on
+  the branch and in its working copy, and ends the engine processes working
+  in that attempt alone; the issue is skipped by the loop until
+  `dev-org deliver <issue>` clears the stop. With no attempt running it
+  refuses with `wrong_state` and `next:`.
+
 - A delivery window draws its own delivery, in place, at any width (issue
   #410, epic #198; TMUX-R10 to R12, R14 to R19 in the outside-in
   specification). The window shows eight header rows — the mark and state

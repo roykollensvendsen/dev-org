@@ -62,7 +62,9 @@ COMMAND_HELP: dict[str, str] = {
     "session": "drill into one delivery's engine session and print its transcript",
     "sessions": "register or revoke a client session for an actor",
     "send": "send a low-level message to a session or role",
+    "start": "start the loop, or take a stop back",
     "status": "what runs, what is next, what needs you",
+    "stop": "stop the loop, or end one issue's attempt now",
     "steer": "send a prompt into a running delivery session to debug and steer",
     "thread": "list an inspectable message thread by id",
     "tmux": "render the ongoing deliveries as a colour-coded tmux group",
@@ -258,7 +260,18 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--client",), "dashboard, mcp, or voice", dest="client_type"),
         Option(("--session",), "the session id to revoke", dest="session_id"),
     ),
+    "start": (
+        _REPO,
+        _NODE,
+        _MODEL,
+        _DRY_RUN,
+        Option(("--once",), "look once, then stop as `stop` does", action="store_true"),
+    ),
     "status": (),
+    "stop": (
+        Option(("--issue",), "end this issue's running attempt now (no issue: stop the loop)"),
+        _DRY_RUN,
+    ),
     "send": (
         _TASK,
         Option(("--from",), "the sender's role (default worker)", dest="from_role"),

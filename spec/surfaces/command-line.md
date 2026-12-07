@@ -295,6 +295,50 @@ loop already stopped since 09:31 CET
 nothing was changed
 ```
 
+The two switches describe themselves; this block is run as it stands.
+
+```console
+$ dev-org start --help
+usage: dev-org start [-h] [--repo REPO] [--node NODE] [--model MODEL]
+                     [--dry-run] [--once]
+
+Start the loop and return at once with the state that now holds. Asking for
+the state that already holds changes nothing and exits 0 (CLI-R26). A previous
+``stop`` is taken back: the same loop runs again, including one that is still
+finishing an attempt. With ``--once`` the loop looks once, then stops as
+``stop`` does (CLI-R39).
+
+options:
+  -h, --help     show this help message and exit
+  --repo REPO    the GitHub repository to read or deliver on, or local:<dir>
+                 for the file-based board
+  --node NODE    deliver/work: run the engine session on this dispatch node
+                 (local|targon|hippius) (#201)
+  --model MODEL  deliver/work: run this delivery with this model instead of
+                 the settings model (DEL-R41)
+  --dry-run      show what would be done without writing it
+  --once         look once, then stop as `stop` does
+$ dev-org stop --help
+usage: dev-org stop [-h] [--issue ISSUE] [--dry-run] [issue]
+
+Stop the loop at once, or with an issue, end that attempt now. With no issue
+this asks the loop to stop (CLI-R26): nothing new starts and nothing merges
+from the moment it is asked, while an attempt already running goes on to its
+pull request or its end. Asking twice changes nothing and exits 0. With an
+issue it ends that issue's running attempt (CLI-R37); with nothing running it
+changes nothing and exits 1.
+
+positional arguments:
+  issue          the issue whose running attempt to end now (absent: stop the
+                 loop)
+
+options:
+  -h, --help     show this help message and exit
+  --issue ISSUE  end this issue's running attempt now (no issue: stop the
+                 loop)
+  --dry-run      show what would be done without writing it
+```
+
 **Example CLI-E9.** `dev-org deliver 17`: first looking, then doing. Status: target.
 <!-- not run: target example; today "deliver --dry-run" checks nothing, and "deliver" prints nothing until the delivery ends -->
 ```text

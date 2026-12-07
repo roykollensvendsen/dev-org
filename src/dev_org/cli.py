@@ -43,8 +43,10 @@ from dev_org.commands import sandbox as _sandbox
 from dev_org.commands import send as _send
 from dev_org.commands import session as _session
 from dev_org.commands import sessions as _sessions
+from dev_org.commands import start as _start
 from dev_org.commands import status as _status
 from dev_org.commands import steer as _steer
+from dev_org.commands import stop as _stop
 from dev_org.commands import thread as _thread
 from dev_org.commands import tmux as _tmux
 from dev_org.commands import work as _work
@@ -85,7 +87,9 @@ COMMANDS: tuple[str, ...] = (
     "session",
     "sessions",
     "send",
+    "start",
     "status",
+    "stop",
     "steer",
     "thread",
     "tmux",
@@ -121,7 +125,9 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "session": _session.session,
     "sessions": _sessions.sessions_cmd,
     "send": _send.send,
+    "start": _start.start,
     "status": _status.status,
+    "stop": _stop.stop,
     "steer": _steer.steer,
     "thread": _thread.thread,
     "tmux": _tmux.tmux,
@@ -156,7 +162,9 @@ sandbox = _sandbox.sandbox
 session = _session.session
 sessions_cmd = _sessions.sessions_cmd
 send = _send.send
+start = _start.start
 status = _status.status
+stop = _stop.stop
 steer = _steer.steer
 thread = _thread.thread
 tmux = _tmux.tmux
@@ -271,6 +279,12 @@ def build_parser() -> argparse.ArgumentParser:
                 "issue",
                 nargs="?",
                 help="the issue number whose newest split proposal to carry out",
+            )
+        if name == "stop":
+            subparser.add_argument(
+                "issue",
+                nargs="?",
+                help="the issue whose running attempt to end now (absent: stop the loop)",
             )
         for option in COMMAND_OPTIONS[name]:
             _add_option(subparser, option)

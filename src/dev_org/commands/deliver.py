@@ -20,6 +20,9 @@ def deliver(args: argparse.Namespace) -> int:
     ACP, run in a fresh working copy of this repository.
     """
     issue = issue_arg(getattr(args, "issue", "") or None, command="deliver")
+    # The operator asked for this issue by name: take back a stop of it, so
+    # the attempt goes on from the kept work (CLI-R37, DEL-R45).
+    service._clear_issue_stop(issue)
     if args.dry_run:
         result(f"dev-org deliver: would deliver GH-{issue} on {args.repo} (dry run, no PR)")
         return Exit.OK

@@ -54,6 +54,7 @@ class BoardLoop:
         select_fn: Callable[..., BoardIssue | None] = select,
         on_event: Callable[[str, dict[str, object]], None] | None = None,
         stop_requested: Callable[[], bool] | None = None,
+        held: Callable[[], set[str]] | None = None,
         reconcile: Callable[[bool], list[object]] | None = None,
         log: LoopLog | None = None,
     ) -> None:
@@ -101,6 +102,9 @@ class BoardLoop:
         self._round = 0
         self._stop_requested = False
         self._remote_stop = stop_requested if stop_requested is not None else _never_stop
+        #: Issues the operator stopped with `dev-org stop <issue>`; they are
+        #: left alone until `dev-org deliver <issue>` takes the stop back.
+        self._held = held if held is not None else _none_held
 
     def request_stop(self) -> None:
         """Ask the loop to stop at the next cycle boundary (graceful stop).
@@ -113,6 +117,14 @@ class BoardLoop:
         the ``stop_requested`` callable.
         """
         self._stop_requested = True
+
+    def take_back_stop(self) -> None:
+        """Take a stop back, so the same loop runs again (CLI-R26).
+
+        The operator asked for a start before the running attempt ended: the
+        loop must not stop at the next boundary after all.
+        """
+        self._stop_requested = False
 
     @property
     def requested_stop(self) -> bool:
@@ -139,7 +151,12 @@ class BoardLoop:
         age = {
             external_id: self._round - first_round for external_id, first_round in self._first_seen.items()
         }
-        candidates = [issue for issue in issues if issue.external_id not in self._started]
+        held = self._held()
+        candidates = [
+            issue
+            for issue in issues
+            if issue.external_id not in self._started and issue.external_id not in held
+        ]
 
         def report_skip(issue: BoardIssue, reason: str) -> None:
             self._emit(
@@ -273,6 +290,11 @@ def _no_event(event_type: str, payload: dict[str, object]) -> None:
 def _never_stop() -> bool:
     """The default stop_requested: no cross-process stop request is pending."""
     return False
+
+
+def _none_held() -> set[str]:
+    """The default held: no issue's attempt was stopped by the operator."""
+    return set()
 
 
 __all__ = ["DEFAULT_INTERVAL_S", "BoardLoop"]

@@ -679,6 +679,153 @@ def _consume_stop_marker() -> None:
         STOP_MARKER.unlink()
 
 
+#: The running loop's process id, written when `dev-org start` launches it.
+LOOP_PID = CONFIG_DIR / "loop.pid"
+
+
+def _issue_stop_marker(issue: int) -> pathlib.Path:
+    """The marker `dev-org stop <issue>` writes and `dev-org deliver` clears.
+
+    One file per issue: the delivery of that issue watches it (the engine
+    adapter polls at its own cadence), and the selection skips an issue that
+    carries one, so a stopped attempt is not picked again until the operator
+    asks for it with `dev-org deliver <issue>` (CLI-R37, DEL-R45).
+    """
+    return CONFIG_DIR / f"stop-{issue}"
+
+
+def _write_issue_stop(issue: int) -> None:
+    """Ask one issue's running attempt to end; idempotent."""
+    marker = _issue_stop_marker(issue)
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("", encoding="utf-8")
+
+
+def _clear_issue_stop(issue: int) -> None:
+    """Take back a per-issue stop, when `dev-org deliver <issue>` is asked."""
+    with contextlib.suppress(OSError):
+        _issue_stop_marker(issue).unlink()
+
+
+def _held_issues() -> set[str]:
+    """The issues whose attempt the operator stopped, as the board names them."""
+    held: set[str] = set()
+    try:
+        markers = CONFIG_DIR.glob("stop-*")
+    except OSError:
+        return held
+    for marker in markers:
+        suffix = marker.name.removeprefix("stop-")
+        if suffix.isdigit():
+            held.add(suffix)
+    return held
+
+
+def _attempt_workspace(issue: int) -> pathlib.Path:
+    """Where one issue's attempt works: the delivery worktree of its branch."""
+    branch = delivery_branch(f"t-GH-{issue}")
+    return default_worktrees_root() / branch
+
+
+def _attempt_running(issue: int) -> bool:
+    """Whether a live process still works in the issue's attempt worktree."""
+    workspace = _attempt_workspace(issue)
+    return workspace.exists() and _worktree_live(str(workspace))
+
+
+def _running_issues() -> list[int]:
+    """The issues whose attempt worktree has a live process, in issue order."""
+    root = default_worktrees_root()
+    try:
+        entries = list(root.iterdir())
+    except OSError:
+        return []
+    found: list[int] = []
+    for entry in entries:
+        name = entry.name
+        if not (name.startswith("devorg-t-GH-") and name.endswith("-fix")):
+            continue
+        number = name.removeprefix("devorg-t-GH-").removesuffix("-fix")
+        if number.isdigit() and _worktree_live(str(entry)):
+            found.append(int(number))
+    return sorted(found)
+
+
+def _end_attempt(issue: int) -> list[str]:
+    """Stop the engine processes of one issue's attempt; the kept work stays.
+
+    Only an engine process this program started, working in the issue's own
+    worktree, is stopped (DEL-R45): no other delivery and no other process is
+    touched. The working copy and the branch are left exactly as they are, so
+    the next attempt continues from them (DEL-R37).
+    """
+    workspace = _attempt_workspace(issue)
+    ended: list[str] = []
+    for process_id, _owner in _engine_processes():
+        try:
+            cwd = (_PROC / process_id / "cwd").resolve()
+        except OSError:
+            continue
+        if str(cwd).startswith(str(workspace)):
+            _kill_process(process_id)
+            ended.append(process_id)
+    return ended
+
+
+def _loop_pid() -> int | None:
+    """The recorded loop process id, when it still names a live process."""
+    try:
+        pid = int(LOOP_PID.read_text().strip())
+    except OSError, ValueError:
+        return None
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return None
+    return pid
+
+
+def _loop_started_at() -> datetime | None:
+    """When the recorded loop process was started, from its pid file."""
+    try:
+        return datetime.fromtimestamp(LOOP_PID.stat().st_mtime).astimezone()
+    except OSError:
+        return None
+
+
+def _spawn_loop(args: argparse.Namespace) -> int | None:
+    """Start `dev-org work --loop` as a detached process; its pid or None.
+
+    The loop outlives the command that started it, in its own session, so
+    `dev-org start` returns at once (CLI-R26). This is the one seam a test
+    replaces: the suite must never start a real loop, which would start real
+    engines.
+    """
+    command = shutil.which("dev-org")
+    argv = (
+        [command]
+        if command
+        else [sys.executable, "-c", "from dev_org.cli import main; raise SystemExit(main())"]
+    )
+    argv += ["work", "--loop", "--repo", args.repo]
+    try:
+        process = subprocess.Popen(  # noqa: S603 - the dev-org command itself
+            argv,
+            start_new_session=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+        )
+    except OSError:
+        return None
+    try:
+        LOOP_PID.parent.mkdir(parents=True, exist_ok=True)
+        LOOP_PID.write_text(f"{process.pid}\n", encoding="utf-8")
+    except OSError:
+        pass
+    return process.pid
+
+
 def _install_loop_stop_signals(loop: BoardLoop) -> None:
     """Route SIGINT/SIGTERM to a graceful loop stop instead of an abrupt abort.
 
