@@ -26,6 +26,8 @@ import uuid
 from typing import Protocol, runtime_checkable
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
+from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
+from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
 from dev_org.core.risk import RiskClass, RiskClassifier, risk_section
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state.models import Attempt, Task
@@ -51,11 +53,10 @@ def default_worktrees_root() -> pathlib.Path:
 #: slow session start, so a delivery finishes instead of timing out.
 ENGINE_BUDGET_S = 30 * 60
 
-#: Label put on a draft (partial) PR: the delivery is not complete.
-LABEL_PARTIAL = "partial"
-
-#: Label on a draft whose work ran out of time: the issue must be split.
-LABEL_NEEDS_SPLIT = "needs:split"
+# The draft PR labels stand in dev_org.core.labels (imported above as
+# LABEL_PARTIAL and LABEL_NEEDS_SPLIT, the names callers already use):
+# partial says the delivery is not complete, needs:split says the work
+# ran out of time and the issue must be split.
 
 
 @runtime_checkable

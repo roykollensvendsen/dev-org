@@ -24,7 +24,13 @@ the middle goes on where it stopped: a part already created is found by
 its hidden ``<!-- devorg:split-slice <issue> part <n> -->`` line and is
 not created twice. Attempt counting and the report a run is judged by stay
 the delivery surface's (DEL-R14, BOARD-R26): carrying out a split starts
-no attempt and changes no count.
+no attempt and changes no count. The delivery surface also owns the
+time-out event and the draft pull request it opens (DEL-R12); this
+module's reaction to a time-out is :func:`post_timeout_split_note`, which
+validates the engine's answer, writes the split note of BOARD-E8 through
+the comment writer, and adds ``needs:split`` to the issue in the same
+step -- after which the selector starts no further attempt until
+``dev-org approve`` carries the proposal out.
 
 The proposal travels as the JSON object of BOARD-E16 inside the newest
 ``<!-- devorg:split -->`` comment on the issue, which is where
@@ -37,9 +43,12 @@ from __future__ import annotations
 
 import json
 import re
+import textwrap
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
+from dev_org.core.comments import MAX_LINE_LENGTH, CommentBoard, PostResult, post_split_note
+from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
 from dev_org.core.slice_parser import (
     Criterion,
     criteria_numbers_text,
@@ -52,14 +61,19 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from dev_org.core.spec_surface import SpecSurface
+    from dev_org.core.verdicts import CriterionVerdict
 
-#: The labels a split takes off (BOARD-R12, BOARD-R30).
-NEEDS_SPLIT_LABEL = "needs:split"
-READY_LABEL = "ready"
+# The labels a split takes off (BOARD-R12, BOARD-R30) stand in
+# dev_org.core.labels and are imported above; the names stay importable
+# from here as before.
 
 #: A part keeps two or three criteria (BOARD-R5).
 MIN_CRITERIA = 2
 MAX_CRITERIA = 3
+
+#: The other counts of BOARD-R5 a new slice keeps.
+MAX_TITLE_CHARS = 60
+MAX_EXPECTED_FILES = 8
 
 #: The hidden last lines that mark a proposal and its carry-out (BOARD-R23).
 SPLIT_MARKER = "<!-- devorg:split -->"
@@ -285,13 +299,18 @@ def parse_proposal_comment(comment: str) -> SplitProposal | None:
 
     A comment is a split proposal when it ends with the hidden
     ``<!-- devorg:split -->`` line and holds the BOARD-E16 object in a
-    ``json`` fence. A marked comment without that block is malformed, not
-    absent: the newest proposal must be readable before anything runs.
+    ``json`` fence. A split note that says ``No split is proposed.``
+    carries no proposal by design and reads as None here (and as the
+    newest word in :func:`newest_proposal`). Any other marked comment
+    without that block is malformed, not absent: the newest proposal
+    must be readable before anything runs.
     """
     if SPLIT_MARKER not in comment:
         return None
     match = _JSON_FENCE.search(comment)
     if match is None:
+        if "No split is proposed." in comment:
+            return None
         msg = "the newest split proposal carries no machine-readable proposal block"
         raise SplitError(msg)
     try:
@@ -306,11 +325,16 @@ def parse_proposal_comment(comment: str) -> SplitProposal | None:
 
 
 def newest_proposal(comments: Sequence[str]) -> tuple[SplitProposal, int] | None:
-    """The newest split proposal and its comment's index, or None."""
+    """The newest split proposal and its comment's index, or None.
+
+    The newest split note decides: when it proposes nothing, an older
+    proposal standing above it is superseded, so the answer is None
+    rather than the older proposal.
+    """
     for index in range(len(comments) - 1, -1, -1):
         proposal = parse_proposal_comment(comments[index])
-        if proposal is not None:
-            return (proposal, index)
+        if SPLIT_MARKER in comments[index]:
+            return (proposal, index) if proposal is not None else None
     return None
 
 
@@ -370,7 +394,9 @@ def validate_proposal(  # noqa: C901, PLR0912, PLR0913 - walks every part and fi
     Every criterion of the issue (numbered as the slice parser numbers
     them) stands in exactly one part; when ``target_rules`` are given,
     every one of them stands in exactly one part too and no other rule is
-    claimed. Each part keeps two or three criteria. A part that builds on
+    claimed. Each part keeps the counts of BOARD-R5: two or three
+    criteria, a title of at most 60 characters, and at most eight
+    expected files. A part that builds on
     the issue depends on it, no part depends on itself, and no parts depend
     in a circle. The first part builds on no other part: it is the thinnest
     whole that works end to end (BOARD-R27), in the order the session
@@ -389,6 +415,7 @@ def validate_proposal(  # noqa: C901, PLR0912, PLR0913 - walks every part and fi
         numbers = [part.part for part in proposal.parts]
         if sorted(numbers) != list(range(1, len(numbers) + 1)):
             errors.append("the part numbers are not 1..N in order")
+        kept_part_no = next((p.part for p in proposal.parts if p.issue == issue), None)
         for part in proposal.parts:
             if not MIN_CRITERIA <= len(part.criteria) <= MAX_CRITERIA:
                 errors.append(f"part {part.part} keeps {len(part.criteria)} criteria, not 2 or 3")
@@ -396,6 +423,21 @@ def validate_proposal(  # noqa: C901, PLR0912, PLR0913 - walks every part and fi
                 errors.append(f"part {part.part} names issue #{part.issue}, not #{issue} or a new slice")
             if part.issue is None and not (part.title or "").strip():
                 errors.append(f"part {part.part} is a new slice with no title")
+            if part.title is not None and len(part.title) > MAX_TITLE_CHARS:
+                errors.append(f"part {part.part} has a title over 60 characters ({len(part.title)})")
+            if len(part.expected_files) > MAX_EXPECTED_FILES:
+                errors.append(f"part {part.part} lists {len(part.expected_files)} expected files, at most 8")
+            if (
+                kept_part_no is not None
+                and part.part != kept_part_no
+                and kept_part_no in part.depends_on_parts
+                and issue not in part.depends_on
+            ):
+                # Building on the part that keeps the issue means building
+                # on the issue itself: the slice must say so, or the
+                # dependency is lost when the part numbers are resolved
+                # to issue numbers at carry-out (BOARD-R29).
+                errors.append(f"part {part.part} builds on #{issue} but does not depend on it")
             if part.issue == issue and issue in part.depends_on:
                 errors.append(f"part {part.part} keeps #{issue} and also depends on it")
             for dependency in part.depends_on_parts:
@@ -603,6 +645,215 @@ def render_answered_comment(  # noqa: PLR0913 - the answered-comment fields; key
         lines.append("")
     lines.append(ANSWERED_MARKER)
     return "\n".join(lines) + "\n"
+
+
+# -- the time-out reaction: the split note of BOARD-E8 ---------------------
+
+
+def _wrap_lines(text: str, *, initial: str = "", subsequent: str = "") -> list[str]:
+    """One paragraph or list item as BOARD-R7 lays it out, at the widest line."""
+    wrapped = textwrap.wrap(
+        " ".join(text.split()),
+        width=MAX_LINE_LENGTH,
+        initial_indent=initial,
+        subsequent_indent=subsequent,
+        break_long_words=False,
+        break_on_hyphens=False,
+    )
+    return wrapped or [initial.rstrip()]
+
+
+def _word_number(number: int) -> str:
+    """A small count as words, as BOARD-E8 writes it (``four``); digits beyond."""
+    words = {
+        0: "no",
+        1: "one",
+        2: "two",
+        3: "three",
+        4: "four",
+        5: "five",
+        6: "six",
+        7: "seven",
+        8: "eight",
+        9: "nine",
+        10: "ten",
+        11: "eleven",
+        12: "twelve",
+    }
+    return words.get(number, str(number))
+
+
+def _with_full_stop(text: str) -> str:
+    """One sentence as given, with its ending punctuation made sure of."""
+    cleaned = " ".join(text.split())
+    return cleaned if cleaned.endswith((".", "!", "?")) else f"{cleaned}."
+
+
+def _verdict_lines(verdicts: Sequence[CriterionVerdict]) -> list[str]:
+    """Where each criterion stands: its words, and the line under them."""
+    lines = [f"Where the {_word_number(len(verdicts))} criteria stand:", ""]
+    for verdict in verdicts:
+        prefix = f"{verdict.n}. "
+        lines.extend(_wrap_lines(verdict.text, initial=prefix, subsequent=" " * len(prefix)))
+        lines.extend(_wrap_lines(verdict.evidence, initial=" " * len(prefix), subsequent=" " * len(prefix)))
+    return lines
+
+
+def _part_lines(part: SplitPart, *, issue: int, pr: int | None, priority: int | None) -> list[str]:
+    """One proposed part as BOARD-E8 lists it: kept issue, or a new slice."""
+    numbers = criteria_numbers_text(part.criteria)
+    if part.issue == issue:
+        lines = _wrap_lines(f"#{issue} keeps criteria {numbers}.", initial="- ", subsequent="  ")
+        shown_pr = part.keeps_pr if part.keeps_pr is not None else pr
+        if shown_pr is not None:
+            lines.extend(
+                _wrap_lines(
+                    f"Its next attempt goes on from the branch of pull request #{shown_pr}.",
+                    initial="  ",
+                    subsequent="  ",
+                )
+            )
+        return lines
+    depends: list[str] = [f"#{number}" for number in part.depends_on]
+    depends.extend(f"part {number}" for number in part.depends_on_parts)
+    depends_text = ""
+    if depends:
+        joined = depends[0] if len(depends) == 1 else ", ".join(depends[:-1]) + f" and {depends[-1]}"
+        depends_text = f", and depends on {joined}"
+    priority_text = f", with priority {priority}" if priority is not None else ""
+    lines = _wrap_lines(
+        f"- A new slice takes criteria {numbers}{priority_text}{depends_text}:", subsequent="  "
+    )
+    if part.title:
+        lines.extend(_wrap_lines(f'"{part.title}"', initial="  ", subsequent="  "))
+    if part.expected_files:
+        files = ", ".join(f"`{path}`" for path in part.expected_files)
+        lines.extend(_wrap_lines(f"Expected files: {files}.", initial="  ", subsequent="  "))
+    return lines
+
+
+def _proposal_lines(
+    proposal: SplitProposal | None, *, issue: int, pr: int | None, priority: int | None
+) -> list[str]:
+    """The proposal section: parts listed, a finish proposed, or none proposed."""
+    if proposal is None:
+        return _wrap_lines(f"No split is proposed. Split #{issue} by hand, then take off `needs:split`.")
+    if proposal.kind == "finish":
+        return _wrap_lines(
+            f"Every criterion is checked, so dev-org proposes to finish #{issue} instead of splitting it."
+        )
+    lines = [f"Proposed split, into {_word_number(len(proposal.parts))} slices:", ""]
+    for part in proposal.parts:
+        lines.extend(_part_lines(part, issue=issue, pr=pr, priority=priority))
+    return lines
+
+
+def render_timeout_split_note(  # noqa: PLR0913 - the note's own facts; keyword-only callers
+    *,
+    issue: int,
+    verdicts: Sequence[CriterionVerdict],
+    proposal: SplitProposal | None = None,
+    pr: int | None = None,
+    priority: int | None = None,
+    attempt: int | None = None,
+    when: datetime | None = None,
+    checks_note: str | None = None,
+) -> str:
+    """The ``split`` note of BOARD-E8 for a delivery that ran out of time.
+
+    The first paragraph says how far the attempt came, in the engine's
+    claimed count when nothing was checked. Then one verdict stands
+    under each criterion's own words, the proposal is listed part by
+    part (the issue keeping its own criteria, each new slice with the
+    issue's priority, what it depends on, its title and its files), and
+    the exact way to say yes closes it. With no proposal the note says
+    ``No split is proposed.`` and asks for a split by hand (BOARD-R29);
+    a ``finish`` proposal says every criterion is checked instead. The
+    BOARD-E16 object rides in a ``json`` fence before the hidden line,
+    which is how ``dev-org approve`` reads the newest proposal back.
+    """
+    total = len(verdicts)
+    checked = sum(1 for verdict in verdicts if verdict.kind == "checked")
+    claimed = sum(1 for verdict in verdicts if verdict.kind == "claimed")
+    met = checked + claimed
+    suffix = " (claimed)" if claimed and not checked else ""
+    opening = f"**Needs you: a split.** #{issue} ran out of time, with {met} of {total} criteria met{suffix}."
+    sentences = [opening]
+    if checks_note:
+        sentences.append(_with_full_stop(checks_note))
+    if proposal is not None:
+        sentences.append(f"Read the proposed split below, then say yes with `dev-org approve {issue}`.")
+    lines = _wrap_lines(" ".join(sentences))
+
+    attempt_sentences: list[str] = []
+    if attempt is not None and when is not None:
+        attempt_sentences.append(f"Attempt {attempt} ran out of time on {_when(when)}.")
+    elif when is not None:
+        attempt_sentences.append(f"It ran out of time on {_when(when)}.")
+    if pr is not None:
+        attempt_sentences.append(f"Its work is kept in draft pull request #{pr}.")
+    attempt_sentences.append(f"Nothing runs on #{issue} before you answer.")
+    lines.append("")
+    lines.extend(_wrap_lines(" ".join(attempt_sentences)))
+
+    if verdicts:
+        lines.append("")
+        lines.extend(_verdict_lines(verdicts))
+
+    lines.append("")
+    lines.extend(_proposal_lines(proposal, issue=issue, pr=pr, priority=priority))
+
+    lines.append("")
+    lines.extend(_wrap_lines("To split another way: edit the issues yourself, then take off `needs:split`."))
+    if proposal is not None:
+        lines.append("")
+        lines.append("Say yes on the hub:")
+        lines.append("")
+        lines.append(f"    dev-org approve {issue}")
+        lines.append("")
+        block = json.dumps(proposal_to_dict(proposal), indent=2, ensure_ascii=False)
+        lines.extend(["```json", *block.splitlines(), "```", ""])
+    lines.append(SPLIT_MARKER)
+    return "\n".join(lines) + "\n"
+
+
+def post_timeout_split_note(  # noqa: PLR0913 - the reaction's own facts; keyword-only callers
+    board: CommentBoard,
+    *,
+    issue: int,
+    verdicts: Sequence[CriterionVerdict],
+    proposal: SplitProposal | None = None,
+    pr: int | None = None,
+    priority: int | None = None,
+    attempt: int | None = None,
+    when: datetime | None = None,
+    checks_note: str | None = None,
+) -> PostResult:
+    """React to a time-out: validate the answer, write BOARD-E8, label the issue.
+
+    The delivery surface owns the time-out and the draft pull request
+    (DEL-R12); this is the reaction to it. A proposal that does not meet
+    BOARD-R29 is refused before anything is written -- no comment, no
+    label. A meeting proposal (or ``None``, when the engine gave none)
+    is written through the comment writer, so ``needs:split`` lands on
+    the issue in the same step as the note (BOARD-R23). From that
+    moment the selector starts no further attempt on the issue until
+    ``dev-org approve`` carries the proposal out (BOARD-R28).
+    """
+    if proposal is not None:
+        form = parse_slice(str(board.read_issue(str(issue)).get("body") or ""))
+        validate_proposal(proposal, issue=issue, total_criteria=len(form.criteria))
+    body = render_timeout_split_note(
+        issue=issue,
+        verdicts=verdicts,
+        proposal=proposal,
+        pr=pr,
+        priority=priority,
+        attempt=attempt,
+        when=when,
+        checks_note=checks_note,
+    )
+    return post_split_note(board, issue, body=body)
 
 
 # -- carrying a proposal out (BOARD-R30) -----------------------------------
@@ -885,6 +1136,10 @@ def _remove_labels(board: SplitBoard, number: str, current: tuple[str, ...], rem
 
 __all__ = [
     "ANSWERED_MARKER",
+    "MAX_CRITERIA",
+    "MAX_EXPECTED_FILES",
+    "MAX_TITLE_CHARS",
+    "MIN_CRITERIA",
     "NEEDS_SPLIT_LABEL",
     "READY_LABEL",
     "SPLIT_MARKER",
@@ -899,11 +1154,13 @@ __all__ = [
     "labels_for_new_slice",
     "newest_proposal",
     "parse_proposal_comment",
+    "post_timeout_split_note",
     "proposal_from_dict",
     "proposal_to_dict",
     "render_answered_comment",
     "render_proposal_comment",
     "render_slice_body",
+    "render_timeout_split_note",
     "split_slice_marker",
     "validate_proposal",
 ]

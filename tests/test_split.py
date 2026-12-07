@@ -10,10 +10,13 @@ of BOARD-R4.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
+from dev_org.core import comments, delivery, labels, merge, split
+from dev_org.core.board import READY_LABEL as BOARD_READY_LABEL
+from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.core.slice_parser import parse_slice, rewrite_after_split
 from dev_org.core.spec_surface import SpecRule, SpecSurface
 from dev_org.core.split import (
@@ -25,6 +28,7 @@ from dev_org.core.split import (
     labels_for_new_slice,
     newest_proposal,
     parse_proposal_comment,
+    post_timeout_split_note,
     proposal_to_dict,
     render_answered_comment,
     render_proposal_comment,
@@ -32,6 +36,7 @@ from dev_org.core.split import (
     split_slice_marker,
     validate_proposal,
 )
+from dev_org.core.verdicts import CriterionEvidence, verdicts_for
 
 WHEN = datetime(2026, 12, 2, 9, 31, tzinfo=UTC)
 
@@ -198,6 +203,17 @@ def test_building_from_a_surface_places_every_target_rule_once():
         )
 
 
+def test_the_label_names_stand_in_one_place():
+    """BOARD-R9's names are written once; the modules that use them agree."""
+    assert labels.READY_LABEL == BOARD_READY_LABEL == split.READY_LABEL == comments.READY_LABEL == "ready"
+    assert labels.NEEDS_SPLIT_LABEL == split.NEEDS_SPLIT_LABEL == comments.NEEDS_SPLIT_LABEL
+    assert labels.NEEDS_SPLIT_LABEL == delivery.LABEL_NEEDS_SPLIT == "needs:split"
+    assert labels.PARTIAL_LABEL == delivery.LABEL_PARTIAL == "partial"
+    assert labels.NEEDS_SPLIT_LABEL in merge.PARTIAL_LABELS
+    assert labels.PARTIAL_LABEL in merge.PARTIAL_LABELS
+    assert labels.NEEDS_HUMAN_LABEL == comments.NEEDS_HUMAN_LABEL == "needs:human"
+
+
 def test_a_new_slice_gets_the_old_priority_areas_and_ready():
     labels = labels_for_new_slice(
         ("type:delivery", "prio:2", "area:shop", "ready", "needs:split", "area:policy")
@@ -270,3 +286,246 @@ def test_the_answered_comment_says_what_the_split_did():
     assert "draft pull request #19" in comment
     assert "#23 depends on #16, so it waits until #16 is merged." in comment
     assert comment.rstrip().endswith("<!-- devorg:answered -->")
+
+
+# -- the time-out reaction (BOARD-R28, BOARD-E8) -----------------------------
+
+CET = timezone(timedelta(hours=1), "CET")
+TIMEOUT_AT = datetime(2026, 12, 1, 16, 40, tzinfo=CET)
+
+E8_CRITERIA = (
+    "The orders page has an Export button that downloads a spreadsheet.",
+    "The first row of the file names every column.",
+    "The file has one row for each order line.",
+    "The rows of one order add up to that order's total.",
+)
+
+E8_BODY = (
+    "## Why\n\nExports cannot be downloaded yet.\n\n## Acceptance criteria\n\n"
+    + "\n".join(f"- [ ] {text}" for text in E8_CRITERIA)
+    + "\n\n## Expected files\n\n- shop/export.py\n- shop/templates/orders.html\n- tests/test_export.py\n\n"
+    + "## Depends on\n\n- nothing\n"
+)
+
+
+class TimeoutBoard:
+    """An in-memory board for the time-out reaction: comments and labels."""
+
+    def __init__(self) -> None:
+        """#16 as the delivery left it: draft PR #19 labelled partial."""
+        self.issues: dict[int, dict[str, object]] = {
+            16: {
+                "external_id": "16",
+                "title": "Orders can be exported as a spreadsheet",
+                "body": E8_BODY,
+                "labels": ["type:delivery", "prio:3", "ready"],
+                "milestone": "Iteration 1",
+            }
+        }
+        self.comments: dict[int, list[str]] = {16: []}
+        self.pr_labels = ["partial", "needs:split"]
+        self.writes: list[str] = []
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Return the seeded issue row."""
+        row = dict(self.issues[int(external_id)])
+        row["labels"] = list(row["labels"])  # type: ignore[arg-type]
+        return row
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Record a body update (the reaction writes none)."""
+        self.writes.append(f"update #{external_id}")
+        self.issues[int(external_id)].update(fields)
+
+    def issue_comments(self, external_id: str) -> list[str]:
+        """Return the seeded comments."""
+        return list(self.comments.get(int(external_id), []))
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Record one comment."""
+        self.writes.append(f"comment #{external_id}")
+        self.comments.setdefault(int(external_id), []).append(body)
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Record one added label, leaving the others alone."""
+        self.writes.append(f"label+ {label} #{external_id}")
+        labels = self.issues[int(external_id)]["labels"]
+        if isinstance(labels, list) and label not in labels:
+            labels.append(label)
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        """Record one removed label, leaving the others alone."""
+        self.writes.append(f"label- {label} #{external_id}")
+        labels = self.issues[int(external_id)]["labels"]
+        if isinstance(labels, list) and label in labels:
+            labels.remove(label)
+
+
+def _e8_verdicts() -> tuple:
+    """The verdicts of BOARD-E8, judged from the evidence the engine named."""
+    evidence = {
+        1: CriterionEvidence(
+            test_name="tests/test_export.py::test_export_button_downloads_a_file",
+            test_passed=True,
+            local_checks_passed=False,
+        ),
+        2: CriterionEvidence(
+            test_name="tests/test_export.py::test_export_names_every_column",
+            test_passed=True,
+            local_checks_passed=False,
+        ),
+        3: CriterionEvidence(
+            test_name="tests/test_export.py::test_export_has_one_row_per_order_line",
+            test_passed=False,
+            local_checks_passed=False,
+        ),
+        4: CriterionEvidence(
+            test_name="tests/test_export.py::test_order_rows_add_up_to_the_total",
+            test_passed=False,
+            local_checks_passed=False,
+        ),
+    }
+    return verdicts_for(parse_slice(E8_BODY).criteria, evidence)
+
+
+def _e8_proposal() -> SplitProposal:
+    """The proposal the scripted engine answers with (BOARD-E16)."""
+    return SplitProposal(
+        kind="split",
+        attempt=1,
+        pr=19,
+        asked_at="2026-12-01T15:40:24Z",
+        parts=(
+            SplitPart(part=1, criteria=(1, 2), issue=16, keeps_pr=19),
+            SplitPart(
+                part=2,
+                criteria=(3, 4),
+                title="The order spreadsheet has one row for each order line",
+                depends_on=(16,),
+                expected_files=("shop/export.py", "tests/test_export.py"),
+            ),
+        ),
+    )
+
+
+def test_the_timeout_reaction_writes_board_e8_and_starts_nothing_more():
+    board = TimeoutBoard()
+    proposal = _e8_proposal()
+    result = post_timeout_split_note(
+        board,
+        issue=16,
+        verdicts=_e8_verdicts(),
+        proposal=proposal,
+        pr=19,
+        priority=3,
+        attempt=1,
+        when=TIMEOUT_AT,
+        checks_note="Its local checks fail, so the work is not finished.",
+    )
+
+    assert result.posted
+    note = board.comments[16][-1]
+    assert note.startswith("**Needs you: a split.** #16 ran out of time, with 2 of 4 criteria met (claimed).")
+    assert "Where the four criteria stand:" in note
+    assert "1. The orders page has an Export button that downloads a spreadsheet." in note
+    assert "Claimed: `test_export_button_downloads_a_file` passed; the checks did not." in note
+    assert "Not met: `test_export_has_one_row_per_order_line` failed." in note
+    assert "Not met: `test_order_rows_add_up_to_the_total` failed." in note
+    assert "- #16 keeps criteria 1 and 2." in note
+    assert "A new slice takes criteria 3 and 4, with priority 3, and depends on #16:" in note
+    assert '"The order spreadsheet has one row for each order line"' in note
+    assert "Expected files: `shop/export.py`, `tests/test_export.py`." in note
+    assert "\n    dev-org approve 16\n" in note
+    assert note.rstrip().endswith("<!-- devorg:split -->")
+    assert all(len(line) <= 80 for line in note.splitlines()), note
+    # The machine-readable proposal rides in the note for `dev-org approve`.
+    assert parse_proposal_comment(note) == proposal
+    # needs:split lands on the issue in the same step; the draft PR keeps
+    # the partial and needs:split labels the delivery gave it (DEL-R12).
+    assert "needs:split" in board.issues[16]["labels"]  # type: ignore[operator]
+    assert board.pr_labels == ["partial", "needs:split"]
+    assert board.writes == ["comment #16", "label+ needs:split #16"]
+
+    # No further attempt starts before the operator's yes: the selector
+    # holds #16 back while needs:split stands (BOARD-R9, BOARD-R28).
+    blocked = BoardIssue(
+        external_id="16",
+        title="Orders can be exported as a spreadsheet",
+        labels=frozenset(board.issues[16]["labels"]),  # type: ignore[arg-type]
+        body=E8_BODY,
+    )
+    reason = eligible(blocked)
+    assert reason is not None
+    assert "split" in reason
+    assert select([blocked]) is None
+
+
+def test_a_timeout_with_no_proposal_says_to_split_by_hand():
+    board = TimeoutBoard()
+    older = render_proposal_comment(_e8_proposal(), first_paragraph="**Needs you: a split.** Old.")
+    result = post_timeout_split_note(
+        board,
+        issue=16,
+        verdicts=_e8_verdicts(),
+        proposal=None,
+        pr=19,
+        priority=3,
+        attempt=1,
+        when=TIMEOUT_AT,
+    )
+
+    assert result.posted
+    note = board.comments[16][-1]
+    assert "No split is proposed." in note
+    assert "Split #16 by hand" in note
+    assert parse_proposal_comment(note) is None
+    # The newest note wins over an older proposal: nothing is carried out.
+    assert newest_proposal([older, note]) is None
+    assert "needs:split" in board.issues[16]["labels"]  # type: ignore[operator]
+
+
+def test_a_proposal_that_misses_a_criterion_writes_nothing():
+    board = TimeoutBoard()
+    broken = SplitProposal(
+        kind="split",
+        parts=(
+            SplitPart(part=1, criteria=(1, 2), issue=16, keeps_pr=19),
+            SplitPart(part=2, criteria=(3,), title="Only three"),
+        ),
+    )
+    with pytest.raises(SplitError, match="criterion 4 is in no part"):
+        post_timeout_split_note(board, issue=16, verdicts=_e8_verdicts(), proposal=broken, pr=19)
+    assert board.writes == []
+    assert board.comments[16] == []
+    assert "needs:split" not in board.issues[16]["labels"]  # type: ignore[operator]
+
+
+def test_a_part_building_on_the_issue_must_depend_on_it():
+    proposal = _proposal(
+        SplitPart(part=1, criteria=(1, 2), issue=16, keeps_pr=19),
+        SplitPart(part=2, criteria=(3, 4), title="Rows", depends_on_parts=(1,)),
+    )
+    with pytest.raises(SplitError, match=r"part 2 builds on #16"):
+        validate_proposal(proposal, issue=16, total_criteria=4, min_parts=2)
+
+
+def test_a_part_keeps_the_slice_counts_for_title_and_files():
+    long_title = _proposal(
+        SplitPart(part=1, criteria=(1, 2), issue=16),
+        SplitPart(part=2, criteria=(3, 4), title="x" * 61, depends_on=(16,)),
+    )
+    with pytest.raises(SplitError, match=r"part 2.*title.*60"):
+        validate_proposal(long_title, issue=16, total_criteria=4, min_parts=2)
+
+    many_files = _proposal(
+        SplitPart(part=1, criteria=(1, 2), issue=16),
+        SplitPart(
+            part=2,
+            criteria=(3, 4),
+            title="Rows",
+            depends_on=(16,),
+            expected_files=tuple(f"shop/file{n}.py" for n in range(9)),
+        ),
+    )
+    with pytest.raises(SplitError, match=r"part 2.*9.*files|part 2.*at most 8"):
+        validate_proposal(many_files, issue=16, total_criteria=4, min_parts=2)
