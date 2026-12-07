@@ -1,0 +1,36 @@
+Red run for the suite runner and task-set tests (issue #427), recorded
+against the code before the delivery turned them green.
+Base: 232a3a7 (issue #425: the last delivery before this one; no suite
+runner, no task set, no step-ins). Run: the two new test files copied
+into that tree, then
+
+    PYTHONPATH=src <venv>/bin/python -m pytest tests/test_suite_runner.py \
+        tests/test_task_set.py -q -p no:cacheprovider
+
+
+==================================== ERRORS ====================================
+_________________ ERROR collecting tests/test_suite_runner.py __________________
+ImportError while importing test module '/tmp/opencode/red-427/tests/test_suite_runner.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_suite_runner.py:21: in <module>
+    from dev_org.core.runner import (
+E   ModuleNotFoundError: No module named 'dev_org.core.runner'
+___________________ ERROR collecting tests/test_task_set.py ____________________
+ImportError while importing test module '/tmp/opencode/red-427/tests/test_task_set.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_task_set.py:21: in <module>
+    from dev_org.core.step_ins import count_step_ins
+E   ModuleNotFoundError: No module named 'dev_org.core.step_ins'
+=========================== short test summary info ============================
+ERROR tests/test_suite_runner.py
+ERROR tests/test_task_set.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 2 errors during collection !!!!!!!!!!!!!!!!!!!!
+2 errors in 1.46s
