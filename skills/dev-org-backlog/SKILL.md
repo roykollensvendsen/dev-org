@@ -1,6 +1,6 @@
 ---
 name: dev-org-backlog
-description: Manage dev-org's backlog and epics as board-authoritative work: break epics into concrete issues on the board, keep an epic open until its children are closed, and never restate the plan as a parallel task list in the repository. Use when splitting an epic, closing an issue that another issue names as its epic, or writing any plan that describes future issues.
+description: Manage dev-org's backlog and epics as board-authoritative work: break epics into concrete issues on the board, keep an epic open until its children are closed, and never restate the plan as a parallel task list in the repository. Use when splitting an epic, closing an issue that another issue names as its epic, or writing any plan that describes future issues. Read this before implementing any change that crosses a layer or touches how the rig operates: it is the automatic plan-first step, not a step the operator has to ask for.
 last_reviewed: 2026-12-04 (backlog breakdown run; the over-big issue checklist)
 ---
 
@@ -11,6 +11,26 @@ backlog, priority, acceptance criteria, dependencies, and decisions. The
 system specification's section 4 states this directly: "No parallel task
 list in Git." This skill is an operating checklist for the work that
 touches that boundary; the specification is authoritative.
+
+## The automatic plan-first step
+
+Before implementing anything that is more than one small delivery, or that
+touches the rig's operation, an agent must do this **without being asked**:
+
+1. **Spec first**: does the change belong in dev-org-specification.md? If
+   it sets operating policy (self-healing, notifications, failure classes),
+   open the spec PR first; it is protected class and the operator merges it.
+2. **Epic and slices**: if the work spans several deliveries, create (or
+   reuse) a `type:epic` issue, break it into children with acceptance
+   criteria, dependencies, and `Part of epic #N` in each body, and link
+   them with `blocked_by` in delivery order.
+3. **Then small PRs**: each slice is one runnable delivery.
+
+The Dec 2026 pattern this prevents: a rig failure (missing model config,
+dead watch, hung gh, partial deliveries blocking retries) was about to be
+fixed straight to code; the operator had to ask twice for spec and slices.
+The board and the spec already require this order; the agent must do it
+without the reminder.
 
 ## Before splitting an epic
 
