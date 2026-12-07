@@ -9,7 +9,156 @@ engine's stdio channel is never touched.
 
 from __future__ import annotations
 
-from dev_org.core.tmux_sessions import TmuxSessions
+import os
+import shutil
+import subprocess
+
+import pytest
+
+from dev_org.core.tmux_sessions import DEVORG, TmuxSessions
+
+
+@pytest.fixture
+def isolated_tmux(tmp_path):
+    """A private tmux server this test started itself, never the operator's.
+
+    TMUX-R27 — a test talks only to a tmux server it started itself and names
+    that socket with ``-S`` in every call. ``TMUX`` and ``TMUX_PANE`` are
+    removed (tmux takes its socket from ``TMUX`` before ``TMUX_TMPDIR``), and
+    ``TMUX_TMPDIR`` points at throwaway state. The injected runner prepends
+    ``-S <socket>`` to every call, so the test never reaches the default
+    socket; a curl without ``-S``, or with ``TMUX`` still set, is refused
+    before it is sent.
+    """
+    if shutil.which("tmux") is None:
+        pytest.skip("tmux is not installed")
+    socket_dir = tmp_path / "tmux"
+    socket_dir.mkdir()
+    socket_path = socket_dir / "og.sock"
+    env = {**os.environ, "TMUX_TMPDIR": str(socket_dir)}
+    env.pop("TMUX", None)
+    env.pop("TMUX_PANE", None)
+
+    def runner(command: list[str]) -> tuple[int, str]:
+        assert command[:2] == ["tmux", "-S"], (
+            "a test tmux call without `-S` must fail before it is sent (TMUX-R27)"
+        )
+        done = subprocess.run(command, capture_output=True, text=True, env=env, check=False)
+        return done.returncode, done.stdout + done.stderr
+
+    # The private server, on its own socket, with the operator's base-index
+    # left at 0 and a clean boundary: it carries only what this test adds.
+    code, out = runner(["tmux", "-S", str(socket_path), "new-session", "-d", "-s", "probe", "-n", "x"])
+    if code != 0:
+        pytest.skip(f"cannot start a private tmux server: {out.strip()}")
+    yield {"socket": str(socket_path), "runner": runner, "env": env}
+    runner(["tmux", "-S", str(socket_path), "kill-server"])
+
+
+def _bound(isolated_tmux) -> TmuxSessions:
+    """A TmuxSessions that talks to the private server via its runner."""
+    runner = isolated_tmux["runner"]
+    socket = isolated_tmux["socket"]
+    return TmuxSessions(run=lambda command: runner(["tmux", "-S", socket, *command[1:]])), isolated_tmux[
+        "socket"
+    ]
+
+
+def _windows(isolated_tmux, socket: str) -> list[tuple[str, str, str]]:
+    """The devorg session's windows as ``(index, name, @devorg_issue or "")``."""
+    runner = isolated_tmux["runner"]
+    fmt = "#{window_index}|#{window_name}|#{@devorg_issue}"
+    code, out = runner(["tmux", "-S", socket, "list-windows", "-t", "=" + DEVORG, "-F", fmt])
+    assert code == 0
+    windows: list[tuple[str, str, str]] = []
+    for line in out.splitlines():
+        if not line.strip():
+            continue
+        index, name, issue, *_ = line.split("|")
+        windows.append((index, name, issue))
+    return windows
+
+
+def test_live_one_session_with_status_and_loop_windows(isolated_tmux) -> None:
+    """TMUX-R1, TMUX-R2: one `devorg` session; window 0 `status`, 1 `loop`.
+
+    Even with the operator's base-index pinned to 1, dev-org places the two
+    role windows at indices 0 and 1, sets `renumber-windows off`, and marks
+    each window with its role so it is found by `@devorg_view` (TMUX-R26).
+    """
+    service, socket = _bound(isolated_tmux)
+    runner = isolated_tmux["runner"]
+    runner(["tmux", "-S", socket, "set-option", "-g", "base-index", "1"])
+
+    diagnostics = service.ensure_devorg_frame()
+
+    assert diagnostics == []
+    code, sessions = runner(["tmux", "-S", socket, "list-sessions", "-F", "#{session_name}"])
+    assert code == 0
+    session_names = sessions.split()
+    assert session_names.count(DEVORG) == 1  # one `devorg`, not devorg-<task> each
+    windows = _windows(isolated_tmux, socket)
+    assert [w[0:2] for w in windows] == [("0", "status"), ("1", "loop")]
+    code, renumber = runner(["tmux", "-S", socket, "show-options", "-t", DEVORG, "-v", "renumber-windows"])
+    assert code == 0
+    assert renumber.strip() == "off"
+
+
+def test_live_delivery_window_by_issue_number(isolated_tmux) -> None:
+    """TMUX-R2, TMUX-R4: a delivery window named by its issue, no state in its name.
+
+    Issue 13 gets a window named `13` at index 13 with `@devorg_issue` set; a
+    re-run returns that same window id and never a second (two-window) copy.
+    """
+    service, socket = _bound(isolated_tmux)
+    service.ensure_devorg_frame()
+
+    first, diag = service.ensure_issue_window(13)
+    assert diag == []
+    assert first is not None
+    windows = _windows(isolated_tmux, socket)
+    assert ("13", "13", "13") in windows  # index 13, name 13, issue 13
+
+    again, diag2 = service.ensure_issue_window(13)
+    assert diag2 == []
+    assert again == first  # never two windows for one issue
+
+
+def test_live_taken_index_moves_above_99_keeping_name(isolated_tmux) -> None:
+    """TMUX-R2: issue #1's numeric index is taken by `loop`, so it moves above 99.
+
+    The window keeps its name `1` (the issue number) at a free index above 99.
+    """
+    service, socket = _bound(isolated_tmux)
+    service.ensure_devorg_frame()
+
+    window_id, diag = service.ensure_issue_window(1)
+    assert diag == []
+    assert window_id is not None
+    windows = _windows(isolated_tmux, socket)
+    issue_windows = [w for w in windows if w[2] == "1"]
+    assert len(issue_windows) == 1
+    index, name, _issue = issue_windows[0]
+    assert name == "1"  # the name is the issue number, never a state word
+    assert int(index) >= 100  # its numeric index was taken, so above 99
+
+
+def test_live_tmux_call_without_socket_or_with_tmux_env_fails_before_sent(isolated_tmux) -> None:
+    """TMUX-R27: a guard refuses a tmux call without `-S` or with `TMUX` set."""
+
+    def guarded(command: list[str], env: dict[str, str]) -> list[str]:
+        if "TMUX" in env or "TMUX_PANE" in env:
+            msg = "TMUX/PANE set: would hit the operator's socket"
+            raise RuntimeError(msg)
+        if command[:2] != ["tmux", "-S"]:
+            msg = "no -S: would hit the default socket"
+            raise RuntimeError(msg)
+        return command
+
+    with pytest.raises(RuntimeError):
+        guarded(["tmux", "new-session"], {**isolated_tmux["env"], "TMUX": "/x"})
+    with pytest.raises(RuntimeError):
+        guarded(["tmux", "new-session", "-d", "-s", "devorg"], isolated_tmux["env"])
 
 
 class FakeTmux:

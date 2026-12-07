@@ -30,6 +30,30 @@ if TYPE_CHECKING:
 #: How a tmux command answers: (exit code, combined output).
 TmuxResult = tuple[int, str]
 
+#: The name of the one session the spec's tmux surface lives in (TMUX-R1).
+DEVORG = "devorg"
+
+
+def _as_int(value: str | None) -> int | None:
+    """``value`` as an int, or ``None`` when it is not one."""
+    if value is None or not value.isdigit():
+        return None
+    return int(value)
+
+
+def _window_target(window_id: str) -> str:
+    """A tmux window target for a window id (``window_id`` is ``@N``).
+
+    tmux resolves a bare ``@N`` as a session name for some subcommands, so the
+    window id is addressed through the exact ``devorg`` session it belongs to
+    (``devorg:@N``) — the id, never the window's name or index (TMUX-R26).
+    """
+    return f"{DEVORG}:{window_id}"
+
+
+#: Fields per line of ``list-windows``: id, index, role mark, issue mark.
+_WINDOW_FIELDS = 4
+
 
 class TmuxSessions:
     """Create, update, and repair ``devorg-`` tmux sessions from work-view rows.
@@ -175,6 +199,212 @@ class TmuxSessions:
                 if code != 0:
                     diagnostics.append(f"{target}: cannot unset {key}: {out.strip()}")
         return diagnostics
+
+    # --- The one-session frame (TMUX-R1, TMUX-R2, TMUX-R4, TMUX-R26) ---
+    #
+    # Slice #408 (issue #377): the spec's `devorg` session with one window per
+    # delivery. Today dev-org still makes a `devorg-<task>` session per
+    # delivery; these methods lay the single-session structure a delivery is
+    # bound into, leaving the legacy per-delivery sessions for the migration
+    # slice to drop.
+
+    def ensure_devorg_frame(self) -> list[str]:
+        """Make the one ``devorg`` session with window 0 = ``status`` and window 1 = ``loop``.
+
+        ``TMUX-R1`` — while the loop runs and a tmux server is up, exactly one
+        session named ``devorg`` exists. ``TMUX-R2`` — windows 0 and 1 are
+        ``status`` and ``loop`` whatever the operator's ``base-index``;
+        ``renumber-windows off`` is set so an index never moves; each window
+        carries its identity in ``@devorg_view``. ``TMUX-R4`` — a window's
+        name carries no state, so the fixed role name is written once and the
+        marks live in options. A failure is reported, never raised. Returns
+        diagnostics.
+        """
+        return (
+            self._ensure_devorg_session()
+            + self._ensure_role_window("status", 0)
+            + self._ensure_role_window("loop", 1)
+        )
+
+    def ensure_issue_window(self, issue: int) -> tuple[str | None, list[str]]:
+        """Give one issue its delivery window; return ``(window_id, diagnostics)``.
+
+        ``TMUX-R2`` — a delivery window is named by its issue number and sits
+        at the index of that number; when that index is taken (as for issue
+        #1, whose numeric index is the ``loop`` window) it takes the first
+        free index above 99 and keeps its name. No issue ever has two windows,
+        so an existing window with ``@devorg_issue == <issue>`` is returned
+        instead of a second one. ``TMUX-R26`` — the window is found by
+        ``@devorg_issue`` and addressed by its window id. ``TMUX-R4`` — the
+        name is the issue number alone. A failure is a diagnostic with
+        ``window_id`` ``None``, never raised.
+        """
+        existing = self._window_for(issue=issue)[0]
+        if existing is not None:
+            return existing, []
+        index = self._free_index(issue)
+        window_id, created = self._spawn_window(str(issue))
+        if window_id is None:
+            return None, [f"{DEVORG}: cannot create the window for issue {issue}: {created}"]
+        diagnostics = self._place_window(window_id, index)
+        code, out = self.run(
+            ["tmux", "set-window-option", "-t", _window_target(window_id), "@devorg_issue", str(issue)]
+        )
+        if code != 0:
+            diagnostics.append(f"{DEVORG}: cannot mark window {window_id}: {out.strip()}")
+        return window_id, diagnostics
+
+    def _ensure_devorg_session(self) -> list[str]:
+        """Create the ``devorg`` session when absent and pin its numbering."""
+        diagnostics: list[str] = []
+        code, _ = self.run(["tmux", "has-session", "-t", f"={DEVORG}"])
+        if code != 0:
+            code, out = self.run(["tmux", "new-session", "-d", "-s", DEVORG, "-n", "status"])
+            if code != 0:
+                return [f"{DEVORG}: cannot create the session: {out.strip()}"]
+        code, out = self.run(["tmux", "set-option", "-t", DEVORG, "renumber-windows", "off"])
+        if code != 0:
+            diagnostics.append(f"{DEVORG}: cannot pin renumber-windows: {out.strip()}")
+        return diagnostics
+
+    def _ensure_role_window(self, role: str, index: int) -> list[str]:
+        """Make the ``status``/``loop`` window sit at its fixed index with its mark.
+
+        A role window is claimed by ``@devorg_view``. When none is marked, an
+        unclaimed window already at the fixed index (the fresh session's
+        initial window) is reused rather than duplicated; otherwise a new
+        window is created and moved to the index. The mark and the index are
+        then set exactly, so the role and screen never disagree (TMUX-R7).
+        """
+        diagnostics: list[str] = []
+        window_id = self._window_for(role=role)[0]
+        if window_id is None:
+            window_id = self._first_unclaimed()
+        if window_id is None:
+            spawned, created = self._spawn_window(role)
+            if spawned is None:
+                diagnostics.append(f"{DEVORG}: cannot create the {role} window: {created}")
+            else:
+                window_id = spawned
+        at_index = self._index_of(window_id) if window_id is not None else None
+        if window_id is not None and at_index != index:
+            diagnostics.extend(self._place_window(window_id, index))
+        if window_id is not None:
+            code, out = self.run(
+                ["tmux", "set-window-option", "-t", _window_target(window_id), "@devorg_view", role]
+            )
+            if code != 0:
+                diagnostics.append(f"{DEVORG}: cannot mark {role}: {out.strip()}")
+        return diagnostics
+
+    def _spawn_window(self, name: str) -> tuple[str | None, str]:
+        """Create a new ``devorg`` window named ``name``; return ``(id, error)``.
+
+        A window is created at the next free index and returned by its window
+        id (``new-window -P``), never by name or position (TMUX-R26); the caller
+        places it at its final index with ``_place_window``.
+        """
+        code, out = self.run(
+            ["tmux", "new-window", "-d", "-P", "-F", "#{window_id}", "-t", f"={DEVORG}", "-n", name]
+        )
+        if code != 0:
+            return None, out.strip()
+        window_id = out.strip()
+        return window_id, ""
+
+    def _place_window(self, window_id: str, index: int) -> list[str]:
+        """Move one window (by its id) to ``index``; return diagnostics.
+
+        ``TMUX-R2`` — an index is fixed once ``renumber-windows off`` is set.
+        ``TMUX-R26`` — the destination is exact ``=devorg``; the window is
+        addressed by its window id.
+        """
+        code, out = self.run(["tmux", "move-window", "-s", window_id, "-t", f"={DEVORG}:{index}"])
+        if code != 0:
+            return [f"{DEVORG}: cannot place a window at index {index}: {out.strip()}"]
+        return []
+
+    def _windows(self) -> list[tuple[str, int, str | None, int | None]]:
+        """Every window of the ``devorg`` session as ``(id, index, role, issue)``.
+
+        Read once so a reconciler sees a stable picture. A window carries its
+        identity in ``@devorg_view`` (role) or ``@devorg_issue`` (delivery);
+        ``TMUX-R26`` finds a window by those marks, never by name or position.
+        """
+        code, out = self.run(
+            [
+                "tmux",
+                "list-windows",
+                "-t",
+                f"={DEVORG}",
+                "-F",
+                "#{window_id}|#{window_index}|#{@devorg_view}|#{@devorg_issue}",
+            ]
+        )
+        if code != 0:
+            return []
+        windows: list[tuple[str, int, str | None, int | None]] = []
+        for line in out.splitlines():
+            parts = line.split("|")
+            if len(parts) < _WINDOW_FIELDS:
+                continue
+            windows.append(
+                (
+                    parts[0],
+                    _as_int(parts[1]) or 0,
+                    (parts[2] or None),
+                    _as_int(parts[3]),
+                )
+            )
+        return windows
+
+    def _window_for(
+        self, *, role: str | None = None, issue: int | None = None
+    ) -> tuple[str | None, int | None]:
+        """One window's ``(id, index)`` by its identity mark, or ``(None, None)``."""
+        for window_id, index, win_role, win_issue in self._windows():
+            if role is not None and win_role == role:
+                return window_id, index
+            if issue is not None and win_issue == issue:
+                return window_id, index
+        return None, None
+
+    def _index_of(self, window_id: str | None) -> int | None:
+        """The current index of one window id, or ``None`` when it is gone."""
+        if window_id is None:
+            return None
+        for win_id, index, _role, _issue in self._windows():
+            if win_id == window_id:
+                return index
+        return None
+
+    def _first_unclaimed(self) -> str | None:
+        """A ``devorg`` window dev-org has not yet claimed, or ``None``.
+
+        The fresh session's initial window is unclaimed and should become the
+        ``status`` (or ``loop`` when it is the only one) window rather than be
+        duplicated; it may sit at any index, since the operator's ``base-index``
+        places it where it likes (TMUX-R2).
+        """
+        for window_id, _index, win_role, win_issue in self._windows():
+            if win_role is None and win_issue is None:
+                return window_id
+        return None
+
+    def _free_index(self, issue: int) -> int:
+        """The index a delivery window for ``issue`` should sit at.
+
+        Its own number when free; otherwise the first free index above 99, so
+        an issue whose number is already taken (issue #1, held by ``loop``)
+        keeps its name at a high index (TMUX-R2).
+        """
+        taken = {index for _, index, _, _ in self._windows()}
+        if issue not in taken:
+            return issue
+        index = 100
+        while index in taken:
+            index += 1
+        return index
 
     def _render_view(self, row: dict[str, object]) -> str | None:
         """The view command for one row: fixed command or rendered per row."""
