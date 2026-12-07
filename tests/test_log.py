@@ -1461,8 +1461,11 @@ def test_a_time_that_cannot_be_read_is_a_usage_error_with_nothing_on_stdout(
         "  next: dev-org log --help",
     ]
     # --until before --since, and --follow with --until, are the same kind of error.
+    # The inverted window is written with full dates, not clock times: a
+    # bare 09:00 reads as yesterday while the clock is before nine, which
+    # made this window valid (and the test red) between 08:00 and 09:00 UTC.
     for argv in (
-        ["log", "--since", "09:00", "--until", "08:00"],
+        ["log", "--since", "2026-12-02T09:00", "--until", "2026-12-02T08:00"],
         ["log", "--follow", "--until", "08:00"],
         ["log", "--until", "teatime"],
     ):
