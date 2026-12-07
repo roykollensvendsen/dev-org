@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli
-from dev_org.agents.remote_engine import RemoteEngine, build_remote_delivery_line
+from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport, build_remote_delivery_line
 from dev_org.cli import _delivery_lease
 from dev_org.core.delivery import DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
@@ -329,3 +329,117 @@ def test_a_switched_off_remote_node_is_refused_and_not_run_locally(
     assert "not running locally instead" in out
     _, claim = _delivery_lease(external_id="GH-292", run_token=_tok("new"))
     assert journal.claim(claim) is True  # the refusal released the lease
+
+
+class _AnsweringEngine:
+    """A dispatched engine double whose node answers the reachability probe."""
+
+    def __init__(self, *, reachable: bool, why: str = "") -> None:
+        self.reachable = reachable
+        self.why = why
+        self.ran = False
+
+    def node_answers(self) -> tuple[bool, str]:
+        return self.reachable, self.why
+
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        del task, attempt, mandate, budget, workspace
+        self.ran = True
+        return "a" * 40
+
+
+def test_a_node_that_does_not_answer_refuses_the_delivery_before_any_engine_runs(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """DEL-R42: an unreachable node refuses the delivery with node_unreachable.
+
+    The refusal comes before any engine runs and counts no attempt: the entry
+    releases the durable lease, the message names the node, the reason, and
+    the token ``node_unreachable``, and the next step offers the delivery
+    again. The engine session never started.
+    """
+    journal = OperationJournal()
+    pem = tmp_path / "dev-org-app.pem"
+    pem.write_text("pem")
+    engine = _AnsweringEngine(reachable=False, why="dev-org cannot reach targon: connection timed out")
+    built: list[object] = []
+
+    def remote_engine(**kwargs: object) -> _AnsweringEngine:
+        del kwargs
+        built.append(engine)
+        return engine
+
+    monkeypatch.setattr(cli, "PEM_FILE", pem)
+    monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
+    monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
+    monkeypatch.setattr(cli, "_remote_engine", staticmethod(remote_engine))
+    monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
+    monkeypatch.setenv("DEVORG_REMOTE_DISPATCH", "on")
+    args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo", node="targon")
+
+    code = cli._run_delivery(args, external_id="GH-201")  # noqa: SLF001 - direct entry test
+
+    assert code == 1
+    assert built == [engine]  # the node was probed, through the dispatched engine
+    assert engine.ran is False  # no engine session ran on the node
+    out = capsys.readouterr().out
+    assert "GH-201 was refused: the node targon does not answer (node_unreachable)" in out
+    assert "dev-org cannot reach targon: connection timed out" in out
+    assert "next: dev-org deliver 201" in out
+    # The refusal counts no attempt: the lease is back, a fresh run may take it.
+    _, claim = _delivery_lease(external_id="GH-201", run_token=_tok("new"))
+    assert journal.claim(claim) is True
+
+
+def test_a_node_that_answers_is_dispatched_to(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DEL-R42: a node that answers runs the engine; no refusal is printed."""
+    pem = tmp_path / "dev-org-app.pem"
+    pem.write_text("pem")
+    engine = _AnsweringEngine(reachable=True)
+    monkeypatch.setattr(cli, "PEM_FILE", pem)
+    monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
+    monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
+    monkeypatch.setattr(cli, "_remote_engine", staticmethod(lambda **_: engine))
+    monkeypatch.setenv("DEVORG_REMOTE_DISPATCH", "on")
+    args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo", node="targon")
+
+    dispatched = cli._dispatched_engine(  # noqa: SLF001 - direct unit of the probe gate
+        args,
+        delegate=_AnsweringEngine(reachable=True),
+        node_id="targon",
+        external_id="GH-201",
+    )
+
+    assert dispatched is engine  # the answering node is dispatched to
+
+
+def test_the_ssh_probe_reads_a_dead_node_as_an_answer_not_a_crash(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The transport's probe never raises: a dead node is ``(False, reason)``.
+
+    DEL-R42 puts the probe in the transport, where the connection detail
+    lives. A node whose ssh fails (refused, unknown host, timeout) answers
+    ``(False, reason)`` with the concrete cause; a node that answers ``true``
+    answers ``(True, "")``. The entry only reads the answer.
+    """
+    dead = tmp_path / "dead-ssh.sh"
+    dead.write_text(
+        "#!/bin/sh\necho 'ssh: connect to host node-targon port 22: Connection timed out' >&2\nexit 255\n"
+    )
+    dead.chmod(0o755)
+    alive = tmp_path / "alive-ssh.sh"
+    alive.write_text("#!/bin/sh\nexit 0\n")
+    alive.chmod(0o755)
+
+    reachable, why = SSHRemoteTransport(ssh_bin=str(alive)).probe(node_id="node-targon")
+    assert (reachable, why) == (True, "")
+
+    unreachable, why = SSHRemoteTransport(ssh_bin=str(dead)).probe(node_id="node-targon")
+    assert unreachable is False
+    assert "node-targon" in why  # the reason names the node and the concrete cause

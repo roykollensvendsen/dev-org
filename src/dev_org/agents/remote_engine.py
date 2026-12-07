@@ -45,6 +45,17 @@ class RemoteTransport(Protocol):
     reach or complete on the node raises ``EngineError``.
     """
 
+    def probe(self, *, node_id: str) -> tuple[bool, str]:
+        """Whether ``node_id`` answers right now; ``(False, reason)`` when not.
+
+        DEL-R42: a node that does not answer refuses the delivery before any
+        engine runs, so the entry asks the transport whether the node is there
+        before dispatching. The probe never raises: an unreachable node is an
+        answer (``False`` with the concrete reason), not a failure of the
+        probe itself.
+        """
+        ...
+
     def run_delivery(
         self,
         *,
@@ -69,6 +80,9 @@ class SSHRemoteTransport:
     silent fallback.
     """
 
+    #: Seconds the reachability probe waits for the node to answer (DEL-R42).
+    PROBE_TIMEOUT_S = 15
+
     def __init__(self, *, ssh_bin: str | None = None) -> None:
         """Bind the transport to the ssh executable (default: found on PATH)."""
         self.ssh_bin = ssh_bin or self._find_ssh()
@@ -81,6 +95,41 @@ class SSHRemoteTransport:
             msg = "ssh is not installed; cannot dispatch a delivery to a remote node"
             raise EngineError(msg)
         return found
+
+    def probe(self, *, node_id: str) -> tuple[bool, str]:
+        """Whether the node answers an ssh reachability probe (DEL-R42).
+
+        ``ssh -o BatchMode=yes`` never prompts for a secret: the node either
+        answers with its own credentials or it does not answer. Any failure —
+        a timeout, a refused connection, a missing host key — reads as
+        ``(False, reason)``: the refusal names the concrete cause, and the
+        probe itself never raises.
+        """
+        try:
+            done = subprocess.run(  # noqa: S603 - ssh with our own, fixed arguments
+                [
+                    self.ssh_bin,
+                    "-o",
+                    "BatchMode=yes",
+                    "-o",
+                    f"ConnectTimeout={self.PROBE_TIMEOUT_S}",
+                    node_id,
+                    "true",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=self.PROBE_TIMEOUT_S + 5,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return False, f"dev-org cannot reach {node_id}: connection timed out"
+        except OSError as error:
+            return False, f"dev-org cannot reach {node_id}: {error}"
+        if done.returncode != 0:
+            tail = (done.stderr or done.stdout).strip().splitlines()
+            detail = tail[-1] if tail else f"exit {done.returncode}"
+            return False, f"dev-org cannot reach {node_id}: {detail}"
+        return True, ""
 
     def run_delivery(self, *, node_id: str, workspace: str, command: str) -> str:
         """Run one delivery script on the node and return its commit sha.
@@ -126,6 +175,17 @@ class RemoteEngine:
         # The engine name stays the delegate's; the node is an attribute of the
         # run, recorded separately in evidence, not a second engine identity.
         self.engine_name = getattr(delegate, "engine_name", "acp")
+
+    def node_answers(self) -> tuple[bool, str]:
+        """Whether the node answers right now (DEL-R42); ``(False, reason)``.
+
+        The delivery entry asks this before any engine runs: a node that does
+        not answer refuses the delivery with ``node_unreachable``, and the
+        reason names the concrete cause the transport saw. The probe belongs
+        to the transport, never to the caller: the entry does not know how the
+        node is reached.
+        """
+        return self.transport.probe(node_id=self.node_id)
 
     def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
         """Run the delegate engine's delivery session on the remote node.

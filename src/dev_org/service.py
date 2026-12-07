@@ -2091,15 +2091,19 @@ def _remote_engine(*, delegate: EngineAdapter, node_id: str) -> EngineAdapter | 
 
 
 def _dispatched_engine(
-    args: argparse.Namespace, *, delegate: EngineAdapter, node_id: str
+    args: argparse.Namespace, *, delegate: EngineAdapter, node_id: str, external_id: str
 ) -> EngineAdapter | None:
     """The engine routed to a named remote node, or None with the reason printed.
 
-    Two refusals, neither of which runs the engine locally instead. Remote
+    Three refusals, none of which runs the engine locally instead. Remote
     runs are off until the operator switches them on (issue #292): a rented
     node costs money, so a switched-off node is refused by name before any
     transport is built. A switched-on node that cannot be dispatched (no ssh)
-    is a concrete blockage (issue #201). The caller releases its lease.
+    is a concrete blockage (issue #201). And a node that does not answer
+    refuses the delivery with ``node_unreachable`` before any engine runs
+    (DEL-R42): the probe is the transport's own, and the refusal counts no
+    attempt — the entry releases the lease and exits. The caller releases its
+    lease.
     """
     if not _remote_dispatch_enabled():
         print(  # noqa: T201
@@ -2114,6 +2118,20 @@ def _dispatched_engine(
             f"dev-org {_verb(args)}: node {node_id} is not available for a remote dispatch; "
             "no ssh transport or no delegated engine; not running locally instead."
         )
+        return None
+    # DEL-R42: before any engine runs, the node must answer. The probe belongs
+    # to the transport; the entry only reads its answer. A node that does not
+    # answer refuses the delivery with node_unreachable and the concrete cause,
+    # and counts no attempt: the entry releases the lease and exits.
+    probe = getattr(dispatched, "node_answers", None)
+    if callable(probe):
+        reachable, why = probe()
+        if not reachable:
+            number = external_id.removeprefix("GH-")
+            print(f"error: {external_id} was refused: the node {node_id} does not answer (node_unreachable)")  # noqa: T201
+            print(f"  why:  {why}")  # noqa: T201
+            print(f"  next: dev-org deliver {number}")  # noqa: T201
+            return None
     return dispatched
 
 
@@ -2207,7 +2225,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     # A node that cannot be dispatched (no ssh) makes this a concrete blockage,
     # never a silent local run.
     if node_id and node_id != "local":
-        dispatched = _dispatched_engine(args, delegate=engine, node_id=node_id)
+        dispatched = _dispatched_engine(args, delegate=engine, node_id=node_id, external_id=external_id)
         if dispatched is None:
             journal.release(claim_key)
             return 1
