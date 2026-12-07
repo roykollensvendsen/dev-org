@@ -421,9 +421,11 @@ class Repair:
 class ProjectBoard(Protocol):
     """What the core needs of a project board, and nothing more.
 
-    GitHub implements it in :mod:`dev_org.gateway.github`; a stand-in
-    implements it in tests. A read that fails raises :class:`BoardUnreadableError`;
-    a write that fails raises :class:`BoardWriteError`.
+    GitHub implements it in the gateway's adapter; a stand-in implements it
+    in tests. The core names no concrete adapter here (A77): it depends on
+    this contract and nothing else. A read that fails raises
+    :class:`BoardUnreadableError`; a write that fails raises
+    :class:`BoardWriteError`.
     """
 
     def read_board(self) -> BoardSnapshot:
