@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 import jwt
 
+from dev_org.core.board_states import BoardCard, BoardSnapshot, BoardUnreadableError, BoardWriteError
 from dev_org.gateway.migration import WORK_V1
 
 if TYPE_CHECKING:
@@ -73,10 +74,19 @@ def _priority_from_labels(labels: list[dict[str, Any]]) -> str:
     return "P2"
 
 
+def _card_column(item: dict[str, Any]) -> str:
+    """The Status column of one project item, or empty when it has none."""
+    for value in (item.get("fieldValues") or {}).get("nodes") or []:
+        field = value.get("field") or {}
+        if field.get("name") == "Status":
+            return str(value.get("name") or "")
+    return ""
+
+
 class GitHubAdapter:
     """Talk to GitHub as the dev-org-app installation."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - credentials, target and test seam are distinct inputs
         self,
         *,
         app_id: int,
@@ -84,6 +94,7 @@ class GitHubAdapter:
         repo: str,
         host: str = "api.github.com",
         gh_runner: Callable[[Sequence[str], Mapping[str, str]], tuple[int, str, str]] | None = None,
+        project_number: int | None = None,
     ) -> None:
         """Bind the adapter to the app credentials and the target repository.
 
@@ -98,6 +109,12 @@ class GitHubAdapter:
         self.repo = repo
         self.host = host
         self._gh_runner = gh_runner
+        #: The number of the GitHub project that is dev-org's board. The
+        #: project is created by the operator (or, once built, ``init``);
+        #: when absent, a board command is a concrete error, never a guess.
+        self.project_number = project_number
+        #: The project's ids, read once and reused by this adapter's writes.
+        self._project: dict[str, Any] | None = None
 
     def _key(self) -> str:
         """Read the private key once and cache it."""
@@ -287,6 +304,19 @@ class GitHubAdapter:
         number = external_id.removeprefix("GH-")
         self._api("PATCH", f"/repos/{self.repo}/issues/{number}", body={"labels": list(labels)})
 
+    def label_names(self) -> list[str]:
+        """Every label name the repository has, for the BOARD-R9 table check."""
+        labels = self._api_list("GET", f"/repos/{self.repo}/labels?per_page=100")
+        return [str(label.get("name") or "") for label in labels]
+
+    def create_label(self, name: str, description: str) -> None:
+        """Create one missing label with its description (BOARD-R9).
+
+        Never called for an ``area:`` label: that family is the writer's.
+        An existing label is left alone, so its colour and description stay.
+        """
+        self._api("POST", f"/repos/{self.repo}/labels", body={"name": name, "description": description})
+
     def add_issue_label(self, external_id: str, label: str) -> None:
         """Add one label to an issue, leaving its other labels alone.
 
@@ -324,6 +354,283 @@ class GitHubAdapter:
     def mark_pr_ready(self, pr: str) -> None:
         """Take a draft pull request out of draft (a ``finish`` proposal)."""
         self._api("PATCH", f"/repos/{self.repo}/pulls/{pr}", body={"draft": False})
+
+    # -- ProjectBoard contract (BOARD-R2, BOARD-R17-R22) ---------------------
+
+    def _graphql(self, query: str, variables: dict[str, object] | None = None) -> JSON:
+        """POST one GraphQL query as the installation.
+
+        GitHub Projects v2 has no REST surface, so the board is read and
+        written here. A GraphQL answer with ``errors`` is a concrete
+        failure, never a silently empty board.
+        """
+        token = self._installation_token()
+        req = self._request(
+            "POST",
+            "/graphql",
+            headers={"Authorization": f"Bearer {token}"},
+            body={"query": query, "variables": variables or {}},
+        )
+        answer = self._call(req)
+        if answer.get("errors"):
+            msg = f"github graphql: {answer['errors']}"
+            raise RuntimeError(msg)
+        data = answer.get("data")
+        return data if isinstance(data, dict) else {}
+
+    _PROJECT_QUERY = """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    projectV2(number: $number) {
+      id
+      shortDescription
+      fields(first: 50) {
+        nodes {
+          ... on ProjectV2SingleSelectField { id name options { id name } }
+          ... on ProjectV2Field { id name }
+        }
+      }
+      items(first: 100) {
+        nodes {
+          id
+          content { ... on Issue { number } }
+          fieldValues(first: 20) {
+            nodes {
+              ... on ProjectV2ItemFieldSingleSelectValue {
+                name
+                field { ... on ProjectV2SingleSelectField { name } }
+              }
+              ... on ProjectV2ItemFieldTextValue {
+                text
+                field { ... on ProjectV2Field { name } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+    def _load_project(self) -> dict[str, Any]:
+        """Read the project once: its id, fields, options, items and stamp."""
+        if self._project is None:
+            if self.project_number is None:
+                msg = "the project board is not named in the settings"
+                raise RuntimeError(msg)
+            owner, _, name = self.repo.partition("/")
+            data = self._graphql(
+                self._PROJECT_QUERY,
+                {"owner": owner, "name": name, "number": self.project_number},
+            )
+            project = ((data.get("repository") or {}).get("projectV2")) or {}
+            if not project.get("id"):
+                msg = f"no project {self.project_number} on {self.repo}"
+                raise RuntimeError(msg)
+            self._project = project
+        return self._project
+
+    def _fields(self) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """The ``Status`` and ``Now`` fields of the project."""
+        status = now = None
+        for field in (self._load_project().get("fields") or {}).get("nodes") or []:
+            if field.get("name") == "Status":
+                status = field
+            elif field.get("name") == "Now":
+                now = field
+        return status, now
+
+    def _items(self) -> dict[str, dict[str, Any]]:
+        """The project's items by issue number."""
+        items: dict[str, dict[str, Any]] = {}
+        for item in (self._load_project().get("items") or {}).get("nodes") or []:
+            number = (item.get("content") or {}).get("number")
+            if number is not None:
+                items[str(number)] = item
+        return items
+
+    def read_board(self) -> BoardSnapshot:
+        """The project's columns, cards and short description."""
+        try:
+            project = self._load_project()
+            status, _ = self._fields()
+        except RuntimeError as error:
+            raise BoardUnreadableError(str(error)) from error
+        columns = tuple(option.get("name", "") for option in (status or {}).get("options") or [])
+        cards: list[BoardCard] = []
+        for number, item in sorted(self._items().items(), key=lambda pair: int(pair[0])):
+            column = now = ""
+            for value in (item.get("fieldValues") or {}).get("nodes") or []:
+                field = value.get("field") or {}
+                if field.get("name") == "Status":
+                    column = str(value.get("name") or "")
+                elif field.get("name") == "Now":
+                    now = str(value.get("text") or "")
+            cards.append(BoardCard(number=number, column=column, now=now))
+        return BoardSnapshot(
+            columns=columns,
+            cards=tuple(cards),
+            short_description=str(project.get("shortDescription") or ""),
+        )
+
+    def _write(self, query: str, variables: dict[str, object], what: str) -> None:
+        """One board mutation; a failure is a retryable write error."""
+        try:
+            self._graphql(query, variables)
+        except RuntimeError as error:
+            msg = f"{what}: {error}"
+            raise BoardWriteError(msg) from error
+        self._project = None
+
+    def _place(self, item_id: str, column: str, position: int | None) -> None:
+        """Set the column, then put the card at the position within it."""
+        status, _ = self._fields()
+        project_id = self._load_project()["id"]
+        if status is None:
+            msg = "the board has no Status field"
+            raise BoardWriteError(msg)
+        option = next(
+            (option for option in (status or {}).get("options") or [] if option.get("name") == column),
+            None,
+        )
+        if option is None:
+            msg = f"the board has no {column} column"
+            raise BoardWriteError(msg)
+        self._write(
+            """
+mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+  updateProjectV2ItemFieldValue(input: {
+    projectId: $project, itemId: $item, fieldId: $field,
+    value: {singleSelectOptionId: $option}}) { projectV2Item { id } }
+}""",
+            {"project": project_id, "item": item_id, "field": status["id"], "option": option["id"]},
+            f"moving #{item_id} to {column}",
+        )
+        if position is not None:
+            self._reorder(item_id, column, position)
+
+    def _reorder(self, item_id: str, column: str, position: int) -> None:
+        """Place one card at a position by naming the card it follows."""
+        project_id = self._load_project()["id"]
+        items = self._items()
+        number = next((n for n, item in items.items() if item["id"] == item_id), None)
+        in_column = [n for n in sorted(items, key=int) if n != number and _card_column(items[n]) == column]
+        after = None
+        if position > 0 and position - 1 < len(in_column):
+            after = items[in_column[position - 1]]["id"]
+        self._write(
+            """
+mutation($project: ID!, $item: ID!, $after: ID) {
+  updateProjectV2ItemPosition(input: {projectId: $project, itemId: $item, afterId: $after}) {
+    clientMutationId } }""",
+            {"project": project_id, "item": item_id, "after": after},
+            f"placing #{item_id}",
+        )
+
+    def _issue_node_id(self, issue: str) -> str:
+        """The GraphQL node id of one issue."""
+        number = issue.removeprefix("GH-")
+        data = self._api("GET", f"/repos/{self.repo}/issues/{number}")
+        node = data.get("node_id")
+        if not isinstance(node, str):
+            msg = f"issue #{number} has no node id"
+            raise BoardWriteError(msg)
+        return node
+
+    def create_column(self, name: str) -> None:
+        """Add one missing ``Status`` value, keeping the existing ones."""
+        status, _ = self._fields()
+        if status is None:
+            msg = "the board has no Status field"
+            raise BoardWriteError(msg)
+        options = [
+            {"name": option["name"], "description": "", "color": "GRAY"}
+            for option in status.get("options") or []
+        ]
+        options.append({"name": name, "description": "", "color": "GRAY"})
+        self._write(
+            """
+mutation($field: ID!, $options: [ProjectV2SingleSelectFieldOptionInput!]!) {
+  updateProjectV2Field(input: {fieldId: $field, singleSelectOptions: $options}) {
+    projectV2Field { ... on ProjectV2SingleSelectField { id } } } }""",
+            {"field": status["id"], "options": options},
+            f"creating the {name} column",
+        )
+
+    def add_card(self, issue: str, column: str, now: str, position: int | None = None) -> None:
+        """Add one issue's card, then set its column, Now and place."""
+        project_id = self._load_project()["id"]
+        content = self._issue_node_id(issue)
+        try:
+            answer = self._graphql(
+                """
+mutation($project: ID!, $content: ID!) {
+  addProjectV2ItemById(input: {projectId: $project, contentId: $content}) { item { id } } }""",
+                {"project": project_id, "content": content},
+            )
+        except RuntimeError as error:
+            msg = f"adding #{issue}: {error}"
+            raise BoardWriteError(msg) from error
+        item_id = (((answer.get("addProjectV2ItemById") or {}).get("item")) or {}).get("id")
+        if not item_id:
+            msg = f"adding #{issue} returned no item"
+            raise BoardWriteError(msg)
+        self._project = None
+        self._place(item_id, column, position)
+        self.set_now(issue, now)
+
+    def remove_card(self, issue: str) -> None:
+        """Remove one issue's card from the project."""
+        item = self._items().get(issue)
+        if item is None:
+            return
+        project_id = self._load_project()["id"]
+        self._write(
+            """
+mutation($project: ID!, $item: ID!) {
+  deleteProjectV2Item(input: {projectId: $project, itemId: $item}) { deletedItemId } }""",
+            {"project": project_id, "item": item["id"]},
+            f"removing #{issue}",
+        )
+
+    def move_card(self, issue: str, column: str, position: int | None = None) -> None:
+        """Move one issue's card to a column and position."""
+        item = self._items().get(issue)
+        if item is None:
+            msg = f"#{issue} has no card to move"
+            raise BoardWriteError(msg)
+        self._place(item["id"], column, position)
+
+    def set_now(self, issue: str, now: str) -> None:
+        """Write the ``Now`` text field of one card."""
+        item = self._items().get(issue)
+        _, field = self._fields()
+        if item is None or field is None:
+            msg = f"#{issue} has no card or the board has no Now field"
+            raise BoardWriteError(msg)
+        project_id = self._load_project()["id"]
+        self._write(
+            """
+mutation($project: ID!, $item: ID!, $field: ID!, $text: String!) {
+  updateProjectV2ItemFieldValue(input: {
+    projectId: $project, itemId: $item, fieldId: $field, value: {text: $text}}) {
+    projectV2Item { id } } }""",
+            {"project": project_id, "item": item["id"], "field": field["id"], "text": now},
+            f"writing Now of #{issue}",
+        )
+
+    def set_short_description(self, text: str) -> None:
+        """Write the project's short description: the stamp (BOARD-R3)."""
+        project_id = self._load_project()["id"]
+        self._write(
+            """
+mutation($project: ID!, $text: String!) {
+  updateProjectV2(input: {projectId: $project, shortDescription: $text}) {
+    projectV2 { id } } }""",
+            {"project": project_id, "text": text},
+            "writing the stamp",
+        )
 
     # -- export (section 4: dev-org.work.v1) -------------------------------
 

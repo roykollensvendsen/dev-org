@@ -25,7 +25,8 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue, expected_files, select
+from dev_org.core.board import AttemptText, BoardIssue, declared_files, edit_notice, pick
+from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -51,11 +52,12 @@ class BoardLoop:
         *,
         fetch: Callable[[], list[BoardIssue]],
         deliver: Callable[[BoardIssue], object],
-        select_fn: Callable[..., BoardIssue | None] = select,
+        select_fn: Callable[..., BoardIssue | None] = pick,
         on_event: Callable[[str, dict[str, object]], None] | None = None,
         stop_requested: Callable[[], bool] | None = None,
         reconcile: Callable[[bool], list[object]] | None = None,
         log: LoopLog | None = None,
+        keep_board: Callable[[list[BoardIssue]], None] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -76,6 +78,13 @@ class BoardLoop:
         look that starts nothing, and ``loop stopped`` at the end, and
         closes the starts a dead loop left behind. It is optional so a
         caller that only needs the selection keeps the old surface.
+
+        ``keep_board`` is the board-keeping step run at every look with the
+        open issues (BOARD-R21). It is the caller's composition of the facts
+        and a :class:`~dev_org.core.board_states.BoardKeeper`, so the loop
+        stays unaware of how the board is read. A board that cannot be read
+        makes the loop pick nothing (BOARD-R39); a failed write is reported
+        and deliveries go on, and the keeper retries it at the next look.
         """
         self.fetch = fetch
         self.deliver = deliver
@@ -83,6 +92,7 @@ class BoardLoop:
         self.on_event = on_event or _no_event
         self.reconcile = reconcile
         self.log = log
+        self.keep_board = keep_board
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
         self._running_issues: list[int] = []
@@ -98,6 +108,11 @@ class BoardLoop:
         #: selection as its age, so a long-waiting issue is not starved
         #: (issue #335 AC5, ADR-DEV-023: anti-starvation aging).
         self._first_seen: dict[str, int] = {}
+        #: What each attempt started with, so a later edit is noticed once
+        #: without changing the attempt's text (BOARD-R42).
+        self._attempt_text: dict[str, AttemptText] = {}
+        #: Issues whose edit line was already written: one line each.
+        self._reported_edits: set[str] = set()
         self._round = 0
         self._stop_requested = False
         self._remote_stop = stop_requested if stop_requested is not None else _never_stop
@@ -123,6 +138,24 @@ class BoardLoop:
         """Whether the loop should stop at the next boundary."""
         return self.requested_stop
 
+    def _keep_board(self, issues: list[BoardIssue]) -> bool:
+        """Run the board-keeping step at this look; False when it cannot run.
+
+        BOARD-R39: when the board cannot be read, the loop picks nothing and
+        never from a copy it remembers. When only a write fails, deliveries
+        go on and the keeper tries the write again at the next look.
+        """
+        if self.keep_board is None:
+            return True
+        try:
+            self.keep_board(issues)
+        except BoardUnreadableError as error:
+            self._emit("board.unreadable", {"error": str(error)})
+            return False
+        except BoardWriteError as error:
+            self._emit("board.write_failed", {"error": str(error)})
+        return True
+
     def run_once(self) -> BoardIssue | None:
         """One pass: fetch, choose, deliver. Returns the chosen issue or None.
 
@@ -132,6 +165,9 @@ class BoardLoop:
         caller decides whether to wait and re-fetch.
         """
         issues = self.fetch()
+        if not self._keep_board(issues):
+            return None
+        self._notice_edits(issues)
         self._round += 1
         for issue in issues:
             if issue.external_id not in self._first_seen:
@@ -153,8 +189,13 @@ class BoardLoop:
             self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
             return None
         self._started.add(chosen.external_id)
-        files = expected_files(chosen.body)
+        files = declared_files(chosen)
         self._running_files.append(files)
+        self._attempt_text[chosen.external_id] = AttemptText(
+            external_id=chosen.external_id,
+            body=chosen.body,
+            ready="ready" in chosen.labels,
+        )
         number = _issue_number(chosen)
         if number is not None:
             self._running_issues.append(number)
@@ -253,7 +294,7 @@ class BoardLoop:
             number = _issue_number(issue)
             if number is None:
                 continue
-            if any(expected_files(issue.body) & files for files in occupied):
+            if any(declared_files(issue) & files for files in occupied):
                 overlapping.append(number)
         if overlapping:
             self.log.idle(
@@ -264,6 +305,36 @@ class BoardLoop:
             )
         else:
             self.log.idle(reason="nothing_ready", waiting=waiting, running=running)
+
+    def _notice_edits(self, issues: list[BoardIssue]) -> None:
+        """Write one ``issue.edited`` line for a change since an attempt started.
+
+        The attempt itself is untouched: it already has the text it started
+        with (BOARD-R42). An issue that left the open board is skipped here,
+        because a merged delivery and a closed issue look the same from the
+        open list; the delivery path owns that ending.
+        """
+        by_id = {issue.external_id: issue for issue in issues}
+        for external_id, started in self._attempt_text.items():
+            if external_id in self._reported_edits:
+                continue
+            current = by_id.get(external_id)
+            if current is None:
+                continue
+            notice = edit_notice(started, current)
+            if notice is None:
+                continue
+            self._reported_edits.add(external_id)
+            self._emit("issue.edited", {"external_id": external_id, **notice})
+            if self.log is not None:
+                number = _issue_number(current)
+                if number is not None:
+                    self.log.edited(
+                        issue=number,
+                        change=[notice["change"]],
+                        by=notice["by"],
+                        next=notice["next"],
+                    )
 
     def _emit(self, event_type: str, payload: dict[str, object]) -> None:
         """Send one loop event to the audit sink."""

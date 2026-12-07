@@ -18,10 +18,18 @@ does not use priority labels still works.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, READY_LABEL, TYPE_EPIC_LABEL
+from dev_org.core.labels import (
+    NEEDS_HUMAN_LABEL,
+    NEEDS_SPLIT_LABEL,
+    READY_LABEL,
+    TYPE_EPIC_LABEL,
+    priority_label,
+    type_labels,
+)
+from dev_org.core.slice_parser import ParsedSlice, parse_issue
 
 if TYPE_CHECKING:
     import collections.abc
@@ -51,6 +59,15 @@ class BoardIssue:
     #: resolved by the caller so the selector stays pure. Non-empty means the
     #: issue must wait.
     blocked_by: frozenset[str] = frozenset()
+    #: Issue number -> ``open``, ``completed`` or ``not_planned``, for the
+    #: numbers under ``## Depends on`` that the caller resolved (BOARD-R13).
+    dependencies: collections.abc.Mapping[str, str] = field(default_factory=dict)
+    #: Whether the ``ready`` label was set by someone other than the operator
+    #: (or dev-org on an approved split); such an issue waits (BOARD-R13).
+    ready_by_operator: bool = True
+    #: Whether the body or labels changed after the attempt started
+    #: (BOARD-R42). The attempt keeps the text it started with.
+    edited_by_other: bool = False
 
 
 def parse_blocked_by(body: str) -> frozenset[str]:
@@ -333,18 +350,173 @@ def inherited_priorities(
     return effective
 
 
+def read_slice(issue: BoardIssue, issues: collections.abc.Iterable[BoardIssue] = ()) -> ParsedSlice:
+    """Parse one issue with the board facts the grammar's checks need.
+
+    The peers on the open board give the epic numbers, the issue numbers and
+    the dependency graph, so ``bad_epic``, ``bad_depends`` and ``circle``
+    are judged from what is known, never guessed. A dependency that is not
+    on the open board is a closed issue and counts as an issue here.
+    """
+    peers = list(issues)
+    numbers = {_number(peer) for peer in peers}
+    epic_numbers = {_number(peer) for peer in peers if "type:epic" in peer.labels}
+    known = numbers | {_number(issue)} | {int(n) for n in issue.dependencies if n.isdigit()}
+    graph = {_number(peer): parse_issue(peer.body).depends_on for peer in peers}
+    return parse_issue(
+        issue.body,
+        title=issue.title,
+        labels=issue.labels,
+        epic_numbers=epic_numbers,
+        known_issues=known,
+        self_number=_number(issue),
+        dependency_graph=graph,
+    )
+
+
+def declared_files(issue: BoardIssue) -> frozenset[str]:
+    """The expected files the grammar reads from an issue's body."""
+    return frozenset(parse_issue(issue.body).expected_files)
+
+
+def _paths_overlap(one: str, other: str) -> bool:
+    """Whether two paths name one file, or a directory holds the other."""
+    if one == other:
+        return True
+    return (one.endswith("/") and other.startswith(one)) or (other.endswith("/") and one.startswith(other))
+
+
+def files_overlap(one: collections.abc.Iterable[str], other: collections.abc.Iterable[str]) -> bool:
+    """Whether two file lists share a path, directly or through a directory."""
+    return any(_paths_overlap(a, b) for a in one for b in other)
+
+
+def slice_reasons(  # noqa: C901 - one list of independent gates
+    issue: BoardIssue,
+    issues: collections.abc.Iterable[BoardIssue] = (),
+) -> list[str]:
+    """Every reason the issue is not a pickable slice now, in reading order.
+
+    An empty list means the issue is a slice: one type label, one priority
+    for a delivery, ``ready`` from the operator, no ``needs:`` label, no
+    fault from the parser, every dependency closed as completed, and no open
+    pull request or branch. A label outside the table never adds a reason
+    (BOARD-R11); an issue without exactly one type label or a delivery
+    without exactly one priority label waits, never guessed (BOARD-R10).
+    """
+    types = type_labels(issue.labels)
+    if len(types) == 1 and types[0] == "type:epic":
+        return ["it is an epic, not a delivery"]
+    parsed = read_slice(issue, issues)
+    reasons = [fault.words for fault in parsed.faults]
+    if READY_LABEL not in issue.labels:
+        reasons.append("it is not labelled ready")
+    elif not issue.ready_by_operator:
+        reasons.append("ready set by someone else")
+    if issue.edited_by_other:
+        reasons.append("edited by someone else")
+    if "needs:human" in issue.labels:
+        reasons.append("it needs a human decision")
+    if "needs:split" in issue.labels:
+        reasons.append("it must be split first")
+    for number in parsed.depends_on:
+        state = issue.dependencies.get(str(number))
+        if state == "open":
+            reasons.append(f"waits for #{number} to merge")
+        elif state == "not_planned":
+            reasons.append(f"#{number} closed, not done")
+    if issue.has_open_pr:
+        reasons.append("it already has an open PR")
+    if issue.has_branch:
+        reasons.append("a branch already exists for it")
+    return reasons
+
+
+def pick(
+    issues: list[BoardIssue],
+    *,
+    running_files: collections.abc.Iterable[frozenset[str]] = (),
+    age: collections.abc.Mapping[str, int] | None = None,
+    on_skip: collections.abc.Callable[[BoardIssue, str], None] | None = None,
+) -> BoardIssue | None:
+    """The next slice: lowest priority number, then lowest issue number.
+
+    A slice sharing a file with a delivery in flight is held and the walk
+    goes on down the order (BOARD-R16); a directory in either list holds
+    every path under it. ``age`` is accepted for callers of the older
+    selection and deliberately ignored: waiting never raises an issue's
+    priority (BOARD-R15). Each hold is reported through ``on_skip``.
+    """
+    del age  # BOARD-R15: priority then number, never aging
+    occupied = [frozenset(files) for files in running_files if files]
+    candidates = [issue for issue in issues if not slice_reasons(issue, issues)]
+    ordered = sorted(candidates, key=_pick_key)
+    for issue in ordered:
+        mine = declared_files(issue)
+        if any(files_overlap(mine, other) for other in occupied):
+            if on_skip is not None:
+                on_skip(issue, "its expected files overlap a delivery in flight")
+            continue
+        return issue
+    return None
+
+
+def _pick_key(issue: BoardIssue) -> tuple[int, int]:
+    """Priority band then issue number: the order of BOARD-R15."""
+    label = priority_label(issue.labels)
+    band = int(label.removeprefix("prio:")) if label is not None else 9
+    return band, _number(issue)
+
+
+@dataclass(frozen=True)
+class AttemptText:
+    """What one attempt started with, kept to notice a later edit (BOARD-R42)."""
+
+    external_id: str
+    body: str
+    ready: bool
+
+
+def edit_notice(started: AttemptText, current: BoardIssue) -> dict[str, str] | None:
+    """The one ``issue.edited`` payload for a change since the attempt started.
+
+    None when nothing changed: the attempt's text is unchanged, and no line
+    is written. When ``ready`` was taken off the next attempt waits; a body
+    edit by anyone but the operator also holds it (BOARD-R13). The payload
+    has the fields the log page requires: ``change``, ``by`` and ``next``.
+    """
+    ready_now = READY_LABEL in current.labels
+    if current.body == started.body and ready_now == started.ready:
+        return None
+    change = "the body" if current.body != started.body else "ready"
+    if not ready_now:
+        next_step = "waiting: not marked ready"
+    elif not started.ready:
+        next_step = "ready added"
+    else:
+        next_step = "the attempt keeps its text"
+    return {"change": change, "by": "someone else", "next": next_step}
+
+
 __all__ = [
     "READY_LABEL",
+    "AttemptText",
     "BoardIssue",
+    "declared_files",
+    "edit_notice",
     "effective_priority",
     "eligible",
     "expected_files",
+    "files_overlap",
     "has_expected_files",
     "inherited_priorities",
     "overlap_partners",
     "parse_blocked_by",
+    "pick",
     "priority_of",
+    "read_slice",
     "ready_reasons",
     "select",
+    "slice_reasons",
     "wait_reasons",
 ]

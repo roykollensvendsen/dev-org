@@ -10,31 +10,52 @@ so the rhythm and the safety are verified without any external dependency.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import tempfile
 
 from dev_org import cli
 from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
+from dev_org.core.log import FileLogStore, LoopLog
 from dev_org.gateway.local import LocalBoard
 
 
 def issue(number: str, **kwargs: object) -> BoardIssue:
     """A board issue with the given fields, defaults for the rest.
 
-    The ``ready`` label and an expected-files body are always present, so a
-    run-of-the-mill delivery is eligible; a test pinning another gate (an
+    The labels and body of a slice are always present (one type, one
+    priority, ``ready``, and a BOARD-R4 body with expected files), so a
+    run-of-the-mill delivery is a slice; a test pinning another gate (an
     epic, an open PR) still reaches that gate.
     """
-    labels = frozenset(kwargs.get("labels", ())) | {"ready"}  # type: ignore[arg-type]
+    labels = set(kwargs.get("labels", ()))  # type: ignore[arg-type]
+    labels.add("ready")
+    if not any(label.startswith("type:") for label in labels):
+        labels.add("type:delivery")
+    if not any(label.startswith("prio:") for label in labels):
+        labels.add("prio:2")
+    body = str(kwargs.get("body", "- src/x.py\n"))
+    depends = kwargs.get("depends", ())
+    if "## Why" not in body:
+        files = [line[2:] for line in body.splitlines() if line.startswith("- ")] or ["src/x.py"]
+        depends_lines = "\n".join(f"- #{number}" for number in depends) or "- nothing"  # type: ignore[union-attr]
+        body = (
+            "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
+            "## Expected files\n\n"
+            + "\n".join(f"- {path}" for path in files)
+            + f"\n\n## Depends on\n\n{depends_lines}\n"
+        )
     return BoardIssue(
         external_id=number,
         title=f"issue {number}",
-        labels=labels,
+        labels=frozenset(labels),
         has_open_pr=bool(kwargs.get("has_open_pr", False)),
         has_branch=bool(kwargs.get("has_branch", False)),
-        body=str(kwargs.get("body", "## Expected files\n- src/x.py\n")),
+        body=body,
         blocked_by=frozenset(kwargs.get("blocked_by", ())),  # type: ignore[arg-type]
+        dependencies=kwargs.get("dependencies", {}),  # type: ignore[arg-type]
     )
 
 
@@ -83,51 +104,28 @@ def test_the_loop_picks_and_delivers_the_one_clear_issue():
 
 
 def test_a_newly_unblocked_high_priority_issue_wins_the_next_cycle():
-    """Precedence at the next selection (A87).
+    """A blocked high band never hides other work; once it clears it wins.
 
-    A high-priority issue that becomes startable is chosen at the next
-    cycle. Cycle 1: the prio:1 issue is blocked by its dependency, and the
-    dependency inherits prio:1 (AC6), so it is delivered first — that is
-    the work that unblocks the high band. Cycle 2: with the dependency
-    gone the prio:1 is startable and wins the next choice over the still
-    eligible lower-priority issue — fresh choice each cycle.
+    Cycle 1: the prio:1 issue waits on #9, which is still open, so the
+    work-conserving choice is #2 (prio:3, the lower number). Cycle 2: #9 is
+    closed as completed, the prio:1 issue is a slice, and the fresh choice
+    takes it over #2.
     """
     boards = iter(
         [
             [
-                BoardIssue(
-                    external_id="1",
-                    title="high",
-                    labels=frozenset({"ready", "type:delivery", "prio:1"}),
-                    body="## Expected files\n- src/a.py\n",
-                    blocked_by=frozenset({"9"}),
+                issue(
+                    "1",
+                    labels=("prio:1",),
+                    depends=("9",),
+                    dependencies={"9": "open"},
+                    body="- src/a.py\n",
                 ),
-                BoardIssue(
-                    external_id="2",
-                    title="low",
-                    labels=frozenset({"ready", "type:delivery", "prio:3"}),
-                    body="## Expected files\n- src/b.py\n",
-                ),
-                BoardIssue(
-                    external_id="9",
-                    title="dep",
-                    labels=frozenset({"ready", "type:delivery", "prio:3"}),
-                    body="## Expected files\n- src/c.py\n",
-                ),
+                issue("2", labels=("prio:3",), body="- src/b.py\n"),
             ],
             [
-                BoardIssue(
-                    external_id="1",
-                    title="high",
-                    labels=frozenset({"ready", "type:delivery", "prio:1"}),
-                    body="## Expected files\n- src/a.py\n",
-                ),
-                BoardIssue(
-                    external_id="2",
-                    title="low",
-                    labels=frozenset({"ready", "type:delivery", "prio:3"}),
-                    body="## Expected files\n- src/b.py\n",
-                ),
+                issue("1", labels=("prio:1",), body="- src/a.py\n"),
+                issue("2", labels=("prio:3",), body="- src/b.py\n"),
             ],
         ]
     )
@@ -143,7 +141,7 @@ def test_a_newly_unblocked_high_priority_issue_wins_the_next_cycle():
 
     run_with(loop, [], max_cycles=2)
 
-    assert started == ["9", "1"]  # the unblocking dependency first, then the high band
+    assert started == ["2", "1"]  # fill the hole while blocked, then the high band
 
 
 def test_the_loop_leaves_an_ineligible_issue_for_later():
@@ -253,27 +251,10 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
     # The board changes between cycles: a second eligible issue appears, so
     # the loop has something new to deliver (the in-process _started guard
     # stops a repeat of the same issue regardless of the board).
-    first_board = [
-        BoardIssue(
-            external_id="1",
-            title="one",
-            labels=frozenset({"type:delivery", "ready"}),
-            body="## Expected files\n- src/x.py\n",
-        )
-    ]
+    first_board = [issue("1", labels=("type:delivery",), body="## Expected files\n- src/x.py\n")]
     second_board = [
-        BoardIssue(
-            external_id="1",
-            title="one",
-            labels=frozenset({"type:delivery", "ready"}),
-            body="## Expected files\n- src/x.py\n",
-        ),
-        BoardIssue(
-            external_id="2",
-            title="two",
-            labels=frozenset({"type:delivery", "ready"}),
-            body="## Expected files\n- src/y.py\n",
-        ),
+        issue("1", labels=("type:delivery",), body="## Expected files\n- src/x.py\n"),
+        issue("2", labels=("type:delivery",), body="## Expected files\n- src/y.py\n"),
     ]
     boards = iter([first_board, second_board])
 
@@ -307,14 +288,7 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
 
 def test_work_without_loop_flag_delivers_exactly_once(monkeypatch) -> None:
     """dev-org work without --loop keeps the historical one-pass behaviour."""
-    issued = [
-        BoardIssue(
-            external_id="1",
-            title="one",
-            labels=frozenset({"type:delivery", "ready"}),
-            body="## Expected files\n- src/x.py\n",
-        )
-    ]
+    issued = [issue("1", labels=("type:delivery",), body="## Expected files\n- src/x.py\n")]
     monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: list(issued))
     calls: list[str] = []
 
@@ -689,24 +663,9 @@ def test_the_loop_reports_interference_skips_as_events():
     returned), exactly how the gate is meant to see concurrent work; it is
     not a stand-in for an accumulated backlog.
     """
-    in_flight = BoardIssue(
-        external_id="1",
-        title="running",
-        labels=frozenset({"ready", "type:delivery", "prio:1"}),
-        body="## Expected files\n- src/board.py\n",
-    )
-    overlapping = BoardIssue(
-        external_id="2",
-        title="overlaps",
-        labels=frozenset({"ready", "type:delivery", "prio:1"}),
-        body="## Expected files\n- src/board.py\n",
-    )
-    unrelated = BoardIssue(
-        external_id="3",
-        title="unrelated",
-        labels=frozenset({"ready", "type:delivery", "prio:1"}),
-        body="## Expected files\n- src/unrelated.py\n",
-    )
+    in_flight = issue("1", labels=("prio:1",), body="## Expected files\n- src/board.py\n")
+    overlapping = issue("2", labels=("prio:1",), body="## Expected files\n- src/board.py\n")
+    unrelated = issue("3", labels=("prio:1",), body="## Expected files\n- src/unrelated.py\n")
     boards = iter(
         [
             # Cycle 1: issue 1 is already in flight (its loop started it and
@@ -749,19 +708,15 @@ def test_a_finished_delivery_releases_its_files_for_the_next_cycle():
     delivered issue is dropped from the running set as soon as its deliver
     returns, so an overlapping peer is eligible again on the next cycle.
     """
-    first = BoardIssue(
-        external_id="1",
-        title="one",
-        labels=frozenset({"ready", "type:delivery", "prio:1"}),
-        body="## Expected files\n- src/shared.py\n",
+    first = issue("1", labels=("prio:1",), body="## Expected files\n- src/shared.py\n")
+    overlapping = issue("2", labels=("prio:1",), body="## Expected files\n- src/shared.py\n")
+    boards = iter(
+        [
+            [first],
+            # Cycle 2: #1 is still the same issue, #2 overlaps its file.
+            [issue("1", labels=("prio:1",), body="## Expected files\n- src/shared.py\n"), overlapping],
+        ]
     )
-    overlapping = BoardIssue(
-        external_id="2",
-        title="two",
-        labels=frozenset({"ready", "type:delivery", "prio:1"}),
-        body="## Expected files\n- src/shared.py\n",
-    )
-    boards = iter([[first], [BoardIssue(**vars(first)), overlapping]])
     recorded = Recorded()
     sleeps: list[float] = []
 
@@ -779,3 +734,81 @@ def test_a_finished_delivery_releases_its_files_for_the_next_cycle():
     assert recorded.started == ["1", "2"]
     idle = [e for e in recorded.events if e[0] == "loop.no_eligible"]
     assert not idle  # a ready overlapping peer is not starved by a finished delivery
+
+
+def test_an_edit_after_an_attempt_writes_one_issue_edited_line(tmp_path):
+    """An attempt keeps its text; a later edit is noticed once (BOARD-R42)."""
+    log = LoopLog(FileLogStore(tmp_path), "example/shop")
+    first = issue("13", body="- shop/a.py\n")
+    edited = dataclasses.replace(
+        first,
+        body=first.body.replace("shop/a.py", "shop/b.py"),
+        labels=frozenset({"type:delivery", "prio:2"}),  # the operator took ready off
+    )
+    boards = iter([[first], [edited]])
+    loop = BoardLoop(fetch=lambda: list(next(boards)), deliver=lambda _issue: None, log=log)
+
+    loop.run(max_cycles=2, sleep=lambda _seconds: None, interval_s=60)
+
+    lines = [record for record in log.store.read_all() if record.event_type == "issue.edited"]
+    assert len(lines) == 1
+    assert lines[0].issue == 13
+    assert lines[0].payload["next"] == "waiting: not marked ready"
+
+
+def test_the_board_is_kept_at_every_look():
+    """BOARD-R21: the keeper runs once per look, with the open issues."""
+    looks: list[list[str]] = []
+    loop = BoardLoop(
+        fetch=lambda: [issue("1")],
+        deliver=lambda _issue: None,
+        keep_board=lambda issues: looks.append([item.external_id for item in issues]),
+    )
+
+    loop.run(max_cycles=2, sleep=lambda _seconds: None, interval_s=60)
+
+    assert looks == [["1"], ["1"]]
+
+
+def test_an_unreadable_board_makes_the_loop_pick_nothing():
+    """BOARD-R39: never pick from a copy it remembers."""
+    recorded = Recorded()
+
+    def unreadable(_issues: list[BoardIssue]) -> None:
+        msg = "github cannot be read"
+        raise BoardUnreadableError(msg)
+
+    loop = BoardLoop(
+        fetch=lambda: [issue("1")],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        keep_board=unreadable,
+    )
+
+    deliveries = loop.run(max_cycles=1, sleep=lambda _seconds: None, interval_s=60)
+
+    assert deliveries == 0
+    assert recorded.started == []
+    assert [e[0] for e in recorded.events] == ["board.unreadable"]
+
+
+def test_a_failed_board_write_does_not_stop_a_delivery():
+    """BOARD-R39: when only a write fails, deliveries go on."""
+    recorded = Recorded()
+
+    def failing(_issues: list[BoardIssue]) -> None:
+        msg = "the stamp did not reach github"
+        raise BoardWriteError(msg)
+
+    loop = BoardLoop(
+        fetch=lambda: [issue("1")],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        keep_board=failing,
+    )
+
+    deliveries = loop.run(max_cycles=1, sleep=lambda _seconds: None, interval_s=60)
+
+    assert deliveries == 1
+    assert recorded.started == ["1"]
+    assert "board.write_failed" in [e[0] for e in recorded.events]

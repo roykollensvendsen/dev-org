@@ -21,6 +21,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Iterable, Mapping
 
 EPIC_LINE = re.compile(r"^Part of epic #(\d+)$")
 SHORT_NAME_LINE = re.compile(r"^Short name: (.+)$")
@@ -57,14 +61,22 @@ class SliceForm:
 
 
 def _significant_lines(body: str) -> list[str]:
-    """The body's lines with CRLF folded, trailing spaces dropped, blanks gone."""
+    """The body's lines with CRLF folded, trailing spaces dropped, blanks and HTML comments gone."""
     folded = body.replace("\r\n", "\n")
-    return [line.rstrip() for line in folded.splitlines() if line.strip() and not _is_comment(line)]
-
-
-def _is_comment(line: str) -> bool:
-    """Whether a line is a whole-line HTML comment, which the grammar ignores."""
-    return line.lstrip().startswith("<!--")
+    lines: list[str] = []
+    in_comment = False
+    for raw in folded.splitlines():
+        line = raw.rstrip()
+        if in_comment:
+            in_comment = "-->" not in line
+            continue
+        stripped = line.lstrip()
+        if stripped.startswith("<!--"):
+            in_comment = "-->" not in stripped[4:]
+            continue
+        if line.strip():
+            lines.append(line)
+    return lines
 
 
 def _sections(lines: list[str]) -> dict[str, list[str]]:
@@ -232,13 +244,362 @@ def _replace_section(body: str, heading: str, lines: list[str]) -> str:
     return "\n".join(merged).rstrip() + "\n"
 
 
+# -- the whole grammar, with faults (BOARD-R4, BOARD-R6) ---------------------
+
+#: The section headings of the grammar, in the order the template writes them.
+SECTION_NAMES = (
+    "## Why",
+    "## Source",
+    "## Acceptance criteria",
+    "## Out of scope",
+    "## Expected files",
+    "## Depends on",
+)
+
+#: Every fault code, in the order BOARD-R6 reports them.
+FAULT_ORDER = (
+    "no_type",
+    "no_priority",
+    "long_title",
+    "bad_epic",
+    "twice",
+    "no_why",
+    "no_criteria",
+    "criteria_count",
+    "no_files",
+    "bad_file",
+    "too_many_files",
+    "no_depends",
+    "bad_depends",
+    "circle",
+)
+
+#: Codes that are notes: shown, never holding an issue back (BOARD-R6).
+NOTE_CODES = frozenset({"long_title", "criteria_count", "too_many_files"})
+
+#: The words of each code, with a sample value where the words carry one.
+FAULT_WORDS = {
+    "no_type": "not exactly one type label",
+    "no_priority": "not exactly one priority",
+    "long_title": "title over 60 characters",
+    "bad_epic": "#10 is not an epic",
+    "twice": "a section stands twice",
+    "no_why": "does not say why",
+    "no_criteria": "no acceptance criteria",
+    "criteria_count": "4 criteria, not 2 or 3",
+    "no_files": "no list of files",
+    "bad_file": "a file line is not a path",
+    "too_many_files": "9 files, at most 8",
+    "no_depends": "no Depends on list",
+    "bad_depends": "#99 is not an issue here",
+    "circle": "a circle of dependencies",
+}
+
+#: The two labels that say what an issue is (BOARD-R9).
+TYPE_LABELS = frozenset({"type:delivery", "type:epic"})
+
+#: The three labels that say how urgent a delivery is (BOARD-R9).
+PRIORITY_LABELS = frozenset({"prio:1", "prio:2", "prio:3"})
+
+#: BOARD-R5's first-guess counts and the title's limit in code points.
+TITLE_MAX = 60
+CRITERIA_MIN = 2
+CRITERIA_MAX = 3
+FILES_MAX = 8
+
+_FILE_ITEM = re.compile(r"^- (.+)$")
+_DEPENDS_ITEM = re.compile(r"^- #(\d+)(?: [A-Za-z].*)?$")
+_CONTINUATION = re.compile(r"^  (.*)$")
+
+
+@dataclass(frozen=True)
+class Fault:
+    """One fault or note: its BOARD-R6 code and the words shown for it."""
+
+    code: str
+    words: str
+
+
+@dataclass(frozen=True)
+class ParsedSlice:
+    """One issue body read by the whole grammar, with its faults and notes.
+
+    ``form`` is the shape BOARD-R41 and BOARD-E15 give: the faults and notes
+    as ``{"code", "words"}``, the criteria as ``{"n", "ticked", "text"}``,
+    and the two lists. An issue with no fault is a slice (BOARD-R6).
+    """
+
+    epic: int | None
+    short_name: str | None
+    why: str | None
+    criteria: tuple[Criterion, ...]
+    expected_files: tuple[str, ...]
+    depends_on: tuple[int, ...]
+    faults: tuple[Fault, ...] = ()
+    notes: tuple[Fault, ...] = ()
+
+    @property
+    def is_slice(self) -> bool:
+        """Whether the body follows the grammar: no fault (notes may stand)."""
+        return not self.faults
+
+    @property
+    def form(self) -> dict[str, object]:
+        """The form fields as BOARD-E15 shows them."""
+        return {
+            "faults": [_as_dict(fault) for fault in self.faults],
+            "notes": [_as_dict(fault) for fault in self.notes],
+            "criteria": [
+                {"n": criterion.n, "ticked": criterion.ticked, "text": criterion.text}
+                for criterion in self.criteria
+            ],
+            "expected_files": list(self.expected_files),
+            "depends_on": list(self.depends_on),
+        }
+
+
+def _as_dict(fault: Fault) -> dict[str, str]:
+    """One fault as ``{"code", "words"}``."""
+    return {"code": fault.code, "words": fault.words}
+
+
+def _read_sections(lines: list[str]) -> tuple[list[str], dict[str, list[list[str]]]]:
+    """The top lines and every section's copies, by exact heading."""
+    top: list[str] = []
+    sections: dict[str, list[list[str]]] = {}
+    current: list[str] | None = None
+    for line in lines:
+        if line.startswith("## "):
+            current = []
+            sections.setdefault(line, []).append(current)
+        elif current is None:
+            top.append(line)
+        else:
+            current.append(line)
+    return top, sections
+
+
+def _one(sections: dict[str, list[list[str]]], name: str) -> list[str] | None:
+    """The lines of one section, or None when it is missing or stands twice."""
+    copies = sections.get(name, [])
+    return copies[0] if len(copies) == 1 else None
+
+
+def _valid_path(path: str) -> bool:
+    """Whether one file item is a path under the rule of BOARD-R4."""
+    if not path or path.startswith("/") or " " in path or "\\" in path:
+        return False
+    if any(character in path for character in "*?["):
+        return False
+    parts = path[:-1].split("/") if path.endswith("/") else path.split("/")
+    return all(part not in {"", ".", ".."} for part in parts)
+
+
+def _read_criteria(lines: list[str] | None) -> tuple[tuple[Criterion, ...], bool]:
+    """One criteria section: the items, and whether it is free of faults."""
+    if lines is None:
+        return (), False
+    criteria: list[Criterion] = []
+    clean = True
+    for line in lines:
+        match = CRITERION_ITEM.match(line)
+        if match:
+            criteria.append(
+                Criterion(
+                    n=len(criteria) + 1,
+                    ticked=match.group(1) in {"x", "X"},
+                    text=match.group(2).strip(),
+                )
+            )
+            continue
+        continuation = _CONTINUATION.match(line)
+        if continuation and criteria:
+            last = criteria[-1]
+            joined = f"{last.text} {continuation.group(1).strip()}"
+            criteria[-1] = Criterion(n=last.n, ticked=last.ticked, text=joined)
+            continue
+        clean = False
+    return tuple(criteria), clean and bool(criteria)
+
+
+def _read_files(lines: list[str] | None) -> tuple[tuple[str, ...], bool]:
+    """One expected-files section: the paths, and whether every line was one."""
+    if lines is None:
+        return (), True
+    files: list[str] = []
+    clean = True
+    for line in lines:
+        match = _FILE_ITEM.match(line)
+        if not match:
+            clean = False
+            continue
+        raw = match.group(1).strip()
+        if raw.startswith("`") and raw.endswith("`") and len(raw) > 1:
+            raw = raw[1:-1]
+        path = raw
+        if not _valid_path(path) or path in files:
+            clean = False
+            continue
+        files.append(path)
+    return tuple(files), clean
+
+
+def _read_depends(lines: list[str] | None) -> tuple[tuple[int, ...], bool]:
+    """One depends section: the numbers, and whether the section is well formed."""
+    if lines is None:
+        return (), False
+    depends: list[int] = []
+    nothing = False
+    clean = True
+    for line in lines:
+        if line == "- nothing":
+            nothing = True
+            continue
+        match = _DEPENDS_ITEM.match(line)
+        if match:
+            depends.append(int(match.group(1)))
+        else:
+            clean = False
+    if not depends and not nothing:
+        clean = False
+    if nothing and depends:
+        clean = False
+    return tuple(depends), clean
+
+
+def parse_issue(  # noqa: C901, PLR0912, PLR0913, PLR0915 - one walk over every part of the grammar
+    body: str,
+    *,
+    title: str = "",
+    labels: Iterable[str] = (),
+    epic_numbers: Collection[int] | None = None,
+    known_issues: Collection[int] | None = None,
+    self_number: int | None = None,
+    dependency_graph: Mapping[int, Iterable[int]] | None = None,
+) -> ParsedSlice:
+    """Read one issue body by the whole grammar of BOARD-R4 (BOARD-R6).
+
+    The body gives the epic line, the short-name line and the six sections.
+    ``labels`` add the two facts the body cannot carry: the type and the
+    priority. ``epic_numbers``, ``known_issues`` and ``dependency_graph``
+    are the board facts for ``bad_epic``, ``bad_depends`` and ``circle``;
+    when one is None that check cannot be made and is left out, never
+    guessed. Every fault is reported once, in the order of BOARD-R6.
+    """
+    lines = _significant_lines(body)
+    top, sections = _read_sections(lines)
+    found: dict[str, str] = {}
+
+    if any(len(sections.get(name, ())) > 1 for name in SECTION_NAMES):
+        found["twice"] = FAULT_WORDS["twice"]
+
+    epic: int | None = None
+    short_name: str | None = None
+    index = 0
+    if top:
+        match = EPIC_LINE.match(top[0])
+        if match:
+            epic = int(match.group(1))
+            index = 1
+    if index < len(top):
+        match = SHORT_NAME_LINE.match(top[index])
+        if match:
+            short_name = match.group(1).strip()
+
+    if epic is not None and epic_numbers is not None and epic not in epic_numbers:
+        found["bad_epic"] = f"#{epic} is not an epic"
+
+    label_set = set(labels)
+    types = sorted(label_set & TYPE_LABELS)
+    if len(types) != 1:
+        found["no_type"] = FAULT_WORDS["no_type"]
+    if types != ["type:epic"] and len(label_set & PRIORITY_LABELS) != 1:
+        found["no_priority"] = FAULT_WORDS["no_priority"]
+
+    why_lines = _one(sections, "## Why")
+    why = "\n".join(why_lines) if why_lines is not None else None
+    if not why or not why.strip():
+        found["no_why"] = FAULT_WORDS["no_why"]
+        why = None
+
+    criteria, criteria_ok = _read_criteria(_one(sections, "## Acceptance criteria"))
+    if not criteria_ok:
+        found["no_criteria"] = FAULT_WORDS["no_criteria"]
+
+    expected_files, files_ok = _read_files(_one(sections, "## Expected files"))
+    if not expected_files:
+        found["no_files"] = FAULT_WORDS["no_files"]
+    if not files_ok:
+        found["bad_file"] = FAULT_WORDS["bad_file"]
+
+    depends_on, depends_ok = _read_depends(_one(sections, "## Depends on"))
+    if not depends_ok:
+        found["no_depends"] = FAULT_WORDS["no_depends"]
+    if known_issues is not None:
+        for number in depends_on:
+            if number not in known_issues:
+                found["bad_depends"] = f"#{number} is not an issue here"
+                break
+    if self_number is not None and _leads_back(self_number, depends_on, dependency_graph):
+        found["circle"] = FAULT_WORDS["circle"]
+
+    notes: dict[str, str] = {}
+    if len(title) > TITLE_MAX:
+        notes["long_title"] = FAULT_WORDS["long_title"]
+    if criteria_ok and len(criteria) not in (CRITERIA_MIN, CRITERIA_MAX):
+        noun = "criterion" if len(criteria) == 1 else "criteria"
+        notes["criteria_count"] = f"{len(criteria)} {noun}, not 2 or 3"
+    if len(expected_files) > FILES_MAX:
+        notes["too_many_files"] = f"{len(expected_files)} files, at most 8"
+
+    return ParsedSlice(
+        epic=epic,
+        short_name=short_name,
+        why=why,
+        criteria=criteria,
+        expected_files=expected_files,
+        depends_on=depends_on,
+        faults=tuple(Fault(code, found[code]) for code in FAULT_ORDER if code in found),
+        notes=tuple(Fault(code, notes[code]) for code in FAULT_ORDER if code in notes),
+    )
+
+
+def _leads_back(
+    self_number: int,
+    depends_on: tuple[int, ...],
+    graph: Mapping[int, Iterable[int]] | None,
+) -> bool:
+    """Whether following the dependencies from this issue leads back to it."""
+    stack = list(depends_on)
+    seen: set[int] = set()
+    while stack:
+        number = stack.pop()
+        if number == self_number:
+            return True
+        if number in seen:
+            continue
+        seen.add(number)
+        if graph is not None:
+            stack.extend(graph.get(number, ()))
+    return False
+
+
 __all__ = [
     "ACCEPTANCE_HEADING",
+    "FAULT_ORDER",
+    "FAULT_WORDS",
+    "NOTE_CODES",
+    "PRIORITY_LABELS",
+    "SECTION_NAMES",
     "SPLIT_INTO_HEADING",
+    "TYPE_LABELS",
     "Criterion",
+    "Fault",
+    "ParsedSlice",
     "SliceForm",
     "criteria_numbers_text",
     "moved_line",
+    "parse_issue",
     "parse_slice",
     "rewrite_after_split",
 ]
