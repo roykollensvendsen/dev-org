@@ -190,6 +190,20 @@ merge_green_prs() {
     now=$(date +%s)
     for pr in $(gh pr list -R "$REPO" --state open --json number,isDraft,labels \
         --jq '.[] | select(.isDraft|not) | select([.labels[].name] | index("partial") | not) | .number'); do
+        # Protected class is merged only by the operator: a PR that changes
+        # the specification or the protected surface waits even when green.
+        # Check the PR's files once per round; a protected PR is logged once
+        # and skipped, never rebased or merged (Dec 2026: the watch merged a
+        # spec PR because this check was missing after a rig update).
+        protected_files=$(gh pr view "$pr" -R "$REPO" --json files \
+            --jq '[.files[].path] | map(select(test("^(dev-org-specification\\.md$|spec/|suite/|generations/)"))) | join(",")' 2>/dev/null)
+        if [ -n "$protected_files" ]; then
+            if ! grep -q "^$pr protected" "$CONFLICT_LIST" 2>/dev/null; then
+                echo "$pr protected" >>"$CONFLICT_LIST"
+                log "skip $pr: protected class ($protected_files); operator merges"
+            fi
+            continue
+        fi
         # Skip a PR whose last rebase conflict is still fresh.
         retry_at=$(grep -E "^$pr " "$CONFLICT_LIST" 2>/dev/null | head -1 | awk '{print $2}')
         if [ -n "$retry_at" ] && [ "$now" -lt "$retry_at" ]; then

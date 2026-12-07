@@ -360,3 +360,22 @@ def test_the_health_call_reports_a_blockage(tmp_path: pathlib.Path) -> None:
     )
 
     assert "BLOCKED" in result.stdout  # the one-liner tells the operator
+
+
+def test_the_watch_skips_protected_class_prs_from_merging() -> None:
+    """The watch never merges (or rebases) a PR that touches protected class.
+
+    Dec 2026: the watch merged a specification PR because the file-level
+    protected-class check had disappeared in a rig update. The merge loop
+    must skip (and log) any PR whose files match the protected surface —
+    dev-org-specification.md, spec/, suite/, generations/ — even when the
+    PR is green and CLEAN.
+    """
+    watch = (SCRIPT.parent / "night-watch.sh").read_text(encoding="utf-8")
+    # The file-level check exists and names the protected paths.
+    assert "protected_files" in watch
+    assert "dev-org-specification" in watch
+    assert "spec/" in watch
+    assert "suite/" in watch
+    assert "generations/" in watch
+    assert "protected class" in watch  # the skip is logged, not silent
