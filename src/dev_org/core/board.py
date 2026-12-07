@@ -421,6 +421,11 @@ def slice_reasons(  # noqa: C901 - one list of independent gates
         reasons.append("it must be split first")
     for number in parsed.depends_on:
         state = issue.dependencies.get(str(number))
+        if state is None and str(number) in issue.blocked_by:
+            # The caller resolved a still-open dependency from the old
+            # ``Blocked by`` line before ``dependencies`` was filled in.
+            # Treating it as open keeps the pick safe, never optimistic.
+            state = "open"
         if state == "open":
             reasons.append(f"waits for #{number} to merge")
         elif state == "not_planned":
