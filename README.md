@@ -210,6 +210,17 @@ eval "$(dev-org completion bash)"        # bash
 source <(dev-org completion zsh)         # zsh
 ```
 
+`dev-org doctor` answers the setup question: is everything this program needs
+in place? It names the generations installed side by side under the state
+folder, and which one the plain command runs. Where nothing is installed yet,
+the program runs from a development checkout, and doctor says so:
+
+```console
+$ XDG_STATE_HOME=$(mktemp -d) dev-org doctor
+generation   none
+installed    none: this program runs from a development checkout
+```
+
 `dev-org log` is the log page: the log is the only record of what dev-org
 did, and this is its printed form. Every event is one line of at most 80
 columns in four columns — time, issue, a word from the closed catalogue,

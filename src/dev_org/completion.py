@@ -43,6 +43,7 @@ COMMAND_HELP: dict[str, str] = {
     "completion": "print a shell completion script for bash or zsh",
     "cooperate": "run a composed cooperation recipe and print its evidence",
     "deliver": "run one live delivery: a real issue to a real pull request",
+    "doctor": "is everything this program needs in place?",
     "follow": "stream the organisation's event log; look back with a filter",
     "flow": "show throughput from the durable log: how long CI checks take",
     "init": "map the repo, CI, board, and resources; establish project links",
@@ -143,6 +144,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         _WORKSPACE,
         _DRY_RUN,
     ),
+    "doctor": (),
     "follow": (
         _TASK,
         Option(("--since",), "look back starting at this ISO time (e.g. 2026-12-01T09:00:00)"),

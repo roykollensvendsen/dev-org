@@ -1,0 +1,535 @@
+"""The generation record: one record per generation, a twin and its text (GEN-R39).
+
+Each generation keeps one record: ``record.json``, the twin, and ``record.txt``,
+printed from the twin so the two cannot differ. The parent writes the record
+whole when the scorecard is complete, a loss ended it, or the budget is used
+up; nobody edits it. This module owns the record's shape and its printed form.
+It does no file IO — :mod:`dev_org.state.generations` writes and reads the pair.
+
+The shape is the one GEN-E15 of the generations page gives, under the schema
+``dev-org.generation.v1``. The printed form is the one GEN-E5 gives. Both are
+fixtures in ``spec/generations.md`` and the tests compare against them, so the
+shape and the words are stable; field order and new fields are free.
+
+A pair is "how many, of how many". Unknown is ``null``, never ``0``. Times in
+the twin are ISO 8601 in UTC; the text prints them in the operator's zone
+(Europe/Oslo), as the examples of the page do.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import datetime
+from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+#: The schema name the twin carries, stable until a new version (GEN-R39).
+SCHEMA = "dev-org.generation.v1"
+
+#: The four verdicts, stable words (the record's own list of verdicts).
+VERDICTS: tuple[str, ...] = ("baseline", "qualified", "refused", "not_built")
+
+#: The tiers that decide, in the order GEN-R20 to GEN-R28 compare them.
+DECIDING_TIERS: tuple[str, ...] = ("must_not_lose", "must_not_get_worse", "builder_test")
+
+#: The tier names as the scorecard's sub-headings print them.
+_TIER_HEADINGS = {
+    "must_not_lose": "MUST NOT LOSE",
+    "must_not_get_worse": "MUST NOT GET WORSE",
+    "builder_test": "BUILDER TEST",
+    "reported_only": "REPORTED ONLY",
+}
+
+#: The tier names as the record's head prints them, lower case.
+_TIER_LABELS = {
+    "must_not_lose": "must not lose",
+    "must_not_get_worse": "must not get worse",
+    "builder_test": "builder test",
+}
+
+#: What a measure is called in the scorecard's rows.
+_MEASURE_NAMES = {
+    "held_out_examples": "held-out examples",
+    "task_set_as_expected": "task set: ended as expected",
+    "builder_set_as_expected": "builder set: ended as expected",
+    "examples_built_in_build": "examples built during the build",
+    "task_set_engine_seconds": "engine time for the task set",
+    "task_set_cost": "cost of the task set",
+}
+
+#: The scorecard's columns sit at the places GEN-E5 fixes: the name column is
+#: 32 wide, then the parent column, then the candidate column, then the
+#: verdict. The heading of the next column starts this far past the heading
+#: before it (the two gaps GEN-E5 shows).
+_SCORECARD_FIRST_COLUMN = 35
+_COLUMN_GAPS = (3, 2)
+
+#: A body line's label field, as GEN-E5 sets it: the value starts at column 14.
+_LABEL_WIDTH = 13
+
+#: The head's tier lines put their verdict this far in, as GEN-E5 shows.
+_TIER_LINE_WIDTH = 21
+
+#: The left-out list wraps its items at this value width, as GEN-E5 shows.
+_LEFT_OUT_WIDTH = 60
+
+#: A pair is "how many, of how many": two numbers.
+_PAIR_LENGTH = 2
+
+#: The zone the record's text prints its times in: the operator's own.
+_OPERATOR_ZONE = "Europe/Oslo"
+
+
+class RecordError(ValueError):
+    """A twin that does not hold the shape of :data:`SCHEMA`."""
+
+
+# ---------------------------------------------------------------------------
+# The shape
+# ---------------------------------------------------------------------------
+
+
+def validate(twin: Mapping[str, object]) -> None:  # noqa: C901 - one list of refusals, in the page's order
+    """Raise :class:`RecordError` unless ``twin`` holds the shape of GEN-E15.
+
+    Only what the stable words fix is checked: the schema name, the verdict,
+    the generation number, and the kinds of the fields the printer reads. A
+    field the printer does not need is left as it stands.
+    """
+    if twin.get("schema") != SCHEMA:
+        message = f"a record holds {SCHEMA!r}, not {twin.get('schema')!r}"
+        raise RecordError(message)
+    if twin.get("verdict") not in VERDICTS:
+        message = f"the verdict {twin.get('verdict')!r} is not one of {', '.join(VERDICTS)}"
+        raise RecordError(message)
+    generation = twin.get("generation")
+    if not isinstance(generation, int) or isinstance(generation, bool) or generation < 1:
+        message = f"the generation {generation!r} is not a number from 1"
+        raise RecordError(message)
+    for field in ("written_at", "written_from", "say"):
+        value = twin.get(field)
+        if value is not None and not isinstance(value, str):
+            message = f"{field} is {value!r}, not a string or null"
+            raise RecordError(message)
+    scorecard = twin.get("scorecard")
+    if scorecard is not None:
+        if not isinstance(scorecard, list):
+            message = "the scorecard is not a list"
+            raise RecordError(message)
+        for row in scorecard:
+            if not isinstance(row, Mapping) or "tier" not in row or "measure" not in row:
+                message = f"a scorecard row holds no tier and measure: {row!r}"
+                raise RecordError(message)
+    needs_you = twin.get("needs_you")
+    if needs_you is not None and not isinstance(needs_you, list):
+        message = "needs_you is not a list"
+        raise RecordError(message)
+
+
+def as_dict(value: object) -> Mapping[str, object]:
+    """One twin field as a mapping; the empty mapping when it is not one.
+
+    A twin is read from JSON, so every field arrives as a plain object; these
+    accessors are how the printer and the commands read it without casting.
+    """
+    return value if isinstance(value, Mapping) else {}
+
+
+def as_list(value: object) -> list[object]:
+    """One twin field as a list; the empty list when it is not one."""
+    return list(value) if isinstance(value, list) else []
+
+
+def as_int(value: object) -> int:
+    """One twin field as a whole number; 0 when it is not one."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+# ---------------------------------------------------------------------------
+# The printed form: GEN-E5, printed from the twin GEN-E15
+# ---------------------------------------------------------------------------
+
+
+def render(twin: Mapping[str, object]) -> str:
+    """Print a record's text from its twin, as GEN-E5 prints the record of GEN-E15.
+
+    The text is printed from the twin and never written beside it, so the two
+    cannot differ (GEN-R39). The head fits 40 columns down to the first blank
+    line and counts the record's own ``NEEDS YOU`` items (GEN-R7).
+    """
+    validate(twin)
+    generation = as_int(twin["generation"])
+    verdict = str(twin["verdict"])
+    needs_you = as_list(twin.get("needs_you"))
+    scorecard = [as_dict(row) for row in as_list(twin.get("scorecard"))]
+
+    lines: list[str] = []
+    lines.extend(_head(twin, generation, verdict, needs_you, scorecard))
+    lines.append("")
+    lines.extend(_body(twin))
+    lines.append("")
+    lines.extend(_scorecard(twin, scorecard))
+    lines.append("")
+    lines.extend(_needs_you(needs_you))
+    return "\n".join(lines) + "\n"
+
+
+def _head(
+    twin: Mapping[str, object],
+    generation: int,
+    verdict: str,
+    needs_you: list[object],
+    scorecard: list[Mapping[str, object]],
+) -> list[str]:
+    """The head: the file's name and its count, the verdict, when, and the tiers."""
+    count = len(needs_you)
+    head = [f"GENERATION {generation}: {count} {'needs you' if count == 1 else 'need you'}"]
+    head.append(verdict if verdict == "baseline" else f"candidate: {verdict}")
+    written_at = twin.get("written_at")
+    if written_at:
+        head.append(f"Written {_when(str(written_at))}")
+    written_by = twin.get("written_by_generation")
+    written_from = twin.get("written_from")
+    if written_by is not None:
+        source = f"the {written_from}" if written_from else "unknown"
+        head.append(f"by generation {written_by}, from {source}")
+    if scorecard:
+        for tier in DECIDING_TIERS:
+            text = _tier_text(tier, scorecard)
+            head.append(_TIER_LABELS[tier].ljust(_TIER_LINE_WIDTH) + text)
+    head.extend(_closing(verdict, twin))
+    return head
+
+
+def _closing(verdict: str, twin: Mapping[str, object]) -> list[str]:
+    """The sentences after the tiers: what the verdict means, for the owner."""
+    written_by = twin.get("written_by_generation")
+    parent = f" generation {written_by}" if written_by is not None else ""
+    if verdict == "qualified":
+        return [
+            f"At least as good as{parent}.",
+            "Not switched when this was written.",
+        ]
+    if verdict == "refused":
+        return [
+            f"Refused. Generation{parent or ' the parent'} stays current.",
+            "Nothing is switched or removed.",
+        ]
+    if verdict == "not_built":
+        return ["Not built: the budget was used up.", "Nothing is switched or removed."]
+    return ["No parent, so nothing is compared."]
+
+
+def _when(iso_utc: str) -> str:
+    """One ISO 8601 UTC time as the record's head prints it, in the operator's zone."""
+    moment = datetime.fromisoformat(iso_utc)
+    local = moment.astimezone(ZoneInfo(_OPERATOR_ZONE))
+    return local.strftime("%-d %b %Y %H:%M %Z")
+
+
+def _tier_text(tier: str, scorecard: list[Mapping[str, object]]) -> str:
+    """The one line a deciding tier gets in the head: its worst row's verdict."""
+    rows = [row for row in scorecard if row.get("tier") == tier]
+    if not rows:
+        return "not counted"
+    texts = [_row_verdict_text(row) for row in rows]
+    lost = [text for text in texts if text.startswith("LOST")]
+    if lost:
+        return f"LOST {sum(int(text.split()[1]) for text in lost)}"
+    worse = [text for text in texts if text.startswith("WORSE")]
+    if worse:
+        return worse[0]
+    if any(text == "not counted" for text in texts):
+        return "not counted"
+    fewer = [text for text in texts if ", " in text]
+    return fewer[0] if fewer else "kept"
+
+
+def _body(twin: Mapping[str, object]) -> list[str]:  # noqa: C901, PLR0912, PLR0915 - the middle block is one fixed sequence of writes
+    """The middle block: what was built, by whom, under what budget, judged by what."""
+    lines: list[str] = []
+
+    built_from = as_dict(twin.get("built_from"))
+    specification = built_from.get("specification")
+    commit = built_from.get("commit")
+    if specification:
+        value = (
+            f"specification {specification} at {str(commit)[:7]}"
+            if commit
+            else f"specification {specification}"
+        )
+    else:
+        value = "no frozen specification"
+    lines.append(_label("Built from", value))
+
+    built_by = as_dict(twin.get("built_by"))
+    if built_by:
+        lines.append(
+            _label("Built by", f"generation {built_by.get('generation')} (program {built_by.get('program')})")
+        )
+        tools = ", ".join(str(built_by.get(key)) for key in ("engine", "model") if built_by.get(key))
+        if built_by.get("node"):
+            tools = f"{tools}, node {built_by['node']}" if tools else f"node {built_by['node']}"
+        lines.append(_continuation(tools))
+
+    program = as_dict(twin.get("program"))
+    if program.get("version"):
+        place = f" in {program['installed_in']}" if program.get("installed_in") else ""
+        lines.append(_label("Program", f"{program['version']}{place}"))
+
+    build = as_dict(twin.get("build"))
+    if build:
+        lines.append(
+            _label(
+                "Build",
+                f"iteration {build.get('iteration')}: {build.get('slices_done')} slices done, "
+                f"{build.get('slices_moved_out')} moved out, {build.get('attempts')} attempts",
+            )
+        )
+        lines.append(
+            _continuation(
+                f"{build.get('step_ins')} step-ins, {build.get('defects')} specification defects recorded"
+            )
+        )
+
+    if build.get("slices_written_by") is not None:
+        written = f"written by a session of {build['slices_written_by']}"
+        lines.append(_label("Slices", f"{written}; {build.get('slices_rewritten', 0)} rewritten"))
+
+    budget = as_dict(twin.get("budget"))
+    if budget:
+        used = f"{build.get('attempts')} of {budget.get('attempts')} attempts"
+        days = f"{build.get('days')} of {budget.get('days')} days"
+        lines.append(_label("Budget", f"{used}, {days}"))
+        if budget.get("money_cap_held"):
+            lines.append(_continuation("money cap enforced"))
+        else:
+            lines.append(_continuation("money cap set, not enforced: cost unknown"))
+
+    judged_by = as_dict(twin.get("judged_by"))
+    if judged_by:
+        judged = f"the suite of {judged_by.get('specification')}"
+        runner = f"run by generation {judged_by.get('runner_generation')}'s runner"
+        lines.append(_label("Judged by", f"{judged}, {runner}"))
+
+    kept_apart = twin.get("kept_apart")
+    if kept_apart == "told_only":
+        lines.append(_label("Kept apart", "told only, not enforced: the old source, the runner,"))
+        lines.append(_continuation("and the held-out project, brought in after the build"))
+    elif kept_apart == "enforced":
+        lines.append(_label("Kept apart", "enforced"))
+
+    left_out = as_list(twin.get("left_out"))
+    if left_out:
+        one = (
+            "1 capability that stays text"
+            if len(left_out) == 1
+            else f"{len(left_out)} capabilities that stay text"
+        )
+        joined = ", ".join(str(item) for item in left_out)
+        lines.extend(_wrapped("Left out", f"{one}: {joined}"))
+    else:
+        lines.append(_label("Left out", "nothing on purpose"))
+    return lines
+
+
+def _scorecard(twin: Mapping[str, object], scorecard: list[Mapping[str, object]]) -> list[str]:
+    """The scorecard table: the same rows the twin holds, set so a test can compare."""
+    if not scorecard:
+        return ["Scorecard    nothing is compared; its own history follows"]
+    generation = as_int(twin["generation"])
+    written_by = twin.get("written_by_generation")
+    headings = (
+        f"generation {written_by if written_by is not None else '?'}",
+        f"candidate {generation}",
+        "verdict",
+    )
+    heads = _heading_positions(headings)
+    columns: tuple[int, int, int] = (heads[0] + 1, heads[1] + 1, heads[2] + 1)
+    rows = [_row_texts(row, twin) for row in scorecard]
+    number_width = max(
+        (len(_first_number(text[column]) or "") for text in rows for column in (1, 2)),
+        default=1,
+    )
+
+    lines = [_spread(headings[0], headings[1], headings[2], heads)]
+    last_tier: str | None = None
+    for row, texts in zip(scorecard, rows, strict=True):
+        tier = str(row.get("tier"))
+        if tier != last_tier:
+            heading = _TIER_HEADINGS.get(tier, tier.upper())
+            note = _tier_note(row) if tier in DECIDING_TIERS else ""
+            lines.append(_spread(heading, note, None, (0, heads[0], None)) if note else heading)
+            last_tier = tier
+        lines.append(_data_row(texts, columns, number_width))
+    return lines
+
+
+def _heading_positions(headings: Sequence[str]) -> tuple[int, int, int]:
+    """Where the three headings start: the scorecard's columns sit where GEN-E5 sets them.
+
+    The name column is 32 wide, so the first heading starts at column 36; each
+    next heading starts after the heading before it, at the two gaps GEN-E5
+    shows. A column's values start one column to the right of its heading.
+    """
+    first = _SCORECARD_FIRST_COLUMN
+    second = first + len(headings[0]) + _COLUMN_GAPS[0]
+    third = second + len(headings[1]) + _COLUMN_GAPS[1]
+    return first, second, third
+
+
+def _spread(heading: str, second: str | None, third: str | None, columns: tuple[int | None, ...]) -> str:
+    """One table line: each part at its column, or the line ends where the part ends."""
+    parts = [heading, second, third]
+    ends = [column for column in columns if column is not None]
+    if not ends:
+        return heading
+    line = [" "] * (ends[-1] + 40)
+    for part, column in zip(parts, columns, strict=True):
+        if part is None or column is None:
+            continue
+        for offset, char in enumerate(part):
+            line[column + offset] = char
+    return "".join(line).rstrip()
+
+
+def _data_row(texts: tuple[str, str, str, str], columns: tuple[int, int, int], number_width: int) -> str:
+    """One scorecard row: numbers right-aligned on their first number, words at the column."""
+    line: list[str] = [" "] * (columns[2] + 40)
+    name = texts[0]
+    for offset, char in enumerate(name):
+        line[2 + offset] = char
+    for text, column in zip(texts[1:], columns, strict=True):
+        first = _first_number(text)
+        start = column if first is None else column + number_width - len(first)
+        for offset, char in enumerate(text):
+            line[start + offset] = char
+    return "".join(line).rstrip()
+
+
+def _first_number(text: str) -> str | None:
+    """The leading run of digits of a value, as the table aligns on it."""
+    digits = ""
+    for char in text:
+        if char.isdigit():
+            digits += char
+        else:
+            break
+    return digits or None
+
+
+def _row_texts(row: Mapping[str, object], twin: Mapping[str, object]) -> tuple[str, str, str, str]:
+    """One twin row as the four cells of its printed row: name, parent, candidate, verdict."""
+    measure = str(row.get("measure"))
+    if measure == "built_examples":
+        judged = as_dict(twin.get("judged_by"))
+        name = f"built examples of {judged.get('specification', '?')}"
+    else:
+        name = _MEASURE_NAMES.get(measure, measure)
+    return name, _value_text(row.get("parent")), _value_text(row.get("candidate")), _row_verdict_text(row)
+
+
+def _value_text(value: object) -> str:
+    """One twin value as its cell: a pair is "how many, of how many", seconds are a time."""
+    if value is None:
+        return "unknown"
+    if isinstance(value, (list, tuple)):
+        return f"{value[0]} of {value[1]}"
+    if isinstance(value, int):
+        hours, remainder = divmod(value, 3600)
+        minutes = remainder // 60
+        return f"{hours}h {minutes:02d}m"
+    return str(value)
+
+
+def _pair_count(value: object) -> tuple[int, int] | None:
+    """One twin value as a "how many, of how many" pair, when it is one."""
+    if isinstance(value, (list, tuple)) and len(value) >= _PAIR_LENGTH:
+        first, second = value[0], value[1]
+        if isinstance(first, int) and isinstance(second, int):
+            return first, second
+    return None
+
+
+def _row_verdict_text(row: Mapping[str, object]) -> str:
+    """A row's verdict as the table's last column prints it (the verdict table of the page)."""
+    verdict = row.get("verdict")
+    parent = _pair_count(row.get("parent"))
+    candidate = _pair_count(row.get("candidate"))
+    if verdict is None:
+        text = "not counted" if row.get("tier") in DECIDING_TIERS else ""
+    elif verdict == "kept":
+        text = (
+            f"kept, {parent[0] - candidate[0]} fewer"
+            if parent and candidate and candidate[0] < parent[0]
+            else "kept"
+        )
+    elif verdict == "worse":
+        text = f"WORSE, {parent[0] - candidate[0]} fewer" if parent and candidate else "WORSE, unknown"
+    elif verdict == "lost":
+        text = f"LOST {parent[0] - candidate[0] if parent and candidate else 1}"
+    else:
+        text = str(verdict)
+    return text
+
+
+def _tier_note(row: Mapping[str, object]) -> str:
+    """The tolerance note a deciding tier's heading carries, as GEN-E5 shows it."""
+    tolerance = row.get("tolerance")
+    if not tolerance:
+        return ""
+    parent = row.get("parent")
+    denominator = parent[1] if isinstance(parent, (list, tuple)) and len(parent) > 1 else "?"
+    if row.get("tier") == "builder_test":
+        return f"tolerance: {tolerance} of {denominator}, at least {row.get('floor')} of {denominator}"
+    return f"tolerance: {tolerance} of {denominator} deliveries"
+
+
+def _needs_you(needs_you: list[object]) -> list[str]:
+    """The last block: the record's own asks, each within 40 columns (GEN-R7)."""
+    lines = [f"NEEDS YOU {len(needs_you)}"]
+    if not needs_you:
+        lines.append("none")
+        return lines
+    for entry in needs_you:
+        item = entry if isinstance(entry, Mapping) else {}
+        asks = item.get("asks", "")
+        issue = item.get("issue")
+        title = f"#{issue} " if issue is not None else ""
+        lines.append(f"? {title}{asks}")
+        lines.extend(f"  {line}" for line in as_list(item.get("lines")))
+    return lines
+
+
+def _label(label: str, value: str) -> str:
+    """One body line: the label in its field of thirteen, the value after it."""
+    return (label.ljust(_LABEL_WIDTH) + value).rstrip()
+
+
+def _wrapped(label: str, value: str) -> list[str]:
+    """One body line whose value is long: wrapped at words, as GEN-E5 wraps the left-out list.
+
+    The first line carries the label; every further line starts at the value
+    column. The wrap width is the one GEN-E5 shows for the left-out list.
+    """
+    lines: list[str] = []
+    prefix = label.ljust(_LABEL_WIDTH)
+    current = ""
+    for word in value.split(" "):
+        candidate = word if not current else f"{current} {word}"
+        if len(candidate) > _LEFT_OUT_WIDTH and current:
+            lines.append((prefix + current).rstrip())
+            prefix = " " * _LABEL_WIDTH
+            current = word
+        else:
+            current = candidate
+    lines.append((prefix + current).rstrip())
+    return lines
+
+
+def _continuation(value: str) -> str:
+    """A body line's second and further lines, indented to the value column."""
+    return (" " * _LABEL_WIDTH + value).rstrip()

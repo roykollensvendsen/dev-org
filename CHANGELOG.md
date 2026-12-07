@@ -8,6 +8,22 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Generations install side by side, each under one record, and
+  `dev-org doctor` names them (issue #426, epic #198; GEN-R13, GEN-R32,
+  GEN-R38 and GEN-R39 in the outside-in specification). A generation is
+  every program version with the same first number, versions below
+  `1.0.0` belong to generation 1, and each version is the Git tag
+  `v<version>`. Generations install under the state folder's
+  `generations/<n>/`, with the link `current` naming the one the plain
+  command runs; each generation keeps one record, `record.txt` with a
+  twin `record.json`, written whole by the parent and printed from the
+  twin so the two cannot differ. Doctor prints the two generation
+  lines, naming each installed generation with `(current)`,
+  `(fallback)` or its record's verdict, or says `none: this program
+  runs from a development checkout`, and exits 1 when `current` is
+  missing or broken or its record is not in place. The switch itself —
+  the owner's question, the four lines, the loop lock — is a later
+  slice.
 - The voice plug-in can steer, behind a spoken yes (issue #414, epic
   #198; VOICE-R16 to R22, R25 to R27 and R33 in the outside-in
   specification). Answering a waiting question, sending words to a
