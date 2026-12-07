@@ -1,0 +1,33 @@
+Red run for the voice frozen-surface tests (issue #416), recorded against
+the code before the delivery turned them green.
+Base: ff885ce (main at the time: the voice plug-in declares its nine
+tools from its own constants; nothing equals them to the voice page).
+
+1. The two new test files in that tree, before the delivery code:
+
+    PYTHONPATH=src pytest tests/test_voice_frozen_surface.py \
+        tests/test_voice_out_of_reach.py -q
+
+Traceback:
+/usr/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_voice_out_of_reach.py:26: in <module>
+    from dev_org.voice.instruction import (
+E   ModuleNotFoundError: No module named 'dev_org.voice.instruction'
+=========================== short test summary info ============================
+ERROR tests/test_voice_frozen_surface.py
+ERROR tests/test_voice_out_of_reach.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 2 errors during collection !!!!!!!!!!!!!!!!!!!!
+2 errors in 6.15s
+
+2. With the delivery code in place, and one first line changed
+   ("Status of dev-org right now." -> "Status of dev-org now."), the
+   freeze tests fail — the surface is the page's, or the suite is red:
+
+tests/test_voice_frozen_surface.py:237: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_voice_frozen_surface.py::test_the_plug_in_declares_exactly_the_nine_tools_of_the_page
+FAILED tests/test_voice_frozen_surface.py::test_the_server_lists_the_frozen_nine_with_the_pages_inputs
+FAILED tests/test_voice_frozen_surface.py::test_the_bridges_closing_sentence_is_the_bridges_to_change
+3 failed, 6 passed in 7.90s
