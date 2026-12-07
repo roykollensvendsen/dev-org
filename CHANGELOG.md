@@ -8,6 +8,18 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- dev-org comments on an issue on seven occasions and no others, and
+  says what is not a slice (issue #400, epic #198; BOARD-R6, BOARD-R7,
+  BOARD-R12 and BOARD-R23 to R25, BOARD-R40 in the outside-in
+  specification). A question, a stopped attempt and a split note add
+  `needs:human` or `needs:split` in the same step; an answer takes the
+  label off; a finished slice gets one verdict per criterion --
+  `Checked:` only where dev-org saw the named test pass in local
+  checks that passed as a whole -- and ticks exactly those boxes. An
+  issue marked ready that is not a slice gets a `not-a-slice` note
+  naming each fault, showing the template part to mend, and written
+  again only when the fault codes change. A pick, a start, a push and
+  a failed attempt with attempts left stay silent.
 - A delivery window draws its own delivery, in place, at any width (issue
   #410, epic #198; TMUX-R10 to R12, R14 to R19 in the outside-in
   specification). The window shows eight header rows — the mark and state

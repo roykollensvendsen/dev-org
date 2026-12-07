@@ -287,6 +287,25 @@ class GitHubAdapter:
         number = external_id.removeprefix("GH-")
         self._api("PATCH", f"/repos/{self.repo}/issues/{number}", body={"labels": list(labels)})
 
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Add one label to an issue, leaving its other labels alone.
+
+        The comment writer changes exactly the label its occasion owns
+        (BOARD-R12, BOARD-R23); replacing the whole set from a read
+        could drop a label the operator set in between.
+        """
+        number = external_id.removeprefix("GH-")
+        self._api_list(
+            "POST",
+            f"/repos/{self.repo}/issues/{number}/labels",
+            body={"labels": [label]},
+        )
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        """Take one label off an issue, leaving its other labels alone."""
+        number = external_id.removeprefix("GH-")
+        self._api_list("DELETE", f"/repos/{self.repo}/issues/{number}/labels/{label}")
+
     def open_pr_for_issue(self, external_id: str) -> dict[str, object] | None:
         """The open delivery PR of an issue, shaped for the split check.
 

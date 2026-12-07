@@ -108,6 +108,40 @@ def test_create_issue_refuses_a_milestone_it_cannot_find(monkeypatch):
         adapter.create_issue(title="Rows", body="body", labels=(), milestone="Iteration 9")
 
 
+def test_add_issue_label_posts_one_label(monkeypatch):
+    """The comment writer adds exactly its own label (t-GH-400, BOARD-R12)."""
+    adapter = make_adapter()
+    seen: list[dict[str, object]] = []
+
+    def fake_list(method, path, **kwargs):
+        seen.append({"method": method, "path": path, **kwargs})
+        return [{"name": "needs:human"}]
+
+    monkeypatch.setattr(adapter, "_api_list", fake_list)
+    adapter.add_issue_label("GH-15", "needs:human")
+    assert seen == [
+        {
+            "method": "POST",
+            "path": "/repos/owner/repo/issues/15/labels",
+            "body": {"labels": ["needs:human"]},
+        }
+    ]
+
+
+def test_remove_issue_label_deletes_one_label(monkeypatch):
+    """Taking a label off names that label alone, never the whole set."""
+    adapter = make_adapter()
+    seen: list[dict[str, object]] = []
+
+    def fake_list(method, path, **kwargs):
+        seen.append({"method": method, "path": path, **kwargs})
+        return []
+
+    monkeypatch.setattr(adapter, "_api_list", fake_list)
+    adapter.remove_issue_label("GH-15", "needs:human")
+    assert seen == [{"method": "DELETE", "path": "/repos/owner/repo/issues/15/labels/needs:human"}]
+
+
 def test_update_issue_strips_the_gh_prefix(monkeypatch):
     """The prefixed id is stripped for PATCH too."""
     adapter = make_adapter()
