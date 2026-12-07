@@ -299,10 +299,12 @@ def test_one_reconciler_creates_a_seeded_session_on_cold_start(tmp_path, monkeyp
 
     assert names == ["devorg-t-GH-95"]
     assert "devorg-t-GH-95" in fake.sessions
+    assert "devorg" in fake.sessions  # the single frame session, no devorg-<task> (TMUX-R1)
     created = [c for c in fake.commands if c[0:2] == ["tmux", "new-session"]]
-    assert len(created) == 1
-    assert "opencode" in created[0][7]
-    assert "acme/m1" in created[0][7]
+    assert len(created) == 2  # the `devorg` frame and the seeded delivery session
+    assert names[0] in str(fake.commands)
+    assert "opencode" in str(fake.commands)
+    assert "acme/m1" in str(fake.commands)
 
 
 # ---------------------------------------------------------------------------

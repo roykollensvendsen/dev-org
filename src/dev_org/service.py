@@ -1748,18 +1748,44 @@ def _apply_tmux_view(
     One reconciler drives both the explicit ``tmux --apply`` and the automatic
     attach at delivery start: it reads the work view of the trace, records a
     delivery's start as a seeded session when one is supplied, and reconciles
-    every active row into a ``devorg-<task>`` session (issue #183). Best-effort
-    and silent on no work: a failure to reconcile (no trace, no tmux, no rows)
-    never stops a delivery. Returns the session names that were reconciled.
+    every active row into a ``devorg-<task>`` session (issue #183). When a
+    delivery is starting (``start`` is set) the single ``devorg`` session's
+    frame and the starting issue's delivery window are also created (TMUX-R1,
+    TMUX-R2). Best-effort and silent on no work: a failure to reconcile (no
+    trace, no tmux, no rows) never stops a delivery. Returns the names that
+    were reconciled.
     """
     sessions: list[str] = []
     try:
         names, diagnostics = _reconcile_tmux(rows or [], start=start)
+        diagnostics.extend(_ensure_tmux_frame(start))
     except OSError:
         return sessions
     for diagnostic in diagnostics:
         print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
     return names
+
+
+def _ensure_tmux_frame(start: dict[str, object] | None) -> list[str]:
+    """Lay the one ``devorg`` session's frame and the starting issue's window.
+
+    ``TMUX-R1`` — the single ``devorg`` session (window 0 ``status``, window 1
+    ``loop``) is created by ``dev-org start``/``deliver``. ``TMUX-R2`` — the
+    delivery window for the issue being started is created when it is not
+    there already. Best-effort: a tmux problem is a diagnostic, never an
+    error that stops the delivery (TMUX-R30). Returns diagnostics.
+    """
+    if start is None:
+        return []
+    service = TmuxSessions()
+    diagnostics = service.ensure_devorg_frame()
+    external = str(start.get("external_id") or "")
+    number = "".join(char for char in external if char.isdigit())
+    if number:
+        issue = int(number)
+        _window_id, issue_diagnostics = service.ensure_issue_window(issue)
+        diagnostics.extend(issue_diagnostics)
+    return diagnostics
 
 
 def _reconcile_tmux(
