@@ -25,7 +25,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import AttemptText, BoardIssue, declared_files, edit_notice, pick
+from dev_org.core.board import AttemptText, BoardIssue, declared_files, edit_notice, files_overlap, pick
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 
 if TYPE_CHECKING:
@@ -294,7 +294,7 @@ class BoardLoop:
             number = _issue_number(issue)
             if number is None:
                 continue
-            if any(declared_files(issue) & files for files in occupied):
+            if any(files_overlap(declared_files(issue), files) for files in occupied):
                 overlapping.append(number)
         if overlapping:
             self.log.idle(

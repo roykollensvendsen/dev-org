@@ -61,6 +61,7 @@ from dev_org.core.message_channel import MessageChannel
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.session_registry import SessionRegistry
+from dev_org.core.slice_parser import parse_issue
 from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.core.work_view import _describe as _describe_payload
@@ -1673,6 +1674,9 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
         raise DeliveryError(message)
     issues = json.loads(probe.stdout)
     open_numbers = {str(issue["number"]) for issue in issues}
+    parsed = {str(issue["number"]): parse_issue(str(issue.get("body") or "")) for issue in issues}
+    needed = {str(number) for form in parsed.values() for number in form.depends_on}
+    closed = _closed_dependency_states(gh, repo, needed - open_numbers)
     result: list[BoardIssue] = []
     for issue in issues:
         number = str(issue["number"])
@@ -1690,6 +1694,10 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
         # keep its dependents waiting. The open set is the very board we just
         # read, so this resolution costs no extra calls.
         blocked_by = frozenset(n for n in parse_blocked_by(body) if n in open_numbers)
+        dependencies = {
+            str(dep): ("open" if str(dep) in open_numbers else closed.get(str(dep), "completed"))
+            for dep in parsed[number].depends_on
+        }
         result.append(
             BoardIssue(
                 external_id=number,
@@ -1698,9 +1706,49 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
                 has_open_pr=bool(prs.stdout.strip()),
                 body=body,
                 blocked_by=blocked_by,
+                dependencies=dependencies,
             )
         )
     return result
+
+
+def _closed_dependency_states(gh: str, repo: str, numbers: set[str]) -> dict[str, str]:
+    """The state of each closed dependency: completed, or not planned.
+
+    One read of the closed issues, made only when a ``## Depends on`` number
+    is not on the open board. A dependency GitHub cannot show is left out,
+    and the parser then reports it as no issue here.
+    """
+    if not numbers:
+        return {}
+    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
+        [
+            gh,
+            "issue",
+            "list",
+            "-R",
+            repo,
+            "--state",
+            "closed",
+            "--limit",
+            "500",
+            "--json",
+            "number,stateReason",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if probe.returncode != 0:
+        return {}
+    states: dict[str, str] = {}
+    for item in json.loads(probe.stdout):
+        number = str(item.get("number"))
+        if number in numbers:
+            reason = str(item.get("stateReason") or "").upper()
+            states[number] = "not_planned" if reason == "NOT_PLANNED" else "completed"
+    return states
 
 
 def _fetch_local_issues(directory: str) -> list[BoardIssue]:
@@ -1723,6 +1771,10 @@ def _fetch_local_issues(directory: str) -> list[BoardIssue]:
         labels_values = raw_labels if isinstance(raw_labels, list) else []
         labels = frozenset(str(label) for label in labels_values)
         body = str(raw.get("body") or "")
+        dependencies = {
+            str(dep): ("open" if str(dep) in open_numbers else "completed")
+            for dep in parse_issue(body).depends_on
+        }
         result.append(
             BoardIssue(
                 external_id=external_id,
@@ -1730,6 +1782,7 @@ def _fetch_local_issues(directory: str) -> list[BoardIssue]:
                 labels=labels,
                 body=body,
                 blocked_by=frozenset(n for n in parse_blocked_by(body) if n in open_numbers),
+                dependencies=dependencies,
             )
         )
     return result

@@ -812,3 +812,39 @@ def test_a_failed_board_write_does_not_stop_a_delivery():
     assert deliveries == 1
     assert recorded.started == ["1"]
     assert "board.write_failed" in [e[0] for e in recorded.events]
+
+
+def test_fetch_open_issues_resolves_the_depends_section(monkeypatch) -> None:
+    """A ``## Depends on`` number carries its state into the pick (BOARD-R13).
+
+    The open board gives ``open``; one read of the closed issues tells a
+    completed dependency from one closed as not planned, so an issue can
+    never run before a dependency it still needs.
+    """
+    open_payload = [
+        {"number": 4, "title": "dep", "labels": [], "body": ""},
+        {"number": 7, "title": "dependent", "labels": [], "body": "## Depends on\n\n- #4\n- #81\n"},
+    ]
+
+    def fake_gh():
+        return "gh"
+
+    def fake_run(cmd, **kwargs):
+        del kwargs
+        if "issue" in cmd and "list" in cmd:
+            closed = "--state" in cmd and cmd[cmd.index("--state") + 1] == "closed"
+            stdout = (
+                json.dumps([{"number": 81, "stateReason": "NOT_PLANNED"}])
+                if closed
+                else json.dumps(open_payload)
+            )
+        else:
+            stdout = "[]"
+        return type("R", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
+
+    monkeypatch.setattr(cli, "_gh", fake_gh)
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+
+    issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
+    by_number = {issue.external_id: issue for issue in issues}
+    assert by_number["7"].dependencies == {"4": "open", "81": "not_planned"}
