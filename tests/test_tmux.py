@@ -528,6 +528,24 @@ def test_unknowns_read_unknown_and_a_true_nothing_reads_nothing_yet() -> None:
     lines = _window([_started(model="default")])
     assert lines[1] == "title unknown"
     assert lines[3] == "opencode, model unknown, local"
+    all_default = _win_rec(
+        "delivery.started",
+        {
+            "engine": "default",
+            "model": "Default",
+            "node": "default",
+            "branch": "devorg/13-x",
+            "of": 3,
+            "failures": 0,
+            "ends_by": "2026-12-02T08:51:02Z",
+            "kept": None,
+        },
+        issue=13,
+        attempt=1,
+        when="2026-12-02T08:21:02Z",
+        text="attempt 1: default, Default, default",
+    )
+    assert _window([all_default], width=80)[3] == "engine unknown, model unknown, node unknown"
     no_start = _window([_picked()])
     assert no_start[2] == "attempt unknown"
     assert no_start[3] == "engine unknown, model unknown, node unk…"
@@ -558,6 +576,7 @@ def test_the_truth_bar_names_ok_stale_and_unreachable() -> None:
     assert down[6] == "next    unknown since 09:28"
     assert down[7] == "-- log unreachable, read 09:27:58 CET --"
     assert "-- the view cannot read the log --------" in down
+    assert "since 09:28. Only this view is affected:" in down
     assert "  dev-org doctor" in down
 
 
@@ -660,8 +679,10 @@ def test_the_session_service_writes_and_clears_the_need_options() -> None:
 
     service = TmuxSessions(run=run)
     assert service.apply_delivery_needs("@12", records, 15, read_at=READ_AT) == []
-    assert ["tmux", "set-option", "-t", "@12", "@devorg_need", "question"] in sent
-    assert ["tmux", "set-option", "-t", "@12", "@waiting", "box"] in sent
+    # Window options (-w): without it tmux puts the need on the session, so
+    # every window would read as waiting.
+    assert ["tmux", "set-option", "-w", "-t", "@12", "@devorg_need", "question"] in sent
+    assert ["tmux", "set-option", "-w", "-t", "@12", "@waiting", "box"] in sent
     sent.clear()
     answered = _win_rec(
         "operator.answered",
@@ -670,8 +691,10 @@ def test_the_session_service_writes_and_clears_the_need_options() -> None:
         when="2026-12-02T09:35:00Z",
     )
     assert service.apply_delivery_needs("@12", [*records, answered], 15, read_at=READ_AT) == []
-    assert ["tmux", "unset-option", "-t", "@12", "@devorg_need"] in sent
-    assert ["tmux", "unset-option", "-t", "@12", "@waiting"] in sent
+    # tmux has no unset-option command: set-option -u is how an option goes.
+    assert ["tmux", "set-option", "-w", "-u", "-t", "@12", "@devorg_need"] in sent
+    assert ["tmux", "set-option", "-w", "-u", "-t", "@12", "@waiting"] in sent
+    assert not any(command[1] == "unset-option" for command in sent)
     sent.clear()
     assert service.apply_delivery_needs("@12", records, 15, read_at=READ_AT, read_failed=True) == []
     assert sent == []
@@ -1063,6 +1086,8 @@ def test_engine_done_moves_next_to_local_checks_then_push() -> None:
         text="turn ended after 10m 00s; 1 commit",
     )
     lines = _window([_picked(), _started(), ended])
+    # The turn has ended: no model runs, so row 3 drops its ends-by time.
+    assert lines[2] == "attempt 1, 0 of 3 failed, no model runs"
     assert lines[6] == "next    local checks, then push"
 
 
@@ -1118,3 +1143,58 @@ def test_a_needs_block_too_tall_cuts_its_sentences_not_its_commands() -> None:
     assert "more: dev-org show 15" in lines
     assert '  dev-org answer 15 "<your answer>"' in lines
     assert lines[-1] == "  dev-org transcript 15"
+
+
+def test_a_tiny_pane_still_ends_on_a_whole_command() -> None:
+    """Too tall for sentences and the blank: the commands stand, last row whole."""
+    ask = _win_rec(
+        "operator.asked",
+        {"kind": "question", "asks": '"Which way?"', "read_first": None, "answer_with": None},
+        issue=15,
+        when="2026-12-02T07:50:00Z",
+    )
+    lines = _window([_started(issue=15), ask], issue=15, height=8)
+    assert lines[0].startswith("? #15 needs you")
+    assert "more: dev-org show 15" in lines
+    assert lines[-2] == "read what led to it"
+    assert lines[-1] == "  dev-org transcript 15"
+
+
+def test_a_question_reads_first_what_the_log_names() -> None:
+    """A question's ``read_first`` is its read command; no such field, the transcript."""
+    ask = _win_rec(
+        "operator.asked",
+        {
+            "kind": "question",
+            "asks": '"Which way?"',
+            "read_first": "dev-org show 15",
+            "answer_with": 'dev-org answer 15 "<your answer>"',
+        },
+        issue=15,
+        when="2026-12-02T07:50:00Z",
+    )
+    lines = _window([_started(issue=15), ask], issue=15)
+    assert "read first" in lines
+    assert "  dev-org show 15" in lines
+    assert "  dev-org transcript 15" not in lines
+    assert '  dev-org answer 15 "<your answer>"' in lines
+
+
+def test_a_stopped_ask_reads_first_what_the_log_names() -> None:
+    """A stopped delivery shows its ``read_first`` before the deliver command."""
+    ask = _win_rec(
+        "operator.asked",
+        {
+            "kind": "stopped",
+            "asks": "it stopped: three attempts failed",
+            "read_first": "dev-org show 13",
+            "answer_with": "dev-org deliver 13",
+        },
+        issue=13,
+        when="2026-12-02T08:33:10Z",
+    )
+    lines = _window([_started(issue=13), ask], issue=13)
+    assert any(line.startswith("-- #13 needs you: it stopped") for line in lines)
+    assert "read first" in lines
+    assert "  dev-org show 13" in lines
+    assert "  dev-org deliver 13" in lines

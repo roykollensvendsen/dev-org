@@ -549,7 +549,7 @@ def _attempt_row(facts: _Facts, read_at: datetime) -> str:
     if facts.started is None or facts.current_attempt is None:
         return "attempt unknown"
     base = f"attempt {facts.current_attempt}, {facts.failures} of {facts.of_limit} failed"
-    if facts.state not in {"running", "quiet"}:
+    if facts.state not in {"running", "quiet"} or facts.engine_done:
         return f"{base}, no model runs"
     ends_by = _payload_str(facts.started, "ends_by")
     if ends_by is None:
@@ -568,7 +568,7 @@ def _engine_row(facts: _Facts) -> str:
     parts: list[str] = []
     for key in ("engine", "model", "node"):
         value = _payload_str(facts.started, key)
-        if value is None or (key == "model" and value.lower() == "default"):
+        if value is None or value.lower() == "default":
             parts.append(f"{key} unknown")
         else:
             parts.append(value)
@@ -605,13 +605,14 @@ def _needs_for(
     *,
     broken_since: datetime | None,
     log_error: str | None,
+    read_at: datetime,
 ) -> _Needs:
     """The needs block the delivery's state gives it (TMUX-R18, TMUX-R19)."""
     if broken_since is not None:
         first = log_error or "The log store has refused the connection"
         first = clean_text(first).strip()
         if "since" not in first:
-            first = f"{first} since {broken_since:%H:%M}"
+            first = f"{first} since {_moment_short(broken_since, read_at)}"
         sentences = _sentence(first, "") if first.endswith((".", "?", "!")) else f"{first}."
         sentences = f"{sentences} Only this view is affected: the delivery does not run through it."
         return _Needs(
@@ -669,12 +670,18 @@ def _needs_you(facts: _Facts, issue: int) -> _Needs:
         answer = (_payload_str(ask, "answer_with") if ask is not None else None) or (
             f'dev-org answer {issue} "<your answer>"'
         )
+        question_first = _payload_str(ask, "read_first") if ask is not None else None
+        read_command = (
+            ("read first", question_first)
+            if question_first is not None
+            else ("read what led to it", f"dev-org transcript {issue}")
+        )
         return _Needs(
             bar=bar,
             sentences=sentences,
             commands=(
                 ("answer with", answer),
-                ("read what led to it", f"dev-org transcript {issue}"),
+                read_command,
             ),
         )
     if kind == "approval":
@@ -692,7 +699,12 @@ def _needs_you(facts: _Facts, issue: int) -> _Needs:
     else:
         sentences = f"{facts.failures} of {facts.of_limit} attempts failed."
     answer = (_payload_str(ask, "answer_with") if ask is not None else None) or f"dev-org deliver {issue}"
-    return _Needs(bar=bar, sentences=sentences, commands=(("deliver it again", answer),))
+    stopped_commands: list[tuple[str | None, str]] = []
+    stopped_first = _payload_str(ask, "read_first") if ask is not None else None
+    if stopped_first is not None:
+        stopped_commands.append(("read first", stopped_first))
+    stopped_commands.append(("deliver it again", answer))
+    return _Needs(bar=bar, sentences=sentences, commands=tuple(stopped_commands))
 
 
 def _split_sentence(facts: _Facts) -> str:
@@ -1015,7 +1027,7 @@ def render_delivery_window(  # noqa: PLR0913 - one argument per input the caller
         7: _cut_right(f"{'next':<{LABEL_WIDTH}}{next_value}", width, utf8=utf8),
         8: _bar(truth_prefix, width, utf8=utf8),
     }
-    needs = _needs_for(facts, issue, broken_since=broken_since, log_error=log_error)
+    needs = _needs_for(facts, issue, broken_since=broken_since, log_error=log_error, read_at=read_at)
     parts = _needs_parts(needs, issue, width=width, utf8=utf8)
     groups = _log_groups(issue_records, read_at, width=width, utf8=utf8)
     earlier = _cut_right(f"earlier: dev-org log {issue}", width, utf8=utf8)
@@ -1037,19 +1049,22 @@ def _assemble(  # noqa: C901, PLR0913 - the give-way order is one pass over the 
     and the ``earlier:`` line takes their place. Then header rows give way
     in :data:`GIVE_WAY_ORDER`. Rows 1 and 2 and the needs bar never go; a
     needs block still too tall cuts its sentences, ending them with
-    ``more: dev-org show <issue>``. Blank rows fill above the needs block.
+    ``more: dev-org show <issue>``; still too tall, that line and the blank
+    before the commands go, but a command never does. Blank rows fill above
+    the needs block.
     """
     remaining_header = dict(header)
     log_groups = [list(group) for group in groups]
     dropped_log = False
     sentences = list(parts.sentence_lines)
+    tail = list(parts.tail_lines)
     cut_sentences = False
 
     def needs_lines() -> list[str]:
         lines = [parts.bar_line, *sentences]
         if cut_sentences:
             lines.append(f"more: dev-org show {issue}")
-        lines.extend(parts.tail_lines)
+        lines.extend(tail)
         return lines
 
     def total() -> int:
@@ -1068,6 +1083,12 @@ def _assemble(  # noqa: C901, PLR0913 - the give-way order is one pass over the 
     while total() > height and sentences:
         sentences.pop()
         cut_sentences = True
+    # Still too tall: the blank before the commands goes, then the more
+    # line. The commands themselves are never cut (TMUX-R14).
+    while total() > height and tail and tail[0] == "":
+        tail.pop(0)
+    if total() > height:
+        cut_sentences = False
     lines: list[str] = [remaining_header[row] for row in sorted(remaining_header)]
     if dropped_log:
         lines.append(earlier)
