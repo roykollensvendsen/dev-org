@@ -16,6 +16,7 @@ import tempfile
 from dev_org import cli
 from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.core.board_loop import BoardLoop
+from dev_org.core.log import LOG_DIR_ENV
 from dev_org.gateway.local import LocalBoard
 
 
@@ -240,7 +241,7 @@ def test_the_loop_sleeps_between_periodic_rounds():
     assert len(sleeps) == 2  # waited after the first two of three cycles
 
 
-def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
+def test_work_with_loop_flag_delivers_across_cycles(monkeypatch, tmp_path) -> None:
     """dev-org work --loop runs the periodic BoardLoop, not one pass (issue #212).
 
     The CLI's `work` command historically called only `run_once()` (one pass
@@ -289,6 +290,10 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
 
     monkeypatch.setattr(cli, "_fetch_open_issues", fake_fetch)
     monkeypatch.setattr(cli, "_run_delivery", fake_deliver)
+    # The loop writes its own log records now (LOG-R5 to R7): the test gives
+    # the writer a place of its own, never the operator's (LOG-R9).
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
 
     args = argparse.Namespace(
         repo="owner/repo",
@@ -303,9 +308,11 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
     # Two cycles: cycle 1 delivers issue 1; cycle 2 delivers the new issue 2
     # (issue 1 is not re-started, the in-process guard from test_board_loop).
     assert delivered == ["delivered", "delivered"]
+    written = (tmp_path / "log" / "events.jsonl").read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line)["event_type"] for line in written] == ["loop.started", "loop.stopped"]
 
 
-def test_work_without_loop_flag_delivers_exactly_once(monkeypatch) -> None:
+def test_work_without_loop_flag_delivers_exactly_once(monkeypatch, tmp_path) -> None:
     """dev-org work without --loop keeps the historical one-pass behaviour."""
     issued = [
         BoardIssue(
@@ -316,6 +323,8 @@ def test_work_without_loop_flag_delivers_exactly_once(monkeypatch) -> None:
         )
     ]
     monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: list(issued))
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))  # the test's own log place (LOG-R9)
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     calls: list[str] = []
 
     def fake_deliver(*args: object, **kwargs: object) -> int:

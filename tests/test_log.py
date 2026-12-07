@@ -640,11 +640,18 @@ def test_the_board_loop_writes_no_idle_when_it_starts_something(tmp_path) -> Non
         labels=frozenset({"ready"}),
         body="## Expected files\n- src/y.py\n",
     )
-    loop = BoardLoop(fetch=lambda: [ready], deliver=lambda _issue: None, log=log)
+    running_seen: list[list[int]] = []
+
+    def deliver(_issue: BoardIssue) -> None:
+        running_seen.append(log.running_issues)
+
+    loop = BoardLoop(fetch=lambda: [ready], deliver=deliver, log=log)
 
     assert loop.run(max_cycles=1, sleep=lambda _seconds: None, interval_s=60) == 1
 
     assert [record.event_type for record in log.store.read_all()] == ["loop.started", "loop.stopped"]
+    assert running_seen == [[6]]  # the attempt was noted running while it ran
+    assert log.running_issues == []  # and ended when the delivery returned
 
 
 def test_no_end_is_written_for_a_start_that_never_was(tmp_path) -> None:

@@ -41,6 +41,11 @@ def work(args: argparse.Namespace) -> int:
         on_event=service._loop_event_sink(),
         stop_requested=service._loop_stop_marker(),
         reconcile=service._reconcile_hook(args.repo),
+        # The loop's own writer (LOG-R5 to R7): loop started and stopped,
+        # idle with its reason, and the ends a dead loop left behind --
+        # written to the one log store the composition root chooses from
+        # the one log setting, beside the legacy follow trace above.
+        log=service.LoopLog(service.log_store(), args.repo),
     )
     if getattr(args, "loop", False):
         # A periodic run: the BoardLoop itself paces the re-fetch, so dev-org

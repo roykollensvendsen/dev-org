@@ -73,8 +73,9 @@ class BoardLoop:
 
         ``log`` is the loop's own writer (LOG-R5, LOG-R7): when given, the
         loop writes ``loop started`` before its first look, ``idle`` for a
-        look that starts nothing, and ``loop stopped`` at the end, and
-        closes the starts a dead loop left behind. It is optional so a
+        look that starts nothing, and ``loop stopped`` at the end, closes
+        the starts a dead loop left behind, and notes each attempt it runs
+        so a ``QUIET`` and the stop line can name it. It is optional so a
         caller that only needs the selection keeps the old surface.
         """
         self.fetch = fetch
@@ -86,6 +87,9 @@ class BoardLoop:
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
         self._running_issues: list[int] = []
+        #: How many attempts the log writer has been told about this run;
+        #: each gets its own key there, sequential within the run.
+        self._log_attempts = 0
         #: Issues this run has already started; they are never re-picked.
         self._started: set[str] = set()
         #: Declared files of the started deliveries, one frozenset per issue.
@@ -155,8 +159,13 @@ class BoardLoop:
         self._started.add(chosen.external_id)
         self._running_files.append(expected_files(chosen.body))
         number = _issue_number(chosen)
+        attempt_key: int | None = None
         if number is not None:
             self._running_issues.append(number)
+            if self.log is not None:
+                self._log_attempts += 1
+                attempt_key = self._log_attempts
+                self.log.attempt_running(issue=number, attempt=attempt_key)
         self._emit(
             "loop.picked",
             {"external_id": chosen.external_id, "title": chosen.title},
@@ -166,6 +175,9 @@ class BoardLoop:
         except Exception as error:  # a failed delivery stays on the board for later
             self._emit("loop.failed", {"external_id": chosen.external_id, "error": str(error)})
             raise
+        finally:
+            if attempt_key is not None and self.log is not None:
+                self.log.attempt_ended(attempt=attempt_key)
         self._emit("loop.delivered", {"external_id": chosen.external_id, "result": str(result)})
         return chosen
 

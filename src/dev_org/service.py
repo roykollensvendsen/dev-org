@@ -52,7 +52,7 @@ from dev_org.core.delivery import (
     delivery_branch,
     make_policy,
 )
-from dev_org.core.log import FileLogStore
+from dev_org.core.log import FileLogStore, LoopLog
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
@@ -2238,6 +2238,7 @@ __all__ = [
     "EntryService",
     "InMemoryStore",
     "KnowledgeProposal",
+    "LoopLog",
     "MessageChannel",
     "PostgresStore",
     "ScopeRefusedError",
