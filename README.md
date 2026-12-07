@@ -655,6 +655,18 @@ The dry run reads the board and names the next issue (`would deliver #N
 order before starting the loop; without board access (no token) it says so
 plainly. The exact number and title depend on the board at that moment.
 
+**Start** the loop, or make it look once and stop (the dry run changes
+nothing):
+
+```console
+$ dev-org start --once --dry-run
+dev-org start: dry run — the loop would look once at the board and stop.
+```
+
+`start --once` is the look a test gives the loop when it owns the clock
+and the board folder (the seams of the generations page); with no seams
+set it looks once with the real board and the real engine, as `work` does.
+
 **Watch** it run:
 
 ```console

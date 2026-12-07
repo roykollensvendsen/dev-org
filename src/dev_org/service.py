@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import shlex
 import shutil
 import signal
@@ -28,7 +29,7 @@ import sys
 import tomllib
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import psycopg
@@ -56,7 +57,7 @@ from dev_org.core.delivery import (
     make_policy,
 )
 from dev_org.core.labels import ensure as ensure_labels
-from dev_org.core.log import FileLogStore
+from dev_org.core.log import FileLogStore, make_record
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
@@ -65,7 +66,11 @@ from dev_org.core.slice_parser import parse_issue
 from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.core.work_view import _describe as _describe_payload
+from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirError
+from dev_org.gateway.clock import Clock
+from dev_org.gateway.engine_script import SCRIPT_ENV, ScriptedEngine, ScriptError
 from dev_org.gateway.github import GitHubAdapter
+from dev_org.gateway.github_dir import GITHUB_DIR_ENV, GitHubDirAdapter, GitHubDirError
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
@@ -2384,6 +2389,756 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     return 0
 
 
+# -- the GEN-R44 seams: one look with the board folder, the scripted engine,
+# -- the GitHub folder and the clock (CLI-R39, BOARD-R27)
+
+
+def _seam_state_dir() -> pathlib.Path:
+    """The state folder of DEL-R28: ``XDG_STATE_HOME`` moves it."""
+    xdg = os.environ.get("XDG_STATE_HOME", "").strip()
+    base = pathlib.Path(xdg).expanduser() if xdg else pathlib.Path.home() / ".local" / "state"
+    return base / "dev-org"
+
+
+def _utc_ts(moment: datetime) -> str:
+    """One moment as the record's UTC time form, ``YYYY-MM-DDTHH:MM:SSZ``."""
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _duration_s(started_iso: str, until: datetime) -> int:
+    """Whole seconds from a stored start to a moment; 0 when it cannot be read."""
+    try:
+        started = datetime.fromisoformat(started_iso)
+    except ValueError:
+        return 0
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=UTC)
+    return max(0, int((until - started).total_seconds()))
+
+
+def _load_attempts(state_dir: pathlib.Path) -> dict[str, dict[str, Any]]:
+    """The deliveries this state folder says are in flight, by issue number."""
+    path = state_dir / "attempts.json"
+    if not path.is_file():
+        return {}
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _save_attempts(state_dir: pathlib.Path, attempts: dict[str, dict[str, Any]]) -> None:
+    """Write the in-flight deliveries back; the next look goes on from them."""
+    state_dir.mkdir(parents=True, exist_ok=True)
+    path = state_dir / "attempts.json"
+    text = json.dumps(attempts, indent=2, sort_keys=True, ensure_ascii=True)
+    path.write_text(text + "\n", encoding="utf-8")
+
+
+#: The branch slug's longest run of whole words (GIT-R1).
+_SLUG_MAX = 30
+
+#: One attempt's engine time (the story's 30 minutes).
+_ATTEMPT_MINUTES = 30
+
+
+def _branch_slug(text: str) -> str:
+    """The issue's branch slug (GIT-R1): whole words that fit in 30 characters."""
+    slug = "-".join(part for part in text.lower().split() if part)
+    cleaned = _HYPHENS.sub("-", slug).strip("-")
+    words = cleaned.split("-") if cleaned else []
+    kept: list[str] = []
+    length = 0
+    for word in words:
+        extra = len(word) + (1 if kept else 0)
+        if length + extra > _SLUG_MAX:
+            break
+        kept.append(word)
+        length += extra
+    if not kept and words:
+        return words[0][:_SLUG_MAX]
+    return "-".join(kept) if kept else "issue"
+
+
+_HYPHENS = re.compile(r"[^a-z0-9]+")
+_SHORT_NAME = re.compile(r"^Short name:\s*(.+)$", re.MULTILINE)
+
+
+def _delivery_branch_for(number: str, title: str, body: str) -> str:
+    """One issue's one branch (GIT-R1/GIT-R2): ``devorg/<n>-<slug>``."""
+    short = _SHORT_NAME.search(body)
+    text = short.group(1).strip() if short else title
+    return f"devorg/{number}-{_branch_slug(text)}"
+
+
+def _git_bin() -> str:
+    """The git executable's absolute path (S607: no partial path)."""
+    found = shutil.which("git")
+    if not found:
+        msg = "git is not installed"
+        raise DeliveryError(msg)
+    return found
+
+
+def _workspace_has_branch(workspace: pathlib.Path, number: str) -> bool:
+    """Whether the working copy holds a delivery branch of one issue."""
+    done = subprocess.run(  # noqa: S603 - git with our own arguments
+        [_git_bin(), "-C", str(workspace), "branch", "--list", f"devorg/{number}-*"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    return bool(done.stdout.strip())
+
+
+def _seamed_issues(
+    board: BoardDirAdapter,
+    github: GitHubDirAdapter,
+    workspace: pathlib.Path | None,
+) -> list[BoardIssue]:
+    """The board folder's open issues as the selector sees them.
+
+    A delivery branch in the working copy or an open pull request in the
+    GitHub folder is the durable lease (A05): an issue holding either is
+    not eligible, so a later look never starts a second delivery for it.
+    """
+    raws = [raw for raw in board.fetch_changes() if str(raw.get("state") or "OPEN").upper() == "OPEN"]
+    open_numbers = {str(raw["external_id"]) for raw in raws}
+    issues: list[BoardIssue] = []
+    for raw in raws:
+        number = str(raw["external_id"])
+        title = str(raw.get("title") or "")
+        body = str(raw.get("body") or "")
+        labels_values = raw.get("labels")
+        labels: frozenset[str] = frozenset()
+        if isinstance(labels_values, list):
+            labels = frozenset(str(label) for label in labels_values)
+        blocked_by = frozenset(n for n in parse_blocked_by(body) if n in open_numbers)
+        # The board folder resolves "## Depends on" the way the real board
+        # does: a dependency still open holds the issue, a dependency the
+        # folder does not hold open is closed and counts as done.
+        dependencies = {
+            str(dep): ("open" if str(dep) in open_numbers else "completed")
+            for dep in parse_issue(body).depends_on
+        }
+        branch = _delivery_branch_for(number, title, body)
+        issues.append(
+            BoardIssue(
+                external_id=number,
+                title=title,
+                labels=labels,
+                has_open_pr=github.find_pr(branch=branch) is not None,
+                has_branch=workspace is not None and _workspace_has_branch(workspace, number),
+                body=body,
+                blocked_by=blocked_by,
+                dependencies=dependencies,
+            )
+        )
+    return issues
+
+
+def start_once(args: argparse.Namespace) -> int:
+    """``dev-org start --once``: one look at the board, then stop (CLI-R39).
+
+    With the seams of GEN-R44 set — ``DEVORG_BOARD_DIR``, ``DEVORG_ENGINE_SCRIPT``
+    and ``DEVORG_GITHUB_DIR`` — the look reads the board folder, plays every
+    scripted step due by the clock's time (``DEVORG_CLOCK``), finishes, merges
+    and cleans up what the clock allows, and exits; the next call with a
+    later clock goes on from the state it left. Without the seams the real
+    board and the real engine remain the default, and the look is one pass
+    of the loop ``work`` runs.
+    """
+    if getattr(args, "dry_run", False):
+        print("dev-org start: dry run — the loop would look once at the board and stop.")  # noqa: T201
+        return 0
+    board_dir = os.environ.get(BOARD_DIR_ENV, "").strip()
+    if not board_dir:
+        return _start_once_default(args)
+    script = os.environ.get(SCRIPT_ENV, "").strip()
+    github_dir = os.environ.get(GITHUB_DIR_ENV, "").strip()
+    missing = [name for name, value in ((SCRIPT_ENV, script), (GITHUB_DIR_ENV, github_dir)) if not value]
+    if missing:
+        named = ", ".join(missing)
+        message = "dev-org start: the board folder seam also needs the engine and GitHub seams; "
+        message += f"missing: {named}"
+        print(message)  # noqa: T201
+        return 1
+    clock = Clock()
+    return _start_once_seamed(args, clock, board_dir, github_dir, script)
+
+
+def _start_once_default(args: argparse.Namespace) -> int:
+    """One look with the real board and the real engine: the default (GEN-R44).
+
+    The seams exist so a test can stand in for the outside world; with no
+    seam set, the look is the same one pass ``work`` runs: fetch the open
+    issues from the real board, choose, and deliver with the real engine.
+    """
+    print("dev-org start: the loop looked once and stopped")  # noqa: T201
+
+    def deliver(issue: BoardIssue) -> object:
+        return _run_delivery(args, external_id=f"GH-{issue.external_id}")
+
+    loop = BoardLoop(
+        fetch=lambda: _fetch_open_issues(args.repo),
+        deliver=deliver,
+        on_event=_loop_event_sink(),
+    )
+    chosen = loop.run_once()
+    if chosen is None:
+        print("dev-org start: no clear eligible issue to deliver right now.")  # noqa: T201
+        return 0
+    return 0
+
+
+def _start_once_seamed(
+    args: argparse.Namespace,
+    clock: Clock,
+    board_dir: str,
+    github_dir: str,
+    script: str,
+) -> int:
+    """One look through the seams: the story's whole, end to end (BOARD-R27)."""
+    now = clock.now()
+    state_dir = _seam_state_dir()
+    board = BoardDirAdapter(board_dir, clock)
+    github = GitHubDirAdapter(github_dir, clock)
+    engine = ScriptedEngine(script, clock)
+    log_place = os.environ.get("DEVORG_LOG_DIR", "").strip() or str(state_dir / "log")
+    log = FileLogStore(log_place, clock=clock.now)
+    project = board.project_name() or "example/shop"
+    workspace = pathlib.Path(args.workspace).expanduser() if getattr(args, "workspace", None) else None
+    attempts = _load_attempts(state_dir)
+    found: list[str] = []
+
+    def emit(  # noqa: PLR0913 - one argument per record field the writer sets
+        event_type: str,
+        payload: dict[str, object],
+        *,
+        issue: int | None = None,
+        attempt: int | None = None,
+        at: datetime | None = None,
+        claimed: tuple[str, ...] = (),
+        source: str = "dev-org",
+        text: str = "",
+        details: tuple[str, ...] = (),
+        ids: dict[str, str | None] | None = None,
+    ) -> None:
+        record = make_record(
+            event_type,
+            project,
+            payload,
+            issue=issue,
+            attempt=attempt,
+            occurred_at=at if at is not None else now,
+            claimed=claimed,
+            source=source,
+            text=text,
+            details=details,
+            ids=ids,
+        )
+        log.append(record)
+
+    def advance_all() -> None:
+        for number in sorted(attempts, key=lambda n: int(n) if str(n).isdigit() else 0):
+            state = attempts[number]
+            if state.get("phase") == "done":
+                continue
+            try:
+                _advance_attempt(
+                    number,
+                    state,
+                    board=board,
+                    github=github,
+                    engine=engine,
+                    workspace=workspace,
+                    now=now,
+                    emit=emit,
+                    found=found,
+                )
+            except (ScriptError, BoardDirError, GitHubDirError, DeliveryError) as error:
+                print(f"dev-org start: #{number} stopped: {error}")  # noqa: T201
+
+    def deliver(issue: BoardIssue) -> object:
+        _start_attempt(
+            issue,
+            board=board,
+            engine=engine,
+            workspace=workspace,
+            now=now,
+            attempts=attempts,
+            emit=emit,
+            found=found,
+        )
+        return f"started {issue.external_id}"
+
+    loop = BoardLoop(fetch=lambda: _seamed_issues(board, github, workspace), deliver=deliver)
+    try:
+        loop.run_look(advance=advance_all)
+    except DeliveryError as error:
+        print(f"dev-org start: the look stopped: {error}")  # noqa: T201
+        return 1
+    finally:
+        # The state the look left is what the next call with a later clock
+        # goes on from (GEN-R44): it is saved whatever the look did.
+        _save_attempts(state_dir, attempts)
+
+    print("dev-org start: the loop looked once and stopped")  # noqa: T201
+    for line in found:
+        print(f"  {line}")  # noqa: T201
+    if not found:
+        print("  nothing was due; no clear eligible issue")  # noqa: T201
+    return 0
+
+
+def _start_attempt(  # noqa: PLR0913 - the delivery bindings plus the log writer and the look's lines
+    issue: BoardIssue,
+    *,
+    board: BoardDirAdapter,
+    engine: ScriptedEngine,
+    workspace: pathlib.Path | None,
+    now: datetime,
+    attempts: dict[str, dict[str, Any]],
+    emit: Callable[..., None],
+    found: list[str],
+) -> None:
+    """Start one attempt: the branch, the log's first lines, the card's move."""
+    number = issue.external_id
+    if workspace is None:
+        msg = f"#{number} needs a working copy; give --workspace"
+        raise DeliveryError(msg)
+    branch = _delivery_branch_for(number, issue.title, issue.body)
+    created = subprocess.run(  # noqa: S603 - git with our own arguments
+        [_git_bin(), "-C", str(workspace), "checkout", "-b", branch, "main"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if created.returncode != 0 and "already exists" not in created.stderr:
+        msg = f"the delivery branch cannot be made: {created.stderr.strip()[-200:]}"
+        raise DeliveryError(msg)
+    attempt_id = f"a-t-GH-{number}-{uuid.uuid4().hex[:12]}"
+    priority = 9
+    for label in issue.labels:
+        if label.startswith("prio:"):
+            try:
+                priority = int(label.removeprefix("prio:"))
+            except ValueError:
+                priority = 9
+    emit(
+        "delivery.picked",
+        {"title": issue.title, "priority": priority, "reason": "highest_priority"},
+        issue=int(number),
+        at=now,
+        text=issue.title,
+        details=(f"why: priority {priority}, ready, depends on nothing open",),
+    )
+    emit(
+        "delivery.started",
+        {
+            "engine": engine.engine_name,
+            "model": None,
+            "node": "local",
+            "branch": branch,
+            "of": 3,
+            "failures": 0,
+            "ends_by": _utc_ts(now + timedelta(minutes=_ATTEMPT_MINUTES)),
+            "kept": None,
+        },
+        issue=int(number),
+        attempt=1,
+        at=now,
+        text=f"attempt 1: {engine.engine_name}, local",
+        ids={"attempt": attempt_id},
+    )
+    board.write_card(int(number), "Running", f"● running since {now:%H:%M}, attempt 1")
+    attempts[number] = {
+        "attempt": 1,
+        "phase": "engine",
+        "played": 0,
+        "branch": branch,
+        "title": issue.title,
+        "pr": None,
+        "started_at": _utc_ts(now),
+        "attempt_id": attempt_id,
+        "commits": 0,
+        "used": None,
+    }
+    found.append(f"#{number} picked: {issue.title}")
+    found.append(f"#{number} started: attempt 1 on {branch}")
+
+
+def _advance_attempt(  # noqa: PLR0913 - the delivery bindings plus the log writer and the look's lines
+    number: str,
+    state: dict[str, Any],
+    *,
+    board: BoardDirAdapter,
+    github: GitHubDirAdapter,
+    engine: ScriptedEngine,
+    workspace: pathlib.Path | None,
+    now: datetime,
+    emit: Callable[..., None],
+    found: list[str],
+) -> None:
+    """Move one in-flight delivery as far as the clock allows."""
+    phase = state.get("phase")
+    if phase == "engine":
+        _advance_engine(
+            number, state, engine=engine, github=github, workspace=workspace, now=now, emit=emit, found=found
+        )
+    elif phase == "checking":
+        _advance_checking(
+            number, state, board=board, github=github, workspace=workspace, now=now, emit=emit, found=found
+        )
+
+
+def _advance_engine(  # noqa: PLR0913 - the delivery bindings plus the log writer and the look's lines
+    number: str,
+    state: dict[str, Any],
+    *,
+    engine: ScriptedEngine,
+    github: GitHubDirAdapter,
+    workspace: pathlib.Path | None,
+    now: datetime,
+    emit: Callable[..., None],
+    found: list[str],
+) -> None:
+    """Play the scripted steps due by the clock; finish the attempt when it ended."""
+    if workspace is None:
+        msg = f"#{number} needs a working copy; give --workspace"
+        raise DeliveryError(msg)
+    issue = int(number)
+    attempt = int(state.get("attempt") or 1)
+    played = int(state.get("played") or 0)
+    results = engine.play_due(issue, attempt, workspace=workspace, played=played, due_by=now)
+    for result in results:
+        step = result.step
+        if step.do == "edit":
+            files = result.files or []
+            emit(
+                "work.edited",
+                {"files": files},
+                issue=issue,
+                attempt=attempt,
+                at=step.at,
+                claimed=("files",),
+                source="engine",
+                text=files[0] if len(files) == 1 else f"{len(files)} files",
+            )
+            found.append(f"#{number} edited: {', '.join(files) or 'nothing'}")
+        elif step.do == "commit":
+            state["commits"] = int(state.get("commits") or 0) + 1
+            emit(
+                "work.committed",
+                {
+                    "commit": result.commit,
+                    "subject": result.subject,
+                    "files_changed": result.files_changed,
+                    "by": "engine",
+                },
+                issue=issue,
+                attempt=attempt,
+                at=step.at,
+                text=f"{result.subject} ({result.files_changed} files)",
+            )
+            found.append(f"#{number} committed: {result.subject}")
+        elif step.do == "say":
+            emit(
+                "operator.said",
+                {"text": step.text or "", "session": None},
+                issue=issue,
+                attempt=attempt,
+                at=step.at,
+                source="engine",
+                text=step.text or "",
+            )
+        elif step.do == "ask":
+            emit(
+                "operator.asked",
+                {"kind": "question", "asks": step.question or "", "read_first": None, "answer_with": None},
+                issue=issue,
+                attempt=attempt,
+                at=step.at,
+                source="engine",
+                text=step.question or "",
+            )
+        elif step.do == "refuse":
+            emit(
+                "loop.paused",
+                {"reason": step.reason or "no_credit", "resumes": None},
+                at=now,
+                text=step.reason or "no_credit",
+            )
+        elif step.do == "die":
+            emit(
+                "delivery.finished",
+                {
+                    "outcome": "failed",
+                    "reason": "engine_died",
+                    "duration_s": _duration_s(str(state.get("started_at") or ""), step.at),
+                    "used": {"engine_s": None, "tokens": None, "money": None},
+                    "kept": None,
+                    "next": None,
+                },
+                issue=issue,
+                attempt=attempt,
+                at=step.at,
+                text="the engine process ended",
+            )
+            state["phase"] = "done"
+        elif step.do == "end":
+            duration = _duration_s(str(state.get("started_at") or ""), step.at)
+            emit(
+                "session.ended",
+                {
+                    "duration_s": duration,
+                    "stop_reason": "finished",
+                    "ended_by": "engine",
+                    "commits": int(state.get("commits") or 0),
+                    "used": step.used,
+                },
+                issue=issue,
+                attempt=attempt,
+                at=step.at,
+                claimed=("used",),
+                text=f"turn ended after {duration}s; {state.get('commits', 0)} commits",
+            )
+            state["used"] = step.used
+            _finish_attempt(
+                number, state, github=github, workspace=workspace, now=now, emit=emit, found=found
+            )
+        # The step is played whatever comes of the steps after it: the count
+        # moves with each one, so a later failure never replays an earlier edit.
+        state["played"] = int(state.get("played") or 0) + 1
+
+
+def _finish_attempt(  # noqa: PLR0913 - the delivery bindings plus the log writer and the look's lines
+    number: str,
+    state: dict[str, Any],
+    *,
+    github: GitHubDirAdapter,
+    workspace: pathlib.Path | None,
+    now: datetime,
+    emit: Callable[..., None],
+    found: list[str],
+) -> None:
+    """The attempt ended in time: push the branch and open the pull request."""
+    if workspace is None:
+        msg = f"#{number} needs a working copy; give --workspace"
+        raise DeliveryError(msg)
+    issue = int(number)
+    branch = str(state.get("branch") or "")
+    attempt = int(state.get("attempt") or 1)
+    head = github.push(workspace, branch)
+    emit(
+        "branch.pushed",
+        {"branch": branch, "commit": head, "rebased_at": None},
+        issue=issue,
+        attempt=attempt,
+        at=now,
+        text=branch,
+    )
+    pr = github.open_pr(
+        branch=branch,
+        title=f"#{number} {state.get('title') or branch} (delivered by dev-org)",
+        body=f"Delivered by dev-org from the scripted engine. Closes {number}.",
+        draft=False,
+        labels=(),
+    )
+    emit(
+        "pr.opened",
+        {"pr": int(pr), "url": None, "draft": False, "labels": []},
+        issue=issue,
+        attempt=attempt,
+        at=now,
+        text=f"#{pr}; waits for checks; no model runs",
+    )
+    state["phase"] = "checking"
+    state["pr"] = pr
+    found.append(f"#{number} pushed: {branch}")
+    found.append(f"#{number} PR opened: #{pr}")
+
+
+def _advance_checking(  # noqa: PLR0913 - the delivery bindings plus the log writer and the look's lines
+    number: str,
+    state: dict[str, Any],
+    *,
+    board: BoardDirAdapter,
+    github: GitHubDirAdapter,
+    workspace: pathlib.Path | None,
+    now: datetime,
+    emit: Callable[..., None],
+    found: list[str],
+) -> None:
+    """A pull request waits for checks: merge it when they are green."""
+    issue = int(number)
+    attempt = int(state.get("attempt") or 1)
+    pr = str(state.get("pr") or "")
+    if not pr:
+        state["phase"] = "done"
+        return
+    checks = github.read_checks(pr)
+    record = github.read_pr(pr)
+    green = bool(checks) and all(
+        str(check.get("conclusion") or check.get("state") or check.get("status") or "").upper() == "SUCCESS"
+        for check in checks
+    )
+    failed = [
+        str(check.get("name") or check.get("context") or "?")
+        for check in checks
+        if str(check.get("conclusion") or check.get("state") or check.get("status") or "").upper()
+        in ("FAILURE", "FAILED", "ERROR", "TIMED_OUT")
+    ]
+    complete = not record.get("isDraft")
+    protection = github.branch_protection()
+    protected_paths = protection.get("protected_paths")
+    protected_names = set(protected_paths) if isinstance(protected_paths, list) else set()
+    protected = bool(set(github.pr_files(pr)) & protected_names)
+    if green and complete and not protected:
+        _merge_and_close(
+            number,
+            state,
+            board=board,
+            github=github,
+            workspace=workspace,
+            now=now,
+            emit=emit,
+            found=found,
+            checks=checks,
+            issue=issue,
+            attempt=attempt,
+            pr=pr,
+        )
+    elif failed and not state.get("checks_failed_written"):
+        emit(
+            "pr.checks",
+            {
+                "pr": int(pr),
+                "outcome": "failed",
+                "passed": len(checks) - len(failed),
+                "total": len(checks),
+                "duration_s": None,
+                "failed": failed,
+                "commit": None,
+            },
+            issue=issue,
+            attempt=attempt,
+            at=now,
+            text=f"PR #{pr}: {len(failed)} test failed ({failed[0]})",
+        )
+        state["checks_failed_written"] = True
+
+
+def _merge_and_close(  # noqa: PLR0913 - the delivery bindings plus the log writer, the look's lines and the PR facts
+    number: str,
+    state: dict[str, Any],
+    *,
+    board: BoardDirAdapter,
+    github: GitHubDirAdapter,
+    workspace: pathlib.Path | None,
+    now: datetime,
+    emit: Callable[..., None],
+    found: list[str],
+    checks: list[dict[str, object]],
+    issue: int,
+    attempt: int,
+    pr: str,
+) -> None:
+    """Checks green, complete, not protected: merge, close, and clean up."""
+    emit(
+        "pr.checks",
+        {
+            "pr": int(pr),
+            "outcome": "passed",
+            "passed": len(checks),
+            "total": len(checks),
+            "duration_s": None,
+            "failed": [],
+            "commit": None,
+        },
+        issue=issue,
+        attempt=attempt,
+        at=now,
+        text=f"PR #{pr}: {len(checks)} of {len(checks)}",
+    )
+    merge_commit = github.merge_pr(pr)
+    emit(
+        "pr.merged",
+        {"pr": int(pr), "merge_commit": merge_commit, "by": "dev-org", "rule": "green_complete_unprotected"},
+        issue=issue,
+        attempt=attempt,
+        at=now,
+        text=f"PR #{pr} by dev-org",
+        details=("rule: checks green, complete, not protected",),
+    )
+    board.update_issue(number, {"state": "CLOSED"})
+    duration = _duration_s(str(state.get("started_at") or ""), now)
+    emit(
+        "issue.closed",
+        {
+            "pr": int(pr),
+            "duration_s": duration,
+            "attempts": 1,
+            "commits": int(state.get("commits") or 0),
+            "board_state": "done",
+            "used": state.get("used") or {"engine_s": None, "tokens": None, "money": None},
+        },
+        issue=issue,
+        attempt=attempt,
+        at=now,
+        claimed=("used",),
+        text=f"done in {duration}s, 1 attempt; the board shows done",
+    )
+    board.write_card(issue, "Done", f"✓ done: PR #{pr} merged at {now:%H:%M}")
+    removed = _clean_up(state, github=github, workspace=workspace)
+    emit(
+        "cleanup.done",
+        {"removed": removed, "left_alone": [], "created_by": "@devorg"},
+        issue=issue,
+        attempt=attempt,
+        at=now,
+        text="working copy, local branch, the branch on GitHub",
+    )
+    state["phase"] = "done"
+    found.append(f"#{number} merged: PR #{pr}")
+    found.append(f"#{number} closed: the board shows done")
+
+
+def _clean_up(
+    state: dict[str, Any],
+    *,
+    github: GitHubDirAdapter,
+    workspace: pathlib.Path | None,
+) -> list[dict[str, str]]:
+    """Remove what dev-org made for the issue: its branches, on both sides."""
+    branch = str(state.get("branch") or "")
+    removed: list[dict[str, str]] = []
+    if workspace is not None and branch:
+        subprocess.run(  # noqa: S603 - git with our own arguments
+            [_git_bin(), "-C", str(workspace), "checkout", "main"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        dropped = subprocess.run(  # noqa: S603 - git with our own arguments
+            [_git_bin(), "-C", str(workspace), "branch", "-D", branch],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        if dropped.returncode == 0:
+            removed.append({"kind": "local_branch", "name": branch})
+    if branch:
+        github.delete_remote_branch(branch)
+        removed.append({"kind": "remote_branch", "name": branch})
+    return removed
+
+
 __all__ = [
     "DEFAULT_HUB_DSN",
     "BoardIssue",
@@ -2410,5 +3165,6 @@ __all__ = [
     "hub_credentialed",
     "opencode_session_store",
     "psycopg",
+    "start_once",
     "transcript_supported",
 ]

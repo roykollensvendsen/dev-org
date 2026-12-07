@@ -223,6 +223,21 @@ class BoardLoop:
                 self._running_issues = [n for n in self._running_issues if n != number]
         return chosen
 
+    def run_look(self, *, advance: Callable[[], None] | None = None) -> BoardIssue | None:
+        """One look (GEN-R44, CLI-R39): advance what is in flight, then pick one.
+
+        ``advance`` is the caller's step that moves every in-flight
+        delivery as far as the clock allows — play what is due, finish
+        what ended, merge what is green — before any new work is chosen.
+        It runs first so a look never starts new work over work that is
+        still moving. Then :meth:`run_once` picks and starts one clear
+        eligible issue, if there is one. Returns the chosen issue or
+        ``None``; the caller decides what the look prints.
+        """
+        if advance is not None:
+            advance()
+        return self.run_once()
+
     def run(
         self,
         *,
