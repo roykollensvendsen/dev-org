@@ -8,7 +8,8 @@ The rules are deliberately conservative. An issue is eligible when it is
 marked ready (the ``ready`` label), is a delivery (not an epic), has no
 open dependencies, has no open PR or branch already, does not need a human
 decision (policy or mandate changes, and any issue explicitly marked as
-such), and its body carries an "Expected files" list. Among the eligible
+such), is not waiting to be split after a delivery ran out of time, and
+its body carries an "Expected files" list. Among the eligible
 ones the highest priority wins; priority is read from an explicit label
 (``prio:N``) and defaults to the lowest when absent, so a project that
 does not use priority labels still works.
@@ -20,13 +21,14 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, READY_LABEL, TYPE_EPIC_LABEL
+
 if TYPE_CHECKING:
     import collections.abc
 
-#: The label that marks an issue as ready for the loop to pick. The selection
-#: reads labels (never the Projects board), so readiness is a label the
-#: handover sets on every open delivery issue that is not awaiting a human.
-READY_LABEL = "ready"
+# READY_LABEL re-exported: the label that marks an issue as ready for the
+# loop to pick. The name stands in dev_org.core.labels; the alias stays
+# here because callers already import it from the selector.
 
 #: The body heading (or line) whose bullet list names the files a delivery
 #: may touch. A ready issue must name them so the loop and the work are
@@ -166,9 +168,14 @@ def wait_reasons(issue: BoardIssue, *, peers: collections.abc.Iterable[BoardIssu
     first element, so the selection and the report cannot drift apart.
     """
     missing = ready_reasons(issue)
-    if "type:epic" in issue.labels:
+    if TYPE_EPIC_LABEL in issue.labels:
         missing.insert(0, "it is an epic, not a delivery")
-    if "needs:human" in issue.labels:
+    if NEEDS_SPLIT_LABEL in issue.labels:
+        # A delivery that ran out of time waits for the operator's yes to
+        # its split proposal; no further attempt starts before it
+        # (BOARD-R9, BOARD-R28).
+        missing.insert(0, "it must be split before more work runs")
+    if NEEDS_HUMAN_LABEL in issue.labels:
         missing.insert(0, "it needs a human decision")
     if any(kind in issue.labels for kind in ("area:policy", "area:mandate", "policy", "mandate")):
         missing.insert(0, "it changes policy or mandate, which needs a human decision")

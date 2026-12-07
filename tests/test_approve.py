@@ -309,6 +309,20 @@ def test_no_proposal_changes_nothing_and_says_to_split_by_hand():
     assert board.writes == []
 
 
+def test_a_no_split_proposed_note_supersedes_an_older_proposal():
+    """The newest split note decides: it proposes nothing, so nothing runs."""
+    board = _timeout_board()
+    board.comments[16].append(
+        "**Needs you: a split.** #16 ran out of time.\n\n"
+        "No split is proposed. Split #16 by hand, then take off `needs:split`.\n\n"
+        "<!-- devorg:split -->\n"
+    )
+    with pytest.raises(SplitError, match="split it by hand"):
+        carry_out_split(board, 16, now=NOW)
+    assert board.creates == 0
+    assert board.writes == []
+
+
 def test_a_proposal_that_does_not_cover_the_issue_changes_nothing():
     board = _timeout_board()
     board.issues[16]["body"] = _body((*CRITERIA, "A fifth criterion nobody placed."))

@@ -43,6 +43,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
 
+from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
 
 if TYPE_CHECKING:
@@ -59,7 +60,7 @@ MERGE_IDENTITY = "promotion-service"
 IMPLEMENTER_IDENTITIES = frozenset({"worker-1"})
 
 #: Labels that mark a PR as partial work, which must never merge as finished.
-PARTIAL_LABELS = frozenset({"partial", "needs:split"})
+PARTIAL_LABELS = frozenset({PARTIAL_LABEL, NEEDS_SPLIT_LABEL})
 
 #: Default shadow rounds before the service may arm anything (HANDOVER §4.3).
 DEFAULT_SHADOW_ROUNDS = 3

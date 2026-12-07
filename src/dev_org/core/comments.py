@@ -31,6 +31,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, READY_LABEL
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.verdicts import tick_criteria_in_body
 
@@ -43,10 +44,8 @@ if TYPE_CHECKING:
 #: The widest line dev-org writes on GitHub (BOARD-R7).
 MAX_LINE_LENGTH = 80
 
-#: dev-org's own labels (BOARD-R12).
-NEEDS_HUMAN_LABEL = "needs:human"
-NEEDS_SPLIT_LABEL = "needs:split"
-READY_LABEL = "ready"
+# dev-org's own labels (BOARD-R12) stand in dev_org.core.labels and are
+# imported above; the names stay importable from here as before.
 
 #: The comment kinds this module writes (BOARD-R23, without epic-done).
 QUESTION = "question"

@@ -8,6 +8,23 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A delivery that runs out of time now gets its split question written
+  and answered in the open (issue #401, epic #198; BOARD-R26 to R31
+  and BOARD-R37 in the outside-in specification). The note of
+  BOARD-E8 stands on the issue with one verdict under each criterion,
+  the proposed split part by part -- every criterion in exactly one
+  part, each part keeping the counts of a slice and the issue's
+  priority, no parts in a circle, and a part that builds on the issue
+  depending on it -- and `needs:split` lands on the issue in the same
+  step, so the loop starts no further attempt until `dev-org approve`
+  carries the newest proposal out exactly once. A note that proposes
+  no split says so and supersedes older proposals. The iteration
+  report counts an iteration's deliveries by criteria count and gives
+  the share that ends `partial` for two criteria and for three; the
+  limits it reports on move only from such a report, judged by a
+  person. Dev-org's own label names stand in one place now, so the
+  selector, the delivery, the comments and the split cannot drift
+  apart on them.
 - dev-org comments on an issue on seven occasions and no others, and
   says what is not a slice (issue #400, epic #198; BOARD-R6, BOARD-R7,
   BOARD-R12 and BOARD-R23 to R25, BOARD-R40 in the outside-in
