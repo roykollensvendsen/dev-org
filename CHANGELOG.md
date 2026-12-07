@@ -194,6 +194,23 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   starts leaves the attempt's text unchanged and writes one
   `issue.edited` line.
 
+- An iteration closes with its report, its `NEEDS YOU` block and the tag
+  `iteration-<n>` (issue #424, epic #198; GEN-R6 to GEN-R8 and GEN-R42 in
+  the outside-in specification). Once every slice is done or moved out and
+  no delivery is still running, checking, quiet or partial, dev-org writes
+  `iterations/<n>/report.json`, prints `report.txt` from it and opens one
+  pull request with both, whose body carries the head and the `NEEDS YOU`
+  block; the iteration is over only when that pull request is merged, main
+  passes its checks and its commit is tagged `iteration-<n>`. The report
+  prints the four counts of GEN-R42 -- target examples, open decisions,
+  open defects and answers settled by the text -- each with the report
+  before's number as `was <n>`, names the cause that stopped most attempts,
+  and keeps every head and `NEEDS YOU` line within 40 columns. A number no
+  source could give is `unknown`, never zero, and while the log cannot be
+  read only `report.txt` is written. It is built from the log, the board,
+  the defects store and the round's proposals; the board and log seams and
+  the iteration state are taken as inputs, so this slice is tested without
+  the unmerged dependencies (issue #422, issue #423).
 - Generations install side by side, each under one record, and
   `dev-org doctor` names them (issue #426, epic #198; GEN-R13, GEN-R32,
   GEN-R38 and GEN-R39 in the outside-in specification). A generation is
