@@ -109,7 +109,7 @@ def load_protected_paths(config_path: Path) -> ProtectedPaths:
     try:
         with config_path.open("rb") as handle:
             data = tomllib.load(handle)
-    except (OSError, tomllib.TOMLDecodeError):
+    except OSError, tomllib.TOMLDecodeError:
         return ProtectedPaths({})
     return paths_from_settings(data)
 

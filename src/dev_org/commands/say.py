@@ -29,6 +29,8 @@ from dev_org.state.models import Event
 if TYPE_CHECKING:
     import argparse
 
+    from dev_org.identity import PrincipalContext
+
 
 def say(args: argparse.Namespace) -> int:
     """Send the operator's words into a running delivery session (DEL-R44).
@@ -142,7 +144,7 @@ def _number_of(task_id: str) -> str:
 def _record_said(  # noqa: PLR0913 - the event carries the record's own fields
     record: dict[str, object],
     *,
-    scope: service.PrincipalContext,
+    scope: PrincipalContext,
     task_id: str,
     attempt_id: str,
     session_id: str,
