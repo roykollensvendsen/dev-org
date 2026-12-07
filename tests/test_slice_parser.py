@@ -110,6 +110,49 @@ def test_board_e5_reports_its_five_codes_in_order():
     )
 
 
+def test_the_specifications_own_board_e2_is_a_slice_with_the_form_of_board_e15():
+    """The spec's BOARD-E2 body, read byte for byte, is a slice (BOARD-R4).
+
+    The example is taken from the page at test time, so the parser and the
+    specification's worked example cannot drift apart: the body of issue
+    #13 of the story reads as a slice with exactly the form of BOARD-E15.
+    """
+    page = (Path(__file__).parent.parent / "spec" / "surfaces" / "board-and-issues.md").read_text()
+    lines = page.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("**Example BOARD-E2.**"))
+    fence = next(i for i in range(start + 1, len(lines)) if lines[i].startswith("```"))
+    end = next(i for i in range(fence + 1, len(lines)) if lines[i] == "```")
+    body = "\n".join(lines[fence + 1 : end]) + "\n"
+    parsed = parse_issue(
+        body,
+        title="Prices show two decimals everywhere",
+        labels=("type:delivery", "prio:2", "ready"),
+        epic_numbers={10},
+        known_issues=set(range(10, 18)),
+        self_number=13,
+    )
+    assert parsed.is_slice
+    assert codes(parsed) == ([], [])
+    assert parsed.epic == 10
+    assert parsed.short_name == "two-decimal prices"
+    form = parsed.form
+    assert form["faults"] == []
+    assert form["notes"] == []
+    assert form["depends_on"] == []
+    assert form["expected_files"] == [
+        "shop/money.py",
+        "shop/templates/product.html",
+        "shop/templates/order.html",
+        "shop/templates/cart.html",
+        "tests/test_prices.py",
+    ]
+    assert [criterion["text"] for criterion in form["criteria"]] == [
+        "Every price on the product, cart and order pages has two decimals.",
+        "A whole amount shows two zeros: `49.00`, never `49`.",
+        "One function formats every price; a test covers 49, 49.5 and 49.999.",
+    ]
+
+
 def broken(code: str) -> tuple[str, dict[str, object]]:  # noqa: C901, PLR0912 - one case per code
     """BOARD-E2 broken in exactly one way for ``code``, with its context."""
     context: dict[str, object] = dict(CONTEXT)

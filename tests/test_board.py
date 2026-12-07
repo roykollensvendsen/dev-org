@@ -443,6 +443,28 @@ def test_the_story_holds_12_and_13_for_the_shared_cart_template():
     assert held == ["12", "13"]
 
 
+def test_the_story_never_picks_the_issues_waiting_for_the_operator():
+    """#15 (needs:human) and #16 (needs:split) are skipped; #17 waits for ready."""
+    issues = [issue for issue in story() if issue.external_id in ("15", "16", "17")]
+    assert pick(issues) is None
+    by_number = {issue.external_id: issue for issue in issues}
+    assert "it needs a human decision" in slice_reasons(by_number["15"], issues)
+    assert "it must be split first" in slice_reasons(by_number["16"], issues)
+    assert "it is not labelled ready" in slice_reasons(by_number["17"], issues)
+
+
+def test_the_story_issue_seventeen_is_next_once_the_operator_marks_it_ready():
+    """The operator's ready is the go: #17 becomes the next pick (BOARD-R14)."""
+    issues = story()
+    running = [declared_files(issues[1])]  # #11 is in flight
+    remaining = [issue for issue in issues if issue.external_id != "11"]
+    assert pick(remaining, running_files=running) is None  # nothing may start now
+    marked = [issue if issue.external_id != "17" else slice_issue("17", prio=3) for issue in remaining]
+    chosen = pick(marked, running_files=running)
+    assert chosen is not None
+    assert chosen.external_id == "17"  # the only clear band left, once ready is added
+
+
 def test_a_directory_holds_every_path_under_it():
     issues = [
         slice_issue("1", prio=1, files=("shop/payment/card.py",)),
