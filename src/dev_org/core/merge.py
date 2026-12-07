@@ -62,6 +62,24 @@ IMPLEMENTER_IDENTITIES = frozenset({"worker-1"})
 #: Labels that mark a PR as partial work, which must never merge as finished.
 PARTIAL_LABELS = frozenset({PARTIAL_LABEL, NEEDS_SPLIT_LABEL})
 
+#: The branch grammar a delivery owns. ``core.delivery.delivery_branch`` is
+#: one form (``devorg-<task>-fix``); the board's delivery grammar names the
+#: other (``devorg/<issue>-...``). Only a pull request on one of these
+#: branches is a pull request dev-org opened for a delivery (DEL-R21), so a
+#: pull request a person opened is never merged by dev-org.
+DELIVERY_BRANCH_PREFIXES = ("devorg-", "devorg/")
+
+
+def is_delivery_branch(branch: str) -> bool:
+    """Whether ``branch`` is a delivery branch dev-org owns (DEL-R21).
+
+    A branch the grammar does not name is never assumed to be dev-org's own:
+    the merge decision fails closed on authorship, because merging a pull
+    request dev-org did not open is exactly what DEL-R21 forbids.
+    """
+    return branch.startswith(DELIVERY_BRANCH_PREFIXES)
+
+
 #: Default shadow rounds before the service may arm anything (HANDOVER §4.3).
 DEFAULT_SHADOW_ROUNDS = 3
 
@@ -248,17 +266,18 @@ class MergeState:
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> MergeState:
         """Read the persisted shape; unknown fields are ignored."""
+        approvals_raw = data.get("approvals")
+        approvals: dict[str, str] = (
+            {str(pr): str(sha) for pr, sha in approvals_raw.items()}
+            if isinstance(approvals_raw, Mapping)
+            else {}
+        )
         return cls(
             enabled=bool(data.get("enabled", True)),
             shadow_rounds=_as_int(data.get("shadow_rounds"), DEFAULT_SHADOW_ROUNDS),
             rounds_completed=_as_int(data.get("rounds_completed"), 0),
             armed_pr=str(data["armed_pr"]) if data.get("armed_pr") else None,
-            approvals={
-                str(pr): str(sha)
-                for pr, sha in (data.get("approvals") or {}).items()
-            }
-            if isinstance(data.get("approvals"), Mapping)
-            else {},
+            approvals=approvals,
             last_main_sha=str(data.get("last_main_sha") or ""),
             last_action=str(data.get("last_action") or ""),
             updated_at=str(data.get("updated_at") or ""),
@@ -493,7 +512,7 @@ class MergeService:
 
     # -- the decision -------------------------------------------------------
 
-    def evaluate(self, raw: PullRequest | Mapping[str, object]) -> MergeDecision:  # noqa: C901, PLR0911 - the gates are a flat checklist
+    def evaluate(self, raw: PullRequest | Mapping[str, object]) -> MergeDecision:  # noqa: C901, PLR0911, PLR0912 - the gates are a flat checklist
         """Decide one PR against every gate; never performs an action."""
         pr = _coerce_pr(raw)
         if not self.state.enabled:
@@ -502,6 +521,18 @@ class MergeService:
             return MergeDecision("skip", "the PR is already merged", pr.number)
         if pr.auto_merge_armed:
             return MergeDecision("wait", "auto-merge is already armed", pr.number)
+        # DEL-R21: dev-org merges only the pull requests it opened for a
+        # delivery. A pull request a person opened waits for the operator's
+        # hand, whatever its checks say, and a pull request whose branch is
+        # not a delivery branch is never assumed to be dev-org's own (issue
+        # #421: the merging script merged every green pull request, whoever
+        # opened it).
+        if not is_delivery_branch(pr.branch):
+            return MergeDecision(
+                "skip",
+                "dev-org merges only the pull requests it opened for a delivery",
+                pr.number,
+            )
         if pr.draft or pr.is_partial:
             return MergeDecision("skip", "a draft or partial PR is never armed", pr.number)
         if self.policy.require_branch_protection and not (pr.required_checks and pr.strict_up_to_date):
@@ -556,8 +587,7 @@ class MergeService:
                 classes = ", ".join(sorted(pr.protected))
                 return MergeDecision(
                     "wait",
-                    f"PR #{pr.number} changes a protected class ({classes}); "
-                    "waiting for dev-org approve",
+                    f"PR #{pr.number} changes a protected class ({classes}); waiting for dev-org approve",
                     pr.number,
                 )
         return MergeDecision(
@@ -840,6 +870,7 @@ def _as_int(value: object, default: int) -> int:
 __all__ = [
     "DEFAULT_SHADOW_ROUNDS",
     "DEFAULT_STATE_PATH",
+    "DELIVERY_BRANCH_PREFIXES",
     "HIGH_RISK_LABELS",
     "IMPLEMENTER_IDENTITIES",
     "MERGE_IDENTITY",
@@ -854,6 +885,7 @@ __all__ = [
     "PullRequest",
     "RiskClass",
     "higher_risk",
+    "is_delivery_branch",
     "make_merge_policy",
     "pull_request_from_mapping",
     "review_summary",

@@ -31,7 +31,7 @@ from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.service import GatewayService
 
 
-def merge(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal branch per gate
+def merge(args: argparse.Namespace) -> int:
     """Arm gated auto-merge for one PR at a time, or switch the service off.
 
     The default is one merge pass: it reads the open PRs, applies the gates,

@@ -42,7 +42,7 @@ def _board_for(repo: str) -> SplitBoard | None:
     return adapter
 
 
-def approve(args: argparse.Namespace) -> int:  # noqa: PLR0911 - one refusal branch per gate
+def approve(args: argparse.Namespace) -> int:
     """Carry out the newest split proposal of one issue (BOARD-R30).
 
     ``dev-org approve 16`` reads the newest ``devorg:split`` proposal on

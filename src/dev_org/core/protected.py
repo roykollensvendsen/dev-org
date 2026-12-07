@@ -114,7 +114,7 @@ def load_protected_paths(config_path: Path) -> ProtectedPaths:
     return paths_from_settings(data)
 
 
-def status_only(  # noqa: C901, PLR0912 - the exception is a flat list of allowed line shapes
+def status_only(  # noqa: C901, PLR0911, PLR0912 - the exception is a flat list of allowed line shapes
     patches: Mapping[str, str],
     *,
     protected: ProtectedPaths,
@@ -178,7 +178,12 @@ def status_only(  # noqa: C901, PLR0912 - the exception is a flat list of allowe
             return False
     if built_pending:
         return False
-    return not (named and not named <= set(tests_on_branch) & set(passing_tests))
+    # GIT-R23: a status move must carry its proof — at least one named test,
+    # and every named test both on the branch and passing. A move with no
+    # named test is the conservative answer: it waits for the operator.
+    if not named:
+        return False
+    return all(test in tests_on_branch and test in passing_tests for test in named)
 
 
 __all__ = [

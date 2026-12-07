@@ -330,8 +330,10 @@ class AcpAdapter:
                 )
 
         # DEL-R23: the engine session carries its own attempt identity from
-        # the moment it starts, before any prompt reaches it.
-        self._attempt_mark = mark_for(issue=task.external_id, attempt=attempt.id)
+        # the moment it starts, before any prompt reaches it. A task without
+        # a board id falls back to its stable task id, so the mark is never
+        # empty and never shared between tasks.
+        self._attempt_mark = mark_for(issue=task.external_id or task.id, attempt=attempt.id)
         asyncio.run(_start())
 
     def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
@@ -391,8 +393,10 @@ class AcpAdapter:
                 return self._normalize_engine_subjects(workspace)
 
         # DEL-R23: the engine session carries its own attempt identity from
-        # the moment it starts, before any prompt reaches it.
-        self._attempt_mark = mark_for(issue=task.external_id, attempt=attempt.id)
+        # the moment it starts, before any prompt reaches it. A task without
+        # a board id falls back to its stable task id, so the mark is never
+        # empty and never shared between tasks.
+        self._attempt_mark = mark_for(issue=task.external_id or task.id, attempt=attempt.id)
         return asyncio.run(_deliver())
 
     def delivery_directive(self) -> str:

@@ -155,3 +155,30 @@ def test_update_issue_strips_the_gh_prefix(monkeypatch):
     monkeypatch.setattr(adapter, "_api", fake_api)
     adapter.update_issue("GH-78", {"state": "closed"})
     assert seen == ["/repos/owner/repo/issues/78"]
+
+
+def test_gh_commands_run_under_the_apps_identity_not_the_operators(monkeypatch):
+    """DEL-R26: a gh command never carries the operator's token.
+
+    The operator's shell may export GH_TOKEN or GITHUB_TOKEN for its own
+    use; dev-org's gh commands (arming and disarming auto-merge) must run
+    under the app's installation identity whatever the environment holds, so
+    nothing dev-org does on GitHub counts as an action of the operator.
+    """
+    seen: list[dict[str, str]] = []
+
+    def fake_runner(command, env):
+        del command
+        seen.append(dict(env))
+        return 0, "", ""
+
+    adapter = GitHubAdapter(
+        app_id=5951443, private_key_path="/nonexistent.pem", repo="owner/repo", gh_runner=fake_runner
+    )
+    monkeypatch.setattr(adapter, "_installation_token", lambda: "app-installation-token")
+    monkeypatch.setenv("GH_TOKEN", "operator-token")
+    monkeypatch.setenv("GITHUB_TOKEN", "operator-token")
+    adapter._run_gh(["pr", "list"])  # noqa: SLF001 - the identity under test is the command's env
+    expected = "app-installation-token"
+    assert seen[0]["GH_TOKEN"] == expected
+    assert "GITHUB_TOKEN" not in seen[0]

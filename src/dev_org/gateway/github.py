@@ -494,18 +494,22 @@ class GitHubAdapter:
         return self._base_sha("main")
 
     def _run_gh(self, args: Sequence[str]) -> str:
-        """Run one gh command with a token; return stdout or raise.
+        """Run one gh command under dev-org's own identity; stdout or raise.
 
-        ``GH_TOKEN``/``GITHUB_TOKEN`` from the environment wins (an operator
-        shell); otherwise the app's short-lived installation token is used.
+        DEL-R26: everything dev-org does on GitHub runs under dev-org's own
+        identity, never the operator's login. The command therefore always
+        carries the app's short-lived installation token, whatever the
+        environment holds: a ``GH_TOKEN``/``GITHUB_TOKEN`` in the environment
+        belongs to the operator's own shell, and letting it win would turn a
+        dev-org action into an action of the operator.
         """
         gh = shutil.which("gh")
         if gh is None:
             msg = "gh is not installed"
             raise RuntimeError(msg)
         env = dict(os.environ)
-        token = env.get("GH_TOKEN") or env.get("GITHUB_TOKEN") or self._installation_token()
-        env["GH_TOKEN"] = token
+        env["GH_TOKEN"] = self._installation_token()
+        env.pop("GITHUB_TOKEN", None)
         if self._gh_runner is not None:
             returncode, stdout, stderr = self._gh_runner([gh, *args], env)
         else:
