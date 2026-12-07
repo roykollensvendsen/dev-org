@@ -477,6 +477,15 @@ error: the log cannot be read
   next: dev-org doctor
 ```
 
+`dev-org login voice` gives the voice client its token, in a file only
+the operator's user can read; `--revoke` takes it back. The token
+itself is never printed:
+
+```console
+$ HOME=/tmp/dev-org-login-example dev-org login voice
+dev-org login: the voice client is signed in.
+```
+
 `dev-org tmux` is the work view rendered as a "dev-org" group for tmux:
 one row per delivery, each prefixed `devorg-` and coloured by its own status
 (green = working, yellow = stale/waiting, red = stopped):

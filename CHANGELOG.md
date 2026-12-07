@@ -8,6 +8,16 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The voice plug-in can steer, behind a spoken yes (issue #414, epic
+  #198; VOICE-R16 to R22, R25 to R27 and R33 in the outside-in
+  specification). Answering a waiting question, sending words to a
+  running delivery, and starting or stopping the loop each take a
+  read-back and a one-time code that is never spoken; the second call
+  carries only the code, re-reads the state, and marks its event in
+  the log as made by voice. With no token from `dev-org login voice`
+  a tool answers `not_allowed` and reads nothing, and a second call
+  the bridge has not marked as the voice's is refused as `not_voice`
+  (OD-VOICE-6). Nothing that decides is done by voice.
 - A delivery that runs out of time now gets its split question written
   and answered in the open (issue #401, epic #198; BOARD-R26 to R31
   and BOARD-R37 in the outside-in specification). The note of

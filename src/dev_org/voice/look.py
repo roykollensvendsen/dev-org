@@ -1048,11 +1048,56 @@ class LookService:
         self.variant = variant
         self.clock = clock
         self.simulated = simulated
+        self.state_dir = state_dir
         self.store = WhatsNewStore(state_dir, last_asked)
+        self._overlay: dict[str, Any] = self._load_overlay()
+
+    def _overlay_path(self) -> Path | None:
+        """Where steer effects are kept between starts, when known."""
+        return self.state_dir / "voice" / "steer-effects.json" if self.state_dir else None
+
+    def _load_overlay(self) -> dict[str, Any]:
+        """The steer effects an earlier start left in the state directory."""
+        path = self._overlay_path()
+        if path is not None and path.exists():
+            loaded = json.loads(path.read_text())
+            if isinstance(loaded, dict):
+                return loaded
+        return {"issues": {}, "loop": None}
+
+    def apply_steer_overlay(self, overlay: dict[str, Any]) -> None:
+        """Lay steer effects over the records, in memory and on disk.
+
+        A variant lays its changes over the base records on every
+        read, so an effect a steer tool wrote to the base files alone
+        would vanish under it. The overlay is applied last instead.
+        """
+        self._overlay = _deep_merge(self._overlay, overlay)
+        path = self._overlay_path()
+        if path is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(self._overlay, indent=2) + "\n")
+
+    def _apply_overlay(self, snapshot: dict[str, Any]) -> None:
+        """One overlay's issue patches and loop, laid over a snapshot."""
+        patches = self._overlay.get("issues")
+        if isinstance(patches, dict):
+            for issue in snapshot.get("issues") or []:
+                patch = patches.get(str(issue.get("issue")))
+                if isinstance(patch, dict):
+                    issue.update(_deep_merge(issue, patch))
+        loop_patch = self._overlay.get("loop")
+        if isinstance(loop_patch, dict):
+            snapshot["loop"] = _deep_merge(snapshot.get("loop") or {}, loop_patch)
+
+    def records(self) -> tuple[dict[str, Any], datetime]:
+        """The records as they stand, and the moment they are read."""
+        return self._snapshot()
 
     def _snapshot(self) -> tuple[dict[str, Any], datetime]:
         """The records as they stand, and the moment they are read."""
         snapshot = load_snapshot(self.fixture_dir, self.variant)
+        self._apply_overlay(snapshot)
         now = self.clock or parse_time(snapshot.get("now")) or datetime.now(UTC)
         return snapshot, now
 

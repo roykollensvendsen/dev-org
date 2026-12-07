@@ -137,9 +137,9 @@ def resolve_profile(env: Mapping[str, str] | None = None) -> ContextProfile:
 #: Commands that carry the operator's (hub-only) authority. A session or node
 #: context is refused them with the mandate reason. Delivery and publishing are
 #: the hub surface; ``reconstruct`` (durable-log recovery) and ``sessions``
-#: (client-session administration) are hub recovery/administration.
+#: and ``login`` (client-session administration) are hub recovery/administration.
 PRIVILEGED_COMMANDS: frozenset[str] = frozenset(
-    {"approve", "deliver", "work", "merge", "reconstruct", "steer", "sessions"}
+    {"approve", "deliver", "work", "login", "merge", "reconstruct", "steer", "sessions"}
 )
 
 

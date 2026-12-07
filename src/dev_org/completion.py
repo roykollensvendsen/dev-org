@@ -50,6 +50,7 @@ COMMAND_HELP: dict[str, str] = {
     "interrupt": "ask a running work --loop to stop gracefully at its next boundary",
     "knowledge": "share or query a durable knowledge item (experience memory)",
     "log": "the log page: what happened, one event per line, at any width",
+    "login": "give the voice client its token, or take it back",
     "merge": "arm gated auto-merge for one PR at a time, or switch it off",
     "message": "send a question, answer, or handover on a task's thread",
     "model": "show how a delivery's engine model is chosen",
@@ -214,6 +215,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "interrupt": (),
+    "login": (Option(("--revoke",), "take the voice client's token back", action="store_true"),),
     "message": (
         _TASK,
         Option(("--from",), "the sender's role", dest="from_role"),

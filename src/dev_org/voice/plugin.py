@@ -3,8 +3,9 @@
 The bridge starts this module from the plug-in manifest
 (``plugins/devorg/manifest.json``) and talks to it over standard input
 and output. It declares exactly nine tools: the six look tools, each
-read-only, and the three steer tools, which answer ``not_built`` in
-this slice. Every answer is one ``dev-org.voice.v1`` object whose
+read-only, and the three steer tools, which answer through
+:mod:`dev_org.voice.steer` behind a spoken yes (VOICE-R16 to R19).
+Every answer is one ``dev-org.voice.v1`` object whose
 ``say`` is built from its fields by :mod:`dev_org.voice.say`.
 
 Started with ``--simulate`` (optionally ``--simulate <variant>``), the
@@ -16,6 +17,13 @@ environment variable, and the fixture folder with ``--fixture`` or
 ``DEVORG_VOICE_FIXTURE``. Without ``--simulate`` the same records are
 read from the folder the caller gives (``--records-dir`` or
 ``DEVORG_VOICE_RECORDS_DIR``), and the answers carry no prefix.
+
+A real start holds the voice client's token from ``dev-org login
+voice`` and answers ``not_allowed`` without one; simulate mode plays
+a signed-in client. A step two is carried out only for a call the
+bridge marks as the voice's (``--voice-marked``, or the
+``DEVORG_VOICE_MARKED`` environment variable); simulate mode marks
+its calls, a real start does not until the bridge does (OD-VOICE-6).
 """
 
 from __future__ import annotations
@@ -30,8 +38,10 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 
+from dev_org.identity import voice_token_valid
 from dev_org.voice.look import LookService
 from dev_org.voice.say import build_say
+from dev_org.voice.steer import SteerService, TokenValid
 
 #: The instruction text the plug-in gives the bridge for the assistant (VOICE-E16).
 INSTRUCTIONS = (
@@ -70,6 +80,15 @@ TOOL_DESCRIPTIONS: tuple[tuple[str, str, bool], ...] = (
 
 _LOOK_TOOLS = frozenset(name for name, _description, read_only in TOOL_DESCRIPTIONS if read_only)
 _LOOP_ACTIONS = ("start", "stop")
+_STEER_TOOLS = frozenset(name for name, _description, read_only in TOOL_DESCRIPTIONS if not read_only)
+
+
+def _env_marked() -> bool | None:
+    """The bridge marking from the environment, when it says either way."""
+    raw = os.environ.get("DEVORG_VOICE_MARKED")
+    if raw is None:
+        return None
+    return raw.strip().lower() in ("1", "true", "yes", "voice")
 
 
 def _default_fixture() -> Path:
@@ -110,48 +129,72 @@ def _now_utc() -> datetime:
 
 
 class VoicePlugin:
-    """The nine tools over one look service: six built, three declared."""
+    """The nine tools: six look over one service, three steer over another."""
 
-    def __init__(self, service: LookService) -> None:
-        """Bind the plug-in to the service that reads the records."""
+    def __init__(
+        self,
+        service: LookService,
+        *,
+        steer_service: SteerService | None = None,
+        token_valid: TokenValid = None,
+        voice_marked: bool = True,
+    ) -> None:
+        """Bind the plug-in to the services that read and steer the records.
+
+        ``token_valid`` (a callable or a boolean, None for valid) gates
+        every tool: with no valid token a tool answers ``not_allowed``
+        and reads nothing (VOICE-R27). ``voice_marked`` is the bridge's
+        marking of these calls (OD-VOICE-6).
+        """
         self.service = service
+        if steer_service is not None:
+            self.steer_service = steer_service
+            self.token_valid = token_valid if token_valid is not None else steer_service.token_valid
+            self.voice_marked = steer_service.voice_marked
+        else:
+            self.token_valid = token_valid
+            self.voice_marked = voice_marked
+            self.steer_service = SteerService(service, token_valid=token_valid, voice_marked=voice_marked)
+
+    def _token_ok(self) -> bool:
+        """Whether the caller holds a valid voice token."""
+        if callable(self.token_valid):
+            return bool(self.token_valid())
+        return True if self.token_valid is None else bool(self.token_valid)
+
+    def _no_token(self, tool: str) -> dict[str, Any]:
+        """No valid token: nothing is read (VOICE-R27, VOICE-E21)."""
+        answer: dict[str, Any] = {
+            "schema": "dev-org.voice.v1",
+            "tool": tool,
+            "outcome": "not_allowed",
+            "reason": "no_token",
+            "simulated": self.service.simulated,
+            "read_at": (
+                self.service.clock.isoformat().replace("+00:00", "Z")
+                if self.service.clock
+                else _now_utc().replace(microsecond=0).isoformat().replace("+00:00", "Z")
+            ),
+            "sources": {"log": None, "board": None, "engine": None},
+            "unreachable_since": None,
+            "data": None,
+        }
+        answer["say"] = build_say(answer)
+        return answer
 
     def _look(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         """One look answer, with its ``say`` built from its fields."""
+        if not self._token_ok():
+            return self._no_token(tool)
         answer = self.service.call(tool, args)
         answer["say"] = build_say(answer)
         return answer
 
     def _steer(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
-        """A steer tool in this slice: declared, and answered ``not_built``."""
-        action: str | None = None
-        if tool == "devorg_loop":
-            requested = args.get("action")
-            action = requested if requested in _LOOP_ACTIONS else "start"
-        elif tool == "devorg_answer":
-            action = "answer"
-        else:
-            action = "say"
-        answer: dict[str, Any] = {
-            "schema": "dev-org.voice.v1",
-            "tool": tool,
-            "outcome": "not_built",
-            "reason": "not_built",
-            "simulated": self.service.simulated,
-            "read_at": self.service.clock.isoformat().replace("+00:00", "Z")
-            if self.service.clock
-            else _now_utc().replace(microsecond=0).isoformat().replace("+00:00", "Z"),
-            "sources": {"log": "ok", "board": "ok", "engine": "ok"},
-            "unreachable_since": None,
-            "data": {"action": action},
-        }
-        # The read time of a steer answer is the set clock when there is one;
-        # a fixture clock is applied by the look service for look tools.
-        if self.service.clock is None:
-            snapshot_time = self.service.call("devorg_status", {})
-            answer["read_at"] = snapshot_time["read_at"]
-            answer["sources"] = snapshot_time["sources"]
-            answer["unreachable_since"] = snapshot_time["unreachable_since"]
+        """One steer answer from the steer service, beside the yes gates."""
+        self.steer_service.voice_marked = self.voice_marked
+        self.steer_service.token_valid = self.token_valid
+        answer = self.steer_service.call(tool, args)
         answer["say"] = build_say(answer)
         return answer
 
@@ -186,8 +229,14 @@ class VoicePlugin:
         code: str | None = None,
     ) -> dict[str, Any]:
         """Answer a question dev-org asks you."""
-        del issue, text, code
-        return self._steer("devorg_answer", {})
+        args: dict[str, Any] = {}
+        if code is not None:
+            args["code"] = code
+        if issue is not None:
+            args["issue"] = issue
+        if text is not None:
+            args["text"] = text
+        return self._steer("devorg_answer", args)
 
     def say(
         self,
@@ -196,13 +245,23 @@ class VoicePlugin:
         code: str | None = None,
     ) -> dict[str, Any]:
         """Tell a running dev-org delivery something."""
-        del issue, text, code
-        return self._steer("devorg_say", {})
+        args: dict[str, Any] = {}
+        if code is not None:
+            args["code"] = code
+        if issue is not None:
+            args["issue"] = issue
+        if text is not None:
+            args["text"] = text
+        return self._steer("devorg_say", args)
 
     def loop(self, action: str | None = None, code: str | None = None) -> dict[str, Any]:
         """Start or stop dev-org's loop."""
-        del code
-        return self._steer("devorg_loop", {"action": action})
+        args: dict[str, Any] = {}
+        if code is not None:
+            args["code"] = code
+        if action is not None:
+            args["action"] = action
+        return self._steer("devorg_loop", args)
 
 
 def build_server(plugin: VoicePlugin) -> MCPServer:
@@ -273,6 +332,13 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--state-dir", default=None, help="the folder holding the whats-new mark")
     parser.add_argument("--clock", default=None, help="the set clock, as an ISO 8601 time")
     parser.add_argument("--last-asked", default=None, help="seed the whats-new mark for this client")
+    parser.add_argument("--voice-token-file", default=None, help="the voice client's token file")
+    parser.add_argument(
+        "--voice-marked",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="whether the bridge marks these calls as the voice's",
+    )
     return parser
 
 
@@ -302,7 +368,18 @@ def main(argv: list[str] | None = None) -> None:
         last_asked=last_asked,
         simulated=simulated,
     )
-    server = build_server(VoicePlugin(service))
+    token_file = arguments.voice_token_file or os.environ.get("DEVORG_VOICE_TOKEN_FILE")
+    if token_file:
+        token_valid: TokenValid = lambda: voice_token_valid(Path(token_file))  # noqa: E731 - one short check
+    elif simulated:
+        token_valid = None
+    else:
+        token_valid = voice_token_valid
+    marked = arguments.voice_marked
+    if marked is None:
+        env_marked = _env_marked()
+        marked = env_marked if env_marked is not None else simulated
+    server = build_server(VoicePlugin(service, token_valid=token_valid, voice_marked=marked))
     asyncio.run(server.run_stdio_async())
 
 
