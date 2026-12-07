@@ -414,6 +414,12 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A delivery window's need options are set on its own window and go away
+  when the operator answers (issue #410). They were set on the whole tmux
+  session, so every window read as waiting, and they were cleared with a
+  command tmux does not have, so `@waiting` never went away. An attempt
+  whose engine turn has ended now also reads `no model runs` instead of an
+  `ends by` time, and a `default` engine, model or node reads `unknown`.
 - The full test suite no longer starts a real engine (t-GH-384, epic #198;
   DEL-R38 and LOG-R9). The adapter contract checks now deliver a message
   through injected doubles at each adapter's engine seam instead of

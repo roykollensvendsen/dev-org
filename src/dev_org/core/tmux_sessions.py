@@ -165,11 +165,13 @@ class TmuxSessions:
         diagnostics: list[str] = []
         for key in ("@devorg_need", "@waiting"):
             if key in options:
-                code, out = self.run(["tmux", "set-option", "-t", target, key, options[key]])
+                code, out = self.run(["tmux", "set-option", "-w", "-t", target, key, options[key]])
                 if code != 0:
                     diagnostics.append(f"{target}: cannot set {key}: {out.strip()}")
             else:
-                code, out = self.run(["tmux", "unset-option", "-t", target, key])
+                # tmux has no unset-option command; -u unsets, and -w keeps it
+                # on this window only, never on the whole session.
+                code, out = self.run(["tmux", "set-option", "-w", "-u", "-t", target, key])
                 if code != 0:
                     diagnostics.append(f"{target}: cannot unset {key}: {out.strip()}")
         return diagnostics
