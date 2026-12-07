@@ -1,0 +1,45 @@
+Red run for the rate-limit guard on the live pilot (issue #507), recorded
+against the code before the guard: the probe failed the whole suite when
+the shared gh authentication was rate-limited.
+
+Base: 0f15397 (main at the time: the live pilot skips without gh auth, but
+an authenticated gh whose rate limit is spent ran the probe and failed it
+hard). Machine: the hub, 7 December 2026, night — the shared gh GraphQL
+rate limit spent (many deliveries share one authentication).
+
+1. The full local suite on that tree, with the limit spent:
+
+    uv run pytest -q -p no:cacheprovider
+
+    FAILED tests/test_live_pilot.py::test_a_real_issue_is_dispatched_and_judged_by_the_live_core
+    1 failed, 1264 passed, 51 skipped in 532.18s (0:08:52)
+
+The failure was the probe's gh call, not the code under test:
+
+    tests/test_live_pilot.py:81: in test_a_real_issue_is_dispatched_and_judged_by_the_live_core
+        issue = _fetch_issue(REPO, ISSUE)
+    tests/test_live_pilot.py:61: in _fetch_issue
+        probe = subprocess.run(
+    ...
+    E   subprocess.CalledProcessError: Command '['gh', 'issue', 'view', '63',
+    '-R', 'roykollensvendsen/dev-org', '--json', 'title,labels']' returned
+    non-zero exit status 1.
+
+gh itself reported: "GraphQL: API rate limit already exceeded for user ID
+11446607." Every other test in the suite passed; `dev-org check` was red
+on the hub for a delivery whose own code was green (CI on the same tree
+was green).
+
+2. With the guard in place, the same condition on the same machine, 8
+December 2026 — the limit spent again while the delivery was written, and
+this time the probe skips with the reason instead of failing the suite:
+
+    uv run python -m pytest tests/test_live_pilot.py -q -rs -p no:cacheprovider
+
+    s..                                                                      [100%]
+    SKIPPED [1] tests/test_live_pilot.py:82: GitHub rate limit reached:
+        GraphQL: API rate limit already exceeded for user ID 11446607.
+    2 passed, 1 skipped in 1.17s
+
+The two passed tests are the new regression tests; the skipped one is the
+live probe, skipped by the guard on the real condition it was written for.
