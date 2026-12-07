@@ -31,6 +31,7 @@ from dev_org.commands import init as _init
 from dev_org.commands import interrupt as _interrupt
 from dev_org.commands import knowledge as _knowledge
 from dev_org.commands import log as _log
+from dev_org.commands import login as _login
 from dev_org.commands import merge as _merge
 from dev_org.commands import message as _message
 from dev_org.commands import model as _model
@@ -73,6 +74,7 @@ COMMANDS: tuple[str, ...] = (
     "interrupt",
     "knowledge",
     "log",
+    "login",
     "merge",
     "message",
     "model",
@@ -109,6 +111,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "interrupt": _interrupt.interrupt,
     "knowledge": _knowledge.knowledge,
     "log": _log.log,
+    "login": _login.login,
     "merge": _merge.merge,
     "message": _message.message,
     "model": _model.model,
@@ -146,6 +149,7 @@ interrupt = _interrupt.interrupt
 ready_check = _ready_check.ready_check
 knowledge = _knowledge.knowledge
 log = _log.log
+login = _login.login
 message = _message.message
 model = _model.model
 next_cmd = _next.next_cmd
@@ -265,6 +269,14 @@ def build_parser() -> argparse.ArgumentParser:
                 "issue",
                 nargs="?",
                 help="the issue number whose events to show (the whole log when absent)",
+            )
+        if name == "login":
+            subparser.add_argument(
+                "client",
+                nargs="?",
+                choices=("voice",),
+                default="voice",
+                help="the client to sign in (only voice is built)",
             )
         if name == "approve":
             subparser.add_argument(

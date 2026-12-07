@@ -5,7 +5,7 @@ standard input and output, and play its tools as the voice. The six
 look tools answer from the records with a ``say`` built from their
 fields; in simulate mode every ``say`` begins ``Simulated: `` and
 equals the voice page's dialogues word for word. The three steer
-tools are declared and answer ``not_built``.
+tools ask for a spoken yes instead (issue #414).
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import pytest
 from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
+from dev_org.identity import login_voice
 from dev_org.voice.plugin import INSTRUCTIONS
 from dev_org.voice.say import SIMULATED_PREFIX, build_say, check_say
 
@@ -164,8 +165,9 @@ def test_the_manifest_starts_the_plugin_and_declares_exactly_the_nine_tools(tmp_
         assert set(tool.input_schema.get("properties", {})) == inputs
     status, loop = answers
     assert_say_rules(status, simulated=True)
-    assert loop["outcome"] == "not_built"
-    assert loop["reason"] == "not_built"
+    # The loop already runs in the base story, so starting it changes nothing.
+    assert loop["outcome"] == "nothing"
+    assert loop["reason"] is None
 
 
 def test_the_instructions_match_the_voice_page(tmp_path: pathlib.Path) -> None:
@@ -727,8 +729,8 @@ def test_whats_new_mark_moves_only_after_ok_or_nothing_and_repeats_within_a_minu
     assert say_of(again[0]).startswith("Since you last asked, 16 minutes ago, 3 things are new")
 
 
-def test_steer_tools_are_declared_and_answer_not_built(tmp_path: pathlib.Path) -> None:
-    """Answer, say and loop: not built here, and nothing is sent."""
+def test_steer_tools_are_declared_and_ask_for_a_spoken_yes(tmp_path: pathlib.Path) -> None:
+    """Answer, say and loop: step one reads back and sends nothing yet."""
     calls: list[tuple[str, dict[str, Any]]] = [
         ("devorg_answer", {"issue": 15, "text": "Use the card provider's own invoice product."}),
         ("devorg_say", {"issue": 13, "text": "Keep the currency symbol in front of the amount."}),
@@ -738,14 +740,18 @@ def test_steer_tools_are_declared_and_answer_not_built(tmp_path: pathlib.Path) -
     _, _, answers = call_plugin(calls, extra_args=_simulate_args(tmp_path))
     for answer in answers:
         assert_say_rules(answer, simulated=True)
-        assert answer["outcome"] == "not_built"
-        assert answer["reason"] == "not_built"
-    assert [say_of(answer) for answer in answers] == [
-        "Answering a question by voice is not built yet. Nothing was sent.",
-        "Sending words to a running delivery by voice is not built yet. Nothing was sent.",
-        "Starting the loop by voice is not built yet. Nothing was done. At a terminal: dev-org start.",
-        "Stopping the loop by voice is not built yet. Nothing was done. At a terminal: dev-org stop.",
-    ]
+    ask, say, start, stop = answers
+    assert ask["outcome"] == "needs_yes"
+    assert ask["confirm_with"] == "devorg_answer"
+    assert say["outcome"] == "needs_yes"
+    assert say["confirm_with"] == "devorg_say"
+    assert start["outcome"] == "nothing"
+    assert stop["outcome"] == "needs_yes"
+    assert stop["confirm_with"] == "devorg_loop"
+    for answer in (ask, say, stop):
+        assert re.fullmatch(r"[a-z0-9]{24}", answer["code"])
+        assert answer["expires_in"] == 120
+    assert say_of(start) == "The loop is already running. Nothing was changed."
     assert [answer["data"]["action"] for answer in answers] == ["answer", "say", "start", "stop"]
 
 
@@ -764,8 +770,18 @@ def test_bad_inputs_are_refused_in_words(tmp_path: pathlib.Path) -> None:
     assert say_of(answers[0]) == "I can recap today, last night, or yesterday. Nothing was read."
 
 
-def test_plain_start_answers_without_the_simulated_prefix(tmp_path: pathlib.Path) -> None:
-    """Started as the bridge starts it, look answers carry no prefix."""
+def test_plain_start_answers_without_the_simulated_prefix(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Started as the bridge starts it, look answers carry no prefix.
+
+    A real start holds the voice client's token (VOICE-R26): the ones
+    `dev-org login voice` wrote, in a file by this test's own hand.
+    """
+    token_file = tmp_path / "config" / "voice-token"
+    monkeypatch.setenv("DEVORG_VOICE_TOKEN_FILE", str(token_file))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
+    login_voice()
     args = ["--state-dir", str(tmp_path / "state"), "--fixture", str(FIXTURE)]
     _, _, answers = call_plugin([("devorg_status", {})], extra_args=args)
     answer = answers[0]

@@ -1,6 +1,6 @@
 {
   "name": "devorg",
-  "description": "dev-org voice plug-in: six look tools that answer from dev-org records, and three steer tools declared but not built yet.",
+  "description": "dev-org voice plug-in: six look tools that answer from dev-org records, and three steer tools that answer, say and start or stop the loop behind a spoken yes.",
   "transport": "stdio",
   "command": "python3",
   "args": ["-m", "dev_org.voice.plugin"],
