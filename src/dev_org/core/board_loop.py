@@ -153,7 +153,8 @@ class BoardLoop:
             self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
             return None
         self._started.add(chosen.external_id)
-        self._running_files.append(expected_files(chosen.body))
+        files = expected_files(chosen.body)
+        self._running_files.append(files)
         number = _issue_number(chosen)
         if number is not None:
             self._running_issues.append(number)
@@ -166,7 +167,19 @@ class BoardLoop:
         except Exception as error:  # a failed delivery stays on the board for later
             self._emit("loop.failed", {"external_id": chosen.external_id, "error": str(error)})
             raise
-        self._emit("loop.delivered", {"external_id": chosen.external_id, "result": str(result)})
+        else:
+            self._emit("loop.delivered", {"external_id": chosen.external_id, "result": str(result)})
+        finally:
+            # The delivery is no longer in flight once deliver() has returned
+            # (the runner is synchronous: a PR is open, or the attempt failed),
+            # so its declared files stop holding the interference gate. Keep
+            # the list to live deliveries only, or a long-running loop
+            # accumulates every issue it has ever delivered (issue #335 gate)
+            # and skips any overlapping candidate forever (Dec 2026: the watch
+            # sat in loop.no_eligible because old deliveries still "ran").
+            self._running_files = [other for other in self._running_files if other != files]
+            if number is not None:
+                self._running_issues = [n for n in self._running_issues if n != number]
         return chosen
 
     def run(
