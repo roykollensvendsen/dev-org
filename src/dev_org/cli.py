@@ -51,6 +51,7 @@ from dev_org.commands import status as _status
 from dev_org.commands import steer as _steer
 from dev_org.commands import thread as _thread
 from dev_org.commands import tmux as _tmux
+from dev_org.commands import transcript as _transcript
 from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
 from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
@@ -97,6 +98,7 @@ COMMANDS: tuple[str, ...] = (
     "steer",
     "thread",
     "tmux",
+    "transcript",
     "work",
     "workload",
 )
@@ -137,6 +139,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "steer": _steer.steer,
     "thread": _thread.thread,
     "tmux": _tmux.tmux,
+    "transcript": _transcript.transcript,
     "work": _work.work,
     "workload": _workload.workload,
 }
@@ -270,16 +273,21 @@ def build_parser() -> argparse.ArgumentParser:
                 default="run",
                 help="run: one job in a rented room, with its result brought home (default run)",
             )
-        if name in ("ready-check", "show", "approve"):
+        if name in ("ready-check", "approve"):
             noun = {
                 "ready-check": "whose readiness to report",
-                "show": "to show",
                 "approve": "whose newest split proposal to carry out",
             }[name]
             subparser.add_argument(
                 "issue",
                 nargs="?",
                 help=f"the issue number {noun}",
+            )
+        if name in ("show", "transcript"):
+            subparser.add_argument(
+                "issue",
+                nargs="?",
+                help="the issue number to show or read",
             )
         if name == "log":
             subparser.add_argument(

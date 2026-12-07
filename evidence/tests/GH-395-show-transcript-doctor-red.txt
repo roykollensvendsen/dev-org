@@ -1,0 +1,34 @@
+Red run for the t-GH-395 tests, recorded 2026-12-06 (issue #395, epic #198).
+
+Method: the three command modules were stubs that answered "not built yet"
+(CLI-R32), exactly the state of the product before this slice: show,
+transcript and doctor did not exist. The new tests were run against that
+state. Every test was red; the implementation was then written and all
+32 turned green.
+
+$ PYTHONPATH=src python3 -m pytest tests/test_cli_show.py -q
+==================================== ERRORS ====================================
+___________________ ERROR collecting tests/test_cli_show.py ______________
+tests/test_cli_show.py:109: in <module>
+    FACTS_13 = show_module.Facts(
+               ^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'dev_org.commands.show' has no attribute 'Facts'
+=========================== short test summary info ============================
+ERROR tests/test_cli_show.py - AttributeError: module 'dev_org.commands.show'...
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!
+1 error in 0.27s
+
+The collection error is the red of all 32 tests: the show command's facts
+contract, the transcript command's entries contract and the doctor
+command's rows contract did not exist. The stubs answered:
+
+$ dev-org show 13   ->  error: "show" is not built yet        [exit 5]
+$ dev-org transcript 13  ->  error: "transcript" is not built yet  [exit 5]
+$ dev-org doctor  ->  error: "doctor" is not built yet        [exit 5]
+
+Note, 2026-12-08: while this slice was in flight the delivery branch was
+recreated from the current main, which carries issue #426's doctor: the
+two generation lines of GEN-R38, already built and tested there. This
+slice adds the fourteen checks of DEL-E2 to that command and keeps its
+generation lines as they are; the red run above predates the merge and
+describes the state of the three commands before either piece landed.

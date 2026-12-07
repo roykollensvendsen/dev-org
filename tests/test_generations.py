@@ -211,18 +211,28 @@ def test_a_generation_without_a_record_is_named_so(root, baseline_twin):
 # ---------------------------------------------------------------------------
 
 
+def _all_checks_ok(monkeypatch):
+    """The fourteen checks of DEL-E2, all in place, so the exit code is the generations' alone."""
+    monkeypatch.setattr(
+        doctor,
+        "_rows",
+        lambda: [doctor.Row(name=name, state="ok", found="ok") for name in doctor.CHECK_NAMES],
+    )
+
+
 def test_the_command_prints_the_two_lines(tmp_path, monkeypatch, capsys, candidate_twin):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(service, "checkout_staleness", lambda: None)  # no live checkout (DEL-R38)
     root = generations.generations_root()
     generations.install_generation(root, 2, candidate_twin)
     (root / "current").symlink_to("2")
+    _all_checks_ok(monkeypatch)
     assert cli.main(["doctor"]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert out == [
-        "generation   2 (program 2.0.0), from specification 0.42 at 8c41e7a",
-        "installed    2 (current)",
-    ]
+    # The two lines of GEN-E9 stand among the fourteen checks and the note.
+    gen = next(i for i, line in enumerate(out) if line.startswith("generation "))
+    assert out[gen] == "generation   2 (program 2.0.0), from specification 0.42 at 8c41e7a"
+    assert out[gen + 1] == "installed    2 (current)"
 
 
 def test_the_command_fails_on_a_broken_current(tmp_path, monkeypatch):
@@ -231,17 +241,18 @@ def test_the_command_fails_on_a_broken_current(tmp_path, monkeypatch):
     root = generations.generations_root()
     (root / "1").mkdir(parents=True)
     (root / "current").symlink_to("9")
+    _all_checks_ok(monkeypatch)
     assert cli.main(["doctor"]) == 1
 
 
-def test_doctor_names_a_stale_checkout_as_its_own_row(capsys, monkeypatch, tmp_path):
-    """A checkout behind origin/main is a finding of its own (t-GH-441, CLI-R24).
+def test_doctor_names_a_stale_checkout_in_the_program_row(capsys, monkeypatch, tmp_path):
+    """A checkout behind origin/main is a finding (t-GH-441, CLI-R24).
 
-    The row names the commit the checkout has and the one it needs, in the
-    state column, before the generation lines; the exit code is 1 because a
-    delivery needs a current checkout (DEL-R32). The probe is injected, so
-    the test proves the row without touching the operator's checkout
-    (DEL-R38).
+    The program row names the commit the checkout has and the one it needs,
+    in the state column, among the fourteen checks of DEL-E2; the exit code
+    is 1 because a delivery needs a current checkout (DEL-R32). The probe is
+    injected, so the test proves the row without touching the operator's
+    checkout (DEL-R38).
     """
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(
@@ -250,25 +261,27 @@ def test_doctor_names_a_stale_checkout_as_its_own_row(capsys, monkeypatch, tmp_p
         lambda: CheckoutStatus(head="abc1234", needed="def5678", behind=True),
     )
     assert cli.main(["doctor"]) == 1
-    out = capsys.readouterr().out.splitlines()
-    assert out[0] == (
-        "  checkout    MISSING  this checkout is behind origin/main: it has abc1234, needs def5678"
-    )
-    # The generation lines still follow.
-    assert out[1].startswith("generation")
+    out = " ".join(capsys.readouterr().out.splitlines())
+    assert "behind origin/main" in out
+    assert "abc1234" in out
+    assert "def5678" in out
+    assert "git pull" in out
 
 
-def test_doctor_prints_no_checkout_row_when_the_checkout_is_current(capsys, monkeypatch, tmp_path):
-    """An up-to-date checkout prints no row and keeps the exit code."""
+def test_doctor_reports_a_current_checkout_ok(capsys, monkeypatch, tmp_path):
+    """An up-to-date checkout is not a finding and keeps the exit code."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(
         service,
         "checkout_staleness",
         lambda: CheckoutStatus(head="abc1234", needed="abc1234", behind=False),
     )
+    monkeypatch.setattr(
+        doctor,
+        "_rows",
+        lambda: [doctor.Row(name=name, state="ok", found="ok") for name in doctor.CHECK_NAMES],
+    )
     assert cli.main(["doctor"]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert out == [
-        "generation   none",
-        "installed    none: this program runs from a development checkout",
-    ]
+    assert out[0].startswith("all 14 in place")
+    assert not any(line.startswith("  program    MISSING") for line in out)

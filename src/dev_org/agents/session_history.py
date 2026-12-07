@@ -38,6 +38,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol, cast
@@ -282,6 +283,203 @@ def _redact_text(text: str) -> str:
     return masked
 
 
+# --------------------------------------------------------------------------
+# The transcript's entries: the engine's account in the vocabulary's kinds
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One entry of the engine's account of an attempt (the vocabulary).
+
+    ``kind`` is one of the five kinds the vocabulary names: ``says`` (the
+    engine's own words), ``does`` (a tool call cut to one line), ``asked``
+    (what dev-org asked of the engine), ``you`` (the operator's words) and
+    ``thinks`` (the engine's private reasoning). ``at`` is the entry's
+    moment, or None when the store holds none; ``text`` is already masked.
+    """
+
+    at: datetime | None
+    kind: str
+    text: str
+
+
+#: The input fields a tool call is named by, in the order they are tried.
+#: A ``does`` entry names what the tool touched — a path, a pattern, a
+#: query, a URL, a command — and never the tool's content: a file's
+#: content, an edit's strings and a tool's output never reach the page.
+_TOOL_NAMING_FIELDS = ("path", "file", "pattern", "query", "url", "command")
+
+#: Shapes masked whole by the strict reader: a token or a connection
+#: string that is the secret itself.
+_MASK_WHOLE = (
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}\b"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{16,}\b"),
+    re.compile(r"(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?)://\S+"),
+    re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/:@]+@[^\s]+"),
+)
+
+#: Shapes whose name survives and whose value is masked by the strict
+#: reader: a key-ish name with its value, and an environment assignment
+#: whose value is never shown (CLI-R23).
+_MASK_VALUE: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(
+            r"(?i)\b(password|passwd|secret|token|api[_-]?key|access[_-]?key|secret[_-]?key"
+            r"|private[_-]?key|client[_-]?secret|credential)(\s*[:=]\s*)['\"]?[A-Za-z0-9._\-/+]+"
+        ),
+        r"\1\2" + _REDACTED,
+    ),
+    (re.compile(r"(?<![A-Za-z0-9_])([A-Z][A-Z0-9_]{1,})=[^\s]*"), r"\1=" + _REDACTED),
+)
+
+
+def redact_strict(text: str) -> str:
+    """Mask every secret, connection string and environment value in text.
+
+    The transcript's gate (CLI-R23): whatever a source handed the view,
+    nothing that looks like a password, token, key or connection string,
+    and nothing that is the value of an environment variable, reaches the
+    page; ``[REDACTED]`` stands in its place. The name of an environment
+    assignment survives; its value does not.
+    """
+    masked = _redact_text(text)
+    for pattern in _MASK_WHOLE:
+        masked = pattern.sub(_REDACTED, masked)
+    for pattern, replacement in _MASK_VALUE:
+        masked = pattern.sub(replacement, masked)
+    return masked
+
+
+def _one_line(text: str) -> str:
+    """Text cut to one line: every run of whitespace becomes one space."""
+    return " ".join(text.split())
+
+
+def _created_ms(data: object) -> int | None:
+    """The ``time.created`` of a message or part, in milliseconds."""
+    if not isinstance(data, dict):
+        return None
+    time_field = data.get("time")
+    if not isinstance(time_field, dict):
+        return None
+    created = time_field.get("created")
+    return created if isinstance(created, int) else None
+
+
+def _moment(created_ms: int | None) -> datetime | None:
+    """A millisecond moment as an aware UTC datetime; None when absent."""
+    if created_ms is None:
+        return None
+    return datetime.fromtimestamp(created_ms / 1000, tz=UTC)
+
+
+def _tool_summary(name: object, state: object) -> str:
+    """A tool call cut to one line: its name and what it touched.
+
+    A command tool is named by its command alone (the command speaks for
+    itself); another tool by its name and the first naming field its input
+    holds. The input's other fields — an edit's strings, a write's
+    content — and the tool's output never enter the line (CLI-R23).
+    """
+    said = str(name) if name else "tool"
+    if not isinstance(state, dict):
+        return said
+    input_value = state.get("input")
+    if not isinstance(input_value, dict):
+        return said
+    for field in _TOOL_NAMING_FIELDS:
+        value = input_value.get(field)
+        if isinstance(value, str) and value.strip():
+            text = _one_line(value.strip())
+            return text if field == "command" else f"{said} {text}"
+    return said
+
+
+def _load_part(raw: object) -> object:
+    """One message or part's JSON data; None when malformed."""
+    if not isinstance(raw, str):
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
+def _user_entry(message: dict[str, object], *, first_user: bool) -> Entry | None:
+    """One user message as an entry: the mandate first, the operator's words after."""
+    data = _load_part(message["data"])
+    text = data.get("text") if isinstance(data, dict) else None
+    if not isinstance(text, str) or not text.strip():
+        return None
+    return Entry(
+        at=_moment(_created_ms(data)),
+        kind="asked" if first_user else "you",
+        text=redact_strict(_one_line(text.strip())),
+    )
+
+
+#: What an assistant part is called by its kind, for the parts that carry text.
+_PART_TEXT_KINDS = {"text": "says", "reasoning": "thinks"}
+
+
+def _part_entry(part: dict[str, object], message_at: datetime | None) -> Entry | None:
+    """One assistant part as an entry: its words, its reasoning, or what it did."""
+    ptype = str(part["type"])
+    data = _load_part(part["data"])
+    if not isinstance(data, dict):
+        return None
+    at = _moment(_created_ms(data)) or message_at
+    if ptype in _PART_TEXT_KINDS:
+        text = data.get("text")
+        if isinstance(text, str) and text.strip():
+            return Entry(at=at, kind=_PART_TEXT_KINDS[ptype], text=redact_strict(_one_line(text.strip())))
+        return None
+    if ptype == "tool":
+        summary = _one_line(_tool_summary(data.get("name"), data.get("state")))
+        return Entry(at=at, kind="does", text=redact_strict(summary))
+    return None
+
+
+def transcript_entries(store: Store, session_id: str) -> list[Entry]:
+    """The engine's account of one session, as entries, oldest first.
+
+    The mapping is the vocabulary's five kinds. A user message is what
+    dev-org asked of the engine (``asked``) while it is the session's
+    first user message, and the operator's own words (``you``) after it:
+    the mandate comes first, and everything the operator types into a
+    running session follows it. An assistant text part is ``says``; a
+    reasoning part is ``thinks``; a tool part is ``does``, cut to one
+    line that names what the tool touched and never its content. Every
+    text passes through :func:`redact_strict`.
+
+    The read is scoped to this one session: a session belongs to one
+    project, so no other project's transcript can appear (CLI-R23).
+    """
+    if not store.session_exists(session_id):
+        return []
+    by_message: dict[str, list[dict[str, object]]] = {}
+    for part in store.parts(session_id):
+        by_message.setdefault(str(part.get("message_id") or ""), []).append(part)
+    entries: list[Entry] = []
+    saw_user_message = False
+    for message in store.messages(session_id):
+        mtype = str(message["type"])
+        data = _load_part(message["data"])
+        message_at = _moment(_created_ms(data))
+        if mtype == "user":
+            entry = _user_entry(message, first_user=not saw_user_message)
+            if entry is not None:
+                saw_user_message = True
+                entries.append(entry)
+        elif mtype == "assistant":
+            for part in by_message.get(str(message.get("id") or ""), []):
+                entry = _part_entry(part, message_at)
+                if entry is not None:
+                    entries.append(entry)
+    return entries
+
+
 #: The engines whose own session store this reader can open read-only.
 _TRANSCRIPT_ENGINES = ("acp",)
 
@@ -327,11 +525,14 @@ def _utc_now() -> str:
 
 
 __all__ = [
+    "Entry",
     "SessionHistory",
     "SqliteSessionStore",
     "Store",
     "opencode_session_store",
     "opencode_store_path",
     "redact",
+    "redact_strict",
+    "transcript_entries",
     "transcript_supported",
 ]
