@@ -1,0 +1,5 @@
+        assert code == 0
+>       assert journal.claim(claim) is True
+E       AssertionError: assert False is True
+tests/test_delivery_entry.py:384: AssertionError
+FAILED tests/test_delivery_entry.py::test_a_partial_delivery_ends_the_in_flight_window

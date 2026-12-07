@@ -331,6 +331,59 @@ def test_a_non_delivery_error_releases_the_lease_so_a_retry_can_run(
     assert journal.claim(claim) is True
 
 
+def test_a_partial_delivery_ends_the_in_flight_window(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DEL-R8: PARTIAL is an end; the draft closes the in-flight window.
+
+    A delivery that ends as a draft pull request — partial work, or checks
+    that failed — is no longer in flight: the issue is not held by the
+    attempt that produced it, so the operator's next step on it (the split,
+    the re-delivery) is not refused as a duplicate delivery. A complete
+    pull request stays in flight until it merges; the claim holds there.
+    """
+    journal = OperationJournal()
+
+    class PartialRunner(DeliveryRunner):
+        def deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
+            del external_id, attempt_id
+            return {
+                "task_id": "t-GH-77",
+                "external_id": "GH-77",
+                "branch": "devorg-t-GH-77-fix",
+                "commit": "abc123",
+                "verified_head": "abc123",
+                "pr": "PR-9",
+                "partial": True,
+                "draft": True,
+            }
+
+    class HybridAdapter(FakeGit, FakeBoard):
+        pass
+
+    pem = tmp_path / "dev-org-app.pem"
+    pem.write_text("pem")
+    monkeypatch.setattr(cli, "PEM_FILE", pem)
+    monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
+    monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
+    monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
+    monkeypatch.setattr(cli, "OpenCodeApcAdapter", staticmethod(lambda **_: object()))
+    monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
+    monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
+    monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda **_: None))
+    monkeypatch.setattr(cli, "_record_session_start", staticmethod(lambda _start: None))
+    monkeypatch.setattr(cli, "DeliveryRunner", PartialRunner)
+
+    args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
+    code = cli._run_delivery(args, external_id="GH-77")  # noqa: SLF001 - direct test of the entry
+    assert code == 0
+
+    # The draft ended the window: a fresh run on the same issue is not refused.
+    _, claim = _delivery_lease(external_id="GH-77", run_token=_tok("new"))
+    assert journal.claim(claim) is True
+
+
 def test_the_verified_head_is_the_branchs_post_rebase_head(
     workspace: pathlib.Path,
 ) -> None:

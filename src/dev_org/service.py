@@ -2135,7 +2135,7 @@ def _dispatched_engine(
     return dispatched
 
 
-def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: C901, PLR0911, PLR0915 - the entry owns every refusal before the run
+def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns every refusal before the run
     """Shared delivery setup and run; the exit code."""
     # The delivery/merge/publish surface is the operator's hub mandate (issue
     # #211): a session or node context that attempts it is refused before any
@@ -2294,6 +2294,14 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         print(f"dev-org deliver: {error}")  # noqa: T201
         return 1
     print(f"dev-org deliver: {result['external_id']} -> PR #{result['pr']} on {result['branch']}")  # noqa: T201
+    # DEL-R8: a delivery is in flight from picked until its end, and PARTIAL
+    # is an end. A draft pull request (partial work, or checks that failed)
+    # closes this attempt's in-flight window: the issue is not held by the
+    # attempt that produced it, so the operator's next step on it — the
+    # split, the re-delivery — is not refused as a duplicate. A complete
+    # pull request stays in flight until it merges; the claim holds there.
+    if result.get("draft"):
+        journal.release(claim_key)
     return 0
 
 
