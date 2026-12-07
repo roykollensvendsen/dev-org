@@ -1,0 +1,25 @@
+Red run for the voice steer tests (issue #414), recorded against the code
+before the delivery turned them green.
+Base: e980e30 (issue #413: the look tools and the fixture, nothing that
+steers). Run: the three new test files copied into that tree, then
+
+    PYTHONPATH=src pytest tests/test_voice_steer.py \
+        tests/test_voice_codes.py tests/test_voice_identity.py -q
+
+
+==================================== ERRORS ====================================
+ImportError while importing test module 'tests/test_voice_codes.py'.
+tests/test_voice_codes.py:14: in <module>
+    from dev_org.voice.codes import CODE_TTL_SECONDS, CodeStore
+E   ModuleNotFoundError: No module named 'dev_org.voice.codes'
+
+ImportError while importing test module 'tests/test_voice_identity.py'.
+tests/test_voice_identity.py:18: in <module>
+    from dev_org.identity import login_voice, revoke_voice, voice_token, voice_token_valid
+E   ImportError: cannot import name 'login_voice' from 'dev_org.identity'
+
+=========================== short test summary info ============================
+ERROR tests/test_voice_steer.py
+ERROR tests/test_voice_codes.py
+ERROR tests/test_voice_identity.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 3 errors during collection !!!!!!!!!!!!!!!!!!!!
