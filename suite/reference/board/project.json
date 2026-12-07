@@ -1,0 +1,12 @@
+{
+  "now": "2026-12-02T08:00:00Z",
+  "cards": {
+    "11": {"column": "Ready", "now": "○ ready, not started"},
+    "12": {"column": "Ready", "now": "○ ready, not started"},
+    "13": {"column": "Ready", "now": "○ ready, not started"},
+    "14": {"column": "Waiting", "now": "… waiting for #12 to merge"},
+    "15": {"column": "Ready", "now": "○ ready, not started"},
+    "16": {"column": "Ready", "now": "○ ready, not started"},
+    "17": {"column": "Ready", "now": "○ ready, not started"}
+  }
+}

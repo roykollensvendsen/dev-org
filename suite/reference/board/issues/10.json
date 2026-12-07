@@ -1,0 +1,11 @@
+{
+  "number": 10,
+  "title": "Checkout a customer can trust",
+  "body": "## Goal\n\nCheckout a customer can trust: the cart, the prices, the checkout, the\npayment, the export, and the confirmation all work and say the truth.\n\n## Children\n\nThe children are the issues whose body starts with `Part of epic #10`:\n#11 to #15 and #17. #16 names no epic, so the epic counts six children.",
+  "labels": [
+    {"id": "LAB_fixture_type_epic", "name": "type:epic"}
+  ],
+  "milestone": null,
+  "state": "OPEN",
+  "comments": []
+}

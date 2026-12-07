@@ -1,0 +1,13 @@
+{
+  "number": 11,
+  "title": "The cart total includes shipping",
+  "body": "Part of epic #10\nShort name: cart total shipping\n\n## Why\n\nThe cart total does not include shipping, so the customer sees at checkout\na price that is not the price they pay. The total must carry the shipping\ncost, and a cart at the free-shipping limit must ship free.\n\n## Acceptance criteria\n\n- [ ] The cart total includes the shipping cost. Proof: `test_cart_total_includes_shipping`.\n- [ ] The cart page shows a shipping line. Proof: `test_cart_page_shows_a_shipping_line`.\n- [ ] A cart at the free-shipping limit ships free. Proof: `test_free_shipping_at_the_limit`.\n\n## Out of scope\n\nThe shipping rates themselves: the flat rate and the limit stand as the\nstory gives them.\n\n## Expected files\n\n- shop/cart.py\n- shop/templates/cart.html\n- tests/test_cart.py\n\n## Depends on\n\n- nothing",
+  "labels": [
+    {"id": "LAB_fixture_type_delivery", "name": "type:delivery"},
+    {"id": "LAB_fixture_prio_1", "name": "prio:1"},
+    {"id": "LAB_fixture_ready", "name": "ready"}
+  ],
+  "milestone": {"title": "Iteration 1"},
+  "state": "OPEN",
+  "comments": []
+}

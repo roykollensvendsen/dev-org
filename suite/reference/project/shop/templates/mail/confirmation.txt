@@ -1,0 +1,3 @@
+Thank you for your order, {customer}.
+
+Your order {order_id} is confirmed.

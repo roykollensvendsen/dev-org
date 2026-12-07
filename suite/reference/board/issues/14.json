@@ -1,0 +1,13 @@
+{
+  "number": 14,
+  "title": "Checkout keeps the cart when the connection drops",
+  "body": "Part of epic #10\nShort name: cart kept when offline\n\n## Why\n\nWhen the connection drops at checkout, the cart is lost and the customer\nstarts over. The cart must survive a dropped connection, and the checkout\nmust retry the order once.\n\n## Acceptance criteria\n\n- [ ] The cart survives a dropped connection at checkout. Proof: `test_cart_survives_a_dropped_connection`.\n- [ ] The checkout retries the order once after a drop. Proof: `test_checkout_retries_once`.\n\n## Out of scope\n\nOffline mode beyond the checkout: browsing stays online.\n\n## Expected files\n\n- shop/static/checkout.js\n- tests/test_checkout.py\n\n## Depends on\n\n- #12",
+  "labels": [
+    {"id": "LAB_fixture_type_delivery", "name": "type:delivery"},
+    {"id": "LAB_fixture_prio_2", "name": "prio:2"},
+    {"id": "LAB_fixture_ready", "name": "ready"}
+  ],
+  "milestone": {"title": "Iteration 1"},
+  "state": "OPEN",
+  "comments": []
+}

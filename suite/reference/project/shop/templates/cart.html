@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Your cart</title>
+  </head>
+  <body>
+    <h1>Your cart</h1>
+    <!-- The empty cart says nothing here yet: issue #12 makes it say so. -->
+    <ul>
+      {{ items }}
+    </ul>
+    <p>Total: {{ total }}</p>
+    <!-- Shipping is not a line of the total yet: issue #11 adds it. -->
+  </body>
+</html>
