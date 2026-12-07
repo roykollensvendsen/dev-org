@@ -13,6 +13,7 @@ step; this file is deterministic and always runs.
 
 from __future__ import annotations
 
+import json
 import pathlib
 import subprocess
 
@@ -21,6 +22,7 @@ import pytest
 from dev_org.agents.acp_adapter import AcpAdapter
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.core.delivery import LABEL_NEEDS_SPLIT, LABEL_PARTIAL, DeliveryError, DeliveryRunner, _why
+from dev_org.core.lifecycle import CriterionEvidence, attempt_outcome
 from dev_org.state.models import Task
 
 
@@ -33,6 +35,8 @@ class FakeGit:
         self.bodies: dict[str, str] = {}
         self.drafts: dict[str, bool] = {}
         self.labels: dict[str, list[str]] = {}
+        self.ready: list[str] = []
+        self.removed_labels: list[tuple[str, tuple[str, ...]]] = []
 
     def publish_branch(self, *, base: str, branch: str, commit_message: str) -> str:
         """Record the publish; the branch ref is the identifier."""
@@ -55,6 +59,24 @@ class FakeGit:
     def find_pr(self, *, branch: str) -> str | None:
         """The PR for a branch, or None."""
         return self.prs.get(branch)
+
+    def _branch_for_pr(self, pr: str) -> str | None:
+        """The branch a PR number was opened for, or None."""
+        return next((branch for branch, number in self.prs.items() if number == pr), None)
+
+    def mark_pr_ready(self, pr: str) -> None:
+        """Take a draft PR out of draft, recording the call."""
+        self.ready.append(pr)
+        branch = self._branch_for_pr(pr)
+        if branch is not None:
+            self.drafts[branch] = False
+
+    def remove_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
+        """Remove labels from a PR, recording the call."""
+        self.removed_labels.append((pr, tuple(labels)))
+        branch = self._branch_for_pr(pr)
+        if branch is not None:
+            self.labels[branch] = [label for label in self.labels[branch] if label not in labels]
 
 
 class FakeBoard:
@@ -120,6 +142,14 @@ class FakeGateway:
         del actor
         self.opened.append((task_id, branch))
         return self.git.open_pr(branch=branch, title=title, body=body, draft=draft, labels=labels)
+
+    def mark_pr_ready(self, pr: str) -> None:
+        """Take a draft PR out of draft through the git double."""
+        self.git.mark_pr_ready(pr)
+
+    def remove_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
+        """Remove labels from a PR through the git double."""
+        self.git.remove_pr_labels(pr, labels)
 
 
 class FakeEngine:
@@ -817,6 +847,50 @@ def test_a_delivery_rebases_its_branch_onto_a_moved_main(
     assert ancestor.returncode == 0  # up to date: the rebase happened
 
 
+def _junit(test_name: str, *, passed: bool) -> str:
+    """JUnit XML for one test, as the local checks write it (GIT-R27)."""
+    outcome = "" if passed else '<failure message="still red"/>'
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<testsuites><testsuite name="tests">'
+        f'<testcase classname="tests.test_evidence" name="{test_name}">{outcome}</testcase>'
+        "</testsuite></testsuites>"
+    )
+
+
+class EvidenceEngine:
+    """An engine that commits a test and leaves a report (GIT-R27).
+
+    ``criteria`` is the report's criteria map, or None to leave no report
+    file at all; ``junit`` is the checks' JUnit XML, or None to leave none.
+    The test file is committed, so the branch changed a line inside it.
+    """
+
+    def __init__(self, *, report: dict[str, str] | None, junit: str | None) -> None:
+        """Record the report and JUnit contents to leave behind."""
+        self.report = report
+        self.junit = junit
+
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        """Commit a passing-looking test, then leave the report and JUnit."""
+        del task, attempt, mandate, budget
+        where = pathlib.Path(workspace)
+        (where / "tests").mkdir(exist_ok=True)
+        (where / "tests" / "test_evidence.py").write_text(
+            "def test_evidence_passes() -> None:\n    assert True\n", encoding="utf-8"
+        )
+        _git(where, "add", "tests/test_evidence.py")
+        _git(where, "commit", "-m", "test: add the evidence test")
+        devorg = where / ".devorg"
+        devorg.mkdir(exist_ok=True)
+        if self.report is not None:
+            payload = {"schema": "dev-org.engine-report.v1", "criteria": self.report}
+            (devorg / "report.json").write_text(json.dumps(payload), encoding="utf-8")
+        if self.junit is not None:
+            (devorg / "junit.xml").write_text(self.junit, encoding="utf-8")
+        return _git_out(where, "rev-parse", "HEAD").strip()
+
+
 class BudgetReachedEngine:
     """An engine that ran out of time: it committed work but did not finish."""
 
@@ -1160,14 +1234,15 @@ def test_a_partial_pr_body_opened_as_a_draft_states_partial_status_and_budget(
     assert "Delivery budget: 30s." in body
 
 
-def test_the_pr_body_lists_what_is_not_done_from_unticked_acceptance_criteria(
+def test_the_pr_body_lists_each_criterion_with_its_evidence_line(
     workspace: pathlib.Path,
 ) -> None:
-    """A PR body says what is not done, from the issue's unticked criteria.
+    """Each criterion stands with one evidence line under it (GIT-R14).
 
-    Acceptance criteria the issue still has unchecked are listed under ``##
-    Not done``, so a partial delivery names exactly what remains instead of
-    hiding it (issue #268).
+    The engine left no report, so every criterion reads ``Unknown`` and no
+    box is ticked -- not even the one a person ticked in the issue, because
+    a ticked box counts as ticked, never as checked. The body ends with the
+    ``Part of`` line, so merging the draft cannot close the issue.
     """
     board = CriteriaBoard(
         body="## Acceptance criteria\n"
@@ -1187,12 +1262,198 @@ def test_the_pr_body_lists_what_is_not_done_from_unticked_acceptance_criteria(
     runner.deliver(external_id="GH-268")
 
     body = git.bodies[next(iter(git.bodies))]
-    assert "## Not done" in body
-    # The "Not done" section names the unticked criteria only.
-    not_done = body.split("## Not done", 1)[1].split("## ", 1)[0]
-    assert "[ ] the Why section is filled from the issue" in not_done
-    assert "partial and budget results are stated plainly" in not_done
-    assert "[x] a failed check makes the PR a draft" not in not_done
+    assert "## Acceptance criteria" in body
+    assert "## Not done" not in body
+    section = body.split("## Acceptance criteria", 1)[1].split("## ", 1)[0]
+    assert "- [ ] 1. the Why section is filled from the issue" in section
+    assert "- [ ] 2. a failed check makes the PR a draft" in section
+    assert "- [ ] 3. partial and budget results are stated plainly" in section
+    assert section.count("Unknown: the engine left no report.") == 3
+    assert "[x]" not in section
+    assert body.rstrip().endswith("Part of #268, which stays open.")
+
+
+def _evidence_runner(
+    workspace: pathlib.Path,
+    *,
+    report: dict[str, str] | None,
+    junit: str | None,
+    verify_commands: tuple[str, ...],
+) -> tuple[DeliveryRunner, FakeGit]:
+    """A runner whose engine commits a test and leaves the given report/JUnit."""
+    git = FakeGit()
+    board = CriteriaBoard(body="## Acceptance criteria\n- [ ] the evidence test passes\n")
+    gateway = FakeGateway(board=board, git=git)
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=EvidenceEngine(report=report, junit=junit),
+        engine_budget_s=30,
+        verify_commands=verify_commands,
+    )
+    return runner, git
+
+
+def test_a_checked_criterion_is_ticked_and_the_delivery_is_complete(workspace: pathlib.Path) -> None:
+    """A named test dev-org saw pass, changed on the branch, ticks its box.
+
+    The report names the test, the checks' JUnit shows it passed, the
+    branch changed a line inside it, and the checks passed as a whole, so
+    the evidence line starts ``Checked:``, the box is ticked, and the
+    status line and last line agree: complete, not a draft, ``Closes``.
+    The report file is read and removed, never committed.
+    """
+    runner, git = _evidence_runner(
+        workspace,
+        report={"1": "tests/test_evidence.py::test_evidence_passes"},
+        junit=_junit("test_evidence_passes", passed=True),
+        verify_commands=("python -c 'pass'",),
+    )
+
+    result = runner.deliver(external_id="GH-77")
+
+    branch = str(result["branch"])
+    body = git.bodies[branch]
+    assert result["outcome"] == "complete"
+    assert result["complete"] is True
+    assert git.drafts[branch] is False
+    assert git.labels[branch] == []
+    assert "- [x] 1. the evidence test passes" in body
+    assert "Checked: `test_evidence_passes` passed." in body
+    assert body.startswith("Status: complete")
+    assert body.rstrip().endswith("Closes GH-77")
+    assert not (workspace / ".devorg" / "report.json").exists()
+
+
+def test_a_claimed_criterion_stays_unticked_when_the_checks_fail_as_a_whole(
+    workspace: pathlib.Path,
+) -> None:
+    """A passed test in failed checks is ``Claimed``, never ticked (GIT-R14).
+
+    The named test passed, but the local checks failed as a whole, so
+    dev-org cannot tick the box: the pull request is a draft labelled
+    ``partial``, its status line says the checks failed, and its last line
+    keeps the issue open.
+    """
+    runner, git = _evidence_runner(
+        workspace,
+        report={"1": "tests/test_evidence.py::test_evidence_passes"},
+        junit=_junit("test_evidence_passes", passed=True),
+        verify_commands=("python -c 'raise SystemExit(1)'",),
+    )
+
+    result = runner.deliver(external_id="GH-77")
+
+    branch = str(result["branch"])
+    body = git.bodies[branch]
+    assert result["outcome"] == "failed"
+    assert git.drafts[branch] is True
+    assert git.labels[branch] == [LABEL_PARTIAL]
+    assert "- [ ] 1. the evidence test passes" in body
+    assert "Claimed: `test_evidence_passes` passed; the checks did not." in body
+    assert body.splitlines()[0] == "Status: checks failed"
+    assert body.rstrip().endswith("Part of #77, which stays open.")
+    assert "Closes GH-77" not in body
+
+
+def test_a_delivery_is_not_complete_while_a_criterion_is_not_checked(workspace: pathlib.Path) -> None:
+    """The single record cannot say complete while its evidence says no.
+
+    Regression for the merged pull request that said "complete", listed
+    every criterion as not done, and closed its issue: here the checks
+    pass but the named test failed, so the outcome is failed -- a draft
+    whose status line, unticked box and ``Part of`` last line all come
+    from the one record and agree.
+    """
+    runner, git = _evidence_runner(
+        workspace,
+        report={"1": "tests/test_evidence.py::test_evidence_passes"},
+        junit=_junit("test_evidence_passes", passed=False),
+        verify_commands=("python -c 'pass'",),
+    )
+
+    result = runner.deliver(external_id="GH-77")
+
+    branch = str(result["branch"])
+    body = git.bodies[branch]
+    assert result["outcome"] == "failed"
+    assert result["complete"] is False
+    assert git.drafts[branch] is True
+    assert "- [ ] 1. the evidence test passes" in body
+    assert "Not met: `test_evidence_passes` failed." in body
+    assert body.splitlines()[0] == "Status: criteria not checked"
+    assert body.rstrip().endswith("Part of #77, which stays open.")
+
+
+def test_a_criterion_with_no_named_test_reads_not_met(workspace: pathlib.Path) -> None:
+    """A report naming no test for a criterion leaves it ``Not met``."""
+    runner, git = _evidence_runner(
+        workspace,
+        report={},
+        junit=_junit("test_evidence_passes", passed=True),
+        verify_commands=("python -c 'pass'",),
+    )
+
+    result = runner.deliver(external_id="GH-77")
+
+    branch = str(result["branch"])
+    body = git.bodies[branch]
+    assert result["draft"] is True
+    assert "Not met: no evidence was named." in body
+    assert "- [ ] 1. the evidence test passes" in body
+
+
+def _seeded_draft_pr(workspace: pathlib.Path) -> tuple[DeliveryRunner, FakeGit, str]:
+    """A runner and git double holding one draft PR with both draft labels."""
+    git = FakeGit()
+    branch = "devorg-t-GH-77-fix"
+    git.prs[branch] = "PR-1"
+    git.drafts[branch] = True
+    git.labels[branch] = [LABEL_PARTIAL, LABEL_NEEDS_SPLIT]
+    gateway = FakeGateway(board=FakeBoard(title="Improve the docs"), git=git)
+    runner = DeliveryRunner(workspace=workspace, gateway=gateway, engine=FakeEngine())
+    return runner, git, branch
+
+
+def test_only_a_complete_record_takes_its_pr_out_of_draft(workspace: pathlib.Path) -> None:
+    """Dev-org takes its PR out of draft only when its record is complete.
+
+    In the same step the ``partial`` and ``needs:split`` labels come off,
+    so the pull request never stands ready while still labelled partial
+    (GIT-R20).
+    """
+    runner, git, branch = _seeded_draft_pr(workspace)
+    outcome = attempt_outcome(
+        evidence=(CriterionEvidence(n=1, text="done", evidence="Checked: `test_x` passed."),)
+    )
+
+    took = runner.take_out_of_draft(pr="PR-1", outcome=outcome)
+
+    assert took is True
+    assert git.drafts[branch] is False
+    assert git.labels[branch] == []
+    assert git.removed_labels == [("PR-1", (LABEL_PARTIAL, LABEL_NEEDS_SPLIT))]
+    assert git.ready == ["PR-1"]
+
+
+def test_a_person_clearing_the_draft_changes_nothing(workspace: pathlib.Path) -> None:
+    """A person clearing the draft does not complete the delivery (GIT-R20).
+
+    The pull request's draft flag is not dev-org's record: with a partial
+    outcome, dev-org makes no call at all -- it does not mark the pull
+    request ready and does not touch its labels -- even though the draft
+    flag on GitHub now reads ready.
+    """
+    runner, git, branch = _seeded_draft_pr(workspace)
+    git.drafts[branch] = False  # a person cleared the draft on GitHub
+    outcome = attempt_outcome(partial_reason="the delivery ran out of time")
+
+    took = runner.take_out_of_draft(pr="PR-1", outcome=outcome)
+
+    assert took is False
+    assert git.ready == []
+    assert git.removed_labels == []
+    assert git.labels[branch] == [LABEL_PARTIAL, LABEL_NEEDS_SPLIT]
 
 
 def test_a_high_risk_delivery_gets_a_risk_section(workspace: pathlib.Path) -> None:

@@ -1,0 +1,42 @@
+Red runs for the issue #406 rules (epic #198), recorded 2026-12-07.
+
+Method: each rule below was turned off the way scripts/mutate.py does — the
+whole line the rule lives on is replaced — and the one test named after the
+behaviour was run against the mutated tree. Every run went red; the file was
+restored after each run and the tree verified clean. The standing full
+`python scripts/mutate.py` run was not made on this machine: it runs the
+whole suite once per rule, and the machine carried ten concurrent delivery
+suites at the time (load average 48-62), which had already timed out two
+full-suite attempts. The scoped substitute is what this file records.
+
+== a self-delivered PR body opens with its status line
+  mutation: f"Status: {status}" -> f"Dropped status"
+  $ pytest tests/test_delivery.py::test_a_self_delivered_pr_body_opens_with_its_status_line
+  FAILED ... NameError: name 'parts' is not defined (the line carrying the
+  status line is the assignment the body is built from; with the rule off
+  the body never opens with its status)
+  verdict: RED (rule off, test red)
+
+== a self-delivered PR body always ends with its Closes line
+  mutation: Closes {external_id} -> parts.append("")
+  $ pytest tests/test_delivery.py::test_a_self_delivered_pr_body_always_ends_with_its_closes_line
+  FAILED ... 1 failed
+  verdict: RED (rule off, test red)
+
+== every criterion stands in the body with its one evidence line
+  mutation: {item.evidence} -> parts.append("")
+  $ pytest tests/test_delivery.py::test_the_pr_body_lists_each_criterion_with_its_evidence_line
+  FAILED ... AssertionError: assert 0 == 3
+  verdict: RED (rule off, test red)
+
+== a box is ticked only when its evidence line starts Checked
+  mutation: box = "x" if item.ticked else " " -> box = " "
+  $ pytest tests/test_delivery.py::test_a_checked_criterion_is_ticked_and_the_delivery_is_complete
+  FAILED ... assert '- [x] 1. the evidence test passes' in '...## Why\n- [ ] the evidence test passes...'
+  verdict: RED (rule off, test red)
+
+== only a complete record may take its PR out of draft
+  mutation: return self.complete -> return True (may_take_out_of_draft)
+  $ pytest tests/test_delivery.py::test_a_person_clearing_the_draft_changes_nothing
+  FAILED ... assert True is False
+  verdict: RED (rule off, test red)

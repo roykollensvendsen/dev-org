@@ -17,9 +17,13 @@ from __future__ import annotations
 import itertools
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org.core.labels import NEEDS_HUMAN_LABEL as LABEL_NEEDS_HUMAN
+from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
+from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
 from dev_org.state.models import Attempt, Event, Reservation, Task
 
 if TYPE_CHECKING:
@@ -39,6 +43,176 @@ WAITING_ATTEMPT = "waiting"
 COMPLETED_ATTEMPT = "completed"
 
 Clock = Callable[[], datetime]
+
+# -- the one outcome record of an attempt end (GIT-R14, GIT-R15, GIT-R19) ----
+#
+# An attempt end leaves GitHub in exactly one state. The record below is the
+# single source every part of that state is derived from: whether the pull
+# request is a draft, which labels it carries, which criterion boxes are
+# ticked, and (in the delivery runner, which renders them) the status line
+# and the last line. Because all of them are read off this one record, they
+# cannot disagree the way a merged pull request once did when it said
+# "complete" while listing every criterion as not done.
+
+# The label names stand in dev_org.core.labels (imported above as
+# LABEL_PARTIAL, LABEL_NEEDS_SPLIT and LABEL_NEEDS_HUMAN, the names callers
+# already use): partial says the delivery is not complete, needs:split says
+# the work ran out of time and the issue must be split, needs:human says the
+# pull request waits on the operator. They are part of the GitHub state an
+# attempt end leaves (GIT-R19), derived from the outcome record below.
+
+#: The outcome kinds an attempt end can leave behind (GIT-R19).
+OUTCOME_COMPLETE = "complete"
+OUTCOME_PARTIAL = "partial"
+OUTCOME_FAILED = "failed"
+OUTCOME_STOPPED = "stopped"
+
+
+@dataclass(frozen=True)
+class CriterionEvidence:
+    """One acceptance criterion and the one evidence line under it (GIT-R14)."""
+
+    n: int
+    text: str
+    evidence: str
+
+    @property
+    def ticked(self) -> bool:
+        """A box is ticked only when its evidence line starts ``Checked:``."""
+        return self.evidence.startswith("Checked:")
+
+
+@dataclass(frozen=True)
+class AttemptOutcome:
+    """The single record of how an attempt ended (GIT-R15).
+
+    ``kind`` is one of the ``OUTCOME_*`` states, ``evidence`` holds one
+    ``CriterionEvidence`` per criterion, and ``checks_failed`` says the local
+    checks failed as a whole. Everything else -- complete, draft, labels,
+    and whether the pull request may leave draft -- is derived from these
+    fields, never stored separately, so a record cannot say complete while
+    its own evidence says otherwise.
+    """
+
+    kind: str
+    evidence: tuple[CriterionEvidence, ...] = ()
+    partial_reason: str = ""
+    checks_failed: bool = False
+
+    @property
+    def all_checked(self) -> bool:
+        """Every criterion has a ``Checked:`` evidence line (and there is one)."""
+        return bool(self.evidence) and all(item.ticked for item in self.evidence)
+
+    @property
+    def complete(self) -> bool:
+        """Complete means the closing state with every criterion checked.
+
+        An issue naming no criteria has nothing to check against, so its
+        completeness rests on the checks and the budget alone, as before.
+        """
+        return (
+            self.kind == OUTCOME_COMPLETE
+            and not self.checks_failed
+            and all(item.ticked for item in self.evidence)
+        )
+
+    @property
+    def draft(self) -> bool:
+        """Anything not complete is a draft; it must not merge as finished."""
+        return not self.complete
+
+    @property
+    def labels(self) -> tuple[str, ...]:
+        """The labels of the GitHub state this outcome leaves (GIT-R19)."""
+        if self.complete:
+            return ()
+        labels = [LABEL_PARTIAL]
+        if self.kind == OUTCOME_PARTIAL:
+            labels.append(LABEL_NEEDS_SPLIT)
+        elif self.kind == OUTCOME_STOPPED:
+            labels.append(LABEL_NEEDS_HUMAN)
+        return tuple(labels)
+
+    @property
+    def may_take_out_of_draft(self) -> bool:
+        """Only dev-org's own record may take its pull request out of draft.
+
+        A person clearing the draft on GitHub changes nothing here: the
+        decision reads this record, never the pull request's draft flag,
+        and only a complete record allows the step (GIT-R20).
+        """
+        return self.complete
+
+
+def attempt_outcome(
+    *,
+    evidence: tuple[CriterionEvidence, ...] = (),
+    partial_reason: str = "",
+    checks_failed: bool = False,
+    stopped: bool = False,
+) -> AttemptOutcome:
+    """Decide the one outcome record an attempt end leaves (GIT-R15, GIT-R19).
+
+    Running out of time is always partial, even with every criterion
+    checked. Otherwise a failed local check, or any criterion that is not
+    ``Checked``, is failed. What is left is complete.
+    """
+    if stopped:
+        kind = OUTCOME_STOPPED
+    elif partial_reason:
+        kind = OUTCOME_PARTIAL
+    elif checks_failed or (evidence and not all(item.ticked for item in evidence)):
+        kind = OUTCOME_FAILED
+    else:
+        kind = OUTCOME_COMPLETE
+    return AttemptOutcome(
+        kind=kind,
+        evidence=tuple(evidence),
+        partial_reason=partial_reason,
+        checks_failed=checks_failed,
+    )
+
+
+def criterion_evidence(  # noqa: PLR0913 - each flag is one read the caller already made (GIT-R14)
+    n: int,
+    text: str,
+    *,
+    report_present: bool,
+    named_test: str | None,
+    junit_present: bool,
+    test_result: str | None,
+    test_changed: bool,
+    local_checks_passed: bool,
+) -> CriterionEvidence:
+    """Write the one evidence line under a criterion (GIT-R14).
+
+    The caller has already read the engine's report and the local checks'
+    JUnit results: ``named_test`` is the test the report names for this
+    criterion, ``test_result`` is ``passed`` or ``failed`` when that test
+    stands in the results, and ``test_changed`` says the branch changed a
+    line inside it. The line shows the test's name, the part after ``::``.
+    """
+    if not report_present:
+        line = "Unknown: the engine left no report."
+        return CriterionEvidence(n=n, text=text, evidence=line)
+    if not named_test:
+        line = "Not met: no evidence was named."
+        return CriterionEvidence(n=n, text=text, evidence=line)
+    shown = named_test.partition("::")[2] or named_test
+    if not junit_present:
+        line = "Unknown: the checks name no tests."
+    elif test_result is None:
+        line = f"Not met: `{shown}` was not found."
+    elif test_result == "failed":
+        line = f"Not met: `{shown}` failed."
+    elif not test_changed:
+        line = f"Not met: `{shown}` was not found."
+    elif not local_checks_passed:
+        line = f"Claimed: `{shown}` passed; the checks did not."
+    else:
+        line = f"Checked: `{shown}` passed."
+    return CriterionEvidence(n=n, text=text, evidence=line)
 
 
 def _utc_now() -> datetime:
