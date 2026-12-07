@@ -1,0 +1,13 @@
+{
+  "number": 13,
+  "title": "Prices show two decimals everywhere",
+  "body": "Part of epic #10\nShort name: two-decimal prices\n\n## Why\n\nPrices show one decimal or none, so 12.50 reads as 12.5 and the total does\nnot add up by eye. Every price must show exactly two decimals, everywhere\nin the shop.\n\n## Acceptance criteria\n\n- [ ] A price shows exactly two decimals. Proof: `test_price_has_two_decimals`.\n- [ ] The product page shows prices with two decimals. Proof: `test_product_page_shows_two_decimals`.\n- [ ] The order page shows prices with two decimals. Proof: `test_order_page_shows_two_decimals`.\n\n## Out of scope\n\nCurrency and tax: the shop has one currency and no tax line.\n\n## Expected files\n\n- shop/money.py\n- shop/templates/product.html\n- shop/templates/order.html\n- shop/templates/cart.html\n- tests/test_prices.py\n\n## Depends on\n\n- nothing",
+  "labels": [
+    {"id": "LAB_fixture_type_delivery", "name": "type:delivery"},
+    {"id": "LAB_fixture_prio_2", "name": "prio:2"},
+    {"id": "LAB_fixture_ready", "name": "ready"}
+  ],
+  "milestone": {"title": "Iteration 1"},
+  "state": "OPEN",
+  "comments": []
+}

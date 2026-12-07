@@ -1,0 +1,13 @@
+{
+  "number": 17,
+  "title": "The order confirmation e-mail shows the delivery date",
+  "body": "Part of epic #10\nShort name: delivery date email\n\n## Why\n\nThe order confirmation does not show the delivery date, so the customer\nwonders when the order arrives. The confirmation must show the delivery\ndate.\n\n## Acceptance criteria\n\n- [ ] The confirmation e-mail shows the delivery date. Proof: `test_confirmation_shows_the_delivery_date`.\n- [ ] The delivery date comes from the order's shipping estimate. Proof: `test_delivery_date_comes_from_the_order`.\n\n## Out of scope\n\nShipping carriers and tracking: the estimate is a date, not a tracker.\n\n## Expected files\n\n- shop/mail.py\n- shop/templates/mail/confirmation.txt\n- tests/test_mail.py\n\n## Depends on\n\n- nothing",
+  "labels": [
+    {"id": "LAB_fixture_type_delivery", "name": "type:delivery"},
+    {"id": "LAB_fixture_prio_3", "name": "prio:3"},
+    {"id": "LAB_fixture_ready", "name": "ready"}
+  ],
+  "milestone": {"title": "Iteration 1"},
+  "state": "OPEN",
+  "comments": []
+}

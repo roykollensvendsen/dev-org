@@ -1,0 +1,13 @@
+{
+  "number": 12,
+  "title": "An empty cart says so instead of showing a blank page",
+  "body": "Part of epic #10\nShort name: empty cart message\n\n## Why\n\nAn empty cart shows a blank page, so the customer thinks the shop broke.\nThe empty cart must say so, and lead the customer back to the products.\n\n## Acceptance criteria\n\n- [ ] An empty cart page says the cart is empty. Proof: `test_empty_cart_message`.\n- [ ] The message links to the shop's products. Proof: `test_empty_cart_links_to_the_shop`.\n\n## Out of scope\n\nDiscounts and gift cards: the cart holds neither yet.\n\n## Expected files\n\n- shop/templates/cart.html\n- tests/test_cart.py\n\n## Depends on\n\n- nothing",
+  "labels": [
+    {"id": "LAB_fixture_type_delivery", "name": "type:delivery"},
+    {"id": "LAB_fixture_prio_1", "name": "prio:1"},
+    {"id": "LAB_fixture_ready", "name": "ready"}
+  ],
+  "milestone": {"title": "Iteration 1"},
+  "state": "OPEN",
+  "comments": []
+}

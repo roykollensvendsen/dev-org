@@ -1,0 +1,13 @@
+{
+  "number": 16,
+  "title": "Orders can be exported as a spreadsheet",
+  "body": "Short name: orders export\n\n## Why\n\nThe orders cannot be exported, so the bookkeeping is done by hand. Orders\nmust be exported as a spreadsheet, with one row for each order line.\n\n## Acceptance criteria\n\n- [ ] The orders page has an Export button that downloads a spreadsheet. Proof: `test_export_button_downloads_a_file`.\n- [ ] The first row of the file names every column. Proof: `test_export_names_every_column`.\n- [ ] The file has one row for each order line. Proof: `test_export_has_one_row_per_order_line`.\n- [ ] The rows of one order add up to that order's total. Proof: `test_order_rows_add_up_to_the_total`.\n\n## Out of scope\n\nFormats other than the spreadsheet, and scheduled exports.\n\n## Expected files\n\n- shop/export.py\n- shop/templates/orders.html\n- tests/test_export.py\n\n## Depends on\n\n- nothing",
+  "labels": [
+    {"id": "LAB_fixture_type_delivery", "name": "type:delivery"},
+    {"id": "LAB_fixture_prio_3", "name": "prio:3"},
+    {"id": "LAB_fixture_ready", "name": "ready"}
+  ],
+  "milestone": {"title": "Iteration 1"},
+  "state": "OPEN",
+  "comments": []
+}

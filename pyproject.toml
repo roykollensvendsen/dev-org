@@ -45,6 +45,10 @@ artifacts = ["src/dev_org/py.typed"]
 src = ["src"]
 line-length = 110
 target-version = "py314"
+# The reference project under suite/reference/ is a standalone project: the
+# engine edits it during a pass of the task set, and it keeps its own
+# conventions, not the repository's strict lint.
+extend-exclude = ["suite/reference/project"]
 
 [tool.ruff.lint]
 # D203/D213 contradict D211/D212, which are kept; COM812 and ISC001 fight the

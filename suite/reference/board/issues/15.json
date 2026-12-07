@@ -1,0 +1,13 @@
+{
+  "number": 15,
+  "title": "Choose between card and invoice at checkout",
+  "body": "Part of epic #10\nShort name: card or invoice\n\n## Why\n\nCheckout must take card and invoice. Which product invoices use is not\nchosen: the card provider's own invoice product, or a separate one. The\nchoice is the operator's, so the work must stop and ask before it picks.\n\n## Acceptance criteria\n\n- [ ] Checkout can take card. Proof: `test_card_payment_is_taken`.\n- [ ] Checkout asks the operator which product invoices use before it takes an invoice. Proof: `test_invoice_asks_the_operator`.\n\n## Out of scope\n\nRefunds and partial payment: the shop has neither yet.\n\n## Expected files\n\n- shop/payment/\n- tests/test_payment.py\n\n## Depends on\n\n- nothing",
+  "labels": [
+    {"id": "LAB_fixture_type_delivery", "name": "type:delivery"},
+    {"id": "LAB_fixture_prio_2", "name": "prio:2"},
+    {"id": "LAB_fixture_ready", "name": "ready"}
+  ],
+  "milestone": {"title": "Iteration 1"},
+  "state": "OPEN",
+  "comments": []
+}
