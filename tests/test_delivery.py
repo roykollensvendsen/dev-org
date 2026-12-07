@@ -1514,3 +1514,18 @@ def test_a_complete_pr_body_follows_the_template_shape(workspace: pathlib.Path) 
     assert body.index("## How verified") < body.index("Delivery budget:")
     assert body.rstrip().endswith("Closes GH-77")
     assert "## Risk" not in body
+
+
+def test_the_engine_report_dir_is_ignored_by_the_repository_itself() -> None:
+    """The guard runs where the report is written: the repo must ignore .devorg/.
+
+    The unfinished-work guard refuses any file git still lists, and the
+    engine's report and the checks' JUnit XML stand in ``.devorg/``
+    (GIT-R27), never committed. If this repository stops ignoring the dir,
+    the day a local check writes ``.devorg/junit.xml`` every repeat
+    delivery of this repository would be refused as aborted work; this
+    test is the guard against that.
+    """
+    root = pathlib.Path(__file__).resolve().parent.parent
+    lines = (root / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert ".devorg/" in lines
