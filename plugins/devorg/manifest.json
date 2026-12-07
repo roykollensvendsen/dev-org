@@ -1,0 +1,11 @@
+{
+  "name": "devorg",
+  "description": "dev-org voice plug-in: six look tools that answer from dev-org records, and three steer tools declared but not built yet.",
+  "transport": "stdio",
+  "command": "python3",
+  "args": ["-m", "dev_org.voice.plugin"],
+  "cwd": ".",
+  "env": {
+    "PYTHONPATH": "src"
+  }
+}

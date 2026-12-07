@@ -1,0 +1,17 @@
+{
+  "issue_patches": {
+    "12": {
+      "state": "running",
+      "since": "2026-12-02T08:29:05Z",
+      "attempt": 2,
+      "failed_attempts": 1,
+      "seen_at": null,
+      "seen_text": null,
+      "checks": {"local": null, "pr": "failed", "run": true}
+    }
+  },
+  "events_append": [
+    {"at": "2026-12-02T08:28:30Z", "issue": 12, "kind": "failed", "group": "failed"},
+    {"at": "2026-12-02T08:29:05Z", "issue": 12, "kind": "started", "group": "retried"}
+  ]
+}

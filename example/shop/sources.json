@@ -1,0 +1,5 @@
+{
+  "log": {"state": "ok", "since": null, "why": null, "why_spoken": null},
+  "board": {"state": "ok", "since": null, "why": null, "why_spoken": null},
+  "engine": {"state": "ok", "since": null, "why": null, "why_spoken": null}
+}
