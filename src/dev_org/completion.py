@@ -61,6 +61,7 @@ COMMAND_HELP: dict[str, str] = {
     "ready-check": "report whether one issue is ready for the loop to pick",
     "roles": "resolve a role address to its current live sessions",
     "sandbox": "run one job in a rented room and bring the result home",
+    "say": "send the operator's words into a running delivery session",
     "session": "drill into one delivery's engine session and print its transcript",
     "sessions": "register or revoke a client session for an actor",
     "send": "send a low-level message to a session or role",
@@ -255,6 +256,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--lifetime",), "seconds after which the provider ends the room (default 2400)"),
         Option(("--timeout",), "seconds the command may run (default 1800)"),
     ),
+    "say": (_ATTEMPT, _DRY_RUN, *_IDENTITY),
     "session": (_TASK, _ATTEMPT, *_IDENTITY),
     "sessions": (
         Option(("--sessions-action",), "register, revoke, or list", dest="sessions_action"),

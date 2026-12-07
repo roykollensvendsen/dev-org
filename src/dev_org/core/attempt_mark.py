@@ -23,7 +23,10 @@ if TYPE_CHECKING:
 ATTEMPT_ENV = "DEVORG_ATTEMPT"
 
 #: Commands that decide or steer, which an engine session may never run.
-DECIDING_COMMANDS = frozenset({"steer", "approve", "merge", "decide"})
+#: ``say`` is the operator's words into a running session (DEL-R44): an
+#: engine carrying the attempt mark may not send them, or its words would
+#: count as the operator's (DEL-R23).
+DECIDING_COMMANDS = frozenset({"steer", "approve", "merge", "decide", "say"})
 
 #: The exit code of a refused steer or decide command (DEL-R23).
 REFUSAL_EXIT = 4

@@ -344,6 +344,17 @@ $ dev-org steer --task t-GH-999 --text "check the failing test"
 no engine session recorded for task t-GH-999.
 ```
 
+`dev-org say` speaks to a running delivery the way the operator does: it
+takes the issue and the words, delivers them through the engine's own
+steering channel (never a second prompt), and writes `said` once the engine
+has taken the words in — proof of receipt, not of action (DEL-R44). With no
+recorded session it says so honestly:
+
+```console
+$ dev-org say 999 "check the failing test"
+no engine session recorded for task t-GH-999.
+```
+
 `dev-org workload` shows workload by role and by agent: it groups every
 stored attempt under its role and agent (set by the caller on dispatch and
 handover, issue #97) and counts each status, so an operator sees how much

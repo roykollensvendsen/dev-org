@@ -42,6 +42,7 @@ from dev_org.commands import ready_check as _ready_check
 from dev_org.commands import reconstruct as _reconstruct
 from dev_org.commands import roles as _roles
 from dev_org.commands import sandbox as _sandbox
+from dev_org.commands import say as _say
 from dev_org.commands import send as _send
 from dev_org.commands import session as _session
 from dev_org.commands import sessions as _sessions
@@ -86,6 +87,7 @@ COMMANDS: tuple[str, ...] = (
     "ready-check",
     "roles",
     "sandbox",
+    "say",
     "session",
     "sessions",
     "send",
@@ -124,6 +126,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "ready-check": _ready_check.ready_check,
     "roles": _roles.roles_cmd,
     "sandbox": _sandbox.sandbox,
+    "say": _say.say,
     "session": _session.session,
     "sessions": _sessions.sessions_cmd,
     "send": _send.send,
@@ -161,6 +164,7 @@ node = _node.node
 reconstruct = _reconstruct.reconstruct
 roles_cmd = _roles.roles_cmd
 sandbox = _sandbox.sandbox
+say = _say.say
 session = _session.session
 sessions_cmd = _sessions.sessions_cmd
 send = _send.send
@@ -216,7 +220,7 @@ class _Parser(argparse.ArgumentParser):
 _INVALID_COMMAND = re.compile(r"^argument <command>: invalid choice: '([^']+)'")
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser() -> argparse.ArgumentParser:  # noqa: C901 - the per-command shapes are a flat table
     """The dev-org argument parser: one subparser per command (t-GH-202).
 
     Every command is its own submapping with only its own options, so
@@ -267,6 +271,17 @@ def build_parser() -> argparse.ArgumentParser:
                 "issue",
                 nargs="?",
                 help="the issue number whose readiness to report",
+            )
+        if name == "say":
+            subparser.add_argument(
+                "issue",
+                nargs="?",
+                help="the issue number whose running delivery to speak into (13, GH-13 or t-GH-13)",
+            )
+            subparser.add_argument(
+                "words",
+                nargs="?",
+                help="the words to send into the running session",
             )
         if name == "log":
             subparser.add_argument(
