@@ -44,7 +44,7 @@ import json
 import os
 import re
 import secrets
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -911,12 +911,21 @@ class FileLogStore:
         *,
         under_test: bool | None = None,
         env: Mapping[str, str] | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
-        """Bind the store to ``place``, the one setting, or the operator default."""
+        """Bind the store to ``place``, the one setting, or the operator default.
+
+        ``clock`` is the program's time source (the GEN-R44 clock seam):
+        when given, the store stamps ``recorded_at`` from it and never
+        reads the real clock, so a test that moves the clock moves every
+        time the store writes. With no clock, the store stamps the real
+        time, as it always has.
+        """
         env_map = os.environ if env is None else env
         configured = str(place) if place is not None else env_map.get(LOG_DIR_ENV)
         self.place = Path(configured).expanduser() if configured else operator_place()
         self._under_test = ("PYTEST_CURRENT_TEST" in env_map) if under_test is None else under_test
+        self._clock = clock
 
     @property
     def store_path(self) -> Path:
@@ -996,6 +1005,12 @@ class FileLogStore:
         if self.kept_path.resolve(strict=False) == (operator / KEPT_FILENAME).resolve(strict=False):
             raise OperatorLogWriteRefusedError(OPERATOR_LOG_MESSAGE)
 
+    def _stamp(self) -> str:
+        """When a record reaches the store: the clock's time, or the real one."""
+        if self._clock is not None:
+            return _format_ts(self._clock())
+        return _format_ts(datetime.now(UTC))
+
     def _write_to_store(self, record: LogRecord) -> LogRecord:
         """Append one record to the store file, numbered as it arrives."""
         self.place.mkdir(parents=True, exist_ok=True)
@@ -1006,7 +1021,7 @@ class FileLogStore:
             for line in handle:
                 if line.strip():
                     seq = max(seq, self._seq_of_line(line) + 1)
-            stored = dataclasses.replace(record, seq=seq, recorded_at=_format_ts(datetime.now(UTC)))
+            stored = dataclasses.replace(record, seq=seq, recorded_at=self._stamp())
             handle.seek(0, os.SEEK_END)
             handle.write(f"{stored.to_json_line()}\n")
             handle.flush()

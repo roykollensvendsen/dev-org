@@ -45,6 +45,7 @@ from dev_org.commands import sandbox as _sandbox
 from dev_org.commands import send as _send
 from dev_org.commands import session as _session
 from dev_org.commands import sessions as _sessions
+from dev_org.commands import start as _start
 from dev_org.commands import status as _status
 from dev_org.commands import steer as _steer
 from dev_org.commands import thread as _thread
@@ -89,6 +90,7 @@ COMMANDS: tuple[str, ...] = (
     "session",
     "sessions",
     "send",
+    "start",
     "status",
     "steer",
     "thread",
@@ -127,6 +129,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "session": _session.session,
     "sessions": _sessions.sessions_cmd,
     "send": _send.send,
+    "start": _start.start,
     "status": _status.status,
     "steer": _steer.steer,
     "thread": _thread.thread,
@@ -164,6 +167,7 @@ sandbox = _sandbox.sandbox
 session = _session.session
 sessions_cmd = _sessions.sessions_cmd
 send = _send.send
+start = _start.start
 status = _status.status
 steer = _steer.steer
 thread = _thread.thread
