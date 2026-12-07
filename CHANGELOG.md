@@ -24,6 +24,23 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   tool answering the assistant says only "I cannot reach dev-org on
   your machine. Nothing was sent."
 
+- The loop reads every issue with one strict grammar and picks only real
+  slices (issue #398, epic #198; BOARD-R4 to BOARD-R16 and R42, with the
+  label table of R9 and the faults of R6, in the outside-in
+  specification). One parser turns a body into a slice or the faults
+  BOARD-R6 orders: the epic and short-name lines, why, criteria, files
+  and dependencies, with every path checked and duplicates refused. At
+  start the loop creates the labels of the table that are missing, with
+  their descriptions, and never an `area:` label. A delivery is picked
+  only when it carries exactly one type label, one priority label, the
+  operator's `ready`, no `needs:` label and no parser fault, and when
+  each dependency is closed as completed; the pick takes the lowest
+  priority number then the lowest issue number, never raising an issue
+  for waiting, and holds a slice that shares a file -- or a directory
+  holding one -- with a delivery in flight. An edit after an attempt
+  starts leaves the attempt's text unchanged and writes one
+  `issue.edited` line.
+
 - Generations install side by side, each under one record, and
   `dev-org doctor` names them (issue #426, epic #198; GEN-R13, GEN-R32,
   GEN-R38 and GEN-R39 in the outside-in specification). A generation is
