@@ -18,17 +18,31 @@ commit.
 
 from __future__ import annotations
 
+import ast
+import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import uuid
+import xml.etree.ElementTree as ET
+from contextlib import suppress
 from typing import Protocol, runtime_checkable
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
+from dev_org.core.lifecycle import (
+    OUTCOME_PARTIAL,
+    OUTCOME_STOPPED,
+    AttemptOutcome,
+    CriterionEvidence,
+    attempt_outcome,
+    criterion_evidence,
+)
 from dev_org.core.risk import RiskClass, RiskClassifier, risk_section
+from dev_org.core.slice_parser import parse_slice
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state.models import Attempt, Task
 
@@ -84,6 +98,26 @@ class DeliveryGateway(Protocol):
         verification must not be merged as if complete); ``labels`` are the
         label names to apply to the PR.
         """
+        ...
+
+
+@runtime_checkable
+class PrDraftGateway(Protocol):
+    """What taking a pull request out of draft needs from the gateway.
+
+    Separate from ``DeliveryGateway`` because opening a pull request and
+    releasing its draft are different mandates (GIT-R20): a gateway that
+    opens deliveries need not be able to release drafts. Only dev-org calls
+    these, and only when its own record calls the delivery complete; a
+    person clearing the draft on GitHub never reaches this contract.
+    """
+
+    def mark_pr_ready(self, pr: str) -> None:
+        """Take a draft pull request out of draft."""
+        ...
+
+    def remove_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
+        """Remove the named labels from a pull request in one step."""
         ...
 
 
@@ -218,6 +252,9 @@ class DeliveryRunner:
         # engine finished — the file is never committed, and a missing note
         # falls back to the issue-derived _why in the PR body.
         pr_intent = self._read_pr_intent()
+        # The engine's report (GIT-R27): dev-org reads its criteria map for
+        # the evidence lines and removes the file, so it is never committed.
+        report_criteria = self._read_engine_report()
         # Main may have moved while the engine worked; dev-org rebases its own
         # branch before opening the PR, so the delivery is never left BEHIND.
         # A conflict is documented, not force-resolved. After the rebase the
@@ -235,14 +272,23 @@ class DeliveryRunner:
         raw_results = verification.get("results", [])
         if isinstance(raw_results, list):
             verify_failed = any(isinstance(raw, dict) and not raw.get("passed") for raw in raw_results)
-        draft = bool(partial_reason) or bool(verify_failed)
-        labels: list[str] = []
-        if draft:
-            labels.append(LABEL_PARTIAL)
-            if partial_reason:
-                # The budget ran out before the issue was finished: the work
-                # is too big for one run, so coordinate a split, not a merge.
-                labels.append(LABEL_NEEDS_SPLIT)
+        # The one record of how this attempt ended (GIT-R15): the evidence
+        # lines are read from the engine's report and the checks' JUnit
+        # results, and the draft flag, the labels, the ticks, the status
+        # line and the last line are all derived from the outcome below, so
+        # they cannot disagree. A criterion that is not Checked -- or a
+        # failed check, or a budget expiry -- leaves a draft, never a
+        # finished-looking pull request.
+        evidence = self._criterion_evidence(
+            issue, branch=branch, report_criteria=report_criteria, verification=verification
+        )
+        outcome = attempt_outcome(
+            evidence=evidence,
+            partial_reason=partial_reason,
+            checks_failed=verify_failed,
+        )
+        draft = outcome.draft
+        labels = list(outcome.labels)
         # The change's risk class comes from the files the branch touches and
         # the issue's labels, so it is decided by what the delivery actually
         # changed (issue #262) and recorded in the PR body's Risk section.
@@ -263,9 +309,7 @@ class DeliveryRunner:
                 verification=verification,
                 verified_head=verified_head,
                 risk=risk,
-                partial=bool(partial_reason),
-                partial_reason=partial_reason,
-                draft=draft,
+                outcome=outcome,
                 budget_s=self.engine_budget_s,
                 pr_intent=pr_intent,
             ),
@@ -281,7 +325,29 @@ class DeliveryRunner:
             "pr": pr_number,
             "partial": bool(partial_reason),
             "draft": bool(draft),
+            "outcome": outcome.kind,
+            "complete": outcome.complete,
         }
+
+    def take_out_of_draft(self, *, pr: str, outcome: AttemptOutcome) -> bool:
+        """Take dev-org's own pull request out of draft, when complete.
+
+        Only dev-org's own record may do this, and only when that record
+        calls the delivery complete (GIT-R20): the ``partial`` and
+        ``needs:split`` labels come off in the same step, before the pull
+        request is marked ready. A record that is not complete changes
+        nothing -- in particular a person who cleared the draft on GitHub
+        has not made the delivery complete, so this returns False and makes
+        no gateway call at all.
+        """
+        if not outcome.may_take_out_of_draft:
+            return False
+        if not isinstance(self.gateway, PrDraftGateway):
+            message = "the gateway cannot take a pull request out of draft"
+            raise DeliveryError(message)
+        self.gateway.remove_pr_labels(pr, (LABEL_PARTIAL, LABEL_NEEDS_SPLIT))
+        self.gateway.mark_pr_ready(pr)
+        return True
 
     # -- the mandate -------------------------------------------------------
 
@@ -325,6 +391,132 @@ class DeliveryRunner:
         except OSError:
             return ""
         return text[:400]
+
+    def _read_engine_report(self) -> dict[str, str] | None:
+        """The engine report's criteria map (GIT-R27), or None for no report.
+
+        The engine leaves ``.devorg/report.json`` at the end of its turn,
+        naming one test per criterion. Dev-org reads it and removes it, so
+        the report is never committed; a file that is missing, does not
+        parse, or is not the ``dev-org.engine-report.v1`` shape is "no
+        report". A report that parses but names nothing returns an empty
+        map, which is different: its criteria read ``Not met``.
+        """
+        note = self._active_dir() / ".devorg" / "report.json"
+        try:
+            raw = note.read_text(encoding="utf-8")
+        except OSError:
+            return None
+        with suppress(OSError):
+            note.unlink()  # best-effort; the read already happened
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return None
+        if not isinstance(data, dict) or data.get("schema") != "dev-org.engine-report.v1":
+            return None
+        criteria = data.get("criteria")
+        if not isinstance(criteria, dict):
+            return {}
+        return {str(key): value for key, value in criteria.items() if isinstance(value, str)}
+
+    def _read_junit_results(self) -> dict[str, str] | None:
+        """Each test's result from the local checks' JUnit file, or None.
+
+        The local checks write ``.devorg/junit.xml`` (GIT-R27); dev-org
+        reads what each named test did there itself, never the engine's
+        word. A missing or unreadable file, or one naming no tests, returns
+        None -- the checks named no tests dev-org could read.
+        """
+        note = self._active_dir() / ".devorg" / "junit.xml"
+        try:
+            tree = ET.fromstring(note.read_text(encoding="utf-8"))  # noqa: S314 - the checks wrote this file
+        except OSError, ET.ParseError:
+            return None
+        results: dict[str, str] = {}
+        for case in tree.iter("testcase"):
+            name = case.get("name") or ""
+            if not name or results.get(name) == "failed":
+                continue  # a failure already recorded stands
+            if case.find("failure") is not None or case.find("error") is not None:
+                results[name] = "failed"
+            elif case.find("skipped") is None:
+                results[name] = "passed"
+        return results or None
+
+    def _criterion_evidence(
+        self,
+        issue: dict[str, object],
+        *,
+        branch: str,
+        report_criteria: dict[str, str] | None,
+        verification: dict[str, object],
+    ) -> tuple[CriterionEvidence, ...]:
+        """One evidence line per criterion of the issue (GIT-R14).
+
+        The criteria are the issue's words, read with the one BOARD-R4
+        parser; an issue naming none has no evidence lines and its outcome
+        rests on the checks alone, as before. Each named test's result is
+        read from the checks' JUnit file, and whether the branch changed a
+        line inside it from the branch's own diff.
+        """
+        criteria = parse_slice(str(issue.get("body") or "")).criteria
+        if not criteria:
+            return ()
+        raw_results = verification.get("results", [])
+        checks_passed = (
+            bool(raw_results)
+            and isinstance(raw_results, list)
+            and all(isinstance(raw, dict) and raw.get("passed") for raw in raw_results)
+        )
+        junit = self._read_junit_results()
+        evidence: list[CriterionEvidence] = []
+        for criterion in criteria:
+            named = (report_criteria or {}).get(str(criterion.n)) or None
+            result: str | None = None
+            changed = False
+            if named is not None:
+                if junit is not None:
+                    result = junit.get(named.rsplit("::", 1)[-1])
+                changed = self._test_changed_on_branch(branch, named)
+            evidence.append(
+                criterion_evidence(
+                    criterion.n,
+                    criterion.text,
+                    report_present=report_criteria is not None,
+                    named_test=named,
+                    junit_present=junit is not None,
+                    test_result=result,
+                    test_changed=changed,
+                    local_checks_passed=checks_passed,
+                )
+            )
+        return tuple(evidence)
+
+    def _test_changed_on_branch(self, branch: str, nodeid: str) -> bool:
+        """Whether the branch's diff adds or changes a line inside the test.
+
+        ``nodeid`` is the report's ``<path>::<test>``. A test that only
+        stands unchanged on the branch proves nothing about this delivery,
+        so only a diff hunk landing inside the test function's lines counts
+        (GIT-R27).
+        """
+        path, sep, test_ref = nodeid.partition("::")
+        test_name = test_ref.rsplit("::", 1)[-1].strip() if sep else ""
+        if not path or not test_name:
+            return False
+        base = "origin/main" if self._git("remote").strip() else "main"
+        try:
+            diff = self._git("diff", "--unified=0", f"{base}...{branch}", "--", path)
+        except DeliveryError:
+            return False
+        test_range = _test_line_range(self._active_dir() / path, test_name)
+        if test_range is None:
+            return False
+        start, end = test_range
+        return any(
+            not (range_end < start or range_start > end) for range_start, range_end in _added_ranges(diff)
+        )
 
     def _ensure_clean_workspace(self, branch: str) -> None:
         """Prepare the working tree a delivery runs in for ``branch``.
@@ -559,7 +751,7 @@ class DeliveryRunner:
             return f"{title} (partial delivery, opened by dev-org)"
         return f"{title} (delivered by dev-org)"
 
-    def _pr_body(  # noqa: PLR0913 - the evidence fields plus partial/draft/budget
+    def _pr_body(  # noqa: PLR0913 - the evidence fields plus the outcome record and budget
         self,
         *,
         external_id: str,
@@ -569,9 +761,7 @@ class DeliveryRunner:
         verification: dict[str, object],
         verified_head: str,
         risk: RiskClass,
-        partial: bool,
-        partial_reason: str,
-        draft: bool,
+        outcome: AttemptOutcome,
         budget_s: int,
         pr_intent: str = "",
     ) -> str:
@@ -579,23 +769,22 @@ class DeliveryRunner:
 
         A PR body that only lists commits explains nothing; this one opens
         with a plain status line, then states the intent, the change (the
-        branch's own intent-first commits), and the measured verification
-        (the project's documented checks run on the branch, plus the
-        delivery budget). After that come the "what is
-        not done" list (from the issue's unticked acceptance criteria) and,
-        when the issue declares high risk, a Risk section. The verified
-        ``head`` is the post-rebase commit actually published, so the PR's
-        record names the exact head that was verified (issue #168). Every
-        part is sourced: nothing here is invented.
+        branch's own intent-first commits), each criterion with its evidence
+        line, and the measured verification (the project's documented checks
+        run on the branch, plus the delivery budget). When the issue declares
+        high risk there is a Risk section. The verified ``head`` is the
+        post-rebase commit actually published, so the PR's record names the
+        exact head that was verified (issue #168). Every part is sourced:
+        nothing here is invented. The status line, the ticked boxes and the
+        last line all come from the one ``outcome`` record (GIT-R15).
         A complete delivery's body always ends with a ``Closes`` line,
         appended last and unconditionally, so a template or a long title can
         never drop it and a merged PR always closes the issue it delivered
-        (issue #244). A partial delivery (issues #251/#268) is a draft: it
-        ends with a split request asking to break the oversized issue apart,
-        and deliberately carries *no* ``Closes`` line, so merging it never
-        closes the issue it did not finish.
+        (issue #244). Any other delivery is a draft: it ends with a
+        ``Part of`` line and deliberately carries *no* ``Closes`` line, so
+        merging it never closes the issue it did not finish.
         """
-        status = _status_line(verification, partial=partial, partial_reason=partial_reason)
+        status = _status_line(outcome)
         # RULE: a self-delivered PR body opens with its status line
         parts = [f"Status: {status}", f"{title} — delivered end to end by dev-org.", ""]
         # The intent is the engine's own plain-language summary when it left
@@ -606,24 +795,32 @@ class DeliveryRunner:
         subjects = self._commit_subjects(branch)
         if subjects:
             parts.extend(["## What changed", *[f"- {s}" for s in subjects], ""])
+        if outcome.evidence:
+            # Each criterion stands with its one evidence line under it, and
+            # its box is ticked only when that line starts Checked (GIT-R14).
+            # The ticked state comes from the evidence, never from a box a
+            # person ticked in the issue.
+            parts.extend(["## Acceptance criteria", ""])
+            for item in outcome.evidence:
+                box = "x" if item.ticked else " "
+                parts.append(f"- [{box}] {item.n}. {item.text}")
+                parts.append(f"      {item.evidence}")
+            parts.append("")
         parts.extend(["## How verified", _verification_text(verification), ""])
         if risk == "high":
             parts.extend(["## Risk", risk_section(risk, self.risk_classifier.rules.version), ""])
         parts.append(f"Verified head: `{verified_head}` (post-rebase, on `{branch}`).")
         parts.append(f"Delivery budget: {budget_s}s.")
-        not_done = _not_done(issue)
-        if not_done:
-            parts.extend(["## Not done", *[f"- [ ] {item}" for item in not_done], ""])
         if _risk_class(issue) == "high":
             parts.extend(["## Risk", _risk_text(issue), ""])
-        if partial:
+        if outcome.kind == OUTCOME_PARTIAL:
             parts.extend(["", "## Split request", _split_request(external_id)])
         parts.append("")
-        if not draft:
+        if outcome.complete:
             # RULE: a self-delivered PR body always ends with its Closes line
             parts.append(f"Closes {external_id}")
         else:
-            parts.append(f"This PR is a draft; it does not close {external_id}.")
+            parts.append(_part_of_line(external_id))
         return "\n".join(parts).rstrip()
 
     def _commit_subjects(self, branch: str) -> list[str]:
@@ -841,47 +1038,89 @@ def _strip_comments(paragraph: str) -> str:
     return cleaned
 
 
-def _status_line(
-    verification: dict[str, object],
-    *,
-    partial: bool,
-    partial_reason: str,
-) -> str:
-    """A plain one-line status: complete, partial, or with failing checks.
+def _status_line(outcome: AttemptOutcome) -> str:
+    """A plain one-line status read off the outcome record (GIT-R15).
 
     The first line of a self-delivered PR body must say what happened in one
-    glance (delivery-process-review F9). An incomplete delivery is partial;
-    a delivery whose own documented check failed is reported as such, so a
-    reader never mistakes unverified work for done work.
+    glance (delivery-process-review F9), and it is derived from the same
+    record as the ticks and the last line, so it cannot claim complete for
+    a delivery whose evidence says otherwise. A delivery whose own
+    documented check failed is reported as such, so a reader never mistakes
+    unverified work for done work.
     """
-    if partial:
-        reason = f" ({partial_reason})" if partial_reason else ""
+    if outcome.complete:
+        return "complete"
+    if outcome.kind == OUTCOME_PARTIAL:
+        reason = f" ({outcome.partial_reason})" if outcome.partial_reason else ""
         return f"partial{reason}"
-    raw_results = verification.get("results", [])
-    if isinstance(raw_results, list) and any(
-        isinstance(raw, dict) and not raw.get("passed") for raw in raw_results
-    ):
+    if outcome.kind == OUTCOME_STOPPED:
+        return "stopped"
+    if outcome.checks_failed:
         return "checks failed"
-    return "complete"
+    return "criteria not checked"
 
 
-def _not_done(issue: dict[str, object]) -> list[str]:
-    """The issue's unticked acceptance criteria: what is not done.
+def _part_of_line(external_id: str) -> str:
+    """The last line of a body that does not close its issue (GIT-R16).
 
-    Acceptance criteria in the issue body are markdown checkboxes; only the
-    still-unticked ``- [ ]`` lines are what a partial delivery has not done.
-    Criteria the delivery met are already ticked (``- [x]``) and are not
-    listed. A body with no checkboxes yields nothing, honestly.
+    A draft that ended "it does not close" would still close the issue on
+    merge, because GitHub ignores the "not"; the ``Part of`` form carries
+    no closing word at all.
     """
-    body = str(issue.get("body") or "")
-    items: list[str] = []
-    for line in body.splitlines():
-        stripped = line.strip()
-        if stripped.startswith(("- [ ]", "* [ ]")):
-            item = stripped[5:].strip()
-            if item:
-                items.append(item)
-    return items
+    number = external_id.removeprefix("GH-").removeprefix("#")
+    return f"Part of #{number}, which stays open."
+
+
+def _added_ranges(diff: str) -> list[tuple[int, int]]:
+    """The new-file line ranges a ``--unified=0`` diff adds or changes."""
+    ranges: list[tuple[int, int]] = []
+    for match in re.finditer(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", diff, re.MULTILINE):
+        start = int(match.group(1))
+        count = int(match.group(2)) if match.group(2) is not None else 1
+        if count:
+            ranges.append((start, start + count - 1))
+    return ranges
+
+
+def _test_line_range(path: pathlib.Path, test_name: str) -> tuple[int, int] | None:
+    """The line range of one test function in ``path``, or None if absent.
+
+    For a Python file the range is the function's own lines, read with the
+    AST. For any other file it is the line that names the test and the
+    lines indented under it. A test the branch does not contain has no
+    range, and so cannot have been changed on the branch.
+    """
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    if path.suffix == ".py":
+        try:
+            tree = ast.parse("\n".join(lines))
+        except SyntaxError:
+            tree = None
+        if tree is not None:
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == test_name:
+                    return (node.lineno, node.end_lineno or node.lineno)
+            return None
+    return _text_test_range(lines, test_name)
+
+
+def _text_test_range(lines: list[str], test_name: str) -> tuple[int, int] | None:
+    """The named test's lines in a non-Python file, by its indented block."""
+    for index, line in enumerate(lines):
+        if test_name not in line:
+            continue
+        indent = len(line) - len(line.lstrip())
+        end = index + 1
+        while end < len(lines):
+            following = lines[end]
+            if following.strip() and len(following) - len(following.lstrip()) <= indent:
+                break
+            end += 1
+        return (index + 1, end)
+    return None
 
 
 def _risk_class(issue: dict[str, object]) -> str:
@@ -948,6 +1187,7 @@ __all__ = [
     "DeliveryGateway",
     "DeliveryRunner",
     "EngineAdapter",
+    "PrDraftGateway",
     "default_worktrees_root",
     "delivery_branch",
     "make_policy",

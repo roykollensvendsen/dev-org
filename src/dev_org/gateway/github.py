@@ -355,6 +355,16 @@ class GitHubAdapter:
         """Take a draft pull request out of draft (a ``finish`` proposal)."""
         self._api("PATCH", f"/repos/{self.repo}/pulls/{pr}", body={"draft": False})
 
+    def remove_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
+        """Remove the named labels from a pull request, one call each (GIT-R20).
+
+        A pull request is an issue on GitHub, so the issues labels endpoint
+        carries the removal; the labels come off together in this one step,
+        and each name is deleted alone, never the whole set.
+        """
+        for label in labels:
+            self.remove_issue_label(pr, label)
+
     # -- ProjectBoard contract (BOARD-R2, BOARD-R17-R22) ---------------------
 
     def _graphql(self, query: str, variables: dict[str, object] | None = None) -> JSON:

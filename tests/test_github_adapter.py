@@ -142,6 +142,28 @@ def test_remove_issue_label_deletes_one_label(monkeypatch):
     assert seen == [{"method": "DELETE", "path": "/repos/owner/repo/issues/15/labels/needs:human"}]
 
 
+def test_remove_pr_labels_deletes_each_named_label(monkeypatch):
+    """Taking a PR out of draft removes its labels one call each (GIT-R20).
+
+    A pull request is an issue on GitHub, so the removal rides the issues
+    labels endpoint; every named label gets its own call, and no call
+    touches a label that was not named.
+    """
+    adapter = make_adapter()
+    seen: list[dict[str, object]] = []
+
+    def fake_list(method, path, **kwargs):
+        seen.append({"method": method, "path": path, **kwargs})
+        return []
+
+    monkeypatch.setattr(adapter, "_api_list", fake_list)
+    adapter.remove_pr_labels("77", ("partial", "needs:split"))
+    assert seen == [
+        {"method": "DELETE", "path": "/repos/owner/repo/issues/77/labels/partial"},
+        {"method": "DELETE", "path": "/repos/owner/repo/issues/77/labels/needs:split"},
+    ]
+
+
 def test_update_issue_strips_the_gh_prefix(monkeypatch):
     """The prefixed id is stripped for PATCH too."""
     adapter = make_adapter()
