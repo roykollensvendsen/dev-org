@@ -44,6 +44,8 @@ from dev_org.agents.session_history import (
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.core.board import BoardIssue, eligible, parse_blocked_by, select
 from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board_states import BoardKeeper, IssueFacts
+from dev_org.core.board_states import stamp as board_stamp
 from dev_org.core.comm import SessionComms, UnknownRoleError
 from dev_org.core.delivery import (
     DeliveryError,
@@ -53,6 +55,7 @@ from dev_org.core.delivery import (
     delivery_branch,
     make_policy,
 )
+from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.log import FileLogStore
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.queue_insight import QueueInsight
@@ -323,7 +326,9 @@ def _work_dry_run(repo: str) -> int:
     issue — this is how an operator checks the intended order before
     starting the loop (HANDOVER §1; issue #254). When the board cannot be
     read (no GitHub token in CI, for example), it says so plainly instead
-    of pretending, so the documented output stays deterministic.
+    of pretending, so the documented output stays deterministic, and exits
+    with code 3: a command that needs the board never pretends to have read
+    it (BOARD-R39, CLI-R18).
     """
     try:
         issues = _fetch_open_issues(repo)
@@ -333,7 +338,7 @@ def _work_dry_run(repo: str) -> int:
             "dev-org work: would read the board and deliver the next eligible issue; board unreachable here."
         )
         print("dev-org work: dry run, no PR opened.")  # noqa: T201
-        return 1
+        return 3
     chosen = select(issues)
     if chosen is None:
         print("dev-org work: dry run — no clear eligible issue to deliver right now.")  # noqa: T201
@@ -1590,6 +1595,44 @@ def _gh() -> str:
     return found
 
 
+def _ensure_loop_labels(repo: str) -> tuple[str, ...]:
+    """Create the BOARD-R9 labels a loop start finds missing, never an area: one.
+
+    The loop knows exactly the table's labels. An existing label keeps its
+    colour and description; a missing one is created with the description
+    the table gives. Best effort: an unreadable or unwritable board leaves
+    the loop to run as before, since labels only steer the pick.
+    """
+    if repo.startswith("local:"):
+        return ()
+    gh = _gh()
+    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
+        [gh, "label", "list", "-R", repo, "--limit", "200", "--json", "name"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if probe.returncode != 0:
+        return ()
+    try:
+        listed = json.loads(probe.stdout)
+    except ValueError:
+        return ()
+    existing = {str(item.get("name")) for item in listed if isinstance(item, dict) and item.get("name")}
+
+    def create(name: str, description: str) -> None:
+        subprocess.run(  # noqa: S603 - gh with our own arguments
+            [gh, "label", "create", name, "-R", repo, "--description", description],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+
+    return ensure_labels(existing, create)
+
+
 def _fetch_open_issues(repo: str) -> list[BoardIssue]:
     """Open issues as the selector sees them, from the authenticated board.
 
@@ -2265,10 +2308,12 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
 __all__ = [
     "DEFAULT_HUB_DSN",
     "BoardIssue",
+    "BoardKeeper",
     "BoardLoop",
     "DeliveryError",
     "EntryService",
     "InMemoryStore",
+    "IssueFacts",
     "KnowledgeProposal",
     "MessageChannel",
     "PostgresStore",
@@ -2281,6 +2326,7 @@ __all__ = [
     "TmuxSessions",
     "UnknownRoleError",
     "WorkView",
+    "board_stamp",
     "eligible",
     "hub_credentialed",
     "opencode_session_store",

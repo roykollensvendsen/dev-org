@@ -9,16 +9,22 @@ loop cannot be silently widened.
 from __future__ import annotations
 
 from dev_org.core.board import (
+    AttemptText,
     BoardIssue,
+    declared_files,
+    edit_notice,
     effective_priority,
     eligible,
     expected_files,
+    files_overlap,
     has_expected_files,
     inherited_priorities,
     overlap_partners,
     parse_blocked_by,
+    pick,
     priority_of,
     select,
+    slice_reasons,
     wait_reasons,
 )
 
@@ -351,3 +357,179 @@ def test_priority_inheritance_leaves_independent_issues_alone():
     solo = issue("81", labels=("prio:7",))
     priorities = inherited_priorities([solo])
     assert priorities["81"] == 7
+
+
+# -- the pick: only slices, in priority then number order (BOARD-R13..R16) ----
+
+
+def slice_body(files: tuple[str, ...], depends: tuple[str, ...] = (), criteria: int = 2) -> str:
+    """One BOARD-R4 body with the given files, dependencies and criteria."""
+    lines = ["## Why", "", "Something is missing.", "", "## Acceptance criteria", ""]
+    lines += [f"- [ ] Criterion {n}." for n in range(1, criteria + 1)]
+    lines += ["", "## Expected files", ""]
+    lines += [f"- {path}" for path in files]
+    lines += ["", "## Depends on", ""]
+    lines += [f"- #{number}" for number in depends] or ["- nothing"]
+    return "\n".join(lines) + "\n"
+
+
+def slice_issue(
+    number: str, *, prio: int = 2, files: tuple[str, ...] = ("src/x.py",), **kwargs: object
+) -> BoardIssue:
+    """A delivery-shaped issue: one type, one priority, ready unless said otherwise."""
+    labels = {"type:delivery", f"prio:{prio}"}
+    labels |= set(kwargs.pop("extra_labels", ()))  # type: ignore[arg-type]
+    if kwargs.pop("ready", True):
+        labels.add("ready")
+    depends = kwargs.pop("depends", ())
+    criteria = int(kwargs.pop("criteria", 2))  # type: ignore[arg-type]
+    body = str(kwargs.pop("body", slice_body(files, depends, criteria)))  # type: ignore[arg-type]
+    return BoardIssue(
+        external_id=number,
+        title=f"issue {number}",
+        labels=frozenset(labels),
+        body=body,
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
+def story() -> list[BoardIssue]:
+    """The reference story's open issues before the 09:00 look (spec/story.md)."""
+    epic = BoardIssue(
+        external_id="10",
+        title="Checkout a customer can trust",
+        labels=frozenset({"type:epic"}),
+        body="## Outcome\n\nTrust.\n\n## Done when\n\n- It works.\n",
+    )
+    return [
+        epic,
+        slice_issue("11", prio=1, files=("shop/cart.py", "shop/templates/cart.html", "tests/test_cart.py")),
+        slice_issue("12", prio=1, files=("shop/templates/cart.html", "tests/test_cart.py")),
+        slice_issue(
+            "13",
+            prio=2,
+            files=(
+                "shop/money.py",
+                "shop/templates/product.html",
+                "shop/templates/order.html",
+                "shop/templates/cart.html",
+                "tests/test_prices.py",
+            ),
+        ),
+        slice_issue("14", prio=2, depends=("12",), dependencies={"12": "open"}),
+        slice_issue("15", prio=2, extra_labels=("needs:human",)),
+        slice_issue("16", prio=3, criteria=4, extra_labels=("needs:split",)),
+        slice_issue("17", prio=3, ready=False),
+    ]
+
+
+def test_the_story_picks_11_first():
+    chosen = pick(story())
+    assert chosen is not None
+    assert chosen.external_id == "11"
+
+
+def test_the_story_holds_12_and_13_for_the_shared_cart_template():
+    issues = story()
+    running = [declared_files(issues[1])]  # #11 is in flight
+    remaining = [issue for issue in issues if issue.external_id != "11"]
+    held: list[str] = []
+
+    def note(issue: BoardIssue, _reason: str) -> None:
+        held.append(issue.external_id)
+
+    chosen = pick(remaining, running_files=running, on_skip=note)
+    assert chosen is None  # #14 waits for #12, #15 and #16 are held back, #17 is not ready
+    assert held == ["12", "13"]
+
+
+def test_a_directory_holds_every_path_under_it():
+    issues = [
+        slice_issue("1", prio=1, files=("shop/payment/card.py",)),
+        slice_issue("2", prio=2, files=("shop/payments.py",)),
+    ]
+    held: list[str] = []
+    chosen = pick(
+        issues,
+        running_files=[frozenset({"shop/payment/"})],
+        on_skip=lambda i, _r: held.append(i.external_id),
+    )
+    assert held == ["1"]
+    assert chosen is not None
+    assert chosen.external_id == "2"
+    assert files_overlap({"shop/payment/"}, {"shop/payment/card.py"})
+    assert not files_overlap({"shop/payment/"}, {"shop/payments.py"})
+
+
+def test_a_dependency_closed_as_not_planned_waits_with_its_words():
+    issue = slice_issue("14", depends=("12",), dependencies={"12": "not_planned"})
+    reasons = slice_reasons(issue, [issue])
+    assert "#12 closed, not done" in reasons
+    assert pick([issue]) is None
+
+
+def test_a_label_outside_the_table_never_changes_the_pick():
+    policy = slice_issue("20", prio=1, extra_labels=("area:policy",))
+    plain = slice_issue("21", prio=1)
+    chosen = pick([plain, policy])
+    assert chosen is not None
+    assert chosen.external_id == "20"  # the lower number, as if the area label were not there
+
+
+def test_an_issue_without_exactly_one_type_label_is_never_picked():
+    untyped = BoardIssue(
+        external_id="30",
+        title="untyped",
+        labels=frozenset({"prio:1", "ready"}),
+        body=slice_body(("src/a.py",)),
+    )
+    clear = slice_issue("31", prio=3)
+    chosen = pick([untyped, clear])
+    assert chosen is not None
+    assert chosen.external_id == "31"
+
+
+def test_a_delivery_without_exactly_one_priority_label_is_never_picked():
+    unprioritised = BoardIssue(
+        external_id="32",
+        title="no priority",
+        labels=frozenset({"type:delivery", "ready"}),
+        body=slice_body(("src/a.py",)),
+    )
+    clear = slice_issue("33", prio=3)
+    chosen = pick([unprioritised, clear])
+    assert chosen is not None
+    assert chosen.external_id == "33"
+
+
+def test_an_epic_is_never_picked():
+    epic = BoardIssue(external_id="40", title="epic", labels=frozenset({"type:epic"}))
+    clear = slice_issue("41", prio=3)
+    chosen = pick([epic, clear])
+    assert chosen is not None
+    assert chosen.external_id == "41"
+
+
+def test_pick_orders_by_priority_then_number():
+    assert pick([slice_issue("5", prio=2), slice_issue("9", prio=1)]) is not None
+    chosen = pick([slice_issue("5", prio=2), slice_issue("9", prio=1)])
+    assert chosen is not None
+    assert chosen.external_id == "9"
+    chosen = pick([slice_issue("10", prio=1), slice_issue("9", prio=1)])
+    assert chosen is not None
+    assert chosen.external_id == "9"  # number, not text: "9" before "10"
+
+
+def test_an_edit_notice_is_written_once_and_the_attempt_keeps_its_text():
+    started = AttemptText(external_id="13", body="old body", ready=True)
+    same = BoardIssue(external_id="13", title="same", labels=frozenset({"ready"}), body="old body")
+    assert edit_notice(started, same) is None
+    edited = BoardIssue(external_id="13", title="edited", labels=frozenset({"ready"}), body="new body")
+    notice = edit_notice(started, edited)
+    assert notice is not None
+    assert notice["change"] == "the body"
+    assert notice["next"] == "the attempt keeps its text"
+    unready = BoardIssue(external_id="13", title="unready", labels=frozenset(), body="old body")
+    notice = edit_notice(started, unready)
+    assert notice is not None
+    assert notice["next"] == "waiting: not marked ready"

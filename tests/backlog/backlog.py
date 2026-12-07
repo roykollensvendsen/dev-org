@@ -79,5 +79,14 @@ def picked(recorded: Recorded) -> list[str]:
 
 
 def ready_body() -> str:
-    """A body with an expected-files list, so the scope gate passes."""
-    return "## Expected files\n\n- src/x.py\n"
+    """A complete BOARD-R4 slice body: why, criteria, files and dependencies.
+
+    The parser reads the whole grammar (BOARD-R4, issue #398): a body that
+    only carries the file list is no slice, and the loop never picks one.
+    """
+    return (
+        "## Why\n\nNeeded.\n\n"
+        "## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
+        "## Expected files\n\n- src/x.py\n\n"
+        "## Depends on\n\n- nothing\n"
+    )

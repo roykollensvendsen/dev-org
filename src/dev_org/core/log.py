@@ -1270,6 +1270,28 @@ class LoopLog:
         self._last_idle_words = words
         return stored
 
+    def edited(
+        self,
+        *,
+        issue: int,
+        change: Sequence[str],
+        by: str,
+        next: str,  # noqa: A002 - the log page's field name
+    ) -> LogRecord:
+        """Write one ``issue.edited`` line: an attempt keeps its text (BOARD-R42).
+
+        The payload carries the three fields the log page requires: what
+        changed, who changed it, and what the next attempt does.
+        """
+        record = make_record(
+            "issue.edited",
+            self.project,
+            {"change": list(change), "by": by, "next": next},
+            occurred_at=self._now(),
+            issue=issue,
+        )
+        return self._write(record)
+
     def paused(self, *, reason: str, resumes: str | None = None) -> LogRecord | None:
         """Write ``LOOP PAUSED`` once; it stays open until resumed or stopped (LOG-R5).
 

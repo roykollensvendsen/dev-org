@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import cli_shell, service
+from dev_org.core.delivery import DeliveryError
 
 if TYPE_CHECKING:
     import argparse
@@ -31,12 +32,25 @@ def work(args: argparse.Namespace) -> int:
     """
     if args.dry_run:
         return service._work_dry_run(args.repo)
+    # The loop knows exactly the labels of BOARD-R9 and creates a missing one
+    # with its description before the first look (never an area: label).
+    service._ensure_loop_labels(args.repo)
+
+    def fetch() -> list[service.BoardIssue]:
+        # BOARD-R39 / AC3: a command that needs the board exits 3 when GitHub
+        # cannot be read, and never picks from a copy it remembers.
+        try:
+            return service._fetch_open_issues(args.repo)
+        except DeliveryError as error:
+            raise cli_shell.unreachable(
+                "the board cannot be read", why=str(error), next_step="dev-org status"
+            ) from error
 
     def deliver(issue: service.BoardIssue) -> object:
         return service._run_delivery(args, external_id=f"GH-{issue.external_id}")
 
     loop = service.BoardLoop(
-        fetch=lambda: service._fetch_open_issues(args.repo),
+        fetch=fetch,
         deliver=deliver,
         on_event=service._loop_event_sink(),
         stop_requested=service._loop_stop_marker(),
@@ -64,7 +78,7 @@ def work(args: argparse.Namespace) -> int:
         return 0
     chosen = loop.run_once()
     if chosen is None:
-        issues = service._fetch_open_issues(args.repo)
+        issues = fetch()
         reasons = [f"#{i.external_id}: {service.eligible(i)}" for i in issues]
         print("dev-org work: no clear eligible issue to deliver right now.")  # noqa: T201
         for reason in reasons:
