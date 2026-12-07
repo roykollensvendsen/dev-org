@@ -1,5 +1,9 @@
 .bootstrap/
 .dev-org/
+# The engine's report and the local checks' JUnit XML stand here (GIT-R27):
+# the unfinished-work guard refuses any file git still lists, so the dir is
+# ignored exactly like .dev-org/ is.
+.devorg/
 __pycache__/
 *.py[co]
 .pytest_cache/
