@@ -45,10 +45,12 @@ from dev_org.commands import sandbox as _sandbox
 from dev_org.commands import send as _send
 from dev_org.commands import session as _session
 from dev_org.commands import sessions as _sessions
+from dev_org.commands import show as _show
 from dev_org.commands import status as _status
 from dev_org.commands import steer as _steer
 from dev_org.commands import thread as _thread
 from dev_org.commands import tmux as _tmux
+from dev_org.commands import transcript as _transcript
 from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
 from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
@@ -89,10 +91,12 @@ COMMANDS: tuple[str, ...] = (
     "session",
     "sessions",
     "send",
+    "show",
     "status",
     "steer",
     "thread",
     "tmux",
+    "transcript",
     "work",
     "workload",
 )
@@ -127,10 +131,12 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "session": _session.session,
     "sessions": _sessions.sessions_cmd,
     "send": _send.send,
+    "show": _show.show,
     "status": _status.status,
     "steer": _steer.steer,
     "thread": _thread.thread,
     "tmux": _tmux.tmux,
+    "transcript": _transcript.transcript,
     "work": _work.work,
     "workload": _workload.workload,
 }
@@ -216,7 +222,7 @@ class _Parser(argparse.ArgumentParser):
 _INVALID_COMMAND = re.compile(r"^argument <command>: invalid choice: '([^']+)'")
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser() -> argparse.ArgumentParser:  # noqa: C901 - one branch per command that takes a positional; the branches are the table
     """The dev-org argument parser: one subparser per command (t-GH-202).
 
     Every command is its own submapping with only its own options, so
@@ -267,6 +273,12 @@ def build_parser() -> argparse.ArgumentParser:
                 "issue",
                 nargs="?",
                 help="the issue number whose readiness to report",
+            )
+        if name in ("show", "transcript"):
+            subparser.add_argument(
+                "issue",
+                nargs="?",
+                help="the issue number to show or read",
             )
         if name == "log":
             subparser.add_argument(

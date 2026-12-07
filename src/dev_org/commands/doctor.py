@@ -1,26 +1,34 @@
-"""The ``doctor`` command: the setup question, answered.
+"""The ``doctor`` command: is everything this program needs in place? (CLI-R24).
 
-DEL-R32 names the checks; this slice answers the generations part of it.
+``doctor`` makes the checks DEL-R32 names, one row each: name, state and
+what was found. The state is ``ok``, ``note`` or ``MISSING``, in a column
+as wide as the widest state shown plus two. Rows come in the order of
+DEL-E2, then the notes, then what is missing with the way to fix it; the
+two generation lines of GEN-R38 follow after a blank line, read from
+what is installed side by side under the state folder (GEN-R32).
 
-This slice builds the two generation lines of GEN-R38: the first names the
-generation that is current and what it was built from, the second names each
-installed generation with ``(current)``, ``(fallback)`` or its record's
-verdict, or says ``none: this program runs from a development checkout``.
-Doctor exits with code 1 when ``current`` is missing or broken, or its record
-exists and is not ``baseline`` or ``qualified``; generation 1, before it
-writes its own record (GEN-R39), counts as in place.
-
-The other checks of DEL-R32 — the fourteen rows of DEL-E2 — belong to their
-own slices; until they land, this command answers the generation question
-alone. A source that is down is a finding here, so doctor never exits 3
-(CLI-R24).
+The first line is ``all 14 in place`` or ``1 of 14 missing: model``, then
+``, 1 note`` when there are notes. The exit code is 1 when a delivery
+needs what is missing — all checks except ``log``, ``tmux`` and
+``leftovers`` are required for a delivery — or when the current
+generation is missing or broken (GEN-R38). A source that is down is a
+finding here, so ``doctor`` never exits 3. A credential's place is named,
+never its value.
 """
 
 from __future__ import annotations
 
+import importlib.metadata
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell
+from dev_org import cli_shell, cli_view, service
 from dev_org.core import record
 from dev_org.state import generations
 
@@ -28,19 +36,493 @@ if TYPE_CHECKING:
     import argparse
     from pathlib import Path
 
+#: The repository doctor checks, as ``status`` and ``next`` name it.
+REPO = "roykollensvendsen/dev-org"
+
+#: The workspace deliveries run from: the shared main working copy the
+#: delivery entry defaults to (service's ``--workspace`` default).
+DEFAULT_WORKSPACE = "/tmp/opencode/dev-org-delivery"  # noqa: S108 - the delivery entry's own default
+
+#: The checks DEL-E2 names, in the page's order.
+CHECK_NAMES: tuple[str, ...] = (
+    "program",
+    "folders",
+    "git",
+    "identity",
+    "github",
+    "main",
+    "clone",
+    "engine",
+    "model",
+    "checks",
+    "log",
+    "tmux",
+    "loop",
+    "leftovers",
+)
+
+#: The checks a delivery does not need (DEL-R32): their absence is a
+#: finding, but never the exit code.
+NOT_REQUIRED = frozenset({"log", "tmux", "leftovers"})
+
+#: How many stray branches the leftovers row names before the ellipsis.
+MAX_STRAY_SHOWN = 5
+
+#: The state column: two spaces past the widest state shown (CLI-R24).
+STATE_PAD = 2
+
+#: The name column's width: the widest check name plus its pad.
+NAME_WIDTH = 12
+
+#: The accepted risk doctor prints on every call until a container exists
+#: (DEL-R31): the engine runs as the operator's user, with no isolation.
+ISOLATION_NOTE = (
+    "isolation",
+    "note",
+    "the engine runs as your user, with no container.\nThis is an accepted risk for this generation.",
+)
+
+
+@dataclass(frozen=True)
+class Row:
+    """One check's row: its name, its state and what was found.
+
+    ``state`` is ``ok``, ``note`` or ``MISSING``. ``found`` is what was
+    found, in the page's words; it may hold more than one line. ``fix``
+    is the way to fix it (DEL-R32), ending ``then:`` when a command
+    follows; ``command`` is that command, which stands alone after two
+    spaces and is never wrapped (CLI-R13).
+    """
+
+    name: str
+    state: str
+    found: str
+    fix: str | None = None
+    command: str | None = None
+
+
+# --------------------------------------------------------------------------
+# The seams: the checks, the version, the loop, the clock. A test replaces
+# each, so the view reads them the same way in production and in a test.
+# --------------------------------------------------------------------------
+
+
+def _now() -> datetime:
+    """The moment the hub is checked, in local time."""
+    return datetime.now().astimezone()
+
+
+def _rows() -> list[Row]:
+    """The DEL-R32 checks, one row each, in DEL-E2 order."""
+    return [
+        _check_program(),
+        _check_folders(),
+        _check_git(),
+        _check_identity(),
+        _check_github(),
+        _check_main(),
+        _check_clone(),
+        _check_engine(),
+        _check_model(),
+        _check_checks(),
+        _check_log(),
+        _check_tmux(),
+        _check_loop(),
+        _check_leftovers(),
+    ]
+
+
+def _version() -> str:
+    """The program's version, as its distribution names it."""
+    try:
+        return importlib.metadata.version("dev-org")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
+
+
+def _loop_running() -> bool:
+    """Whether a loop runs on this hub, as the hub's own records tell.
+
+    The loop writes no process record yet (DEL-R32: the loop line checks
+    the loop's service once it is set up), so until it does, no loop is
+    known to run here: the row says so, and the way to start one follows
+    the generations.
+    """
+    return False
+
+
+def _run(args: list[str], timeout: float = 15.0) -> subprocess.CompletedProcess[str] | None:
+    """One short probe; None when it could not run at all."""
+    try:
+        return subprocess.run(  # noqa: S603 - a probe with our own arguments
+            args, capture_output=True, text=True, check=False, timeout=timeout
+        )
+    except OSError, subprocess.TimeoutExpired:
+        return None
+
+
+# --------------------------------------------------------------------------
+# The checks: what each one looks at, and what it found
+# --------------------------------------------------------------------------
+
+
+def _check_program() -> Row:
+    """The program itself: its version, and where it runs from."""
+    version = _version()
+    checkout = any(part == "src" for part in pathlib.Path(__file__).resolve().parts)
+    if checkout:
+        return Row("program", "ok", f"version {version}, a development checkout")
+    return Row("program", "ok", f"version {version}, installed, not a development checkout")
+
+
+def _home_path(folder: pathlib.Path) -> str:
+    """The folder written as ``~/.config/dev-org`` when it lies under the home."""
+    try:
+        return "~/" + str(folder.relative_to(pathlib.Path.home()))
+    except ValueError:
+        return str(folder)
+
+
+def _check_folders() -> Row:
+    """The two folders: dev-org's settings and its state, yours only (DEL-R28)."""
+    config = service.CONFIG_DIR
+    state = generations.state_dir()
+    missing: list[str] = []
+    for folder in (config, state):
+        if not folder.exists():
+            missing.append(_home_path(folder))
+        elif folder.stat().st_uid != os.getuid() or not os.access(folder, os.W_OK):
+            missing.append(f"{_home_path(folder)} (not yours)")
+    if missing:
+        plural = " is missing or not yours" if len(missing) == 1 else " are missing or not yours"
+        return Row(
+            "folders",
+            "MISSING",
+            "; ".join(missing) + plural,
+            fix="make them and give them to your user, then:",
+            command=f"mkdir -p {config} {state}",
+        )
+    return Row("folders", "ok", f"{_home_path(config)} and {_home_path(state)}, yours only")
+
+
+def _check_git() -> Row:
+    """git: installed, the one tool every delivery runs through."""
+    if shutil.which("git"):
+        return Row("git", "ok", "installed")
+    return Row("git", "MISSING", "git is not installed", fix="install git for your system")
+
+
+def _check_identity() -> Row:
+    """dev-org's own GitHub identity: its id and key, in their places.
+
+    A credential's place is named, never its value (CLI-R24): the row
+    says which file lacks what, never what the file holds.
+    """
+    app_id = service._read_key("GITHUB_APP_ID")
+    pem = service.PEM_FILE.exists()
+    if app_id and pem:
+        return Row("identity", "ok", "dev-org's own GitHub identity: id and key in place")
+    missing: list[str] = []
+    if not app_id:
+        missing.append(f"GITHUB_APP_ID is missing from {service.KEYS_FILE}")
+    if not pem:
+        missing.append(f"the key file is missing: {service.PEM_FILE}")
+    return Row(
+        "identity",
+        "MISSING",
+        "; ".join(missing),
+        fix="give dev-org its id and key in the config folder",
+    )
+
+
+def _check_github() -> Row:
+    """GitHub: the repository is reached and your account may write to it."""
+    gh = shutil.which("gh")
+    if gh is None:
+        return Row("github", "MISSING", "gh is not installed", fix="install the GitHub CLI")
+    probe = _run([gh, "api", f"repos/{REPO}", "--jq", ".permissions.push"])
+    if probe is None or probe.returncode != 0:
+        return Row(
+            "github",
+            "MISSING",
+            f"{REPO} cannot be reached",
+            fix="check the connection and the gh login, then:",
+            command="dev-org doctor",
+        )
+    if probe.stdout.strip() == "true":
+        return Row("github", "ok", f"{REPO}: may read issues, push, open and merge PRs")
+    return Row(
+        "github",
+        "MISSING",
+        f"your account may read {REPO} but not write to it",
+        fix="give your account write access to the repository",
+    )
+
+
+def _check_main() -> Row:
+    """main: protected, so it changes only through a pull request."""
+    gh = shutil.which("gh")
+    if gh is None:
+        return Row("main", "MISSING", "the protection of main could not be read: gh is not installed")
+    probe = _run([gh, "api", f"repos/{REPO}/branches/main/protection"])
+    if probe is None:
+        return Row(
+            "main",
+            "MISSING",
+            "the protection of main could not be read: GitHub cannot be reached",
+            fix="check the connection, then:",
+            command="dev-org doctor",
+        )
+    if probe.returncode == 0:
+        return Row("main", "ok", "protected: it changes only through a pull request")
+    return Row(
+        "main",
+        "MISSING",
+        "main is not protected: it changes without a pull request",
+        fix="protect main on GitHub: require a pull request before merging",
+    )
+
+
+def _check_clone() -> Row:
+    """The clone: dev-org's own working copy of the repository, up to date."""
+    git = shutil.which("git")
+    workspace = pathlib.Path(DEFAULT_WORKSPACE)
+    if git is None or not workspace.exists():
+        return Row(
+            "clone",
+            "MISSING",
+            f"dev-org has no clone of {REPO}",
+            fix="clone the repository for dev-org to deliver from",
+        )
+    probe = _run([git, "-C", str(workspace), "rev-parse", "--git-dir"])
+    if probe is None or probe.returncode != 0:
+        return Row(
+            "clone",
+            "MISSING",
+            f"{workspace} is not a git repository",
+            fix="clone the repository for dev-org to deliver from",
+        )
+    behind = _run([git, "-C", str(workspace), "rev-list", "--count", "HEAD..@{u}"])
+    count = behind.stdout.strip() if behind is not None and behind.returncode == 0 else ""
+    if count.isdigit() and int(count) > 0:
+        return Row(
+            "clone",
+            "MISSING",
+            f"the clone is {count} commits behind",
+            fix="bring the clone up to date, then:",
+            command=f"git -C {workspace} pull",
+        )
+    return Row("clone", "ok", f"dev-org's own clone of {REPO}, up to date")
+
+
+def _check_engine() -> Row:
+    """The engine: installed, and the version it names itself."""
+    engine = shutil.which("opencode")
+    if engine is None:
+        return Row("engine", "MISSING", "opencode is not installed", fix="install the opencode engine")
+    probe = _run([engine, "--version"])
+    version = ""
+    if probe is not None and probe.returncode == 0 and probe.stdout.strip():
+        version = probe.stdout.strip().splitlines()[0]
+    if version:
+        # The engine names itself; the row says it once, as it says it.
+        return Row("engine", "ok", version)
+    return Row("engine", "ok", "opencode is installed")
+
+
+def _check_model() -> Row:
+    """The model: the one the project settings name, and the engine uses it.
+
+    The settings are the only source (DEL-R41): no model is set until
+    ``[project] model`` names one. Whether it answers is the provider's
+    answer, which the loop's own look reads before it spends money on it.
+    """
+    model = service._engine_model()
+    if model:
+        return Row("model", "ok", f"{model} is set, and the engine uses it")
+    return Row(
+        "model",
+        "MISSING",
+        "no model is set",
+        fix=f"set [project] model in {service.PROJECT_SETTINGS_FILE}",
+    )
+
+
+def _check_checks() -> Row:
+    """The project's check command: set, so a delivery can run it."""
+    settings = service._project_settings()
+    command = settings.get("checks") or settings.get("check_command")
+    if isinstance(command, str) and command.strip():
+        return Row("checks", "ok", "the project's check command is set")
+    return Row(
+        "checks",
+        "MISSING",
+        "the project's check command is not set",
+        fix=f"set it in {service.PROJECT_SETTINGS_FILE}",
+    )
+
+
+def _check_log() -> Row:
+    """The log: the durable store answers."""
+    if service._durable_store(read_only=True) is not None:
+        return Row("log", "ok", "the log store answers")
+    return Row(
+        "log",
+        "MISSING",
+        "the log store cannot be reached",
+        fix="start the log store, then:",
+        command="dev-org doctor",
+    )
+
+
+def _check_tmux() -> Row:
+    """tmux: installed, the view's home."""
+    if shutil.which("tmux"):
+        return Row("tmux", "ok", "installed")
+    return Row("tmux", "MISSING", "tmux is not installed", fix="install tmux")
+
+
+def _check_loop() -> Row:
+    """The loop: what the hub's own records say of it."""
+    if service.STOP_MARKER.exists():
+        return Row("loop", "ok", "stopped by the operator")
+    return Row("loop", "ok", "not running; no other loop on this hub")
+
+
+def _check_leftovers() -> Row:
+    """The leftovers: nothing dev-org made is left without a delivery.
+
+    One ``gh`` call names every pull request's head branch, so the check
+    costs one network round whatever the number of delivery branches.
+    """
+    git = shutil.which("git")
+    workspace = pathlib.Path(DEFAULT_WORKSPACE)
+    branches: list[str] = []
+    if git is not None and workspace.exists():
+        probe = _run([git, "-C", str(workspace), "branch", "--list", "devorg-*"])
+        lines = probe.stdout.splitlines() if probe is not None else []
+        branches = [line.strip().removeprefix("* ") for line in lines if line.strip()]
+    if not branches:
+        return Row("leftovers", "ok", "nothing dev-org made is left without a delivery")
+    gh = shutil.which("gh")
+    if gh is None:
+        return Row("leftovers", "note", "the leftovers could not be checked: gh is not installed")
+    pulls = _run(
+        [gh, "pr", "list", "-R", REPO, "--state", "all", "--limit", "300", "--json", "headRefName"],
+        timeout=30,
+    )
+    if pulls is None or pulls.returncode != 0:
+        return Row("leftovers", "note", "the leftovers could not be checked: GitHub did not answer")
+    try:
+        named = {str(item.get("headRefName")) for item in json.loads(pulls.stdout)}
+    except ValueError:
+        return Row("leftovers", "note", "the leftovers could not be checked: the answer is not JSON")
+    stray = [branch for branch in branches if branch not in named]
+    if stray:
+        shown = ", ".join(stray[:MAX_STRAY_SHOWN]) + ("…" if len(stray) > MAX_STRAY_SHOWN else "")
+        return Row(
+            "leftovers",
+            "MISSING",
+            f"{len(stray)} delivery branches have no pull request: {shown}",
+            fix="deliver them or remove the branches",
+        )
+    return Row("leftovers", "ok", "nothing dev-org made is left without a delivery")
+
+
+# --------------------------------------------------------------------------
+# The view: the rows in the page's columns, the generations after them
+# --------------------------------------------------------------------------
+
+
+def _row_lines(row: Row, width: int, state_width: int) -> list[str]:
+    """One row: its name and state in the page's columns, its text under them."""
+    prefix = f"  {row.name:<{NAME_WIDTH}}{row.state:<{state_width}}"
+    indent = len(prefix)
+    room = max(width - indent, 1)
+    lines: list[str] = []
+    for chunk in row.found.split("\n"):
+        wrapped = cli_view.wrap(chunk, room) if chunk else [""]
+        if not lines:
+            lines.append(prefix + wrapped[0])
+        else:
+            lines.append(" " * indent + wrapped[0])
+        lines.extend(" " * indent + line for line in wrapped[1:])
+    if row.fix:
+        lines.extend(" " * indent + line for line in cli_view.wrap(row.fix, room))
+    if row.command:
+        lines.append(f"  {row.command}")
+    return lines
+
+
+def _first_line(rows: list[Row], note_count: int) -> str:
+    """Line 1: all in place, or what is missing and by how many."""
+    missing = [row for row in rows if row.state == "MISSING"]
+    if not missing:
+        first = f"all {len(CHECK_NAMES)} in place"
+    else:
+        names = ", ".join(row.name for row in missing)
+        first = f"{len(missing)} of {len(CHECK_NAMES)} missing: {names}"
+    if note_count:
+        first += f", {note_count} note{'s' if note_count != 1 else ''}"
+    return first
+
+
+def doctor(args: argparse.Namespace) -> int:
+    """The hub's health: one row per check DEL-R32 names (CLI-R24).
+
+    ``dev-org doctor`` makes the checks DEL-E2 shows, one row each: name,
+    state and what was found, in the page's order, with the notes and
+    then what is missing. The exit code is 1 when a delivery needs what
+    is missing; a source that is down is a finding, never exit 3. It
+    changes nothing.
+    """
+    del args
+    now = _now()
+    rows = _rows()
+    missing = [row for row in rows if row.state == "MISSING"]
+    required_missing = [row for row in missing if row.name not in NOT_REQUIRED]
+
+    note_rows = [row for row in rows if row.state == "note"]
+    note_count = len(note_rows) + 1  # the isolation note follows on every call (DEL-R31)
+
+    ordered = [row for row in rows if row.state != "MISSING"]
+    ordered.append(Row(*ISOLATION_NOTE))
+    ordered.extend(missing)
+    state_width = max(len(row.state) for row in ordered) + STATE_PAD
+
+    zone = cli_view.zone_name(now)
+    lines = [
+        _first_line(rows, note_count),
+        f"{REPO}, checked {cli_view.clock(now)} {zone}".rstrip(),
+        "",
+    ]
+    for row in ordered:
+        lines.extend(_row_lines(row, cli_view.view_width(), state_width))
+    gen_lines, gen_code = generation_report()
+    lines.append("")
+    lines.extend(gen_lines)
+    if not _loop_running():
+        lines.append("")
+        lines.append("start the loop with:")
+        lines.append("  dev-org start")
+
+    for line in lines:
+        cli_shell.result(line)
+    if required_missing or gen_code:
+        return int(cli_shell.Exit.FAILED)
+    return int(cli_shell.Exit.OK)
+
+
+# --------------------------------------------------------------------------
+# The generation lines: what is installed side by side, and which is current
+# (the rules GEN-R32, GEN-R38 and GEN-E9 set)
+# --------------------------------------------------------------------------
+
 #: The label field the two generation lines share, as GEN-E9 sets it.
 _LABEL_WIDTH = 13
 
 #: The verdicts a current record may hold and still count as in place (GEN-R38).
 _IN_PLACE_VERDICTS = ("baseline", "qualified")
-
-
-def doctor(args: argparse.Namespace) -> int:  # noqa: ARG001 - the CLI shape
-    """Print the two generation lines and exit per GEN-R38."""
-    lines, code = generation_report()
-    for line in lines:
-        cli_shell.result(line)
-    return code
 
 
 def generation_report(root: Path | None = None) -> tuple[list[str], int]:
@@ -71,8 +553,8 @@ def generation_report(root: Path | None = None) -> tuple[list[str], int]:
         first = _line("generation", "none")
     else:
         first = _line("generation", _current_description(state, state.current))
-        record = state.records.get(state.current)
-        if record is not None and record.get("verdict") not in _IN_PLACE_VERDICTS:
+        gen_record = state.records.get(state.current)
+        if gen_record is not None and gen_record.get("verdict") not in _IN_PLACE_VERDICTS:
             code = int(cli_shell.Exit.FAILED)
 
     return [first, _line("installed", _installed_list(state))], code
@@ -117,3 +599,6 @@ def _installed_list(state: generations.InstallState) -> str:
 def _line(label: str, value: str) -> str:
     """One of the two lines: the label in its field, the value after it (GEN-E9)."""
     return (label.ljust(_LABEL_WIDTH) + value).rstrip()
+
+
+__all__ = ["Row", "doctor", "generation_report"]

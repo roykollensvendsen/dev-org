@@ -45,6 +45,9 @@ NOT_RUN = re.compile(r"<!--\s*not run:\s*(.+?)\s*-->\s*$")
 # plainly that gh is not installed.
 NEEDS_TOOL = (("dev-org ready-check", "gh"), ("dev-org tmux --apply", "tmux"))
 
+#: The repository the live commands read, as the commands themselves name it.
+REPO_LIVE = "roykollensvendsen/dev-org"
+
 
 def pages() -> list[pathlib.Path]:
     """Every Markdown page that could carry a command, found by walking."""
@@ -96,7 +99,9 @@ def test_the_documentation_shows_at_least_one_command():
 
 @pytest.mark.skipif(shutil.which("dev-org") is None, reason="the command is not installed")
 @pytest.mark.parametrize(("page", "command", "expected"), CASES, ids=[c[1][:40] for c in CASES])
-def test_a_documented_command_prints_what_the_page_says(page: str, command: str, expected: str):
+def test_a_documented_command_prints_what_the_page_says(  # noqa: C901 - one branch per command family whose live output is not deterministic
+    page: str, command: str, expected: str
+):
     for prefix, tool in NEEDS_TOOL:
         if command.startswith(prefix) and shutil.which(tool) is None:
             pytest.skip(f"{tool} is not installed, and `{command}` needs it")
@@ -138,10 +143,10 @@ def test_a_documented_command_prints_what_the_page_says(page: str, command: str,
         return
     r = subprocess.run(command, shell=True, capture_output=True, text=True, cwd=ROOT, check=False)  # noqa: S602
     got = (r.stdout + r.stderr).strip()
+    got_lines = got.splitlines()
     # `dev-org status` and `dev-org next` read the live board, so the issues
     # and counts they name are not deterministic; the shape of the view is.
     if command in ("dev-org status", "dev-org next"):
-        got_lines = got.splitlines()
         first = got_lines[0] if got_lines else ""
         if command == "dev-org status":
             assert re.match(
@@ -165,6 +170,40 @@ def test_a_documented_command_prints_what_the_page_says(page: str, command: str,
             assert first.startswith(allowed), (
                 f"`next` must name the pick, say there is none, or name the lost board:\n{got}"
             )
+        return
+    # `dev-org show`, `dev-org transcript` and `dev-org doctor` read the live
+    # board, the engine's store and the hub, so what they name is not
+    # deterministic; the shape of the view is. CI runs without a GitHub
+    # token, so a lost board is the shape CI sees for the two issue readers,
+    # and doctor's own rows are the findings CI's hub earns.
+    if command.startswith(("dev-org show ", "dev-org transcript ")):
+        number = command.rsplit(" ", 1)[-1]
+        first = got_lines[0] if got_lines else ""
+        allowed = (
+            f"error: {REPO_LIVE} has no issue #{number}",
+            "error: the board cannot be read",
+            "no transcript for #",
+        )
+        assert re.match(r"^\S #" + number + r" ", first) or first.startswith(allowed), (
+            f"`{command}` must show the issue, say there is no transcript, or name the lost board:\n{got}"
+        )
+        if re.match(r"^\S #" + number + r" ", first):
+            assert any(line.startswith("state") for line in got_lines) or command.startswith(
+                "dev-org transcript"
+            ), f"`{command}` must hold its rows:\n{got}"
+        return
+    if command == "dev-org doctor":
+        first = got_lines[0] if got_lines else ""
+        assert re.match(r"^(all 14 in place|\d+ of 14 missing: .+)(, \d+ notes?)?$", first), (
+            f"`doctor` must open with the count of the 14 checks:\n{got}"
+        )
+        for row in ("program", "folders", "git", "isolation", "loop", "leftovers"):
+            assert any(line.startswith(f"  {row}") for line in got_lines), (
+                f"`doctor` must hold the {row} row:\n{got}"
+            )
+        assert any(line.startswith("generation ") for line in got_lines), (
+            f"`doctor` must end with the generation lines:\n{got}"
+        )
         return
     # A `work --dry-run` names the next issue from the live board, so its
     # output depends on the board at that moment (and on whether the board is

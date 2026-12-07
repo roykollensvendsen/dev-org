@@ -210,17 +210,27 @@ def test_a_generation_without_a_record_is_named_so(root, baseline_twin):
 # ---------------------------------------------------------------------------
 
 
+def _all_checks_ok(monkeypatch):
+    """The fourteen checks of DEL-E2, all in place, so the exit code is the generations' alone."""
+    monkeypatch.setattr(
+        doctor,
+        "_rows",
+        lambda: [doctor.Row(name=name, state="ok", found="ok") for name in doctor.CHECK_NAMES],
+    )
+
+
 def test_the_command_prints_the_two_lines(tmp_path, monkeypatch, capsys, candidate_twin):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     root = generations.generations_root()
     generations.install_generation(root, 2, candidate_twin)
     (root / "current").symlink_to("2")
+    _all_checks_ok(monkeypatch)
     assert cli.main(["doctor"]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert out == [
-        "generation   2 (program 2.0.0), from specification 0.42 at 8c41e7a",
-        "installed    2 (current)",
-    ]
+    # The two lines of GEN-E9 stand among the fourteen checks and the note.
+    gen = next(i for i, line in enumerate(out) if line.startswith("generation "))
+    assert out[gen] == "generation   2 (program 2.0.0), from specification 0.42 at 8c41e7a"
+    assert out[gen + 1] == "installed    2 (current)"
 
 
 def test_the_command_fails_on_a_broken_current(tmp_path, monkeypatch):
@@ -228,4 +238,5 @@ def test_the_command_fails_on_a_broken_current(tmp_path, monkeypatch):
     root = generations.generations_root()
     (root / "1").mkdir(parents=True)
     (root / "current").symlink_to("9")
+    _all_checks_ok(monkeypatch)
     assert cli.main(["doctor"]) == 1

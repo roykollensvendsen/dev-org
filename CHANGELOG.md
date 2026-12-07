@@ -8,6 +8,22 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `dev-org show`, `dev-org transcript` and the fourteen checks of
+  `dev-org doctor` answer what an issue is, what the engine did on it,
+  and whether the hub is ready (issue #395, epic #198; CLI-R22, CLI-R23
+  and CLI-R24 in the outside-in specification). `show` prints the
+  issue, the read line, then the rows in the page's order — `state`
+  first, `you` last — and a row with no answer yet says so in words
+  (`not reported yet`, `none yet`, `not run yet`). `transcript` prints
+  the newest five entries of the newest attempt, oldest first, under a
+  header that says the account is the engine's own; no password, token,
+  key or connection string, no environment variable value and no file
+  content appears, and each secret stands as `[REDACTED]`; `--all` adds
+  the engine's private reasoning. `doctor` now makes every check DEL-E2
+  names, one row each in the page's order, with the states `ok`, `note`
+  and `MISSING`, the way to fix what is missing, and the generation
+  lines after them; it exits 1 when a delivery needs what is missing,
+  and a source that is down is a finding, never exit 3.
 - The voice plug-in's surface is frozen, and only the operator can thaw
   it (issue #416, epic #198; VOICE-R28, VOICE-R31, VOICE-R32 and VOICE-R34
   in the outside-in specification): the nine tools' names, inputs,

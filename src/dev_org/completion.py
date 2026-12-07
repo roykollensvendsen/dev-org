@@ -64,10 +64,12 @@ COMMAND_HELP: dict[str, str] = {
     "session": "drill into one delivery's engine session and print its transcript",
     "sessions": "register or revoke a client session for an actor",
     "send": "send a low-level message to a session or role",
+    "show": "one issue: state, attempts, pull request, checks, what it waits for",
     "status": "what runs, what is next, what needs you",
     "steer": "send a prompt into a running delivery session to debug and steer",
     "thread": "list an inspectable message thread by id",
     "tmux": "render the ongoing deliveries as a colour-coded tmux group",
+    "transcript": "what the engine said and did",
     "work": "pick the next clear issue from the board and deliver it",
     "workload": "show workload by role and by agent from the durable log",
 }
@@ -276,6 +278,20 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "steer": (_TASK, _ATTEMPT, _TEXT, *_IDENTITY),
     "thread": (Option(("--thread",), "the thread id (a question's message id)", dest="thread_id"),),
     "tmux": (Option(("--apply",), "create or update real devorg- tmux sessions", action="store_true"),),
+    "show": (_NARROW,),
+    "transcript": (
+        _NARROW,
+        Option(
+            ("--all",),
+            "print every entry of the attempt, with the engine's private reasoning",
+            action="store_true",
+        ),
+        Option(
+            ("--attempt",),
+            "the attempt number to read; default: the newest",
+            dest="attempt_number",
+        ),
+    ),
     "work": (
         _REPO,
         _NODE,
