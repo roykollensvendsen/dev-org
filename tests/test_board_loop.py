@@ -684,9 +684,12 @@ def test_the_loop_reports_interference_skips_as_events():
     A candidate whose expected files overlap a delivery already in flight
     is left for a later cycle, and the loop emits a ``loop.skipped`` event
     naming the issue and the reason — so the skip is visible in the flow,
-    not silently dropped.
+    not silently dropped. ``_running_files`` is seeded here as the live
+    account of an in-flight delivery (its loop started it and has not yet
+    returned), exactly how the gate is meant to see concurrent work; it is
+    not a stand-in for an accumulated backlog.
     """
-    first = BoardIssue(
+    in_flight = BoardIssue(
         external_id="1",
         title="running",
         labels=frozenset({"ready", "type:delivery", "prio:1"}),
@@ -698,13 +701,67 @@ def test_the_loop_reports_interference_skips_as_events():
         labels=frozenset({"ready", "type:delivery", "prio:1"}),
         body="## Expected files\n- src/board.py\n",
     )
+    unrelated = BoardIssue(
+        external_id="3",
+        title="unrelated",
+        labels=frozenset({"ready", "type:delivery", "prio:1"}),
+        body="## Expected files\n- src/unrelated.py\n",
+    )
     boards = iter(
         [
-            [first],
-            # Cycle 2: issue 1 is still in flight; issue 2 overlaps its file.
-            [BoardIssue(**vars(first)), overlapping],
+            # Cycle 1: issue 1 is already in flight (its loop started it and
+            # has not returned), so the gate sees its file. Issue 2 overlaps
+            # it and must be left; issue 3 is free and wins.
+            [in_flight, overlapping, unrelated],
         ]
     )
+    recorded = Recorded()
+    sleeps: list[float] = []
+
+    def fetch() -> list[BoardIssue]:
+        return list(next(boards))
+
+    loop = BoardLoop(fetch=fetch, deliver=recorded.deliver, on_event=recorded.on_event)
+    # The live account of a delivery started this run but not yet returned.
+    loop._running_files = [frozenset({"src/board.py"})]  # noqa: SLF001 - seed in-flight state
+    loop._running_issues = [1]  # noqa: SLF001 - seed in-flight state
+
+    deliveries = run_with(loop, sleeps, max_cycles=1)
+
+    assert deliveries == 1
+    assert recorded.started == ["3"]  # the overlapping issue was left behind
+    skipped = [e for e in recorded.events if e[0] == "loop.skipped"]
+    assert any(p["external_id"] == "2" for _, p in skipped)
+    assert any("overlap" in p["reason"] for _, p in skipped)
+
+
+def test_a_finished_delivery_releases_its_files_for_the_next_cycle():
+    """A completed delivery stops holding the interference gate (#335).
+
+    Dec 2026 regression: the loop's ``_running_files`` and ``_running_issues``
+    were only ever appended, never released, so a long-running continuous loop
+    accumulated every issue it had ever delivered. Because the runner is
+    synchronous (deliver() returns once the PR is open or the attempt fails),
+    a finished delivery is no longer in flight — yet its declared files kept
+    blocking any overlapping candidate forever, driving the loop into
+    ``loop.no_eligible`` on a board that had plenty of ready work (the 06-07
+    night sat idle while old deliveries still "ran"). This locks the fix: the
+    delivered issue is dropped from the running set as soon as its deliver
+    returns, so an overlapping peer is eligible again on the next cycle.
+    """
+    first = BoardIssue(
+        external_id="1",
+        title="one",
+        labels=frozenset({"ready", "type:delivery", "prio:1"}),
+        body="## Expected files\n- src/shared.py\n",
+    )
+    overlapping = BoardIssue(
+        external_id="2",
+        title="two",
+        labels=frozenset({"ready", "type:delivery", "prio:1"}),
+        body="## Expected files\n- src/shared.py\n",
+    )
+    boards = iter([[first], [BoardIssue(**vars(first)), overlapping]])
     recorded = Recorded()
     sleeps: list[float] = []
 
@@ -715,8 +772,10 @@ def test_the_loop_reports_interference_skips_as_events():
 
     deliveries = run_with(loop, sleeps, max_cycles=2)
 
-    assert deliveries == 1  # only the first issue was delivered
-    skipped = [e for e in recorded.events if e[0] == "loop.skipped"]
-    assert len(skipped) >= 1
-    assert skipped[0][1]["external_id"] == "2"
-    assert "overlap" in str(skipped[0][1]["reason"])
+    # Cycle 1 delivered #1; #2 overlaps it. With the bug (#1 still counted as
+    # running) #2 is skipped and deliveries stays 1. With the fix the first
+    # delivery releases its file, so #2 is eligible on cycle 2.
+    assert deliveries == 2
+    assert recorded.started == ["1", "2"]
+    idle = [e for e in recorded.events if e[0] == "loop.no_eligible"]
+    assert not idle  # a ready overlapping peer is not starved by a finished delivery
