@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import argparse
 
+import pytest
+
 from dev_org import cli
+from dev_org.cli_shell import CliError, Exit
 from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.gateway.service import OperationJournal
 
@@ -59,12 +62,11 @@ def test_node_lists_all_three_dispatch_nodes(capsys) -> None:
 def test_node_refuses_an_unknown_value_with_a_concrete_diagnostic(capsys) -> None:
     """A typoed ``--node`` is refused, never silently run on a default."""
     ns = cli.build_parser().parse_args(["node", "--node", "mars"])
-    code = cli.node(ns)
-    captured = capsys.readouterr().out
-    assert code == 1
-    assert "unknown node 'mars'" in captured
-    for name in ("local", "targon", "hippius"):
-        assert name in captured
+    with pytest.raises(CliError) as refusal:
+        cli.node(ns)
+    assert refusal.value.exit == Exit.USAGE
+    assert "unknown node 'mars'" in refusal.value.message
+    assert capsys.readouterr().out == ""
 
 
 def test_node_drill_down_names_what_a_remote_delivery_requires(capsys) -> None:
@@ -91,10 +93,11 @@ def test_model_states_the_choice_rule(capsys) -> None:
 def test_model_refuses_an_unknown_node(capsys) -> None:
     """A malformed ``--node`` on the model command is refused with a diagnostic."""
     ns = cli.build_parser().parse_args(["model", "--node", "nope"])
-    code = cli.model(ns)
-    captured = capsys.readouterr().out
-    assert code == 1
-    assert "unknown node 'nope'" in captured
+    with pytest.raises(CliError) as refusal:
+        cli.model(ns)
+    assert refusal.value.exit == Exit.USAGE
+    assert "unknown node 'nope'" in refusal.value.message
+    assert capsys.readouterr().out == ""
 
 
 # -- a chosen model and node are used and recorded, not the config default ----

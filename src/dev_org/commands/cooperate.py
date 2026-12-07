@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import failed, resolve_task
 
 if TYPE_CHECKING:
     import argparse
@@ -22,11 +23,16 @@ def cooperate(args: argparse.Namespace) -> int:
     store = service._durable_store()
     if store is None:
         raise service._log_unreadable()
-    task_id = args.task_id or ""
+    task_id = resolve_task(
+        getattr(args, "issue_positional", None), getattr(args, "task_id", ""), command="cooperate"
+    )
     task = store.get_task(task_id)
     if task is None:
-        print(f"dev-org cooperate: no task {task_id} in the durable log.")  # noqa: T201
-        return 0
+        raise failed(
+            f"no task {task_id} in the durable log",
+            why="nothing was cooperated on",
+            next_step="dev-org --help",
+        )
     comm = service.SessionComms(store=store)
     evidence = comm.cooperate(
         task=task,

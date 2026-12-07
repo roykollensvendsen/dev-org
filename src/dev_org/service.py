@@ -323,12 +323,16 @@ def _work_dry_run(repo: str) -> int:
     try:
         issues = _fetch_open_issues(repo)
     except DeliveryError as error:
-        del error  # the reason is variable; the documented line stays fixed
-        print(  # noqa: T201
-            "dev-org work: would read the board and deliver the next eligible issue; board unreachable here."
-        )
-        print("dev-org work: dry run, no PR opened.")  # noqa: T201
-        return 1
+        # The board could not be read: "could not be read" (exit 3), never
+        # the dry run's "there is nothing" below (CLI-R8). The reason is
+        # variable; the documented line stays fixed.
+        del error
+        message = "the board cannot be read"
+        raise cli_shell.unreachable(
+            message,
+            why="the board is unreachable here",
+            next_step="dev-org doctor",
+        ) from None
     chosen = select(issues)
     if chosen is None:
         print("dev-org work: dry run — no clear eligible issue to deliver right now.")  # noqa: T201
@@ -847,8 +851,9 @@ def _follow_lookback(*, task: str | None, since: str | None, until: str | None) 
     """
     store = _durable_store(read_only=True)
     if store is None:
-        print("dev-org follow: durable log unreachable; nothing to show.")  # noqa: T201
-        return 0
+        # "Could not be read" (exit 3), never the empty look-back below
+        # (CLI-R8, CLI-R18).
+        raise _log_unreadable()
     events = store.events_for_task(task) if task else store.all_events()
     if since or until:
         t0 = _parse_ts(since) if since else None

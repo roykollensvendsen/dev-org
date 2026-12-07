@@ -176,9 +176,21 @@ def test_an_unreachable_session_surfaces_a_diagnostic_not_a_false_admission(monk
 
 def test_no_recorded_session_says_so_honestly(monkeypatch, capsys) -> None:
     """A task with no recorded session reports that, before any gate."""
-    monkeypatch.setattr(cli, "_durable_events", lambda: None)
+    monkeypatch.setattr(cli, "_durable_events", list)
 
     code = cli.steer(_args())
 
     assert code == 0
     assert "no engine session recorded" in capsys.readouterr().out
+
+
+def test_an_unreadable_log_is_not_an_empty_one(monkeypatch, capsys) -> None:
+    """CLI-R8: could not be read (3) is told apart from nothing recorded (0)."""
+    monkeypatch.setattr(cli, "_durable_events", lambda: None)
+
+    with pytest.raises(CliError) as refusal:
+        cli.steer(_args())
+
+    assert refusal.value.exit == Exit.UNREACHABLE
+    assert "log cannot be read" in refusal.value.message
+    assert capsys.readouterr().out == ""

@@ -406,10 +406,11 @@ wrapped; a reader joins it either way.
 
 <!-- not run: the form of a target rule, wrapped from the command-line page -->
 ```text
-**CLI-R5** `target` Results go to stdout. Errors, warnings, hints and progress
-go to stderr, and such a line starts with `error:`, `warning:` or `hint:`.
+**CLI-R3** `target` The caller's identity is never typed. On the hub, whoever
+runs the program as the operator's user is the operator.
 ...
-Today: nearly every line goes to stdout.
+Today: `session` and `steer` take four typed identity options, and the code
+marks them verified.
 ```
 
 **A built rule names its proof.** Somewhere in the rule's own paragraph,

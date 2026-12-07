@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import failed, resolve_task, resolve_text
 
 if TYPE_CHECKING:
     import argparse
@@ -21,11 +22,13 @@ def send(args: argparse.Namespace) -> int:
     The message is idempotent by id and never changes ownership or mandate;
     the event is the record, so a stopped engine does not lose it.
     """
-    task_id = args.task_id or ""
+    task_id = resolve_task(
+        getattr(args, "issue_positional", None), getattr(args, "task_id", ""), command="send"
+    )
     from_role = args.from_role or "worker"
     to_address = args.to_address or ""
     kind = args.kind or "question"
-    text = args.text or ""
+    text = resolve_text(getattr(args, "text_words", None), getattr(args, "text", None), command="send")
     reply_to = args.reply_to
     del args
     store = service._durable_store()
@@ -33,8 +36,11 @@ def send(args: argparse.Namespace) -> int:
         raise service._log_unreadable()
     task = store.get_task(task_id)
     if task is None:
-        print(f"dev-org send: no task {task_id} in the durable log.")  # noqa: T201
-        return 0
+        raise failed(
+            f"no task {task_id} in the durable log",
+            why="the message was not sent",
+            next_step="dev-org --help",
+        )
     comm = service.SessionComms(store=store)
     try:
         event = comm.send(
@@ -46,7 +52,10 @@ def send(args: argparse.Namespace) -> int:
             reply_to=reply_to,
         )
     except service.UnknownRoleError as error:
-        print(f"dev-org send: {error}")  # noqa: T201
-        return 1
+        raise failed(
+            "the message was not sent",
+            why=str(error),
+            next_step="dev-org --help",
+        ) from error
     print(f"dev-org send: {event.event_type} {event.id} to {to_address}.")  # noqa: T201
     return 0

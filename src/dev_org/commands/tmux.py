@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import sys
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import warning
 
 if TYPE_CHECKING:
     import argparse
@@ -49,7 +49,7 @@ def tmux(args: argparse.Namespace) -> int:
     if args.apply:
         names, diagnostics = service._reconcile_tmux(rows)
         for diagnostic in diagnostics:
-            print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
+            warning(diagnostic)
         print(f"dev-org tmux: created/updated {len(names)} session(s): {', '.join(names)}")  # noqa: T201
         return 0
     print(f"dev-org tmux: {len(rows)} delivery(s) in the dev-org group")  # noqa: T201

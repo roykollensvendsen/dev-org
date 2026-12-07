@@ -542,8 +542,8 @@ Today: only `deliver` and `work` take `--dry-run`.
 
 ### Streams, exit codes and errors
 
-**CLI-R5** `target` Results go to stdout. Errors, warnings, hints and progress go to stderr, and such a line starts with `error:`, `warning:` or `hint:`. The `why:` and `next:` lines under an `error:` line go there too; elsewhere a `why:` line is part of the result. When stdout is closed early, as by `head`, the command ends at once, quietly, with exit code 0. See CLI-E13, CLI-E15 and CLI-E16.
-Today: nearly every line goes to stdout.
+**CLI-R5** `built` Results go to stdout. Errors, warnings, hints and progress go to stderr, and such a line starts with `error:`, `warning:` or `hint:`. The `why:` and `next:` lines under an `error:` line go there too; elsewhere a `why:` line is part of the result. When stdout is closed early, as by `head`, the command ends at once, quietly, with exit code 0. See CLI-E13, CLI-E15 and CLI-E16.
+Proof: `tests/test_cli_shell.py::test_results_go_to_stdout_and_notes_to_stderr`, `tests/test_cli_shell.py::test_a_closed_stdout_ends_the_command_quietly` and `tests/test_cli_shell.py::test_a_write_to_a_closed_stdout_raises_so_the_shell_can_end`.
 
 **CLI-R6** `built` The exit code is one of the six below. It says whether the command did what was asked, not whether the organization is healthy: `status` exits 0 when the loop is stopped.
 Proof: `tests/test_cli_shell.py::test_the_exit_codes_are_the_six_on_the_page` and `tests/test_cli_shell.py::test_a_handler_cannot_return_a_code_outside_the_six`.
@@ -599,11 +599,11 @@ error: "init" is not built yet
 [exit 5]
 ```
 
-**CLI-R7** `target` An error is at most three lines. `error:` says what is wrong, `why:` gives the cause when it is known, and `next:` gives one step: a command wherever one exists. See CLI-E13.
-Today: one line on stdout, often with no cause and no step.
+**CLI-R7** `built` An error is at most three lines. `error:` says what is wrong, `why:` gives the cause when it is known, and `next:` gives one step: a command wherever one exists. See CLI-E13.
+Proof: `tests/test_cli_shell.py::test_an_error_is_at_most_three_lines`, `tests/test_cli_shell.py::test_an_error_without_a_known_cause_is_one_line` and `tests/test_cli_shell.py::test_a_foreign_option_is_typed_wrongly_in_the_shells_shape`.
 
-**CLI-R8** `target` "There is nothing", "it could not be read" and "you may not read it" are three answers. The first is a line on stdout with exit code 0, the second an error with 3, the third an error with 4. See CLI-E13, CLI-E14 and CLI-E18.
-Today: the first two get the same sentence with exit code 0: `session --task` prints "no engine session recorded" in both cases. The third is another line on stdout, with exit code 1.
+**CLI-R8** `built` "There is nothing", "it could not be read" and "you may not read it" are three answers. The first is a line on stdout with exit code 0, the second an error with 3, the third an error with 4. See CLI-E13, CLI-E14 and CLI-E18.
+Proof: `tests/test_cli_shell.py::test_nothing_could_not_be_read_and_may_not_read_are_three_answers`, `tests/test_cli_shell.py::test_follow_lookback_tells_unreadable_from_nothing` and `tests/test_cli_session.py::test_an_unreadable_log_is_not_an_empty_one`.
 
 **Example CLI-E14.** May not read: typed on a laptop whose login, `laptop`, was taken back. Status: target.
 <!-- not run: target example; today identity is typed, and a refusal goes to stdout with exit code 1 -->

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import failed
 from dev_org.providers.jobs import JobResult, new_key, resolve_commit, run_job
 from dev_org.providers.spend import GO_SWITCH, SpendGuard, SpendRefused
 
@@ -75,8 +76,7 @@ def sandbox(args: argparse.Namespace) -> int:
     provider = args.provider or ""
     refused = _refusal(provider)
     if refused:
-        print(f"{_PREFIX} {refused}; {_NOT_LOCAL}")  # noqa: T201
-        return 1
+        raise failed(refused, why=_NOT_LOCAL)
     backend = PROVIDERS[provider]
     journal = None
     try:
@@ -106,20 +106,19 @@ def sandbox(args: argparse.Namespace) -> int:
             timeout_s=timeout_s,
         )
     except SpendRefused as error:
-        print(f"{_PREFIX} {error.reason}; {_NOT_LOCAL}")  # noqa: T201
-        return 1
+        raise failed(error.reason, why=_NOT_LOCAL) from error
     except ValueError as error:
-        print(f"{_PREFIX} {error}; {_NOT_LOCAL}")  # noqa: T201
-        return 1
-    except Exception as error:  # noqa: BLE001 - a broken run is reported plainly, not as a traceback
-        print(  # noqa: T201
-            f"{_PREFIX} the run broke: {type(error).__name__}: {error}; a room that was made was "
-            "told to end and its cost settled against the day's cap (an unknown cost keeps the "
-            "whole reservation counting); nothing runs locally instead."
-        )
-        for note in getattr(error, "__notes__", ()):
-            print(f"  {note}")  # noqa: T201
-        return 1
+        raise failed(str(error), why=_NOT_LOCAL) from error
+    except Exception as error:  # a broken run is reported plainly, not as a traceback
+        notes = "; ".join(str(note) for note in getattr(error, "__notes__", ()))
+        raise failed(
+            f"the run broke: {type(error).__name__}: {error}",
+            why=(
+                "a room that was made was told to end and its cost settled against the day's cap "
+                "(an unknown cost keeps the whole reservation counting); nothing runs locally "
+                f"instead{'; ' + notes if notes else ''}"
+            ),
+        ) from error
     finally:
         _close(journal)
     _report(outcome, argv=argv, commit=commit, provider=provider)

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import failed, resolve_task, resolve_text
 
 if TYPE_CHECKING:
     import argparse
@@ -20,10 +21,12 @@ def message(args: argparse.Namespace) -> int:
     question's message id) so the thread is traceable. A delivery failure
     never fails the channel: the event is the record.
     """
-    task_id = args.task_id or ""
+    task_id = resolve_task(
+        getattr(args, "issue_positional", None), getattr(args, "task_id", ""), command="message"
+    )
     sender = args.from_role or "operator"
     recipient = args.to_role or "worker"
-    text = args.text or ""
+    text = resolve_text(getattr(args, "text_words", None), getattr(args, "text", None), command="message")
     kind = args.kind or "question"
     reply_to = args.reply_to
     del args
@@ -32,18 +35,22 @@ def message(args: argparse.Namespace) -> int:
         raise service._log_unreadable()
     task = store.get_task(task_id)
     if task is None:
-        print(f"dev-org message: no task {task_id} in the durable log.")  # noqa: T201
-        return 0
+        raise failed(
+            f"no task {task_id} in the durable log",
+            why="the message was not sent",
+            next_step="dev-org --help",
+        )
     channel = service.MessageChannel(store=store, sink=service._delivery_sink())
     if kind == "answer" and reply_to:
         event = channel.answer(
             task=task, from_role=sender, to_role=recipient, text=text, question_id=reply_to
         )
     elif kind == "handover":
-        print(  # noqa: T201
-            "dev-org message: a handover needs the receiving engine; use the handover command"
+        raise failed(
+            "a handover needs the receiving engine",
+            why="the handover command is the one that hands over",
+            next_step="dev-org --help",
         )
-        return 1
     else:
         event = channel.ask(task=task, from_role=sender, to_role=recipient, text=text)
     print(f"dev-org message: {event.event_type} for {task_id} ({event.id}).")  # noqa: T201

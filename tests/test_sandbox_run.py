@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import service
+from dev_org.cli_shell import CliError, Exit
 from dev_org.commands import sandbox as sandbox_cmd
 from dev_org.providers.jobs import KEY_PREFIX, ROOM_BUNDLE, ROOM_CHECKOUT, JobResult, new_key, run_job
 from dev_org.providers.sandbox_io import (
@@ -353,12 +354,13 @@ def test_the_command_says_why_it_made_no_room_and_never_runs_locally(  # noqa: P
             "charge_usd": "0.30",
         }
 
-    code = sandbox_cmd.sandbox(_args(provider=provider, job_command=f"touch {LOCAL_MARK}"))
+    with pytest.raises(CliError) as refusal:
+        sandbox_cmd.sandbox(_args(provider=provider, job_command=f"touch {LOCAL_MARK}"))
 
-    printed = capsys.readouterr().out
-    assert code == 1
-    assert says in printed
-    assert "nothing runs locally instead" in printed
+    assert refusal.value.exit == Exit.FAILED
+    assert says in refusal.value.message
+    assert "nothing runs locally instead" in (refusal.value.why or "")
+    assert capsys.readouterr().out == ""
     assert fake.specs == []
     assert not (repo / LOCAL_MARK).exists()
 
@@ -535,12 +537,13 @@ def test_the_command_reports_a_broken_run_plainly_without_a_traceback(
     for name, value in GO.items():
         monkeypatch.setenv(name, value)
 
-    code = sandbox_cmd.sandbox(_args(out=str(tmp_path / "out")))
+    with pytest.raises(CliError) as refusal:
+        sandbox_cmd.sandbox(_args(out=str(tmp_path / "out")))
 
-    printed = capsys.readouterr().out
-    assert code == 1
-    assert "fake cannot do put" in printed
-    assert "nothing runs locally instead" in printed
+    assert refusal.value.exit == Exit.FAILED
+    assert "fake cannot do put" in refusal.value.message
+    assert "nothing runs locally instead" in (refusal.value.why or "")
+    assert capsys.readouterr().out == ""
     assert broken.live(prefix=KEY_PREFIX) == []
 
 
@@ -556,8 +559,10 @@ def test_a_refused_run_leaves_no_results_directory_and_closes_the_database(
     monkeypatch.setenv(GO_SWITCH, "on")
     monkeypatch.setenv(CAP_SETTING, "0.10")  # below the 0.40 one room reserves
 
-    assert sandbox_cmd.sandbox(_args()) == 1
+    with pytest.raises(CliError) as refusal:
+        sandbox_cmd.sandbox(_args())
 
+    assert refusal.value.exit == Exit.FAILED
     assert fake.specs == []
     assert list(scratch.iterdir()) == []
     assert journal.store.conn.closed  # type: ignore[attr-defined]

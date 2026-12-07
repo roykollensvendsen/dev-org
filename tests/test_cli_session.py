@@ -115,9 +115,21 @@ def test_an_in_scope_caller_reads_the_redacted_transcript(monkeypatch, capsys) -
 
 def test_no_recorded_session_says_so_honestly(monkeypatch, capsys) -> None:
     """A task with no recorded session reports that, regardless of identity."""
-    monkeypatch.setattr(cli, "_durable_events", lambda: None)
+    monkeypatch.setattr(cli, "_durable_events", list)
 
     code = cli.session(_args())
 
     assert code == 0
     assert "no engine session recorded" in capsys.readouterr().out
+
+
+def test_an_unreadable_log_is_not_an_empty_one(monkeypatch, capsys) -> None:
+    """CLI-R8: could not be read (3) is told apart from nothing recorded (0)."""
+    monkeypatch.setattr(cli, "_durable_events", lambda: None)
+
+    with pytest.raises(CliError) as refusal:
+        cli.session(_args())
+
+    assert refusal.value.exit == Exit.UNREACHABLE
+    assert "log cannot be read" in refusal.value.message
+    assert capsys.readouterr().out == ""

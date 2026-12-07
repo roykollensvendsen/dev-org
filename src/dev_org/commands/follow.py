@@ -8,6 +8,7 @@ import time
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import resolve_task
 
 if TYPE_CHECKING:
     import argparse
@@ -40,7 +41,12 @@ def follow(args: argparse.Namespace) -> int:
     it reads that delivery's (or that window's) events and shows only their
     distinct steps, in order — a truthful backward look into the log.
     """
-    task = args.task_id
+    task = (
+        resolve_task(
+            getattr(args, "issue_positional", None), getattr(args, "task_id", None), command="follow"
+        )
+        or None
+    )
     since = getattr(args, "since", None)
     until = getattr(args, "until", None)
     look_back = task is not None or since is not None or until is not None

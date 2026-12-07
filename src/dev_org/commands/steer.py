@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
-from dev_org.cli_shell import Exit, not_allowed, result, unreachable, usage
+from dev_org.cli_shell import Exit, not_allowed, resolve_task, resolve_text, result, unreachable, usage
 
 if TYPE_CHECKING:
     import argparse
@@ -33,15 +33,23 @@ def steer(args: argparse.Namespace) -> int:
     unreachable engine is exit 3, and a task with no session is "there is
     nothing" on stdout with exit 0 (CLI-R8).
     """
-    task_id = args.task_id or ""
-    text = args.text or ""
-    attempt_id = args.attempt_id or ""
+    task_id = resolve_task(
+        getattr(args, "issue_positional", None), getattr(args, "task_id", ""), command="steer"
+    )
+    text = resolve_text(
+        getattr(args, "text_words", None), getattr(args, "text", None), command="steer", noun="words"
+    )
+    attempt_id = getattr(args, "attempt_id", "") or ""
     if not task_id:
         raise usage("steer needs a task", next_step="dev-org steer --help")
     # Steering is the operator's hub mandate (issue #211): a node can steer a
     # delivery it runs, but a session never can — refused with the mandate reason
     # before any session write.
     service._gate_privileged("steer")
+    if service._durable_events() is None:
+        # The log itself could not be read: "could not be read" (exit 3),
+        # never the "there is nothing" below (CLI-R8).
+        raise service._log_unreadable()
     record = service._session_record_for_task(task_id, attempt_id or None)
     if not record or not record.get("session_id"):
         del args

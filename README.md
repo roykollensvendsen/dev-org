@@ -79,8 +79,9 @@ shows the shape of the choice and opens nothing:
 
 ```console
 $ dev-org work --dry-run
-dev-org work: would read the board and deliver the next eligible issue; board unreachable here.
-dev-org work: dry run, no PR opened.
+error: the board cannot be read
+  why:  the board is unreachable here
+  next: dev-org doctor
 ```
 
 The dry run reads the board and names the next issue (`would deliver #N
@@ -223,8 +224,9 @@ engine's own session store (opencode.db) read-only and prints the session's
 transcript — the mandate, the assistant's text, the tool calls — so an
 operator sees the delivery the way the engine experienced it, scrollable
 back. The session id comes from the durable log's `session.started` event;
-with no recorded session it says so honestly (the fallback shown below is
-the same on every machine). A real read is scoped to the caller's identity
+when that log cannot be read it says so and exits 3, never an empty success
+(the fallback shown below is the same on every machine). A real read is
+scoped to the caller's identity
 and project (`--actor`, `--project`, `--org`, `--role`): a caller outside
 the task's project scope is denied. Sensitive tool inputs and any embedded
 credentials are redacted before they are shown, and an engine with no
@@ -232,7 +234,9 @@ transcript surface reports that as unavailable rather than an empty success:
 
 ```console
 $ dev-org session --task t-GH-999
-no engine session recorded for task t-GH-999.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org steer` talks to a running delivery session: it sends the
@@ -240,12 +244,14 @@ operator's text into the engine session for a task through opencode's own
 HTTP synthetic-input API (delivery `steer`), so an operator can debug, ask,
 or steer a live delivery without a second ACP connection (which opencode
 refuses while a prompt is active). The session id comes from the durable
-log; with no recorded session it says so honestly, and a refused or
+log; when that log cannot be read it says so and exits 3, and a refused or
 unreachable steer names the concrete cause:
 
 ```console
 $ dev-org steer --task t-GH-999 --text "check the failing test"
-no engine session recorded for task t-GH-999.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org workload` shows workload by role and by agent: it groups every
@@ -516,7 +522,8 @@ never runs the job locally instead:
 
 ```console
 $ DEVORG_PAID_RUNS=off dev-org sandbox run --provider cathedral
-dev-org sandbox: a run on cathedral costs money and stays off until DEVORG_PAID_RUNS=on is set; no room was made and nothing runs locally instead.
+error: a run on cathedral costs money and stays off until DEVORG_PAID_RUNS=on is set
+  why:  no room was made and nothing runs locally instead.
 ```
 
 No provider has an adapter yet (the Cathedral one is issue #350), so even
@@ -524,7 +531,8 @@ with the go switched on the run is refused by name:
 
 ```console
 $ DEVORG_PAID_RUNS=on dev-org sandbox run --provider cathedral
-dev-org sandbox: no adapter for provider 'cathedral' (adapters: none yet); no room was made and nothing runs locally instead.
+error: no adapter for provider 'cathedral' (adapters: none yet)
+  why:  no room was made and nothing runs locally instead.
 ```
 
 ## A day of work
@@ -538,8 +546,9 @@ board):
 
 ```console
 $ dev-org work --dry-run
-dev-org work: would read the board and deliver the next eligible issue; board unreachable here.
-dev-org work: dry run, no PR opened.
+error: the board cannot be read
+  why:  the board is unreachable here
+  next: dev-org doctor
 ```
 
 The dry run reads the board and names the next issue (`would deliver #N
@@ -558,7 +567,9 @@ dev-org tmux: no deliveries in flight right now.
 
 ```console
 $ dev-org steer --task t-GH-999 --text "check the failing test"
-no engine session recorded for task t-GH-999.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 **Review** what a delivery actually did (read the transcript, or just its
@@ -566,7 +577,9 @@ distinct steps):
 
 ```console
 $ dev-org session --task t-GH-999
-no engine session recorded for task t-GH-999.
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 **Merge** the pull request the delivery opened, on the board.

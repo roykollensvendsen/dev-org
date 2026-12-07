@@ -264,6 +264,85 @@ def test_the_json_codes_are_the_ones_the_page_names() -> None:
     assert not_allowed("x").code == Code.NOT_ALLOWED
 
 
+def test_deliver_takes_the_issue_as_its_first_word(capsys: pytest.CaptureFixture[str]) -> None:
+    """CLI-R1: `deliver 17` and `deliver '#17'` are the positional form."""
+    assert cli.main(["deliver", "17", "--dry-run"]) == Exit.OK
+    assert "GH-17" in capsys.readouterr().out
+    assert cli.main(["deliver", "#17", "--dry-run"]) == Exit.OK
+    assert "GH-17" in capsys.readouterr().out
+
+
+def test_deliver_without_an_issue_is_typed_wrongly(capsys: pytest.CaptureFixture[str]) -> None:
+    """CLI-R1 and CLI-R7: no issue after the command is exit 2 in three lines."""
+    assert cli.main(["deliver"]) == Exit.USAGE
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.splitlines()[:2] == [
+        "error: deliver needs an issue number",
+        '  why:  nothing came after "deliver"',
+    ]
+
+
+def test_deliver_given_two_different_issues_is_typed_wrongly(capsys: pytest.CaptureFixture[str]) -> None:
+    """CLI-R1: the positional issue and --issue may not disagree."""
+    assert cli.main(["deliver", "13", "--issue", "14", "--dry-run"]) == Exit.USAGE
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "two different issues" in captured.err
+
+
+def test_steer_takes_issue_then_every_word_as_the_text(capsys: pytest.CaptureFixture[str]) -> None:
+    """CLI-R1: steer 13 keep going --dry-run joins the words, then sees the option."""
+    # No session is recorded for the task, and no log can be read either way:
+    # the grammar itself is what is pinned here, by the refusal it reaches.
+    assert cli.main(["steer", "13"]) == Exit.USAGE  # no words: empty text
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "needs words" in captured.err
+    assert cli.main(["steer", "13", "<your words>"]) == Exit.USAGE
+    assert "placeholder" in capsys.readouterr().err
+
+
+def test_session_takes_the_issue_as_its_first_word(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CLI-R1 and CLI-R8: session 13 looks t-GH-13 up; nothing recorded is exit 0."""
+    monkeypatch.setattr(cli, "_durable_events", list)
+    assert cli.main(["session", "13"]) == Exit.OK
+    captured = capsys.readouterr()
+    assert "no engine session recorded for task t-GH-13." in captured.out
+    assert captured.err == ""
+
+
+def test_follow_lookback_tells_unreadable_from_nothing(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CLI-R8: follow 13 with the log down is exit 3, not an empty page."""
+    monkeypatch.setattr(cli, "_durable_store", lambda **_kw: None)
+    assert cli.main(["follow", "13"]) == Exit.UNREACHABLE
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("error: the log cannot be read\n")
+
+
+def test_a_foreign_option_is_typed_wrongly_in_the_shells_shape(capsys: pytest.CaptureFixture[str]) -> None:
+    """CLI-R7 and CLI-R30: another command's option is refused in three lines."""
+    assert cli.main(["tmux", "--issue", "5"]) == Exit.USAGE
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    lines = captured.err.splitlines()
+    assert lines[0].startswith("error: ")
+    assert len(lines) <= 3
+
+
+def test_an_uppercase_command_is_typed_wrongly(capsys: pytest.CaptureFixture[str]) -> None:
+    """CLI-R1: one lower-case word; `Status` names its nearest, `status`."""
+    assert cli.main(["Status"]) == Exit.USAGE
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert 'there is no command "Status"' in captured.err
+
+
 def test_a_command_that_writes_nothing_is_quiet(capsys: pytest.CaptureFixture[str]) -> None:
     """A handler that returns 0 without a result prints nothing at all."""
     assert run(lambda _args: 0, None) == Exit.OK

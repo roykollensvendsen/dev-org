@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import usage
 
 if TYPE_CHECKING:
     import argparse
@@ -25,8 +26,7 @@ def node(args: argparse.Namespace) -> int:
         try:
             service._validate_dispatch(target, None)
         except service.DeliveryError as error:
-            print(f"dev-org node: {error}")  # noqa: T201
-            return 1
+            raise usage(str(error), next_step="dev-org node --help") from error
         mode = service._node_mode(target)
         if mode == "local":
             run = "runs the engine session on this machine"

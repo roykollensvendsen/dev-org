@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import usage
 
 if TYPE_CHECKING:
     import argparse
@@ -26,8 +27,7 @@ def model(args: argparse.Namespace) -> int:
         try:
             service._validate_dispatch(target, None)
         except service.DeliveryError as error:
-            print(f"dev-org model: {error}")  # noqa: T201
-            return 1
+            raise usage(str(error), next_step="dev-org model --help") from error
     print("dev-org model: how a delivery's engine model is chosen")  # noqa: T201
     print("  --model <model>   set it for one delivery (recorded in the session)")  # noqa: T201
     print("  (none)            the OpenCode config model, else the engine default")  # noqa: T201

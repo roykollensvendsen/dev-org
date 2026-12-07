@@ -143,9 +143,17 @@ def test_a_documented_command_prints_what_the_page_says(page: str, command: str,
     # reachable at all): the exact number/title is not deterministic. The test
     # checks the shape, not the exact text, for that command.
     if "work --dry-run" in command:
-        assert got.startswith(("dev-org work: would", "dev-org work: dry run — no clear eligible issue")), (
-            f"{page} says:\n{expected}\nit prints:\n{got}"
-        )
+        assert got.startswith(
+            (
+                "dev-org work: would",
+                "dev-org work: dry run — no clear eligible issue",
+                # The board could not be read (exit 3): the page shows that
+                # shape, and the dry run still opened nothing.
+                "error: the board cannot be read",
+            )
+        ), f"{page} says:\n{expected}\nit prints:\n{got}"
+        if "no PR opened" in got or got.startswith("error:"):
+            return
         assert "no PR opened" in got
         return
     assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"

@@ -191,7 +191,7 @@ class _Parser(argparse.ArgumentParser):
             why = f'the nearest command is "{nearest[0]}"' if nearest else None
             step = f"dev-org {nearest[0]}" if nearest else "dev-org --help"
             raise cli_shell.usage(said, why=why, next_step=step)
-        raise cli_shell.usage(message, next_step="dev-org --help")
+        raise cli_shell.usage(message, next_step=f"{self.prog} --help")
 
 
 #: The one argparse message that is about the command word itself. An option's
@@ -257,6 +257,26 @@ def build_parser() -> argparse.ArgumentParser:
                 "issue",
                 nargs="?",
                 help="the issue number whose newest split proposal to carry out",
+            )
+        if name in {"deliver", "follow", "session", "steer", "message", "send", "cooperate"}:
+            # The grammar of CLI-R1: one lower-case word (the command), then
+            # the issue typed 13 or '#13', then the text. The legacy spellings
+            # (--issue, --task) stay accepted beside the positional form until
+            # the old names end with this generation (CLI-R33, a later slice).
+            subparser.add_argument(
+                "issue_positional",
+                nargs="?",
+                metavar="<issue>",
+                help="the issue number, typed 13 or '#13' (quoted in bash)",
+            )
+        if name in {"steer", "message", "send"}:
+            # Every word up to the first option is the text; argparse stops
+            # the words at an option and at `--`, exactly as CLI-R1 says.
+            subparser.add_argument(
+                "text_words",
+                nargs="*",
+                metavar="<text>",
+                help="every word up to the first option, joined with one space",
             )
         for option in COMMAND_OPTIONS[name]:
             _add_option(subparser, option)

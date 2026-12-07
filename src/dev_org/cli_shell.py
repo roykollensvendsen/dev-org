@@ -244,6 +244,61 @@ def text_arg(words: Sequence[str], *, command: str, noun: str = "text") -> str:
     return text
 
 
+def resolve_issue(positional: object, option: object, *, command: str) -> int:
+    """The issue number from the positional form or the legacy option (CLI-R1).
+
+    ``deliver 13`` and ``deliver --issue 13`` name the same issue; giving it
+    twice, differently, is typed wrongly. Until the old names end (CLI-R33,
+    a later slice) both spellings are accepted, and neither is guessed.
+    """
+    given_positional = None if positional in (None, "") else str(positional)
+    given_option = None if option in (None, "") else str(option)
+    if given_positional is not None and given_option is not None:
+        from_positional = issue_arg(given_positional, command=command)
+        from_option = issue_arg(given_option, command=command)
+        if from_positional != from_option:
+            message = f"{command} was given two different issues"
+            raise usage(
+                message,
+                why=f'"{given_positional}" and "{given_option}" do not name the same issue',
+                next_step=f"dev-org {command} --help",
+            )
+        return from_positional
+    return issue_arg(given_positional or given_option, command=command)
+
+
+def resolve_task(positional: object, legacy: object, *, command: str) -> str:
+    """The task id from a positional issue or the legacy ``--task`` (CLI-R1).
+
+    A positional ``13`` or ``#13`` becomes ``t-GH-13``; a ``--task`` value
+    passes through unchanged. Giving both, differently, is typed wrongly.
+    """
+    legacy_text = "" if legacy in (None, "") else str(legacy)
+    if positional in (None, ""):
+        return legacy_text
+    resolved = f"t-GH-{issue_arg(str(positional), command=command)}"
+    if legacy_text and legacy_text != resolved:
+        message = f"{command} was given two different issues"
+        raise usage(
+            message,
+            why=f'"{positional}" and "--task {legacy_text}" do not name the same issue',
+            next_step=f"dev-org {command} --help",
+        )
+    return resolved
+
+
+def resolve_text(words: Sequence[str] | None, option: object, *, command: str, noun: str = "text") -> str:
+    """The text from the words after the issue, or the legacy ``--text`` (CLI-R1).
+
+    Positional words win, joined as :func:`text_arg` joins them; without
+    them the ``--text`` value is taken, and validated the same way.
+    """
+    positional = " ".join(str(word) for word in (words or [])).strip()
+    if positional:
+        return text_arg([positional], command=command, noun=noun)
+    return text_arg(["" if option in (None, "") else str(option)], command=command, noun=noun)
+
+
 __all__ = [
     "CliError",
     "Code",
@@ -258,6 +313,9 @@ __all__ = [
     "not_built",
     "progress",
     "render_error",
+    "resolve_issue",
+    "resolve_task",
+    "resolve_text",
     "result",
     "run",
     "text_arg",

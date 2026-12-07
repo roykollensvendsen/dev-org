@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import failed
 
 if TYPE_CHECKING:
     import argparse
@@ -44,9 +45,12 @@ def sessions_cmd(args: argparse.Namespace) -> int:
         revoked = registry.revoke(session_id)
         if revoked:
             print(f"dev-org sessions: revoked {session_id}")  # noqa: T201
-        else:
-            print(f"dev-org sessions: no live session {session_id}")  # noqa: T201
-        return 0
+            return 0
+        raise failed(
+            f"no live session {session_id}",
+            why="there was nothing to revoke",
+            next_step="dev-org sessions --help",
+        )
     rows = registry.sessions_for(actor_id)
     if not rows:
         print(f"dev-org sessions: no sessions for {actor_id}")  # noqa: T201

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.cli_shell import not_allowed
 
 if TYPE_CHECKING:
     import argparse
@@ -50,8 +51,7 @@ def knowledge(args: argparse.Namespace) -> int:
             ),
         )
     except service.ScopeRefusedError as error:
-        print(f"dev-org knowledge: {error}")  # noqa: T201
-        return 1
+        raise not_allowed(str(error), next_step="dev-org knowledge --help") from error
     records = (
         list(retrieval.role_records) + list(retrieval.project_records) + list(retrieval.organization_records)
     )
