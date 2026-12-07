@@ -1,0 +1,231 @@
+"""Generations install side by side under one record each (GEN-R32, GEN-R39, GEN-R38).
+
+The layout is the one GEN-R32 gives: ``~/.local/state/dev-org/generations/<n>/``
+with the link ``current`` naming the one the plain ``dev-org`` runs, moved by
+``XDG_STATE_HOME`` as DEL-R28 requires. The doctor lines are the two of
+GEN-E9, and the record fixtures are the specification's own (GEN-E5, GEN-E15).
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import re
+
+import pytest
+
+from dev_org import cli
+from dev_org.commands import doctor
+from dev_org.core import record
+from dev_org.state import generations
+
+SPEC = pathlib.Path(__file__).parent.parent / "spec" / "generations.md"
+
+
+def _block(marker: str, fence: str) -> str:
+    text = SPEC.read_text()
+    found = re.search(rf"```{fence}\n(.*?)```", text[text.index(marker) :], re.DOTALL)
+    assert found, f"{marker} has no {fence} block"
+    return found.group(1)
+
+
+@pytest.fixture
+def candidate_twin() -> dict:
+    """The twin of GEN-E15: the record of generation 2, qualified."""
+    return json.loads(_block("**Example GEN-E15.**", "json"))
+
+
+@pytest.fixture
+def baseline_twin() -> dict:
+    """A baseline record: generation 1, no parent, nothing compared (GEN-E10)."""
+    return {
+        "schema": "dev-org.generation.v1",
+        "generation": 1,
+        "verdict": "baseline",
+        "written_at": "2026-12-04T12:00:00Z",
+        "written_by_generation": None,
+        "written_from": "git history",
+        "say": None,
+        "built_from": None,
+        "built_by": None,
+        "program": None,
+        "build": None,
+        "budget": None,
+        "judged_by": None,
+        "kept_apart": None,
+        "left_out": [],
+        "scorecard": None,
+        "needs_you": [],
+    }
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch) -> pathlib.Path:
+    """A state folder of its own, as a test or a candidate under test gets (DEL-R28)."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    assert generations.generations_root() == tmp_path / "dev-org" / "generations"
+    return generations.generations_root()
+
+
+# ---------------------------------------------------------------------------
+# GEN-R13: a version, its generation, its tag
+# ---------------------------------------------------------------------------
+
+
+def test_versions_below_one_belong_to_generation_1():
+    assert generations.generation_of_version("0.1.dev199") == 1
+    assert generations.generation_of_version("0.9.9") == 1
+    assert generations.generation_of_version("1.0.0") == 1
+
+
+def test_a_new_first_number_is_a_new_generation():
+    assert generations.generation_of_version("2.0.0") == 2
+    assert generations.generation_of_version("2.1.0") == 2
+    assert generations.generation_of_version("10.3.1") == 10
+
+
+def test_each_version_is_the_tag_v_version():
+    assert generations.version_tag("1.0.0") == "v1.0.0"
+    assert generations.version_tag("2.0.0") == "v2.0.0"
+
+
+def test_a_version_that_is_not_one_is_refused():
+    with pytest.raises(ValueError, match="not a version"):
+        generations.generation_of_version("not-a-version")
+
+
+# ---------------------------------------------------------------------------
+# GEN-R32: installed side by side, one record each
+# ---------------------------------------------------------------------------
+
+
+def test_generations_install_side_by_side_with_one_record_each(root, candidate_twin, baseline_twin):
+    generations.install_generation(root, 1, baseline_twin)
+    generations.install_generation(root, 2, candidate_twin)
+    assert sorted(p.name for p in root.iterdir()) == ["1", "2"]
+    for number, twin in ((1, baseline_twin), (2, candidate_twin)):
+        directory = root / str(number)
+        assert (directory / "record.json").is_file()
+        assert (directory / "record.txt").is_file()
+        # The text is printed from the twin, so the two cannot differ (GEN-R39).
+        assert (directory / "record.txt").read_text() == record.render(twin)
+        assert json.loads((directory / "record.json").read_text()) == twin
+
+
+def test_the_current_link_names_the_generation_the_plain_command_runs(root, candidate_twin):
+    generations.install_generation(root, 2, candidate_twin)
+    (root / "current").symlink_to("2")
+    assert generations.read_current(root) == 2
+    state = generations.inspect(root)
+    assert state.current == 2
+    assert not state.current_broken
+
+
+def test_install_does_not_move_the_link(root, candidate_twin):
+    """The switch is the owner's; a slice here installs and names, nothing switches."""
+    generations.install_generation(root, 2, candidate_twin)
+    assert generations.read_current(root) is None
+
+
+# ---------------------------------------------------------------------------
+# GEN-R38: the two lines of GEN-E9, and the exit code
+# ---------------------------------------------------------------------------
+
+
+def test_doctor_names_the_installed_generations(root, candidate_twin, baseline_twin, monkeypatch):
+    """GEN-E9: generation 2 current, generation 1 the fallback that built it."""
+    monkeypatch.setattr(generations, "program_version", lambda: "1.0.0")
+    generations.install_generation(root, 1, baseline_twin)
+    generations.install_generation(root, 2, candidate_twin)
+    (root / "current").symlink_to("2")
+    lines, code = doctor.generation_report(root)
+    assert code == 0
+    assert lines == [
+        "generation   2 (program 2.0.0), from specification 0.42 at 8c41e7a",
+        "installed    1 (fallback), 2 (current)",
+    ]
+
+
+def test_doctor_says_none_on_a_development_checkout(root, monkeypatch):
+    """Nothing is installed: the program runs from a development checkout (GEN-R32)."""
+    monkeypatch.setattr(generations, "program_version", lambda: "0.1.dev199")
+    lines, code = doctor.generation_report(root)
+    assert code == 0
+    assert lines == [
+        "generation   none",
+        "installed    none: this program runs from a development checkout",
+    ]
+
+
+def test_doctor_fails_when_current_is_missing(root, candidate_twin):
+    generations.install_generation(root, 2, candidate_twin)
+    _, code = doctor.generation_report(root)
+    assert code == 1
+
+
+def test_doctor_fails_when_current_is_broken(root, candidate_twin):
+    generations.install_generation(root, 2, candidate_twin)
+    (root / "current").symlink_to("3")
+    state = generations.inspect(root)
+    assert state.current_broken
+    _, code = doctor.generation_report(root)
+    assert code == 1
+
+
+def test_doctor_fails_when_the_current_record_is_not_in_place(root, candidate_twin, baseline_twin):
+    """A current record that is not baseline or qualified is missing (GEN-R38)."""
+    refused = dict(candidate_twin, verdict="refused")
+    generations.install_generation(root, 1, baseline_twin)
+    generations.install_generation(root, 2, refused)
+    (root / "current").symlink_to("2")
+    lines, code = doctor.generation_report(root)
+    assert code == 1
+    # The current generation is still named (current); the record's verdict is
+    # what refuses, and the exit code says it.
+    assert lines[1] == "installed    1 (fallback), 2 (current)"
+
+
+def test_generation_1_before_its_record_counts_as_in_place(root, monkeypatch):
+    """GEN-R38: generation 1, before it writes its own record, counts as in place."""
+    monkeypatch.setattr(generations, "program_version", lambda: "0.1.dev199")
+    (root / "1").mkdir(parents=True)
+    (root / "current").symlink_to("1")
+    lines, code = doctor.generation_report(root)
+    assert code == 0
+    assert lines[0] == "generation   1 (program 0.1.dev199), from no frozen specification"
+    assert lines[1] == "installed    1 (current)"
+
+
+def test_a_generation_without_a_record_is_named_so(root, baseline_twin):
+    generations.install_generation(root, 1, baseline_twin)
+    (root / "2").mkdir()
+    (root / "current").symlink_to("1")
+    lines, code = doctor.generation_report(root)
+    assert code == 0
+    assert lines[1] == "installed    1 (current), 2 (no record)"
+
+
+# ---------------------------------------------------------------------------
+# The command itself: the two lines and the code, through the CLI
+# ---------------------------------------------------------------------------
+
+
+def test_the_command_prints_the_two_lines(tmp_path, monkeypatch, capsys, candidate_twin):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    root = generations.generations_root()
+    generations.install_generation(root, 2, candidate_twin)
+    (root / "current").symlink_to("2")
+    assert cli.main(["doctor"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out == [
+        "generation   2 (program 2.0.0), from specification 0.42 at 8c41e7a",
+        "installed    2 (current)",
+    ]
+
+
+def test_the_command_fails_on_a_broken_current(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    root = generations.generations_root()
+    (root / "1").mkdir(parents=True)
+    (root / "current").symlink_to("9")
+    assert cli.main(["doctor"]) == 1

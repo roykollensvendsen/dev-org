@@ -24,6 +24,7 @@ from dev_org.commands import compare as _compare
 from dev_org.commands import completion as _completion
 from dev_org.commands import cooperate as _cooperate
 from dev_org.commands import deliver as _deliver
+from dev_org.commands import doctor as _doctor
 from dev_org.commands import flow as _flow
 from dev_org.commands import follow as _follow
 from dev_org.commands import inbox as _inbox
@@ -67,6 +68,7 @@ COMMANDS: tuple[str, ...] = (
     "completion",
     "cooperate",
     "deliver",
+    "doctor",
     "follow",
     "flow",
     "init",
@@ -104,6 +106,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "completion": _completion.completion,
     "cooperate": _cooperate.cooperate,
     "deliver": _deliver.deliver,
+    "doctor": _doctor.doctor,
     "follow": _follow.follow,
     "flow": _flow.flow,
     "init": _init.init,
@@ -141,6 +144,7 @@ compare = _compare.compare
 completion = _completion.completion
 cooperate = _cooperate.cooperate
 deliver = _deliver.deliver
+doctor = _doctor.doctor
 follow = _follow.follow
 flow = _flow.flow
 init = _init.init
