@@ -8,7 +8,10 @@ calls no model, so it is safe to run on any machine that has `gh`
 authenticated and network access.
 
 Marked ``live`` and skipped without GitHub auth, so the default CI suite in
-a fresh checkout does not depend on a network or a token. Run it with:
+a fresh checkout does not depend on a network or a token. A spent API rate
+limit also skips the probe (issue #507): the hub runs many deliveries from
+one gh authentication, and a spent limit is the machine's condition, not
+the code's. Run it with:
 
     uv run python -m pytest tests/test_live_pilot.py -m live -q
 
@@ -23,6 +26,7 @@ import json
 import shutil
 import subprocess
 from datetime import UTC, datetime
+from typing import NoReturn
 
 import pytest
 
@@ -56,15 +60,45 @@ def _gh_authed() -> bool:
 pytestmark = pytest.mark.skipif(not _gh_authed(), reason="gh is not installed or not authenticated")
 
 
+def _rate_limited(output: str) -> bool:
+    """Whether gh's words say the API rate limit is spent.
+
+    gh reports a spent limit in its own words ("API rate limit already
+    exceeded", "exceeded a secondary rate limit"), on either stream.
+    """
+    return "rate limit" in output.lower()
+
+
+def _raise_or_skip(error: subprocess.CalledProcessError) -> NoReturn:
+    """Skip the live probe on a spent rate limit; re-raise any other failure.
+
+    A spent limit means the probe could not run at all, the same as a
+    machine without gh auth: the suite skips it with the reason, so a red
+    gate stays a code signal (issue #507). Any other gh failure still
+    fails loudly — that is a real breakage to see.
+    """
+    output = f"{error.stdout or ''}\n{error.stderr or ''}"
+    if _rate_limited(output):
+        pytest.skip(f"GitHub rate limit reached: {output.strip()[:120]}")
+    raise error
+
+
 def _fetch_issue(repo: str, number: int) -> dict[str, str]:
-    """Read one real issue over GitHub; fails loudly without auth or network."""
-    probe = subprocess.run(
-        ["gh", "issue", "view", str(number), "-R", repo, "--json", "title,labels"],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=30,
-    )
+    """Read one real issue over GitHub; skips when the rate limit is spent.
+
+    Fails loudly on any other gh problem — a wrong repo or a broken auth
+    is a real breakage to see.
+    """
+    try:
+        probe = subprocess.run(
+            ["gh", "issue", "view", str(number), "-R", repo, "--json", "title,labels"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+        )
+    except subprocess.CalledProcessError as error:
+        _raise_or_skip(error)
     data = json.loads(probe.stdout)
     labels = [label["name"] for label in data.get("labels", [])]
     priority = "P0" if any(label == "priority:p0" for label in labels) else "P2"
@@ -112,3 +146,27 @@ def test_a_real_issue_is_dispatched_and_judged_by_the_live_core() -> None:
 
     # One lifecycle transition was recorded against the issue's task id.
     assert any(e.event_type == "task.dispatched" and e.task_id == task.id for e in store.events)
+
+
+def test_a_spent_rate_limit_skips_the_live_probe() -> None:
+    """Issue #507: a spent limit is the machine's condition, not the code's."""
+    error = subprocess.CalledProcessError(
+        1,
+        ["gh", "issue", "view"],
+        output="GraphQL: API rate limit already exceeded for user ID 1",
+        stderr="",
+    )
+    with pytest.raises(pytest.skip.Exception):
+        _raise_or_skip(error)
+
+
+def test_another_gh_failure_still_fails_loudly() -> None:
+    """Issue #507: only the spent limit skips; every other failure is seen."""
+    error = subprocess.CalledProcessError(
+        1,
+        ["gh", "issue", "view"],
+        output="",
+        stderr="could not resolve to an issue",
+    )
+    with pytest.raises(subprocess.CalledProcessError):
+        _raise_or_skip(error)
