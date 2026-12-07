@@ -76,6 +76,40 @@ the other 5 open issues
   1 epic        #390 collects the others
 ```
 
+`dev-org show <issue>` shows one issue in full: its state, its attempts,
+its pull request and checks, what it waits for, and what is asked of you.
+A row with no answer yet says so in words:
+
+```console
+$ dev-org show 395
+● #395 show, transcript and doctor
+roykollensvendsen/dev-org, read 16:45 CET
+
+state    ready, priority 3
+ready    3 of 3: marked ready, lists its files, depends on nothing open
+you      nothing is asked of you
+```
+
+`dev-org transcript <issue>` shows what the engine said and did on an
+issue's newest attempt: the newest five entries, oldest first, under a
+header that says the account is the engine's own. Every secret stands as
+`[REDACTED]`; `--all` prints every entry and adds the engine's reasoning:
+
+```console
+$ dev-org transcript 394
+● #394 status and next: what waits and why
+roykollensvendsen/dev-org, read 16:45 CET
+attempt 1, as the engine tells it
+the last 5 of 43 entries; for all of them:
+  dev-org transcript 394 --all
+
+16:40 does  edit src/dev_org/commands/status.py
+16:41 says  The overview now counts what needs the operator.
+16:42 does  PAYMENT_KEY=[REDACTED] pytest tests/test_cli_status.py: 22 passed
+16:43 does  git commit "feat: Deliver t-GH-394"
+16:44 says  The blocks stand in one order, each with its count.
+```
+
 
 `dev-org init` is the engine-independent startup operation described in the
 specification; it is not implemented yet:
@@ -234,15 +268,40 @@ eval "$(dev-org completion bash)"        # bash
 source <(dev-org completion zsh)         # zsh
 ```
 
-`dev-org doctor` answers the setup question: is everything this program needs
-in place? It names the generations installed side by side under the state
-folder, and which one the plain command runs. Where nothing is installed yet,
-the program runs from a development checkout, and doctor says so:
+`dev-org doctor` answers the setup question: is everything this program
+needs in place? It makes the checks DEL-R32 names, one row each, and says
+how to fix what is missing; the two generation lines of GEN-R38 follow,
+naming the generations installed side by side under the state folder.
+Where nothing is installed yet, the program runs from a development
+checkout, and doctor says so:
 
 ```console
-$ XDG_STATE_HOME=$(mktemp -d) dev-org doctor
+$ dev-org doctor
+all 14 in place, 1 note
+roykollensvendsen/dev-org, checked 16:45 CET
+
+  program     ok    version 1.0.0, installed, not a development checkout
+  folders     ok    ~/.config/dev-org and ~/.local/state/dev-org, yours only
+  git         ok    installed
+  identity    ok    dev-org's own GitHub identity: id and key in place
+  github      ok    roykollensvendsen/dev-org: may read issues, push, open and merge PRs
+  main        ok    protected: it changes only through a pull request
+  clone       ok    dev-org's own clone of roykollensvendsen/dev-org, up to date
+  engine      ok    opencode 2.4.3
+  model       ok    deepseek-v4-flash is set, and the engine uses it
+  checks      ok    the project's check command is set
+  log         ok    the log store answers
+  tmux        ok    installed
+  loop        ok    not running; no other loop on this hub
+  leftovers   ok    nothing dev-org made is left without a delivery
+  isolation   note  the engine runs as your user, with no container.
+                    This is an accepted risk for this generation.
+
 generation   none
 installed    none: this program runs from a development checkout
+
+start the loop with:
+  dev-org start
 ```
 
 `dev-org log` is the log page: the log is the only record of what dev-org

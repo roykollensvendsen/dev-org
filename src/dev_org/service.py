@@ -38,8 +38,11 @@ from dev_org import cli_shell, cli_view
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.agents.session_history import (
+    Entry,
     SessionHistory,
     opencode_session_store,
+    redact_strict,
+    transcript_entries,
     transcript_supported,
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
@@ -3354,6 +3357,7 @@ __all__ = [
     "CheckoutStaleError",
     "CheckoutStatus",
     "DeliveryError",
+    "Entry",
     "EntryService",
     "InMemoryStore",
     "IssueFacts",
@@ -3374,6 +3378,8 @@ __all__ = [
     "hub_credentialed",
     "opencode_session_store",
     "psycopg",
+    "redact_strict",
     "start_once",
+    "transcript_entries",
     "transcript_supported",
 ]
