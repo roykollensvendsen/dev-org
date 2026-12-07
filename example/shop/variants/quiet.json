@@ -1,0 +1,10 @@
+{
+  "now": "2026-12-02T08:41:00Z",
+  "issue_patches": {
+    "13": {"state": "quiet"},
+    "17": {"state": "running", "since": "2026-12-02T08:31:02Z", "attempt": 1, "seen_at": "2026-12-02T08:40:40Z", "seen_text": "the engine edited a file"}
+  },
+  "events_append": [
+    {"at": "2026-12-02T08:31:02Z", "issue": 17, "kind": "started", "group": "started"}
+  ]
+}

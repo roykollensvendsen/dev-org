@@ -1,0 +1,18 @@
+{
+  "now": "2026-12-02T08:34:00Z",
+  "loop": {
+    "state": "paused",
+    "since": "2026-12-02T08:33:10Z",
+    "at": "2026-12-02T08:33:10Z",
+    "cause_spoken": "The model provider refused",
+    "cause_detail": "no credit left",
+    "needs_operator": true,
+    "needs_asks": "add credit, then start it"
+  },
+  "issue_patches": {
+    "13": {"state": "waiting", "waiting_reason": "loop", "since": "2026-12-02T08:33:10Z", "seen_at": "2026-12-02T08:33:10Z", "seen_text": "the engine stopped"}
+  },
+  "events_append": [
+    {"at": "2026-12-02T08:33:10Z", "issue": null, "kind": "loop", "group": "loop", "name": "loop.paused"}
+  ]
+}

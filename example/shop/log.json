@@ -1,0 +1,14 @@
+{
+  "events": [
+    {"at": "2026-12-01T15:09:30Z", "issue": 16, "kind": "started", "group": "started"},
+    {"at": "2026-12-01T15:40:24Z", "issue": 16, "kind": "needs_you", "group": "needs_you"},
+    {"at": "2026-12-02T07:50:00Z", "issue": 15, "kind": "needs_you", "group": "needs_you"},
+    {"at": "2026-12-02T08:00:00Z", "issue": null, "kind": "loop", "group": "loop", "name": "loop.started"},
+    {"at": "2026-12-02T08:00:05Z", "issue": 11, "kind": "started", "group": "started"},
+    {"at": "2026-12-02T08:11:48Z", "issue": 11, "kind": "opened", "group": "opened"},
+    {"at": "2026-12-02T08:12:07Z", "issue": 12, "kind": "started", "group": "started"},
+    {"at": "2026-12-02T08:20:02Z", "issue": 11, "kind": "done", "group": "done"},
+    {"at": "2026-12-02T08:20:40Z", "issue": 12, "kind": "opened", "group": "opened"},
+    {"at": "2026-12-02T08:21:02Z", "issue": 13, "kind": "started", "group": "started"}
+  ]
+}
