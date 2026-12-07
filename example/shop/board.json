@@ -1,0 +1,349 @@
+{
+  "project": "example/shop",
+  "issues": [
+    {
+      "issue": 10,
+      "title": "Checkout a customer can trust",
+      "short_name": null,
+      "state": "epic",
+      "priority": null,
+      "labels": [
+        "type:epic"
+      ],
+      "since": null,
+      "attempt": null,
+      "failed_attempts": 0,
+      "seen_at": null,
+      "seen_text": null,
+      "commits": {
+        "count": 0,
+        "newest_at": null,
+        "newest_subject": null,
+        "newest_files": 0
+      },
+      "checks": {
+        "local": null,
+        "pr": null,
+        "run": false
+      },
+      "pr": null,
+      "waits_for": [],
+      "waiting_reason": null,
+      "needs": null,
+      "criteria_met": null,
+      "criteria_total": null,
+      "engine": null,
+      "model": null,
+      "node": null,
+      "branch": null,
+      "used": null
+    },
+    {
+      "issue": 11,
+      "title": "The cart total includes shipping",
+      "short_name": "cart total shipping",
+      "state": "done",
+      "priority": 1,
+      "labels": [
+        "type:delivery",
+        "prio:1",
+        "ready"
+      ],
+      "since": "2026-12-02T08:20:02Z",
+      "attempt": 1,
+      "failed_attempts": 0,
+      "seen_at": "2026-12-02T08:10:50Z",
+      "seen_text": "the engine finished its turn",
+      "commits": {
+        "count": 2,
+        "newest_at": "2026-12-02T08:10:15Z",
+        "newest_subject": "test: Cover a cart that qualifies for free shipping",
+        "newest_files": 1
+      },
+      "checks": {
+        "local": "passed",
+        "pr": "passed",
+        "run": true
+      },
+      "pr": {
+        "state": "merged",
+        "opened_at": "2026-12-02T08:11:48Z",
+        "merged_at": "2026-12-02T08:20:02Z",
+        "number": 21
+      },
+      "waits_for": [],
+      "waiting_reason": null,
+      "needs": null,
+      "criteria_met": null,
+      "criteria_total": 3,
+      "engine": "opencode",
+      "model": "deepseek-v4-flash",
+      "node": "local",
+      "branch": "devorg/11-cart-total-shipping",
+      "used": null
+    },
+    {
+      "issue": 12,
+      "title": "An empty cart says so instead of showing a blank page",
+      "short_name": "empty cart message",
+      "state": "checking",
+      "priority": 1,
+      "labels": [
+        "type:delivery",
+        "prio:1",
+        "ready"
+      ],
+      "since": "2026-12-02T08:20:40Z",
+      "attempt": 1,
+      "failed_attempts": 0,
+      "seen_at": "2026-12-02T08:18:00Z",
+      "seen_text": "the engine edited a file",
+      "commits": {
+        "count": 1,
+        "newest_at": "2026-12-02T08:19:40Z",
+        "newest_subject": "fix: Show a message when the cart is empty",
+        "newest_files": 2
+      },
+      "checks": {
+        "local": "passed",
+        "pr": "waiting",
+        "run": true
+      },
+      "pr": {
+        "state": "open",
+        "opened_at": "2026-12-02T08:20:40Z",
+        "merged_at": null,
+        "number": 22
+      },
+      "waits_for": [],
+      "waiting_reason": null,
+      "needs": null,
+      "criteria_met": null,
+      "criteria_total": 2,
+      "engine": "opencode",
+      "model": "deepseek-v4-flash",
+      "node": "local",
+      "branch": "devorg/12-empty-cart-message",
+      "used": null
+    },
+    {
+      "issue": 13,
+      "title": "Prices show two decimals everywhere",
+      "short_name": "two-decimal prices",
+      "state": "running",
+      "priority": 2,
+      "labels": [
+        "type:delivery",
+        "prio:2",
+        "ready"
+      ],
+      "since": "2026-12-02T08:21:02Z",
+      "attempt": 1,
+      "failed_attempts": 0,
+      "seen_at": "2026-12-02T08:30:40Z",
+      "seen_text": "the engine edited a file",
+      "commits": {
+        "count": 1,
+        "newest_at": "2026-12-02T08:27:55Z",
+        "newest_subject": "fix: Format every price with two decimals",
+        "newest_files": 4
+      },
+      "checks": {
+        "local": null,
+        "pr": null,
+        "run": false
+      },
+      "pr": null,
+      "waits_for": [],
+      "waiting_reason": null,
+      "needs": null,
+      "criteria_met": null,
+      "criteria_total": 3,
+      "engine": "opencode",
+      "model": "deepseek-v4-flash",
+      "node": "local",
+      "branch": "devorg/13-two-decimal-prices",
+      "used": null
+    },
+    {
+      "issue": 14,
+      "title": "Checkout keeps the cart when the connection drops",
+      "short_name": "cart kept when offline",
+      "state": "waiting",
+      "priority": 2,
+      "labels": [
+        "type:delivery",
+        "prio:2",
+        "ready"
+      ],
+      "since": "2026-12-02T08:00:00Z",
+      "attempt": null,
+      "failed_attempts": 0,
+      "seen_at": null,
+      "seen_text": null,
+      "commits": {
+        "count": 0,
+        "newest_at": null,
+        "newest_subject": null,
+        "newest_files": 0
+      },
+      "checks": {
+        "local": null,
+        "pr": null,
+        "run": false
+      },
+      "pr": null,
+      "waits_for": [
+        12
+      ],
+      "waiting_reason": "depends_on_open_issue",
+      "needs": null,
+      "criteria_met": null,
+      "criteria_total": null,
+      "engine": null,
+      "model": null,
+      "node": null,
+      "branch": null,
+      "used": null
+    },
+    {
+      "issue": 15,
+      "title": "Choose between card and invoice at checkout",
+      "short_name": "card or invoice",
+      "state": "needs you",
+      "priority": 2,
+      "labels": [
+        "type:delivery",
+        "prio:2",
+        "ready",
+        "needs:human"
+      ],
+      "since": "2026-12-02T07:50:00Z",
+      "attempt": 1,
+      "failed_attempts": 0,
+      "seen_at": "2026-12-02T07:50:00Z",
+      "seen_text": "the engine stopped to ask a question",
+      "commits": {
+        "count": 0,
+        "newest_at": null,
+        "newest_subject": null,
+        "newest_files": 0
+      },
+      "checks": {
+        "local": null,
+        "pr": null,
+        "run": false
+      },
+      "pr": null,
+      "waits_for": [],
+      "waiting_reason": null,
+      "needs": {
+        "kind": "question",
+        "asks": "Which payment provider should invoices use: the card provider's own invoice product, or a separate one?",
+        "since": "2026-12-02T07:50:00Z",
+        "by_voice": true,
+        "read_first": null,
+        "answer_with": "dev-org answer 15 \"<your answer>\""
+      },
+      "criteria_met": null,
+      "criteria_total": null,
+      "engine": "opencode",
+      "model": "deepseek-v4-flash",
+      "node": "local",
+      "branch": "devorg/15-card-or-invoice",
+      "used": null
+    },
+    {
+      "issue": 16,
+      "title": "Orders can be exported as a spreadsheet",
+      "short_name": "orders export",
+      "state": "partial",
+      "priority": 3,
+      "labels": [
+        "type:delivery",
+        "prio:3",
+        "ready",
+        "partial",
+        "needs:split"
+      ],
+      "since": "2026-12-01T15:40:24Z",
+      "attempt": 1,
+      "failed_attempts": 0,
+      "seen_at": "2026-12-01T15:39:30Z",
+      "seen_text": "the engine ran out of time",
+      "commits": {
+        "count": 3,
+        "newest_at": "2026-12-01T15:39:35Z",
+        "newest_subject": "chore: Keep unfinished work on orders export",
+        "newest_files": 2
+      },
+      "checks": {
+        "local": "failed",
+        "pr": null,
+        "run": true
+      },
+      "pr": {
+        "state": "draft",
+        "opened_at": "2026-12-01T15:40:24Z",
+        "merged_at": null,
+        "number": 19
+      },
+      "waits_for": [],
+      "waiting_reason": null,
+      "needs": {
+        "kind": "split",
+        "asks": "a split is proposed",
+        "since": "2026-12-01T15:40:24Z",
+        "by_voice": false,
+        "read_first": "dev-org show 16",
+        "answer_with": "dev-org approve 16"
+      },
+      "criteria_met": 2,
+      "criteria_total": 4,
+      "engine": "opencode",
+      "model": "deepseek-v4-flash",
+      "node": "local",
+      "branch": "devorg/16-orders-export",
+      "used": null
+    },
+    {
+      "issue": 17,
+      "title": "The order confirmation e-mail shows the delivery date",
+      "short_name": "delivery date email",
+      "state": "ready",
+      "priority": 3,
+      "labels": [
+        "type:delivery",
+        "prio:3",
+        "ready"
+      ],
+      "since": "2026-12-02T08:30:20Z",
+      "attempt": null,
+      "failed_attempts": 0,
+      "seen_at": null,
+      "seen_text": null,
+      "commits": {
+        "count": 0,
+        "newest_at": null,
+        "newest_subject": null,
+        "newest_files": 0
+      },
+      "checks": {
+        "local": null,
+        "pr": null,
+        "run": false
+      },
+      "pr": null,
+      "waits_for": [],
+      "waiting_reason": null,
+      "needs": null,
+      "criteria_met": null,
+      "criteria_total": null,
+      "engine": null,
+      "model": null,
+      "node": null,
+      "branch": null,
+      "used": null
+    }
+  ]
+}

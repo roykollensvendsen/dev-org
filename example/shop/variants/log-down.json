@@ -1,0 +1,5 @@
+{
+  "sources": {
+    "log": {"state": "unreachable", "since": "2026-12-02T08:28:00Z", "why": "connection refused", "why_spoken": "the connection has been refused"}
+  }
+}

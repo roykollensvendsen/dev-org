@@ -1,0 +1,10 @@
+{
+  "issues": [],
+  "events": [],
+  "loop": {"state": "running", "since": "2026-12-02T08:00:00Z", "at": null, "needs_operator": false},
+  "sources": {
+    "log": {"state": "ok", "since": null, "why": null, "why_spoken": null},
+    "board": {"state": "ok", "since": null, "why": null, "why_spoken": null},
+    "engine": {"state": "ok", "since": null, "why": null, "why_spoken": null}
+  }
+}

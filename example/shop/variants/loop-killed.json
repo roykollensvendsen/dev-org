@@ -1,0 +1,8 @@
+{
+  "now": "2026-12-02T08:25:00Z",
+  "loop": {"state": "lost", "since": "2026-12-02T08:24:30Z", "at": "2026-12-02T08:24:30Z", "needs_operator": false},
+  "issue_patches": {
+    "13": {"seen_at": "2026-12-02T08:24:30Z"},
+    "17": {"state": "waiting", "waiting_reason": "to_be_marked_ready", "since": "2026-12-02T08:00:00Z", "labels": ["type:delivery", "prio:3"]}
+  }
+}
