@@ -8,6 +8,22 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The voice plug-in's surface is frozen, and only the operator can thaw
+  it (issue #416, epic #198; VOICE-R28, VOICE-R31, VOICE-R32 and VOICE-R34
+  in the outside-in specification): the nine tools' names, inputs,
+  read-only marks, first lines and the instruction text of VOICE-E16 now
+  live in one module the plug-in declares through, and a test compares
+  them word for word with the voice page, so a changed description fails
+  the suite instead of quietly reaching the phone. The operator's
+  approval at the bridge decides what the assistant may reach: a changed
+  description takes that one tool out until it is approved again, with
+  the assistant's by-ear answer (it sees the tool, and would pick it
+  from its first line) recorded with the change, and changed instruction
+  text takes every tool. A plug-in that stops and starts again keeps
+  nothing: no code is open, the fixture log is unchanged, and with no
+  tool answering the assistant says only "I cannot reach dev-org on
+  your machine. Nothing was sent."
+
 - Generations install side by side, each under one record, and
   `dev-org doctor` names them (issue #426, epic #198; GEN-R13, GEN-R32,
   GEN-R38 and GEN-R39 in the outside-in specification). A generation is
