@@ -183,6 +183,17 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   and transparent, the pattern of #501/#502: a failure to journal one record
   never fails, slows or delays the delivery and is never retried, proven by
   `tests/test_log.py::test_usage_journaling_never_changes_delivery_behaviour`.
+- Every documented command runs under a test timeout, so a command
+  that stalls fails its own test instead of hanging the whole suite
+  (issue #511). The documented-commands tests reach a subprocess with
+  no guard of its own, and on a saturated machine `dev-org next` once
+  spent more than ten minutes on a GitHub call, stalling two full-suite
+  runs to their wall-clock limit. Every documented call now carries the
+  same 120-second guard in `_run_documented`, and one test shows the
+  behaviour with a short bound: a command that would run past its
+  timeout turns its test red, named, within the timeout rather than
+  holding the run. The size is a stall guard, not a speed claim about
+  the commands or the GitHub rate limits that made the call slow.
 - dev-org keeps exactly one loop lock and one form for what a
   generation keeps (issue #431, epic #198; GEN-R36 and GEN-R37, with
   DEL-R28 and DEL-R36, in the outside-in specification). The plain

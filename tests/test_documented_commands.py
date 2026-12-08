@@ -21,6 +21,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 
 import pytest
 
@@ -44,6 +45,41 @@ NOT_RUN = re.compile(r"<!--\s*not run:\s*(.+?)\s*-->\s*$")
 # without tmux, `tmux --apply` ends in a traceback where `ready-check` says
 # plainly that gh is not installed.
 NEEDS_TOOL = (("dev-org ready-check", "gh"), ("dev-org tmux --apply", "tmux"))
+# A documented command reaches a subprocess with no guard of its own: on a
+# saturated machine `dev-org next` once spent more than ten minutes on a
+# GitHub call and two full-suite runs hit their wall-clock limit without
+# finishing (issue #511). Every documented call carries the same timeout, so a
+# command that runs past it fails its own test, named, and the rest of the
+# suite proceeds instead of stalling. The size is a stall guard, not a speed
+# claim about the commands or the GitHub rate limits that made the call slow.
+COMMAND_TIMEOUT = 120
+
+
+def _run_documented(
+    command: str, env: dict[str, str] | None, *, timeout: int = COMMAND_TIMEOUT
+) -> subprocess.CompletedProcess[str]:
+    """Run one documented command, failing its test if it outlives the timeout.
+
+    The `timeout` argument is injectable so the stall test below can show the
+    behaviour with a short bound; production calls carry ``COMMAND_TIMEOUT``.
+    """
+    try:
+        return subprocess.run(  # noqa: S602 - the documented command under test
+            command,
+            shell=True,
+            capture_output=True,
+            text=True,
+            cwd=ROOT,
+            env=env,
+            check=False,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail(
+            f"`{command}` ran longer than its {timeout}s test timeout; the command "
+            "stalled, so its test fails here instead of holding the suite"
+        )
+
 
 #: The repository the live commands read, as the commands themselves name it.
 REPO_LIVE = "roykollensvendsen/dev-org"
@@ -143,13 +179,11 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 
             # cache where it is, so the isolated HOME does not refetch it.
             env.setdefault("UV_CACHE_DIR", str(pathlib.Path("~/.cache/uv").expanduser()))
             env.pop("TMUX", None)
-            r = subprocess.run(  # noqa: S602 - the documented command under test
-                command, shell=True, capture_output=True, text=True, cwd=ROOT, env=env, check=False
-            )
+            r = _run_documented(command, env=env)
             got = (r.stdout + r.stderr).strip()
             assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
         return
-    r = subprocess.run(command, shell=True, capture_output=True, text=True, cwd=ROOT, check=False)  # noqa: S602
+    r = _run_documented(command, env=None)
     got = (r.stdout + r.stderr).strip()
     got_lines = got.splitlines()
     # `dev-org status` and `dev-org next` read the live board, so the issues
@@ -236,6 +270,22 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 
         assert "no PR opened" in got
         return
     assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
+
+
+def test_a_command_that_runs_past_its_timeout_fails_within_it():
+    """A stalled documented command turns its test red instead of hanging the run.
+
+    Issue #511 asks a test to show the behaviour, so this does not mock the
+    timeout away: it runs one documented command with a short bound and a
+    command that would sleep far past it, and demands the run fail here,
+    quickly, rather than wait out the sleep. The leaked ``sleep`` grandchild
+    (the shell that `subprocess.run` kills is the direct child) ends on its
+    own and writes nothing.
+    """
+    started = time.monotonic()
+    with pytest.raises(pytest.fail.Exception):
+        _run_documented("sleep 30", env=None, timeout=1)
+    assert time.monotonic() - started < 5, "the run must turn red within the timeout, not after the sleep"
 
 
 def test_no_block_of_commands_escapes_by_choosing_another_fence():
