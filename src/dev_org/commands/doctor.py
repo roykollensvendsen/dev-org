@@ -1,6 +1,7 @@
 """The ``doctor`` command: the setup question, answered.
 
-DEL-R32 names the checks; this slice answers the generations part of it.
+DEL-R32 names the checks; this slice answers the generations part of it, and
+names a checkout behind ``origin/main`` as its own row (t-GH-441).
 
 This slice builds the two generation lines of GEN-R38: the first names the
 generation that is current and what it was built from, the second names each
@@ -14,18 +15,26 @@ The other checks of DEL-R32 — the fourteen rows of DEL-E2 — belong to their
 own slices; until they land, this command answers the generation question
 alone. A source that is down is a finding here, so doctor never exits 3
 (CLI-R24).
+
+The stale-checkout row (t-GH-441): a checkout behind ``origin/main`` is a
+finding of its own, named before the generation lines, and a delivery needs
+a current checkout, so doctor exits 1 for it (DEL-R32: the ``program`` row
+of DEL-E2; DEL-R35 is the loop's refuse-at-start guard this row answers).
+A checkout that is up to date, or cannot be compared (an installed program),
+prints no row and keeps the exit code.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell
+from dev_org import cli_shell, service
 from dev_org.core import record
 from dev_org.state import generations
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Callable
     from pathlib import Path
 
 #: The label field the two generation lines share, as GEN-E9 sets it.
@@ -34,13 +43,49 @@ _LABEL_WIDTH = 13
 #: The verdicts a current record may hold and still count as in place (GEN-R38).
 _IN_PLACE_VERDICTS = ("baseline", "qualified")
 
+#: A doctor row's name column, after the two-space indent (CLI-R24): the
+#: state of the DEL-E2 rows starts at column 2 + 12.
+_ROW_NAME_WIDTH = 12
+
+#: The width of the state column of a doctor row: the widest state, plus two
+#: (CLI-R24). ``MISSING`` is the widest state this slice can show.
+_STATE_WIDTH = len("MISSING") + 2
+
 
 def doctor(args: argparse.Namespace) -> int:  # noqa: ARG001 - the CLI shape
-    """Print the two generation lines and exit per GEN-R38."""
+    """Print the stale-checkout row (when one exists) and the generation lines."""
+    checkout_lines, checkout_code = checkout_report()
+    for line in checkout_lines:
+        cli_shell.result(line)
     lines, code = generation_report()
     for line in lines:
         cli_shell.result(line)
-    return code
+    return checkout_code or code
+
+
+def checkout_report(
+    check: Callable[[], service.CheckoutStatus | None] | None = None,
+) -> tuple[list[str], int]:
+    """The stale-checkout row and its exit code, or nothing when there is none.
+
+    A checkout behind ``origin/main`` is a finding of its own (t-GH-441): the
+    row names the commit the checkout has and the one it needs, in the state
+    column of CLI-R24, and the exit code is 1 because a delivery needs a
+    current checkout (DEL-R32). An up-to-date checkout, or one that cannot be
+    compared — an installed program has no checkout to be behind (DEL-R35 is
+    a later slice) — prints no row and keeps the exit code.
+    """
+    probe = check if check is not None else service.checkout_staleness
+    status = probe()
+    if status is None or not status.behind:
+        return [], int(cli_shell.Exit.OK)
+    row = (
+        "  "
+        + "checkout".ljust(_ROW_NAME_WIDTH)
+        + "MISSING".ljust(_STATE_WIDTH)
+        + f"this checkout is behind origin/main: it has {status.head}, needs {status.needed}"
+    )
+    return [row], int(cli_shell.Exit.FAILED)
 
 
 def generation_report(root: Path | None = None) -> tuple[list[str], int]:

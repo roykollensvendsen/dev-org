@@ -14,9 +14,10 @@ import re
 
 import pytest
 
-from dev_org import cli
+from dev_org import cli, service
 from dev_org.commands import doctor
 from dev_org.core import record
+from dev_org.core.board_loop import CheckoutStatus
 from dev_org.state import generations
 
 SPEC = pathlib.Path(__file__).parent.parent / "spec" / "generations.md"
@@ -212,6 +213,7 @@ def test_a_generation_without_a_record_is_named_so(root, baseline_twin):
 
 def test_the_command_prints_the_two_lines(tmp_path, monkeypatch, capsys, candidate_twin):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setattr(service, "checkout_staleness", lambda: None)  # no live checkout (DEL-R38)
     root = generations.generations_root()
     generations.install_generation(root, 2, candidate_twin)
     (root / "current").symlink_to("2")
@@ -225,7 +227,48 @@ def test_the_command_prints_the_two_lines(tmp_path, monkeypatch, capsys, candida
 
 def test_the_command_fails_on_a_broken_current(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setattr(service, "checkout_staleness", lambda: None)  # no live checkout (DEL-R38)
     root = generations.generations_root()
     (root / "1").mkdir(parents=True)
     (root / "current").symlink_to("9")
     assert cli.main(["doctor"]) == 1
+
+
+def test_doctor_names_a_stale_checkout_as_its_own_row(capsys, monkeypatch, tmp_path):
+    """A checkout behind origin/main is a finding of its own (t-GH-441, CLI-R24).
+
+    The row names the commit the checkout has and the one it needs, in the
+    state column, before the generation lines; the exit code is 1 because a
+    delivery needs a current checkout (DEL-R32). The probe is injected, so
+    the test proves the row without touching the operator's checkout
+    (DEL-R38).
+    """
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setattr(
+        service,
+        "checkout_staleness",
+        lambda: CheckoutStatus(head="abc1234", needed="def5678", behind=True),
+    )
+    assert cli.main(["doctor"]) == 1
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == (
+        "  checkout    MISSING  this checkout is behind origin/main: it has abc1234, needs def5678"
+    )
+    # The generation lines still follow.
+    assert out[1].startswith("generation")
+
+
+def test_doctor_prints_no_checkout_row_when_the_checkout_is_current(capsys, monkeypatch, tmp_path):
+    """An up-to-date checkout prints no row and keeps the exit code."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setattr(
+        service,
+        "checkout_staleness",
+        lambda: CheckoutStatus(head="abc1234", needed="abc1234", behind=False),
+    )
+    assert cli.main(["doctor"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out == [
+        "generation   none",
+        "installed    none: this program runs from a development checkout",
+    ]
