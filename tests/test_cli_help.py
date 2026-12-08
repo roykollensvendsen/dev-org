@@ -10,11 +10,14 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.cli import COMMANDS, build_parser
+from dev_org.cli import COMMANDS, build_parser, main
+from dev_org.cli_shell import Exit
 from dev_org.completion import COMMAND_OPTIONS
 
 if TYPE_CHECKING:
     import argparse
+
+    import pytest
 
 
 def _here(text: str) -> str:
@@ -60,3 +63,30 @@ def test_a_foreign_option_is_absent_from_another_commands_help() -> None:
     parser = build_parser()
     tmux_help = _subparser(parser, "tmux").format_help()
     assert "--issue" not in tmux_help
+
+
+def test_top_level_help_takes_a_version_flag() -> None:
+    """``dev-org --version`` is a real flag, not an unknown option (CLI-R29)."""
+    assert "--version" in build_parser().format_help()
+
+
+def test_version_flag_prints_the_version_and_exits_zero(capsys: pytest.CaptureFixture[str]) -> None:
+    """CLI-R29: ``dev-org --version`` prints ``dev-org <version>`` and exits 0."""
+    assert main(["--version"]) == Exit.OK
+    captured = capsys.readouterr()
+    assert captured.out.startswith("dev-org ")
+    assert captured.out.endswith("\n")
+    assert captured.err == ""
+
+
+def test_the_report_commands_name_their_json_schema() -> None:
+    """CLI-R35: each report's help names its own one ``--json`` schema."""
+    parser = build_parser()
+    for name, schema in (
+        ("flow", "dev-org.flow.v1"),
+        ("compare", "dev-org.compare.v1"),
+        ("workload", "dev-org.workload.v1"),
+    ):
+        help_text = _subparser(parser, name).format_help()
+        assert "--json" in help_text, f"{name} --help omits --json"
+        assert schema in help_text, f"{name} --help does not name its {schema} schema"

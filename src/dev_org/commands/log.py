@@ -519,15 +519,7 @@ def _last_seq(records: Sequence[LogRecord]) -> int:
 
 def _error_object(error: cli_shell.CliError) -> None:
     """One ``dev-org.error.v1`` object on stderr (LOG-R21, CLI-R35)."""
-    obj = {
-        "schema": "dev-org.error.v1",
-        "code": str(error.code),
-        "exit": int(error.exit),
-        "error": error.message,
-        "why": error.why,
-        "next": error.next,
-    }
-    cli_shell.progress(json.dumps(obj, ensure_ascii=False))
+    cli_shell.progress(json.dumps(cli_shell.error_object(error), ensure_ascii=False))
 
 
 def _terminal() -> bool:

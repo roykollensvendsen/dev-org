@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import cli_shell, service
 
 if TYPE_CHECKING:
     import argparse
@@ -19,13 +20,28 @@ def workload(args: argparse.Namespace) -> int:
     with several roles holds — including handed-over work. The rows come
     from the stored attempts' own role, agent, and status (issue #97's data
     basis), never from guessing; an unknown identity keeps its defaults and
-    is shown as such.
+    is shown as such. With ``--json`` the report is one object on stdout
+    with ``"schema": "dev-org.workload.v1"``, and an error one
+    ``dev-org.error.v1`` object on stderr (CLI-R35).
     """
-    del args
+    as_json = bool(getattr(args, "json", False))
     store = service._durable_store(read_only=True)
     if store is None:
-        raise service._log_unreadable()
+        error = service._log_unreadable()
+        if as_json:
+            return cli_shell.json_error(error)
+        raise error
     rows = service.WorkView(store=store).workload()
+    read_at = datetime.now(UTC)
+    if as_json:
+        cli_shell.json_result(
+            {
+                "schema": "dev-org.workload.v1",
+                "read_at": read_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "rows": rows,
+            }
+        )
+        return 0
     if not rows:
         print("dev-org workload: no attempts recorded yet.")  # noqa: T201
         return 0

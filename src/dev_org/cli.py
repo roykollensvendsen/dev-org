@@ -16,6 +16,7 @@ import sys
 import types
 from typing import TYPE_CHECKING, Any, NoReturn
 
+from dev_org import _version as _ver
 from dev_org import cli_shell
 from dev_org import service as _service
 from dev_org.commands import approve as _approve
@@ -235,6 +236,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=_workflow_epilog(),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    parser.add_argument("--version", action="store_true", help="print the version and exit")
     subparsers = parser.add_subparsers(dest="command", title="commands", metavar="<command>")
     for name in COMMANDS:
         subparser = subparsers.add_parser(
@@ -329,11 +331,19 @@ def _workflow_epilog() -> str:
     )
 
 
+def _print_version() -> None:
+    """``dev-org --version`` prints ``dev-org <version>`` (CLI-R29, CLI-E11)."""
+    cli_shell.result(f"dev-org {_ver.__version__}")
+
+
 def main(argv: list[str] | None = None) -> int:
     """Parse arguments and dispatch. Returns one of the six exit codes."""
     try:
         parser = build_parser()
         args = parser.parse_args(argv)
+        if getattr(args, "version", False):
+            _print_version()
+            return int(cli_shell.Exit.OK)
         if args.command is None:
             # The same namespace `dev-org status` gets, so the two can never
             # drift apart (CLI-R2).

@@ -122,6 +122,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             ("--hide",),
             "comma-separated measures to hide (volume,priority,wait,complexity,quality)",
         ),
+        Option(
+            ("--json",),
+            "print the report as one dev-org.compare.v1 object",
+            action="store_true",
+        ),
     ),
     "completion": (),
     "cooperate": (
@@ -165,9 +170,10 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "flow": (
         Option(
             ("--json",),
-            "print the full throughput report as JSON instead of the two-line summary",
+            "print the report as one dev-org.flow.v1 object",
             action="store_true",
         ),
+        Option(("--since",), "start the report at this time (default: today from midnight)"),
     ),
     "init": (),
     "model": (
@@ -303,7 +309,13 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             "stop the loop after this many cycles (default: run until interrupted)",
         ),
     ),
-    "workload": (),
+    "workload": (
+        Option(
+            ("--json",),
+            "print the report as one dev-org.workload.v1 object",
+            action="store_true",
+        ),
+    ),
 }
 
 
