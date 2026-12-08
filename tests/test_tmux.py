@@ -1396,3 +1396,171 @@ def test_the_status_head_is_doubled_and_cleaned_on_the_session() -> None:
     assert head[:4] == ["tmux", "set-option", "-t", "devorg"]
     assert not any("-g" in command for command in sent)
     assert not any(command[1:] == ["bind-key"] for command in sent)
+
+
+# The overview window (window 0, TMUX-R13; TMUX-E4)
+# ---------------------------------------------------------------------------
+
+
+def _overview_lines() -> list[str]:
+    """The full rows ``dev-org status`` prints at 40 columns for the story.
+
+    The read line already names the second, as window 0 draws it. Twenty-one
+    rows: four head rows, the four counted blocks with one issue each, and a
+    NEEDS YOU block of two issues (TMUX-E4's words).
+    """
+    return [
+        "2 need you",
+        "example/shop, read 09:31:00 CET",
+        "loop running; board, log, engine ok",
+        "",
+        "RUNNING 1 of 2",
+        "  ● #13 running 9m of 30m",
+        "CHECKING 1",
+        "  ◷ #12 checking: pull request open",
+        "NEXT 1 ready, 1 waiting",
+        "  ○ #14 ready",
+        "TODAY 1 merged, 0 failed, 0 partial",
+        "  ✓ #11 done: 09:20",
+        "",
+        "NEEDS YOU 2",
+        "◐ #16 Orders can be exported as a spreadsheet",
+        "  needs you: partial, must be split",
+        "  dev-org show 16",
+        "  dev-org approve 16",
+        "? #15 Choose between card and invoice at checkout",
+        "  needs you: a question waits",
+        '  dev-org answer 15 "<your answer>"',
+    ]
+
+
+def _overview(lines: list[str] | None = None, height: int = 21, *, read_at=None) -> list[str]:
+    """The overview window of the story lines at one pane height."""
+    return tmux_views.render_overview(
+        _overview_lines() if lines is None else lines, height=height, read_at=read_at
+    )
+
+
+def test_the_overview_shrinks_blocks_to_their_heading_in_order() -> None:
+    """TMUX-R13: TODAY then NEXT then CHECKING then RUNNING give way to a heading.
+
+    At 20 rows only TODAY's issue must go; at 19, NEXT's too; at 17 every
+    counted block is a heading, and NEEDS YOU stands whole at every height.
+    """
+    twenty = _overview(height=20)
+    assert len(twenty) == 20
+    assert "TODAY 1 merged, 0 failed, 0 partial" in twenty
+    assert "  ✓ #11 done: 09:20" not in twenty  # TODAY gave way first
+    assert "  ○ #14 ready" in twenty  # NEXT still stands
+    for line in ("RUNNING 1 of 2", "CHECKING 1", "NEXT 1 ready, 1 waiting"):
+        assert line in twenty
+
+    nineteen = _overview(height=19)
+    assert "  ○ #14 ready" not in nineteen  # NEXT gave way next
+    assert "  ◷ #12 checking: pull request open" in nineteen  # CHECKING still stands
+
+    seventeen = _overview(height=17)
+    assert "  ● #13 running 9m of 30m" not in seventeen  # RUNNING gave way last
+    assert "NEEDS YOU 2" in seventeen
+    for line in _overview_lines()[13:]:
+        assert line in seventeen  # every NEEDS YOU line stands, none shortened
+
+
+def test_the_overview_never_shortens_needs_you_before_the_blocks() -> None:
+    """NEEDS YOU is the last to give way: the blocks shrink to headings first."""
+    needs_lines = _overview_lines()[13:]
+    for height in (21, 20, 18, 17):
+        rows = _overview(height=height)
+        assert all(line in rows for line in needs_lines), height
+    # A taller needs-you block gives way only when every block is a heading.
+    busy = [
+        *_overview_lines(),
+        "? #14 Yet another delivery wants in",
+        "  needs you: a question waits",
+    ]
+    rows = _overview(busy, height=17)
+    assert "  ● #13 running 9m of 30m" not in rows  # RUNNING still gave way first
+    assert any("NEEDS YOU" in line for line in rows)
+
+
+def test_the_overview_pads_to_the_pane_height() -> None:
+    """A short overview returns exactly ``height`` rows, blanks at the end."""
+    rows = _overview(height=25)
+    assert len(rows) == 25
+    assert rows[-1] == ""
+    assert rows[0] == "2 need you"
+
+
+def test_the_overview_names_the_seconds_in_the_read_line() -> None:
+    """TMUX-R13: the read line carries seconds, so a stuck view shows itself."""
+    assert tmux_views.overview_read_line("example/shop", READ_AT) == "example/shop, read 09:31:00 CET"
+    without_seconds = [line.replace(", read 09:31:00 CET", ", read 09:31 CET") for line in _overview_lines()]
+    rows = tmux_views.render_overview(without_seconds, height=30, read_at=READ_AT)
+    assert rows[1] == "example/shop, read 09:31:00 CET"
+
+
+def test_the_overview_needs_you_alone_too_tall_ends_with_and_more() -> None:
+    """TMUX-R13: when NEEDS YOU alone cannot fit, whole needs give way to ``and N more``."""
+    rows = _overview(height=12)
+    assert len(rows) == 12
+    assert "NEEDS YOU 2" in rows
+    # Whole needs-you items are kept oldest first, never cut mid-item; the
+    # left-out ones end the view with one row naming them.
+    last = next(line for line in reversed(rows) if line)
+    assert last == "and 2 more: dev-org status"
+    assert "◐ #16 Orders can be exported" not in rows
+
+
+# ---------------------------------------------------------------------------
+# The delivery window's transcript pane (TMUX-R20, TMUX-E8)
+# ---------------------------------------------------------------------------
+
+
+def test_delivery_layout_splits_a_wide_window_with_an_eighty_column_left() -> None:
+    """TMUX-E8: at 120 columns the window splits; the left stays exactly 80."""
+    layout = tmux_views.delivery_layout(120)
+    assert layout.render_width == 80
+    assert layout.transcript is True
+    assert layout.transcript_width == 39  # 120 - 80 - the one dividing column
+
+
+def test_delivery_layout_under_120_has_no_transcript() -> None:
+    """TMUX-R20: from 80 to 119 the view draws 80 and leaves the rest empty."""
+    for width in (80, 100, 119):
+        layout = tmux_views.delivery_layout(width)
+        assert layout.transcript is False, width
+        assert layout.render_width == 80, width
+
+
+def test_delivery_layout_below_80_draws_its_own_width() -> None:
+    """Under 80 columns there is no transcript and the view draws its own width."""
+    layout = tmux_views.delivery_layout(40)
+    assert layout.render_width == 40
+    assert layout.transcript is False
+    assert layout.transcript_width == 0
+
+
+# ---------------------------------------------------------------------------
+# The window-0 / window-1 pane commands (TMUX-R13)
+# ---------------------------------------------------------------------------
+
+
+def test_window_1_runs_dev_org_log_follow() -> None:
+    """Window 1's pane command is ``dev-org log --follow`` (TMUX-R13, TMUX-E5)."""
+    assert cli._log_window_command() == "dev-org log --follow"  # noqa: SLF001 - direct helper test
+
+
+def test_the_transcript_pane_command_names_the_issue() -> None:
+    """A wide delivery window's right pane drills into the issue's transcript."""
+    command = cli._transcript_command(13)  # noqa: SLF001 - direct helper test
+    assert "t-GH-13" in command
+    assert "sleep 5" in command  # redrawn in place, at most every 5 seconds
+
+
+def test_the_overview_pane_command_redraws_in_place() -> None:
+    """Window 0's command re-renders the overview every 5 seconds, in place."""
+    command = cli._overview_view_command()  # noqa: SLF001 - direct helper test
+    assert "'dev-org'" in command  # runs the status page
+    assert "'status'" in command
+    assert "render_overview" in command  # the same shrink policy the tests check
+    assert "sleep 5" in command

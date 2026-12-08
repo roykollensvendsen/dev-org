@@ -104,6 +104,43 @@ def test_live_one_session_with_status_and_loop_windows(isolated_tmux) -> None:
     assert renumber.strip() == "off"
 
 
+def test_live_windows_follow_the_client_used_last_and_run_the_views(isolated_tmux) -> None:
+    """TMUX-R13, TMUX-R20: window 0 overview, window 1 `dev-org log --follow`.
+
+    The one `devorg` session pins `window-size latest`, so a window with
+    clients of different widths follows the one used last. Window 0's pane
+    runs the overview command, window 1's runs `dev-org log --follow`, each
+    at its fixed index — the commands the caller chose, never ones the
+    adapter itself names.
+    """
+    socket = isolated_tmux["socket"]
+    runner = isolated_tmux["runner"]
+    service = TmuxSessions(
+        run=lambda command: runner(["tmux", "-S", socket, *command[1:]]),
+        window_commands={"status": "dev-org status", "loop": "dev-org log --follow"},
+    )
+
+    assert service.ensure_devorg_frame() == []
+
+    code, out = runner(["tmux", "-S", socket, "show-options", "-t", DEVORG, "-v", "window-size"])
+    assert code == 0
+    assert out.strip() == "latest"
+
+    fmt = "#{window_index}|#{@devorg_view}|#{pane_start_command}"
+    code, out = runner(["tmux", "-S", socket, "list-panes", "-a", "-F", fmt])
+    assert code == 0
+    by_view: dict[str, tuple[str, str]] = {}
+    for line in out.splitlines():
+        if not line.strip():
+            continue
+        index, view, start, *_ = line.split("|")
+        by_view[view] = (index, start)
+    assert by_view["status"][0] == "0"
+    assert "dev-org status" in by_view["status"][1]
+    assert by_view["loop"][0] == "1"
+    assert "dev-org log --follow" in by_view["loop"][1]
+
+
 def test_live_delivery_window_by_issue_number(isolated_tmux) -> None:
     """TMUX-R2, TMUX-R4: a delivery window named by its issue, no state in its name.
 
@@ -233,6 +270,27 @@ def _pane_state(start_command: str, *, dead: bool) -> str:
 def _row(task_id: str, *, status: str = "running") -> dict[str, object]:
     """A work-view row as the service sees it."""
     return {"task_id": task_id, "status": status, "last_verified_progress": "touched a.py", "title": "T"}
+
+
+def test_role_windows_get_their_view_commands() -> None:
+    """TMUX-R13: window 0's command is the overview, window 1's is the log.
+
+    The generated windows carry the caller's chosen commands verbatim — the
+    overview shrink for window 0 and ``dev-org log --follow`` for window 1.
+    The adapter names neither: the caller (the CLI/service) supplies them.
+    """
+    tmux = FakeTmux()
+    service = TmuxSessions(
+        run=tmux.run,
+        window_commands={"status": "dev-org status", "loop": "dev-org log --follow"},
+    )
+
+    service.ensure_devorg_frame()
+
+    windows = [c for c in tmux.commands if c[0:2] == ["tmux", "new-window"]]
+    sent = " ".join(" ".join(command) for command in windows)
+    assert "dev-org log --follow" in sent  # window 1
+    assert "dev-org status" in sent  # window 0
 
 
 def test_a_new_delivery_creates_a_devorg_session() -> None:
