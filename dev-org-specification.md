@@ -63,7 +63,7 @@ Organization, project, and worker node must have separate identities. The same o
 
 | Component | Authoritative data and responsibility |
 |---|---|
-| External project board | Tasks, backlog, priority, acceptance criteria, dependencies, and decisions. No parallel task list in Git. |
+| External project board | Tasks, backlog, priority, acceptance criteria, dependencies, and decisions. No parallel task list in Git. Dependencies form a directed, acyclic graph: issues, slices, and epics are nodes; `Blocked by`/`Depends on` references are edges. The organization must refuse any edge that would create a cycle (naming the cycle), maintain edges itself (add them when an epic is split, remove them when a dependency is delivered), surface the graph in its views (a cycle or a holding edge is visible, never silent), and never deadlock: waiting peers without a claim do not block each other (one-way interference). |
 | Git and PR service | Code, versioned project rules, build recipes, agent definitions, and history. Each working branch is tied to the issue. |
 | Durable state store | Internal IDs, external references, reservations, events, checkpoints, wait conditions, and pending external operations. |
 | Worker node | Runs a supported agent engine through an agent adapter in an approved execution environment. Advertises engine and adapter versions, enforceable capabilities, toolchain, simulator, capacity, and hardware. |
