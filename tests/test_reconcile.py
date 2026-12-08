@@ -233,8 +233,8 @@ def test_store_lock_reconciler_lists_and_discards_expired_locks():
 
 
 def test_branch_without_pr_reconciler_skips_live_branches_and_repairs_orphans():
-    branches = ["devorg-t-GH-1-fix", "devorg-t-GH-2-fix", "main"]
-    prs = {"devorg-t-GH-1-fix"}
+    branches = ["devorg/1-cart-total-shipping", "devorg/2-empty-cart-message", "main"]
+    prs = {"devorg/1-cart-total-shipping"}
     discarded: list[str] = []
 
     reconciler = BranchWithoutPrReconciler(
@@ -244,10 +244,33 @@ def test_branch_without_pr_reconciler_skips_live_branches_and_repairs_orphans():
     )
 
     leftovers = reconciler.list_leftover()
-    assert [item.id for item in leftovers] == ["devorg-t-GH-2-fix"]  # GH-1 has a PR; main is not devorg
+    # GH-1 has a PR; main is not dev-org's delivery branch.
+    assert [item.id for item in leftovers] == ["devorg/2-empty-cart-message"]
     for leftover in leftovers:
         reconciler.repair(leftover)
-    assert discarded == ["devorg-t-GH-2-fix"]
+    assert discarded == ["devorg/2-empty-cart-message"]
+
+
+def test_branch_without_pr_reconciler_never_touches_foreign_branches():
+    """GIT-R2: a reused generation-1 form or a person's branch is never discarded.
+
+    dev-org deletes only a delivery branch of the GIT-E8 pattern, so a branch
+    dev-org did not name survives the clean-up no matter how orphaned it
+    looks.
+    """
+    branches = ["devorg-t-GH-77-fix", "fix/13-decimals", "devorg/13-two-decimal-prices"]
+    discarded: list[str] = []
+
+    reconciler = BranchWithoutPrReconciler(
+        branches=lambda: branches,
+        has_pr=lambda _b: False,
+        discard=discarded.append,
+    )
+
+    leftovers = reconciler.list_leftover()
+    assert [item.id for item in leftovers] == ["devorg/13-two-decimal-prices"]
+    reconciler.repair(leftovers[0])
+    assert discarded == ["devorg/13-two-decimal-prices"]
 
 
 def test_worktree_without_delivery_reconciler_removes_orphan_worktrees():

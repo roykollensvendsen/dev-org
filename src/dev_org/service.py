@@ -54,6 +54,7 @@ from dev_org.core.delivery import (
     EngineAdapter,
     default_worktrees_root,
     delivery_branch,
+    is_delivery_branch,
     make_policy,
 )
 from dev_org.core.labels import ensure as ensure_labels
@@ -459,13 +460,18 @@ def _reconcile_hook(repo: str) -> Callable[[bool], list[object]]:
 
 
 def _delivery_branches(repo: str) -> list[str]:
-    """Every ``devorg-*`` delivery branch in the local clone, or [] on failure."""
+    """Every delivery branch in the local clone (GIT-E8), or [] on failure.
+
+    Only branches dev-org itself would have named are listed (GIT-R2): a
+    reused generation-1 form (``devorg-t-GH-<n>-fix``) or a person's branch
+    is not dev-org's, so the clean-up never touches it.
+    """
     git = shutil.which("git")
     if git is None:
         return []
     try:
         probe = subprocess.run(  # noqa: S603 - git with our own arguments
-            [git, "-C", repo, "branch", "--list", "devorg-*"],
+            [git, "-C", repo, "branch", "--list", "devorg/*"],
             capture_output=True,
             text=True,
             check=False,
@@ -473,7 +479,7 @@ def _delivery_branches(repo: str) -> list[str]:
         )
     except OSError:
         return []
-    return [line.strip() for line in probe.stdout.splitlines() if line.strip()]
+    return [line.strip() for line in probe.stdout.splitlines() if is_delivery_branch(line.strip())]
 
 
 def _branch_has_pr(branch: str) -> bool:
@@ -2124,7 +2130,9 @@ def _engine_model() -> str | None:
     return None
 
 
-def _delivery_lease(*, external_id: str, run_token: str) -> tuple[str, dict[str, object]]:
+def _delivery_lease(
+    *, external_id: str, run_token: str, slug: str | None = None
+) -> tuple[str, dict[str, object]]:
     """The delivery's durable lease: its stable claim key and claim.
 
     One stable claim per issue, acquired once at the delivery entry so a
@@ -2141,12 +2149,18 @@ def _delivery_lease(*, external_id: str, run_token: str) -> tuple[str, dict[str,
     same durable record, never by an in-memory guess.
     """
     task_id = f"t-{external_id}"
+    # The lease names the delivery branch it will make (delivery_branch,
+    # GIT-E8), so dev-org's own record of the branch matches the branch the
+    # runner creates: one issue, one branch, and dev-org pushes or deletes
+    # only that branch (GIT-R2). The caller passes the issue's slug when it
+    # has read the issue; otherwise the fallback ``issue`` still yields a
+    # valid delivery branch name.
     claim_key = f"start-{task_id}"
     claim: dict[str, object] = {
         "operation_key": claim_key,
         "actor": "worker-1",
         "operation": "start",
-        "payload": {"task_id": task_id, "branch": delivery_branch(task_id)},
+        "payload": {"task_id": task_id, "branch": delivery_branch(external_id, slug=slug)},
         "status": "pending",
         "external_ref": None,
         "token": run_token,
@@ -2330,6 +2344,8 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         workspace=workspace,
         gateway=gateway,
         engine=engine,
+        engine_name="opencode",
+        model=chosen_model,
         verify_commands=("uv run dev-org check",),
         worktrees_root=worktrees_root,
     )

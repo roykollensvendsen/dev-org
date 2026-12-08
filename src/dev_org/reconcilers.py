@@ -23,6 +23,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from dev_org.core.delivery import is_delivery_branch
 from dev_org.core.reconcile import Leftover, Reconciler
 
 if TYPE_CHECKING:
@@ -106,10 +107,16 @@ class BranchWithoutPrReconciler(Reconciler):
         self.discard = discard
 
     def list_leftover(self) -> list[Leftover]:
-        """Return every devorg delivery branch with no open PR."""
+        """Return every dev-org delivery branch with no open PR.
+
+        dev-org deletes only a branch its own naming made (GIT-R2): a branch
+        that is not a delivery branch of the GIT-E8 pattern (a person's
+        branch, or a reused generation-1 ``devorg-t-GH-<n>-fix`` form) is
+        never listed and never discarded.
+        """
         found: list[Leftover] = []
         for branch in self.branches():
-            if not branch.startswith("devorg-"):
+            if not is_delivery_branch(branch):
                 continue
             if not self.has_pr(branch):
                 found.append(Leftover(kind=self.kind, id=branch, detail="no open PR"))

@@ -1,1 +1,37 @@
-{}
+{
+  "tasks": [
+    {
+      "id": "root",
+      "subject": "Deliver t-GH-403: the delivery branch carries the issue and a real slug, and every delivery commit passes the machine-checked message table with dev-org's trailers",
+      "description": "GIT-R1/R2 branch naming devorg/<n>-<slug> from issue short name/title + is_delivery_branch guard for push/delete. GIT-R3 message table on every delivery commit, one line per fault, exit 1. GIT-R4/R7 trailors Issue/Attempt/Engine/Model from own record before check.",
+      "status": "in_progress",
+      "children": ["c1", "c2", "c3", "c4", "c5"]
+    },
+    {
+      "id": "c1",
+      "subject": "Understand current main vs stale port",
+      "description": "Rebuild against origin/main (24 ahead). Stale d5d32d5 backed up as backup-t403-stale has full workable impl to port.",
+      "status": "completed"
+    },
+    {
+      "id": "c2",
+      "subject": "Implement branch naming + is_delivery_branch in delivery.py/github.py/service.py",
+      "status": "in_progress"
+    },
+    {
+      "id": "c3",
+      "subject": "Implement message table + trailers in runner",
+      "status": "waiting"
+    },
+    {
+      "id": "c4",
+      "subject": "Write tests",
+      "status": "waiting"
+    },
+    {
+      "id": "c5",
+      "subject": "Run dev-org check, commit, open+merge PR",
+      "status": "waiting"
+    }
+  ]
+}

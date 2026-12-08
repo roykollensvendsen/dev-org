@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 import jwt
 
 from dev_org.core.board_states import BoardCard, BoardSnapshot, BoardUnreadableError, BoardWriteError
+from dev_org.core.delivery import is_delivery_branch
 from dev_org.gateway.migration import WORK_V1
 
 if TYPE_CHECKING:
@@ -339,15 +340,17 @@ class GitHubAdapter:
     def open_pr_for_issue(self, external_id: str) -> dict[str, object] | None:
         """The open delivery PR of an issue, shaped for the split check.
 
-        A delivery branch names its issue -- ``devorg-t-GH-<n>-fix`` today,
-        ``devorg/<n>-...`` in the board grammar -- so the open PRs are
-        matched on either shape, with the trailing dash keeping #1 from
-        matching #16's branch.
+        A delivery branch names its issue -- ``devorg/<n>-<slug>`` in the
+        board grammar -- so an open PR's branch is matched on that shape,
+        with the number and the trailing dash keeping #1 from matching #16's
+        branch. dev-org never recognizes the generation-1
+        ``devorg-t-GH-<n>-fix`` form as its own, so it is never matched and
+        never touched (GIT-R2).
         """
         number = external_id.removeprefix("GH-")
         for pr in self.list_open_prs():
             branch = str(pr.get("branch") or "")
-            if branch.startswith((f"devorg-t-GH-{number}-", f"devorg/{number}-")):
+            if is_delivery_branch(branch) and branch.startswith(f"devorg/{number}-"):
                 return {"number": pr.get("number"), "draft": pr.get("draft"), "labels": pr.get("labels")}
         return None
 
@@ -658,8 +661,16 @@ mutation($project: ID!, $text: String!) {
     # -- GitPrAdapter contract (section 4) -----------------------------------
 
     def publish_branch(self, *, base: str, branch: str, commit_message: str) -> str:
-        """Create a branch from base and return its ref, or reuse the existing one."""
+        """Create a branch from base and return its ref, or reuse the existing one.
+
+        dev-org publishes only a branch its own naming made (GIT-R2): a name
+        that is not a delivery branch of the GIT-E8 pattern is someone else's
+        and is refused rather than touched.
+        """
         del commit_message  # part of the contract; the branch ref is the identifier
+        if not is_delivery_branch(branch):
+            error = f"refusing to publish {branch!r}: it is not a delivery branch (GIT-E8)"
+            raise RuntimeError(error)
         try:
             self._api(
                 "POST",
