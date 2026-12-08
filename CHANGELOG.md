@@ -7,6 +7,21 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- The loop refuses to start from a checkout behind `origin/main`
+  (issue #441, epic #198; CLI-R24 and DEL-R32 in the outside-in
+  specification). On start the loop compares its checkout's HEAD with the
+  remote's main branch; a checkout that is behind refuses before the first
+  cycle — nothing is fetched, nothing is delivered — and `dev-org work
+  --loop` prints one clear line naming the commit the checkout has and the
+  one it needs and exits non-zero, and `dev-org doctor` names the stale
+  checkout as its own row with state `MISSING` before the generation lines
+  and exits 1, because a delivery needs a current checkout (DEL-R35, the
+  installed-version rule the loop guard answers, is a later slice). A
+  checkout that cannot be compared — an installed program has no checkout
+  to be behind — is not refused. The 2026-12-05 night showed the need: a
+  resurrected loop ran from a checkout 45 commits behind, and its stale
+  selection picked issues without `ready` and started engine sessions.
+
 
 - The scorecard is now a thing that decides: a candidate is at least as
   good when it keeps the first two tiers and the builder test, in order,
@@ -83,6 +98,20 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   never disagree; outside text's `#` is doubled and control characters and
   escapes are drawn as `?`. None of these writes ever touches a global option
   or the operator's own sessions.
+- The loop refuses to start from a checkout behind `origin/main`
+  (issue #441, epic #198; CLI-R24 and DEL-R32 in the outside-in
+  specification). On start the loop compares its checkout's HEAD with the
+  remote's main branch; a checkout that is behind refuses before the first
+  cycle — nothing is fetched, nothing is delivered — and `dev-org work
+  --loop` prints one clear line naming the commit the checkout has and the
+  one it needs and exits non-zero, and `dev-org doctor` names the stale
+  checkout as its own row with state `MISSING` before the generation lines
+  and exits 1, because a delivery needs a current checkout (DEL-R35, the
+  installed-version rule the loop guard answers, is a later slice). A
+  checkout that cannot be compared — an installed program has no checkout
+  to be behind — is not refused. The 2026-12-05 night showed the need: a
+  resurrected loop ran from a checkout 45 commits behind, and its stale
+  selection picked issues without `ready` and started engine sessions.
 
 - The switch: install the candidate, judge it in a temporary home, and
   the four lines (issue #432, epic #198; GEN-R31 and GEN-R33 to GEN-R35
