@@ -45,6 +45,7 @@ from dev_org.commands import sandbox as _sandbox
 from dev_org.commands import send as _send
 from dev_org.commands import session as _session
 from dev_org.commands import sessions as _sessions
+from dev_org.commands import show as _show
 from dev_org.commands import start as _start
 from dev_org.commands import status as _status
 from dev_org.commands import steer as _steer
@@ -90,6 +91,7 @@ COMMANDS: tuple[str, ...] = (
     "session",
     "sessions",
     "send",
+    "show",
     "start",
     "status",
     "steer",
@@ -129,6 +131,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "session": _session.session,
     "sessions": _sessions.sessions_cmd,
     "send": _send.send,
+    "show": _show.show,
     "start": _start.start,
     "status": _status.status,
     "steer": _steer.steer,
@@ -167,6 +170,7 @@ sandbox = _sandbox.sandbox
 session = _session.session
 sessions_cmd = _sessions.sessions_cmd
 send = _send.send
+show = _show.show
 start = _start.start
 status = _status.status
 steer = _steer.steer
@@ -266,11 +270,16 @@ def build_parser() -> argparse.ArgumentParser:
                 default="run",
                 help="run: one job in a rented room, with its result brought home (default run)",
             )
-        if name == "ready-check":
+        if name in ("ready-check", "show", "approve"):
+            noun = {
+                "ready-check": "whose readiness to report",
+                "show": "to show",
+                "approve": "whose newest split proposal to carry out",
+            }[name]
             subparser.add_argument(
                 "issue",
                 nargs="?",
-                help="the issue number whose readiness to report",
+                help=f"the issue number {noun}",
             )
         if name == "log":
             subparser.add_argument(
@@ -285,12 +294,6 @@ def build_parser() -> argparse.ArgumentParser:
                 choices=("voice",),
                 default="voice",
                 help="the client to sign in (only voice is built)",
-            )
-        if name == "approve":
-            subparser.add_argument(
-                "issue",
-                nargs="?",
-                help="the issue number whose newest split proposal to carry out",
             )
         for option in COMMAND_OPTIONS[name]:
             _add_option(subparser, option)

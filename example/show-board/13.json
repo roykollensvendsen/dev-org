@@ -1,0 +1,9 @@
+{
+  "external_id": "13",
+  "internal_id": "13",
+  "title": "Prices show two decimals everywhere",
+  "state": "Open",
+  "labels": ["type:delivery", "prio:2", "ready"],
+  "body": "Part of epic #10\nShort name: prices\n## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] Every price shows two decimals.\n- [ ] A whole amount shows two zeros.\n\n## Expected files\n\n- shop/money.py\n- shop/templates/product.html\n\n## Depends on\n\n- nothing\n",
+  "milestone": "Iteration 1"
+}

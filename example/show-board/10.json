@@ -1,0 +1,9 @@
+{
+  "external_id": "10",
+  "internal_id": "10",
+  "title": "Checkout a customer can trust",
+  "state": "Open",
+  "labels": ["type:epic"],
+  "body": "## Outcome\n\nA customer goes from a full cart to a paid order.\n\n## Done when\n\n- A test order shows one total everywhere.\n",
+  "milestone": null
+}
