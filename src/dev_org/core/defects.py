@@ -32,7 +32,12 @@ import json
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from dev_org.core.log import LogRecord
 
 #: The word that stands for "the specification gives no place to point at"
 #: (GEN-R11). A defect whose place is this word says the text is silent.
@@ -265,6 +270,64 @@ def open_defect_log(store: DefectStore, iteration: int) -> DefectLog:
     return DefectLog(iteration=iteration, carry_base=continuation_base(store, iteration))
 
 
+def record_step_in_defects(
+    *,
+    records: Sequence[LogRecord],
+    recorder: DefectRecorder,
+) -> int:
+    """Record one defect for each step-in the recorded delivery carried.
+
+    GEN-R10 names the two sources a delivery gives: the operator answered or
+    said something into it, and a builder that needed the old source asked
+    for it. This is the accounting that turns a played delivery's own log
+    records into defects: each ``operator.said`` and each non-approval
+    ``operator.answered`` is one defect, place ``missing``, needed the
+    operator's words, found by the question's issue and attempt. An
+    ``operator.asked`` for the old source is a builder's ask and a defect
+    too. Anything else, and every approval, is not a step-in (GEN-R25) and
+    records nothing.
+
+    The recorder owns numbering (on from the report before) and where the
+    list is saved; this function only names the sources. Returns how many
+    defects it recorded.
+    """
+    count = 0
+    for record in records:
+        event_type = record.event_type
+        if event_type == "operator.said":
+            recorder.record_operator_step_in(
+                needed=str(record.payload.get("text") or record.text or "the operator said something"),
+                issue=record.issue,
+                attempt=record.attempt,
+            )
+            count += 1
+        elif event_type == "operator.answered" and record.payload.get("kind") != "approval":
+            if record.issue is not None:
+                recorder.record_operator_step_in(
+                    needed=str(record.payload.get("text") or record.text or "the operator answered"),
+                    issue=record.issue,
+                    attempt=record.attempt,
+                )
+                count += 1
+        elif event_type == "operator.asked" and _asks_for_old_source(record):
+            recorder.record_builder_old_source(
+                needed="the old source",
+                found_by=f"a builder asked on #{record.issue}, attempt {record.attempt}",
+            )
+            count += 1
+    return count
+
+
+_OLD_SOURCE_WORDS = ("old source", "old repository", "the old repo")
+
+
+def _asks_for_old_source(record: LogRecord) -> bool:
+    """Whether an ``operator.asked`` record is a builder asking for the old source (GEN-R16)."""
+    asks = str(record.payload.get("asks") or "")
+    lower = " ".join(asks.split()).lower()
+    return not lower or any(word in lower for word in _OLD_SOURCE_WORDS)
+
+
 @dataclass
 class DefectRecorder:
     """Records one defect each time a source gives one (GEN-R10, GEN-R12).
@@ -353,4 +416,5 @@ __all__ = [
     "DefectStore",
     "continuation_base",
     "open_defect_log",
+    "record_step_in_defects",
 ]
