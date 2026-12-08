@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 from dev_org.core import tmux_views
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from datetime import datetime
 
     from dev_org.core.log import LogRecord
@@ -80,6 +80,7 @@ class TmuxSessions:
         run: Callable[[list[str]], TmuxResult] | None = None,
         view_command: str | Callable[[dict[str, object]], str] | None = None,
         history_command: str | Callable[[dict[str, object]], str] | None = None,
+        window_commands: Mapping[str, str] | None = None,
     ) -> None:
         """Bind the service to a tmux runner and the pane's live view command.
 
@@ -91,11 +92,16 @@ class TmuxSessions:
         the engine's own session history for the task (issue #155); it is a
         template containing ``{task_id}`` (or a callable), rendered per row so
         the operator switches panes to the transcript while the engine keeps
-        its stdio.
+        its stdio. ``window_commands`` maps a role window's name to the pane
+        command it runs — ``status`` (the overview) and ``loop`` (``dev-org
+        log --follow``) in the one ``devorg`` session (TMUX-R13); a role with
+        no entry runs a plain shell. The caller (the CLI/service) picks these,
+        so the adapter never names a concrete command itself.
         """
         self.run = run or self._run
         self.view_command = view_command
         self.history_command = history_command
+        self.window_commands = dict(window_commands) if window_commands else {}
 
     def apply(self, rows: list[dict[str, object]]) -> tuple[list[str], list[str]]:
         """Reconcile one session per active row; return ``(names, diagnostics)``.
@@ -317,6 +323,12 @@ class TmuxSessions:
         code, out = self.run(["tmux", "set-option", "-t", DEVORG, "renumber-windows", "off"])
         if code != 0:
             diagnostics.append(f"{DEVORG}: cannot pin renumber-windows: {out.strip()}")
+        # TMUX-R20: a window with several clients of different widths follows
+        # the one used last, never the widest. It is a session option, set on
+        # dev-org's own session only, never the operator's configuration.
+        code, out = self.run(["tmux", "set-option", "-t", DEVORG, "window-size", "latest"])
+        if code != 0:
+            diagnostics.append(f"{DEVORG}: cannot set window-size latest: {out.strip()}")
         return diagnostics
 
     def _ensure_role_window(self, role: str, index: int) -> list[str]:
@@ -326,14 +338,19 @@ class TmuxSessions:
         unclaimed window already at the fixed index (the fresh session's
         initial window) is reused rather than duplicated; otherwise a new
         window is created and moved to the index. The mark and the index are
-        then set exactly, so the role and screen never disagree (TMUX-R7).
+        then set exactly, so the role and screen never disagree (TMUX-R7). A
+        role with a ``window_commands`` entry runs that command in its pane
+        (TMUX-R13); a reused initial window is respawned onto it.
         """
         diagnostics: list[str] = []
+        command = self._role_command(role)
         window_id = self._window_for(role=role)[0]
+        reused = False
         if window_id is None:
             window_id = self._first_unclaimed()
+            reused = window_id is not None
         if window_id is None:
-            spawned, created = self._spawn_window(role)
+            spawned, created = self._spawn_window(role, command)
             if spawned is None:
                 diagnostics.append(f"{DEVORG}: cannot create the {role} window: {created}")
             else:
@@ -347,18 +364,30 @@ class TmuxSessions:
             )
             if code != 0:
                 diagnostics.append(f"{DEVORG}: cannot mark {role}: {out.strip()}")
+        if window_id is not None and command is not None and reused:
+            code, out = self.run(
+                ["tmux", "respawn-pane", "-t", f"{_window_target(window_id)}.0", "-k", command]
+            )
+            if code != 0:
+                diagnostics.append(f"{DEVORG}: cannot start the {role} view: {out.strip()}")
         return diagnostics
 
-    def _spawn_window(self, name: str) -> tuple[str | None, str]:
+    def _role_command(self, role: str) -> str | None:
+        """The pane command a role window runs, or None for a plain shell."""
+        return self.window_commands.get(role)
+
+    def _spawn_window(self, name: str, command: str | None = None) -> tuple[str | None, str]:
         """Create a new ``devorg`` window named ``name``; return ``(id, error)``.
 
         A window is created at the next free index and returned by its window
         id (``new-window -P``), never by name or position (TMUX-R26); the caller
-        places it at its final index with ``_place_window``.
+        places it at its final index with ``_place_window``. ``command``, when
+        given, is what its pane runs (TMUX-R13).
         """
-        code, out = self.run(
-            ["tmux", "new-window", "-d", "-P", "-F", "#{window_id}", "-t", f"={DEVORG}", "-n", name]
-        )
+        base = ["tmux", "new-window", "-d", "-P", "-F", "#{window_id}", "-t", f"={DEVORG}", "-n", name]
+        if command is not None:
+            base.append(command)
+        code, out = self.run(base)
         if code != 0:
             return None, out.strip()
         window_id = out.strip()
