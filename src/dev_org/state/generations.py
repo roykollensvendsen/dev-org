@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 from dataclasses import dataclass, field
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as package_version
@@ -179,6 +180,24 @@ def install_generation(root: Path | None, generation: int, twin: Mapping[str, ob
     (GEN-R34 to GEN-R37).
     """
     return write_record(root, generation, twin)
+
+
+def install_candidate_program(root: Path | None, generation: int, program: Path) -> Path:
+    """Install the candidate's program under ``generations/<n>/bin/dev-org`` (GEN-R31, GEN-R32).
+
+    Once the last slice is done, the parent installs the candidate as
+    ``~/.local/state/dev-org/generations/<n>/bin/dev-org`` (GEN-R31). Only the
+    installed program — copied from **outside** the state folder, never read
+    back from the plain ``dev-org`` — and the record are written under
+    ``generations/<n>/`` (GEN-R31); the ``current`` link is not moved, because
+    the switch is the owner's (GEN-R34).
+    """
+    directory = _root(root) / str(generation)
+    bin_dir = directory / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    target = bin_dir / "dev-org"
+    shutil.copy2(program, target)
+    return target
 
 
 @dataclass(frozen=True)
