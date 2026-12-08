@@ -21,6 +21,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
+from dev_org.voice.news import NewsStore, news_item
 from dev_org.voice.say import parse_time
 
 if TYPE_CHECKING:
@@ -1055,6 +1056,19 @@ class LookService:
     def _overlay_path(self) -> Path | None:
         """Where steer effects are kept between starts, when known."""
         return self.state_dir / "voice" / "steer-effects.json" if self.state_dir else None
+
+    def hand_news(self) -> dict[str, Any] | None:
+        """The one news item a new need produced, or None when none began.
+
+        This is the "new way for a plug-in to add to the bridge's news"
+        (OD-VOICE-7): reading the records also sees whether something began
+        to need the operator, and when it did, one item is handed out once,
+        in the bridge's own time (VOICE-R23). It changes nothing about any
+        look tool's answer; it is the side channel the bridge reads.
+        """
+        snapshot, now = self._snapshot()
+        store = NewsStore(self.state_dir)
+        return news_item(snapshot, store, now=now)
 
     def _load_overlay(self) -> dict[str, Any]:
         """The steer effects an earlier start left in the state directory."""

@@ -3,9 +3,12 @@
 The bridge starts this package as an MCP server over standard input and
 output. :mod:`dev_org.voice.instruction` holds the frozen instruction
 text and the operator's approval of the surface (VOICE-R31);
-:mod:`dev_org.voice.look` owns the six look tools and their fields,
+:mod:`dev_org.voice.look` owns the six look tools and the news channel
+that hands the bridge one item when a need begins (VOICE-R23);
 :mod:`dev_org.voice.steer` owns the three steer tools,
 :mod:`dev_org.voice.codes` owns the one-time codes behind their yes,
+:mod:`dev_org.voice.news` owns the news item and its "said once" mark,
+:mod:`dev_org.core.lead_session` owns the words lane to the lead session,
 :mod:`dev_org.voice.say` owns every word that is read aloud, and
 :mod:`dev_org.voice.plugin` is the thin adapter that declares the
 nine tools and hands each call to them.
