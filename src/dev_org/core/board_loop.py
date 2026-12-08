@@ -76,6 +76,7 @@ class BoardLoop:
         log: LoopLog | None = None,
         keep_board: Callable[[list[BoardIssue]], None] | None = None,
         held_issues: Callable[[], Mapping[str, str]] | None = None,
+        post_delivery: Callable[[object], object] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -111,6 +112,15 @@ class BoardLoop:
         session; when it cannot be read, the loop picks nothing this look
         rather than risk a second owner (issue #406). It is optional so an
         embedder that tracks no live sessions keeps the old surface.
+
+        ``post_delivery`` is the caller's step run right after a delivery has
+        returned (t-GH-439): the delivery record is fresh then, so the caller
+        can wire the post-PR lifecycle — ``promote_if_green`` for a draft the
+        record and checks have since made ready, and ``finalize_merged`` for
+        an issue whose PR has merged — without the loop seeing a board or
+        gateway. The loop only knows a callable, so the caller's closures
+        carry the adapter (ADR-DEV-012). It receives the delivery's result
+        and its return value rides on the ``loop.delivered`` event.
         """
         self.fetch = fetch
         self.deliver = deliver
@@ -120,6 +130,7 @@ class BoardLoop:
         self.log = log
         self.keep_board = keep_board
         self.held_issues = held_issues
+        self.post_delivery = post_delivery
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
         self._running_issues: list[int] = []
@@ -285,7 +296,11 @@ class BoardLoop:
             self._emit("loop.failed", {"external_id": chosen.external_id, "error": str(error)})
             raise
         else:
-            self._emit("loop.delivered", {"external_id": chosen.external_id, "result": str(result)})
+            post = self.post_delivery(result) if self.post_delivery is not None else None
+            self._emit(
+                "loop.delivered",
+                {"external_id": chosen.external_id, "result": str(result), "post": post},
+            )
         finally:
             # The delivery is no longer in flight once deliver() has returned
             # (the runner is synchronous: a PR is open, or the attempt failed),

@@ -591,6 +591,19 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   the step-1 mandatory statement includes the three insight capabilities and
   a delivery that adds or removes an acceptance test must update the backlog
   pilot statement in the same PR (t-GH-217).
+- The post-PR lifecycle of a delivery, so a finished delivery never stalls
+  as a draft and a merged one is never delivered again (issue #439, epic
+  #198; GIT-R20, GIT-R23, GIT-R24, BOARD-R25). A draft pull request dev-org
+  opened leaves its draft and sheds its `partial` and `needs:split` labels
+  in the same step, but only when the delivery record calls it complete
+  *and* every check has passed — the merge decision stays a separate one
+  (OD-GIT-2). After a delivery's pull request merges, dev-org closes the
+  issue it served, drops its `ready` label so the loop never re-picks it,
+  and ticks each acceptance-criterion box the merged pull request showed
+  as checked, matched by number; when the issue's criteria changed after
+  the body was written, nothing is ticked. The delivery runner carries the
+  new steps (`promote_if_green`, `finalize_merged`); the loop drives a
+  caller's post-delivery step through a new `post_delivery` hook.
 
 ### Changed
 

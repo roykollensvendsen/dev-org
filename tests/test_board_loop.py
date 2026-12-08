@@ -219,6 +219,32 @@ def test_the_loop_records_choices_and_results_as_events():
     assert picked == ["4"]
 
 
+def test_the_loop_runs_the_post_delivery_step_with_the_deliverys_result():
+    """A post-delivery hook runs right after a delivery, with its result (t-GH-439).
+
+    The caller wires the post-PR lifecycle (taking a draft out of draft when
+    the record and checks are complete, finalizing a merged issue) through
+    this one hook, so the loop drives it without seeing a board or gateway;
+    its return rides on the ``loop.delivered`` event. A loop without the hook
+    keeps the old surface.
+    """
+    seen: list[object] = []
+
+    def after_delivery(result: object) -> object:
+        seen.append(result)
+        return {"finalized": True}
+
+    loop, recorded, sleeps = make_loop([issue("4", labels=("type:delivery",))])
+    loop.post_delivery = after_delivery
+
+    run_with(loop, sleeps, max_cycles=1)
+
+    assert seen == ["PR-4"]  # the hook saw the delivery's own result
+    delivered = [payload for kind, payload in recorded.events if kind == "loop.delivered"]
+    assert delivered
+    assert delivered[0]["post"] == {"finalized": True}
+
+
 def test_the_loop_writes_an_event_when_nothing_is_eligible():
     loop, recorded, sleeps = make_loop([issue("5", labels=("type:epic",))])
 
