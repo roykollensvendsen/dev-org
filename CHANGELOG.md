@@ -24,6 +24,21 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   never pushed again, matching VOICE-E10 and the no-credit variant of
   VOICE-E19. The bridge that plays the news and holds the lead's address
   is the operator's separate program and is not built here.
+- The status line of `devorg`, drawn by dev-org on its own session (issue
+  #409, epic #198; TMUX-R5, TMUX-R7, TMUX-R8 and TMUX-R9 in the outside-in
+  specification). The one pure renderer draws line 1 of `dev-org status`,
+  never cut, then each window as its name and mark one space apart with the
+  current window in brackets, `devorg` at the right from 80 columns, a space
+  and `stale` in place of a window's mark when its last drawing is more than
+  30 seconds behind tmux's clock (`STALE:` when the window is status itself),
+  and the waiting-windows-only fallback when the head and the whole list do
+  not fit the client (TMUX-E2, TMUX-E3, TMUX-E9, TMUX-E12, TMUX-E19,
+  TMUX-E21, TMUX-E22). A view writes its window's options as it draws —
+  `@devorg_drawn` from the real clock, its state and its mark — and dev-org
+  writes only its own session's `@devorg_head`, so a mark and its screen
+  never disagree; outside text's `#` is doubled and control characters and
+  escapes are drawn as `?`. None of these writes ever touches a global option
+  or the operator's own sessions.
 
 - The switch: install the candidate, judge it in a temporary home, and
   the four lines (issue #432, epic #198; GEN-R31 and GEN-R33 to GEN-R35

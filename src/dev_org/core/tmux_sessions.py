@@ -17,6 +17,7 @@ without a tmux server and never touches the ACP channel.
 from __future__ import annotations
 
 import subprocess
+import time
 from typing import TYPE_CHECKING
 
 from dev_org.core import tmux_views
@@ -157,6 +158,57 @@ class TmuxSessions:
                 self.run(["tmux", "kill-session", "-t", name])
                 removed.append(name)
         return removed
+
+    def write_window_drawn(
+        self,
+        target: str,
+        state: str,
+        mark: str,
+        *,
+        drawn_at: int | None = None,
+    ) -> list[str]:
+        """Record one window's state, mark, and its drawing time (TMUX-R7, R8).
+
+        A view writes these on its own window as it draws, so mark and screen
+        never disagree (TMUX-R7). ``@devorg_drawn`` is the real time in whole
+        seconds since 1970 — never the fixture's time — so the status line can
+        tell a stale view from the tmux clock (TMUX-R8). State and mark are
+        cleaned for a tmux option (control characters and an escape drawn as
+        ``?``); a mark is one of the vocabulary's own marks, which never holds
+        a ``#``. ``drawn_at`` is the time to
+        write, taken from the real clock when absent; a test passes its own to
+        fix the moment, but the default is always real. Only the window is
+        touched (``-w``, no global option), and the session it belongs to is
+        never the operator's. A failure is a diagnostic, never raised.
+        """
+        moment = drawn_at if drawn_at is not None else int(time.time())
+        diagnostics: list[str] = []
+        values = {
+            "@devorg_state": tmux_views.clean_text(state),
+            "@devorg_mark": tmux_views.clean_text(mark),
+            "@devorg_drawn": str(moment),
+        }
+        for key, value in values.items():
+            code, out = self.run(["tmux", "set-option", "-w", "-t", target, key, value])
+            if code != 0:
+                diagnostics.append(f"{target}: cannot set {key}: {out.strip()}")
+        return diagnostics
+
+    def install_status_line(self, head: str) -> list[str]:
+        """Write line 1 of ``dev-org status`` as the session's ``@devorg_head``.
+
+        The status line shows this head — word for word, never cut — followed
+        by the windows (TMUX-R5). The head is drawn with control characters as
+        ``?`` and every ``#`` doubled, because the session's own status format
+        will read it as a value and tmux must not treat it as a format escape
+        (TMUX-R7). dev-org writes only its own session's option, never a global
+        one and never the operator's. A failure is a diagnostic, never raised.
+        """
+        value = tmux_views.doubled(tmux_views.clean_text(head))
+        code, out = self.run(["tmux", "set-option", "-t", DEVORG, "@devorg_head", value])
+        if code != 0:
+            return [f"{DEVORG}: cannot set @devorg_head: {out.strip()}"]
+        return []
 
     def apply_delivery_needs(
         self,

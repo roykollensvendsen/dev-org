@@ -50,6 +50,13 @@ REDRAW_INTERVAL_S = 5
 #: than this (TMUX-R12).
 LOG_STALE_AFTER_S = 15
 
+#: A status-line window reads ``stale`` when its ``@devorg_drawn`` is more
+#: than this many seconds behind tmux's own clock (TMUX-R8).
+STATUS_STALE_AFTER_S = 30
+
+#: From this width the status line stands ``devorg`` at the right (TMUX-R5).
+STATUS_RIGHT_FROM = 80
+
 #: The header rows that can give way, in the order they go (TMUX-R14).
 GIVE_WAY_ORDER = (7, 6, 5, 4, 3, 8)
 
@@ -107,6 +114,70 @@ def clean_text(text: str) -> str:
 def starting_line(issue: int) -> str:
     """What a new pane shows until its first drawing (TMUX-R11)."""
     return f"#{issue} view starting"
+
+
+def doubled(text: str) -> str:
+    """Outside text made tmux-format-safe: every ``#`` doubled (TMUX-R7)."""
+    return text.replace("#", "##")
+
+
+@dataclass(frozen=True)
+class StatusWindow:
+    """One window of the devorg session, as the status line draws it.
+
+    ``name`` is what the status line shows (``status``, ``loop`` or the issue
+    number); ``mark`` is that window's mark, empty for windows 0 and 1 except
+    ``loop?`` while a pause needs the operator. ``current`` and ``stale`` are
+    the window's place in the line; ``waits`` says the window waits on the
+    operator (it carries ``@waiting``, or is the paused ``loop`` that needs
+    the operator), so it survives the narrow fallback (TMUX-R5).
+    """
+
+    name: str
+    mark: str = ""
+    current: bool = False
+    stale: bool = False
+    waits: bool = False
+
+
+def status_line(
+    head: str,
+    windows: Sequence[StatusWindow],
+    *,
+    width: int,
+    session: str = "devorg",
+) -> str:
+    """The status line of the devorg session from its head and windows (TMUX-R5).
+
+    ``head`` is line 1 of ``dev-org status``, never cut, then one space and
+    each window as its name and mark one space apart, the current window in
+    brackets. Windows 0 and 1 carry no mark, except ``loop`` while a pause
+    needs the operator (``loop?``). A stale window shows a space and ``stale``
+    in place of its mark (TMUX-R8); when window 0 is stale the line starts
+    with ``STALE:``. From 80 columns ``devorg`` stands at the right. When the
+    head and the whole list do not fit the width, the list keeps only the
+    windows that wait on the operator, in index order, the current one in
+    brackets if it is among them (a list that still does not fit is cut by
+    tmux with ``<``/``>``, never here).
+    """
+    width = max(width, 1)
+
+    def token(win: StatusWindow) -> str:
+        body = f"{win.name} stale" if win.stale and win.mark else f"{win.name}{win.mark}"
+        return f"[{body}]" if win.current else body
+
+    def compose(shown: Sequence[StatusWindow]) -> str:
+        parts = [head, *[token(win) for win in shown]]
+        return " ".join(parts)
+
+    if any(win.name == "status" and win.stale for win in windows):
+        head = f"STALE: {head}"
+    line = compose(windows)
+    if display_width(line) > width:
+        line = compose([win for win in windows if win.waits])
+    if width >= STATUS_RIGHT_FROM and display_width(line) + display_width(" " + session) <= width:
+        line = line + " " * (width - display_width(line) - display_width(session)) + session
+    return line
 
 
 def opens_window(records: Sequence[LogRecord], issue: int) -> bool:
@@ -1110,12 +1181,17 @@ __all__ = [
     "GIVE_WAY_ORDER",
     "LOG_STALE_AFTER_S",
     "REDRAW_INTERVAL_S",
+    "STATUS_RIGHT_FROM",
+    "STATUS_STALE_AFTER_S",
+    "StatusWindow",
     "clean_text",
     "display_width",
+    "doubled",
     "in_place_frame",
     "needs_kind",
     "opens_window",
     "render_delivery_window",
     "starting_line",
+    "status_line",
     "window_options",
 ]
