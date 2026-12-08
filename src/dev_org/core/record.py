@@ -92,7 +92,7 @@ class RecordError(ValueError):
 # ---------------------------------------------------------------------------
 
 
-def validate(twin: Mapping[str, object]) -> None:  # noqa: C901 - one list of refusals, in the page's order
+def validate(twin: Mapping[str, object]) -> None:  # noqa: C901, PLR0912 - one list of refusals, in the page's order
     """Raise :class:`RecordError` unless ``twin`` holds the shape of GEN-E15.
 
     Only what the stable words fix is checked: the schema name, the verdict,
@@ -127,6 +127,14 @@ def validate(twin: Mapping[str, object]) -> None:  # noqa: C901 - one list of re
     if needs_you is not None and not isinstance(needs_you, list):
         message = "needs_you is not a list"
         raise RecordError(message)
+    next_text = twin.get("next")
+    if next_text is not None:
+        if not isinstance(next_text, str):
+            message = f"next is {next_text!r}, not a string or null"
+            raise RecordError(message)
+        if twin.get("verdict") != "refused":
+            message = "only a refused record has a NEXT block (GEN-R39)"
+            raise RecordError(message)
 
 
 def as_dict(value: object) -> Mapping[str, object]:
@@ -174,6 +182,10 @@ def render(twin: Mapping[str, object]) -> str:
     lines.extend(_scorecard(twin, scorecard))
     lines.append("")
     lines.extend(_needs_you(needs_you))
+    next_text = twin.get("next")
+    if verdict == "refused" and next_text:
+        lines.append("")
+        lines.extend(_next_block(str(next_text)))
     return "\n".join(lines) + "\n"
 
 
@@ -501,6 +513,36 @@ def _needs_you(needs_you: list[object]) -> list[str]:
         title = f"#{issue} " if issue is not None else ""
         lines.append(f"? {title}{asks}")
         lines.extend(f"  {line}" for line in as_list(item.get("lines")))
+    return lines
+
+
+#: Where a NEXT block's value starts: after ``NEXT`` and the three spaces GEN-E13 shows.
+_NEXT_COLUMN = 7
+
+#: The total width a NEXT line wraps at, as GEN-E13 wraps the refused record's.
+_NEXT_WIDTH = 70
+
+
+def _next_block(text: str) -> list[str]:
+    """The ``NEXT`` block a refused record ends with, as GEN-E13 shows it.
+
+    ``NEXT`` and the value start the first line; every further line starts at
+    the same value column, so the block reads as one paragraph. The block is
+    what the parent says becomes the work of the next build (GEN-E13).
+    """
+    prefix = "NEXT" + " " * (_NEXT_COLUMN - len("NEXT"))
+    continuation = " " * _NEXT_COLUMN
+    lines: list[str] = []
+    current = ""
+    for word in text.split(" "):
+        candidate = word if not current else f"{current} {word}"
+        if current and len(prefix + candidate) > _NEXT_WIDTH:
+            lines.append(prefix + current)
+            prefix = continuation
+            current = word
+        else:
+            current = candidate
+    lines.append(prefix + current)
     return lines
 
 

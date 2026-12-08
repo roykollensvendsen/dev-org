@@ -8,6 +8,26 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The switch: install the candidate, judge it in a temporary home, and
+  the four lines (issue #432, epic #198; GEN-R31 and GEN-R33 to GEN-R35
+  in the outside-in specification). Once the last slice is done, the
+  parent installs the candidate under `generations/<n>/bin/dev-org` —
+  a copy from outside the state folder, so the plain `dev-org` never
+  reaches the candidate — and only the installed program and the record
+  are written under `generations/<n>/`; the `current` link is never
+  moved here, because the switch is the owner's. Each judge run gets a
+  temporary home of its own: two folders (XDG_CONFIG_HOME and
+  XDG_STATE_HOME) and a copy of the installed program, gone when the
+  run returns, so no run touches the operator's folders (DEL-R38) and
+  no board, tmux session or working copy is opened (GEN-R33). The
+  parent writes the record whole: a qualified record carries the one
+  `needs_you` question `Switch to generation <n>?` of kind `question`
+  and the four lines of GEN-R35, printed at the end of the record
+  (GEN-E14's lines with the generation's number; going back is the
+  same four with the parent's number); a refused candidate costs
+  nothing — its record reads `refused` with a `NEXT` block (GEN-R39,
+  GEN-E13), and nothing is switched or removed.
+
 - The voice plug-in's surface is frozen, and only the operator can thaw
   it (issue #416, epic #198; VOICE-R28, VOICE-R31, VOICE-R32 and VOICE-R34
   in the outside-in specification): the nine tools' names, inputs,

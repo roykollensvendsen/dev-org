@@ -30,6 +30,21 @@ from dev_org.core.delivery import DeliveryError, DeliveryRunner
 from dev_org.core.epic_bootstrap import MARKER, DuplicateEpicError, EpicBoard, EpicBootstrap
 from dev_org.core.evaluation import CountingCi, ReplayEvaluator, ReplayEvent, ReplayReport
 from dev_org.core.extensions import Extension, ExtensionLifecycle
+from dev_org.core.generation_switch import (
+    CD_LINE,
+    START_LINE,
+    STOP_LINE,
+    Home,
+    four_lines,
+    judge_in_temporary_home,
+    link_line,
+    needs_you_item,
+    qualified_record,
+    refused_record,
+    say_for,
+    switch_block,
+    temporary_home,
+)
 from dev_org.core.handover import HandoverError, HandoverService
 from dev_org.core.lifecycle import TaskLifecycle
 from dev_org.core.log import (
@@ -96,6 +111,7 @@ from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.state.models import Reservation, Task
 
 __all__ = [
+    "CD_LINE",
     "DEFAULT_RISK_RULES",
     "DEFAULT_RULES_VERSION",
     "DEFAULT_SHADOW_ROUNDS",
@@ -109,6 +125,8 @@ __all__ = [
     "READY_LABEL",
     "SNAPSHOT_SCHEMA",
     "STALE_AFTER",
+    "START_LINE",
+    "STOP_LINE",
     "ActivationGates",
     "ActivationRefusedError",
     "ActivationService",
@@ -139,6 +157,7 @@ __all__ = [
     "HandoverError",
     "HandoverService",
     "HealthCheck",
+    "Home",
     "ImprovementBudget",
     "InvalidRecordError",
     "LeaseRefusedError",
@@ -192,16 +211,25 @@ __all__ = [
     "WorkspaceConflictError",
     "effective",
     "eligible",
+    "four_lines",
     "has_expected_files",
     "higher_risk",
     "independent_review_required",
+    "judge_in_temporary_home",
+    "link_line",
     "make_merge_policy",
     "make_record",
+    "needs_you_item",
     "parse_blocked_by",
+    "qualified_record",
     "ready_reasons",
+    "refused_record",
     "review_summary",
     "risk_from_declaration",
     "risk_from_labels",
     "risk_section",
+    "say_for",
     "select",
+    "switch_block",
+    "temporary_home",
 ]
