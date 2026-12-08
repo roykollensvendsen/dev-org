@@ -722,7 +722,7 @@ Today: `steer` with no session prints "no engine session recorded" and exits 0.
 ### Help, and names that come and go
 
 **CLI-R29** `target` Every help text has the same parts in this order: purpose, usage, at most three sentences, examples, options, exit codes, see also. Its examples can be typed as they stand. It cites no issue and no code name. `dev-org --version` prints the version. See CLI-E11 and CLI-E12.
-Today: the help of `follow` cites three issues and a code name, and `--version` is refused.
+Today: the help of `follow` cites three issues and a code name. `dev-org --version` prints the version.
 
 **CLI-R30** `built` The argument parser and shell completion take every command and every option from one table, so both name the same commands and options. An option that belongs to another command is refused. See CLI-E15.
 Proven by `tests/test_cli_completion.py::test_the_command_table_is_one_consistent_set`, `tests/test_cli_completion.py::test_bash_completion_lists_every_commands_options` and `tests/test_cli_completion.py::test_a_foreign_option_is_refused_for_a_command_that_does_not_take_it`.

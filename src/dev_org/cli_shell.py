@@ -13,6 +13,7 @@ the command modules and the composition root may import it without a cycle.
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import re
 import sys
@@ -160,6 +161,41 @@ def render_error(error: CliError) -> None:
         print("\n".join(lines), file=sys.stderr, flush=True)  # noqa: T201 - the shell prints
 
 
+def error_object(error: CliError) -> dict[str, object]:
+    """One ``dev-org.error.v1`` object (CLI-R35, CLI-E22).
+
+    A command that printed with ``--json`` renders its error as one object on
+    stderr instead of the three lines of CLI-R7, carrying the same exit code
+    and the same ``code``. The name is shared so every command that handles
+    ``--json`` builds the same shape.
+    """
+    return {
+        "schema": "dev-org.error.v1",
+        "code": str(error.code),
+        "exit": int(error.exit),
+        "error": error.message,
+        "why": error.why,
+        "next": error.next,
+    }
+
+
+def json_error(error: CliError) -> int:
+    """Render one error as a ``dev-org.error.v1`` object on stderr, and exit.
+
+    Returns the error's own exit code, so ``--json`` keeps the page's meaning
+    (an error is still the same answer, with the same code, in a shape a
+    program reads).
+    """
+    with contextlib.suppress(BrokenPipeError, OSError):
+        print(json.dumps(error_object(error), ensure_ascii=False), file=sys.stderr, flush=True)  # noqa: T201
+    return int(error.exit)
+
+
+def json_result(obj: dict[str, object]) -> None:
+    """One JSON object on stdout, flushed so a closed reader ends the command."""
+    result(json.dumps(obj, ensure_ascii=False, default=str))
+
+
 def run[A](handler: Callable[[A], int], args: A) -> Exit:
     """Run one command, turning its error into the shell's shape and code."""
     try:
@@ -250,9 +286,12 @@ __all__ = [
     "Exit",
     "checked",
     "end_on_closed_stdout",
+    "error_object",
     "failed",
     "hint",
     "issue_arg",
+    "json_error",
+    "json_result",
     "no_such_issue",
     "not_allowed",
     "not_built",
