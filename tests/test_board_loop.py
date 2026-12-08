@@ -652,6 +652,94 @@ def test_local_board_drives_the_selection_end_to_end():
         assert select(issues).external_id == "62"
 
 
+def test_the_loop_skips_an_issue_a_live_session_holds():
+    """A held issue is never started; the skip names its session (issue #406).
+
+    The Dec 7 night: a session dispatched for an issue restarted
+    mid-suite, the issue stayed open, and a fresh loop would have started
+    a second owner and run its own implementation of the same issue onto
+    the same branch. The loop's held-issue gate takes the caller's answer
+    to "which open issues does a live delivery session hold" and skips
+    each one with a reason naming its session, so no second owner starts;
+    a free issue is still picked.
+    """
+    recorded = Recorded()
+    sleeps: list[float] = []
+
+    def held() -> dict[str, str]:
+        return {"1": "ses-abc123"}
+
+    loop = BoardLoop(
+        fetch=lambda: [
+            issue("1", labels=("prio:1",), body="- src/one.py\n"),
+            issue("2", labels=("prio:2",), body="- src/two.py\n"),
+        ],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        held_issues=held,
+    )
+
+    deliveries = run_with(loop, sleeps, max_cycles=1)
+
+    assert deliveries == 1
+    assert recorded.started == ["2"]  # the free issue won; the held one never started
+    skipped = [e for e in recorded.events if e[0] == "loop.skipped"]
+    held_skip = next(e for _, e in skipped if e["external_id"] == "1")
+    assert "ses-abc123" in str(held_skip["reason"])  # the reason names the session
+
+
+def test_the_loop_picks_an_issue_no_live_session_holds():
+    """With no live session recorded for the issue, it is picked.
+
+    The held-issue gate is only a hold: an issue no live session holds is
+    chosen exactly as before (issue #406 AC2). A caller that records no live
+    sessions keeps handing the gate an empty answer and nothing changes.
+    """
+    recorded = Recorded()
+    sleeps: list[float] = []
+
+    loop = BoardLoop(
+        fetch=lambda: [issue("7", labels=("type:delivery",))],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        held_issues=dict,  # no live session holds any issue
+    )
+
+    deliveries = run_with(loop, sleeps, max_cycles=1)
+
+    assert deliveries == 1
+    assert recorded.started == ["7"]
+
+
+def test_an_unreadable_held_issue_source_picks_nothing():
+    """When the held-issue source cannot be read, the loop picks nothing.
+
+    The collision the gate prevents (issue #406) costs more than a quiet
+    cycle: if the loop cannot tell which issues a live session holds, the
+    safe answer is not to start a second owner. So an unreadable source
+    yields no pick and a ``loop.held_unknown`` event, in the same fail-closed
+    spirit as an unreadable board (BOARD-R39).
+    """
+    recorded = Recorded()
+
+    def broken() -> dict[str, str]:
+        msg = "the session store is locked"
+        raise OSError(msg)
+
+    loop = BoardLoop(
+        fetch=lambda: [issue("1", labels=("type:delivery",))],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        held_issues=broken,
+    )
+
+    deliveries = loop.run(max_cycles=1, sleep=lambda _seconds: None, interval_s=60)
+
+    assert deliveries == 0
+    assert recorded.started == []
+    assert any(kind == "loop.held_unknown" for kind, _ in recorded.events)
+
+
 def test_the_loop_reports_interference_skips_as_events():
     """AC2: an interference skip appears in the loop's event stream (flow).
 
