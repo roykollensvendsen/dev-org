@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core.log import word_for
@@ -188,6 +188,45 @@ def opens_window(records: Sequence[LogRecord], issue: int) -> bool:
     overview and log windows show it instead.
     """
     return any(record.issue == issue and record.event_type == "delivery.started" for record in records)
+
+
+def open_window_issues(records: Sequence[LogRecord]) -> list[int]:
+    """The issues that should currently carry a delivery window (TMUX-R3).
+
+    Every issue that has started a delivery and has not finished it is one:
+    the window opens at the first ``delivery.started`` and stays until the
+    delivery's ``cleanup.done`` (TMUX-R22), so an issue whose clean-up is the
+    newest word drops out. A refusal before any engine runs opens no window,
+    and a merged-cleaned delivery has none either. The order is the issues
+    sorted by number, so the caller draws a stable list.
+    """
+    live: dict[int, bool] = {}
+    for record in records:
+        issue = record.issue
+        if issue is None:
+            continue
+        if record.event_type == "delivery.started":
+            live[issue] = True
+        elif record.event_type == "cleanup.done":
+            live[issue] = False
+    return sorted(issue for issue, open_ in live.items() if open_)
+
+
+def window_state_key(records: Sequence[LogRecord], issue: int) -> str | None:
+    """The value a delivery window of ``issue`` currently draws; None when none.
+
+    The loop compares this against the last value it drew to tell whether a
+    window the operator closed should come back: it comes back only for a
+    state *change* (TMUX-R23). The key is the header facts the view draws from
+    the log — the state word, the attempt and the needs kind — enough to tell
+    "still the same delivery to the eye" from "something has moved".
+    """
+    issue_records = [record for record in records if record.issue == issue]
+    if not opens_window(records, issue):
+        return None
+    facts = _facts(records, issue_records, read_at=datetime.now(UTC))
+    number = facts.current_attempt or facts.state
+    return f"{facts.state}:{number}:{facts.need_kind or ''}"
 
 
 def in_place_frame(lines: Sequence[str], *, clear: bool = False) -> str:
@@ -1189,9 +1228,11 @@ __all__ = [
     "doubled",
     "in_place_frame",
     "needs_kind",
+    "open_window_issues",
     "opens_window",
     "render_delivery_window",
     "starting_line",
     "status_line",
     "window_options",
+    "window_state_key",
 ]

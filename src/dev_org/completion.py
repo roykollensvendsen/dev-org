@@ -38,6 +38,7 @@ class Option:
 #: as the *words* a completion offers. Order is the command list order.
 COMMAND_HELP: dict[str, str] = {
     "approve": "carry out an issue's newest split proposal, exactly once",
+    "attach": "go to dev-org's tmux session, or to one delivery",
     "check": "run the repository's fast checks (the same lines CI runs)",
     "compare": "compare actors by workload measures, with the data basis stated",
     "completion": "print a shell completion script for bash or zsh",
@@ -116,6 +117,7 @@ _IDENTITY: tuple[Option, ...] = (
 #: added by argparse itself and is always in the completion lists too.
 COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "approve": (_REPO, _DRY_RUN),
+    "attach": (),
     "check": (),
     "compare": (
         Option(

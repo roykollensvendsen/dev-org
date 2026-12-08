@@ -516,6 +516,18 @@ $ dev-org tmux --apply
 dev-org tmux: no deliveries in flight right now.
 ```
 
+`dev-org attach [<issue>]` goes to the one `devorg` session — creating what is
+missing first, then switching the client inside tmux or attaching outside, and
+showing the named issue's window when one is given. It refuses an argument
+that is not an issue number (CLI-R1):
+
+```console
+$ dev-org attach not-a-number
+error: "not-a-number" is not an issue number
+  why:  an issue is typed 13, or #13 in quotes
+  next: dev-org attach --help
+```
+
 <!-- not run: setup instructions for a fresh clone -->
 ```bash
 git clone https://github.com/roykollensvendsen/dev-org.git

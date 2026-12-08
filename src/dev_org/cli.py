@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 from dev_org import cli_shell
 from dev_org import service as _service
 from dev_org.commands import approve as _approve
+from dev_org.commands import attach as _attach
 from dev_org.commands import check as _check
 from dev_org.commands import compare as _compare
 from dev_org.commands import completion as _completion
@@ -64,6 +65,7 @@ DEFAULT_COMMAND = "status"
 #: appear in a worked example, so a verb cannot be added without one.
 COMMANDS: tuple[str, ...] = (
     "approve",
+    "attach",
     "check",
     "compare",
     "completion",
@@ -103,6 +105,7 @@ COMMANDS: tuple[str, ...] = (
 #: per-command help descriptions build_parser attaches.
 _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "approve": _approve.approve,
+    "attach": _attach.attach,
     "check": _check.check,
     "compare": _compare.compare,
     "completion": _completion.completion,
@@ -142,6 +145,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
 #: callers and tests invoke them directly; each is now implemented by its own
 #: command module.
 approve = _approve.approve
+attach = _attach.attach
 check = _check.check
 compare = _compare.compare
 completion = _completion.completion
@@ -292,6 +296,12 @@ def build_parser() -> argparse.ArgumentParser:
                 nargs="?",
                 help="the issue number whose newest split proposal to carry out",
             )
+        if name == "attach":
+            subparser.add_argument(
+                "issue",
+                nargs="?",
+                help="the issue number whose delivery window to show",
+            )
         for option in COMMAND_OPTIONS[name]:
             _add_option(subparser, option)
     return parser
@@ -319,6 +329,7 @@ def _workflow_epilog() -> str:
         "  pick    dev-org work                  (choose the next clear issue and deliver it)\n"
         "  watch   dev-org follow                (live event stream)\n"
         "  watch   dev-org tmux                  (work view as a tmux group)\n"
+        "  watch   dev-org attach                (go to the live devorg tmux session)\n"
         '  steer   dev-org steer --task t-GH-77 --text "..."   (into a live delivery)\n'
         "  review  dev-org session --task t-GH-77  (read a delivery's transcript)\n"
         "  review  dev-org follow --task t-GH-77  (that delivery's distinct steps)\n"

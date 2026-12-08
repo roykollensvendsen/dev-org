@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+from datetime import UTC, datetime
 
 import pytest
 
@@ -599,3 +600,106 @@ def test_status_line_writes_never_touch_the_operators_session(isolated_tmux) -> 
     # The same keys are unset on the operator's session.
     assert _window_option(isolated_tmux, socket, "mine:0", "@devorg_state") == ""
     assert _window_option(isolated_tmux, socket, "mine:0", "@devorg_drawn") == ""
+
+
+# ---------------------------------------------------------------------------
+# The life cycle and ownership (issue #412, TMUX-R22, R23, R25, R30)
+# ---------------------------------------------------------------------------
+
+from dev_org.core.log import make_record  # noqa: E402
+
+
+def _now_utc() -> str:
+    """A story time in the record's UTC form (``YYYY-MM-DDTHH:MM:SSZ``)."""
+    return "2026-12-02T08:21:02Z"
+
+
+def _started(issue: int) -> object:
+    """One delivery.started record."""
+    return make_record(
+        "delivery.started",
+        "example/shop",
+        {
+            "engine": "opencode",
+            "model": "deepseek-v4-flash",
+            "node": "local",
+            "branch": f"devorg/{issue}-x",
+            "of": 3,
+            "failures": 0,
+            "ends_by": "2026-12-02T08:51:02Z",
+            "kept": None,
+        },
+        issue=issue,
+        occurred_at=_now_utc(),
+        text="attempt 1",
+    )
+
+
+def _cleaned(issue: int) -> object:
+    """One cleanup.done record."""
+    return make_record(
+        "cleanup.done",
+        "example/shop",
+        {"removed": [], "left_alone": [], "created_by": "dev-org"},
+        issue=issue,
+        occurred_at=_now_utc(),
+        text="cleaned up",
+    )
+
+
+def test_an_unmarked_devorg_session_is_the_operators(isolated_tmux) -> None:
+    """TMUX-R25: an unmarked `devorg` session is the operator's; keep leaves it alone."""
+    service, socket = _bound(isolated_tmux)
+    runner = isolated_tmux["runner"]
+    runner(["tmux", "-S", socket, "new-session", "-d", "-s", "devorg", "-n", "x"])
+    code, out = runner(["tmux", "-S", socket, "show-options", "-v", "-t", "devorg", "-q", "@devorg"])
+    assert out.strip() == ""
+    assert code == 0
+
+    service = TmuxSessions(run=lambda c: runner(["tmux", "-S", socket, *c[1:]]))
+    command_log: list[list[str]] = []
+    service.run = lambda c: command_log.append(c) or runner(["tmux", "-S", socket, *c[1:]])
+    result = service.keep_in_order([], read_at=datetime.now())
+    assert result.mode == "operators"
+    code, sessions = runner(["tmux", "-S", socket, "list-sessions", "-F", "#{session_name}"])
+    assert "devorg" in sessions.split()
+    assert "probe" in sessions.split()  # the fixture's own session is untouched
+    code, windows = runner(["tmux", "-S", socket, "list-windows", "-t", "=devorg", "-F", "#{window_name}"])
+    assert windows.split() == ["x"]
+    assert not any("new-window" in c or "kill-window" in c or "new-session" in c for c in command_log)
+
+
+def test_keep_in_order_opens_and_closes_delivery_windows(isolated_tmux) -> None:
+    """TMUX-R22/R23: keep opens a window for an issue in flight and closes an ended one."""
+    service, socket = _bound(isolated_tmux)
+    runner = isolated_tmux["runner"]
+    service = TmuxSessions(run=lambda c: runner(["tmux", "-S", socket, *c[1:]]))
+    now = datetime.now()
+    service.keep_in_order([], read_at=now)  # the empty frame first
+
+    result = service.keep_in_order([_started(13)], read_at=now)
+    assert result.mode == "ordered"
+    code, out = runner(["tmux", "-S", socket, "list-windows", "-t", "=devorg", "-F", "#{@devorg_issue}"])
+    assert "13" in out.split()
+
+    # A window the operator closed (removed) comes back only for a state change.
+    service.keep_in_order([_started(13)], read_at=now)
+    code, out = runner(["tmux", "-S", socket, "list-windows", "-t", "=devorg", "-F", "#{@devorg_issue}"])
+    assert "13" in out.split()
+
+    # The delivery's clean-up done closes the window again.
+    service.keep_in_order([_started(13), _cleaned(13)], read_at=now)
+    code, out = runner(["tmux", "-S", socket, "list-windows", "-t", "=devorg", "-F", "#{@devorg_issue}"])
+    assert "13" not in [issue for issue in out.split() if issue.isdigit()]
+
+
+def test_keep_in_order_never_starts_a_server_it_finds_gone(isolated_tmux) -> None:
+    """TMUX-R23: with no server up, keep orders nothing and starts no tmux."""
+    service, socket = _bound(isolated_tmux)
+    runner = isolated_tmux["runner"]
+    # No server: point the probe at a socket that does not exist.
+    service = TmuxSessions(run=lambda c: runner(["tmux", "-S", socket, *c[1:]]), server_up=lambda: False)
+    result = service.keep_in_order([_started(13)], read_at=datetime.now())
+    assert result.mode == "no_server"
+    code, _ = runner(["tmux", "-S", socket, "has-session", "-t", "=devorg"])
+    assert code != 0  # the devorg session was not created

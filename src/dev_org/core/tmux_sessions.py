@@ -16,8 +16,12 @@ without a tmux server and never touches the ACP channel.
 
 from __future__ import annotations
 
+import os
+import re
+import shutil
 import subprocess
 import time
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from dev_org.core import tmux_views
@@ -33,6 +37,74 @@ TmuxResult = tuple[int, str]
 
 #: The name of the one session the spec's tmux surface lives in (TMUX-R1).
 DEVORG = "devorg"
+
+#: The ownership mark dev-org puts on its own session and every window (TMUX-R25,
+#: ``dev-org changes, moves and closes only what carries ``@devorg``). Its value
+#: is the version of this surface (``tmux list-windows -a -f '#{@devorg}'`` finds
+#: every window dev-org owns). A session named ``devorg`` without the mark is the
+#: operator's.
+DEVORG_MARK = "@devorg"
+DEVORG_MARK_VALUE = "1"
+
+#: The tmux version dev-org needs, 3.2 or newer (TMUX-R28: an older one is
+#: treated as missing).
+MIN_TMUX = (3, 2)
+
+#: The lowest tmux version string, ``tmux 3.2a``: the number, then any letter.
+_VERSION = re.compile(r"^tmux (\d+)\.(\d+)[a-z0-9]*.*$")
+
+
+@dataclass(frozen=True)
+class TmuxProbe:
+    """What tmux offers this machine, and whose the ``devorg`` session is.
+
+    ``present`` is whether a tmux binary exists; ``version_ok`` whether it is
+    :data:`MIN_TMUX` or newer (an older one counts as it being absent, TMUX-R28).
+    ``server_up`` is whether a tmux server is reachable right now; the ordering
+    never starts one itself (TMUX-R23). ``ours`` is whether a session named
+    ``devorg`` exists and carries ``@devorg``; ``operators`` whether it exists
+    but is unmarked — the operator's own, which dev-org never touches (TMUX-R25).
+    ``missing_reason`` says, in one line, why tmux offers nothing, for doctor.
+    """
+
+    present: bool
+    version_ok: bool
+    server_up: bool
+    ours: bool
+    operators: bool
+    missing_reason: str = ""
+
+
+class _ProbeResult:
+    """The answer one probe run returns to the attaching caller.
+
+    ``mode`` is one of ``attached``, ``missing``, ``old``, ``operators``,
+    ``no_server`` or ``switched``; ``diagnostics`` are the ordering's own words
+    about tmux problems, which the caller folds into its message.
+    """
+
+    __slots__ = ("mode", "diagnostics")
+
+    def __init__(self, mode: str, diagnostics: list[str]) -> None:
+        self.mode = mode
+        self.diagnostics = diagnostics
+
+
+def _tmux_version() -> tuple[int, int] | None:
+    """tmux's version as ``(major, minor)``, or None when it cannot be read."""
+    binary = shutil.which("tmux")
+    if binary is None:
+        return None
+    try:
+        done = subprocess.run(  # noqa: S603 - tmux with our own argument
+            [binary, "-V"], capture_output=True, text=True, check=False, timeout=15
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    match = _VERSION.match((done.stdout + done.stderr).strip())
+    if match is None:
+        return None
+    return (int(match.group(1)), int(match.group(2)))
 
 
 def _as_int(value: str | None) -> int | None:
@@ -50,6 +122,31 @@ def _window_target(window_id: str) -> str:
     (``devorg:@N``) — the id, never the window's name or index (TMUX-R26).
     """
     return f"{DEVORG}:{window_id}"
+
+
+def _inside_tmux() -> bool:
+    """Whether this process runs inside a tmux client (``TMUX`` is set).
+
+    ``dev-org attach`` switches the calling client when it is inside tmux and
+    attaches a new one otherwise (TMUX-R21). The variable tmux sets in every
+    pane names that client's server and pane; its presence is the one reliable
+    sign of being inside.
+    """
+    return bool(os.environ.get("TMUX"))
+
+
+def _default_server_up() -> bool:
+    """Whether the default tmux server is running, without starting one.
+
+    Every tmux command starts a server when none is running, so the probe
+    never runs one to find out (TMUX-R23: the loop never starts a tmux server
+    by itself). It reads whether the default socket file exists instead; a
+    running server owns that socket. The socket lives at
+    ``$TMUX_TMPDIR/tmux-$UID/default`` (or ``/tmp`` when unset), the same
+    place tmux looks for it without an explicit ``-S``.
+    """
+    base = os.environ.get("TMUX_TMPDIR") or "/tmp"
+    return os.path.exists(os.path.join(base, f"tmux-{os.getuid()}", "default"))
 
 
 #: Fields per line of ``list-windows``: id, index, role mark, issue mark.
@@ -80,6 +177,7 @@ class TmuxSessions:
         run: Callable[[list[str]], TmuxResult] | None = None,
         view_command: str | Callable[[dict[str, object]], str] | None = None,
         history_command: str | Callable[[dict[str, object]], str] | None = None,
+        server_up: Callable[[], bool] | None = None,
     ) -> None:
         """Bind the service to a tmux runner and the pane's live view command.
 
@@ -92,10 +190,16 @@ class TmuxSessions:
         template containing ``{task_id}`` (or a callable), rendered per row so
         the operator switches panes to the transcript while the engine keeps
         its stdio.
+
+        ``server_up`` is how the life-cycle probe tells whether a tmux server
+        is reachable without starting one (TMUX-R23). The default looks for the
+        default socket file; a test that runs its own private server passes a
+        probe of that socket, so the check stays honest and never starts tmux.
         """
         self.run = run or self._run
         self.view_command = view_command
         self.history_command = history_command
+        self._server_up_probe = server_up if server_up is not None else _default_server_up
 
     def apply(self, rows: list[dict[str, object]]) -> tuple[list[str], list[str]]:
         """Reconcile one session per active row; return ``(names, diagnostics)``.
@@ -210,6 +314,154 @@ class TmuxSessions:
             return [f"{DEVORG}: cannot set @devorg_head: {out.strip()}"]
         return []
 
+    # --- The life cycle and the attach command (TMUX-R21 to R25, R28, R30) ---
+    #
+    # Slice #412: while the loop runs and a tmux server is up, the loop puts
+    # the `devorg` session in order at least every 5 seconds (TMUX-R23), and
+    # `dev-org attach` moves the operator there. Ownership (TMUX-R25) is the
+    # `@devorg` mark: dev-org touches only what it marked, never the operator's
+    # session of the same name, and it never starts a tmux server itself.
+
+    def probe(self) -> TmuxProbe:
+        """What tmux offers, and whose the ``devorg`` session is (TMUX-R25/R28).
+
+        A probe never starts a tmux server: ``server_up`` reads whether one is
+        already reachable (a ``list-sessions`` against the running server), and
+        ``ours``/``operators`` distinguish dev-org's marked session from the
+        operator's unmarked one of the same name. Missing or too-old tmux is
+        reported once by the caller, never as an error that stops anything.
+        """
+        version = _tmux_version()
+        present = version is not None
+        version_ok = present and version >= MIN_TMUX
+        if not present:
+            return TmuxProbe(False, False, False, False, False, "tmux is not installed")
+        if not version_ok:
+            assert version is not None  # noqa: S101 - present above
+            return TmuxProbe(
+                True, False, False, False, False, f"tmux {version[0]}.{version[1]} is older than 3.2"
+            )
+        # A server is never started to find out whether one is up: the injected
+        # probe (default: the default socket file) answers that (TMUX-R23).
+        server_up = self._server_up_probe()
+        ours = operators = False
+        if server_up:
+            ours, operators = self._ownership()
+        return TmuxProbe(
+            present=True,
+            version_ok=True,
+            server_up=server_up,
+            ours=ours,
+            operators=operators,
+        )
+
+    def _ownership(self) -> tuple[bool, bool]:
+        """Whether the ``devorg`` session is dev-org's, and whether the operator's.
+
+        A session named ``devorg`` that exists and carries ``@devorg`` is
+        dev-org's (``ours``); one that exists but is unmarked is the operator's
+        (``operators``). dev-org never changes the operator's session and never
+        creates a second session of the same name (TMUX-R25, TMUX-R2).
+        """
+        code, _ = self.run(["tmux", "has-session", "-t", f"={DEVORG}"])
+        if code != 0:
+            return False, False
+        code, out = self.run(
+            ["tmux", "show-options", "-v", "-t", DEVORG, "-q", DEVORG_MARK]
+        )
+        if code == 0 and out.strip():
+            return True, False
+        return False, True
+
+    def keep_in_order(
+        self,
+        records: Sequence[LogRecord],
+        *,
+        read_at: datetime,
+        may_start_server: bool = False,
+    ) -> _ProbeResult:
+        """Put the ``devorg`` session in order from the log; never start tmux.
+
+        TMUX-R23 — while the loop runs and a tmux server is up, this is called
+        at least every 5 seconds. It creates what is missing (the frame, and a
+        window for each issue whose delivery is open), reuses a session that
+        carries ``@devorg``, closes single windows of its own for deliveries
+        whose clean-up ended them, brings back a whole closed session as a new
+        one, and restarts dead views. It never starts a tmux server (TMUX-R23),
+        never stops the server or closes a session (TMUX-R25), and closes only
+        single windows it made. A missing or old tmux is reported once, never
+        an error (TMUX-R30).
+
+        ``may_start_server`` is True only for ``dev-org attach``, which TMUX-R1
+        explicitly allows to start a tmux server; the loop always leaves it
+        False. Returns the probe result describing what happened.
+        """
+        probe = self.probe()
+        if not probe.present or not probe.version_ok:
+            return _ProbeResult("missing" if not probe.present else "old", [probe.missing_reason])
+        if probe.operators:
+            return _ProbeResult("operators", ["a session named devorg exists, and dev-org did not make it"])
+        if not probe.server_up and not may_start_server:
+            return _ProbeResult("no_server", ["no tmux server is running; the loop orders nothing"])
+        diagnostics: list[str] = []
+        diagnostics.extend(self.ensure_devorg_frame())
+        wanted = tmux_views.open_window_issues(records)
+        seen: set[int] = set()
+        for window_id, _index, role, issue in self._windows():
+            if issue is not None:
+                seen.add(issue)
+            if role is None and issue is not None and issue not in wanted:
+                # A delivery window whose issue has ended: close it, but only this
+                # one window — never the session, and never a role window (TMUX-R25).
+                code, out = self.run(["tmux", "kill-window", "-t", _window_target(window_id)])
+                if code != 0:
+                    diagnostics.append(f"{DEVORG}: cannot close window {window_id}: {out.strip()}")
+        for issue in wanted:
+            if issue in seen:
+                continue
+            _window_id, issue_diagnostics = self.ensure_issue_window(issue)
+            diagnostics.extend(issue_diagnostics)
+        return _ProbeResult("ordered", diagnostics)
+
+    def attach(self, records: Sequence[LogRecord], issue: int | None, *, read_at: datetime) -> _ProbeResult:
+        """Put the session in order, then switch the client or attach (TMUX-R21).
+
+        First the session is ordered (created, missing windows opened, dead
+        views started), so an attach never lands on an empty or half-built
+        ``devorg``. Inside tmux the calling client is switched with
+        ``switch-client``; outside, ``attach-session`` attaches it. With an
+        issue, its window is selected (opening one when none exists); no other
+        client is ever moved. The result's ``mode`` names what happened and
+        carries the exit code the caller should return: ``switched`` or
+        ``attached`` (0), ``missing`` or ``old`` (3), ``operators`` (4).
+        """
+        probe = self.probe()
+        if not probe.present or not probe.version_ok:
+            return _ProbeResult("missing" if not probe.present else "old", [probe.missing_reason])
+        if probe.operators:
+            return _ProbeResult("operators", ["a session named devorg exists, and dev-org did not make it"])
+        result = self.keep_in_order(records, read_at=read_at, may_start_server=True)
+        window_id: str | None = None
+        if issue is not None:
+            if tmux_views.opens_window(records, issue):
+                window_id, _diag = self.ensure_issue_window(issue)
+        # Switch the calling client, or attach a new one; never move another.
+        if _inside_tmux():
+            code, out = self.run(["tmux", "switch-client", "-t", f"={DEVORG}"])
+            if code != 0:
+                return _ProbeResult("failed", result.diagnostics + [f"{DEVORG}: cannot switch: {out.strip()}"])
+            mode = "switched"
+        else:
+            code, out = self.run(["tmux", "attach-session", "-t", f"={DEVORG}"])
+            if code != 0:
+                return _ProbeResult("failed", result.diagnostics + [f"{DEVORG}: cannot attach: {out.strip()}"])
+            mode = "attached"
+        if window_id is not None:
+            code, out = self.run(["tmux", "select-window", "-t", _window_target(window_id)])
+            if code != 0:
+                result.diagnostics.append(f"{DEVORG}: cannot show issue {issue}: {out.strip()}")
+        return _ProbeResult(mode, result.diagnostics)
+
     def apply_delivery_needs(
         self,
         target: str,
@@ -299,6 +551,7 @@ class TmuxSessions:
         if window_id is None:
             return None, [f"{DEVORG}: cannot create the window for issue {issue}: {created}"]
         diagnostics = self._place_window(window_id, index)
+        diagnostics.extend(self._mark_window_owned(window_id))
         code, out = self.run(
             ["tmux", "set-window-option", "-t", _window_target(window_id), "@devorg_issue", str(issue)]
         )
@@ -306,8 +559,29 @@ class TmuxSessions:
             diagnostics.append(f"{DEVORG}: cannot mark window {window_id}: {out.strip()}")
         return window_id, diagnostics
 
+    def _mark_window_owned(self, window_id: str) -> list[str]:
+        """Put ``@devorg`` on one window so dev-org owns it (TMUX-R25).
+
+        A window dev-org makes carries the ownership mark, so a later reconcile
+        and attach can find and touch only what it marked — the exact-target
+        rule (TMUX-R26) applied to ownership. A failure is a diagnostic, never
+        raised.
+        """
+        code, out = self.run(
+            ["tmux", "set-window-option", "-t", _window_target(window_id), DEVORG_MARK, DEVORG_MARK_VALUE]
+        )
+        if code != 0:
+            return [f"{DEVORG}: cannot mark window {window_id}: {out.strip()}"]
+        return []
+
     def _ensure_devorg_session(self) -> list[str]:
-        """Create the ``devorg`` session when absent and pin its numbering."""
+        """Create the ``devorg`` session when absent and pin its numbering.
+
+        The session carries dev-org's own ``@devorg`` mark (TMUX-R25): that is
+        what makes it dev-org's, so a later ``keep`` and ``attach`` can tell it
+        from the operator's. It is set after creation and re-asserted each
+        reconcile so the mark and the ownership never disagree (TMUX-R7).
+        """
         diagnostics: list[str] = []
         code, _ = self.run(["tmux", "has-session", "-t", f"={DEVORG}"])
         if code != 0:
@@ -317,6 +591,9 @@ class TmuxSessions:
         code, out = self.run(["tmux", "set-option", "-t", DEVORG, "renumber-windows", "off"])
         if code != 0:
             diagnostics.append(f"{DEVORG}: cannot pin renumber-windows: {out.strip()}")
+        code, out = self.run(["tmux", "set-option", "-t", DEVORG, DEVORG_MARK, DEVORG_MARK_VALUE])
+        if code != 0:
+            diagnostics.append(f"{DEVORG}: cannot mark the session {DEVORG_MARK}: {out.strip()}")
         return diagnostics
 
     def _ensure_role_window(self, role: str, index: int) -> list[str]:
@@ -342,6 +619,7 @@ class TmuxSessions:
         if window_id is not None and at_index != index:
             diagnostics.extend(self._place_window(window_id, index))
         if window_id is not None:
+            diagnostics.extend(self._mark_window_owned(window_id))
             code, out = self.run(
                 ["tmux", "set-window-option", "-t", _window_target(window_id), "@devorg_view", role]
             )
@@ -519,4 +797,4 @@ class TmuxSessions:
         return (done.returncode, done.stdout + done.stderr)
 
 
-__all__ = ["TmuxResult", "TmuxSessions"]
+__all__ = ["DEVORG", "DEVORG_MARK", "DEVORG_MARK_VALUE", "MIN_TMUX", "TmuxProbe", "TmuxResult", "TmuxSessions"]

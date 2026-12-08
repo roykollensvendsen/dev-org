@@ -63,7 +63,11 @@ def work(args: argparse.Namespace) -> int:
         # the loop-wide `dev-org interrupt` ask it to stop between cycles,
         # letting an active delivery finish instead of cutting it mid-run.
         service._install_loop_stop_signals(loop)
-        delivered = loop.run(max_cycles=args.max_cycles, interval_s=args.interval)
+        delivered = loop.run(
+            max_cycles=args.max_cycles,
+            interval_s=args.interval,
+            keep_tmux=service._loop_tmux_keep(),
+        )
         # A graceful stop request is one-shot: consume it so a later, intentional
         # start (a new version taking over) is not stopped by a stale request.
         service._consume_stop_marker()

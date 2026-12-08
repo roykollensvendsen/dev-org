@@ -1396,3 +1396,66 @@ def test_the_status_head_is_doubled_and_cleaned_on_the_session() -> None:
     assert head[:4] == ["tmux", "set-option", "-t", "devorg"]
     assert not any("-g" in command for command in sent)
     assert not any(command[1:] == ["bind-key"] for command in sent)
+
+
+# ---------------------------------------------------------------------------
+# The life-cycle policy (issue #412, TMUX-R3, R22, R23)
+# ---------------------------------------------------------------------------
+
+
+def test_open_window_issues_opens_at_first_start_and_closes_at_cleanup() -> None:
+    """TMUX-R3: a window opens at the first delivery.started and closes at cleanup.done."""
+    records = [
+        _picked(issue=13, when="2026-12-02T08:21:00Z"),
+        _started(issue=13, when="2026-12-02T08:21:02Z"),
+        _picked(issue=11, when="2026-12-02T08:00:05Z"),
+        _started(issue=11, when="2026-12-02T08:00:07Z"),
+    ]
+    assert tmux_views.open_window_issues(records) == [11, 13]
+    records.append(
+        _win_rec(
+            "cleanup.done",
+            {"removed": [], "left_alone": [], "created_by": "dev-org"},
+            issue=11,
+            when="2026-12-02T08:20:03Z",
+            text="cleaned up",
+        )
+    )
+    assert tmux_views.open_window_issues(records) == [13]
+
+
+def test_open_window_issues_opens_none_for_a_refusal_before_any_start() -> None:
+    """TMUX-R19: picked and refused, never started, opens no window."""
+    records = [
+        _picked(issue=14, when="2026-12-02T08:19:00Z"),
+        _win_rec(
+            "delivery.refused",
+            {"reason": "depends_on_open_issue", "detail": {"issue": 12}},
+            issue=14,
+            when="2026-12-02T08:20:00Z",
+            text="it depends on #12, which is still open",
+        ),
+    ]
+    assert tmux_views.open_window_issues(records) == []
+
+
+def test_window_state_key_tracks_the_states_a_window_draws() -> None:
+    """TMUX-R23: the key changes only when the drawn state changes."""
+    records = [_picked(), _started()]
+    first = tmux_views.window_state_key(records, 13)
+    assert first is not None
+    # A later edit (a sign of life) draws the same state: the key is unchanged.
+    records.append(_edited(13, ["a/b.py"], "2026-12-02T08:25:00Z"))
+    assert tmux_views.window_state_key(records, 13) == first
+    # A need that changes the state word moves the key.
+    records.append(
+        _win_rec(
+            "operator.asked",
+            {"kind": "question", "asks": '"Which way?"', "read_first": None, "answer_with": None},
+            issue=13,
+            when="2026-12-02T08:30:00Z",
+        )
+    )
+    assert tmux_views.window_state_key(records, 13) != first
+    # An issue with no window has no key.
+    assert tmux_views.window_state_key([], 13) is None

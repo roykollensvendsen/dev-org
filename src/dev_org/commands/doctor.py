@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell
 from dev_org.core import record
+from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.state import generations
 
 if TYPE_CHECKING:
@@ -36,11 +37,30 @@ _IN_PLACE_VERDICTS = ("baseline", "qualified")
 
 
 def doctor(args: argparse.Namespace) -> int:  # noqa: ARG001 - the CLI shape
-    """Print the two generation lines and exit per GEN-R38."""
+    """Print the two generation lines, the tmux answer, and exit per GEN-R38."""
     lines, code = generation_report()
     for line in lines:
         cli_shell.result(line)
+    tmux_rows = tmux_report()
+    for line in tmux_rows:
+        cli_shell.result(line)
     return code
+
+
+def tmux_report() -> list[str]:
+    """The ``tmux`` row: why the loop runs without tmux, when it does (TMUX-R25).
+
+    A missing or too-old tmux, or an operator's own ``devorg`` session the loop
+    must leave alone, is a finding named on its own row — the same one
+    ``dev-org attach`` reports. When tmux is in order, or there is nothing to
+    say, no row is printed, so the doctor's other answers stay unchanged.
+    """
+    probe = TmuxSessions().probe()
+    if not probe.present or not probe.version_ok:
+        return [_line("tmux", probe.missing_reason)]
+    if probe.operators:
+        return [_line("tmux", "a session named devorg exists that dev-org did not make; the loop runs without tmux")]
+    return []
 
 
 def generation_report(root: Path | None = None) -> tuple[list[str], int]:

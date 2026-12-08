@@ -57,7 +57,7 @@ from dev_org.core.delivery import (
     make_policy,
 )
 from dev_org.core.labels import ensure as ensure_labels
-from dev_org.core.log import FileLogStore, make_record
+from dev_org.core.log import FileLogStore, LogRecord, make_record
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
@@ -392,6 +392,52 @@ def log_store(place: str | pathlib.Path | None = None) -> FileLogStore:
     refused at the operator's place by the store itself.
     """
     return FileLogStore(place)
+
+
+def log_records() -> list[LogRecord]:
+    """Every log record the tmux views draw, or ``[]`` when the log is missing.
+
+    ``dev-org attach`` and the loop's tmux ordering read the same durable log
+    the windows draw, so a fact a window shows is also ``dev-org log``'s
+    (TMUX-R28). An unreadable log is an empty answer — the ordering and the
+    attach never fail on it, and the drawn view says the log is down instead.
+    """
+    try:
+        return log_store().read_all()
+    except Exception:  # noqa: BLE001 - the log missing is one answer: nothing to draw
+        return []
+
+
+def _loop_tmux_keep() -> Callable[[], None]:
+    """The loop's tmux ordering step (TMUX-R23): keep the devorg session tidy.
+
+    While the loop runs and a tmux server is up, ``keep_in_order`` is called
+    at least every 5 seconds to create what is missing and close what ended.
+    It never starts a tmux server by itself, never stops the server or a
+    session, closes only single windows of its own, and a missing tmux is
+    reported once, never an error (TMUX-R30). A tmux refusal is passed through
+    as a word to the loop's stderr, so the loop itself is never interrupted.
+    """
+    from dev_org.core.tmux_sessions import TmuxSessions
+
+    report_guard: set[str] = set()
+
+    def keep() -> None:
+        try:
+            service = TmuxSessions()
+            result = service.keep_in_order(log_records(), read_at=datetime.now())
+        except Exception:  # noqa: BLE001 - the tmux step must never stop the loop
+            return
+        reason = result.diagnostics[0] if result.diagnostics else ""
+        key = f"{result.mode}:{reason}"
+        if result.mode in {"missing", "old"} and key not in report_guard:
+            report_guard.add(key)
+            cli_shell.warning(f"tmux unavailable; deliveries run without it ({reason})")
+        elif reason:
+            for diagnostic in result.diagnostics:
+                print(f"dev-org work: tmux {diagnostic}", file=sys.stderr)  # noqa: T201
+
+    return keep
 
 
 def _loop_event_sink() -> Callable[[str, dict[str, object]], None]:

@@ -34,6 +34,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
+from dev_org.core import tmux_views
 from dev_org.core.board import (
     AttemptText,
     BoardIssue,
@@ -321,6 +322,7 @@ class BoardLoop:
         sleep: Callable[[float], None] = time.sleep,
         interval_s: float = DEFAULT_INTERVAL_S,
         dry_run: bool = False,
+        keep_tmux: Callable[[], None] | None = None,
     ) -> int:
         """Run the loop and return how many deliveries were started.
 
@@ -335,6 +337,14 @@ class BoardLoop:
         first cycle the loop runs its ``reconcile`` hook with the dry-run
         flag, so the leftover state is listed without being changed; it also
         skips starting real deliveries, so nothing is delivered at all.
+
+        ``keep_tmux`` is the tmux ordering step (TMUX-R23): while given, the
+        loop runs it at least every 5 seconds — at cycle boundaries and inside
+        the wait, by chunking the wait into slices of at most
+        :data:`tmux_views.REDRAW_INTERVAL_S`. It never starts a tmux server
+        itself (that is a property of the step, not of waiting). A caller that
+        does not want the tmux surface at all leaves it unset, and the wait is
+        one uninterruptible slice as before.
         """
         if self.reconcile is not None:
             self.reconcile(dry_run)
@@ -350,6 +360,8 @@ class BoardLoop:
         try:
             while (max_cycles is None or cycles < max_cycles) and not self._stopping():
                 cycles += 1
+                if keep_tmux is not None:
+                    keep_tmux()
                 if self.run_once() is not None:
                     deliveries += 1
                 # Stop between cycles: the delivery that just ran finished (or was
@@ -361,11 +373,30 @@ class BoardLoop:
                     break
                 # Pace the periodic re-fetch, except after the last bounded cycle.
                 if max_cycles is None or cycles < max_cycles:
-                    sleep(interval_s)
+                    self._wait(interval_s, sleep=sleep, keep_tmux=keep_tmux)
         finally:
             if self.log is not None and not dry_run:
                 self.log.stopped(reason="operator", runs_on=self.log.running_issues)
         return deliveries
+
+    def _wait(self, interval_s: float, *, sleep: Callable[[float], None], keep_tmux: Callable[[], None] | None) -> None:
+        """Wait the interval, running the tmux step at least every 5 seconds.
+
+        TMUX-R23 names the cadence: while the loop runs and a tmux server is
+        up, the session is ordered at least every 5 seconds. So the wait is
+        chunked into slices of at most :data:`tmux_views.REDRAW_INTERVAL_S`,
+        running ``keep_tmux`` after each slice. Without a ``keep_tmux`` the
+        wait is one slice, unchanged from before.
+        """
+        if keep_tmux is None or interval_s <= 0:
+            sleep(interval_s)
+            return
+        remaining = interval_s
+        while remaining > 0:
+            slice_s = min(remaining, tmux_views.REDRAW_INTERVAL_S)
+            sleep(slice_s)
+            remaining -= slice_s
+            keep_tmux()
 
     def _write_idle(self, candidates: list[BoardIssue]) -> None:
         """Write the idle line for a look that starts nothing (LOG-R7).
