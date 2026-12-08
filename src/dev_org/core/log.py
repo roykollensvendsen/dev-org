@@ -20,7 +20,10 @@ the contract every writer and every view shares:
 Readers are the tolerant side (LOG-R22): :meth:`LogRecord.from_dict`
 accepts a field, an event or a code it does not know, preserves it, and
 never drops the record. An unknown event reads with the word
-``unknown event`` and its name as the text (LOG-R3).
+``unknown event`` and its name as the text (LOG-R3). A final line that
+never got its newline is a killed writer's torn tail: the reader skips
+it and warns once, never failing the round on it, and the writer appends
+atomically so a tear cannot happen (LOG-R24).
 
 The store's place comes from one setting, ``DEVORG_LOG_DIR``, or from the
 operator default under the state folder; the composition root in
@@ -41,6 +44,7 @@ from __future__ import annotations
 import dataclasses
 import fcntl
 import json
+import logging
 import os
 import re
 import secrets
@@ -58,6 +62,9 @@ if TYPE_CHECKING:
 
 #: The one record shape every event reaches the store in (LOG-R2).
 SCHEMA = "dev-org.event.v1"
+
+#: The module's warnings: a torn tail skipped, a torn tail healed (LOG-R24).
+_LOG = logging.getLogger(__name__)
 
 #: The one setting that names the log's place: the folder holding both
 #: the store file and the kept-events file (LOG-R9).
@@ -902,7 +909,9 @@ class FileLogStore:
     record against the catalogue, numbers it with the next ``seq`` and
     stamps ``recorded_at``; reads come back oldest first. When the store
     file cannot be written, the event is kept in ``kept.jsonl`` in the
-    same shape instead (LOG-R2).
+    same shape instead (LOG-R2). Each event is appended in one atomic
+    write; a torn tail a killed writer left behind is healed on the next
+    write, so the file always ends on a complete line (LOG-R24).
     """
 
     def __init__(
@@ -1011,52 +1020,92 @@ class FileLogStore:
             return _format_ts(self._clock())
         return _format_ts(datetime.now(UTC))
 
+    def _append_atomic(self, path: Path, record: LogRecord) -> None:
+        """Append one record to a log file as one atomic write (LOG-R24).
+
+        The whole line is written in a single ``os.write`` on an
+        append-mode descriptor, so a process killed mid-append either
+        leaves the line entirely or not at all — never a torn tail.
+        """
+        path.parent.mkdir(parents=True, exist_ok=True)
+        line = f"{record.to_json_line()}\n".encode()
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            os.write(fd, line)
+        finally:
+            os.close(fd)
+
     def _write_to_store(self, record: LogRecord) -> LogRecord:
-        """Append one record to the store file, numbered as it arrives."""
+        """Append one record to the store file, numbered as it arrives.
+
+        The store file is appended atomically (one ``os.write`` on an
+        append-mode descriptor). A tear a killed writer left behind is
+        healed first: a final line with no newline is dropped, so the
+        next number is read off the complete lines and the trace always
+        ends on a parseable line (LOG-R24).
+        """
         self.place.mkdir(parents=True, exist_ok=True)
-        with self.store_path.open("a+", encoding="utf-8") as handle:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-            handle.seek(0)
+        fd = os.open(self.store_path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            size = os.fstat(fd).st_size
+            data = os.pread(fd, size, 0) if size else b""
+            if data and not data.endswith(b"\n"):
+                # A killed writer left a partial final line (LOG-R24): drop
+                # it, so the trace ends on a complete line and seq stays true.
+                cut = data.rfind(b"\n") + 1
+                os.ftruncate(fd, cut)
+                _LOG.warning("dropped a torn final line from the log trace")
+                data = data[:cut]
             seq = 1
-            for line in handle:
-                if line.strip():
-                    seq = max(seq, self._seq_of_line(line) + 1)
+            for raw in data.splitlines():
+                if raw.strip():
+                    seq = max(seq, self._seq_of_line(raw) + 1)
             stored = dataclasses.replace(record, seq=seq, recorded_at=self._stamp())
-            handle.seek(0, os.SEEK_END)
-            handle.write(f"{stored.to_json_line()}\n")
-            handle.flush()
+            line = f"{stored.to_json_line()}\n".encode()
+            os.write(fd, line)
             return stored
+        finally:
+            os.close(fd)
 
     def _append_line(self, path: Path, record: LogRecord) -> None:
-        """Append one record to a kept-events file."""
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as handle:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-            handle.write(f"{record.to_json_line()}\n")
+        """Append one record to a kept-events file, atomically."""
+        self._append_atomic(path, record)
 
     def _read_records(self, path: Path) -> list[LogRecord]:
-        """Every record in one log file; an unreadable line is an error, not a gap."""
+        """Every record in one log file; a torn final line is skipped (LOG-R24).
+
+        A final line that never got its newline is a kill's torn tail: the
+        reader drops it and warns once, then keeps going. Any other line
+        that cannot be read is an error, not a gap.
+        """
         if not path.exists():
             return []
         try:
-            lines = path.read_text(encoding="utf-8").splitlines()
+            data = path.read_bytes()
         except OSError:
             _log_fail("the log store cannot be read")
         records: list[LogRecord] = []
+        lines = data.splitlines()
+        if data and not data.endswith(b"\n"):
+            # The final line is a torn tail (LOG-R24): skip it and warn once.
+            _LOG.warning("skipped a torn final line in the log trace")
+            lines = lines[:-1]
         for line in lines:
             if not line.strip():
                 continue
             try:
-                data = json.loads(line)
+                parsed = json.loads(line)
             except ValueError:
                 _log_fail("the log store holds a line that cannot be read")
-            if not isinstance(data, dict):
+            if not isinstance(parsed, dict):
                 _log_fail("the log store holds a line that cannot be read")
-            records.append(LogRecord.from_dict(cast("dict[str, object]", data)))
+            records.append(LogRecord.from_dict(cast("dict[str, object]", parsed)))
         return records
 
     @staticmethod
-    def _seq_of_line(line: str) -> int:
+    def _seq_of_line(line: bytes) -> int:
         """The ``seq`` one stored line carries, 0 when it carries none yet."""
         try:
             data = json.loads(line)
