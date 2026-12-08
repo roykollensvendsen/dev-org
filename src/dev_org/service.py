@@ -1830,12 +1830,19 @@ def _ensure_tmux_frame(start: dict[str, object] | None) -> list[str]:
     ``TMUX-R1`` — the single ``devorg`` session (window 0 ``status``, window 1
     ``loop``) is created by ``dev-org start``/``deliver``. ``TMUX-R2`` — the
     delivery window for the issue being started is created when it is not
-    there already. Best-effort: a tmux problem is a diagnostic, never an
-    error that stops the delivery (TMUX-R30). Returns diagnostics.
+    there already. ``TMUX-R13`` — window 0 runs the overview and window 1
+    runs ``dev-org log --follow``. Best-effort: a tmux problem is a
+    diagnostic, never an error that stops the delivery (TMUX-R30). Returns
+    diagnostics.
     """
     if start is None:
         return []
-    service = TmuxSessions()
+    service = TmuxSessions(
+        window_commands={
+            "status": _overview_view_command(),
+            "loop": _log_window_command(),
+        }
+    )
     diagnostics = service.ensure_devorg_frame()
     external = str(start.get("external_id") or "")
     number = "".join(char for char in external if char.isdigit())
@@ -1995,6 +2002,52 @@ def _tmux_view_command(row: dict[str, object]) -> str:
         f"while true; do clear; {banner} echo; "
         f"dev-org follow --watch 5 --cursor devorg-{task_id} 2>/dev/null; sleep 1; done"
     )
+    return f"sh -c {shlex.quote(loop)}"
+
+
+def _log_window_command() -> str:
+    """Window 1's pane command: the whole log, following (TMUX-R13, LOG-R19).
+
+    ``dev-org log --follow`` is the one window that scrolls. It owns its own
+    lines and its live line (the log page, LOG-R19); closing it stops
+    nothing, because the loop does not run in it (OD-TMUX-5).
+    """
+    return "dev-org log --follow"
+
+
+def _transcript_command(issue: int) -> str:
+    """A delivery window's transcript pane: the session, redrawn in place.
+
+    The right pane of a delivery window at 120 columns or more shows what the
+    engine told it (TMUX-E8): ``dev-org session --task t-GH-<issue>``, drawn
+    again every 5 seconds so the transcript stays current. The window names
+    the issue by number, and its task is ``t-GH-<issue>`` by the loop's own
+    naming (the drill-in task id, as ``_issue_number`` reads it back).
+    """
+    loop = f"while true; do clear; dev-org session --task t-GH-{issue} 2>/dev/null; sleep 5; done"
+    return f"sh -c {shlex.quote(loop)}"
+
+
+def _overview_view_command() -> str:
+    """Window 0's pane command: the overview, redrawn in place every 5 seconds.
+
+    The pane shows what ``dev-org status`` prints at its own width, with
+    seconds in the read time, and shrinks TODAY, NEXT, CHECKING and RUNNING
+    to their heading until the pane holds them (TMUX-E4, TMUX-R13). The loop
+    captures the status lines and fits them with
+    :func:`dev_org.core.tmux_views.render_overview` — the same policy the
+    tests check. A view that cannot be read draws nothing; the pane keeps
+    its last drawing until the next drawing succeeds.
+    """
+    script = (
+        "import os, subprocess, sys, datetime; "
+        "from dev_org.core.tmux_views import render_overview; "
+        "size = os.get_terminal_size(sys.stdout.fileno()); "
+        "out = subprocess.run(['dev-org', 'status'], capture_output=True, text=True, check=False); "
+        "now = datetime.datetime.now().astimezone(); "
+        "print('\\r\\n'.join(render_overview(out.stdout.splitlines(), height=size.lines, read_at=now)))"
+    )
+    loop = f"while true; do clear; python3 -c {shlex.quote(script)} 2>/dev/null; sleep 5; done"
     return f"sh -c {shlex.quote(loop)}"
 
 

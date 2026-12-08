@@ -8,6 +8,24 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The overview, the log and the transcript windows fill the one `devorg`
+  session (issue #411, epic #198; TMUX-R13 and TMUX-R20 in the outside-in
+  specification). Window 0 runs an overview view that shows what
+  `dev-org status` prints at the pane's width with seconds in the read
+  time and shrinks TODAY, NEXT, CHECKING and RUNNING to their heading, in
+  that order, until the view fits, and never shortens NEEDS YOU (`src/
+  dev_org/core/tmux_views.py::render_overview`); when NEEDS YOU alone is
+  too tall, whole needs give way to one `and N more: dev-org status` row.
+  Window 1 runs `dev-org log --follow`. The two role windows get their
+  commands from the caller's `window_commands`, so the adapter names no
+  command itself, and the session pins `window-size latest` (TMUX-R20). A
+  delivery window's layout is decided at its width
+  (`tmux_views.delivery_layout`): at 120 columns or more the window splits
+  into a left pane of exactly 80 and a right transcript pane in the rest;
+  from 80 to 119 columns it draws 80 and leaves the rest empty; below 80
+  it draws its own width. The opening, closing and redrawing of these
+  panes on events is a later slice.
+
 - The two voice bridge channels: words to the lead, and news of a need
   (issue #415, epic #198; VOICE-R2, VOICE-R23, VOICE-E9, VOICE-E10 and
   VOICE-E19, under the defaults of OD-VOICE-5 and OD-VOICE-7, in the
