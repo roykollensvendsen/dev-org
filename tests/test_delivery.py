@@ -30,7 +30,7 @@ from dev_org.core.delivery import (
     _why,
     live_engine_session_from_trace,
 )
-from dev_org.core.lifecycle import CriterionEvidence, attempt_outcome
+from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
 from dev_org.state.models import Task
 
 
@@ -158,6 +158,10 @@ class FakeGateway:
     def remove_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
         """Remove labels from a PR through the git double."""
         self.git.remove_pr_labels(pr, labels)
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Update the issue through the board double."""
+        self.board.update_issue(external_id, fields)
 
 
 class FakeEngine:
@@ -1590,6 +1594,46 @@ def _seeded_draft_pr(workspace: pathlib.Path) -> tuple[DeliveryRunner, FakeGit, 
     return runner, git, branch
 
 
+class FinalizeBoard(FakeBoard):
+    """A board whose one issue carries state, labels and a mutable body."""
+
+    def __init__(
+        self,
+        *,
+        body: str,
+        title: str = "Deliver the change",
+        labels: tuple[str, ...] = ("ready",),
+        state: str = "OPEN",
+    ) -> None:
+        """Record the issue's fixed body, labels, and state."""
+        super().__init__(title=title)
+        self.body = body
+        self.labels = list(labels)
+        self.state = state
+        self.updates: list[dict[str, object]] = []
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Return the issue with its state, labels, and body."""
+        return {
+            "external_id": external_id,
+            "title": self.title,
+            "body": self.body,
+            "labels": self.labels,
+            "state": self.state,
+        }
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Apply and record an owned-field update."""
+        del external_id
+        self.updates.append(fields)
+        if "state" in fields:
+            self.state = str(fields["state"])
+        if "labels" in fields:
+            self.labels = list(fields["labels"])
+        if "body" in fields:
+            self.body = str(fields["body"])
+
+
 def test_only_a_complete_record_takes_its_pr_out_of_draft(workspace: pathlib.Path) -> None:
     """Dev-org takes its PR out of draft only when its record is complete.
 
@@ -1629,6 +1673,123 @@ def test_a_person_clearing_the_draft_changes_nothing(workspace: pathlib.Path) ->
     assert git.ready == []
     assert git.removed_labels == []
     assert git.labels[branch] == [LABEL_PARTIAL, LABEL_NEEDS_SPLIT]
+
+
+def _complete_outcome() -> AttemptOutcome:
+    """A complete delivery record with one checked criterion."""
+    return attempt_outcome(
+        evidence=(
+            CriterionEvidence(
+                n=1,
+                text="the evidence test passes",
+                evidence="Checked: `test_evidence_passes` passed.",
+            ),
+        )
+    )
+
+
+def test_a_green_complete_pr_leaves_draft_with_its_labels_removed(workspace: pathlib.Path) -> None:
+    """AC1/AC3: all checks green and a complete record leave the draft together.
+
+    The 5.12 event sat as a draft labelled ``partial`` and ``needs:split``
+    with every check green and no one left to release it (GIT-R20). When the
+    delivery record calls it complete *and* every check passes, dev-org takes
+    the pull request out of draft and removes both labels in the same step —
+    never leaving a ready-looking pull request still labelled partial.
+    """
+    runner, git, branch = _seeded_draft_pr(workspace)
+
+    promoted = runner.promote_if_green(pr="PR-1", outcome=_complete_outcome(), checks_passed=True)
+
+    assert promoted is True
+    assert git.drafts[branch] is False
+    assert git.labels[branch] == []
+    # The labels came off in the same step as the draft: one ready call, and
+    # the removal call that named exactly the two partial labels.
+    assert git.removed_labels == [("PR-1", (LABEL_PARTIAL, LABEL_NEEDS_SPLIT))]
+    assert git.ready == ["PR-1"]
+
+
+def test_a_complete_pr_with_checks_red_is_not_promoted(workspace: pathlib.Path) -> None:
+    """A complete record alone is not enough while a check is red.
+
+    The take-out-of-draft step needs both the record and green checks; a PR
+    whose checks have not passed changes nothing, even when the record is
+    complete (GIT-R20). The draft and its labels stand until the checks turn
+    green.
+    """
+    runner, git, branch = _seeded_draft_pr(workspace)
+
+    promoted = runner.promote_if_green(pr="PR-1", outcome=_complete_outcome(), checks_passed=False)
+
+    assert promoted is False
+    assert git.drafts[branch] is True
+    assert git.labels[branch] == [LABEL_PARTIAL, LABEL_NEEDS_SPLIT]
+    assert git.ready == []
+    assert git.removed_labels == []
+
+
+def test_a_merged_deliverys_issue_is_closed_and_its_checked_criteria_ticked(
+    workspace: pathlib.Path,
+) -> None:
+    """AC2: after the merge dev-org closes the issue and ticks the checked boxes.
+
+    The 5.12 run: #434 stayed ``ready`` after its merge and would have been
+    re-delivered, and the issue read open with no box ticked (GIT-R23, GIT-R24,
+    BOARD-R25). After a merge dev-org closes the issue, drops ``ready`` and
+    ticks exactly the criterion the merged PR showed checked, so the issue is
+    never re-picked and reads done.
+    """
+    board = FinalizeBoard(
+        body="## Acceptance criteria\n- [ ] the evidence test passes\n",
+        labels=("ready", "type:delivery"),
+        state="OPEN",
+    )
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=board, git=FakeGit()),
+        engine=FakeEngine(),
+    )
+
+    changed = runner.finalize_merged(external_id="GH-439", pr="PR-9", outcome=_complete_outcome())
+
+    assert changed["closed"] is True
+    assert changed["dropped_ready"] is True
+    assert changed["ticked"] == 1
+    assert board.state == "closed"
+    assert board.labels == ["type:delivery"]  # ready is gone; the rest stay
+    assert "- [x] the evidence test passes" in board.body
+    assert "- [ ]" not in board.body
+
+
+def test_a_merged_deliverys_issue_is_closed_but_not_ticked_when_criteria_changed(
+    workspace: pathlib.Path,
+) -> None:
+    """GIT-R24 step 2: nothing is ticked when the criteria changed after the body.
+
+    The criterion dev-org judged no longer reads the same on the issue, so a
+    tick matched by number would be dishonest; dev-org still closes the issue
+    and drops ``ready`` (so it is never re-picked), but leaves every box as it
+    stands.
+    """
+    board = FinalizeBoard(
+        body="## Acceptance criteria\n- [ ] a different criterion\n",
+        labels=("ready",),
+        state="OPEN",
+    )
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=board, git=FakeGit()),
+        engine=FakeEngine(),
+    )
+
+    changed = runner.finalize_merged(external_id="GH-439", pr="PR-9", outcome=_complete_outcome())
+
+    assert changed["closed"] is True
+    assert changed["dropped_ready"] is True
+    assert changed["ticked"] == 0
+    assert "- [ ] a different criterion" in board.body
+    assert "- [x]" not in board.body
 
 
 def test_a_high_risk_delivery_gets_a_risk_section(workspace: pathlib.Path) -> None:

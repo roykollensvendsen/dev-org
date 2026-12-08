@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
+from dev_org.core.labels import READY_LABEL as LABEL_READY
 from dev_org.core.lifecycle import (
     OUTCOME_PARTIAL,
     OUTCOME_STOPPED,
@@ -44,6 +45,7 @@ from dev_org.core.lifecycle import (
 )
 from dev_org.core.risk import RiskClass, RiskClassifier, risk_section
 from dev_org.core.slice_parser import parse_slice
+from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state.models import Attempt, Task
 
@@ -75,6 +77,10 @@ ENGINE_BUDGET_S = 30 * 60
 # LABEL_PARTIAL and LABEL_NEEDS_SPLIT, the names callers already use):
 # partial says the delivery is not complete, needs:split says the work
 # ran out of time and the issue must be split.
+
+#: The state field value that closes an issue on the board (GIT-R24 step 1).
+#: Provider-neutral: the adapter maps it to the board's own "closed" word.
+ISSUE_CLOSED_STATE = "closed"
 
 
 @runtime_checkable
@@ -138,6 +144,24 @@ class PartialReleaseGateway(Protocol):
 
     def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
         """Preserve the PR's head as a tag, close the draft PR, return the tag name."""
+        ...
+
+
+@runtime_checkable
+class PrFinalizeGateway(Protocol):
+    """What closing a merged delivery's issue needs from the gateway (GIT-R24).
+
+    Separate from ``DeliveryGateway`` and ``PrDraftGateway`` because finishing
+    an issue is a different mandate from opening a delivery or releasing its
+    draft: a gateway that opens deliveries need not be able to close them.
+    Only dev-org calls these, and only after it has seen a delivery's pull
+    request merge, so a merged issue is never left open to be delivered again
+    (the 5.12 run: #434 stayed ``ready`` after its merge and would have been
+    re-picked).
+    """
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Close, relabel, or rewrite an issue's body in one gateway call."""
         ...
 
 
@@ -539,6 +563,89 @@ class DeliveryRunner:
             }
         )
         return tag_name
+    def promote_if_green(self, *, pr: str, outcome: AttemptOutcome, checks_passed: bool) -> bool:
+        """Take dev-org's draft PR out of draft when every check passes (GIT-R20).
+
+        A delivery opened as a draft keeps its ``partial`` and ``needs:split``
+        labels until two things hold together: the delivery record calls it
+        complete *and* every check on the pull request has passed (the 5.12
+        event's draft sat labelled partial with all checks green, and no one
+        was left to release it). When both hold, the draft comes off and the
+        labels come off in the same step, through :meth:`take_out_of_draft`;
+        the merge itself is a separate decision (OD-GIT-2) and is not part of
+        this step.
+        """
+        if not checks_passed:
+            return False
+        return self.take_out_of_draft(pr=pr, outcome=outcome)
+
+    def finalize_merged(
+        self, *, external_id: str, pr: str, outcome: AttemptOutcome
+    ) -> dict[str, object]:
+        """Finalize a delivery whose PR has merged (GIT-R24, GIT-R23, BOARD-R25).
+
+        After the merge dev-org must not leave the issue standing ``ready``
+        with its criteria unticked, or the loop delivers it again (the 5.12
+        run: #434 stayed ready after its merge and would have been re-picked).
+        This closes the issue when it is still open, drops the ``ready``
+        label so it is never re-picked even while it lingers on the open
+        board, and ticks each acceptance-criterion box the merged PR showed
+        as checked, matched by its number. When the issue's criteria changed
+        after dev-org wrote the body, nothing is ticked (GIT-R24 step 2); the
+        issue is still closed. Returns what this step changed.
+        """
+        if not isinstance(self.gateway, PrFinalizeGateway):
+            message = "the gateway cannot finalize a merged delivery"
+            raise DeliveryError(message)
+        issue = self.gateway.read_issue(external_id)
+        changed: dict[str, object] = {"pr": pr, "closed": False, "dropped_ready": False, "ticked": 0}
+        fields: dict[str, object] = {}
+        if str(issue.get("state") or "OPEN").upper() != "CLOSED":
+            fields["state"] = ISSUE_CLOSED_STATE
+            changed["closed"] = True
+        labels = _issue_labels(issue)
+        if LABEL_READY in labels:
+            fields["labels"] = tuple(label for label in labels if label != LABEL_READY)
+            changed["dropped_ready"] = True
+        body = str(issue.get("body") or "")
+        if outcome.evidence and self._criteria_unchanged(body, outcome):
+            ticked = tick_criteria_in_body(body, self._ticked_verdicts(outcome))
+            if ticked != body:
+                fields["body"] = ticked
+                changed["ticked"] = sum(1 for item in outcome.evidence if item.ticked)
+        if fields:
+            self.gateway.update_issue(external_id, fields)
+        return changed
+
+    @staticmethod
+    def _criteria_unchanged(body: str, outcome: AttemptOutcome) -> bool:
+        """Whether the issue's criteria still read as the outcome judged them.
+
+        GIT-R24 step 2 ticks nothing when the issue's criteria changed after
+        the PR body was written, so the tick matched by number stays honest.
+        """
+        judged = [" ".join(item.text.split()) for item in outcome.evidence]
+        current = [" ".join(criterion.text.split()) for criterion in parse_slice(body).criteria]
+        return judged == current
+
+    @staticmethod
+    def _ticked_verdicts(outcome: AttemptOutcome) -> list[CriterionVerdict]:
+        """The outcome's evidence as verdicts, so only checked boxes are ticked.
+
+        The verdict module owns the tick rule (``Checked:`` only, BOARD-R25);
+        the runner hands it the same evidence it rendered in the PR body, so
+        the box ticked after the merge is the same criterion the body showed
+        checked — never a box a person ticked in the issue.
+        """
+        return [
+            CriterionVerdict(
+                n=item.n,
+                text=item.text,
+                kind=VerdictKind.CHECKED if item.ticked else VerdictKind.NOT_MET,
+                evidence=item.evidence,
+            )
+            for item in outcome.evidence
+        ]
 
     # -- the mandate -------------------------------------------------------
 

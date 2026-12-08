@@ -21,6 +21,7 @@ from dev_org.core.lifecycle import (
     attempt_outcome,
     criterion_evidence,
 )
+from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
 
 NAMED = "tests/test_cart.py::test_cart_total_includes_shipping"
 
@@ -238,3 +239,23 @@ def test_a_complete_word_with_unchecked_evidence_cannot_disagree() -> None:
     failed_checks = AttemptOutcome(kind=OUTCOME_COMPLETE, evidence=(CHECKED,), checks_failed=True)
     assert failed_checks.complete is False
     assert failed_checks.draft is True
+
+
+def test_after_a_merge_dev_org_ticks_the_checked_criteria_and_no_other():
+    """A merged PR ticks each checked criterion and no other (GIT-R24 step 2).
+
+    After a merge dev-org ticks exactly the boxes the PR showed as checked,
+    matched by number; a ``Not met`` verdict leaves its box standing. So a
+    closed issue reads its real state, and the box is driven by the evidence,
+    never by a box a person ticked in the issue.
+    """
+    body = "## Acceptance criteria\n- [ ] One is met\n- [ ] Two is not\n"
+    verdicts = (
+        CriterionVerdict(1, "One is met", VerdictKind.CHECKED, "Checked: `test_one` passed."),
+        CriterionVerdict(2, "Two is not", VerdictKind.NOT_MET, "Not met: no evidence was named."),
+    )
+
+    ticked = tick_criteria_in_body(body, verdicts)
+
+    assert "- [x] One is met" in ticked
+    assert "- [ ] Two is not" in ticked
