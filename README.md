@@ -77,6 +77,27 @@ the other 5 open issues
 ```
 
 
+`dev-org show <n>` reads one issue as the board holds it and reports its
+delivery pull request. The local board fixture keeps the example
+deterministic — the same file-based board `work` reads (`--repo local:`):
+
+```console
+$ dev-org show 10 --repo local:example/show-board
+#10 Deliver the rows change
+  state        Open
+  labels       type:delivery, prio:2
+  pull request (none)
+```
+
+`--json` prints the same facts for a program: the issue's fields and its
+`pull_request` in the `dev-org.pull-request.v1` shape (GIT-R26), where a
+value GitHub alone can know reads `null` on a local board, never a guess:
+
+```console
+$ dev-org show 10 --repo local:example/show-board --json
+{"schema": "dev-org.issue.v1", "issue": 10, "title": "Deliver the rows change", "state": "Open", "pull_request": {"schema": "dev-org.pull-request.v1", "exists": false, "number": null, "title": null, "branch": null, "author": null, "state": null, "draft": null, "head_sha": null, "merged_at": null, "merged_by": null}}
+```
+
 `dev-org init` is the engine-independent startup operation described in the
 specification; it is not implemented yet:
 

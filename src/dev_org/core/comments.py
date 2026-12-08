@@ -573,7 +573,7 @@ def render_answer_comment(
 
 def render_done_comment(
     *,
-    pr: int,
+    pr: int | str,
     merged_at: datetime,
     verdicts: Sequence[CriterionVerdict],
     summary_lines: Sequence[str] = (),

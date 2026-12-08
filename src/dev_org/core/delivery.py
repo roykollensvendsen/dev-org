@@ -27,10 +27,13 @@ import shutil
 import subprocess
 import uuid
 import xml.etree.ElementTree as ET
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
+from datetime import UTC, datetime
 from typing import Protocol, runtime_checkable
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
+from dev_org.core.comments import render_done_comment
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
 from dev_org.core.lifecycle import (
@@ -43,6 +46,7 @@ from dev_org.core.lifecycle import (
 )
 from dev_org.core.risk import RiskClass, RiskClassifier, risk_section
 from dev_org.core.slice_parser import parse_slice
+from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state.models import Attempt, Task
 
@@ -66,6 +70,30 @@ def default_worktrees_root() -> pathlib.Path:
 #: needs:split); 30 min covers the measured M range with headroom for a
 #: slow session start, so a delivery finishes instead of timing out.
 ENGINE_BUDGET_S = 30 * 60
+
+#: The GitHub identity every delivery commit and every merge carries
+#: (GIT-R9, GIT-R21). dev-org is a GitHub App installation whose token
+#: performs the push and the merge; the commits it creates must carry the
+#: same identity, never whatever ``user.name``/``user.email`` the host
+#: machine happens to have configured (an operator shell, for example).
+DELIVERY_AUTHOR_NAME = "dev-org"
+DELIVERY_AUTHOR_EMAIL = "dev-org@users.noreply.github.com"
+
+#: The changelog file dev-org never delivers: the shared ``CHANGELOG.md``
+#: converges on main by hand, so a delivery that edits it would claim a
+#: merge authority it does not have (GIT-R25).
+_CHANGELOG_NAMES = frozenset({"changelog.md", "changes.md", "history.md"})
+
+
+def delivery_identity() -> tuple[str, str]:
+    """The name and email every delivery commit is authored and committed by."""
+    return (DELIVERY_AUTHOR_NAME, DELIVERY_AUTHOR_EMAIL)
+
+
+def _is_changelog_path(path: str) -> bool:
+    """Whether a changed path is a changelog file a delivery must not edit."""
+    return pathlib.PurePath(path).name.lower() in _CHANGELOG_NAMES
+
 
 # The draft PR labels stand in dev_org.core.labels (imported above as
 # LABEL_PARTIAL and LABEL_NEEDS_SPLIT, the names callers already use):
@@ -134,6 +162,39 @@ class EngineAdapter(Protocol):
 
     def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
         """Run the engine to completion in ``workspace``; return the commit sha."""
+        ...
+
+
+@runtime_checkable
+class MergedGateway(Protocol):
+    """What finishing a merged PR needs from the gateway (GIT-R23 to R25).
+
+    Separate from ``DeliveryGateway``: opening a pull request and closing
+    out a merged one are different mandates. Only dev-org calls these, only
+    on a pull request its own record opened, and only after the merge --
+    the one ``pr.merged`` event and the one done-kind comment are written
+    here, with the issue closed, the checked criteria ticked, the board
+    moved and the branch cleaned up in the same ordered sequence.
+    """
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Return one issue's fields (its body names the criteria to tick)."""
+        ...
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Update the owned fields of one issue (here: its state and body)."""
+        ...
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Write one comment (a merged PR is an issue on GitHub)."""
+        ...
+
+    def move_card(self, issue: str, column: str) -> None:
+        """Move one issue's card to a board column."""
+        ...
+
+    def delete_remote_branch(self, branch: str) -> None:
+        """Delete the merged branch on the remote (clean up, GIT-R25)."""
         ...
 
 
@@ -296,6 +357,17 @@ class DeliveryRunner:
             paths=self._changed_paths(branch),
             labels=_issue_labels(issue),
         )
+        # No delivery edits a changelog file (GIT-R25): the shared changelog
+        # converges on main by the operator's hand, so a delivery that
+        # touched one must not be promoted as a merge it does not own. The
+        # work is reported as a concrete blockage, never merged in or hidden.
+        touched_changelog = [path for path in self._changed_paths(branch) if _is_changelog_path(path)]
+        if touched_changelog:
+            message = (
+                "the delivery changed a changelog file a delivery never edits "
+                f"({', '.join(touched_changelog)}); dev-org does not merge that work"
+            )
+            raise DeliveryError(message)
         pr_number = self.gateway.open_pr(
             actor="worker-1",
             task_id=task.id,
@@ -349,6 +421,81 @@ class DeliveryRunner:
         self.gateway.mark_pr_ready(pr)
         return True
 
+    def finish_merged(  # noqa: PLR0913 - one explicit input per fact GIT-R17's record and comment name
+        self,
+        *,
+        external_id: str,
+        pr: str,
+        branch: str,
+        outcome: AttemptOutcome,
+        merged_by: str = DELIVERY_AUTHOR_NAME,
+        rule: str = "",
+        approved_by: tuple[str, ...] = (),
+        status_only: bool = False,
+        emit: Callable[..., None] | None = None,
+        merged_at: datetime | None = None,
+    ) -> dict[str, object]:
+        """Close out a PR that has merged, in GIT-R23 to R25's order.
+
+        Called once dev-org's own record opened (GIT-R22) and the merge has
+        happened. It writes the one ``pr.merged`` event and the one done-kind
+        merged comment, each naming who merged, the rule and who approved
+        (including ``status_only``), then closes the issue, ticks each
+        checked criterion, moves the board and cleans the branch up. Only a
+        record that calls the delivery complete may be finished; a record
+        that is not complete -- or a branch a person opened -- changes
+        nothing and raises.
+        """
+        if not outcome.complete:
+            message = "a pull request is only finished when its record is complete"
+            raise DeliveryError(message)
+        if not str(branch).startswith("devorg"):
+            message = "never finish a pull request dev-org's own record did not open"
+            raise DeliveryError(message)
+        if not isinstance(self.gateway, MergedGateway):
+            message = "the gateway cannot finish a merged pull request"
+            raise DeliveryError(message)
+        when = merged_at or datetime.now(UTC)
+        approved = _approval_names(approved_by, status_only=status_only)
+        payload = pr_merged_event(
+            pr=pr,
+            merged_by=merged_by,
+            rule=rule,
+            approved_by=approved_by,
+            status_only=status_only,
+        )
+        if emit is not None:
+            emit("pr.merged", payload)
+        verdicts = _verdicts_from_outcome(outcome)
+        # Close the issue, tick the checked criteria, move the board, write
+        # the one done-kind merged comment, then clean the branch up.
+        self.gateway.update_issue(external_id, {"state": "closed"})
+        body = str(self.gateway.read_issue(external_id).get("body") or "")
+        ticked = tick_criteria_in_body(body, verdicts)
+        if ticked != body:
+            self.gateway.update_issue(external_id, {"body": ticked})
+        self.gateway.move_card(external_id, "Done")
+        summary = []
+        if rule:
+            summary.append(f"Merged by {merged_by} under the rule: {rule}.")
+        summary.append(f"Approvals: {approved}." if approved else "Approvals: none.")
+        comment = render_done_comment(pr=pr, merged_at=when, verdicts=verdicts, summary_lines=summary)
+        self.gateway.add_issue_comment(external_id, comment)
+        self._remove_worktree(branch)  # worktree gone (or already gone) after the merge
+        self.gateway.delete_remote_branch(branch)
+        return {
+            "pr": pr,
+            "external_id": external_id,
+            "branch": branch,
+            "outcome": outcome.kind,
+            "merged_by": merged_by,
+            "rule": rule,
+            "approved_by": approved,
+            "event": "pr.merged",
+            "comment": "done",
+            "cleaned_up": True,
+        }
+
     # -- the mandate -------------------------------------------------------
 
     def architecture_directive(self) -> str:
@@ -370,7 +517,8 @@ class DeliveryRunner:
             "works? Do not create a new abstraction without at least two real "
             "users. If a choice would cost more to reverse than to take, write "
             "it down as a decision record in the project's decisions/ before "
-            "building on it."
+            "building on it. Never edit the shared changelog file in a "
+            "delivery: it converges on main by the operator's hand (GIT-R25)."
         )
 
     # -- git plumbing ------------------------------------------------------
@@ -541,6 +689,11 @@ class DeliveryRunner:
             self._ensure_worktree(branch)
         else:
             self._ensure_shared_workspace(branch)
+        # Every commit the engine makes in this tree must be authored and
+        # committed by dev-org's GitHub identity, whatever the host machine
+        # has configured (GIT-R9): configured before the engine runs, so a
+        # delivery never publishes a commit under the operator's login.
+        self._apply_delivery_identity()
 
     def _ensure_shared_workspace(self, branch: str) -> None:
         """Legacy single-workspace prep: check ``workspace`` out onto ``branch``."""
@@ -631,6 +784,19 @@ class DeliveryRunner:
             raise DeliveryError(message)
         self._git_at(self.workspace, "worktree", "remove", str(worktree))
         self._active_worktree = None
+
+    def _apply_delivery_identity(self) -> None:
+        """Configure this tree's git identity to dev-org's (GIT-R9).
+
+        The delivery's own git configuration is repository-local, so it is
+        picked up by every commit made in this tree -- the engine's own
+        commit or its adapter's safety-net commit alike -- and it never
+        touches the operator's global git identity. Setting both name and
+        email stops git from inventing a default or refusing the commit.
+        """
+        name, email = delivery_identity()
+        for args in (("config", "user.name", name), ("config", "user.email", email)):
+            self._git(*args)
 
     def _check_no_aborted_work(self, branch: str) -> None:
         """Refuse to start a fresh delivery over uncommitted work on the branch.
@@ -937,6 +1103,116 @@ def new_attempt_id(task_id: str) -> str:
     return f"a-{task_id}-{uuid.uuid4().hex[:10]}"
 
 
+def pr_merged_event(
+    *,
+    pr: str,
+    merged_by: str,
+    rule: str,
+    approved_by: tuple[str, ...] = (),
+    status_only: bool = False,
+) -> dict[str, object]:
+    """The one ``pr.merged`` event a merge leaves (GIT-R17/R23).
+
+    Names who merged, the rule that let it merge, and who approved the change
+    -- the approving reviewers' logins when there are any, or ``status_only``
+    when the merge rested on the checks alone (no independent review was
+    required). ``who_merged`` short-circuits to ``dev-org`` so the record can
+    never be read as a person's merge.
+    """
+    normalized = merged_by or DELIVERY_AUTHOR_NAME
+    number = str(pr).removeprefix("GH-").removeprefix("#")
+    # A PR number is an integer for the record, but a test double or a
+    # non-numeric id is kept as-is rather than guessed at a number.
+    if number.isdigit():
+        recorded: object = int(number)
+    else:
+        recorded = number
+    return {
+        "pr": recorded,
+        "merged_by": normalized,
+        "rule": str(rule),
+        "approved_by": [str(name) for name in approved_by] or (["status_only"] if status_only else []),
+        "status_only": bool(status_only),
+        "who": normalized,
+    }
+
+
+def review_mandate_amendment(
+    reviews: Sequence[dict[str, object]],
+    *,
+    operator_login: str | None = None,
+) -> str:
+    """The mandate text a changes-requested review adds to the next attempt.
+
+    GIT-R28: a review by the operator's login that requests changes starts a
+    new attempt on the same branch with the review's text and line comments.
+    The newest such review's body, and each of its line comments as
+    ``<path>:<line> <comment>``, are appended to the delivery mandate so the
+    engine answers the review on the same branch. Anything else -- no review,
+    a review by someone else, or one that did not request changes -- amends
+    nothing.
+    """
+    requested: list[dict[str, object]] = []
+    for review in reviews:
+        if str(review.get("state") or "").upper() != "CHANGES_REQUESTED":
+            continue
+        author = review.get("user")
+        if operator_login is not None and str(author or "") != str(operator_login):
+            continue
+        requested.append(review)
+    if not requested:
+        return ""
+    newest = requested[-1]
+    lines = [str(newest.get("body") or "").strip()]
+    comments = newest.get("line_comments")
+    if isinstance(comments, list):
+        for comment in comments:
+            if not isinstance(comment, Mapping):
+                continue
+            path = str(comment.get("path") or "")
+            line = comment.get("line")
+            text = str(comment.get("body") or "").strip()
+            if text:
+                location = f"{path}:{line}" if path and line is not None else path or ""
+                lines.append(f"- {location} {text}" if location else f"- {text}")
+    return "\n".join(line for line in lines if line)
+
+
+def _approval_names(approved_by: tuple[str, ...], *, status_only: bool) -> str:
+    """Whose approval the merged comment names, in one quotable phrase.
+
+    Approving logins are named as a comma-joined list; when the merge rested
+    on the checks alone (no required review) the approval was ``status_only``;
+    otherwise the change merged on a record with no approval to name.
+    """
+    if approved_by:
+        return ", ".join(str(name) for name in approved_by)
+    return "status_only" if status_only else "none"
+
+
+def _verdicts_from_outcome(outcome: AttemptOutcome) -> tuple[CriterionVerdict, ...]:
+    """The GIT-R14 verdicts of the one outcome record (GIT-R24).
+
+    The record's evidence lines already carry the words that name a verdict
+    (``Checked:``, ``Claimed:``, ``Not met:``, ``Unknown:``); this re-reads
+    them into the verdict objects the merged comment and body tick want, so
+    the tick and the comment derive from the same single record.
+    """
+    kinds = {
+        "Checked:": VerdictKind.CHECKED,
+        "Claimed:": VerdictKind.CLAIMED,
+        "Not met:": VerdictKind.NOT_MET,
+        "Unknown:": VerdictKind.UNKNOWN,
+    }
+    verdicts: list[CriterionVerdict] = []
+    for item in outcome.evidence:
+        kind = next((choice for prefix, choice in kinds.items() if item.evidence.startswith(prefix)), None)
+        if kind is None:
+            continue
+        verdicts.append(CriterionVerdict(n=item.n, text=item.text, kind=kind, evidence=item.evidence))
+    return tuple(verdicts)
+
+
 def _split_request(external_id: str) -> str:
     """The request, in a partial PR, to split the oversized issue.
 
@@ -1187,9 +1463,13 @@ __all__ = [
     "DeliveryGateway",
     "DeliveryRunner",
     "EngineAdapter",
+    "MergedGateway",
     "PrDraftGateway",
     "default_worktrees_root",
     "delivery_branch",
+    "delivery_identity",
     "make_policy",
     "new_attempt_id",
+    "pr_merged_event",
+    "review_mandate_amendment",
 ]

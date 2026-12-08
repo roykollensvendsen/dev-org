@@ -10,12 +10,14 @@ read-only render from the engine surface.
 from __future__ import annotations
 
 import argparse
+import json
 from datetime import UTC, datetime
 
 import pytest
 
 from dev_org import cli
 from dev_org.cli_shell import CliError, Exit
+from dev_org.commands import show as _show_cmd
 from dev_org.state.models import Event
 
 
@@ -121,3 +123,109 @@ def test_no_recorded_session_says_so_honestly(monkeypatch, capsys) -> None:
 
     assert code == 0
     assert "no engine session recorded" in capsys.readouterr().out
+
+
+# -- `show --json` carries the issue's delivery pull request (GIT-R26) --------
+
+
+def _show_args(**overrides: object) -> argparse.Namespace:
+    """The namespace the ``show`` command reads."""
+    base: dict[str, object] = {
+        "issue": "77",
+        "repo": "roykollensvendsen/dev-org",
+        "json": False,
+    }
+    base.update(overrides)
+    return argparse.Namespace(**base)  # type: ignore[arg-type]
+
+
+class _FakePullRequestSource:
+    """A pull-request reader double for the show command."""
+
+    def __init__(self, *, pr: dict[str, object] | None) -> None:
+        """Record the pull request mapping to answer with, or none."""
+        self.pr = pr
+
+    def pull_request_v1(self, external_id: str) -> dict[str, object] | None:
+        del external_id
+        return self.pr
+
+
+def test_show_json_carries_the_pull_request_object(monkeypatch, capsys) -> None:
+    """``dev-org show 77 --json`` carries the dev-org.pull-request.v1 object.
+
+    The pull request names the delivery's branch, author, state and merge,
+    so a reader sees who opened the PR and where it stands without guessing.
+    """
+    monkeypatch.setattr(
+        _show_cmd,
+        "_row",
+        lambda _repo, number: {"external_id": number, "title": "Rows", "state": "open"},
+    )
+    monkeypatch.setattr(
+        _show_cmd,
+        "_pull_request_source",
+        lambda _repo: _FakePullRequestSource(
+            pr={
+                "schema": "dev-org.pull-request.v1",
+                "number": 101,
+                "title": "Rows",
+                "branch": "devorg-t-GH-77-fix",
+                "author": "worker-1",
+                "state": "open",
+                "draft": True,
+                "head_sha": "abc123",
+                "merged_at": None,
+                "merged_by": None,
+            }
+        ),
+    )
+
+    code = cli.show(_show_args(json=True))
+
+    assert code == 0
+    obj = json.loads(capsys.readouterr().out)
+    pull_request: dict[str, object] = obj["pull_request"]
+    assert pull_request["schema"] == "dev-org.pull-request.v1"
+    assert pull_request["branch"] == "devorg-t-GH-77-fix"
+    assert pull_request["author"] == "worker-1"
+    assert pull_request["state"] == "open"
+    assert pull_request["merged_at"] is None
+
+
+def test_show_json_reports_a_missing_pull_request_as_null_not_guessed(monkeypatch, capsys) -> None:
+    """An issue with no delivery PR yields a stable null-shaped object.
+
+    Every field reads null and ``exists`` is False, so a reader never has to
+    guess whether a missing key meant no PR, no value, or an unreadable
+    board (GIT-R26: a fact that cannot be known is null).
+    """
+    monkeypatch.setattr(
+        _show_cmd,
+        "_row",
+        lambda _repo, number: {"external_id": number, "title": "Rows", "state": "open"},
+    )
+    monkeypatch.setattr(
+        _show_cmd,
+        "_pull_request_source",
+        lambda _repo: _FakePullRequestSource(pr=None),
+    )
+
+    code = cli.show(_show_args(json=True))
+
+    assert code == 0
+    pull_request = json.loads(capsys.readouterr().out)["pull_request"]
+    assert pull_request["exists"] is False
+    assert pull_request["schema"] == "dev-org.pull-request.v1"
+    assert pull_request["number"] is None
+    assert pull_request["state"] is None
+
+
+def test_show_with_no_issue_says_so_and_exits_one(monkeypatch) -> None:
+    """A number with no issue is a concrete miss, code 1 (GIT-R26)."""
+    monkeypatch.setattr(_show_cmd, "_row", lambda _repo, _number: None)
+
+    with pytest.raises(CliError) as miss:
+        cli.show(_show_args(json=False))
+    assert miss.value.exit == Exit.FAILED
+    assert "does not exist" in miss.value.message
