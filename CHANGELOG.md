@@ -8,6 +8,27 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The budget, the protected class and the held-out part of a build, the
+  guard rails of a generation build (issue #430, epic #198; GEN-R17,
+  GEN-R45, GEN-R18, GEN-R46, GEN-R19 in the iterations-and-generations
+  page). A build's budget is read from the epic's `- Budget:` bullets —
+  one each for attempts, for calendar days and for the money cap, with the
+  settled defaults of OD-GEN-5 (200 attempts, 14 days, USD 150) standing in
+  for a missing line — and the record of a build whose attempts, days or
+  engine-reported cost reach their bullet carries the verdict `not built`.
+  Cost is what the engine reported, never an estimate: while no cost can be
+  read, the money cap cannot hold. The protected class matches a changed
+  repository path against the paths a candidate never changes in dev-org's
+  own repositories (`dev-org-specification.md`, `spec/**`, `suite/**`,
+  `generations/**`), with `*` within one folder and `**` across folders as
+  DEL-E16 sets them, so a pull request that changes a protected path waits
+  for the operator (DEL-R22); the record's `Kept apart` line has the two
+  stable words of GEN-R16. The held-out part lives through the life of
+  GEN-R19 — held off the hub while the build runs, brought in after the
+  last slice merged, run, and removed — and its row counts how many passed,
+  never which. And what generation 2 leaves out is the settled OD-GEN-8
+  list: the seven capabilities of GEN-R45 and the nine non-daily commands
+  of CLI-R34.
 - The two voice bridge channels: words to the lead, and news of a need
   (issue #415, epic #198; VOICE-R2, VOICE-R23, VOICE-E9, VOICE-E10 and
   VOICE-E19, under the defaults of OD-VOICE-5 and OD-VOICE-7, in the
