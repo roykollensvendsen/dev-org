@@ -13,11 +13,20 @@ is the first line of that guarantee within one loop run; the board's
 branch/PR state is the guarantee across runs, because the fetch path marks
 owned issues before selection sees them.
 
-The loop knows only callables — ``fetch``, ``select``, ``deliver`` — and
-never names an adapter or engine (ADR-DEV-012: the core depends on
-contracts, never on concrete adapters). Wiring the real board read and the
-delivery runner is the caller's job (the CLI). ``on_event`` carries every
-choice and result to the event log, so the loop's work is auditable (A28).
+A live delivery session is a second, cross-process line of that guarantee
+(issue #406's ``no-double-delivery`` gate): a session that restarted
+mid-suite can leave its issue open with no branch or PR yet, so a fresh
+loop must not own it again. ``held_issues`` is the caller's contract that
+answers which open issues a live session holds right now; before a pick the
+loop skips each held issue with a reason naming its session, so no second
+owner starts (issue #406).
+
+The loop knows only callables — ``fetch``, ``select``, ``deliver``,
+``held_issues`` — and never names an adapter or engine (ADR-DEV-012: the
+core depends on contracts, never on concrete adapters). Wiring the real
+board read, the session source, and the delivery runner is the caller's job
+(the CLI). ``on_event`` carries every choice and result to the event log,
+so the loop's work is auditable (A28).
 """
 
 from __future__ import annotations
@@ -25,11 +34,19 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import AttemptText, BoardIssue, declared_files, edit_notice, files_overlap, pick
+from dev_org.core.board import (
+    AttemptText,
+    BoardIssue,
+    declared_files,
+    edit_notice,
+    files_overlap,
+    held_reason,
+    pick,
+)
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from dev_org.core.log import LoopLog
 
@@ -58,6 +75,7 @@ class BoardLoop:
         reconcile: Callable[[bool], list[object]] | None = None,
         log: LoopLog | None = None,
         keep_board: Callable[[list[BoardIssue]], None] | None = None,
+        held_issues: Callable[[], Mapping[str, str]] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -85,6 +103,14 @@ class BoardLoop:
         stays unaware of how the board is read. A board that cannot be read
         makes the loop pick nothing (BOARD-R39); a failed write is reported
         and deliveries go on, and the keeper retries it at the next look.
+
+        ``held_issues`` is the caller's answer to "which open issues does a
+        live delivery session hold right now", external id to the session's
+        name (issue #406, the ``no-double-delivery`` gate). When given, the
+        loop skips each held issue before a pick, with a reason naming its
+        session; when it cannot be read, the loop picks nothing this look
+        rather than risk a second owner (issue #406). It is optional so an
+        embedder that tracks no live sessions keeps the old surface.
         """
         self.fetch = fetch
         self.deliver = deliver
@@ -93,6 +119,7 @@ class BoardLoop:
         self.reconcile = reconcile
         self.log = log
         self.keep_board = keep_board
+        self.held_issues = held_issues
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
         self._running_issues: list[int] = []
@@ -138,6 +165,47 @@ class BoardLoop:
         """Whether the loop should stop at the next boundary."""
         return self.requested_stop
 
+    def _held(self) -> Mapping[str, str] | None:
+        """The issues a live delivery session holds, or None when unreadable.
+
+        ``held_issues`` is the caller's contract (ADR-DEV-012): it answers
+        which open issues a live session holds right now, external id to the
+        session's name. None means the source could not be read; the loop
+        fails the look closed rather than risk a second owner for a held
+        issue, in the same spirit as an unreadable board (BOARD-R39) — a
+        quiet cycle costs less than the collision it prevents.
+        """
+        if self.held_issues is None:
+            return {}
+        try:
+            mapping = self.held_issues()
+        except Exception as error:  # noqa: BLE001 - an unreadable source is one answer: pick nothing
+            self._emit("loop.held_unknown", {"error": str(error)})
+            return None
+        return dict(mapping) if mapping else {}
+
+    def _filter_held(self, candidates: list[BoardIssue]) -> list[BoardIssue] | None:
+        """Skip every candidate a live delivery session holds; None on unreadable.
+
+        A candidate held by a live session (issue #406) is skipped before the
+        pick, with a ``loop.skipped`` event whose reason names its session so
+        the hold is visible in the flow. When the held-issue source cannot be
+        read, the look fails closed (None) rather than risk a second owner.
+        """
+        held = self._held()
+        if held is None:
+            return None
+        if not held:
+            return candidates
+        for issue in candidates:
+            reason = held_reason(issue, held)
+            if reason is not None:
+                self._emit(
+                    "loop.skipped",
+                    {"external_id": issue.external_id, "title": issue.title, "reason": reason},
+                )
+        return [issue for issue in candidates if issue.external_id not in held]
+
     def _keep_board(self, issues: list[BoardIssue]) -> bool:
         """Run the board-keeping step at this look; False when it cannot run.
 
@@ -156,7 +224,7 @@ class BoardLoop:
             self._emit("board.write_failed", {"error": str(error)})
         return True
 
-    def run_once(self) -> BoardIssue | None:
+    def run_once(self) -> BoardIssue | None:  # noqa: C901 - one pass, many independent gates
         """One pass: fetch, choose, deliver. Returns the chosen issue or None.
 
         An issue already started this run is left for the selection to skip,
@@ -176,6 +244,14 @@ class BoardLoop:
             external_id: self._round - first_round for external_id, first_round in self._first_seen.items()
         }
         candidates = [issue for issue in issues if issue.external_id not in self._started]
+        # A live delivery session already owns some issues (issue #406): before
+        # a pick the loop must not start a second owner, so each held candidate
+        # is skipped with a reason naming its session. An unreadable held-issue
+        # source fails the look closed, exactly like an unreadable board.
+        held_filtered = self._filter_held(candidates)
+        if held_filtered is None:
+            return None
+        candidates = held_filtered
 
         def report_skip(issue: BoardIssue, reason: str) -> None:
             self._emit(

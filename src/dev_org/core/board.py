@@ -224,6 +224,29 @@ def overlap_partners(issue: BoardIssue, peers: collections.abc.Iterable[BoardIss
     ]
 
 
+def held_reason(issue: BoardIssue, sessions: collections.abc.Mapping[str, str]) -> str | None:
+    """Why a live delivery session holds the issue, or None when it is free.
+
+    The collision that cost a night (issue #406, 7 December): a session
+    dispatched for an issue restarted mid-suite, so the issue stayed open and
+    a fresh loop would have started a second owner and run its own
+    implementation of the same issue onto the same branch. Phase 6 of the
+    epic promises parallel work without a second owner; this is the
+    ``no-double-delivery`` gate that keeps it.
+
+    ``sessions`` maps an issue's external id to the live session currently
+    delivering it. The helper returns the skip reason (naming the session)
+    when some session holds the issue, or None when no live session holds it
+    and a pick may start. It lives here with the other pure gates so the
+    loop and any embedder state the same reason; the loop is the owner of
+    actually skipping.
+    """
+    name = sessions.get(issue.external_id)
+    if name is None:
+        return None
+    return f"a live session holds it: {name}"
+
+
 def eligible(issue: BoardIssue) -> str | None:
     """Why an issue is not eligible now, or None when it is.
 
@@ -514,6 +537,7 @@ __all__ = [
     "expected_files",
     "files_overlap",
     "has_expected_files",
+    "held_reason",
     "inherited_priorities",
     "overlap_partners",
     "parse_blocked_by",

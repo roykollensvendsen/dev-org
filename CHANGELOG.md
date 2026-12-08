@@ -519,6 +519,14 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The loop never starts a delivery for an issue a live session already holds
+  (t-GH-510, epic #198; the no-double-delivery gate from the 7 December
+  night). A session dispatched for an issue that restarted mid-suite left the
+  issue open, and a fresh loop would have started a second owner and delivered
+  its own implementation of the same issue onto the same branch. The loop now
+  skips each issue a live delivery session holds before a pick, with a
+  `loop.skipped` event whose reason names the session, and fails a look closed
+  when that answer cannot be read, so no second owner starts.
 - A delivery window's need options are set on its own window and go away
   when the operator answers (issue #410). They were set on the whole tmux
   session, so every window read as waiting, and they were cleared with a
