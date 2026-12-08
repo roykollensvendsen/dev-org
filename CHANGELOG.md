@@ -8,6 +8,23 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The two voice bridge channels: words to the lead, and news of a need
+  (issue #415, epic #198; VOICE-R2, VOICE-R23, VOICE-E9, VOICE-E10 and
+  VOICE-E19, under the defaults of OD-VOICE-5 and OD-VOICE-7, in the
+  outside-in specification). On the words lane, dev-org names one lead
+  session of a kind the bridge can reach (`src/dev_org/core/lead_session.py`),
+  records its address where the bridge reads it, and carries the
+  operator's words to it word for word after "From the operator, by
+  voice:"; a request to approve a merge or a split, to merge, close,
+  delete or stop one delivery is never passed on — it is answered by
+  `devorg_needs_me` with the issue, and a reply from the lead comes back
+  as news. On the news lane (`src/dev_org/voice/news.py`), when something
+  starts to need the operator the records hand the bridge one news item
+  starting "dev-org needs you:", at most three sentences, said once and
+  never pushed again, matching VOICE-E10 and the no-credit variant of
+  VOICE-E19. The bridge that plays the news and holds the lead's address
+  is the operator's separate program and is not built here.
+
 - The switch: install the candidate, judge it in a temporary home, and
   the four lines (issue #432, epic #198; GEN-R31 and GEN-R33 to GEN-R35
   in the outside-in specification). Once the last slice is done, the

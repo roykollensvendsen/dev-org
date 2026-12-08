@@ -46,6 +46,16 @@ from dev_org.core.generation_switch import (
     temporary_home,
 )
 from dev_org.core.handover import HandoverError, HandoverService
+from dev_org.core.lead_session import (
+    FROM_OPERATOR,
+    LEAD_KIND,
+    LeadService,
+    LeadSession,
+    LeadStore,
+    WordsDecision,
+    WordsSink,
+    classify_words,
+)
 from dev_org.core.lifecycle import TaskLifecycle
 from dev_org.core.log import (
     FileLogStore,
@@ -116,7 +126,9 @@ __all__ = [
     "DEFAULT_RULES_VERSION",
     "DEFAULT_SHADOW_ROUNDS",
     "DEFAULT_STATE_PATH",
+    "FROM_OPERATOR",
     "IMPLEMENTER_IDENTITIES",
+    "LEAD_KIND",
     "MANIFEST_VERSION",
     "MARKER",
     "MERGE_IDENTITY",
@@ -160,6 +172,9 @@ __all__ = [
     "Home",
     "ImprovementBudget",
     "InvalidRecordError",
+    "LeadService",
+    "LeadSession",
+    "LeadStore",
     "LeaseRefusedError",
     "LeaseState",
     "LogRecord",
@@ -205,10 +220,13 @@ __all__ = [
     "TaskRequirements",
     "TestSelection",
     "TmuxSessions",
+    "WordsDecision",
+    "WordsSink",
     "WorkView",
     "WorkerNode",
     "Workspace",
     "WorkspaceConflictError",
+    "classify_words",
     "effective",
     "eligible",
     "four_lines",
