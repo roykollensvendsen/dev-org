@@ -79,7 +79,9 @@ def test_needs_human_is_read_from_the_label_whatever_the_callers_shape() -> None
     pull request back, so dev-org never merges it either way.
     """
     as_label = PullRequest(
-        number="11", branch=OWN_BRANCH, labels=frozenset({"needs:human"})
+        number="11",
+        branch=OWN_BRANCH,
+        labels=frozenset({"needs:human"}),
     )
     as_bool = PullRequest(number="11", branch=OWN_BRANCH, needs_human=True)
 
@@ -131,9 +133,7 @@ def test_a_persons_pr_is_rejected_before_a_review_question() -> None:
     request to dev-org: it is not dev-org's own record, so it is skipped
     before the review gate can possibly approve it.
     """
-    decision = _service().evaluate(
-        _pr(branch=PERSONS_BRANCH, review_present=True, approvals=1)
-    )
+    decision = _service().evaluate(_pr(branch=PERSONS_BRANCH, review_present=True, approvals=1))
 
     assert decision.action == "skip"
     assert "dev-org did not open" in decision.reason
