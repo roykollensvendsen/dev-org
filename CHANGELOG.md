@@ -8,6 +8,29 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The scorecard is now a thing that decides: a candidate is at least as
+  good when it keeps the first two tiers and the builder test, in order,
+  the first lost ending the comparison (gap issue #382, epic #198; GEN-R26
+  to GEN-R30 in the outside-in specification). Three new core modules
+  compose the tiers and compute their verdicts from the recorded or
+  fixture numbers the caller measures. The tolerance is one delivery in
+  ten rounded up — 3 of 21 fewer ended as expected — counted from the
+  best result on record for the task set, so small falls cannot add up;
+  cost and time are reported only and decide nothing, a cost carrying the
+  engine's figure marked `(claimed)` or standing as `unknown`, never
+  estimated. The builder set is five slices named before the build; after
+  it, parent and candidate each deliver those five again, ended as
+  expected meaning merged with no step-in, the candidate counted from its
+  parent with a tolerance of 1 of 5 and a floor of 3 of 5. Unknown is
+  never a pass: no build starts before the parent's scorecard has a value
+  in the first two tiers and the builder set is named, an unreadable
+  candidate value counts as worse, and a pass cut short from outside is
+  `void` and delivered again, three voids in a row stopping the
+  comparison. The parent composes the scorecard — a candidate never
+  judges itself. The tiers' measures and the passes are the suite and
+  task-set slices, already delivered; writing a candidate's record from
+  the measured numbers is a later slice.
+
 - The budget, the protected class and the held-out part of a build, the
   guard rails of a generation build (issue #430, epic #198; GEN-R17,
   GEN-R45, GEN-R18, GEN-R46, GEN-R19 in the iterations-and-generations
