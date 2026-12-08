@@ -14,6 +14,7 @@ itself, so a later command inherits it instead of re-deciding it:
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -27,6 +28,7 @@ from dev_org.cli_shell import (
     checked,
     hint,
     issue_arg,
+    json_error,
     not_allowed,
     not_built,
     progress,
@@ -281,3 +283,22 @@ def test_a_command_that_writes_nothing_is_quiet(capsys: pytest.CaptureFixture[st
     """A handler that returns 0 without a result prints nothing at all."""
     assert run(lambda _args: 0, None) == Exit.OK
     assert capsys.readouterr() == ("", "")
+
+
+def test_a_json_error_is_one_object_on_stderr_with_the_same_exit(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """CLI-R35: with ``--json`` an error is one ``dev-org.error.v1`` on stderr."""
+    error = usage('there is no command "statsu"', why=None, next_step="dev-org status")
+    assert json_error(error) == Exit.USAGE
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    obj = json.loads(captured.err)
+    assert obj == {
+        "schema": "dev-org.error.v1",
+        "code": "usage",
+        "exit": 2,
+        "error": 'there is no command "statsu"',
+        "why": None,
+        "next": "dev-org status",
+    }
