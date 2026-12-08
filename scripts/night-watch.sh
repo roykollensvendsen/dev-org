@@ -234,6 +234,28 @@ merge_green_prs() {
                 echo "$pr protected" >>"$CONFLICT_LIST"
                 log "skip $pr: protected class ($protected_files); operator merges"
             fi
+            # A protected PR is never merged by the watch, but it may be
+            # rebased: keeping it fresh on main means the operator who
+            # merges it finds a CLEAN PR instead of a BEHIND one (Dec
+            # 2026: spec PRs repeatedly sat BEHIND and needed a manual
+            # rebase before the operator could merge). The operator's
+            # exclusive merge right is untouched — only merge is skipped
+            # here, never the rebase.
+            state=$(gh pr view "$pr" -R "$REPO" --json mergeStateStatus,headRefName --jq '{s:.mergeStateStatus,b:.headRefName}' 2>/dev/null)
+            merge_state=$(printf '%s' "$state" | sed -n 's/.*"s": *"\([^"]*\)".*/\1/p')
+            branch=$(printf '%s' "$state" | sed -n 's/.*"b": *"\([^"]*\)".*/\1/p')
+            case "$merge_state" in
+                BEHIND|DIRTY)
+                    if rebase_branch "$branch"; then
+                        sed -i "/^$pr /d" "$CONFLICT_LIST" 2>/dev/null  # the conflict cleared
+                        log "rebased protected $pr on main (operator still merges)"
+                    else
+                        quiet_until=$((now + CONFLICT_QUIET_S))
+                        grep -q "^$pr " "$CONFLICT_LIST" 2>/dev/null || echo "$pr $quiet_until" >>"$CONFLICT_LIST"
+                        log "PR #$pr (protected) rebase conflicted; quiet until $(date -d @"$quiet_until" '+%H:%M')"
+                    fi
+                    ;;
+            esac
             continue
         fi
         # Skip a PR whose last rebase conflict is still fresh.
