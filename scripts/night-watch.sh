@@ -32,6 +32,9 @@ LOG_CAP_LINES=500
 #: watch does not retry the same conflicted PR every round (it cannot resolve
 #: a conflict by itself; a conflict is a documented blockage for the morning).
 CONFLICT_QUIET_S=1800                     # 30 minutes
+FRESH_CONFLICT_QUIET_S=300                # 5 minutes: a PR whose delivery just finished
+                                          # gets a short retry window, not a half-hour
+                                          # freeze (Dec 2026: #546, fresh 20:51 → 22:39)
 CONFLICT_LIST="$HOME/.config/dev-org/night-watch-conflicts"
 
 log() {
@@ -175,6 +178,35 @@ rebase_branch() {
     return $rc
 }
 
+#: The issue number a delivery branch belongs to ("devorg-t-GH-123-fix" → 123).
+#: Empty when the branch does not follow the delivery shape.
+branch_issue_number() {
+    local branch="$1"
+    case "$branch" in
+        devorg-t-GH-*-fix) printf '%s' "${branch#devorg-t-GH-}" | sed 's/-fix$//' ;;
+        *) printf '' ;;
+    esac
+}
+
+#: Whether the issue named by a delivery branch was delivered within
+#: FRESH_DELIVERY_S seconds, read from the loop's own trace. A PR whose
+#: delivery just completed is fresh: its rebase conflict is a real,
+#: current problem on finished work, not an old corpse — it must not be
+#: frozen on the quiet list for half an hour (Dec 2026: #546, fresh
+#: delivery 20:51, was quieted until 22:39 while nobody could act).
+recently_delivered_branch() {
+    local branch="$1" issue last_delivered ts epoch
+    issue=$(branch_issue_number "$branch")
+    [ -n "$issue" ] || return 1
+    last_delivered=$(grep '"loop.delivered"' "$LOOP_EVENTS" 2>/dev/null | grep "\"$issue\"" | tail -1)
+    [ -n "$last_delivered" ] || return 1
+    ts=$(printf '%s' "$last_delivered" | sed -n 's/.*"occurred_at": *"\([^"]*\)".*/\1/p')
+    [ -n "$ts" ] || return 1
+    epoch=$(date -d "$ts" '+%s' 2>/dev/null)
+    [ -n "$epoch" ] || return 1
+    [ "$(( $(date '+%s') - epoch ))" -lt "${FRESH_DELIVERY_S:-1800}" ]
+}
+
 merge_green_prs() {
     # Every open, non-draft PR without the partial/split labels. A PR that is
     # behind or dirty is rebased first so its checks rerun on latest main;
@@ -221,9 +253,21 @@ merge_green_prs() {
                 if rebase_branch "$branch"; then
                     sed -i "/^$pr /d" "$CONFLICT_LIST" 2>/dev/null  # the conflict cleared
                 else
-                    quiet_until=$((now + CONFLICT_QUIET_S))
-                    grep -q "^$pr " "$CONFLICT_LIST" 2>/dev/null || echo "$pr $quiet_until" >>"$CONFLICT_LIST"
-                    log "PR #$pr rebase conflicted; quiet until $(date -d @"$quiet_until" '+%H:%M')"
+                    # A PR whose issue was just delivered is a fresh, done
+                    # delivery blocked by a real conflict — it must not sit
+                    # on the 30-minute quiet list as if it were dead work.
+                    # Give it a short retry window and a loud log line so
+                    # the tilsyn and the morning report can see it (Dec
+                    # 2026: #546, fresh at 20:51, froze until 22:39).
+                    if recently_delivered_branch "$branch"; then
+                        quiet_until=$((now + FRESH_CONFLICT_QUIET_S))
+                        grep -q "^$pr " "$CONFLICT_LIST" 2>/dev/null || echo "$pr $quiet_until" >>"$CONFLICT_LIST"
+                        log "PR #$pr rebase conflicted (fresh delivery from #$(branch_issue_number "$branch")); retry in ${FRESH_CONFLICT_QUIET_S}s, needs attention"
+                    else
+                        quiet_until=$((now + CONFLICT_QUIET_S))
+                        grep -q "^$pr " "$CONFLICT_LIST" 2>/dev/null || echo "$pr $quiet_until" >>"$CONFLICT_LIST"
+                        log "PR #$pr rebase conflicted; quiet until $(date -d @"$quiet_until" '+%H:%M')"
+                    fi
                 fi
                 continue
                 ;;
