@@ -1,0 +1,9 @@
+{
+  "external_id": "11",
+  "internal_id": "11",
+  "title": "The cart total includes shipping",
+  "state": "Closed",
+  "labels": ["type:delivery", "prio:1"],
+  "body": "Part of epic #10\n## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [x] One.\n\n## Expected files\n\n- shop/cart.py\n\n## Depends on\n\n- nothing\n",
+  "closed_as": "completed"
+}

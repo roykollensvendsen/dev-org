@@ -144,6 +144,30 @@ $ dev-org ready-check 999999 --json
 {"ready": false, "missing": ["no such issue"]}
 ```
 
+`dev-org show <n>` shows one issue as the board holds it: its type,
+labels, priority, epic, milestone, closed state, form, board card, the
+newest split proposal and, on an epic, its children and progress.
+`--json` prints the same as one `dev-org.issue.v1` object, where a fact
+that cannot be known is `null` and an empty list is `[]`. The example
+reads the file-based board in this repository (`--repo local:`), so it
+prints the same every time; a pull request (here `dev-org show 21` is
+nonexistent in the local board) or a number with no issue says so and
+exits with code 1:
+
+```console
+$ dev-org show 13 --repo local:example/show-board
+#13
+  type         delivery
+  labels       prio:2, ready, type:delivery
+  priority     2
+  epic         #10
+  marked_ready True
+$ dev-org show 99 --repo local:example/show-board
+error: #99 does not exist
+  why:  GitHub knows no issue with that number
+  next: dev-org status
+```
+
 `dev-org approve <n>` carries out the newest split proposal on an issue
 exactly once: it creates each new slice the proposal names, rewrites the
 issue's criteria with a line naming what moved, writes the `answered`

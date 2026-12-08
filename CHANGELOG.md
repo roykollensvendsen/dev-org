@@ -113,6 +113,22 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   resurrected loop ran from a checkout 45 commits behind, and its stale
   selection picked issues without `ready` and started engine sessions.
 
+- An epic shows its own progress, and `dev-org show <issue>` prints the
+  issue (issue #402, epic #198; BOARD-R32 to R35 and BOARD-R41 in the
+  outside-in specification). The epic's progress block — the bold
+  `<done> of <total> done` line, the `Last change` sentence, and one box
+  per child in number order — is kept only between the epic's two
+  markers, and a body with no markers gets them once; above eight open
+  children the line reads `N open, over the cap of 8`, and when the last
+  child is done dev-org writes the `epic-done` note once and reads
+  `Closing the epic is yours.`, never closing or reopening the epic
+  itself. `dev-org show <n>` prints one issue as the board holds it, and
+  `--json` one `dev-org.issue.v1` object whose board-owned fields this
+  slice owns — type, labels, priority, epic, milestone, closed state,
+  form, board card, proposed split and, on an epic, its children — with
+  `null` for a fact that cannot be known and `[]` for an empty list; a
+  pull request or a number with no issue says so and exits with code 1.
+
 - The switch: install the candidate, judge it in a temporary home, and
   the four lines (issue #432, epic #198; GEN-R31 and GEN-R33 to GEN-R35
   in the outside-in specification). Once the last slice is done, the

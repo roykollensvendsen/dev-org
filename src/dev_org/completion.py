@@ -64,6 +64,7 @@ COMMAND_HELP: dict[str, str] = {
     "session": "drill into one delivery's engine session and print its transcript",
     "sessions": "register or revoke a client session for an actor",
     "send": "send a low-level message to a session or role",
+    "show": "show one issue as the board holds it, and its JSON twin",
     "start": "start the loop; --once: one look at the board, then stop",
     "status": "what runs, what is next, what needs you",
     "steer": "send a prompt into a running delivery session to debug and steer",
@@ -264,6 +265,14 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--session",), "the session id to revoke", dest="session_id"),
     ),
     "status": (),
+    "show": (
+        _REPO,
+        Option(
+            ("--json",),
+            "print the issue as one dev-org.issue.v1 object",
+            action="store_true",
+        ),
+    ),
     "send": (
         _TASK,
         Option(("--from",), "the sender's role (default worker)", dest="from_role"),
