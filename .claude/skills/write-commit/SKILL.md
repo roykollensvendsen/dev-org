@@ -40,11 +40,12 @@ the `start-repo` skill's `references/commit-messages.md`.
 
 1. **Read what changed.** `git status` and `git diff`, staged and unstaged.
    Write the message from the diff, not from memory of what you intended.
-2. **Check for mixed concerns.** If the change covers independent things, a
+2. **One commit is one change.** If the change covers independent things, a
    fix and a feature, or a shared component and its caller, propose the
-   split, list the groupings, and let the user decide before going on. Git's
-   own guidance asks for one logical change per commit, because a commit that
-   does two things can be reverted for neither.
+   split, list the groupings, and let the user decide before going on. A
+   commit that does two things can be reverted for neither, and it cannot
+   pass the project's checks alone: a rebase puts each commit on the main
+   branch by itself, so every commit must stand on its own.
 3. **Read the recent history.** `git log --oneline -10` shows the house style,
    which scopes exist, and how much body a change of this size usually earns.
 4. **Read the lint configuration.** `committed.toml` at the root is what CI
@@ -75,6 +76,10 @@ before the blog post usually credited for it. Neither GitHub nor gitk truncates 
 both clip by the width of the column, so the number is about reading, not
 about tooling.
 
+**The type follows what changed, never who made it.** A change to tests
+only is `test`, to documents only `docs`. The type names the change, not
+its maker: no type says who wrote the commit or on whose behalf.
+
 **A specific verb beats a vague one.** "Refuse", "Pin", "Split", "Narrow",
 "Guard" say what happened; "Update", "Change", "Improve" could describe
 anything. This is guidance and not a rule: no published source names verbs to
@@ -87,11 +92,11 @@ Separate it from the subject with a blank line. Without it git reads the whole
 message as one long subject and the body disappears from everything that
 prints `%b`.
 
-**State the intent first.** For a small change the change
-itself is the intent, and the next rule is the whole job. For anything larger,
-one or two sentences first: what this part is for, and where it stood. A
-message that opens on the change assumes a map the reader does not have, and
-after a few months that reader includes you.
+**The body opens with what the part is for, in plain words, first.** One or
+two sentences: what this part is for, and where it stood before. For a small
+change the change itself is the intent, and the next rule is the whole job.
+A message that opens on the change assumes a map the reader does not have,
+and after a few months that reader includes you.
 
 **Use everyday words, and explain a term before you lean on it.** Write it the
 way you would say it to somebody over coffee who does not work on this. A file
@@ -124,8 +129,9 @@ Explain why, not what: the diff already shows what.
 **Leave out what is recorded elsewhere.** Four things turn up in bodies and
 belong in none of them:
 
-- That the gates passed. Continuous integration reports it on the same page,
-  and repeating it is the copy that pointing rather than copying forbids.
+- That the gates passed. No body says that checks passed. Continuous
+  integration reports it on the same page, and repeating it is the copy
+  that pointing rather than copying forbids.
 - That you checked something. A check either runs and is recorded, or it does
   not exist.
 - Counts of your own process: files touched, lines added, sentences you
