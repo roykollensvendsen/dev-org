@@ -195,6 +195,27 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   takes a new name and its own baseline so scores keep comparing. The core
   knows only the two callables' contracts, never an engine's name.
 
+- Specification defects are recorded, and a round's proposals open one
+  protected issue and pull request (issue #425, epic #198; GEN-R10,
+  GEN-R11 and GEN-R12, and GEN-R9 with GEN-R5, in the outside-in
+  specification). A defect is the thing a builder needed and the text
+  did not give, kept with five parts — a number, a place in the
+  specification or the word `missing`, what was needed, how it was
+  found, and a state `open` or `fixed in <version>` — and an
+  iteration's list lives in `iterations/<n>/defects.json`, numbered on
+  from the report before. Seven sources give them: the operator
+  answering or saying something into a delivery and a builder asking
+  for the old source (GEN-R10), and a blind question the text does not
+  settle, one it settles against the product, two builders making
+  different things from one text, a built example stopping passing, and
+  a rule that cannot be carried out (GEN-R12). A played delivery's step-
+  ins are turned into defects by `record_step_in_defects`. A proposal
+  never changes the specification by itself: dev-org opens one issue,
+  `Specification <version>: proposals of iteration <n>`, and one pull
+  request that closes it, carried on the iteration's own branch as a
+  protected class the merge policy holds until the owner's
+  `dev-org approve <issue>`, idempotent under a retry (GEN-R9, GEN-R5).
+
 - The voice plug-in's surface is frozen, and only the operator can thaw
   it (issue #416, epic #198; VOICE-R28, VOICE-R31, VOICE-R32 and VOICE-R34
   in the outside-in specification): the nine tools' names, inputs,

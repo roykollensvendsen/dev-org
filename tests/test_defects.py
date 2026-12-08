@@ -21,6 +21,7 @@ from dev_org.core.defects import (
     DefectStore,
     continuation_base,
     open_defect_log,
+    record_step_in_defects,
 )
 
 
@@ -222,3 +223,134 @@ def test_the_report_prints_one_line_for_each_defect():
 def test_an_empty_iteration_says_so_rather_than_guessing_a_list():
     log = DefectLog(iteration=3)
     assert "no specification defects" in log.render()
+
+
+# == recording a played delivery into the defects file (GEN-R10) ==============
+
+from dev_org.core.log import make_record  # noqa: E402 - a delivery-shaped record for the tests
+
+
+def _delivery_record(
+    *,
+    event_type: str,
+    issue: int = 41,
+    attempt: int = 1,
+    text: str = "",
+    **payload: object,
+):
+    """One log record as a scripted delivery would write it (GEN-E19's shape).
+
+    The record's own ``text`` field is folded into the payload where the
+    catalogue requires it (``operator.said`` carries ``text`` and ``session``),
+    so the record builds the way the loop's writer would.
+    """
+    claimed: tuple[str, ...] = ()
+    source = "dev-org"
+    if event_type == "operator.said":
+        payload = {"text": text, "session": None, **payload}
+    if event_type in ("operator.said", "operator.answered"):
+        payload.setdefault("text", text)
+    if event_type == "work.edited":
+        claimed = ("files",)
+        source = "engine"
+    return make_record(
+        event_type,
+        "example/shop",
+        payload,
+        issue=issue,
+        attempt=attempt,
+        occurred_at="2026-12-02T08:01:30Z",
+        claimed=claimed,
+        source=source,
+        text=text,
+    )
+
+
+def test_a_step_in_is_recorded_as_one_defect(tmp_path):
+    """GEN-R10: the operator said something into a delivery; that is one defect."""
+    store = DefectStore(tmp_path)
+    log = open_defect_log(store, 1)  # a fresh iteration, the report before used nothing
+    recorder = DefectRecorder(log)
+
+    records = [
+        _delivery_record(event_type="operator.said", text="Add a shipping line"),
+    ]
+    recorded = record_step_in_defects(records=records, recorder=recorder)
+
+    assert recorded == 1
+    assert len(log.defects) == 1
+    defect = log.defects[0]
+    assert defect.number == 1
+    assert defect.place == MISSING
+    assert defect.is_open()
+
+
+def test_the_operator_answer_and_the_old_source_are_recorded_too(tmp_path):
+    """GEN-R10, GEN-R16: the answer and a builder's ask for the old source, numbered on."""
+    store = DefectStore(tmp_path)
+    log = open_defect_log(store, 1)
+    recorder = DefectRecorder(log)
+
+    records = [
+        _delivery_record(
+            event_type="operator.answered",
+            issue=41,
+            attempt=2,
+            text="Yes, ship it",
+            asked_event=None,
+            kind="question",
+            by="operator",
+        ),
+        _delivery_record(
+            event_type="operator.asked",
+            issue=41,
+            attempt=2,
+            asks="May I read the old repository?",
+            kind="question",
+            read_first=None,
+            answer_with=None,
+        ),
+        _delivery_record(event_type="work.edited", files=["shop/cart.py"]),
+    ]
+    recorded = record_step_in_defects(records=records, recorder=recorder)
+
+    assert recorded == 2  # the edit records nothing
+    assert [defect.number for defect in log.defects] == [1, 2]
+    assert log.defects[0].found_by == "a question on #41, attempt 2"
+    assert log.defects[1].found_by == "a builder asked on #41, attempt 2"
+
+
+def test_an_approval_answer_records_no_defect(tmp_path):
+    """GEN-R25: an approval is not a step-in, so it records no defect."""
+    store = DefectStore(tmp_path)
+    log = open_defect_log(store, 1)
+    recorder = DefectRecorder(log)
+
+    records = [
+        _delivery_record(
+            event_type="operator.answered",
+            text="approve",
+            kind="approval",
+            asked_event=None,
+            by="operator",
+        ),
+        _delivery_record(event_type="operator.said", text="a real step-in"),
+    ]
+    recorded = record_step_in_defects(records=records, recorder=recorder)
+
+    assert recorded == 1
+    assert len(log.defects) == 1
+
+
+def test_delivery_recording_runs_on_from_the_report_before(tmp_path):
+    """GEN-R11: a played delivery's numbering runs on from the report before, not from one."""
+    store = DefectStore(tmp_path)
+    _baseline(store, 24)  # the report before holds 1..24
+    log = open_defect_log(store, 1)
+    recorder = DefectRecorder(log)
+
+    record_step_in_defects(
+        records=[_delivery_record(event_type="operator.said", text="a step-in")], recorder=recorder
+    )
+
+    assert log.defects[0].number == 25
