@@ -264,7 +264,7 @@ def test_wait_reasons_names_every_gate_the_operator_cares_about():
     One report lists every reason the issue waits, so the operator sees why
     with one command instead of reading the board.
     """
-    peer = issue("21", body="## Expected files\n- src/board.py\n")
+    peer = issue("21", body="## Expected files\n- src/board.py\n", has_open_pr=True)
     blocked = issue(
         "20",
         labels=("prio:3", "needs:human"),
@@ -281,10 +281,43 @@ def test_wait_reasons_names_every_gate_the_operator_cares_about():
 
 def test_overlap_partners_lists_peer_ids_and_ignores_self_and_disjoint_peers():
     mine = issue("30", body="## Expected files\n- src/board.py\n")
-    overlapping = issue("31", body="## Expected files\n- src/board.py\n- tests/test_board.py\n")
-    disjoint = issue("32", body="## Expected files\n- docs/work-protocol.md\n")
-    assert overlap_partners(mine, (mine, overlapping, disjoint)) == ["31"]
+    holding = issue("31", body="## Expected files\n- src/board.py\n- tests/test_board.py\n", has_open_pr=True)
+    disjoint = issue("32", body="## Expected files\n- docs/work-protocol.md\n", has_open_pr=True)
+    assert overlap_partners(mine, (mine, holding, disjoint)) == ["31"]
     assert overlap_partners(mine, (mine, disjoint)) == []
+
+
+def test_overlap_is_one_way_a_waiting_peer_does_not_block() -> None:
+    """A peer with no claim never blocks; only an owner does.
+
+    Dec 2026 regression: the interference gate was mutual, so two open
+    issues declaring the same file blocked each other even when neither
+    had taken anything. A waiting peer froze a whole priority chain (527
+    was blocked by seven overlapping-but-unclaimed issues). The gate must
+    be one-way: a peer that merely waits (no PR, no branch) holds nothing
+    and never blocks; the file goes to whoever is picked first.
+    """
+    mine = issue("40", body="## Expected files\n- src/board.py\n", has_open_pr=False, has_branch=False)
+    waiting = issue("41", body="## Expected files\n- src/board.py\n", has_open_pr=False, has_branch=False)
+    assert overlap_partners(mine, (mine, waiting)) == []
+
+
+def test_a_peer_with_an_open_pr_or_a_branch_still_blocks() -> None:
+    """One-way does not weaken the real safety gate.
+
+    A peer that actually holds the file — an open PR on its branch or an
+    existing branch — still blocks an overlapping candidate, in both
+    directions: the owner's claim is real, so the waiting candidate must
+    wait either way.
+    """
+    mine = issue("50", body="## Expected files\n- src/service.py\n", has_open_pr=False)
+    pr_holder = issue("51", body="## Expected files\n- src/service.py\n", has_open_pr=True)
+    branch_holder = issue("52", body="## Expected files\n- src/service.py\n", has_branch=True)
+    assert overlap_partners(mine, (mine, pr_holder, branch_holder)) == ["51", "52"]
+    assert overlap_partners(pr_holder, (mine, pr_holder)) == []
+    # The owner's own claim is not its own blocker; a waiting peer does not
+    # block the owner either (nothing returned even though files overlap).
+    assert overlap_partners(branch_holder, (mine, branch_holder)) == []
 
 
 def test_effective_priority_ages_a_waiting_issue_one_band_per_round():
