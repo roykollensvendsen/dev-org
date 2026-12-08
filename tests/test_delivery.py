@@ -734,6 +734,58 @@ def test_the_runner_adds_the_architecture_procedure_to_every_delivery_mandate(
     assert "decision record" in mandate
 
 
+def test_the_delivery_brief_names_issue_attempt_branch_body_and_four_instructions(
+    workspace: pathlib.Path,
+) -> None:
+    """The engine's first mandate is the DEL-E18 brief (DEL-R40).
+
+    Every attempt starts with one brief in the form of DEL-E18: it names the
+    issue, the attempt, the branch and when the engine time ends, then gives
+    the issue's body word for word, and last the four closing instructions.
+    The body stands unchanged, so a stranger's words cannot reach the engine
+    through a rewritten brief (DEL-R39), and the architecture procedure still
+    rides on top (issue #417).
+    """
+    seen: dict[str, str] = {}
+
+    class RecordingEngine:
+        def deliver_issue(
+            self, task: object, attempt: object, mandate: str, budget: str, workspace: str
+        ) -> str:
+            del task, attempt, budget, workspace
+            seen["mandate"] = mandate
+            return "deadbeef"
+
+    board = FakeBoard(title="Improve the docs")
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=board, git=FakeGit()),
+        engine=RecordingEngine(),
+        engine_budget_s=5,
+    )
+    runner.deliver(external_id="GH-78")
+
+    brief = seen["mandate"]
+
+    # The brief names the issue, the attempt, the branch and the end of engine time.
+    assert "Issue GH-78" in brief
+    assert "Attempt 1." in brief
+    assert "branch devorg-t-GH-78-fix" in brief
+    assert "seconds from now" in brief
+    # The issue's body reaches the engine word for word.
+    assert "Improve the docs." in brief
+    # The four closing instructions close the brief.
+    for instruction in (
+        "Commit as you go",
+        "Never push, merge, approve or close anything",
+        "write .devorg/report.json",
+        "If you cannot go on without the operator, ask one question and stop",
+    ):
+        assert instruction in brief
+    # The body survives between the brief's fixed parts.
+    assert brief.index("Improve the docs.") < brief.index("How to work:")
+
+
 def test_a_delivery_with_no_engine_commit_opens_no_pr(workspace: pathlib.Path) -> None:
     """An adapter that produces no commit blocks the delivery and opens no PR."""
 

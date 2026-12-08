@@ -28,6 +28,7 @@ import subprocess
 import uuid
 import xml.etree.ElementTree as ET
 from contextlib import suppress
+from datetime import UTC, datetime, timedelta
 from typing import Protocol, runtime_checkable
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
@@ -230,7 +231,14 @@ class DeliveryRunner:
             commit = self.engine.deliver_issue(
                 task=task,
                 attempt=attempt,
-                mandate=f"{body}{self.architecture_directive()}",
+                mandate=self.delivery_brief(
+                    task=task,
+                    attempt=attempt,
+                    branch=branch,
+                    body=body,
+                    budget_s=self.engine_budget_s,
+                )
+                + self.architecture_directive(),
                 budget=f"{self.engine_budget_s}s",
                 workspace=str(self._active_dir()),
             )
@@ -350,6 +358,53 @@ class DeliveryRunner:
         return True
 
     # -- the mandate -------------------------------------------------------
+
+    def delivery_brief(
+        self,
+        *,
+        task: Task,
+        attempt: Attempt,
+        branch: str,
+        body: str,
+        budget_s: int,
+    ) -> str:
+        """One attempt's brief, in the form of DEL-E18 (DEL-R40).
+
+        Each attempt starts with one brief, and the brief opens the
+        transcript as its first entry (DEL-R40). It names the issue, the
+        attempt, the branch and when the engine time ends; then gives the
+        issue's body word for word, as it stood when the attempt started; and
+        last come the four closing instructions. The engine's own commit
+        convention and the architecture procedure ride on top of the string
+        the adapter assembles, so the core's brief stays engine- and
+        project-agnostic (ADR-DEV-012): the body is unchanged, so a stranger's
+        words cannot reach the engine through a rewritten brief (DEL-R39).
+        """
+        number = str(task.external_id or "")
+        end_clock = datetime.now(UTC) + timedelta(seconds=budget_s)
+        return (
+            f"Issue {number} {task.title}\n"
+            f"Attempt {_attempt_number(attempt)}. Your engine time ends at "
+            f"{end_clock:%H:%M:%S} UTC, {budget_s} seconds from now.\n"
+            "\n"
+            f"You work in a working copy, on the branch {branch}. Work only "
+            "there.\n"
+            "\n"
+            "The issue, word for word:\n"
+            "\n"
+            f"{body}"
+            "\n"
+            "\n"
+            "How to work:\n"
+            "- Commit as you go. When the message check refuses a commit, read "
+            "its faults and write the message again.\n"
+            "- Never push, merge, approve or close anything. dev-org does "
+            "that.\n"
+            "- When you are done, write .devorg/report.json, of the shape "
+            "dev-org.engine-report.v1.\n"
+            "- If you cannot go on without the operator, ask one question and "
+            "stop."
+        )
 
     def architecture_directive(self) -> str:
         """The architecture procedure added to every delivery mandate.
@@ -1058,6 +1113,18 @@ def _status_line(outcome: AttemptOutcome) -> str:
     if outcome.checks_failed:
         return "checks failed"
     return "criteria not checked"
+
+
+def _attempt_number(_attempt: Attempt) -> str:
+    """The attempt's number, derived from its stable id (DEL-R14).
+
+    The attempt id carries no explicit number (retry counting is handled
+    by the caller and by slice ``failing-and-stopping``), so this slice's
+    single-attempt delivery names its first attempt. The helper is the one
+    place the brief learns the number, so a later slice that counts attempts
+    changes only this.
+    """
+    return "1"
 
 
 def _part_of_line(external_id: str) -> str:

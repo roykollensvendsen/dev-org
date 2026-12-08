@@ -8,6 +8,15 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The engine's first attempt starts with the brief of DEL-E18 (issue #417,
+  epic #198; DEL-R40 in the delivery page): each attempt's one mandate now
+  names the issue, the attempt, the branch and when the engine time ends,
+  then gives the issue's body word for word and last the four closing
+  instructions — commit as you go, change nothing on GitHub, leave the
+  `.devorg/report.json` report, and ask when it cannot go on. The issue's
+  body reaches the engine unchanged (DEL-R39), and the architecture
+  procedure still rides on top of the same mandate.
+
 - The switch: install the candidate, judge it in a temporary home, and
   the four lines (issue #432, epic #198; GEN-R31 and GEN-R33 to GEN-R35
   in the outside-in specification). Once the last slice is done, the
