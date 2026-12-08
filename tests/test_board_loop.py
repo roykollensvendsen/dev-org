@@ -12,11 +12,14 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import subprocess
 import tempfile
 
-from dev_org import cli
+import pytest
+
+from dev_org import cli, service
 from dev_org.core.board import BoardIssue, eligible, select
-from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.log import FileLogStore, LoopLog
 from dev_org.gateway.local import LocalBoard
@@ -270,6 +273,9 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
 
     monkeypatch.setattr(cli, "_fetch_open_issues", fake_fetch)
     monkeypatch.setattr(cli, "_run_delivery", fake_deliver)
+    # The refuse-at-start guard must not probe the operator's live checkout in
+    # a test (DEL-R38): an up-to-date checkout runs normally (t-GH-441).
+    monkeypatch.setattr(service, "checkout_staleness", lambda: None)
 
     args = argparse.Namespace(
         repo="owner/repo",
@@ -936,3 +942,164 @@ def test_fetch_open_issues_resolves_the_depends_section(monkeypatch) -> None:
     issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
     by_number = {issue.external_id: issue for issue in issues}
     assert by_number["7"].dependencies == {"4": "open", "81": "not_planned"}
+
+
+# ---------------------------------------------------------------------------
+# The refuse-at-start guard (t-GH-441): a checkout behind origin/main
+# ---------------------------------------------------------------------------
+
+
+def test_the_loop_refuses_a_checkout_behind_origin_main() -> None:
+    """A behind checkout never starts a delivery: the loop refuses to run.
+
+    Regression for the 2026-12-05 night, when an old health automation
+    resurrected a loop from a checkout 45 commits behind origin/main and
+    that stale selection picked non-ready issues and started engine
+    sessions. The loop compares its checkout with origin/main before the
+    first cycle; a behind checkout refuses with the commit it has and the
+    one it needs, and nothing is delivered.
+    """
+    recorded = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("1", labels=("type:delivery",))],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        check_checkout=lambda: CheckoutStatus(head="abc1234", needed="def5678", behind=True),
+    )
+
+    with pytest.raises(CheckoutStaleError) as raised:
+        loop.run(max_cycles=3, sleep=lambda _seconds: None, interval_s=60)
+
+    assert recorded.started == []  # no session started
+    assert raised.value.status.head == "abc1234"
+    assert raised.value.status.needed == "def5678"
+    refused = [e for e in recorded.events if e[0] == "loop.refused"]
+    assert refused == [("loop.refused", {"reason": "stale_checkout", "head": "abc1234", "needed": "def5678"})]
+
+
+def test_the_loop_runs_normally_on_an_up_to_date_checkout() -> None:
+    """An up-to-date checkout runs normally: the guard lets it through."""
+    recorded = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("1", labels=("type:delivery",))],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        check_checkout=lambda: CheckoutStatus(head="abc1234", needed="abc1234", behind=False),
+    )
+
+    deliveries = loop.run(max_cycles=1, sleep=lambda _seconds: None, interval_s=60)
+
+    assert deliveries == 1
+    assert recorded.started == ["1"]
+    assert not [e for e in recorded.events if e[0] == "loop.refused"]
+
+
+def test_an_incomparable_checkout_runs_normally() -> None:
+    """A checkout that cannot be compared (no git, no origin/main) is not refused.
+
+    An installed program has no checkout to be behind (DEL-R35 is a later
+    slice); the guard only refuses what it can prove is behind.
+    """
+    recorded = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("1", labels=("type:delivery",))],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        check_checkout=lambda: None,
+    )
+
+    deliveries = loop.run(max_cycles=1, sleep=lambda _seconds: None, interval_s=60)
+
+    assert deliveries == 1
+    assert recorded.started == ["1"]
+
+
+def test_work_with_loop_flag_refuses_a_behind_checkout(monkeypatch, capsys) -> None:
+    """dev-org work --loop exits non-zero with one clear line on a behind checkout.
+
+    The refusal is the CLI-R24 / DEL-R32 surface of the guard: instead of
+    starting a session, the command names the commit the checkout has and
+    the one it needs and exits non-zero (t-GH-441).
+    """
+    monkeypatch.setattr(
+        service, "checkout_staleness", lambda: CheckoutStatus(head="abc1234", needed="def5678", behind=True)
+    )
+    monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: [])
+
+    args = argparse.Namespace(
+        repo="owner/repo",
+        loop=True,
+        interval=0.0,
+        max_cycles=2,
+        dry_run=False,
+    )
+    code = cli.work(args)
+
+    assert code == 1
+    out = capsys.readouterr().out
+    assert "behind origin/main" in out
+    assert "abc1234" in out
+    assert "def5678" in out
+
+
+def _git(*args: str, cwd: str) -> None:
+    """Run one git command in a scratch repository (tests only, DEL-R38)."""
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, f"git {' '.join(args)}: {done.stderr}"
+
+
+def test_the_staleness_probe_reads_a_real_git_repo(tmp_path) -> None:
+    """The probe compares HEAD with origin/main in a real repository.
+
+    The loop's guard is only as good as the probe that feeds it: this proves
+    the git comparison itself — a checkout behind origin/main reports
+    ``behind`` with the commit it has and the one it needs, and a checkout
+    at origin/main does not — against a scratch repository, never the
+    operator's (DEL-R38).
+    """
+    remote = tmp_path / "remote"
+    checkout = tmp_path / "checkout"
+    remote.mkdir()
+    _git("init", "--bare", "-q", str(remote), cwd=str(tmp_path))
+    checkout.mkdir()
+    _git("init", "-q", cwd=str(checkout))
+    _git("config", "user.email", "t@example.com", cwd=str(checkout))
+    _git("config", "user.name", "Test", cwd=str(checkout))
+    _git("remote", "add", "origin", str(remote), cwd=str(checkout))
+    _git("checkout", "-q", "-b", "main", cwd=str(checkout))
+    (checkout / "one.txt").write_text("one\n")
+    _git("add", "one.txt", cwd=str(checkout))
+    _git("commit", "-q", "-m", "one", cwd=str(checkout))
+    _git("push", "-q", "-u", "origin", "main", cwd=str(checkout))
+
+    # An up-to-date checkout is not behind.
+    current = service.checkout_staleness(checkout)
+    assert current is not None
+    assert current.behind is False
+
+    # The remote main advances; the checkout stays behind it.
+    (checkout / "two.txt").write_text("two\n")
+    _git("add", "two.txt", cwd=str(checkout))
+    _git("commit", "-q", "-m", "two", cwd=str(checkout))
+    _git("push", "-q", "origin", "main", cwd=str(checkout))
+    needed_sha = _git_sha(checkout)  # origin/main's short sha before the reset
+    _git("reset", "-q", "--hard", "HEAD~1", cwd=str(checkout))
+    head_sha = _git_sha(checkout)
+    behind = service.checkout_staleness(checkout)
+    assert behind is not None
+    assert behind.behind is True
+    assert behind.head == head_sha
+    assert behind.needed == needed_sha
+    assert behind.head != behind.needed
+
+
+def _git_sha(checkout) -> str:
+    """The short sha of a scratch checkout's HEAD (tests only)."""
+    done = subprocess.run(
+        ["git", "-C", str(checkout), "rev-parse", "--short", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0
+    return done.stdout.strip()
