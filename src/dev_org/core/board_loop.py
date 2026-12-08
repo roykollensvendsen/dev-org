@@ -23,6 +23,7 @@ choice and result to the event log, so the loop's work is auditable (A28).
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from dev_org.core.board import AttemptText, BoardIssue, declared_files, edit_notice, files_overlap, pick
@@ -35,6 +36,36 @@ if TYPE_CHECKING:
 
 #: How long to wait between iterations when the board is fetched again.
 DEFAULT_INTERVAL_S = 60
+
+
+@dataclass(frozen=True)
+class CheckoutStatus:
+    """The running checkout's position against ``origin/main`` (t-GH-441).
+
+    The loop refuses to start when the checkout it runs from is behind the
+    remote's main branch: it would deliver what the operator marked ready
+    under rules it no longer has (the 2026-12-05 night, when a resurrected
+    loop picked non-``ready`` issues from a checkout 45 commits behind).
+    ``head`` is the commit the checkout has and ``needed`` the one the
+    remote's main branch now is; both are short shas for the operator.
+    """
+
+    head: str
+    needed: str
+    behind: bool
+
+
+class CheckoutStaleError(Exception):
+    """The loop refused to start because its checkout is behind ``origin/main``.
+
+    Carries the :class:`CheckoutStatus` that made it refuse, so the caller can
+    name the commit the checkout has and the one it needs (t-GH-441).
+    """
+
+    def __init__(self, status: CheckoutStatus) -> None:
+        """Keep the status and give the exception a one-line reason."""
+        super().__init__(f"this checkout is behind origin/main (has {status.head}, needs {status.needed})")
+        self.status = status
 
 
 class BoardLoop:
@@ -58,6 +89,7 @@ class BoardLoop:
         reconcile: Callable[[bool], list[object]] | None = None,
         log: LoopLog | None = None,
         keep_board: Callable[[list[BoardIssue]], None] | None = None,
+        check_checkout: Callable[[], CheckoutStatus | None] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -85,6 +117,15 @@ class BoardLoop:
         stays unaware of how the board is read. A board that cannot be read
         makes the loop pick nothing (BOARD-R39); a failed write is reported
         and deliveries go on, and the keeper retries it at the next look.
+
+        ``check_checkout`` is the refuse-at-start guard (t-GH-441): a callable
+        asked once before the first cycle whether the checkout the loop runs
+        from is behind ``origin/main``. It returns a
+        :class:`CheckoutStatus`, or ``None`` when the checkout cannot be
+        compared (an installed program, no remote); the loop refuses to run
+        when it reports ``behind``, so a stale checkout never delivers work
+        under rules it no longer has. Wiring the git comparison is the
+        caller's job (the CLI); the loop knows only the contract.
         """
         self.fetch = fetch
         self.deliver = deliver
@@ -93,6 +134,7 @@ class BoardLoop:
         self.reconcile = reconcile
         self.log = log
         self.keep_board = keep_board
+        self.check_checkout = check_checkout
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
         self._running_issues: list[int] = []
@@ -137,6 +179,27 @@ class BoardLoop:
     def _stopping(self) -> bool:
         """Whether the loop should stop at the next boundary."""
         return self.requested_stop
+
+    def _refuse_stale_checkout(self) -> None:
+        """Refuse to start when the checkout the loop runs from is behind.
+
+        The refuse-at-start guard (t-GH-441): asked once before the first
+        cycle, ``check_checkout`` says whether the running checkout is behind
+        ``origin/main``. When it is, the loop refuses instead of delivering
+        anything, emitting ``loop.refused`` and raising
+        :class:`CheckoutStaleError` so the CLI names the commit it has and the
+        one it needs and exits non-zero. A checkout that cannot be compared
+        (``None``) is not refused.
+        """
+        if self.check_checkout is None:
+            return
+        status = self.check_checkout()
+        if status is not None and status.behind:
+            self._emit(
+                "loop.refused",
+                {"reason": "stale_checkout", "head": status.head, "needed": status.needed},
+            )
+            raise CheckoutStaleError(status)
 
     def _keep_board(self, issues: list[BoardIssue]) -> bool:
         """Run the board-keeping step at this look; False when it cannot run.
@@ -260,6 +323,7 @@ class BoardLoop:
         flag, so the leftover state is listed without being changed; it also
         skips starting real deliveries, so nothing is delivered at all.
         """
+        self._refuse_stale_checkout()
         if self.reconcile is not None:
             self.reconcile(dry_run)
         if self.log is not None and not dry_run:
@@ -374,4 +438,4 @@ def _never_stop() -> bool:
     return False
 
 
-__all__ = ["DEFAULT_INTERVAL_S", "BoardLoop"]
+__all__ = ["DEFAULT_INTERVAL_S", "BoardLoop", "CheckoutStaleError", "CheckoutStatus"]
