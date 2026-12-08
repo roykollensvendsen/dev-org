@@ -85,7 +85,9 @@ class PullRequest:
     ``required_checks`` and ``strict_up_to_date`` describe the branch
     protection the auto-merge relies on; ``review_*`` describe the
     independent review when one exists. ``risk`` is the class decided by the
-    caller's risk classifier (or the label fallback below).
+    caller's risk classifier (or the label fallback below). ``needs_human``
+    stands for the ``needs:human`` label — the operator's way to hold a
+    pull request back (GIT-R29) — and holds whatever the labels say.
     """
 
     number: str
@@ -96,6 +98,7 @@ class PullRequest:
     draft: bool = False
     partial: bool = False
     labels: frozenset[str] = frozenset()
+    needs_human: bool = False
     risk: str = "low"
     review_present: bool = False
     review_required: bool = False
@@ -114,6 +117,35 @@ class PullRequest:
         object.__setattr__(self, "number", str(self.number))
         object.__setattr__(self, "labels", frozenset(str(label) for label in self.labels))
         object.__setattr__(self, "risk", str(self.risk).strip().lower())
+        # needs:human is the operator's hand (GIT-R29); it must block a merge
+        # whether the caller passed the clipped bool or the label itself.
+        object.__setattr__(
+            self,
+            "needs_human",
+            bool(self.needs_human)
+            or any(str(label).strip().lower() == "needs:human" for label in self.labels),
+        )
+
+    @property
+    def is_held(self) -> bool:
+        """Whether the operator holds this pull request back with needs:human.
+
+        GIT-R29: dev-org never merges a pull request labelled ``needs:human``.
+        This is the operator's way to hold a green pull request back on
+        GitHub, and dev-org never takes it off itself.
+        """
+        return self.needs_human
+
+    @property
+    def is_own(self) -> bool:
+        """Whether this pull request is one dev-org's own record opened.
+
+        GIT-R22: dev-org merges, one at a time, only a pull request its own
+        record opened. An own delivery runs on a ``devorg-`` branch (the
+        delivery branch pattern), so a pull request on any other branch is a
+        person's and must never be merged by dev-org.
+        """
+        return _is_own_delivery_branch(self.branch)
 
     @property
     def is_draft(self) -> bool:
@@ -420,6 +452,7 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
         draft=bool(data.get("draft") or data.get("isDraft") or data.get("is_draft")),
         partial=bool(data.get("partial") or data.get("is_partial")),
         labels=frozenset(labels),
+        needs_human=bool(data.get("needs_human") or data.get("is_held")),
         risk=str(data.get("risk") or data.get("risk_class") or "low"),
         review_present=bool(data.get("review_present") or data.get("review_exists") or data.get("review")),
         review_required=bool(data.get("review_required")),
@@ -483,6 +516,23 @@ class MergeService:
             return MergeDecision("wait", "auto-merge is already armed", pr.number)
         if pr.draft or pr.is_partial:
             return MergeDecision("skip", "a draft or partial PR is never armed", pr.number)
+        # GIT-R29: the operator holds a green PR back with the needs:human
+        # label; dev-org never merges it and never takes the label off itself.
+        if pr.is_held:
+            return MergeDecision(
+                "skip",
+                "a PR the operator holds back with needs:human is never armed",
+                pr.number,
+            )
+        # GIT-R22: dev-org merges only a PR its own record opened. A delivery
+        # runs on a devorg- branch; a PR on any other branch is a person's and
+        # must never be merged under dev-org's identity.
+        if not pr.is_own:
+            return MergeDecision(
+                "skip",
+                "a PR on a branch dev-org did not open is never merged",
+                pr.number,
+            )
         if self.policy.require_branch_protection and not (pr.required_checks and pr.strict_up_to_date):
             return MergeDecision(
                 "skip",
@@ -741,6 +791,7 @@ def _coerce_pr(raw: PullRequest | Mapping[str, object] | object) -> PullRequest:
         draft=bool(getattr(raw, "draft", getattr(raw, "is_draft", False))),
         partial=bool(getattr(raw, "partial", getattr(raw, "is_partial", False))),
         labels=frozenset(str(label) for label in getattr(raw, "labels", ())),
+        needs_human=bool(getattr(raw, "needs_human", getattr(raw, "is_held", False))),
         risk=str(getattr(raw, "risk", getattr(raw, "risk_class", "low"))),
         review_present=bool(getattr(raw, "review_present", getattr(raw, "review_exists", False))),
         review_required=bool(getattr(raw, "review_required", False)),
@@ -780,6 +831,17 @@ def _as_sequence(value: object) -> Sequence[object]:
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
         return value
     return ()
+
+
+def _is_own_delivery_branch(branch: str) -> bool:
+    """Whether a branch is one dev-org's own delivery opens (GIT-R22).
+
+    A delivery branch names its issue with the ``devorg-`` prefix — the
+    pattern ``delivery_branch`` and the board grammar agree on. Any other
+    branch is a person's work, so a pull request on it must never be merged
+    under dev-org's identity.
+    """
+    return bool(branch) and str(branch).startswith("devorg")
 
 
 def _as_int(value: object, default: int) -> int:
