@@ -57,6 +57,32 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   missing or broken or its record is not in place. The switch itself —
   the owner's question, the four lines, the loop lock — is a later
   slice.
+- The voice plug-in answers six look questions from dev-org's own
+  records, worded for the ear (issue #413, epic #198; VOICE-R1 to
+  VOICE-R15, VOICE-R24 and VOICE-R35 in the outside-in specification).
+  The bridge starts the plug-in from its manifest over standard input
+  and output as the MCP server `devorg`, which declares the nine tools
+  of the voice page; the six `look` tools answer from records, and
+  with `--simulate` every answer is one `dev-org.voice.v1` object
+  whose `say` is built from its fields and equals the page's dialogues
+  word for word, each text beginning "Simulated:". A `say` holds at
+  most 400 characters and a first sentence of at most 119 that answers
+  alone; the order is fixed with needs counted first and named last;
+  time is one unit, rounded down, never a clock time; an issue is
+  spoken as "issue 13, two-decimal prices"; each state has its state
+  word; and there is at most one question, last. A source that cannot
+  be read gives `null` fields and "I do not know", named with its age,
+  while the others still answer; with every source silent the answer
+  is `unreachable` with reason `timeout`. In `devorg_delivery` what
+  the engine reported and what dev-org checked stand apart as `Seen:`
+  and `Checked:`. `devorg_needs_me` counts the needs, says their kinds
+  oldest first, quotes the worker's words and cuts them at 160
+  characters, and never vanishes by being heard; `devorg_whats_new`
+  answers from a per-client mark that moves only after `ok` or
+  `nothing`, covers 24 hours on the first call, repeats within a
+  minute, and tells each issue once in its first group. When the loop
+  is lost, the answer opens "The loop is not running" and gives the
+  age, never a clock time.
 - The voice plug-in can steer, behind a spoken yes (issue #414, epic
   #198; VOICE-R16 to R22, R25 to R27 and R33 in the outside-in
   specification). Answering a waiting question, sending words to a
