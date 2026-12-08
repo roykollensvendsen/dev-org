@@ -80,6 +80,21 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   same four with the parent's number); a refused candidate costs
   nothing — its record reads `refused` with a `NEXT` block (GEN-R39,
   GEN-E13), and nothing is switched or removed.
+- An iteration takes exactly three things in — one frozen specification
+  version, its open decisions as the freeze left them, and its slices —
+  with nothing else steering it (issue #423, epic #198; GEN-R1 to GEN-R4
+  and GEN-R43 in the outside-in specification). A specification version is
+  now one number and one commit, written `0.42 at 8c41e7a` and read from
+  one place: the version module owns that one text form, a version file
+  keeps exactly one written line so two readers cannot disagree, the merge
+  commit is always written with the seven-character short form, and the
+  tag of a freeze is `spec-<number>`. Approving the freeze records every
+  open decision the owner did not change as `taken by default`, keeps one
+  the owner marked `hold` open, and the iteration refuses, before any
+  engine runs, a slice that names a rule or an example a held decision
+  lists under "Depends on it". Slices are ordinary issues in the milestone
+  `Iteration <n>`, and a spare build is only `target` to `built`: a `built`
+  example is never turned back to `target` as a bare build.
 
 - The voice plug-in's surface is frozen, and only the operator can thaw
   it (issue #416, epic #198; VOICE-R28, VOICE-R31, VOICE-R32 and VOICE-R34
