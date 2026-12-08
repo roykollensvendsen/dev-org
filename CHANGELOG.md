@@ -1038,6 +1038,13 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   skips each issue a live delivery session holds before a pick, with a
   `loop.skipped` event whose reason names the session, and fails a look closed
   when that answer cannot be read, so no second owner starts.
+- The log trace survives a torn write and appends atomically (t-GH-440,
+  epic #198; LOG-R24 in the outside-in specification): the loop's writer
+  puts each event down in one write, so a process killed mid-append never
+  leaves a partial line at the tail, and heals a tear a killed writer left
+  on the next write; a reader skips a final line it cannot parse, once,
+  and keeps going. Today a `kill -9` left a torn line, the loop journaled
+  nothing, and the stuck-restart cycle killed it every twenty minutes.
 - A delivery window's need options are set on its own window and go away
   when the operator answers (issue #410). They were set on the whole tmux
   session, so every window read as waiting, and they were cleared with a

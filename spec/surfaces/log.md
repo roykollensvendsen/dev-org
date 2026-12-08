@@ -772,6 +772,8 @@ Number 4104 is the loop's `idle` of 09:01:05, which belongs to no issue. The edi
 
 **LOG-R22** `built` Within `dev-org.event.v1` the field names, the event names, the required `payload` fields and their types, the codes and the exit codes change only by adding. A removal or a new meaning is `dev-org.event.v2`. A provisional event (LOG-R3) is outside this promise until it is listed. A program must accept a field, an event or a code it does not know. `word`, `text`, `details` and every line for people may change, but only together with the examples on this page, in the same pull request. Today: one writer sets a schema version on the database rows. No line in the file has one, so a reader cannot tell an old shape from a new one. See LOG-E17 and LOG-E18. Proven by `tests/test_log.py::test_a_reader_accepts_unknown_fields_events_and_codes`.
 
+**LOG-R24** `built` The log survives a torn write. The writer appends each event in one atomic write, so a process killed mid-append never leaves a partial line at the tail; a tear a killed writer left anyway is healed on the next write, and the trace always ends on a parseable line. A reader skips a final line that does not parse, once, and keeps going; the loop round never fails on it. Today: a `kill -9` left a torn line at the tail and the loop stopped journaling, feeding the stuck-restart cycle (seen 2026-12-05). Proven by `tests/test_log.py::test_the_board_loop_journals_normally_on_a_torn_trace`.
+
 | Exit code | When |
 |---|---|
 | 0 | events were printed; or the log was read and holds none for the question |

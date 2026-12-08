@@ -475,6 +475,68 @@ def test_kept_events_are_written_in_order_when_the_store_answers(tmp_path) -> No
     assert (place / "kept.jsonl").read_text(encoding="utf-8") == ""  # emptied, in order written
 
 
+# -- the trace survives a torn tail and appends atomically (t-GH-440, LOG-R24) --
+
+
+def test_a_killed_writer_leaves_no_torn_line_and_the_next_append_heals(tmp_path) -> None:
+    """A tear left mid-append is healed, and the trace ends on a parseable line (LOG-R24)."""
+    store = FileLogStore(tmp_path)
+    assert store.append(_picked()).seq == 1
+    # Simulate a kill -9 mid-append: a partial final line with no newline.
+    torn = b'{"event_type": "delivery.picked", "title": "tor'
+    store.store_path.write_bytes(store.store_path.read_bytes() + torn)
+    second = store.append(_merged())
+    # The next write numbers off the complete lines and drops the torn tail,
+    # so the file ends on the new parseable line and the earlier record survives.
+    assert second.seq == 2
+    lines = store.store_path.read_text(encoding="utf-8").splitlines()
+    assert json.loads(lines[-1]) is not None  # the trace tail is parseable
+    assert [record.event_type for record in store.read_all()] == ["delivery.picked", "pr.merged"]
+
+
+def test_one_append_is_one_atomic_line_at_the_tail(tmp_path) -> None:
+    """Each event is written whole in one write, so the tail is never torn (LOG-R24)."""
+    store = FileLogStore(tmp_path)
+    store.append(_picked())
+    record = store.append(_merged())
+    lines = store.store_path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+    assert json.loads(lines[-1]) == record.to_dict()  # the whole final line is one record
+    assert store.store_path.read_bytes().endswith(b"\n")
+
+
+def test_the_reader_skips_a_torn_final_line_and_warns_once(tmp_path, caplog) -> None:
+    """A final line that does not parse is skipped, not a failed round (LOG-R24)."""
+    store = FileLogStore(tmp_path)
+    store.append(_picked())
+    store.append(_merged())
+    store.store_path.write_bytes(
+        store.store_path.read_bytes() + b'{"event_type": "delivery.picked", "title": "torn no newline'
+    )
+    with caplog.at_level("WARNING", logger="dev_org.core.log"):
+        records = store.read_all()
+    assert [record.event_type for record in records] == ["delivery.picked", "pr.merged"]
+    assert any("torn final line" in message for message in caplog.messages)  # warned once
+
+
+def test_the_board_loop_journals_normally_on_a_torn_trace(tmp_path) -> None:
+    """The loop round never dies on a malformed trace line (LOG-R24)."""
+    log, _ = _loop_log(tmp_path)
+    log.store.append(_picked())
+    log.store.store_path.write_bytes(
+        log.store.store_path.read_bytes() + b'{"event_type": "loop.idle", "reason": "noth'
+    )
+    loop = BoardLoop(fetch=list, deliver=lambda _issue: None, log=log)
+    assert loop.run(max_cycles=1, sleep=lambda _seconds: None, interval_s=60) == 0
+    # The loop recovered, opened its start, journaled its idle and closed it.
+    assert [record.event_type for record in log.store.read_all()] == [
+        "delivery.picked",
+        "loop.started",
+        "loop.idle",
+        "loop.stopped",
+    ]
+
+
 def test_a_writer_under_a_test_refuses_the_operators_place(monkeypatch) -> None:
     """The LOG-E6 refusal, word for word, and no address in it (LOG-R9)."""
     monkeypatch.delenv(LOG_DIR_ENV, raising=False)
