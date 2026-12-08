@@ -7,6 +7,22 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- The build surface of a generation starts to take shape (issue #429,
+  epic #198; GEN-R14, GEN-R15 and GEN-R47 in the outside-in
+  specification). What a build is, when it starts, and how a slice's
+  pull request may merge are each a decision of its own: a build is
+  generation N+1 in a new repository with no code, the hub's one
+  project while it runs (DEL-R9), starting when the owner marks its
+  first slice ready (GEN-E17) -- an epic never carries `ready`; a slice
+  is merged only when the change it makes to the specification is
+  `status_only` (every changed line only turns `target` into `built`,
+  removes the `Today:` sentence that status ends, rewrites a `not run`
+  marker's reason, or names a proof, and each test it names is on the
+  branch and passing), anything else waiting for the owner; and the
+  build's slices are written as issues on the new board in the body of
+  GEN-E18, with a record of who wrote them, counting the rewrites a
+  build makes and naming an operator's edit to a ready slice as a
+  step-in rather than a rewrite (GEN-R25).
 - The clean-up of a finished delivery is backed by the created-record of
   DEL-R36, and the merge waits for the whole of DEL-R21 (issue #417, epic
   #198). dev-org now records each thing it creates — the local branch when
@@ -163,7 +179,6 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   to be behind — is not refused. The 2026-12-05 night showed the need: a
   resurrected loop ran from a checkout 45 commits behind, and its stale
   selection picked issues without `ready` and started engine sessions.
-
 
 - The scorecard is now a thing that decides: a candidate is at least as
   good when it keeps the first two tiers and the builder test, in order,
