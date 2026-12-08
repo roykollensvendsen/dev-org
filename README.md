@@ -211,12 +211,32 @@ source <(dev-org completion zsh)         # zsh
 ```
 
 `dev-org doctor` answers the setup question: is everything this program needs
-in place? It names the generations installed side by side under the state
-folder, and which one the plain command runs. Where nothing is installed yet,
-the program runs from a development checkout, and doctor says so:
+in place? It makes every check the delivery page lists, prints the accepted
+risk, and names the generations installed side by side under the state folder.
+Where nothing is installed yet, the program runs from a development checkout,
+and doctor says so:
 
 ```console
 $ XDG_STATE_HOME=$(mktemp -d) dev-org doctor
+all 14 in place, 1 note
+example/shop, checked now CET
+
+  program    ok    installed, not a development checkout
+  folders    ok    the two folders, yours only
+  git        ok    installed
+  identity   ok    dev-org's own GitHub identity: id and key in place
+  github     ok    may read issues, push, open and merge PRs
+  main       ok    protected: it changes only through a pull request
+  clone      ok    up to date
+  engine     ok    the version dev-org was tested with
+  model      ok    answers, and the engine uses it
+  checks     ok    the project's check command is set and starts
+  log        ok    the log store answers
+  tmux       ok    installed
+  loop       ok    not running; no other loop on this hub
+  leftovers  ok    nothing dev-org made is left
+  isolation  note  the engine runs as your user, with no container. This is an accepted risk for this generation.
+
 generation   none
 installed    none: this program runs from a development checkout
 ```

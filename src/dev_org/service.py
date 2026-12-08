@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any
 
 import psycopg
 
-from dev_org import cli_shell, cli_view
+from dev_org import cli_shell, cli_view, config
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.agents.session_history import (
@@ -60,6 +60,7 @@ from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.log import FileLogStore, make_record
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.queue_insight import QueueInsight
+from dev_org.core.readiness import IssueTrust, Refusal, text_trust
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.slice_parser import parse_issue
@@ -244,8 +245,10 @@ DISPATCH_NODES: tuple[str, ...] = ("local", "targon", "hippius")
 #: until the operator sets this to ``on``; any other value is off.
 REMOTE_DISPATCH_SWITCH = "DEVORG_REMOTE_DISPATCH"
 
-#: dev-org's own config, where the GitHub App id and the repo live.
-CONFIG_DIR = pathlib.Path.home() / ".config" / "dev-org"
+#: dev-org's own config, where the GitHub App id and the repo live. The two
+#: folders of DEL-R28 follow ``XDG_CONFIG_HOME`` and ``XDG_STATE_HOME`` when
+#: set (config.config_dir / config.state_dir).
+CONFIG_DIR = config.config_dir()
 KEYS_FILE = CONFIG_DIR / "keys.env"
 PEM_FILE = CONFIG_DIR / "dev-org-app.pem"
 #: The project settings (DEL-E16): ``[project]`` names the engine, model and
@@ -253,10 +256,24 @@ PEM_FILE = CONFIG_DIR / "dev-org-app.pem"
 #: there is no fallback to the engine's own default (DEL-R41).
 PROJECT_SETTINGS_FILE = CONFIG_DIR / "config.toml"
 
-#: The loop-wide graceful-stop marker: `dev-org interrupt` writes it, and a
-#: running `dev-org work --loop` polls it at each cycle boundary so a separate
-#: process can ask the loop to stop between cycles (issue #225).
-STOP_MARKER = CONFIG_DIR / "loop-stop"
+#: The folder dev-org keeps what it made in (DEL-R28): the state folder.
+STATE_DIR = config.state_dir()
+
+#: The loop-wide graceful-stop marker in its DEL-R28 state-folder home.
+#: `dev-org interrupt` writes it, and a running `dev-org work --loop` polls it
+#: at each cycle boundary so a separate process can ask the loop to stop
+#: between cycles (issue #225). It moved here from the config folder with the
+#: two-folder rule (DEL-R28).
+STOP_MARKER = STATE_DIR / "loop-stop"
+
+#: The one loop's lock (DEL-R28): who runs, when, and which version. A lock
+#: whose process is gone, or whose start time differs, is stale and replaced;
+#: a stale lock with no stop request shows the loop as lost (DEL-R17).
+LOOP_LOCK = STATE_DIR / "loop.lock"
+
+#: The proof of ownership (DEL-R28): one line of JSON per thing dev-org
+#: created or removed. Its kind, its issue, and what identifies it.
+CREATED_LOG = STATE_DIR / "created.jsonl"
 
 
 def _read_key(name: str) -> str | None:
@@ -2493,6 +2510,21 @@ def _workspace_has_branch(workspace: pathlib.Path, number: str) -> bool:
     return bool(done.stdout.strip())
 
 
+def _issue_text_refusal(issue: BoardIssue) -> Refusal | None:
+    """The DEL-R39 refusal for one issue's text, or None when it is trusted.
+
+    ``ready`` set by anyone but the operator (who the board records) and a body
+    edited by anyone else refuse the text as ``untrusted_text``. The few cases
+    the board names map to the trust facts the engine's text needs.
+    """
+    return text_trust(
+        IssueTrust(
+            ready_by="operator" if issue.ready_by_operator else "someone",
+            editors=("operator", "dev-org") if not issue.edited_by_other else ("someone",),
+        )
+    )
+
+
 def _seamed_issues(
     board: BoardDirAdapter,
     github: GitHubDirAdapter,
@@ -2524,6 +2556,10 @@ def _seamed_issues(
             for dep in parse_issue(body).depends_on
         }
         branch = _delivery_branch_for(number, title, body)
+        # The trust facts of DEL-R39 come from the board source when it names
+        # them; a source that says nothing is read as trusted by the operator.
+        ready_by_operator = not bool(raw.get("ready_by_operator") is False)
+        edited_by_other = bool(raw.get("edited_by_other"))
         issues.append(
             BoardIssue(
                 external_id=number,
@@ -2534,6 +2570,8 @@ def _seamed_issues(
                 body=body,
                 blocked_by=blocked_by,
                 dependencies=dependencies,
+                ready_by_operator=ready_by_operator,
+                edited_by_other=edited_by_other,
             )
         )
     return issues
@@ -2593,7 +2631,7 @@ def _start_once_default(args: argparse.Namespace) -> int:
     return 0
 
 
-def _start_once_seamed(
+def _start_once_seamed(  # noqa: C901 - a whole look's composition: emit, advance, deliver gates
     args: argparse.Namespace,
     clock: Clock,
     board_dir: str,
@@ -2662,6 +2700,23 @@ def _start_once_seamed(
                 print(f"dev-org start: #{number} stopped: {error}")  # noqa: T201
 
     def deliver(issue: BoardIssue) -> object:
+        # The issue's text reaches the engine only when its author is trusted
+        # (DEL-R39): `ready` set by anyone but the operator or dev-org, or a
+        # body edited by anyone else, refuses with `untrusted_text` before any
+        # engine session starts.
+        number = issue.external_id
+        trust = _issue_text_refusal(issue)
+        if trust is not None:
+            emit(
+                "delivery.refused",
+                {"reason": trust.reason},
+                issue=int(number) if str(number).isdigit() else None,
+                at=now,
+                text=f"refused: {trust.reason}",
+                details=(f"why: {trust.why}", ""),
+            )
+            found.append(f"#{number} refused: {trust.reason}")
+            return f"refused {issue.external_id}"
         _start_attempt(
             issue,
             board=board,

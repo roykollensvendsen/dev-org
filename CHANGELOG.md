@@ -8,6 +8,23 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Settings, doctor and the readiness gates (issue #418, epic #198; DEL-R11,
+  DEL-R27, DEL-R28, DEL-R31 to DEL-R35, DEL-R38 and DEL-R39 in the
+  outside-in specification). Every limit of the limits table is read from
+  the `[limits]` table of `~/.config/dev-org/config.toml`, an absent line
+  means the DEL-E16 default, and a duration is a whole number above zero
+  followed by `s`, `m` or `h`; a file that cannot be read, or a key or
+  value that does not parse, starts nothing and exits 1 naming the file,
+  line and key (`src/dev_org/config.py`). dev-org's own files lie in the
+  two folders of DEL-R28 under `XDG_CONFIG_HOME` and `XDG_STATE_HOME`,
+  with `loop.lock`, `created.jsonl` and the `loop-stop` marker in the
+  state folder and no fourth place of truth. `dev-org doctor` makes every
+  check of DEL-E2, prints the accepted-risk note on every call and the two
+  generation lines, and exits 0 or 1 as DEL-R32 says
+  (`src/dev_org/core/doctor.py`). The delivery entry refuses an issue whose
+  `ready` came from anyone but the operator or dev-org, or whose body
+  someone else edited since, with the reason `untrusted_text` before any
+  engine session starts (DEL-R39, `src/dev_org/core/readiness.py`).
 - The two voice bridge channels: words to the lead, and news of a need
   (issue #415, epic #198; VOICE-R2, VOICE-R23, VOICE-E9, VOICE-E10 and
   VOICE-E19, under the defaults of OD-VOICE-5 and OD-VOICE-7, in the

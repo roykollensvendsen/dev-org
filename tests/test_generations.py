@@ -217,10 +217,17 @@ def test_the_command_prints_the_two_lines(tmp_path, monkeypatch, capsys, candida
     (root / "current").symlink_to("2")
     assert cli.main(["doctor"]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert out == [
+    # The two generation lines come last, after the blank line that follows
+    # the per-check rows (CLI-R24, DEL-E2).
+    tail = [line for line in out if line.strip()][-2:]
+    assert tail == [
         "generation   2 (program 2.0.0), from specification 0.42 at 8c41e7a",
         "installed    2 (current)",
     ]
+    # The full report leads with the summary line and names all 14 checks in place.
+    assert out[0] == "all 14 in place, 1 note"
+    assert out[1].startswith("example/shop, checked")
+    assert "program" in out[3]
 
 
 def test_the_command_fails_on_a_broken_current(tmp_path, monkeypatch):
