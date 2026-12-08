@@ -513,3 +513,89 @@ def test_detach_and_reattach_reconcile_the_same_session() -> None:
     respawns = [c for c in tmux.commands if c[0:2] == ["tmux", "respawn-pane"]]
     assert respawns == []  # the live pane is untouched
     assert diagnostics == []
+
+
+def _session_option(isolated_tmux, socket: str, session: str, key: str) -> str:
+    """One session option's value, or an empty string when it is unset.
+
+    ``session`` ``""`` reads the global option table (``-g``), so the caller
+    can prove a write never set a global option.
+    """
+    runner = isolated_tmux["runner"]
+    if session == "":
+        code, out = runner(["tmux", "-S", socket, "show-options", "-g", "-v", "-q", key])
+    else:
+        code, out = runner(
+            [
+                "tmux",
+                "-S",
+                socket,
+                "show-options",
+                "-v",
+                "-t",
+                session,
+                "-q",
+                key,
+            ]
+        )
+    if code != 0:
+        return ""
+    return out.strip()
+
+
+def _window_option(isolated_tmux, socket: str, target: str, key: str) -> str:
+    """One window option's value, or an empty string when it is unset."""
+    runner = isolated_tmux["runner"]
+    code, out = runner(
+        [
+            "tmux",
+            "-S",
+            socket,
+            "show-options",
+            "-v",
+            "-w",
+            "-t",
+            target,
+            "-q",
+            key,
+        ]
+    )
+    if code != 0:
+        return ""
+    return out.strip()
+
+
+def test_status_line_writes_never_touch_the_operators_session(isolated_tmux) -> None:
+    """TMUX-R7/R8: status-line writes hit devorg only, never `mine` or global.
+
+    On a private server also carrying a session the operator did not make, the
+    status head lands on the devorg session and a window's drawn options on
+    devorg's window only; the operator's session keeps none of them, and no
+    option is written globally.
+    """
+    service, socket = _bound(isolated_tmux)
+    runner = isolated_tmux["runner"]
+    # A session dev-org did not make: the operator's working flat, untouched.
+    runner(["tmux", "-S", socket, "new-session", "-d", "-s", "mine", "-n", "x"])
+    service.ensure_devorg_frame()
+    window_id, diag = service.ensure_issue_window(13)
+    assert diag == []
+    assert window_id is not None
+
+    assert service.install_status_line("2 need you") == []
+    assert service.write_window_drawn(f"devorg:{window_id}", "running", "●", drawn_at=1796200260) == []
+
+    # The head is on the devorg session, never global, never on mine.
+    assert _session_option(isolated_tmux, socket, "devorg", "@devorg_head") == "2 need you"
+    global_head = _session_option(isolated_tmux, socket, "", "@devorg_head")
+    assert global_head == ""
+    assert _session_option(isolated_tmux, socket, "mine", "@devorg_head") == ""
+
+    # The drawn options are on devorg's window only.
+    target = f"devorg:{window_id}"
+    assert _window_option(isolated_tmux, socket, target, "@devorg_state") == "running"
+    assert _window_option(isolated_tmux, socket, target, "@devorg_mark") == "●"
+    assert _window_option(isolated_tmux, socket, target, "@devorg_drawn") == "1796200260"
+    # The same keys are unset on the operator's session.
+    assert _window_option(isolated_tmux, socket, "mine:0", "@devorg_state") == ""
+    assert _window_option(isolated_tmux, socket, "mine:0", "@devorg_drawn") == ""

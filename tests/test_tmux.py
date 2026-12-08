@@ -1200,3 +1200,199 @@ def test_a_stopped_ask_reads_first_what_the_log_names() -> None:
     assert "read first" in lines
     assert "  dev-org show 13" in lines
     assert "  dev-org deliver 13" in lines
+
+
+# ---------------------------------------------------------------------------
+# The status line (issue #409, TMUX-R5, R7, R8, R9)
+# ---------------------------------------------------------------------------
+
+
+def _sw(name, mark="", *, current=False, stale=False, waits=False):
+    """One window the status line draws, with its defaults for status/loop."""
+    return tmux_views.StatusWindow(name, mark, current=current, stale=stale, waits=waits)
+
+
+def test_the_status_line_on_a_phone_in_window_13() -> None:
+    """TMUX-E2: head, then rolls and the current window in brackets, at 40 columns."""
+    line = tmux_views.status_line(
+        "2 need you",
+        [
+            _sw("status"),
+            _sw("loop"),
+            _sw("12", "◷"),
+            _sw("13", "●", current=True),
+            _sw("15", "?"),
+            _sw("16", "◐"),
+        ],
+        width=40,
+    )
+    assert line == "2 need you status loop 12◷ [13●] 15? 16◐"
+
+
+def test_the_status_line_at_eighty_columns_puts_devorg_at_the_right() -> None:
+    """TMUX-E3: from 80 columns the session name stands at the right."""
+    line = tmux_views.status_line("2 need you", [_sw(_) for _ in ("status", "loop")], width=80)
+    assert line.endswith("devorg")
+    # devorg is right-aligned: padded in front to the client width.
+    assert cli_view.display_width(line) == 80
+    assert cli_view.display_width(line.split("devorg")[0].rstrip()) < 80
+
+
+def test_a_stale_delivery_window_and_a_fresh_status_window_show_13_stale() -> None:
+    """TMUX-E9: a stale view reads ``stale`` in place of its mark, window 0 not stale."""
+    line = tmux_views.status_line(
+        "2 need you",
+        [
+            _sw("status", current=True),
+            _sw("loop"),
+            _sw("12", "◷"),
+            _sw("13", "●", stale=True),
+            _sw("15", "?"),
+            _sw("16", "◐"),
+        ],
+        width=80,
+    )
+    assert "13 stale" in line
+    assert "[status]" in line  # window 0 is current and not stale
+    assert not line.startswith("STALE:")
+
+
+def test_a_stale_status_window_starts_the_line_with_stale() -> None:
+    """TMUX-R8: window 0 stale names it at the front of the line."""
+    line = tmux_views.status_line(
+        "2 need you",
+        [_sw("status", stale=True), _sw("loop", current=True), _sw("13", "●")],
+        width=80,
+    )
+    assert line.startswith("STALE: 2 need you")
+
+
+def test_the_status_line_on_empty_shows_only_the_role_windows() -> None:
+    """TMUX-E12: a true zero, window 0 current, only status and loop."""
+    line = tmux_views.status_line("0 need you", [_sw("status", current=True), _sw("loop")], width=40)
+    assert line == "0 need you [status] loop"
+
+
+def test_a_stopped_loop_carries_no_mark_on_the_status_line() -> None:
+    """TMUX-E19: ``loop stopped`` puts no mark on loop; the words say it."""
+    line = tmux_views.status_line(
+        "loop stopped: 2 need you",
+        [
+            _sw("status", current=True),
+            _sw("loop"),
+            _sw("12", "◷"),
+            _sw("13", "●"),
+            _sw("15", "?"),
+            _sw("16", "◐"),
+        ],
+        width=80,
+    )
+    assert "loop " in line
+    assert "loop?" not in line
+    assert line.rstrip().endswith("devorg")
+
+
+def test_the_status_line_uses_ascii_marks_for_a_client_without_utf8() -> None:
+    """TMUX-E21: each mark takes its ASCII form at the same width, alsac marks."""
+    line = tmux_views.status_line(
+        "2 need you",
+        [
+            _sw("status"),
+            _sw("loop"),
+            _sw("12", "~"),
+            _sw("13", "*", current=True),
+            _sw("15", "?"),
+            _sw("16", "%"),
+        ],
+        width=40,
+    )
+    assert line == "2 need you status loop 12~ [13*] 15? 16%"
+
+
+def test_the_status_line_keeps_only_waiting_windows_when_too_wide() -> None:
+    """TMUX-E22: a too-wide line keeps only the windows that wait on you."""
+    line = tmux_views.status_line(
+        "LOOP PAUSED: 3 need you",
+        [
+            _sw("status"),
+            _sw("loop", "?", waits=True),  # a pause that needs the operator
+            _sw("12", "◷"),
+            _sw("13", "●", current=True),  # waits on the loop, not on you
+            _sw("15", "?", waits=True),
+            _sw("16", "◐", waits=True),
+        ],
+        width=40,
+    )
+    assert line == "LOOP PAUSED: 3 need you loop? 15? 16◐"
+    assert "[13●]" not in line  # window 13 is not among the kept windows
+
+
+def test_outside_text_doubles_hashes_for_a_tmux_format() -> None:
+    """TMUX-R7: a ``#`` in outside text is doubled so tmux never reads it."""
+    assert tmux_views.doubled("PR #22 merges") == "PR ##22 merges"
+    assert tmux_views.doubled("no hashes") == "no hashes"
+
+
+def test_a_view_writes_state_mark_and_drawn_as_it_draws() -> None:
+    """TMUX-R7/R8: a view writes its window's options as it draws, real clock."""
+    sent: list[list[str]] = []
+
+    def run(command):
+        sent.append(command)
+        return (0, "")
+
+    service = TmuxSessions(run=run)
+    assert service.write_window_drawn("devorg:@13", "running", "●", drawn_at=1796200260) == []
+    assert ["tmux", "set-option", "-w", "-t", "devorg:@13", "@devorg_state", "running"] in sent
+    assert ["tmux", "set-option", "-w", "-t", "devorg:@13", "@devorg_mark", "●"] in sent
+    assert ["tmux", "set-option", "-w", "-t", "devorg:@13", "@devorg_drawn", "1796200260"] in sent
+    # The option is on this window only (-w), never global and never the operator's.
+    assert not any("-g" in command for command in sent)
+    assert not any(command[1:] == ["bind-key"] for command in sent)
+
+
+def test_a_view_writes_the_real_clock_when_no_time_is_given() -> None:
+    """TMUX-R8: without a fixture time, @devorg_drawn is the real epoch."""
+    sent: list[list[str]] = []
+
+    def run(command):
+        sent.append(command)
+        return (0, "")
+
+    service = TmuxSessions(run=run)
+    service.write_window_drawn("devorg:@13", "running", "●")
+    drawn = next(command for command in sent if command[-2] == "@devorg_drawn")
+    assert int(drawn[-1]) > 1700000000  # a real, recent epoch
+
+
+def test_drawn_options_clean_control_characters_and_mark() -> None:
+    """TMUX-R7: state and mark are drawn as ``?`` where they hold a control character."""
+    sent: list[list[str]] = []
+
+    def run(command):
+        sent.append(command)
+        return (0, "")
+
+    service = TmuxSessions(run=run)
+    service.write_window_drawn("devorg:@13", "runnin\x1b[31mg", "●", drawn_at=1796200260)
+    state = next(command for command in sent if command[-2] == "@devorg_state")
+    assert "?" in state[-1]
+    assert "\x1b" not in state[-1]
+
+
+def test_the_status_head_is_doubled_and_cleaned_on_the_session() -> None:
+    """TMUX-R7: @devorg_head doubles hashes and cleans control chars, own session only."""
+    sent: list[list[str]] = []
+
+    def run(command):
+        sent.append(command)
+        return (0, "")
+
+    service = TmuxSessions(run=run)
+    assert service.install_status_line("  2 need you\x1b[0m #15") == []
+    head = next(command for command in sent if command[-2] == "@devorg_head")
+    assert head[-2:] == ["@devorg_head", "  2 need you?[0m ##15"]
+    # The head is a session option (-t devorg), never a global one.
+    assert head[:4] == ["tmux", "set-option", "-t", "devorg"]
+    assert not any("-g" in command for command in sent)
+    assert not any(command[1:] == ["bind-key"] for command in sent)
