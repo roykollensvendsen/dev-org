@@ -230,7 +230,7 @@ def test_a_restart_after_publication_keeps_one_pr_and_matching_evidence(
 
     # The PR body records the verified post-rebase head against the PR.
     body = git.bodies[next(iter(git.bodies))]
-    assert f"Verified head: `{head}`" in body
+    assert f"head {head}" in body
 
     # "Restart": a fresh run with a fresh token tries the same issue.
     restarted = run_worker(

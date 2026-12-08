@@ -32,6 +32,7 @@ class FakeGit:
     def __init__(self) -> None:
         """Start with no PRs."""
         self.prs: dict[str, str] = {}
+        self.titles: dict[str, str] = {}
         self.bodies: dict[str, str] = {}
         self.drafts: dict[str, bool] = {}
         self.labels: dict[str, list[str]] = {}
@@ -45,7 +46,7 @@ class FakeGit:
 
     def open_pr(self, *, branch: str, title: str, body: str, draft: bool, labels: tuple[str, ...]) -> str:
         """Open one PR per branch; a duplicate returns the existing one."""
-        del title
+        self.titles[branch] = title
         self.bodies[branch] = body
         existing = self.find_pr(branch=branch)
         if existing is not None:
@@ -122,6 +123,7 @@ class FakeGateway:
         self.board = board
         self.git = git
         self.opened: list[tuple[str, str]] = []
+        self.actors: list[str] = []
 
     def read_issue(self, external_id: str) -> dict[str, object]:
         """Read through the board double."""
@@ -139,7 +141,7 @@ class FakeGateway:
         labels: tuple[str, ...],
     ) -> str:
         """Record and open one PR through the git double."""
-        del actor
+        self.actors.append(actor)
         self.opened.append((task_id, branch))
         return self.git.open_pr(branch=branch, title=title, body=body, draft=draft, labels=labels)
 
@@ -329,23 +331,23 @@ def test_the_pr_body_is_built_from_the_deliverys_own_commits(workspace: pathlib.
 
     branch = next(iter(git.bodies))
     body = git.bodies[branch]
-    assert "Closes GH-77" in body
-    assert "## Why" in body
-    assert "Improve the docs." in body  # the issue's own mandate is the why
+    assert "Closes #77" in body
+    assert "## Intent" in body
+    assert "Improve the docs" in body  # the issue's title is the intent fallback
     assert "## What changed" in body
     assert "docs: deliver proof of the end-to-end delivery" in body  # the engine's commit
-    assert "## How verified" in body
+    assert "## How it was checked" in body
     assert "boilerplate" not in body  # no "real engine, real commit" filler
 
 
-def test_pr_intent_note_written_by_the_engine_becomes_the_why(workspace: pathlib.Path) -> None:
+def test_pr_intent_note_written_by_the_engine_becomes_the_intent(workspace: pathlib.Path) -> None:
     """The engine's own plain-language PR intent wins over the issue's text.
 
     Spec (progress requirements): a self-delivered PR opens with an intent
     written by the engine that made the change, not a mechanical restatement
     of the issue's metadata. The adapter's mandate asks the engine to write
     `.dev-org/PR-INTENT.md` in the workspace; whatever it says becomes the
-    `## Why` section of the PR body. The note is untracked (in .gitignore),
+    `## Intent` section of the PR body. The note is untracked (in .gitignore),
     so the aborted-work guard does not treat it as leftover work.
     """
     note_dir = workspace / ".dev-org"
@@ -366,7 +368,7 @@ def test_pr_intent_note_written_by_the_engine_becomes_the_why(workspace: pathlib
 
     branch = next(iter(git.bodies))
     body = git.bodies[branch]
-    assert "## Why" in body
+    assert "## Intent" in body
     assert "not repeat the issue metadata" in body  # the engine's own words
     assert "Improve the docs." not in body  # the issue's text is not used
 
@@ -383,8 +385,8 @@ def test_pr_intent_note_missing_falls_back_to_the_issue_mandate(workspace: pathl
 
     branch = next(iter(git.bodies))
     body = git.bodies[branch]
-    assert "## Why" in body
-    assert "Improve the docs." in body  # the issue's own mandate is the fallback
+    assert "## Intent" in body
+    assert "Improve the docs" in body  # the issue's title is the intent fallback
 
 
 def test_a_self_delivered_pr_body_always_ends_with_its_closes_line(workspace: pathlib.Path) -> None:
@@ -415,7 +417,7 @@ def test_a_self_delivered_pr_body_always_ends_with_its_closes_line(workspace: pa
     body = git.bodies[next(iter(git.bodies))]
     # The Closes reference is the final line, naming exactly this delivery's
     # issue, so the merged PR closes it rather than leaving it for an operator.
-    assert body.rstrip().endswith("Closes GH-208")
+    assert body.rstrip().endswith("Closes #208")
 
 
 def test_the_pr_body_reports_measured_verification(workspace: pathlib.Path) -> None:
@@ -484,7 +486,7 @@ def test_a_high_risk_issue_label_is_reflected_in_the_pr_body(
 
     body = git.bodies[next(iter(git.bodies))]
     assert "Risk class: **HIGH**" in body
-    assert body.endswith("Closes GH-78")  # the Risk section never drops the Closes line
+    assert body.endswith("Closes #78")  # the Risk section never drops the Closes line
 
 
 def test_the_pr_body_why_skips_bootstrap_comments() -> None:
@@ -929,8 +931,8 @@ def test_a_budget_reached_delivery_opens_a_draft_pr_that_does_not_close(workspac
     assert git.drafts[branch] is True
     assert git.labels[branch] == [LABEL_PARTIAL, LABEL_NEEDS_SPLIT]
     body = git.bodies[branch]
-    assert "Closes GH-77" not in body  # a partial delivery must not close the issue
-    assert "Split request" in body  # the oversized issue is sent for splitting
+    assert "Closes #77" not in body  # a partial delivery must not close the issue
+    assert "## What happens next" in body  # the oversized issue is sent for splitting
     assert "split" in body
 
 
@@ -949,7 +951,7 @@ def test_a_failed_devorg_check_still_opens_a_draft_pr(workspace: pathlib.Path) -
     branch = next(iter(git.bodies))
     assert git.drafts[branch] is True
     assert LABEL_PARTIAL in git.labels[branch]
-    assert "Closes GH-77" not in git.bodies[branch]
+    assert "Closes #77" not in git.bodies[branch]
     # The failing check is reported honestly, not hidden.
     assert "FAILED" in git.bodies[branch]
 
@@ -1230,7 +1232,7 @@ def test_a_partial_pr_body_opened_as_a_draft_states_partial_status_and_budget(
 
     body = git.bodies[next(iter(git.bodies))]
     assert body.startswith("Status: partial")
-    assert "ran out of time" in body.splitlines()[0]
+    assert "Out of time" in body.splitlines()[0]
     assert "Delivery budget: 30s." in body
 
 
@@ -1321,7 +1323,7 @@ def test_a_checked_criterion_is_ticked_and_the_delivery_is_complete(workspace: p
     assert "- [x] 1. the evidence test passes" in body
     assert "Checked: `test_evidence_passes` passed." in body
     assert body.startswith("Status: complete")
-    assert body.rstrip().endswith("Closes GH-77")
+    assert body.rstrip().endswith("Closes #77")
     assert not (workspace / ".devorg" / "report.json").exists()
 
 
@@ -1351,9 +1353,9 @@ def test_a_claimed_criterion_stays_unticked_when_the_checks_fail_as_a_whole(
     assert git.labels[branch] == [LABEL_PARTIAL]
     assert "- [ ] 1. the evidence test passes" in body
     assert "Claimed: `test_evidence_passes` passed; the checks did not." in body
-    assert body.splitlines()[0] == "Status: checks failed"
+    assert body.splitlines()[0] == "Status: checks failed."
     assert body.rstrip().endswith("Part of #77, which stays open.")
-    assert "Closes GH-77" not in body
+    assert "Closes #77" not in body
 
 
 def test_a_delivery_is_not_complete_while_a_criterion_is_not_checked(workspace: pathlib.Path) -> None:
@@ -1381,7 +1383,7 @@ def test_a_delivery_is_not_complete_while_a_criterion_is_not_checked(workspace: 
     assert git.drafts[branch] is True
     assert "- [ ] 1. the evidence test passes" in body
     assert "Not met: `test_evidence_passes` failed." in body
-    assert body.splitlines()[0] == "Status: criteria not checked"
+    assert body.splitlines()[0] == "Status: criteria not checked."
     assert body.rstrip().endswith("Part of #77, which stays open.")
 
 
@@ -1499,9 +1501,10 @@ def test_an_ordinary_low_risk_delivery_has_no_risk_section(workspace: pathlib.Pa
 def test_a_complete_pr_body_follows_the_template_shape(workspace: pathlib.Path) -> None:
     """The template test: a self-delivered PR body has the required sections.
 
-    The body opens with a status line, then Why, What changed, How verified,
-    the budget, and ends with a Closes line for the delivered issue — in that
-    shape, last line last (issues #232/#244/#268). Nothing else is invented.
+    The body opens with the three lines, then Intent, What changed, the
+    acceptance criteria, a reviewer part, How it was checked, and ends with
+    a Closes line for the delivered issue — in that shape, last line last
+    (issues #232/#244/#268). Nothing else is invented.
     """
     runner, git = _make_runner(workspace)
 
@@ -1509,10 +1512,11 @@ def test_a_complete_pr_body_follows_the_template_shape(workspace: pathlib.Path) 
 
     body = git.bodies[next(iter(git.bodies))]
     assert body.startswith("Status: complete")
-    assert body.index("## Why") < body.index("## What changed")
-    assert body.index("## What changed") < body.index("## How verified")
-    assert body.index("## How verified") < body.index("Delivery budget:")
-    assert body.rstrip().endswith("Closes GH-77")
+    assert body.index("## Intent") < body.index("## What changed")
+    assert body.index("## What changed") < body.index("## Acceptance criteria")
+    assert body.index("## Acceptance criteria") < body.index("## How it was checked")
+    assert body.index("## How it was checked") < body.index("Delivery budget:")
+    assert body.rstrip().endswith("Closes #77")
     assert "## Risk" not in body
 
 
@@ -1529,3 +1533,203 @@ def test_the_engine_report_dir_is_ignored_by_the_repository_itself() -> None:
     root = pathlib.Path(__file__).resolve().parent.parent
     lines = (root / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert ".devorg/" in lines
+
+
+def test_the_pr_title_is_the_oldest_feat_or_fix_commit_subject(
+    tmp_path: pathlib.Path,
+) -> None:
+    """GIT-R11: the title is the oldest ``feat``/``fix`` commit's subject.
+
+    The title is read from the branch's own commits, oldest first, and the
+    oldest ``feat`` or ``fix`` subject wins; with none, the oldest commit
+    stands (a ``chore`` commit of GIT-R8 included). It is worked out again
+    at every push and never carries a maker's mark (GIT-R10).
+    """
+    workspace = tmp_path / "work"
+    workspace.mkdir()
+    _git(workspace, "init", "-b", "main")
+    _git(workspace, "config", "user.email", "test@dev-org.local")
+    _git(workspace, "config", "user.name", "dev-org test")
+    (workspace / "docs").mkdir()
+    (workspace / "docs" / "README.md").write_text("Docs root.\n")
+    _git(workspace, "add", ".")
+    _git(workspace, "commit", "-m", "init")
+
+    git = FakeGit()
+    gateway = FakeGateway(board=FakeBoard(title="Improve the docs"), git=git)
+
+    class TitledEngine:
+        """An engine that commits two changes: a test, then the real fix."""
+
+        def deliver_issue(
+            self, task: object, attempt: object, mandate: str, budget: str, workspace: str
+        ) -> str:
+            del task, attempt, mandate, budget
+            where = pathlib.Path(workspace)
+            (where / "docs" / "empty.md").write_text("Empty cart rationale.\n")
+            _git(where, "add", "docs/empty.md")
+            _git(where, "commit", "-m", "test: cover the empty-cart message")
+            (where / "docs" / "message.md").write_text("The message shows.\n")
+            _git(where, "add", "docs/message.md")
+            _git(where, "commit", "-m", "fix: show a message when the cart is empty")
+            return _git_out(where, "rev-parse", "HEAD").strip()
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=TitledEngine(),
+        engine_budget_s=30,
+    )
+    runner.deliver(external_id="GH-77")
+
+    branch = "devorg-t-GH-77-fix"
+    assert git.titles[branch] == "fix: show a message when the cart is empty"
+    assert "dev-org" not in git.titles[branch]  # no maker's mark
+    assert gateway.actors == ["dev-org"]  # dev-org's own identity opens the PR
+
+
+def test_the_pr_title_falls_back_to_the_oldest_commit_subject(tmp_path: pathlib.Path) -> None:
+    """GIT-R11: with no ``feat``/``fix`` commit the oldest commit's subject stands.
+
+    A branch holding only a ``chore`` commit (dev-org's GIT-R8 commit, for
+    work the engine left uncommitted) still gets a real commit subject as its
+    title, never the issue title plus a maker's mark.
+    """
+    workspace = tmp_path / "work"
+    workspace.mkdir()
+    _git(workspace, "init", "-b", "main")
+    _git(workspace, "config", "user.email", "test@dev-org.local")
+    _git(workspace, "config", "user.name", "dev-org test")
+    (workspace / "docs").mkdir()
+    (workspace / "docs" / "README.md").write_text("Docs root.\n")
+    _git(workspace, "add", ".")
+    _git(workspace, "commit", "-m", "init")
+
+    git = FakeGit()
+    gateway = FakeGateway(board=FakeBoard(title="Improve the docs"), git=git)
+
+    class ChoreEngine:
+        """An engine whose only commit is a chore (the GIT-R8 shape)."""
+
+        def deliver_issue(
+            self, task: object, attempt: object, mandate: str, budget: str, workspace: str
+        ) -> str:
+            del task, attempt, mandate, budget
+            where = pathlib.Path(workspace)
+            (where / "docs" / "kept.md").write_text("Kept work.\n")
+            _git(where, "add", "docs/kept.md")
+            _git(where, "commit", "-m", "chore: keep unfinished work on orders export")
+            return _git_out(where, "rev-parse", "HEAD").strip()
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=ChoreEngine(),
+        engine_budget_s=30,
+    )
+    runner.deliver(external_id="GH-77")
+
+    assert git.titles["devorg-t-GH-77-fix"] == "chore: keep unfinished work on orders export"
+
+
+def test_the_pr_body_opens_with_the_three_lines_of_git_r12(workspace: pathlib.Path) -> None:
+    """GIT-R12: the body opens with state, needs-you and written-when.
+
+    The first three lines read aloud as they stand: the state, what it needs
+    from the operator, and when it was written -- before any heading. The
+    written line names the day, the minute and the zone.
+    """
+    runner, git = _make_runner(workspace)
+
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    lines = body.splitlines()[:3]
+    assert lines[0].startswith("Status: complete")
+    assert lines[1].startswith("Needs you: nothing.")
+    assert lines[2].startswith("Written by dev-org on ")
+    assert "CET" in lines[2] or "CEST" in lines[2]
+    assert "before the checks here ran" in lines[2]  # the body was written before CI ran
+
+
+def test_the_pr_body_parts_follow_git_r13_order(workspace: pathlib.Path) -> None:
+    """GIT-R13: the parts stand under exactly the listed headings, in order.
+
+    The three lines come first, then Intent, What changed, Acceptance
+    criteria, the reviewer's part, How it was checked, and The details --
+    each under its exact heading, in the table's order, with the last line
+    last (GIT-R16).
+    """
+    runner, git = _make_runner(workspace)
+
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    headings = ["## Intent", "## What changed", "## Acceptance criteria",
+                "## What a reviewer should push on", "## How it was checked",
+                "## The details, for whoever maintains this"]
+    positions = [body.index(heading) for heading in headings]
+    assert positions == sorted(positions)
+    assert "## Why" not in body  # the old heading is gone
+    assert "## How verified" not in body
+    assert body.rstrip().endswith("Closes #77")
+
+
+def test_the_engine_report_sentences_become_the_body_parts(workspace: pathlib.Path) -> None:
+    """GIT-R13: Intent, What changed and the reviewer's points are the report's words.
+
+    The engine report of GIT-E18 carries ``intent``, ``changed`` and
+    ``weak_points``; each string becomes one line of its part, and the
+    report is read and removed, never committed.
+    """
+    git = FakeGit()
+    board = CriteriaBoard(body="## Acceptance criteria\n- [ ] the evidence test passes\n")
+    gateway = FakeGateway(board=board, git=git)
+
+    class FullReportEngine:
+        """An engine that commits a test and leaves the full GIT-E18 report."""
+
+        def deliver_issue(
+            self, task: object, attempt: object, mandate: str, budget: str, workspace: str
+        ) -> str:
+            del task, attempt, mandate, budget
+            where = pathlib.Path(workspace)
+            (where / "tests").mkdir(exist_ok=True)
+            (where / "tests" / "test_evidence.py").write_text(
+                "def test_evidence_passes() -> None:\n    assert True\n", encoding="utf-8"
+            )
+            _git(where, "add", "tests/test_evidence.py")
+            _git(where, "commit", "-m", "test: add the evidence test")
+            devorg = where / ".devorg"
+            devorg.mkdir(exist_ok=True)
+            (devorg / "report.json").write_text(
+                json.dumps(
+                    {
+                        "schema": "dev-org.engine-report.v1",
+                        "intent": ["The cart page tells a customer what they will pay."],
+                        "changed": ["The cart total is now the items plus shipping."],
+                        "weak_points": ["The 500.00 limit is a number in the code."],
+                        "criteria": {"1": "tests/test_evidence.py::test_evidence_passes"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (devorg / "junit.xml").write_text(_junit("test_evidence_passes", passed=True), encoding="utf-8")
+            return _git_out(where, "rev-parse", "HEAD").strip()
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=FullReportEngine(),
+        engine_budget_s=30,
+        verify_commands=("python -c 'pass'",),
+    )
+
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert "The cart page tells a customer what they will pay." in body
+    assert "The cart total is now the items plus shipping." in body
+    assert "The 500.00 limit is a number in the code." in body
+    assert "## What a reviewer should push on" in body
+    assert not (workspace / ".devorg" / "report.json").exists()  # read and removed
