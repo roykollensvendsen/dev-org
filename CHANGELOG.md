@@ -148,6 +148,19 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   `Iteration <n>`, and a spare build is only `target` to `built`: a `built`
   example is never turned back to `target` as a bare build.
 
+- The blind test runs and is kept (issue #433, epic #198; GEN-R40 and
+  GEN-R41 in the iterations specification). Before a version is frozen,
+  three blind builders answer the 24 questions of the set `blind-1`,
+  copied word for word from the annex, and a fourth session judges their
+  answers; the judge's instruction and model are fixed with the set. The
+  whole run — the judge's words and model, the three builders' answers,
+  and both judgments of each score — is kept in
+  `iterations/<n>/blind-test.json`, and the report reads the lower of the
+  two judgments. A second question set, kept outside the repository, is
+  asked too and its scores stand beside the first's, and a changed set
+  takes a new name and its own baseline so scores keep comparing. The core
+  knows only the two callables' contracts, never an engine's name.
+
 - The voice plug-in's surface is frozen, and only the operator can thaw
   it (issue #416, epic #198; VOICE-R28, VOICE-R31, VOICE-R32 and VOICE-R34
   in the outside-in specification): the nine tools' names, inputs,
