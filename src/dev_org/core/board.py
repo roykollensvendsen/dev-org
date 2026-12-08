@@ -208,11 +208,19 @@ def wait_reasons(issue: BoardIssue, *, peers: collections.abc.Iterable[BoardIssu
 
 
 def overlap_partners(issue: BoardIssue, peers: collections.abc.Iterable[BoardIssue]) -> list[str]:
-    """The external ids of peer issues whose expected files overlap this one's.
+    """The external ids of peers that hold a file this one wants.
 
     Two open deliveries must not touch the same file concurrently (issue
-    #335, interference gate); the report needs to name the peers that would
-    make this issue unsafe to start, not just say "overlap exists".
+    #335, interference gate). The gate is one-way, not mutual: a peer
+    counts only when it actually *holds* a claim on the shared files — an
+    open PR on its branch (``has_open_pr``) or a branch that exists
+    (``has_branch``). A peer that merely waits (no PR, no branch) does not
+    block: it has taken nothing, so the first-claimed file belongs to
+    whoever gets picked next, and the loser sees the winner's PR or branch
+    on the next round and waits then. Two waiting peers must never freeze
+    each other out of a shared file (observed 08.12: #527 blocked by seven
+    open issues that only overlapped its declared files; none of them
+    moved, and the mutual freeze kept the whole priority chain stuck).
     """
     mine = expected_files(issue.body)
     if not mine:
@@ -220,7 +228,9 @@ def overlap_partners(issue: BoardIssue, peers: collections.abc.Iterable[BoardIss
     return [
         peer.external_id
         for peer in peers
-        if peer.external_id != issue.external_id and (mine & expected_files(peer.body))
+        if peer.external_id != issue.external_id
+        and (peer.has_open_pr or peer.has_branch)
+        and (mine & expected_files(peer.body))
     ]
 
 
