@@ -24,6 +24,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 from dev_org.core.log import word_for
 from dev_org.core.log_view import (
@@ -1175,7 +1176,11 @@ def overview_read_line(what: str, moment: datetime) -> str:
     ``dev-org status`` names the minute; the overview names the second too,
     so a stuck view shows itself (TMUX-E4).
     """
-    local = moment.astimezone()
+    # The operator's clock is Europe/Oslo regardless of the host's timezone
+    # (CI runs UTC, the rig runs CET): an explicit zone keeps the read line
+    # stable and signal-correct on every host (Dec 2026: CI failed with
+    # "08:31:00 UTC" where the test expects "09:31:00 CET").
+    local = moment.astimezone(ZoneInfo("Europe/Oslo"))
     zone = local.tzname() or ""
     when = f"{local:%H:%M:%S} {zone}".strip()
     return f"{what}, read {when}"
