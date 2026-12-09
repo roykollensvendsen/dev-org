@@ -16,11 +16,17 @@ The chosen implementation baseline is Python 3.14, FastAPI, and Pydantic 2.
 The first implementation milestone is a small, runnable end-to-end slice, as
 defined by the specification's delivery plan.
 
-The command line exists as a skeleton and runs the fast checks:
+The command line exists as a skeleton and runs the fast checks. Before any
+gate runs, `dev-org check` verifies the project model is set (DEL-R41): a rig
+whose `[project] model` is unset is refused up front, naming the missing
+setting and the fix, so a dropped `config.toml` cannot leave every delivery
+dying on "no model is named":
 
 ```console
 $ dev-org check
-All checks passed!
+error: the project model is missing
+  why:  [project] model is absent from ~/.config/dev-org/config.toml
+  next: add [project] model to ~/.config/dev-org/config.toml
 ```
 
 `dev-org status` is the overview, and `dev-org` alone runs it; it counts what

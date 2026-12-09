@@ -46,8 +46,8 @@ def check(args: argparse.Namespace) -> int:
     if service._engine_model() is None:
         raise failed(
             "the project model is missing",
-            why=f"[project] model is absent from {service.PROJECT_SETTINGS_FILE}",
-            next_step=f"add [project] model to {service.PROJECT_SETTINGS_FILE}",
+            why="[project] model is absent from ~/.config/dev-org/config.toml",
+            next_step="add [project] model to ~/.config/dev-org/config.toml",
         )
     gates = ["uv run ruff check . && uv run ruff format --check .", "uv run mypy src"]
     # When this command runs inside pytest (a documented-command test calls

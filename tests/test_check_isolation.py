@@ -64,6 +64,8 @@ def test_check_never_passes_the_real_engine_optin_to_a_gate(tmp_path, monkeypatc
     never that run, even in a shell where the operator exported the flag.
     """
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(cli, "PROJECT_SETTINGS_FILE", tmp_path / "config.toml")
+    (tmp_path / "config.toml").write_text('[project]\nmodel = "a-model"\n', encoding="utf-8")
     monkeypatch.setenv("DEVORG_REAL_ENGINES", "1")
     seen: list[dict[str, str] | None] = []
 
