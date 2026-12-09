@@ -716,6 +716,18 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The board's open-PR flag is read in one combined call instead of one
+  subprocess per open issue (issue #527), which cut a cold `dev-org status`
+  from ~52 s to a few seconds on a full board. The reader once ran a `gh pr
+  list` process for every open issue (`--head devorg-t-GH-<n>-fix`), so a
+  hundred open issues meant a hundred `gh` starts; it now asks once for every
+  branch with an open PR (`--json number,headRefName`) and looks each issue's
+  flag up in that set. The flag means the same thing it always did — an issue
+  whose delivery branch has an open, draft included, PR is marked in flight —
+  and the shared read also serves `status`, `next`, `work` and the loop. A
+  PR-list failure or an empty answer simply leaves every flag false, so the
+  commands the board backs never crash on it.
+
 - The command line has one shell for its grammar, its two streams and its
   exit codes (issue #392, epic #198; CLI-R1, CLI-R2, CLI-R5-CLI-R8 in the
   outside-in specification). `dev-org` alone runs `dev-org status`, an

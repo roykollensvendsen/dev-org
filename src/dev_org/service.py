@@ -1682,16 +1682,10 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
     parsed = {str(issue["number"]): parse_issue(str(issue.get("body") or "")) for issue in issues}
     needed = {str(number) for form in parsed.values() for number in form.depends_on}
     closed = _closed_dependency_states(gh, repo, needed - open_numbers)
+    open_pr_branches = _open_pr_branches(gh, repo)
     result: list[BoardIssue] = []
     for issue in issues:
         number = str(issue["number"])
-        prs = subprocess.run(  # noqa: S603 - gh with our own arguments
-            [gh, "pr", "list", "-R", repo, "--state", "open", "--head", f"devorg-t-GH-{number}-fix"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
-        )
         labels = frozenset(str(label["name"]) for label in (issue.get("labels") or []))
         body = str(issue.get("body") or "")
         # A "Blocked by" reference counts only while the referenced issue is
@@ -1708,13 +1702,54 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
                 external_id=number,
                 title=str(issue["title"]),
                 labels=labels,
-                has_open_pr=bool(prs.stdout.strip()),
+                has_open_pr=(f"devorg-t-GH-{number}-fix" in open_pr_branches),
                 body=body,
                 blocked_by=blocked_by,
                 dependencies=dependencies,
             )
         )
     return result
+
+
+def _open_pr_branches(gh: str, repo: str) -> set[str]:
+    """The branch of every open pull request on the board, in one read.
+
+    Feeds the per-issue ``has_open_pr`` flag of ``_fetch_open_issues``. Where
+    the reader once ran one ``gh pr list --head`` process per open issue (an
+    N+1 that pushed a cold ``dev-org status`` to ~52 s on a full board), this
+    is a single combined call; an issue's flag is then a set lookup against
+    its delivery branch name. Best effort: a failed read or unparsable answer
+    yields an empty set, so the flag simply reads false and the command the
+    board backs never crashes on a PR-list failure.
+    """
+    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
+        [
+            gh,
+            "pr",
+            "list",
+            "-R",
+            repo,
+            "--state",
+            "open",
+            "--limit",
+            "500",
+            "--json",
+            "number,headRefName",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if probe.returncode != 0:
+        return set()
+    try:
+        prs = json.loads(probe.stdout)
+    except json.JSONDecodeError:
+        return set()
+    if not isinstance(prs, list):
+        return set()
+    return {str(pr.get("headRefName")) for pr in prs if isinstance(pr, dict) and pr.get("headRefName")}
 
 
 def _closed_dependency_states(gh: str, repo: str, numbers: set[str]) -> dict[str, str]:

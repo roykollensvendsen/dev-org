@@ -944,6 +944,114 @@ def test_fetch_open_issues_resolves_the_depends_section(monkeypatch) -> None:
     assert by_number["7"].dependencies == {"4": "open", "81": "not_planned"}
 
 
+def test_fetch_open_issues_makes_one_pr_list_call_for_the_whole_board(monkeypatch) -> None:
+    """The open-PR flag is read in one PR-list call, not one per issue.
+
+    The reader once ran a ``gh pr list --head`` subprocess for every open
+    issue (an N+1 that took ~52 s on a full board). It now fetches every
+    branch that has an open PR in a single combined call and looks each flag
+    up in that set, so the number of PR-list subprocesses no longer grows
+    with the board and stays at exactly one (issue #527).
+    """
+    open_payload = [
+        {"number": 4, "title": "four", "labels": [], "body": ""},
+        {"number": 7, "title": "seven", "labels": [], "body": ""},
+        {"number": 9, "title": "nine", "labels": [], "body": ""},
+    ]
+    pr_payload = [
+        {"number": 101, "headRefName": "devorg-t-GH-4-fix"},
+        {"number": 102, "headRefName": "devorg-t-GH-9-fix"},
+    ]
+    calls: list[str] = []
+
+    def fake_gh():
+        return "gh"
+
+    def fake_run(cmd, **kwargs):
+        del kwargs
+        calls.append(" ".join(cmd))
+        if "issue" in cmd and "list" in cmd:
+            stdout = json.dumps(open_payload)
+        elif "pr" in cmd and "list" in cmd:
+            stdout = json.dumps(pr_payload)
+        else:
+            stdout = "[]"
+        return type("R", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
+
+    monkeypatch.setattr(cli, "_gh", fake_gh)
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+
+    issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
+    by_number = {issue.external_id: issue for issue in issues}
+
+    pr_calls = [call for call in calls if "pr" in call and "list" in call]
+    assert len(pr_calls) == 1
+    assert "headRefName" in pr_calls[0]
+    # The combined call carries the delivered branch set: only the issues whose
+    # branch now has an open PR are flagged (drafts included, as before).
+    assert by_number["4"].has_open_pr is True
+    assert by_number["7"].has_open_pr is False
+    assert by_number["9"].has_open_pr is True
+
+
+def test_fetch_open_issues_survives_a_pr_list_failure(monkeypatch) -> None:
+    """A PR-list failure leaves every flag false, never raising (best-effort).
+
+    The flag is extra in-flight information; a board whose PR read fails must
+    still select and deliver as a board with no open PRs would. The reader
+    turns a failed or unparsable answer into an empty set instead of crashing
+    the command the board backs (issue #527).
+    """
+    open_payload = [{"number": 4, "title": "four", "labels": [], "body": ""}]
+
+    def fake_gh():
+        return "gh"
+
+    def fake_run(cmd, **kwargs):
+        del kwargs
+        if "issue" in cmd and "list" in cmd:
+            stdout = json.dumps(open_payload)
+        elif "pr" in cmd and "list" in cmd:
+            return type("R", (), {"returncode": 1, "stdout": "", "stderr": "rate limited"})()
+        else:
+            stdout = "[]"
+        return type("R", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
+
+    monkeypatch.setattr(cli, "_gh", fake_gh)
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+
+    issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
+    assert len(issues) == 1
+    assert issues[0].has_open_pr is False
+
+
+def test_fetch_open_issues_flag_is_false_when_no_branch_has_a_pr(monkeypatch) -> None:
+    """A board with no open PRs flags none of its issues (issue #527)."""
+    open_payload = [
+        {"number": 4, "title": "four", "labels": [], "body": ""},
+        {"number": 7, "title": "seven", "labels": [], "body": ""},
+    ]
+
+    def fake_gh():
+        return "gh"
+
+    def fake_run(cmd, **kwargs):
+        del kwargs
+        if "issue" in cmd and "list" in cmd:
+            stdout = json.dumps(open_payload)
+        elif "pr" in cmd and "list" in cmd:
+            stdout = "[]"
+        else:
+            stdout = "[]"
+        return type("R", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
+
+    monkeypatch.setattr(cli, "_gh", fake_gh)
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+
+    issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
+    assert all(not issue.has_open_pr for issue in issues)
+
+
 # ---------------------------------------------------------------------------
 # The refuse-at-start guard (t-GH-441): a checkout behind origin/main
 # ---------------------------------------------------------------------------
