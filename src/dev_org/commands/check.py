@@ -38,6 +38,17 @@ def check(args: argparse.Namespace) -> int:
     """
     del args
     service._install_hooks()
+    # The project model is mandatory (DEL-R41): a rig update that drops
+    # config.toml must fail the check loudly here, where the operator looks,
+    # instead of leaving every subsequent delivery dying with "no model is
+    # named" (issue #484). The refusal names the missing setting and the fix,
+    # the same words the delivery itself uses.
+    if service._engine_model() is None:
+        raise failed(
+            "the project model is missing",
+            why=f"[project] model is absent from {service.PROJECT_SETTINGS_FILE}",
+            next_step=f"add [project] model to {service.PROJECT_SETTINGS_FILE}",
+        )
     gates = ["uv run ruff check . && uv run ruff format --check .", "uv run mypy src"]
     # When this command runs inside pytest (a documented-command test calls
     # it), running pytest again would recurse into the very test that called

@@ -1,15 +1,23 @@
-"""dev-org check isolates the live progress trace (issue #147).
+"""dev-org check isolates the live progress trace and gates the project model.
 
 A running delivery writes the follow trace, and the documented-commands
 tests read it — so a live delivery's own trace could turn a sound
 `dev-org check` red. The check moves the trace aside for its run and
 restores it afterwards, so the result is the same whether or not a
 delivery is in flight. This proves that isolation.
+
+The check is also the loud gate for the mandatory project model (issue
+#484): a rig update that drops config.toml must fail the check here,
+where the operator looks, so the refusal is caught before any delivery
+ever dies with "no model is named". A config without the model fails the
+gate; with it, the check proceeds to the code gates.
 """
 
 from __future__ import annotations
 
 import subprocess
+
+import pytest
 
 from dev_org import cli
 from dev_org.cli_shell import CliError
@@ -149,3 +157,69 @@ def test_check_never_clobbers_a_chosen_hooks_path(tmp_path, monkeypatch) -> None
         ["git", "config", "--get", "core.hooksPath"], cwd=tmp_path, check=True, capture_output=True, text=True
     )
     assert got.stdout.strip() == "custom-hooks"
+
+
+def test_check_fails_loudly_when_the_project_model_is_missing(tmp_path, monkeypatch) -> None:
+    """Without ``[project] model`` the check refuses before any gate.
+
+    This is the loud gate (issue #484): a rig update that drops config.toml
+    leaves ``[project] model`` absent, and the refusal here, where the
+    operator runs the check, must name the missing setting and the fix — the
+    same words every subsequent delivery would otherwise die on with "no
+    model is named".
+    """
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(cli, "PROJECT_SETTINGS_FILE", tmp_path / "config.toml")
+    config = tmp_path / "config.toml"
+    config.write_text('[project]\nengine = "opencode"\n', encoding="utf-8")
+
+    args = type("Args", (), {"command": "check"})()
+    with pytest.raises(CliError) as raised:
+        cli.check(args)
+
+    error = raised.value
+    assert int(error.exit) == 1
+    assert "model is missing" in str(error)
+    # The refusal names the missing setting and the fix (the message's why and
+    # next lines both point at the exact config.toml path).
+    named = "\n".join(str(part) for part in (error.message, error.why, error.next))
+    assert "config.toml" in named
+
+
+def test_check_fails_when_config_is_absent(tmp_path, monkeypatch) -> None:
+    """No config.toml at all is the same refusal as one without the model.
+
+    A dropped config file is exactly the symptom this gate exists to catch:
+    the file is gone, so ``[project] model`` is absent, and the check must
+    refuse rather than let every delivery die later.
+    """
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(cli, "PROJECT_SETTINGS_FILE", tmp_path / "config.toml")
+    args = type("Args", (), {"command": "check"})()
+    with pytest.raises(CliError) as raised:
+        cli.check(args)
+    assert int(raised.value.exit) == 1
+
+
+def test_check_proceeds_when_the_project_model_is_set(tmp_path, monkeypatch) -> None:
+    """With ``[project] model`` set, the check runs its normal gates (BL1)."""
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(cli, "PROJECT_SETTINGS_FILE", tmp_path / "config.toml")
+    config = tmp_path / "config.toml"
+    config.write_text(
+        '[project]\nengine = "opencode"\nmodel = "some-model"\n',
+        encoding="utf-8",
+    )
+    seen: list[dict[str, str] | None] = []
+
+    def fake_run(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if kwargs.get("shell"):  # a gate; the hook install below is not one
+            seen.append(kwargs.get("env") if isinstance(kwargs.get("env"), dict) else None)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr("dev_org.commands.check.subprocess.run", fake_run)
+
+    result = cli.check(type("Args", (), {"command": "check"})())
+
+    assert result == 0
+    assert seen  # the model gate passed, so the code gates ran
