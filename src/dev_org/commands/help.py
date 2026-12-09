@@ -1,0 +1,210 @@
+"""The fixed shape of every help text (CLI-R29, CLI-R32).
+
+Every ``dev-org <command> --help`` prints the same parts in the same order:
+purpose, usage, at most three sentences, examples, options, exit codes and
+see also. RFC one day: they are written here, not repeated in the parser, so
+no two commands reach a newcomer in a different order. A line that starts
+with ``$`` is a command the operator can type as it stands: it cites no issue
+and no code name, so a newcomer can run it and see it work.
+
+This page also owns the two lists ``dev-org --help`` shows. The everyday
+groups (Start here, See, Do, Talk, Setup) order the commands an operator
+reaches for; the reports and administration line names the rest. A command
+the specification names but this generation does not have is marked
+``(not built yet)`` and, run, prints an error and exits 5 (CLI-R32).
+
+The parser (CLI-R30) still builds the real arguments: this module carries the
+words ``--help`` adds around them, not the grammar itself.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+#: The parts that come after the parser's own options in ``--help``, one
+#: group per everyday stage. ``None`` marks a command the specification names
+#: and this generation does not have (CLI-R32 gets a symbol, not a guess).
+#: The order is the order the operator reads, newest and most useful first.
+_COMMAND_HELP: dict[str, dict[str, object]] = {
+    "status": {
+        "purpose": "what runs, what is next, what needs you",
+        "examples": ("dev-org status",),
+        "exit": "0 done (again nothing is not a fault); 1 nothing to show is a fault",
+        "see_also": ("dev-org next", "dev-org flow"),
+    },
+    "next": {
+        "purpose": "what would be picked next, and why",
+        "examples": ("dev-org next",),
+        "exit": "0 named a pick or said there is none; 3 the board cannot be read",
+        "see_also": ("dev-org status", "dev-org deliver"),
+    },
+    "log": {
+        "purpose": "what happened, newest last; --follow keeps reading",
+        "examples": ("dev-org log", "dev-org log 13"),
+        "exit": "0 printed; 2 a time that cannot be read; 3 the log cannot be read",
+        "see_also": ("dev-org transcript", "dev-org status"),
+    },
+    "show": {
+        "purpose": "one issue: state, attempts, pull request, checks",
+        "examples": ("dev-org show 13",),
+        "exit": "0 printed; 1 no such issue; 3 the board cannot be read",
+        "see_also": ("dev-org log", "dev-org next"),
+    },
+    "transcript": {
+        "purpose": "what the engine said and did",
+        "examples": ("dev-org transcript 13",),
+        "exit": "0 printed or there is none; 3 cannot be read",
+        "see_also": ("dev-org log",),
+    },
+    "start": {
+        "purpose": "start the loop, or look once with --once",
+        "examples": ("dev-org start", "dev-org start --once"),
+        "exit": "0 the state that now holds",
+        "see_also": ("dev-org stop", "dev-org status"),
+    },
+    "stop": {
+        "purpose": "stop the loop, or end one issue's attempt now",
+        "examples": ("dev-org stop", "dev-org stop 13"),
+        "exit": "0 stopped or already stopped; 1 no attempt running; 5 not built yet",
+        "see_also": ("dev-org start", "dev-org status"),
+        "not_built": True,
+    },
+    "deliver": {
+        "purpose": "deliver one issue now",
+        "examples": ("dev-org deliver 17",),
+        "exit": "0 started; 1 refused; 3 the board cannot be read",
+        "see_also": ("dev-org next", "dev-org log"),
+    },
+    "say": {
+        "purpose": "send words into a running delivery",
+        "examples": ('dev-org say 13 "Keep the currency symbol."',),
+        "exit": "0 said; 1 nothing runs; 5 not built yet",
+        "see_also": ("dev-org answer", "dev-org log"),
+        "not_built": True,
+    },
+    "answer": {
+        "purpose": "answer a question that waits on you",
+        "examples": ('dev-org answer 15 "Use the card provider."',),
+        "exit": "0 answered; 2 typed wrongly; 5 not built yet",
+        "see_also": ("dev-org say",),
+        "not_built": True,
+    },
+    "approve": {
+        "purpose": "say yes to what is proposed (a merge, a split)",
+        "examples": ("dev-org approve 16",),
+        "exit": "0 approved; 1 nothing to approve",
+        "see_also": ("dev-org show", "dev-org status"),
+    },
+    "attach": {
+        "purpose": "go to dev-org's tmux session, or to one delivery",
+        "examples": ("dev-org attach",),
+        "exit": "5 not built yet",
+        "see_also": ("dev-org status",),
+        "not_built": True,
+    },
+    "doctor": {
+        "purpose": "is everything this program needs in place?",
+        "examples": ("dev-org doctor",),
+        "exit": "0 all in place; 1 something a delivery needs is missing",
+        "see_also": ("dev-org init",),
+    },
+    "whoami": {
+        "purpose": "who am I here, and what may I do",
+        "examples": ("dev-org whoami",),
+        "exit": "0 printed; 5 not built yet",
+        "see_also": ("dev-org status",),
+        "not_built": True,
+    },
+    "login": {
+        "purpose": "give the voice client its token, or take it back",
+        "examples": ("dev-org login voice", "dev-org login --revoke"),
+        "exit": "0 done; 4 not allowed",
+        "see_also": ("dev-org doctor",),
+    },
+    "init": {
+        "purpose": "map the repo, CI, board, and resources; establish project links",
+        "examples": ("dev-org init",),
+        "exit": "5 not built yet",
+        "see_also": ("dev-org doctor", "dev-org check"),
+        "not_built": True,
+    },
+}  # fmt: skip
+
+#: The reports and administration commands of CLI-R34, named on one line.
+REPORTS = "workload, compare, flow, knowledge, cooperate, reconstruct, node, model, roles"
+
+#: The old name of a command, and what it is now (CLI-R33). ``None`` means
+#: the new name is not built this generation, so the old one keeps working
+#: while still warning that it is the name in use.
+_OLD_NAMES: dict[str, str | None] = {
+    "work": "next then deliver",
+    "follow": "log",
+    "session": "transcript",
+    "steer": None,  # say is built on slice 5
+}
+
+
+def old_name_warning(command: str, args: object | None = None) -> str | None:
+    """The one warning an old name prints before it runs, or ``None``.
+
+    ``follow`` also accepts the old ``--task`` spelling of the issue and the
+    old ``--watch`` interval, and ``--cursor`` with the four identity options
+    are accepted, ignored and named (CLI-R33).
+    """
+    now = _OLD_NAMES.get(command)
+    if now is None:
+        return None
+    extras = ""
+    if args is not None and command == "follow":
+        named = [
+            flag
+            for flag in ("--cursor", "--actor", "--project", "--org", "--role")
+            if getattr(args, flag.strip("-").replace("-", "_"), None)
+        ]
+        if named:
+            extras = f"; ignored: {' '.join(named)}"
+    return f'"{command}" is now "{now}"; the old name ends with this generation{extras}'
+
+
+def not_built(name: str) -> bool:
+    """Whether ``name`` is named by the specification but not built yet (CLI-R32)."""
+    entry = _COMMAND_HELP.get(name)
+    return bool(entry and entry.get("not_built"))
+
+
+def command_help(name: str) -> str | None:
+    """The fixed help block for one command, or None where none is written.
+
+    The parts come in the CLI-R29 order, so a newcomer learns the same shape
+    from every command. Every example starts with ``$ `` and can be typed as
+    it stands.
+    """
+    entry = _COMMAND_HELP.get(name)
+    if entry is None:
+        return None
+    lines: list[str] = []
+    lines.append(str(entry["purpose"]))
+    lines.append("")
+    lines.append("Examples")
+    lines.extend(f"  {example}" for example in _strings(entry.get("examples")))
+    lines.append("Options")
+    lines.append("  --help  show these words and exit")
+    exit_text = entry.get("exit")
+    if exit_text:
+        lines.append("Exit codes")
+        lines.append(f"  {exit_text}")
+    seen = _strings(entry.get("see_also"))
+    if seen:
+        lines.append("See also: " + ", ".join(str(item) for item in seen))
+    return "\n".join(lines)
+
+
+def _strings(value: object) -> tuple[object, ...]:
+    """A stored tuple of strings, or the empty tuple when the value is not one."""
+    return tuple(cast("Iterable[object]", value)) if value else ()
+
+
+__all__ = ["REPORTS", "command_help", "not_built", "old_name_warning"]

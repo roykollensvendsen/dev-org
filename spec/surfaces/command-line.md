@@ -1054,8 +1054,8 @@ Stable: the schema names, the field names shown, the state words, the four kinds
 | What an attempt used, as the engine reported it | Cost is not recorded. |
 | `flow` in six rows, with a median lead time from picked to merged | Two lines, with a mean lead time in seconds and a summed CI time. |
 | `--json` on every command, with named shapes | `flow` and `ready-check` only, in two shapes. |
-| Help in one fixed form, with examples that work | 25 commands in one flat list, under notes on how the parser is built, then eight workflow lines; command help cites issues and code names. |
-| `doctor`, `whoami`, `--version` | None of the three exists. |
+| Help in one fixed form, with examples that work | `--help` still lists the commands flat, but each `--help` adds a fixed block (purpose, examples, options, exit codes, see also) from `dev_org.commands.help`, and `init` is marked `(not built yet)`. The full grouped listing of CLI-E12 is not there yet. |
+| `doctor`, `whoami`, `--version` | `dev-org --version` prints the version; `whoami` does not exist. |
 
 ## Decisions
 
