@@ -218,12 +218,61 @@ class DeliveryRunner:
         # The unfinished-work guard runs inside _ensure_clean_workspace,
         # before any checkout or reset (issue #176).
         self._ensure_clean_workspace(branch)
-        # The engine adapter owns how its engine works (commit or not); it
-        # returns the commit sha the delivery produced. The core never polls
-        # git or knows the engine's internals. A partial delivery (budget
-        # reached, or a run that committed but left uncommitted work) is
-        # signalled with DeliveryPartial: the work is committed and carried,
-        # but the delivery is not complete (issue #251).
+        # The attempt runs below. When it ends without a completed PR and
+        # leaves uncommitted work in its own worktree, the runner preserves
+        # that work and removes the tree, so an aborted delivery never blocks
+        # the night (t-GH-524). Leaving it would make the blockage script
+        # count the dirty tree as an aborted delivery and stop the whole loop
+        # until a person stashes and removes it by hand (the Dec 2026 nights,
+        # GH-378/397/418/423 and friends). The cleanup runs only here, at the
+        # moment this attempt itself exits, so a live in-flight delivery is
+        # never touched: the tree is ours only because our own attempt just
+        # ended in it. A partial delivery is not an abort — its work is
+        # committed and carried as a draft PR, so no tree is removed.
+        try:
+            result = self._run_attempt(
+                external_id=external_id,
+                title=title,
+                issue=issue,
+                task=task,
+                attempt=attempt,
+                branch=branch,
+            )
+        except DeliveryError as error:
+            note = self._preserve_aborted_worktree(branch=branch, external_id=external_id)
+            if note:
+                message = f"{error} {note}"
+                raise DeliveryError(message) from None
+            raise
+        except BaseException as error:  # noqa: BLE001 - any crash must still self-heal
+            self._preserve_aborted_worktree(branch=branch, external_id=external_id)
+            message = f"the delivery ended without a completed PR: {error}"
+            raise DeliveryError(message) from None
+        return result
+
+    def _run_attempt(  # noqa: PLR0913 - the attempt's five delivery fields plus the branch it runs in
+        self,
+        *,
+        external_id: str,
+        title: str,
+        issue: dict[str, object],
+        task: Task,
+        attempt: Attempt,
+        branch: str,
+    ) -> dict[str, object]:
+        """One attempt: run the engine, then rebase, verify, and open the PR.
+
+        Extracted so ``deliver`` can wrap the whole attempt with its
+        aborted-work self-heal: this method either returns the delivery
+        summary (a PR was opened) or raises ``DeliveryError`` explaining where
+        it stopped without completing the issue. It is the engine adapter that
+        owns how its engine works (commit or not); the engine returns the
+        commit sha the delivery produced. The core never polls git or knows
+        the engine's internals. A partial delivery (budget reached, or a run
+        that committed but left uncommitted work) is signalled with
+        ``DeliveryPartial``: the work is committed and carried, but the
+        delivery is not complete (issue #251).
+        """
         partial_reason = ""
         try:
             body = str(issue.get("body") or "")
@@ -631,6 +680,85 @@ class DeliveryRunner:
             raise DeliveryError(message)
         self._git_at(self.workspace, "worktree", "remove", str(worktree))
         self._active_worktree = None
+
+    def _preserve_aborted_worktree(self, *, branch: str, external_id: str) -> str:
+        """Preserve an aborted attempt's uncommitted work and remove its worktree.
+
+        Called only when the current attempt has ended without opening a PR
+        (the engine/budget failure path, or a later rebase/push/verify/gateway
+        error that stopped before ``open_pr``). In worktree mode the runner
+        owns the worktree it created, so it can heal its own abort: any
+        uncommitted work is stashed into the shared repository with an
+        issue-named message (never discarded), the worktree is removed, and a
+        plain note naming how to recover the stash is returned so the caller
+        can log it. Leaving the tree would make the blockage script count this
+        branch as an aborted delivery and stop the whole loop until a person
+        stashes and removes it by hand (the Dec 2026 nights); healing here
+        keeps the night moving while the work stays recoverable.
+
+        A never-started attempt (no worktree, or the legacy single-workspace
+        mode) changes nothing and returns empty: the shared tree is never ours
+        to remove, and an in-flight session is never touched because this runs
+        only at the moment this attempt itself exits. A worktree whose branch
+        now carries uncommitted work that cannot be stashed refuses rather than
+        discards it. Best-effort and idempotent.
+        """
+        if self.worktrees_root is None or self._active_worktree is None:
+            return ""
+        worktree = self.worktrees_root / branch
+        listed = self._git_at(self.workspace, "worktree", "list", "--porcelain")
+        if f"worktree {worktree}" not in listed:
+            self._active_worktree = None
+            return ""
+        self._active_worktree = worktree
+        status = self._git("status", "--porcelain").strip()
+        note = ""
+        if status:
+            note = self._stash_uncommitted_work(branch=branch, external_id=external_id)
+        # The tree is clean now (nothing to preserve, or the stash succeeded),
+        # so removal proceeds: it refuses only on leftover dirt, a last line of
+        # defence rather than a routine blocker on the abort path.
+        self._remove_worktree(branch)
+        return note
+
+    def _stash_uncommitted_work(self, *, branch: str, external_id: str) -> str:
+        """Stash the worktree's uncommitted work into the shared repo; return a note.
+
+        ``git stash push --include-untracked`` records the working tree into
+        the shared repository's stash (worktrees share one object store), with
+        an issue-named message so it is findable and never mistaken for engine
+        history. The note the caller logs names the shared workspace and the
+        stash message, so a person (or the morning report) can recover the
+        work with ``git -C <workspace> stash list`` / ``stash apply``. A work
+        tree that still differs after the push (the stash failed) refuses
+        rather than drop the work, matching the unfinished-work guard (issue
+        #176).
+        """
+        message = self._abort_stash_message(branch=branch, external_id=external_id)
+        self._git("stash", "push", "--include-untracked", "-m", message)
+        status = self._git("status", "--porcelain").strip()
+        if status:
+            message = (
+                f"aborted delivery for {external_id} left uncommitted work that "
+                "could not be stashed; refusing to discard it. Recover by hand, "
+                "then retry."
+            )
+            raise DeliveryError(message)
+        return (
+            f'aborted work preserved as stash "{message}" in {self.workspace} '
+            f"(recover: git -C {self.workspace} stash list)"
+        )
+
+    @staticmethod
+    def _abort_stash_message(*, branch: str, external_id: str) -> str:
+        """The stash message an aborted delivery's preserved work is named with.
+
+        The branch and issue are both named so a human can tell one aborted
+        delivery from another in ``git stash list`` and the message reads as a
+        recovery pointer rather than a commit. Stable and unique per branch, so
+        repeated aborts of the same issue each get their own stash entry.
+        """
+        return f"dev-org aborted {external_id} on {branch}"
 
     def _check_no_aborted_work(self, branch: str) -> None:
         """Refuse to start a fresh delivery over uncommitted work on the branch.

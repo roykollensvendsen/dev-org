@@ -5,6 +5,12 @@
 # the aborted local worktree keeps the branch dirty, GitHub does not know
 # about it, and every retry refuses "has uncommitted work from an aborted
 # delivery" — result:1 forever, burning money without progress (Dec 2026).
+# The delivery path itself now heals that (t-GH-524): when an attempt ends
+# without a completed PR it preserves its own uncommitted work as a stash in
+# the shared repository and removes its worktree, so an ended attempt leaves
+# no dirty tree here. A dirty worktree this check still finds is therefore a
+# run that died hard (a kill/power cut) before it could heal itself — a live
+# session's mid-edit tree is not one of them (see the pgrep guard below).
 # This script reads the same state the loop and the watch see (LOOP_EVENTS,
 # the delivery worktrees, the disk) and either writes/updates a BLOCKED
 # notice with the exact resume commands (exit 1) or removes a stale notice
@@ -97,7 +103,14 @@ check() {
     if [ "$aborted_count" -gt 0 ]; then
         has=true
         why="${why:+$why; }Aborted delivery branches found ($aborted_count worktrees with uncommitted work under $WORKTREES)"
-        how="${how:+$how; }Stash or discard the aborted branches (git -C <worktree> stash push -u, then git worktree remove <branch>) so the loop can start fresh."
+        # The delivery heals its own aborts (t-GH-524): an ended attempt stashes
+        # its uncommitted work into the shared repository and removes the tree,
+        # so a tree that is still dirty here is a run that died hard (kill/power
+        # cut) before it could heal itself. Its work is still in that tree; the
+        # recovery stashes it (never discards), then removes the tree — while a
+        # self-healed abort's work sits in the shared repo's stash, named by the
+        # issue, for whoever wants it back.
+        how="${how:+$how; }A delivery died mid-edit before it could heal itself. Preserve its work, then remove the dead tree: git -C <worktree> stash push -u, then git worktree remove <branch>. (Aborts dev-org did heal are already stashed in the shared repository, named by the issue; find them with 'git stash list'.)"
     fi
 
     local total fails

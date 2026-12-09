@@ -1117,6 +1117,110 @@ def test_a_worktree_never_blocks_another_delivery_when_its_branch_is_aborted(
     assert (worktrees_root / branch_a / "docs" / "aborted.md").exists()
 
 
+def test_an_aborted_delivery_cleans_up_its_own_worktree(tmp_path: pathlib.Path) -> None:
+    """t-GH-524: an abort preserves its work and removes its tree, so nothing blocks.
+
+    An engine that dies mid-delivery leaves uncommitted work in the delivery's
+    own worktree with no PR and no live process. That dirty tree is exactly
+    what night-blockage.sh reads: it counts an aborted delivery and writes
+    BLOCKED, stopping the whole night until a person stashes and removes it by
+    hand (the Dec 2026 nights, GH-378/397/418/423). The runner must instead
+    preserve that work — a stash naming the issue — and remove the worktree at
+    the moment the aborted attempt itself exits, so the blockage script then
+    finds nothing dirty and exits 0 (red before: the dirty tree + no live
+    session wrote BLOCKED; green after: the delivery healed it).
+    """
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "--bare", "-b", "main", str(origin))
+
+    workspace = tmp_path / "work"
+    workspace.mkdir()
+    _git(workspace, "init", "-b", "main")
+    _git(workspace, "config", "user.email", "test@dev-org.local")
+    _git(workspace, "config", "user.name", "dev-org test")
+    _git(workspace, "remote", "add", "origin", str(origin))
+    (workspace / "docs").mkdir()
+    (workspace / "docs" / "README.md").write_text("Docs root.\n")
+    _git(workspace, "add", ".")
+    _git(workspace, "commit", "-m", "init")
+    _git(workspace, "push", "-u", "origin", "main")
+
+    worktrees_root = tmp_path / "worktrees"
+
+    class DiesEngine:  # a real engine that writes then dies, an abort's signature
+        def deliver_issue(
+            self, task: object, attempt: object, mandate: str, budget: str, workspace: str
+        ) -> str:
+            del task, attempt, mandate, budget
+            where = pathlib.Path(workspace)
+            (where / "docs" / "half-done.md").write_text("engine work, not committed\n")
+            reason = "the engine session died mid-work"
+            raise EngineError(reason)
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=DiesEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    branch = "devorg-t-GH-524-fix"
+    with pytest.raises(DeliveryError) as caught:
+        runner.deliver(external_id="GH-524")
+
+    # The aborted attempt left no dirty worktree behind to block the night, and
+    # the shared workspace was never checked out onto the delivery branch.
+    assert not (worktrees_root / branch).exists()
+
+    # The uncommitted work was preserved, not discarded: the shared repo holds a
+    # stash named by the issue, and the raised error tells the report how to
+    # find it (so a person or the morning report can recover it).
+    stash = _git_out(workspace, "stash", "list")
+    assert "GH-524" in stash
+    assert "preserved" in str(caught.value)
+    assert "GH-524" in str(caught.value)
+
+    # The clearance the night needs: with no dirty worktree the blockage script
+    # exits 0 (nothing blocks), not 1 (BLOCKED). The script's state is pinned to
+    # throwaway directories so it can never touch the live rig.
+    trace = tmp_path / "follow.jsonl"
+    with trace.open("w", encoding="utf-8") as handle:
+        handle.write(
+            json.dumps(
+                {
+                    "event_type": "loop.delivered",
+                    "task_id": "t-GH-1",
+                    "source": "test",
+                    "occurred_at": "2026-12-08T00:00:00+00:00",
+                    "payload": {"result": "0"},
+                }
+            )
+            + "\n"
+        )
+    blocked = tmp_path / "BLOCKED.md"
+    env = {
+        "HOME": str(tmp_path),
+        "BLOCKED_FILE": str(blocked),
+        "NIGHT_WATCH_LOG": str(tmp_path / "night-watch.log"),
+        "LOOP_EVENTS": str(trace),
+        "WORKTREES": str(worktrees_root),
+        "BLOCKED_DISK_FREE_GB": "0",  # never a disk blockage in this scenario
+        "BLOCKED_DEV_ORG_HOME": str(pathlib.Path(__file__).parent.parent),
+        "PATH": "/usr/bin:/bin",
+    }
+    script = pathlib.Path(__file__).parent.parent / "scripts" / "night-blockage.sh"
+    result = subprocess.run(
+        ["bash", str(script)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0  # the self-healed state is clear, not BLOCKED
+    assert not blocked.exists()
+
+
 def test_a_leftover_commit_stages_only_the_engine_named_files(workspace: pathlib.Path) -> None:
     """Issue #251: leftover work is staged per named file, never with git add -A.
 
