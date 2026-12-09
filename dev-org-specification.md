@@ -72,6 +72,20 @@ Organization, project, and worker node must have separate identities. The same o
 
 **Starting architecture:** One active orchestration service with a transactional database. Several PCs work through the service's API. This gives atomic assignment and simplifies relocation. If the service is unavailable, a node can preserve local work, but new assignment and publishing of results must wait until ownership is controlled. The MVP choices are set in section 10.
 
+### Operational truth is reconstructible
+
+What is in flight, claimed, or eligible is derived from the durable state store and
+the authoritative board — never from a running process's memory alone. A long-lived
+worker (such as the board loop) may cache, but its decisions must reconcile with the
+store; a restart and a fresh process agree on the same world. When a fresh view and
+the running process diverge on what is eligible, the divergence is a fault class to
+detect and correct, not a condition to tolerate. In particular, a process must not
+keep treating an issue as in flight after the issue is completed and closed on the
+board, and it must never freeze a priority chain on files it believes are held when
+no open PR, branch, or live delivery holds them (2026-12-09 observation: a loop kept
+a completed issue's files in memory and blocked the prio:1 chain for hours while a
+fresh process saw the issue as ready).
+
 The first architectural views are in the [system diagrams](docs/architecture/system-diagrams.md): component responsibilities, ports and adapters, the sequences from GitHub issue to verified PR and from voice client to insight, the task lifecycle, the authorization flow and access insight, lease/handover between nodes, and the self-improvement loop. The lifecycle diagram follows the operational states in section 5; execution attempts and reservations are separate lifecycles. The diagrams show module boundaries and the normal flow; they do not replace the contracts or the error/retry rules in this specification.
 
 ### Human and agent interfaces
