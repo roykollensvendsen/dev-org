@@ -117,7 +117,7 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901 - one bra
     # marker, and a marker left in the real HOME would stop the next test's
     # board loop at its first boundary. Other commands (check, init, deliver,
     # work) need the real configuration or are config-free, so they keep it.
-    isolated = any(word in command for word in ("tmux", "session", "steer", "follow", "interrupt"))
+    isolated = any(word in command for word in ("tmux", "session", "steer", "follow", "interrupt", "stop"))
     if isolated:
         with tempfile.TemporaryDirectory() as isolated_home:
             # `dev-org tmux` talks to the tmux server on the default socket

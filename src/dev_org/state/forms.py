@@ -64,37 +64,47 @@ def state_dir() -> Path:
     return Path(home) / ".local" / "state" / "dev-org" if home else Path(".local") / "state" / "dev-org"
 
 
-def loop_lock_path(root: Path | None = None) -> Path:
+def _root(root: Path | str | None) -> Path:
+    """A caller-named folder as a path, or the state folder of DEL-R28.
+
+    A test names a temporary folder as its root so it never touches the
+    operator's live state (DEL-R38); without one, the shared state folder is
+    the one form every generation uses (GEN-R37).
+    """
+    return state_dir() if root is None else Path(root)
+
+
+def loop_lock_path(root: Path | str | None = None) -> Path:
     """The one loop lock: which loop runs, named by process id, start and version."""
-    return (state_dir() if root is None else root) / "loop.lock"
+    return _root(root) / "loop.lock"
 
 
-def loop_stop_path(root: Path | None = None) -> Path:
+def loop_stop_path(root: Path | str | None = None) -> Path:
     """A request to stop the loop; removed when the loop obeys.
 
     The marker lives in the state folder, not the config folder (DEL-R28), so a
     stop requested by one generation is seen by the loop of another and each can
     stop the other's loop (GEN-R37).
     """
-    return (state_dir() if root is None else root) / "loop-stop"
+    return _root(root) / "loop-stop"
 
 
-def log_dir(root: Path | None = None) -> Path:
+def log_dir(root: Path | str | None = None) -> Path:
     """The folder of the log's own files: the kept events while the store is down (LOG-R2)."""
-    return (state_dir() if root is None else root) / "log"
+    return _root(root) / "log"
 
 
-def work_dir(root: Path | None = None) -> Path:
+def work_dir(root: Path | str | None = None) -> Path:
     """The folder under which one working copy per delivery is kept (DEL-R28).
 
     A working copy lies at ``work/<project>/<n>-<slug>/``.
     """
-    return (state_dir() if root is None else root) / "work"
+    return _root(root) / "work"
 
 
-def repos_dir(root: Path | None = None) -> Path:
+def repos_dir(root: Path | str | None = None) -> Path:
     """The folder under which dev-org's own clones of projects are kept (DEL-R28)."""
-    return (state_dir() if root is None else root) / "repos"
+    return _root(root) / "repos"
 
 
 def branch(number: int | str, slug: str) -> str:
