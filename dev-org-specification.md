@@ -86,6 +86,10 @@ no open PR, branch, or live delivery holds them (2026-12-09 observation: a loop 
 a completed issue's files in memory and blocked the prio:1 chain for hours while a
 fresh process saw the issue as ready).
 
+### Only grammar-valid issues enter the queue
+
+An issue enters the delivery queue only in the body form the selection itself applies: the six headed sections, acceptance criteria as checkboxes, a declared file list, and a Depends on list. A malformed body is refused or repaired at creation and edit time by the organization's own tooling — a sweep over the open board keeps the backlog from accumulating entries the selection can never pick for reasons of form, and an issue that cannot be specified in that form leaves the queue (closed or handed back to its requester), never waiting silently. The report commands answer the same gates as the selection, so a fresh view and the running process agree on what is eligible (2026-12-09 observation: six priority-one issues stood unpickable for a day because their bodies missed the grammar's sections, while 86 of 102 open issues were written in a pre-grammar format and read commands reported them ready).
+
 The first architectural views are in the [system diagrams](docs/architecture/system-diagrams.md): component responsibilities, ports and adapters, the sequences from GitHub issue to verified PR and from voice client to insight, the task lifecycle, the authorization flow and access insight, lease/handover between nodes, and the self-improvement loop. The lifecycle diagram follows the operational states in section 5; execution attempts and reservations are separate lifecycles. The diagrams show module boundaries and the normal flow; they do not replace the contracts or the error/retry rules in this specification.
 
 ### Human and agent interfaces
