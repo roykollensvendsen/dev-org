@@ -1,0 +1,29 @@
+Red run for the t-GH-527 tests, recorded 2026-12-09 (issue #527).
+
+Method: src/dev_org/service.py was returned to its state on origin/main (the
+reader that ran one `gh pr list --head` subprocess per open issue), and the
+new tests were run against that state. The N+1 regression test was red
+(the board's open-PR flag cost one PR-list call per issue instead of one for
+the whole board) and the no-PR test was red (an empty PR-list answer was
+mistaken for an in-flight flag). A surviving test is the best-effort
+contract, already true of the old code. The implementation was then restored
+and all three turned green; the full suite passes (1698 passed, 12 skipped).
+
+$ uv run --extra dev --extra store-pg pytest tests/test_board_loop.py \
+    -k "one_pr_list_call or no_branch_has_a_pr" -q
+FF                                                                       [100%]
+______ test_fetch_open_issues_makes_one_pr_list_call_for_the_whole_board _______
+[...]
+>       assert len(pr_calls) == 1
+E       AssertionError: assert 3 == 1
+E        +  where 3 = len(['gh pr list -R owner/repo --state open --head devorg-t-GH-4-fix',
+E                          'gh pr list -R owner/repo --state open --head devorg-t-GH-7-fix',
+E                          'gh pr list -R owner/repo --state open --head devorg-t-GH-9-fix'])
+______ test_fetch_open_issues_flag_is_false_when_no_branch_has_a_pr _________
+>       assert all(not issue.has_open_pr for issue in issues)
+E       assert False
+E        +  where False = all(<generator object ...>)
+=========================== short test summary info ============================
+FAILED test_fetch_open_issues_makes_one_pr_list_call_for_the_whole_board
+FAILED test_fetch_open_issues_flag_is_false_when_no_branch_has_a_pr
+2 failed, 38 deselected in 0.15s
