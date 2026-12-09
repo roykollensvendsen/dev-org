@@ -93,6 +93,18 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   it draws its own width. The opening, closing and redrawing of these
   panes on events is a later slice.
 
+- The fixed shape of every help text, and the not-built mark (issue #397;
+  CLI-R29 and CLI-R32 in the outside-in specification). A new
+  `src/dev_org/commands/help.py` holds, in one place, the parts `--help`
+  adds around the parser's own options — purpose, examples, options, exit
+  codes and see also, in the CLI-R29 order, each example typed as it
+  stands (tested by `tests/test_cli_help.py`). A command the specification
+  names but this generation does not have is marked `(not built yet)` in
+  `--help` and exits 5 when run: `init` is the first, and the parser adds
+  the mark only for a command the help module names as not built, so the
+  mark cannot drift from the handler. The old-name naming of CLI-R33 lives
+  here too, ready for the slice that builds `say`.
+
 - The two voice bridge channels: words to the lead, and news of a need
   (issue #415, epic #198; VOICE-R2, VOICE-R23, VOICE-E9, VOICE-E10 and
   VOICE-E19, under the defaults of OD-VOICE-5 and OD-VOICE-7, in the

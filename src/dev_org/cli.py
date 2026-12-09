@@ -28,6 +28,7 @@ from dev_org.commands import deliver as _deliver
 from dev_org.commands import doctor as _doctor
 from dev_org.commands import flow as _flow
 from dev_org.commands import follow as _follow
+from dev_org.commands import help as _help
 from dev_org.commands import inbox as _inbox
 from dev_org.commands import init as _init
 from dev_org.commands import interrupt as _interrupt
@@ -246,68 +247,78 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="store_true", help="print the version and exit")
     subparsers = parser.add_subparsers(dest="command", title="commands", metavar="<command>")
     for name in COMMANDS:
+        help_text, fixed = _subcommand_help(name)
         subparser = subparsers.add_parser(
             name,
-            help=COMMAND_HELP[name],
-            description=(_HANDLER[name].__doc__ or COMMAND_HELP[name]),
+            help=help_text,
+            description=(_HANDLER[name].__doc__ or help_text),
+            epilog=fixed,
+            formatter_class=argparse.RawDescriptionHelpFormatter,
         )
-        if name == "completion":
-            subparser.add_argument(
-                "shell",
-                nargs="?",
-                choices=("bash", "zsh"),
-                default="bash",
-                help="the shell to print a completion script for (default bash)",
-            )
-        if name == "knowledge":
-            subparser.add_argument(
-                "action",
-                nargs="?",
-                choices=("share", "query"),
-                default="query",
-                help="share a record or query the memory (default query)",
-            )
-        if name == "sandbox":
-            subparser.add_argument(
-                "action",
-                nargs="?",
-                choices=("run",),
-                default="run",
-                help="run: one job in a rented room, with its result brought home (default run)",
-            )
-        if name in ("ready-check", "approve"):
-            noun = {
-                "ready-check": "whose readiness to report",
-                "approve": "whose newest split proposal to carry out",
-            }[name]
-            subparser.add_argument(
-                "issue",
-                nargs="?",
-                help=f"the issue number {noun}",
-            )
-        if name in ("show", "transcript"):
-            subparser.add_argument(
-                "issue",
-                nargs="?",
-                help="the issue number to show or read",
-            )
-        if name == "log":
-            subparser.add_argument(
-                "issue",
-                nargs="?",
-                help="the issue number whose events to show (the whole log when absent)",
-            )
-        if name == "login":
-            subparser.add_argument(
-                "client",
-                nargs="?",
-                choices=("voice",),
-                default="voice",
-                help="the client to sign in (only voice is built)",
-            )
+        _positionals(subparser, name)
         for option in COMMAND_OPTIONS[name]:
             _add_option(subparser, option)
     return parser
+
+
+def _subcommand_help(name: str) -> tuple[str, str | None]:
+    """One command's help text and fixed block, with the not-built mark (CLI-R32)."""
+    help_text = COMMAND_HELP[name]
+    if _help.not_built(name):
+        help_text = f"{help_text} (not built yet)"
+    return help_text, _help.command_help(name)
+
+
+def _positionals(parser: argparse.ArgumentParser, name: str) -> None:
+    """Add the one positional argument each command takes, where it takes one."""
+    if name == "completion":
+        parser.add_argument(
+            "shell",
+            nargs="?",
+            choices=("bash", "zsh"),
+            default="bash",
+            help="the shell to print a completion script for (default bash)",
+        )
+    elif name == "knowledge":
+        parser.add_argument(
+            "action",
+            nargs="?",
+            choices=("share", "query"),
+            default="query",
+            help="share a record or query the memory (default query)",
+        )
+    elif name == "sandbox":
+        parser.add_argument(
+            "action",
+            nargs="?",
+            choices=("run",),
+            default="run",
+            help="run: one job in a rented room, with its result brought home (default run)",
+        )
+    elif name == "ready-check":
+        parser.add_argument("issue", nargs="?", help="the issue number whose readiness to report")
+    elif name in ("show", "transcript"):
+        parser.add_argument("issue", nargs="?", help="the issue number to show or read")
+    elif name == "log":
+        parser.add_argument(
+            "issue",
+            nargs="?",
+            help="the issue number whose events to show (the whole log when absent)",
+        )
+    elif name == "login":
+        parser.add_argument(
+            "client",
+            nargs="?",
+            choices=("voice",),
+            default="voice",
+            help="the client to sign in (only voice is built)",
+        )
+    elif name == "approve":
+        parser.add_argument(
+            "issue",
+            nargs="?",
+            help="the issue number whose newest split proposal to carry out",
+        )
 
 
 def _add_option(parser: argparse.ArgumentParser, option: Option) -> None:
@@ -336,6 +347,7 @@ def _workflow_epilog() -> str:
         "  review  dev-org session --task t-GH-77  (read a delivery's transcript)\n"
         "  review  dev-org follow --task t-GH-77  (that delivery's distinct steps)\n"
         "  merge   the delivery opens its own pull request; merge it on the board\n"
+        f"Reports and administration: {_help.REPORTS}\n"
         "Completion:\n"
         '  bash   eval "$(dev-org completion bash)"   (add to ~/.bashrc)\n'
         "  zsh    source <(dev-org completion zsh)    (add to ~/.zshrc)"

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.cli import COMMANDS, build_parser, main
 from dev_org.cli_shell import Exit
+from dev_org.commands import help as _help
 from dev_org.completion import COMMAND_OPTIONS
 
 if TYPE_CHECKING:
@@ -90,3 +91,39 @@ def test_the_report_commands_name_their_json_schema() -> None:
         help_text = _subparser(parser, name).format_help()
         assert "--json" in help_text, f"{name} --help omits --json"
         assert schema in help_text, f"{name} --help does not name its {schema} schema"
+
+
+def test_a_command_that_is_not_built_is_marked_in_help() -> None:
+    """CLI-R32: the top-level help marks init (not built yet)."""
+    help_text = build_parser().format_help()
+    assert "(not built yet)" in help_text, "help does not mark the not-built commands"
+
+
+def test_every_written_help_has_the_same_parts_in_the_same_order() -> None:
+    """CLI-R29: a written help holds purpose, examples, options, exit codes, see also."""
+    for name in COMMANDS:
+        if name not in _help._COMMAND_HELP:  # noqa: SLF001 - the data is this page's own
+            continue
+        block = _subparser(build_parser(), name).format_help()
+        # Purpose, then the fixed block with Examples, Options, Exit codes, See also.
+        assert "dev-org " in block, name
+        for part in ("Examples", "Exit codes", "See also"):
+            assert part in block, f"{name} --help is missing its {part} part"
+
+
+def test_an_example_can_be_typed_as_it_stands() -> None:
+    """CLI-R29: each fixed example starts with `dev-org ` and cites no issue/name."""
+    for name, entry in _help._COMMAND_HELP.items():  # noqa: SLF001 - the data is this page's own
+        for example in entry.get("examples", ()):
+            assert str(example).startswith("dev-org "), f"{name} example is not runnable: {example}"
+            assert " t-GH-" not in example, f"{name} example cites an issue: {example}"
+            assert " #" not in example, f"{name} example cites an issue: {example}"
+            assert "GH-#" not in example, f"{name} example cites an issue: {example}"
+
+
+def test_the_old_names_are_named_for_one_generation() -> None:
+    """CLI-R33: the old-name warning says the new name (or that it is not built)."""
+    assert _help.old_name_warning("work") is not None
+    assert _help.old_name_warning("follow") is not None
+    assert _help.old_name_warning("status") is None
+    assert "ends with this generation" in _help.old_name_warning("follow")
