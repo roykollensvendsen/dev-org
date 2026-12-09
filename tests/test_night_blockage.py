@@ -231,6 +231,32 @@ def test_a_live_delivery_stops_the_watch_from_killing_a_silent_loop() -> None:
     assert "A live delivery session is not a hang" in watch  # and documents the rule
 
 
+def test_the_watch_never_kills_a_silent_loop_with_a_trace_open_session() -> None:
+    """t-GH-529: the watch's kill decision consults the engine's own trace.
+
+    The process pattern is not the whole guard: an engine/ACP session can run
+    as a separate process the pgrep pattern misses, and the trace silently
+    sitting for a long engine request is exactly the aborted-delivery cause
+    (Dec 2026, five BLOCKED episodes). The kill decision must come from the
+    engine's recorded session — the loop is busy whenever the trace holds an
+    open ``session.started``/``loop.picked`` that no closer has ended. The
+    watch wires that decision through ``live_trace_session`` (which calls the
+    app core's ``live_engine_session_from_trace``), yields ``wait`` when it is
+    open, and logs the reason so a silent night stays explainable.
+    """
+    watch = (SCRIPT.parent / "night-watch.sh").read_text(encoding="utf-8")
+    # The trace is the authoritative signal: the watch calls the app's core.
+    assert "live_trace_session" in watch
+    assert "live_engine_session_from_trace" in watch
+    # A session open in the trace makes the loop busy: wait, never kill.
+    assert "wait (live session" in watch
+    assert "trace silent >" in watch
+    # Both guards sit before the kill: a genuinely hung loop (no session at
+    # all) still reaches the kill-and-restart (issue #486).
+    assert "restarting" in watch
+    assert "no live session" in watch
+
+
 def test_nearly_full_disk_writes_a_blocked_notice(tmp_path: pathlib.Path) -> None:
     """A nearly full disk is a blockage the loop absorbs silently otherwise.
 

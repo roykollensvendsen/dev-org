@@ -744,6 +744,18 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The night watch's stuck-kill never takes a live delivery with it
+  (issue #529, epic #481; the 1200s aborted-worktree cause). A loop whose
+  engine/ACP session runs as a separate process the watch's process pattern
+  misses, or sits in one long model request without journaling progress for
+  longer than the stuck window, was killed `-9` mid-edit — no commit, no PR,
+  an aborted worktree left to block the night (five BLOCKED episodes in
+  twelve hours, Dec 2026). The kill decision now comes from the engine's own
+  trace (the app core's `live_engine_session_from_trace`): a loop is busy
+  whenever the trace holds an open `session.started`/`loop.picked` that no
+  closer has ended, whatever process it runs as, so it waits and logs
+  `wait (live session N)`. Only a loop the trace shows with no session at all
+  is killed and restarted, preserving the self-heal of #486.
 - The loop never starts a delivery for an issue a live session already holds
   (t-GH-510, epic #198; the no-double-delivery gate from the 7 December
   night). A session dispatched for an issue that restarted mid-suite left the

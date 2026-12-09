@@ -1,0 +1,37 @@
+Red run for the t-GH-529 tests, recorded 2026-12-09 (issue #529).
+
+Method: the decision under test is the watch's stuck-kill when a loop's trace
+has been silent for longer than STUCK_AFTER_S (1200s) but an engine session is
+still live -- however it runs, even as a separate process. On the old code the
+guard was only `live_delivery_running`, a pgrep process pattern that an
+engine/ACP session running as its own process can slip past, so the watch was
+free to kill a silent-trace loop that was actually busy.
+
+The regression net:
+  * `test_a_silent_loop_with_an_open_session_is_busy_not_stuck` (new,
+    tests/test_delivery.py) -- the pure decision
+    `dev_org.core.delivery.live_engine_session_from_trace` returns the open
+    session (wait), red on the old code which had no trace decision at all.
+  * `test_the_watch_never_kills_a_silent_loop_with_a_trace_open_session` (new,
+    tests/test_night_blockage.py) -- asserts the watch wires the trace decision
+    and logs `wait (live session N)`, red on the old watch which contains none
+    of those strings.
+  * `test_a_closed_session_with_no_live_engine_is_killable`,
+    `test_an_empty_or_unreadable_trace_has_no_live_session` and
+    `test_progress_only_events_do_not_mask_a_closed_session` (new) -- the
+    genuinely-hung loop (no session at all) still yields to the kill, so the
+    self-heal of issue #486 does not regress.
+
+Red evidence against the old code: `scripts/night-watch.sh` on
+origin/main contained no trace guard at all:
+
+    $ git show HEAD~1:scripts/night-watch.sh \
+        | grep -c "live_trace_session\|live_engine_session_from_trace\|wait (live session"
+    0
+
+The new decision function does not exist there, so the open-session tests are
+red on the old code and green on the new. After the implementation the full
+suite passes:
+
+    $ uv run --extra dev --extra store-pg pytest -q
+    1704 passed, 12 skipped in 214.38s
