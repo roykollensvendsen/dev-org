@@ -1,7 +1,7 @@
 ---
 name: dev-org-delivery-verification
 description: Verify a dev-org delivery before opening or merging its PR — the checks that catch a broken or half-finished delivery that lint alone misses. Use before opening any PR from a delivery worktree (loop-delivered or hand-built), when a delivery's CI is red, and when a delivery was aborted and its work preserved. Skip for a trivial doc-only change whose gates are already green.
-last_reviewed: 2026-12-03 (delivery retrospective: draft-completeness, conflict-glue, and never-touch-the-shared-tmux lessons)
+last_reviewed: 2026-12-09 (help-text drift lesson: documented console blocks must travel with the output change, t-GH-397/#582)
 ---
 
 # Verify a dev-org delivery before it opens or merges
@@ -32,7 +32,15 @@ worktree with its own `.venv` synced (`uv sync --locked --all-extras`):
    key missing shows up here as `KeyError` or a mismatched line, even when
    every linter is green. `test_every_verb_the_command_has_appears_in_a_worked_example`
    fails when a command in `COMMANDS` has no documented, runnable example —
-   a newly split command must have one in README.
+   a newly split command must have one in README. **When the delivery
+   changes any command's printed output — help text, usage line, status
+   format — the console blocks that document that command (in README.md and
+   anywhere else the extractor walks) must be updated in the same delivery,
+   or this test goes red.** The red is correct: a documented example is a
+   promise to the reader. Observed live (2026-12-09, t-GH-397): a delivery
+   reshaped the help texts, README still showed the old `dev-org log --help`
+   block, and CI failed exactly here; the fix was a docs commit on the same
+   branch, verified by this same test before pushing.
 4. The full suite: `uv run python -m pytest -q`. A delivery is not verified
    by its own new tests alone; it must not break the other deliveries'
    tests (shared read paths, CI workflow files, board selection).
