@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 import subprocess
 
 import pytest
@@ -1775,3 +1776,269 @@ def test_progress_only_events_do_not_mask_a_closed_session(tmp_path: pathlib.Pat
     )
 
     assert live_engine_session_from_trace(trace) is None
+
+
+# -- t-GH-459: preserved aborted work is reused by the next attempt -------------
+
+
+def _worktree_repo(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
+    """A shared workspace with an origin and a worktrees root, ready for deliveries."""
+    origin = tmp_path / "origin459.git"
+    _git(tmp_path, "init", "--bare", "-b", "main", str(origin))
+
+    workspace = tmp_path / "work"
+    workspace.mkdir()
+    _git(workspace, "init", "-b", "main")
+    _git(workspace, "config", "user.email", "test@dev-org.local")
+    _git(workspace, "config", "user.name", "dev-org test")
+    _git(workspace, "remote", "add", "origin", str(origin))
+    (workspace / "docs").mkdir()
+    (workspace / "docs" / "README.md").write_text("Docs root.\n")
+    _git(workspace, "add", ".")
+    _git(workspace, "commit", "-m", "init")
+    _git(workspace, "push", "-u", "origin", "main")
+
+    return workspace, tmp_path / "worktrees"
+
+
+class DiesMidWorkEngine:  # writes real uncommitted work, then dies: an abort's signature
+    """An engine that writes uncommitted work into the tree and then fails."""
+
+    def __init__(self, *, file_name: str, content: str) -> None:
+        """Record the file and content the abort leaves behind."""
+        self.file_name = file_name
+        self.content = content
+
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        """Write the half-done file (uncommitted) and then die mid-work."""
+        del task, attempt, mandate, budget
+        where = pathlib.Path(workspace)
+        (where / "docs" / self.file_name).write_text(self.content, encoding="utf-8")
+        reason = "the engine session died mid-work"
+        raise EngineError(reason)
+
+
+class ContinuesFromPreservedWorkEngine:  # finds the preserved work and commits it
+    """An engine that continues the preserved work: expects it in the tree and commits it.
+
+    The second delivery of an issue whose first attempt aborted must find the
+    preserved file already present in its fresh worktree. Building on it - the
+    next attempt writes its own extra line on top and commits - proves the new
+    session started from the preserved work, not from origin/main.
+    """
+
+    def __init__(self, *, file_name: str, expected_content: str) -> None:
+        """Record the preserved file and its expected first-line content."""
+        self.file_name = file_name
+        self.expected_content = expected_content
+
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        """Assert the preserved work is there, add to it, and commit both."""
+        del task, attempt, mandate, budget
+        where = pathlib.Path(workspace)
+        preserved = where / "docs" / self.file_name
+        # The engine runs on the preserved work: the file the aborted attempt
+        # left is already in the fresh tree, with exactly its preserved content.
+        assert preserved.read_text(encoding="utf-8") == self.expected_content
+        preserved.write_text(f"{self.expected_content}completed on retry.\n", encoding="utf-8")
+        _git(where, "add", f"docs/{self.file_name}")
+        _git(where, "commit", "-m", "feat: continue the preserved work")
+        return _git_out(where, "rev-parse", "HEAD").strip()
+
+
+def test_a_preserved_abort_stash_is_labeled_with_issue_and_abort_time(
+    tmp_path: pathlib.Path,
+) -> None:
+    """t-GH-459 AC1 (DEL-R8): a preserved stash names the issue and the interruption time.
+
+    When an attempt aborts mid-work, its uncommitted work must be preserved
+    automatically under a stable label that names the issue and the time the
+    delivery was interrupted - so a human can tell one abort from another and
+    can find it again, and a later abort of the same issue never overwrites an
+    earlier one.
+    """
+    workspace, worktrees_root = _worktree_repo(tmp_path)
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=DiesMidWorkEngine(file_name="half.md", content="half-done work\n"),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    with pytest.raises(DeliveryError):
+        runner.deliver(external_id="GH-910")
+
+    stash = _git_out(workspace, "stash", "list")
+    # The label names the issue, names the branch, and carries an ISO abort time.
+    assert "dev-org preserved GH-910 on devorg-t-GH-910-fix at " in stash
+    assert re.search(r"at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", stash) is not None
+
+
+def test_the_next_attempt_starts_from_the_preserved_work(tmp_path: pathlib.Path) -> None:
+    """t-GH-459 AC2: the next attempt builds on the preserved work, not origin/main.
+
+    A first attempt aborts mid-work and leaves a dirty worktree; the runner
+    preserves that work and removes the tree. The next attempt for the same
+    issue re-applies the preserved work into its fresh worktree before the
+    engine starts, so the new session builds on what the previous one did. The
+    engine on the retry finds the preserved file already present and commits it.
+    """
+    workspace, worktrees_root = _worktree_repo(tmp_path)
+    git = FakeGit()
+
+    # Attempt 1: writes half-done work, then dies mid-delivery.
+    first = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=DiesMidWorkEngine(file_name="preserved.md", content="investigated the issue\n"),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    with pytest.raises(DeliveryError):
+        first.deliver(external_id="GH-911")
+    # The abort's work is preserved as a stash, and no worktree is left behind.
+    stash = _git_out(workspace, "stash", "list")
+    assert "GH-911" in stash
+    assert not (worktrees_root / "devorg-t-GH-911-fix").exists()
+
+    # Attempt 2: same issue. The engine continues from the preserved work and
+    # commits it; the delivery completes and the preserved content lands in the
+    # delivered branch.
+    second = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=ContinuesFromPreservedWorkEngine(
+            file_name="preserved.md", expected_content="investigated the issue\n"
+        ),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    result = second.deliver(external_id="GH-911")
+
+    assert result["pr"] == "PR-1"
+    # The work that survived the abort is part of the delivered branch's commit.
+    branch = "devorg-t-GH-911-fix"
+    delivered = _git_out(worktrees_root / branch, "show", f"{branch}:docs/preserved.md")
+    assert "investigated the issue" in delivered
+    assert "completed on retry" in delivered
+
+
+def test_a_restart_applies_the_preserved_work_exactly_once(tmp_path: pathlib.Path) -> None:
+    """t-GH-459 AC3: reuse is idempotent; the consumed stash is not reapplied.
+
+    The preserved stash is dropped once it is reapplied, so restarting the loop
+    applies it exactly once and never duplicates it. After a successful reuse
+    there is no preserved stash left to reapply, and a further attempt starts
+    clean rather than re-applying the same work again.
+    """
+    workspace, worktrees_root = _worktree_repo(tmp_path)
+    git = FakeGit()
+
+    first = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=DiesMidWorkEngine(file_name="onlyonce.md", content="one-off work\n"),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    with pytest.raises(DeliveryError):
+        first.deliver(external_id="GH-912")
+    assert "GH-912" in _git_out(workspace, "stash", "list")
+
+    second = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=ContinuesFromPreservedWorkEngine(file_name="onlyonce.md", expected_content="one-off work\n"),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    second.deliver(external_id="GH-912")
+    # Reuse consumed (dropped) the stash: nothing is left to reapply next time.
+    assert "GH-912" not in _git_out(workspace, "stash", "list")
+
+
+def test_the_aborted_work_guard_still_refuses_live_work(tmp_path: pathlib.Path) -> None:
+    """t-GH-459 AC4: the guard never erases live work, only preserved work is reused.
+
+    A preserved stash lives in the stash, not as working-tree dirt, so it never
+    triggers the guard. Genuine live work left in an existing worktree is still
+    refused: the guard stops the delivery rather than starting a fresh session
+    over it and silently erasing a live session's or a person's edits.
+    """
+    workspace, worktrees_root = _worktree_repo(tmp_path)
+    git = FakeGit()
+
+    # Create the delivery's worktree as an existing delivery would leave it.
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    result = runner.deliver(external_id="GH-913")
+    branch = "devorg-t-GH-913-fix"
+    assert result["pr"] == "PR-1"
+
+    # A live session left real uncommitted work in its own worktree (nothing a
+    # stash ever held). Starting a fresh delivery over it must refuse.
+    (worktrees_root / branch / "docs" / "live-edit.md").write_text("live uncommitted\n")
+    _git(worktrees_root / branch, "add", "docs/live-edit.md")
+
+    second = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    with pytest.raises(DeliveryError, match="uncommitted work from an aborted delivery"):
+        second.deliver(external_id="GH-913")
+    # The live edit survived the refused retry, untouched.
+    assert (worktrees_root / branch / "docs" / "live-edit.md").exists()
+
+
+def test_preserve_and_reuse_are_written_to_the_follow_trace(tmp_path: pathlib.Path) -> None:
+    """t-GH-459 AC5: preserve/reuse is visible in the follow trace.
+
+    The runner journals ``attempt.preserved`` when an abort stashes work and
+    ``attempt.reused`` when the next attempt applies that stash back, through
+    the event sink the service wires to the follow trace. The records carry the
+    run's own task and attempt identity so they merge into one work-view row.
+    """
+    workspace, worktrees_root = _worktree_repo(tmp_path)
+    git = FakeGit()
+    seen: list[dict[str, object]] = []
+
+    # Attempt 1 aborts; guard-off preservation must appear in the trace.
+    first = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=DiesMidWorkEngine(file_name="traced.md", content="preserved work\n"),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+        event_sink=seen.append,
+    )
+    with pytest.raises(DeliveryError):
+        first.deliver(external_id="GH-914")
+
+    preserved = [r for r in seen if r.get("event_type") == "attempt.preserved"]
+    assert len(preserved) == 1
+    assert preserved[0]["task_id"] == "t-GH-914"
+    assert preserved[0]["payload"]["issue"] == "GH-914"
+
+    # Attempt 2 reuses the preserved work; reuse appears in the same trace.
+    second = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=ContinuesFromPreservedWorkEngine(file_name="traced.md", expected_content="preserved work\n"),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+        event_sink=seen.append,
+    )
+    second.deliver(external_id="GH-914")
+
+    reused = [r for r in seen if r.get("event_type") == "attempt.reused"]
+    assert len(reused) == 1
+    assert reused[0]["task_id"] == "t-GH-914"
+    assert reused[0]["payload"]["issue"] == "GH-914"

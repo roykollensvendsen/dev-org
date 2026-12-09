@@ -434,6 +434,29 @@ def _loop_event_sink() -> Callable[[str, dict[str, object]], None]:
     return sink
 
 
+def _delivery_event_sink() -> Callable[[dict[str, object]], None]:
+    """A best-effort trace writer for the delivery runner's own events (t-GH-459).
+
+    The runner journals its preservation and reuse of an aborted attempt's work
+    (``attempt.preserved`` / ``attempt.reused``) through this sink, appending
+    each record to the same ``follow.jsonl`` the loop and engine already write,
+    so a preserved-and-reused delivery is observable in the follow trace. The
+    records carry the runner's own ``task_id``/``attempt_id``, shaped exactly
+    like the engine's, so they merge into one work-view row. The sink is
+    best-effort: a trace write failure never fails the delivery.
+    """
+    trace = CONFIG_DIR / "follow.jsonl"
+
+    def sink(record: dict[str, object]) -> None:
+        try:
+            with trace.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(record) + "\n")
+        except OSError:
+            return
+
+    return sink
+
+
 def _reconcile_hook(repo: str) -> Callable[[bool], list[object]]:
     """The loop's startup leftover-state step (t-GH-255).
 
@@ -2423,6 +2446,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         engine=engine,
         verify_commands=("uv run dev-org check",),
         worktrees_root=worktrees_root,
+        event_sink=_delivery_event_sink(),
     )
     # Surface the delivery as a devorg- tmux session before it starts. The
     # starting delivery's own context (issue, attempt, engine, model) is
