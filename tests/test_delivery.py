@@ -21,7 +21,14 @@ import pytest
 
 from dev_org.agents.acp_adapter import AcpAdapter
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
-from dev_org.core.delivery import LABEL_NEEDS_SPLIT, LABEL_PARTIAL, DeliveryError, DeliveryRunner, _why
+from dev_org.core.delivery import (
+    LABEL_NEEDS_SPLIT,
+    LABEL_PARTIAL,
+    DeliveryError,
+    DeliveryRunner,
+    _why,
+    live_engine_session_from_trace,
+)
 from dev_org.core.lifecycle import CriterionEvidence, attempt_outcome
 from dev_org.state.models import Task
 
@@ -1633,3 +1640,138 @@ def test_the_engine_report_dir_is_ignored_by_the_repository_itself() -> None:
     root = pathlib.Path(__file__).resolve().parent.parent
     lines = (root / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert ".devorg/" in lines
+
+
+def _write_trace(path: pathlib.Path, records: list[dict[str, object]]) -> None:
+    """Write one trace JSONL to ``path`` for the stuck-kill decision tests."""
+    with path.open("w", encoding="utf-8") as handle:
+        for record in records:
+            handle.write(json.dumps(record) + "\n")
+
+
+def _marker(event: str, task: str, when: str, *, attempt: str = "") -> dict[str, object]:
+    """One lifecycle-marker row for the stuck-kill decision tests."""
+    record: dict[str, object] = {
+        "event_type": event,
+        "task_id": task,
+        "occurred_at": when,
+        "payload": {},
+    }
+    if attempt:
+        record["attempt_id"] = attempt
+    return record
+
+
+def test_a_silent_loop_with_an_open_session_is_busy_not_stuck(tmp_path: pathlib.Path) -> None:
+    """t-GH-529: a session open in the trace means the loop must wait, never kill.
+
+    Dec 2026: five BLOCKED clears in twelve hours (GH-397 picked five times)
+    because the watch's 1200s stuck-window killed the loop while a live
+    delivery sat in one long engine request without journaling progress — even
+    when that engine ran as a separate process the watch's process pattern
+    missed. The kill decision must come from the engine's own trace: a
+    ``session.started`` (or ``loop.picked``) that no later ``session.ended`` /
+    ``loop.delivered`` / ``loop.failed`` has closed is a live session, whatever
+    process it runs as. ``live_engine_session_from_trace`` returns it, naming
+    the task so the watch can log ``wait (live session N)``.
+    """
+    trace = tmp_path / "follow.jsonl"
+    _write_trace(
+        trace,
+        [
+            _marker("loop.picked", "t-GH-397", "2026-12-08T00:00:00+00:00"),
+            _marker("session.started", "t-GH-397", "2026-12-08T00:01:00+00:00", attempt="a-t-GH-397-abc"),
+        ],
+    )
+
+    session = live_engine_session_from_trace(trace)
+
+    assert session is not None  # the loop is busy: wait, never kill
+    assert session["task_id"] == "t-GH-397"  # the log names the live session
+    assert session["attempt_id"] == "a-t-GH-397-abc"
+
+
+def test_an_open_session_is_live_even_when_an_older_delivery_closed(tmp_path: pathlib.Path) -> None:
+    """t-GH-529: a newer open session overrides an older closed delivery.
+
+    A delivery that finished (``loop.delivered``) does not make a *later*
+    picked issue dismissible: the newest lifecycle marker decides. Without
+    this a retried issue whose prior attempt closed would look idle and a
+    freshly-picked but silent session could be killed.
+    """
+    trace = tmp_path / "follow.jsonl"
+    _write_trace(
+        trace,
+        [
+            _marker("session.started", "t-GH-10", "2026-12-08T01:00:00+00:00", attempt="a1"),
+            _marker("loop.delivered", "t-GH-10", "2026-12-08T01:30:00+00:00"),
+            _marker("session.started", "t-GH-11", "2026-12-08T01:31:00+00:00", attempt="a2"),
+        ],
+    )
+
+    session = live_engine_session_from_trace(trace)
+
+    assert session is not None
+    assert session["task_id"] == "t-GH-11"  # the newest open session is live
+
+
+def test_a_closed_session_with_no_live_engine_is_killable(tmp_path: pathlib.Path) -> None:
+    """t-GH-529: a trace that ended its session is a genuinely hung loop, kill it.
+
+    The self-heal of #486 must not regress: when the newest lifecycle marker
+    closed the session (``loop.delivered``) and nothing is open, the loop has
+    no delivery in flight and a silent window means it really is hung. The
+    decision yields ``None`` so the watch proceeds to its kill-and-restart.
+    """
+    trace = tmp_path / "follow.jsonl"
+    _write_trace(
+        trace,
+        [
+            _marker("session.started", "t-GH-10", "2026-12-08T01:00:00+00:00", attempt="a1"),
+            _marker("session.ended", "t-GH-10", "2026-12-08T01:30:00+00:00", attempt="a1"),
+        ],
+    )
+
+    assert live_engine_session_from_trace(trace) is None  # no session open
+
+
+def test_an_empty_or_unreadable_trace_has_no_live_session(tmp_path: pathlib.Path) -> None:
+    """t-GH-529: no session recorded at all is a genuinely hung loop, kill it.
+
+    An empty trace (or an unreadable one) means the loop never started a
+    session; a long silent window over nothing in flight is a real hang and
+    must be killed and restarted (issue #486). The decision yields ``None``
+    rather than guessing a session that is not there.
+    """
+    trace = tmp_path / "follow.jsonl"
+    _write_trace(trace, [])
+    assert live_engine_session_from_trace(trace) is None
+
+    missing = tmp_path / "does-not-exist.jsonl"
+    assert live_engine_session_from_trace(missing) is None
+
+
+def test_progress_only_events_do_not_mask_a_closed_session(tmp_path: pathlib.Path) -> None:
+    """t-GH-529: unrelated events never hide a closed session.
+
+    The decision reads only lifecycle markers (``session.started``/``loop.picked``
+    and their closers), so a flood of ``task.progress`` rows cannot make an
+    idle loop look busy. A trace whose newest lifecycle marker closed the
+    session is killable even when progress events keep arriving.
+    """
+    trace = tmp_path / "follow.jsonl"
+    _write_trace(
+        trace,
+        [
+            _marker("session.started", "t-GH-10", "2026-12-08T01:00:00+00:00", attempt="a1"),
+            _marker("loop.delivered", "t-GH-10", "2026-12-08T01:30:00+00:00"),
+            {
+                "event_type": "task.progress",
+                "task_id": "t-GH-10",
+                "occurred_at": "2026-12-08T01:31:00+00:00",
+                "payload": {"text": "still here"},
+            },
+        ],
+    )
+
+    assert live_engine_session_from_trace(trace) is None

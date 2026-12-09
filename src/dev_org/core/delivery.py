@@ -28,6 +28,7 @@ import subprocess
 import uuid
 import xml.etree.ElementTree as ET
 from contextlib import suppress
+from datetime import datetime
 from typing import Protocol, runtime_checkable
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
@@ -1063,6 +1064,109 @@ def new_attempt_id(task_id: str) -> str:
     with the same external issue number in different projects.
     """
     return f"a-{task_id}-{uuid.uuid4().hex[:10]}"
+
+
+#: The trace event types that open and close a delivery session, for the night
+#: watch's stuck-kill decision (issue #529). A session is live between an
+#: *opening* marker (the engine session actually started, or the loop picked
+#: and is about to start it) and a *closing* marker (the turn ended, or the
+#: deliver loop finished or gave the issue up for later). ``loop.failed`` is a
+#: close: after an exception propagated out of the loop the treated issue is
+#: no longer in flight, so the loop is between sessions.
+_SESSION_OPEN_MARKERS = frozenset({"session.started", "loop.picked"})
+_SESSION_CLOSE_MARKERS = frozenset({"session.ended", "loop.delivered", "loop.failed", "delivery.finished"})
+_SESSION_MARKERS = _SESSION_OPEN_MARKERS | _SESSION_CLOSE_MARKERS
+
+
+def _trace_tail_bytes(path: pathlib.Path) -> str:
+    """The tail of a trace file, enough past sessions to decide liveness."""
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - 64 * 1024))
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def _newest_lifecycle_marker(trace: pathlib.Path) -> dict[str, object] | None:
+    """The newest session open/close marker in a trace, or None when none exists.
+
+    Only lifecycle markers (``session.started``/``loop.picked`` and their
+    closers) participate, so unrelated progress events never obscure whether a
+    delivery is in flight. The newest is decided by the marker's own
+    ``occurred_at``, with the line's position as the tiebreak within one
+    second, so a recently written marker never loses to an older one with an
+    imprecise timestamp; ties resolve to the later (physically newer) line.
+    Returns a dict naming the newest marker's event type, task id, attempt id,
+    and its occurred-at epoch; None when the trace is unreadable or records no
+    lifecycle marker at all.
+    """
+    newest: dict[str, object] | None = None
+    newest_epoch = -1
+    newest_line = -1
+    for line_no, raw in enumerate(_trace_tail_bytes(trace).splitlines()):
+        record = json.loads(raw) if raw.strip().startswith("{") else None
+        if not isinstance(record, dict):
+            continue
+        event_type = record.get("event_type")
+        if event_type not in _SESSION_MARKERS:
+            continue
+        epoch = _occurred_epoch(record.get("occurred_at"))
+        if epoch < newest_epoch or (epoch == newest_epoch and line_no <= newest_line):
+            continue
+        newest_epoch = epoch
+        newest_line = line_no
+        newest = {
+            "event_type": event_type,
+            "task_id": str(record.get("task_id") or ""),
+            "attempt_id": str(record.get("attempt_id") or ""),
+            "occurred_epoch": epoch,
+        }
+    return newest
+
+
+def _occurred_epoch(value: object) -> int:
+    """A trace timestamp as a Unix epoch, or 0 when it cannot be parsed."""
+    if not isinstance(value, str) or not value:
+        return 0
+    try:
+        return int(datetime.fromisoformat(value).timestamp())
+    except ValueError:
+        return 0
+
+
+def live_engine_session_from_trace(trace: pathlib.Path | str) -> dict[str, object] | None:
+    """The live engine session the trace records, or None when none is open.
+
+    The night watch's stuck-kill decision (issue #529): a loop is *busy* when
+    the trace's newest lifecycle marker opens a session (``session.started``,
+    ``loop.picked``) that a later closing marker (``session.ended``,
+    ``loop.delivered``, ``loop.failed``, ``delivery.finished``) has not put to
+    rest. The engine can sit in one long model request without journaling
+    progress for longer than the watch's stuck window, and it may run as a
+    separate process the watch's process pattern misses; the trace — the
+    engine's own recorded work — is therefore the authoritative signal. Only a
+    loop the trace shows with *no* session at all is genuinely hung and safe to
+    take down (issue #486).
+
+    Returns None when no session is open (the loop is idle, or hung with
+    nothing in flight) or the trace is unreadable/empty; the caller then falls
+    back to its process guard. Otherwise returns the open session's task id,
+    attempt id, start epoch, and opening marker, so the caller can log
+    ``wait (live session N)`` and know *which* delivery is keeping the loop
+    alive.
+    """
+    marker = _newest_lifecycle_marker(pathlib.Path(trace))
+    if marker is None or marker["event_type"] in _SESSION_CLOSE_MARKERS:
+        return None  # the newest marker closed a session, or there is none
+    return {
+        "task_id": marker["task_id"],
+        "attempt_id": marker["attempt_id"],
+        "started_epoch": marker["occurred_epoch"],
+        "marker": marker["event_type"],
+    }
 
 
 def _split_request(external_id: str) -> str:

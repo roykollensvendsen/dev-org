@@ -67,23 +67,66 @@ loop_stuck() {
     #
     # A live delivery session is not a hang, even when the trace is silent:
     # the engine can sit in one long model request without writing progress
-    # for longer than the stuck window (observed Dec 2026: deliveries died
-    # ~20 min into work, exactly at the 1200s window, because the kill took
-    # the active session with it). When a delivery process carrying a task
-    # tag is alive, the loop is busy: wait, never kill.
-    local loop_pid last last_epoch started_epoch now
+    # for longer than the stuck window (observed Dec 2026: the 1200s kill took
+    # a live delivery — mid-edit, no commit, no PR — leaving an aborted
+    # worktree behind, five BLOCKED episodes in twelve hours, issue #529). The
+    # engine's own trace is the authoritative signal for a live session
+    # (issue #529): the app's core decides it from the recorded session, so a
+    # session that runs as a separate process the pgrep pattern below would
+    # miss is still recognised. A live delivery process carries the same
+    # meaning. Either way the loop is busy: wait, never kill, and log why so a
+    # night that sits silent for 20+ minutes stays explainable.
+    local loop_pid last last_epoch started_epoch now live
     loop_pid=$(pgrep -f "$LOOP_PATTERN" | head -1)
     [ -n "$loop_pid" ] || return 1
-    if live_delivery_running; then
-        return 1  # a session is in flight; the loop is busy, not stuck
-    fi
     # lstart is locale-dependent (e.g. "to. des." in Norwegian); parse in C.
     started_epoch=$(LC_ALL=C ps -o lstart= -p "$loop_pid" 2>/dev/null | LC_ALL=C xargs -I{} date -d "{}" +%s 2>/dev/null || echo 0)
     now=$(date +%s)
     # Not stuck before the loop has had its full window to journal.
     [ "$started_epoch" -gt 0 ] && [ $((now - started_epoch)) -lt "$STUCK_AFTER_S" ] && return 1
     last_epoch=$(last_event_epoch)
-    [ "$last_epoch" -gt 0 ] && [ $((now - last_epoch)) -gt "$STUCK_AFTER_S" ]
+    [ "$last_epoch" -gt 0 ] && [ $((now - last_epoch)) -gt "$STUCK_AFTER_S" ] || return 1
+    # The trace went silent for the whole stuck window. A live engine session
+    # is not a hang, however it runs; the process guard adds a second net.
+    live=$(live_trace_session)
+    if [ -n "$live" ]; then
+        log "wait (live session $live); trace silent >${STUCK_AFTER_S}s"
+        return 1
+    fi
+    if live_delivery_running; then
+        log "wait (live delivery process); trace silent >${STUCK_AFTER_S}s"
+        return 1
+    fi
+    # Genuinely hung: silent for the window and no live session at all.
+    return 0
+}
+
+#: The live delivery engine session the trace records, or empty when none is
+#: open (issue #529). The liveness decision lives in the app's core
+#: (dev_org.core.delivery.live_engine_session_from_trace), so the watch and its
+#: regression tests share the exact same logic and cannot drift: the trace — the
+#: engine's own recorded work — is the authoritative signal, not a process
+#: pattern that misses a separate engine/ACP process. Best-effort: a trace that
+#: cannot be read, or an environment that cannot run the decision, yields empty
+#: and the caller falls back to its process guard (never a false kill).
+live_trace_session() {
+    (cd "$DEV_ORG_HOME" && timeout 5 uv run python - "$LOOP_EVENTS" <<'PY' ) 2>/dev/null
+import sys
+from dev_org.core.delivery import live_engine_session_from_trace
+
+
+def main() -> None:
+    try:
+        session = live_engine_session_from_trace(sys.argv[1])
+    except Exception:  # noqa: BLE001 - a failed decision never kills the loop
+        return
+    if session:
+        print(session.get("task_id") or "")
+
+
+if __name__ == "__main__":
+    main()
+PY
 }
 
 #: Whether any delivery session is live right now. dev-org shows a running
