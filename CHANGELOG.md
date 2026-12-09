@@ -64,6 +64,18 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   config folder to the state folder of DEL-R28. The switch itself —
   the owner's question, the four lines and going back — stays the next
   slice.
+- A partial delivery releases its own issue instead of freezing it
+  (issue #488, epic #481; BH3/BL5). A draft (partial) PR used to make
+  `has_open_pr` true on the board, so the loop never re-picked the issue and
+  the half-done work sat until a person tagged, closed, and re-picked it by
+  hand (the 2026-12-08 night: ten open partial PRs holding their issues open).
+  Now the delivery surface tags the pushed head on origin under a stable
+  `partial/<issue>/<utc>` label, closes the draft PR, and removes the branch
+  claim the moment a delivery ends partial, so the issue is eligible again and
+  the next pick re-picks it; the merge gate holds the release as the backstop,
+  so a stale partial can never freeze its own issue. The tag name and the
+  closure are journaled as `delivery.partial_released` / `merge.released` so
+  the report names them.
 - An aborted delivery heals its own worktree instead of blocking the night
   (issue #524, epic #481). When an attempt ends without a completed PR, the
   runner now preserves any uncommitted work as a stash named by the issue in

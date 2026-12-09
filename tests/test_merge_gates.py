@@ -137,3 +137,85 @@ def test_a_persons_pr_is_rejected_before_a_review_question() -> None:
 
     assert decision.action == "skip"
     assert "dev-org did not open" in decision.reason
+
+
+# -- BL5: a partial delivery's issue is released, not frozen (t-GH-488) -------
+
+
+class _ReleasingGateway:
+    """A gateway that can preserve and release a partial PR (BH3/BL5).
+
+    Records the release call so the regression test can prove the tag name and
+    the closure are carried back to the decision.
+    """
+
+    def __init__(self) -> None:
+        self.released: list[tuple[str, str, str, str]] = []
+        self.tag = "partial/488/20261209T120000Z"
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        return []
+
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        self.released.append((pr, branch, head_sha, issue))
+        return self.tag
+
+
+def _releasing_service() -> MergeService:
+    """A merge service whose gateway can release a partial PR."""
+    return MergeService(
+        gateway=_ReleasingGateway(),
+        policy=MergePolicy(require_branch_protection=False),
+        shadow_rounds=0,
+    )
+
+
+def test_an_own_partial_pr_is_released_not_skipped_forever() -> None:
+    """BL5: a partial (draft) delivery is released so its issue stays eligible.
+
+    Before t-GH-488 a draft or partial PR was merely skipped; because the PR
+    kept ``has_open_pr`` true on the board, no later pick ever reached the
+    issue and the half-done work froze until a person released it by hand. The
+    release decision takes the branch claim off the issue (tag + close), so the
+    issue is eligible again and the next pick can re-pick it.
+    """
+    service = _releasing_service()
+    partial = _pr(draft=True, partial=True, branch=OWN_BRANCH, head_sha="abc123")
+
+    decision = service.evaluate(partial)
+
+    assert decision.action == "release"
+    assert "released" in decision.reason
+
+
+def test_a_partial_pr_and_tag_leaves_the_issue_eligible() -> None:
+    """BL5: a partial PR + a tag means the issue is released, not merged.
+
+    The promotion surface performs the release: the work is preserved as the
+    returned tag, the draft is closed, and the branch claim is removed — exactly
+    the three facts that make ``has_open_pr`` and ``has_branch`` fall away so
+    the board's selection can re-pick the issue (BH3).
+    """
+    service = _releasing_service()
+    partial = _pr(draft=True, partial=True, branch="devorg-t-GH-488-fix", head_sha="abc123")
+
+    decision = service.run_once([partial])
+
+    assert decision.action == "release"
+    # The tag and the issue are named in the record, so the report can log them.
+    assert "488" in decision.reason
+    assert "partial/488/" in decision.reason
+
+
+def test_a_partial_pr_with_no_release_gateway_is_skipped_not_released() -> None:
+    """A gateway that cannot release a partial PR leaves it merely skipped.
+
+    The release is a real external side effect, so without a ``release_partial_pr``
+    gateway method dev-org never pretends to release; the decision stays a skip
+    (ADR-DEV-012). The issue stays held until a capable surface or a person
+    releases it, rather than being silently dropped.
+    """
+    decision = _service().evaluate(_pr(draft=True, partial=True))
+
+    assert decision.action == "skip"
+    assert "never armed" in decision.reason

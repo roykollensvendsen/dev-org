@@ -16,8 +16,11 @@
 # The watch is the operator step of the loop handover, done mechanically:
 # it uses the same `gh` and `dev-org` the operator uses, never force-merges,
 # never touches a draft or partial PR (the #251 draft labels), and never
-# pushes to main. When dev-org merges its own PRs behind gates (issue 15,
-# band 2) this script is retired.
+# pushes to main. A partial delivery no longer needs a manual release: its
+# work is tagged on origin, its draft closed, and its issue re-picked
+# automatically (t-GH-488, BH3), and the merge gate holds the release as the
+# backstop, so a stale partial never freezes its own issue. When dev-org
+# merges its own PRs behind gates (issue 15, band 2) this script is retired.
 
 set -u
 

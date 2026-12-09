@@ -65,6 +65,22 @@ class GitPrAdapter(Protocol):
 
 
 @runtime_checkable
+class PartialReleaseAdapter(Protocol):
+    """The Git adapter's optional release surface for a partial delivery (t-GH-488).
+
+    A draft (partial) PR must not leave its own issue unpickable, so the gateway
+    routes the release to an adapter that can preserve the work as a tag on
+    origin, close the draft, and remove the branch claim (BH3/BL5). It is
+    optional: a gateway whose Git adapter lacks it leaves the partial for the
+    merge gate's release backstop.
+    """
+
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        """Preserve the PR's head as a tag, close the draft PR, return the tag name."""
+        ...
+
+
+@runtime_checkable
 class MergeAdapter(Protocol):
     """The PR merge contract (t-GH-266): read PRs, arm auto-merge, rebase.
 

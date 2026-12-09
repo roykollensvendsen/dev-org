@@ -126,6 +126,22 @@ class PrDraftGateway(Protocol):
 
 
 @runtime_checkable
+class PartialReleaseGateway(Protocol):
+    """What releasing a partial delivery needs from the gateway (t-GH-488, BH3).
+
+    A draft (partial) PR must not leave its own issue unpickable, so the
+    delivery that made it preserves the work as a tag on origin, closes the
+    draft, and removes the branch claim. This is a separate concern from
+    opening a PR: a gateway that opens deliveries may lack it, and the runner
+    degrades to leaving the partial for the merge gate to release later.
+    """
+
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        """Preserve the PR's head as a tag, close the draft PR, return the tag name."""
+        ...
+
+
+@runtime_checkable
 class EngineAdapter(Protocol):
     """Run a delivery in a workspace and return the commit it produced.
 
@@ -402,6 +418,25 @@ class DeliveryRunner:
             draft=draft,
             labels=tuple(labels),
         )
+        # A partial (draft) delivery must not leave its own issue unpickable:
+        # the draft PR sets ``has_open_pr`` on the board, so without a release
+        # the loop would never reach this issue again and the half-done work
+        # would freeze (t-GH-488, BH3). Preserve it as a tag on origin and close
+        # the draft, so the issue becomes eligible and the next pick re-picks it.
+        # The green-draft path (a complete, verified delivery) is never released
+        # here; it leaves draft through its own promotion. Best-effort: a
+        # gateway without the release operation, or a failed release, logs the
+        # partial and still returns the delivery (the merge gate holds the
+        # release as the backstop, so the issue still gets released there).
+        if draft:
+            self._release_partial_if_capable(
+                external_id=external_id,
+                pr=pr_number,
+                branch=branch,
+                head_sha=verified_head,
+                task=task,
+                attempt=attempt,
+            )
         return {
             "task_id": task.id,
             "external_id": external_id,
@@ -434,6 +469,76 @@ class DeliveryRunner:
         self.gateway.remove_pr_labels(pr, (LABEL_PARTIAL, LABEL_NEEDS_SPLIT))
         self.gateway.mark_pr_ready(pr)
         return True
+
+    def _release_partial_if_capable(  # noqa: PLR0913 - the release's five facts plus the run identity
+        self,
+        *,
+        external_id: str,
+        pr: str,
+        branch: str,
+        head_sha: str,
+        task: Task,
+        attempt: Attempt,
+    ) -> str:
+        """Preserve a partial delivery and close its draft when the gateway can.
+
+        A draft PR makes ``has_open_pr`` true, so the issue is never re-picked
+        until the draft is released (t-GH-488, BH3). When the gateway supports
+        it, this tags the pushed head on origin, closes the draft, and removes
+        the branch claim, then journals a ``delivery.partial_released`` event
+        carrying the tag and the closure so the report can name them (BL5).
+        Without the operation the partial is left for the merge gate, which is
+        the release backstop; a failed release is reported, never silent.
+        Returns the tag name, or "" when nothing was released.
+        """
+        if not isinstance(self.gateway, PartialReleaseGateway):
+            self._emit(
+                {
+                    "event_type": "delivery.partial_not_released",
+                    "task_id": task.id,
+                    "attempt_id": attempt.id,
+                    "external_id": external_id,
+                    "source": "dev-org",
+                    "occurred_at": datetime.now(UTC).isoformat(),
+                    "payload": {"branch": branch, "pr": pr, "reason": "gateway cannot release"},
+                }
+            )
+            return ""
+        release = self.gateway.release_partial_pr
+        try:
+            tag = release(pr=pr, branch=branch, head_sha=head_sha, issue=external_id)
+        except Exception as error:  # noqa: BLE001 - a failed release is recorded, the delivery still returned
+            self._emit(
+                {
+                    "event_type": "delivery.partial_release_failed",
+                    "task_id": task.id,
+                    "attempt_id": attempt.id,
+                    "external_id": external_id,
+                    "source": "dev-org",
+                    "occurred_at": datetime.now(UTC).isoformat(),
+                    "payload": {"branch": branch, "pr": pr, "error": str(error)},
+                }
+            )
+            return ""
+        tag_name = str(tag or "")
+        self._emit(
+            {
+                "event_type": "delivery.partial_released",
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {
+                    "branch": branch,
+                    "pr": pr,
+                    "issue": external_id,
+                    "tag": tag_name,
+                    "closure": "closed",
+                },
+            }
+        )
+        return tag_name
 
     # -- the mandate -------------------------------------------------------
 
@@ -1602,6 +1707,7 @@ __all__ = [
     "DeliveryGateway",
     "DeliveryRunner",
     "EngineAdapter",
+    "PartialReleaseGateway",
     "PrDraftGateway",
     "default_worktrees_root",
     "delivery_branch",
