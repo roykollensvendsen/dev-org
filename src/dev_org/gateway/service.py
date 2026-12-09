@@ -13,7 +13,7 @@ import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.gateway.protocol import MergeAdapter
+from dev_org.gateway.protocol import MergeAdapter, PartialReleaseAdapter
 from dev_org.policy.engine import MERGE
 
 if TYPE_CHECKING:
@@ -207,6 +207,19 @@ class GatewayService:
         """The base branch head, for rebase-after-merge detection."""
         return str(self._merge_adapter().main_head_sha())
 
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        """Preserve a partial delivery and release its issue (t-GH-488, BH3).
+
+        A draft (partial) PR must not leave its own issue unpickable, so the
+        delivery surface routes the release to the Git adapter (which tags the
+        head on origin, closes the draft, and removes the branch claim) under
+        the worker's own mandate. The adapter answers the tag name; it is the
+        release the runner journals so the report can name the tag and the
+        closure (BL5).
+        """
+        adapter = self._release_adapter()
+        return adapter.release_partial_pr(pr=pr, branch=branch, head_sha=head_sha, issue=issue)
+
     def _merge_adapter(self) -> MergeAdapter:
         """The merge adapter, or the Git adapter when it also implements it."""
         if self.merge is not None:
@@ -214,6 +227,19 @@ class GatewayService:
         if isinstance(self.git, MergeAdapter):
             return self.git
         msg = "this gateway has no merge adapter"
+        raise RuntimeError(msg)
+
+    def _release_adapter(self) -> PartialReleaseAdapter:
+        """The adapter that can release a partial PR, or raise when none can.
+
+        The Git adapter is the delivery's own external surface, so the release
+        routes there when it implements it; a gateway whose Git adapter cannot
+        release has no release operation and raises, so the runner records the
+        partial as not-released for the merge-gate backstop.
+        """
+        if isinstance(self.git, PartialReleaseAdapter):
+            return self.git
+        msg = "this gateway cannot release a partial PR"
         raise RuntimeError(msg)
 
     def open_pr(  # noqa: PLR0913 - the five delivery fields plus draft and labels

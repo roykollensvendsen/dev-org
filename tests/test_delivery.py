@@ -962,6 +962,69 @@ def test_a_failed_devorg_check_still_opens_a_draft_pr(workspace: pathlib.Path) -
     assert "FAILED" in git.bodies[branch]
 
 
+def test_a_partial_delivery_is_tagged_and_released_so_its_issue_stays_eligible(
+    workspace: pathlib.Path,
+) -> None:
+    """t-GH-488 / BH3: a draft (partial) delivery releases its issue, not freezes it.
+
+    A draft PR makes ``has_open_pr`` true on the board, so without a release the
+    loop never re-picks the issue and the half-done work stays frozen. When the
+    gateway can release, the runner tags the pushed head on origin, closes the
+    draft PR, and removes the branch claim — the three facts that make the issue
+    eligible again — and journals the tag and the closure (BL5).
+    """
+    git = ReleasingFakeGit()
+    gateway = ReleasingGateway(board=FakeBoard(title="Improve the docs"), git=git)
+    events: list[dict[str, object]] = []
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=BudgetReachedEngine(),
+        engine_budget_s=30,
+        event_sink=events.append,
+    )
+
+    result = runner.deliver(external_id="GH-77")
+
+    assert result["draft"] is True
+    assert git.closed == ["PR-1"]  # the draft PR was closed
+    assert git.tags  # a stable tag preserves the work on origin
+    assert git.tags[0][1] == result["branch"]
+    # The release events record the tag and the closure for the report.
+    released = [e for e in events if e.get("event_type") == "delivery.partial_released"]
+    assert released
+    assert released[-1]["payload"]["tag"] == git.tags[0][0]
+    assert released[-1]["payload"]["closure"] == "closed"
+
+
+class ReleasingFakeGit(FakeGit):
+    """A Git double that also preserves and releases a partial PR (BH3)."""
+
+    def __init__(self) -> None:
+        """Start with no releases."""
+        super().__init__()
+        self.tags: list[tuple[str, str]] = []
+        self.closed: list[str] = []
+
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        """Tag the head, close the draft, and record the release."""
+        del head_sha
+        tag = f"partial/{issue}/t{len(self.tags) + 1}"
+        self.tags.append((tag, branch))
+        self.closed.append(pr)
+        # A release removes the branch's claim, so the PR is no longer open.
+        self.prs = {b: n for b, n in self.prs.items() if n != pr}
+        return tag
+
+
+class ReleasingGateway(FakeGateway):
+    """A gateway double that can preserve and release a partial PR (BH3)."""
+
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        """Route the release to the git double."""
+        return self.git.release_partial_pr(pr=pr, branch=branch, head_sha=head_sha, issue=issue)
+
+
 def test_an_engine_commit_with_uncommitted_work_left_behind_is_reported_partial(
     workspace: pathlib.Path,
 ) -> None:

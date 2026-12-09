@@ -9,6 +9,7 @@ mounted in the sandbox.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -809,6 +810,60 @@ mutation($project: ID!, $text: String!) {
     def main_head_sha(self) -> str:
         """The current head of main."""
         return self._base_sha("main")
+
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        """Preserve a partial delivery's work and release its issue (BH3, BL5).
+
+        A partial or draft PR is never merged, but it must not leave its own
+        issue unpickable. This tags the PR's head on origin under a stable label
+        naming the issue and the moment, closes the draft PR, and removes the
+        branch's claim on the issue — so the work is preserved on origin and the
+        issue is eligible again (its ``has_open_pr`` and ``has_branch`` claims
+        fall away). The tag name is returned so the caller logs it. Idempotent:
+        a tag that already exists is reused, and a PR already closed is left
+        closed. The tag is the durable record; the branch removal is the release.
+        """
+        if not head_sha:
+            head_sha = self._head_sha_of_pr(pr)
+        tag = self._partial_tag_name(issue=issue)
+        self._create_tag_if_absent(tag, sha=head_sha)
+        # Close the draft PR; a closed PR stops counting as the issue's open PR.
+        self._api("PATCH", f"/repos/{self.repo}/pulls/{pr}", body={"state": "closed"})
+        # Remove the branch claim that also marks the issue held.
+        with contextlib.suppress(RuntimeError):
+            self._api("DELETE", f"/repos/{self.repo}/git/refs/heads/{branch}")
+        return tag
+
+    def _head_sha_of_pr(self, pr: str) -> str:
+        """The current head sha of one PR, read from GitHub."""
+        data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
+        head = data.get("head")
+        sha = head.get("sha") if isinstance(head, dict) else None
+        return str(sha or "")
+
+    @staticmethod
+    def _partial_tag_name(*, issue: str) -> str:
+        """One stable tag name for a released partial delivery (BH3).
+
+        ``partial/<issue>/<utc>`` names the issue and the release moment so a
+        person can tell one release from another and find the preserved work
+        again; the seconds-resolution UTC time makes repeated releases of the
+        same issue each get their own tag, never overwriting an earlier one.
+        """
+        moment = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        return f"partial/{issue}/{moment}"
+
+    def _create_tag_if_absent(self, tag: str, *, sha: str) -> None:
+        """Create a lightweight tag on origin at ``sha`` unless it already exists."""
+        try:
+            self._api(
+                "POST",
+                f"/repos/{self.repo}/git/refs",
+                body={"ref": f"refs/tags/{tag}", "sha": sha},
+            )
+        except RuntimeError as exc:
+            if "already exists" not in str(exc).lower() and "Reference already exists" not in str(exc):
+                raise
 
     def _run_gh(self, args: Sequence[str]) -> str:
         """Run one gh command with a token; return stdout or raise.
