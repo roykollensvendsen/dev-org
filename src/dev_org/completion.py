@@ -68,6 +68,7 @@ COMMAND_HELP: dict[str, str] = {
     "start": "start the loop; --once: one look at the board, then stop",
     "status": "what runs, what is next, what needs you",
     "steer": "send a prompt into a running delivery session to debug and steer",
+    "stop": "end the loop the one loop lock names, when dev-org started it",
     "thread": "list an inspectable message thread by id",
     "tmux": "render the ongoing deliveries as a colour-coded tmux group",
     "transcript": "what the engine said and did",
@@ -300,6 +301,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         _DRY_RUN,
     ),
     "steer": (_TASK, _ATTEMPT, _TEXT, *_IDENTITY),
+    "stop": (),
     "thread": (Option(("--thread",), "the thread id (a question's message id)", dest="thread_id"),),
     "tmux": (Option(("--apply",), "create or update real devorg- tmux sessions", action="store_true"),),
     "transcript": (

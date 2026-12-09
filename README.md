@@ -242,6 +242,18 @@ $ dev-org interrupt
 dev-org interrupt: requested the running loop to stop at its next cycle boundary.
 ```
 
+`dev-org stop` is the spec's loop stop (GEN-R35, GEN-R37): it ends the loop the
+one loop lock names, and only when that lock's record proves dev-org started
+the live process (DEL-R36), so a reused process id is never signalled. The
+plain `dev-org` of every generation reads that same lock and writes the same
+shared stop marker in the state folder, so each generation can stop the
+other's loop:
+
+```console
+$ dev-org stop
+dev-org stop: nothing was stopped; no live loop dev-org started is recorded in the lock.
+```
+
 ## Explore and complete
 
 `dev-org --help` lists every command and each command's own `--help` shows

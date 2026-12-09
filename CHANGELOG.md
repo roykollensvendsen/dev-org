@@ -7,6 +7,31 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- dev-org keeps exactly one loop lock and one form for what a
+  generation keeps (issue #431, epic #198; GEN-R36 and GEN-R37, with
+  DEL-R28 and DEL-R36, in the outside-in specification). The plain
+  `dev-org` of every generation uses the two folders of DEL-R28, so
+  there is one loop lock, `loop.lock` in the shared state folder, and
+  it names the version: process id, start time, start marker and the
+  program version that started the loop. `dev-org start` refuses while
+  the lock names a live loop of another generation, or an attempt of it
+  still runs: it names that generation and exits with code 1, as
+  refusals do (GEN-E8). A lock whose process is gone, or whose start
+  marker differs, is stale and is replaced, and a candidate under test,
+  whose state folder `XDG_STATE_HOME` moves, never has its temporary
+  home in the way of the parent's lock. Every generation keeps the log,
+  the state folder, its marked branches, labels, tmux session and
+  working copies in the one form the module `dev_org.state.forms` gives;
+  `dev-org stop` (the `stop` command and the loop-wide `interrupt` both
+  write it) ends the loop by writing the shared `loop-stop` marker in
+  the state folder, which a running loop of any generation polls and
+  consumes at its next boundary, so each generation can stop the
+  other's loop, and a stop is written only when the lock's record
+  proves dev-org started the live process (DEL-R36) — never for a stale
+  lock or a reused process id. The loop-stop marker moves from the
+  config folder to the state folder of DEL-R28. The switch itself —
+  the owner's question, the four lines and going back — stays the next
+  slice.
 - An aborted delivery heals its own worktree instead of blocking the night
   (issue #524, epic #481). When an attempt ends without a completed PR, the
   runner now preserves any uncommitted work as a stash named by the issue in

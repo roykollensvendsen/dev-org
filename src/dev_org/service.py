@@ -46,6 +46,7 @@ from dev_org.agents.session_history import (
     transcript_supported,
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
+from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.board import BoardIssue, eligible, parse_blocked_by, select
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 from dev_org.core.board_states import BoardKeeper, IssueFacts
@@ -93,7 +94,7 @@ from dev_org.reconcilers import (
     StoreLockReconciler,
     WorktreeWithoutDeliveryReconciler,
 )
-from dev_org.state import PostgresOperationJournal
+from dev_org.state import PostgresOperationJournal, forms, generations
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
@@ -258,8 +259,11 @@ PROJECT_SETTINGS_FILE = CONFIG_DIR / "config.toml"
 
 #: The loop-wide graceful-stop marker: `dev-org interrupt` writes it, and a
 #: running `dev-org work --loop` polls it at each cycle boundary so a separate
-#: process can ask the loop to stop between cycles (issue #225).
-STOP_MARKER = CONFIG_DIR / "loop-stop"
+#: process can ask the loop to stop between cycles (issue #225). The marker
+#: lives in the shared state folder of DEL-R28, not the config folder: a stop
+#: requested by any generation is seen by the loop of another, so each can stop
+#: the other's loop (GEN-R37).
+STOP_MARKER = forms.loop_stop_path()
 
 
 def _read_key(name: str) -> str | None:
@@ -697,7 +701,7 @@ def _compose_reconcilers(repo: str) -> list[Reconciler]:
 def _loop_stop_marker() -> Callable[[], bool]:
     """Whether a loop-wide ``dev-org interrupt`` request is pending.
 
-    The marker ``CONFIG_DIR/loop-stop`` is a durable request: a running loop
+    The marker (``STATE_DIR/loop-stop`` of DEL-R28) is a durable request: a running loop
     polls it at each cycle boundary from a separate process. It is consumed by
     the loop when it handles the request, so one request stops the loop once
     and a later, intentional start (blue/green take-over) is not stopped by a
@@ -2773,6 +2777,51 @@ def _seamed_issues(
     return issues
 
 
+def _refuse_start(locked: _loop_lock.Refusal) -> int:
+    """Print a GEN-R36 refusal (GEN-E8's shape) and exit with code 1.
+
+    ``locked`` is the :class:`~dev_org.core.loop_lock.Refusal` naming the
+    generation that stands in the way. The message names that generation and,
+    when a delivery is known to be in flight, the attempt. A refusal exits 1,
+    like every refusal (DEL-E8).
+    """
+    print(f"error: generation {locked.generation} still has a delivery running")  # noqa: T201
+    if locked.running:
+        print(f"  why:  {locked.running}; two loops never work the same board")  # noqa: T201
+    else:
+        print(  # noqa: T201
+            "  why:  a live loop of generation "
+            f"{locked.generation} runs the board; two loops never work the same board"
+        )
+    print("  next: dev-org status")  # noqa: T201
+    return 1
+
+
+def _attempts_running_line() -> Callable[[], str | None]:
+    """A line naming a delivery still in flight in the shared state folder, or None.
+
+    ``dev-org start`` reads the same ``attempts.json`` the seamed loop keeps in
+    the state folder of DEL-R28 (GEN-R37). A delivery that is not ``done`` is
+    still running; its line feeds the GEN-R36 refusal's ``why`` (GEN-E8) and
+    names the attempt another generation's loop is on.
+    """
+    state_dir = forms.state_dir()
+    attempts = _load_attempts(state_dir)
+
+    def running() -> str | None:
+        for number in sorted(attempts, key=lambda n: int(n) if str(n).isdigit() else 0):
+            state = attempts[number]
+            if state.get("phase") == "done":
+                continue
+            attempt = state.get("attempt") or 1
+            since = state.get("started_at") or "unknown"
+            title = state.get("title") or ""
+            return f"#{number}, attempt {attempt}, since {since}{f' ({title})' if title else ''}"
+        return None
+
+    return running
+
+
 def start_once(args: argparse.Namespace) -> int:
     """``dev-org start --once``: one look at the board, then stop (CLI-R39).
 
@@ -2787,6 +2836,16 @@ def start_once(args: argparse.Namespace) -> int:
     if getattr(args, "dry_run", False):
         print("dev-org start: dry run — the loop would look once at the board and stop.")  # noqa: T201
         return 0
+    # GEN-R36: two loops never work the same board. A start refuses while the
+    # one loop lock, shared by every generation (DEL-R28), names a live loop of
+    # another generation, or an attempt of it still runs: it names that
+    # generation and exits with code 1, as refusals do (GEN-E8).
+    refusal = _loop_lock.refuse(
+        generations.program_version(),
+        attempts_running=_attempts_running_line(),
+    )
+    if refusal is not None:
+        return _refuse_start(refusal)
     board_dir = os.environ.get(BOARD_DIR_ENV, "").strip()
     if not board_dir:
         return _start_once_default(args)

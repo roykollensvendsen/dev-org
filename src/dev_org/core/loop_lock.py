@@ -25,18 +25,19 @@ a delivery of the locked generation is in flight.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 from dev_org.state import forms
 from dev_org.state.generations import generation_of_version
 
 if TYPE_CHECKING:
-    pass
+    from collections.abc import Callable
 
 #: The schema the lock file carries, so a reader can tell the shape it reads.
 LOCK_SCHEMA = "dev-org.loop-lock.v1"
@@ -121,7 +122,7 @@ def _start_ticks(pid: int) -> int | None:
         # the 20th of them (field 22 of the whole line, 1-based).
         rest = stat[stat.rindex(")") + 2 :].split()
         return int(rest[19])
-    except (ValueError, IndexError):
+    except ValueError, IndexError:
         return None
 
 
@@ -134,14 +135,14 @@ def read(root: Path | None = None) -> LoopLock | None:
     path = lock_path(root)
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if not isinstance(raw, dict) or raw.get("schema") != LOCK_SCHEMA:
         return None
     try:
         pid = int(raw["pid"])
         started_at = datetime.fromisoformat(raw["started_at"])
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         return None
     if started_at.tzinfo is None:
         started_at = started_at.replace(tzinfo=UTC)
@@ -189,10 +190,8 @@ def write(
 
 def clear(root: Path | None = None) -> None:
     """Remove the lock, best-effort: a failed removal never fails the loop."""
-    try:
+    with contextlib.suppress(OSError):
         lock_path(root).unlink()
-    except OSError:
-        pass
 
 
 def is_live(
@@ -262,7 +261,13 @@ def refuse(
     return None
 
 
-def stop(root: Path | None = None, *, lock: LoopLock | None = None) -> bool:
+def stop(
+    root: Path | None = None,
+    *,
+    lock: LoopLock | None = None,
+    pid_exists: Callable[[int], bool] = _pid_exists,
+    start_ticks: Callable[[int], int | None] = _start_ticks,
+) -> bool:
     """Ask the loop the lock names to stop, when the record proves dev-org started it.
 
     ``dev-org stop`` of GEN-R35 and GEN-R37 ends the loop by writing the shared
@@ -274,7 +279,7 @@ def stop(root: Path | None = None, *, lock: LoopLock | None = None) -> bool:
     locked = lock if lock is not None else read(root)
     if locked is None:
         return False
-    if is_stale(locked):
+    if is_stale(locked, pid_exists=pid_exists, start_ticks=start_ticks):
         return False
     marker = forms.loop_stop_path(root)
     try:
