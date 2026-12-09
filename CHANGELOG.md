@@ -772,6 +772,17 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   closer has ended, whatever process it runs as, so it waits and logs
   `wait (live session N)`. Only a loop the trace shows with no session at all
   is killed and restarted, preserving the self-heal of #486.
+- The night watch never restarts the loop over a live delivery
+  (issue #460, epic #198). When the watch starts a fresh loop and a delivery
+  is still mid-work, the engine session dies, the branch is left dirty, and
+  the next attempt refuses to start over it — one more blocked issue (Dec
+  2026: 383 and 384 died exactly this way, minutes apart). A restart now
+  first checks for live delivery sessions (the follow/tmux processes carrying
+  the `devorg-t-GH-<n>` tag) and, when one exists, waits instead of starting a
+  fresh loop over it, logging its own event so the morning report can say
+  `restart waited for GH-383`. A loop that is genuinely stuck (no journaled
+  event for the stuck window and no live session) still restarts as before,
+  and a live delivery's dirty tree is still never counted as an abort.
 - The loop never starts a delivery for an issue a live session already holds
   (t-GH-510, epic #198; the no-double-delivery gate from the 7 December
   night). A session dispatched for an issue that restarted mid-suite left the

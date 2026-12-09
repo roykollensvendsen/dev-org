@@ -405,3 +405,111 @@ def test_the_watch_skips_protected_class_prs_from_merging() -> None:
     assert "suite/" in watch
     assert "generations/" in watch
     assert "protected class" in watch  # the skip is logged, not silent
+
+
+def run_loop_health(tmp_path: pathlib.Path, *, live_issues: str = "") -> str:
+    """Run ``ensure_loop_healthy`` in isolation; return ``started=`` plus captured log.
+
+    The night-watch script has no source-call guard, so its functions are
+    sourced up to (but not including) the health/dispatch body (which would
+    start the real loop and sleep forever). ``start_loop`` is overridden to
+    record whether the restart actually happened, and ``log`` writes to the
+    throwaway log, so the test can assert both sides of the restart decision
+    without touching the real rig. The liveness probe is stubbed to
+    ``live_issues`` (a simulated live-session report) and ``loop_running``
+    reports a dead loop, so the decision under test is the watch's own, not
+    whatever delivery processes happen to be running on this machine.
+    """
+    funcs = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
+    harness = tmp_path / "health-harness.sh"
+    harness.write_text(
+        f"set -u\n{funcs}\n"
+        f'LOG="{tmp_path}/night-watch.log"\n'
+        f"NIGHT_WATCH_NO_START=0\n"
+        f"# Simulate a dead loop and a fixed liveness report deterministically:\n"
+        f"# this machine may hold real loop/delivery processes, which are not\n"
+        f"# under test here.\n"
+        f"loop_running() {{ return 1; }}\n"
+        f'live_delivery_issue() {{ printf "%s\\n" "{live_issues}"; }}\n'
+        f"started=0\n"
+        f"start_loop() {{ started=1; }}\n"
+        f"ensure_loop_healthy\n"
+        f'echo "started=$started"\n',
+        encoding="utf-8",
+    )
+    done = subprocess.run(
+        ["bash", str(harness)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    return done.stdout.strip()
+
+
+def test_a_live_delivery_session_makes_the_restart_wait(tmp_path: pathlib.Path) -> None:
+    """t-GH-460: a live delivery session holds a restart, never starts over it.
+
+    Dec 2026: 383 and 384 died minutes apart because the watch restarted the
+    loop while each delivery was mid-work — the engine session died, the branch
+    was left dirty, and the next attempt refused to start over it. When the
+    watch would restart the loop, it must first check for a live delivery
+    session (a follow/tmux process carrying the ``devorg-t-GH-<n>`` tag); if one
+    exists, the restart waits for it instead of killing a working delivery, and
+    logs its own event so the morning report can say "restart waited for GH-383".
+    """
+    result = run_loop_health(tmp_path, live_issues="GH-383")
+
+    assert result == "started=0"  # the restart waited; no fresh loop was started
+    log_text = (tmp_path / "night-watch.log").read_text(encoding="utf-8")
+    assert "restart waited for GH-383" in log_text  # the wait is logged by issue
+
+
+def test_no_live_session_restarts_as_today(tmp_path: pathlib.Path) -> None:
+    """t-GH-460: a genuinely dead loop with no live session still restarts.
+
+    The wait must never stop a healthy restart: when no delivery session is
+    live, the watch starts a fresh loop exactly as before. Only a live
+    delivery's session processes hold the restart.
+    """
+    result = run_loop_health(tmp_path, live_issues="")
+
+    assert result == "started=1"  # no live session: restart as today
+    log_file = tmp_path / "night-watch.log"
+    log_text = log_file.read_text(encoding="utf-8", errors="ignore") if log_file.exists() else ""
+    assert "restart waited for" not in log_text
+
+
+def test_live_delivery_issue_detects_the_session_process() -> None:
+    """t-GH-460: the liveness probe finds a delivery session by its process tag.
+
+    The wait is driven by the real process signal, so the probe genuinely
+    recognises a delivery's follow process (carrying the ``devorg-t-GH-<n>``
+    tag), not just the stubbed report. A fake live session must name its issue;
+    whether any real delivery is also running here is beside the point.
+    """
+    live = subprocess.Popen(
+        ["bash", "-c", 'exec -a "dev-org follow --watch 5 --cursor devorg-t-GH-777" sleep 15'],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        probe = subprocess.run(
+            [
+                "bash",
+                "-c",
+                (
+                    '{ pgrep -af "dev-org follow.*--cursor devorg-t-GH-" 2>/dev/null; '
+                    '  pgrep -af "DEV-ORG t-GH-[0-9]" 2>/dev/null; } | grep -o "GH-[0-9]*" | sort -u'
+                ),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    finally:
+        live.terminate()
+        live.wait()
+
+    assert "GH-777" in probe.stdout.split()  # the fake session is seen by the probe

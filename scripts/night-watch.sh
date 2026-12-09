@@ -129,6 +129,21 @@ if __name__ == "__main__":
 PY
 }
 
+#: The issues a live delivery session is working on, one ``GH-<number>`` per
+#: line, or nothing when no session is live. dev-org shows a running delivery
+#: through its tmux view and follow process, both of which carry the
+#: ``t-GH-<number>`` / ``devorg-t-GH-<number>`` tag in their command line. The
+#: issues are reported (not just a yes/no) so a wait can name exactly which
+#: delivery the watch is holding a restart for. The blocked-branch cleanup
+#: (night-blockage.sh) distinguishes live sessions from aborted ones with the
+#: same process tag, so the two scripts agree on what "live" means.
+live_delivery_issue() {
+    {
+        pgrep -af "dev-org follow.*--cursor devorg-t-GH-" 2>/dev/null
+        pgrep -af "DEV-ORG t-GH-[0-9]" 2>/dev/null
+    } | grep -o "GH-[0-9]*" | sort -u
+}
+
 #: Whether any delivery session is live right now. dev-org shows a running
 #: delivery through its tmux view and follow process, both of which carry the
 #: ``t-GH-<number>`` tag in their command line. A hit means the loop is
@@ -136,8 +151,7 @@ PY
 #: branch cleanup (night-blockage.sh) already distinguishes live sessions
 #: from aborted ones the same way.
 live_delivery_running() {
-    pgrep -f "dev-org follow.*--cursor devorg-t-GH-" >/dev/null 2>&1 \
-        || pgrep -f "DEV-ORG t-GH-[0-9]" >/dev/null 2>&1
+    [ -n "$(live_delivery_issue)" ]
 }
 
 #: The newest event's occurred_at as a Unix epoch, or 0 when none is readable.
@@ -159,7 +173,7 @@ ensure_loop_healthy() {
     if ! loop_running; then
         # Test hook: a --health test never starts the real loop.
         [ "${NIGHT_WATCH_NO_START:-0}" = "1" ] && return 0
-        start_loop
+        start_loop_without_stepping_on_live_delivery
         return
     fi
     if loop_stuck; then
@@ -169,7 +183,7 @@ ensure_loop_healthy() {
         for p in $(pgrep -f "python.*dev-org work --loop"); do kill -9 "$p" 2>/dev/null; done
         for p in $(pgrep -f "uv run dev-org work --loop"); do kill -9 "$p" 2>/dev/null; done
         sleep 2
-        start_loop
+        start_loop_without_stepping_on_live_delivery
     fi
 }
 
@@ -179,6 +193,25 @@ start_loop() {
     # provider) is used, never a stray environment key.
     (cd "$DEV_ORG_HOME" && env -u OPENAI_API_KEY nohup uv run dev-org work --loop --interval 60 >>"$LOG" 2>&1 &)
     log "loop started"
+}
+
+#: Start a fresh loop, but never over a live delivery. When a delivery session
+#: (a follow/tmux process still carrying the ``devorg-t-GH-<n>`` tag) is
+#: working, a restart must wait for it: starting a fresh loop while the
+#: delivery is mid-work kills the engine session, leaves the branch dirty, and
+#: the next attempt refuses to start over it — one more blocked issue (Dec
+#: 2026: 383, 384, minutes apart). The wait is logged as its own event so the
+#: morning report can say exactly "restart waited for GH-383"; the next round
+#: retries the check once the live session has gone. A genuinely dead loop with
+#: no live session restarts as before.
+start_loop_without_stepping_on_live_delivery() {
+    local live
+    live=$(live_delivery_issue | paste -sd " " -)
+    if [ -n "$live" ]; then
+        log "restart waited for $live: delivery session live; not starting a fresh loop over it"
+        return
+    fi
+    start_loop
 }
 
 #: A delivery that fails leaves a local branch/worktree with uncommitted work
