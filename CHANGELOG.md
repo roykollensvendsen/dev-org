@@ -7,6 +7,14 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- An aborted delivery heals its own worktree instead of blocking the night
+  (issue #524, epic #481). When an attempt ends without a completed PR, the
+  runner now preserves any uncommitted work as a stash named by the issue in
+  the shared repository and removes its own worktree at the moment the attempt
+  exits, so the blockage script no longer counts it as an aborted delivery and
+  stops the whole loop until a person stashes and removes it by hand (the Dec
+  2026 nights: GH-378/397/418/423 and friends). A live in-flight delivery is
+  never touched; a partial delivery keeps its draft PR and its tree.
 - The loop refuses to start from a checkout behind `origin/main`
   (issue #441, epic #198; CLI-R24 and DEL-R32 in the outside-in
   specification). On start the loop compares its checkout's HEAD with the
