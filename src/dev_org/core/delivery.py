@@ -563,6 +563,7 @@ class DeliveryRunner:
             }
         )
         return tag_name
+
     def promote_if_green(self, *, pr: str, outcome: AttemptOutcome, checks_passed: bool) -> bool:
         """Take dev-org's draft PR out of draft when every check passes (GIT-R20).
 
@@ -579,9 +580,7 @@ class DeliveryRunner:
             return False
         return self.take_out_of_draft(pr=pr, outcome=outcome)
 
-    def finalize_merged(
-        self, *, external_id: str, pr: str, outcome: AttemptOutcome
-    ) -> dict[str, object]:
+    def finalize_merged(self, *, external_id: str, pr: str, outcome: AttemptOutcome) -> dict[str, object]:
         """Finalize a delivery whose PR has merged (GIT-R24, GIT-R23, BOARD-R25).
 
         After the merge dev-org must not leave the issue standing ``ready``
