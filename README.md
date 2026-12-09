@@ -322,15 +322,17 @@ usage: dev-org log [-h] [--narrow] [--since SINCE] [--until UNTIL] [--follow]
                    [--json]
                    [issue]
 
-Show the log: the events of the whole log or of one issue, oldest first. The
-page opens with the two lines every view opens with: the count of what needs
-the operator, with the first alarm that holds in front, and the project, the
-time of reading and the zone. Then come the day lines and one event per line;
-neighbouring repeats fold into one line that shows time. Without --since the
-newest 200 events are shown; --since and --until look back over the page's
-time forms; --follow keeps reading until Ctrl-C; --json prints the events as
-records, one object per line. The narrow form (40 columns) is chosen when the
-terminal is narrower than 80 columns, or with --narrow.
+Show the log: the events of the whole log or of one issue, oldest first.
+
+The page opens with the two lines every view opens with: the count of
+what needs the operator, with the first alarm that holds in front, and
+the project, the time of reading and the zone. Then come the day lines
+and one event per line; neighbouring repeats fold into one line that
+shows time. Without --since the newest 200 events are shown; --since
+and --until look back over the page's time forms; --follow keeps
+reading until Ctrl-C; --json prints the events as records, one object
+per line. The narrow form (40 columns) is chosen when the terminal is
+narrower than 80 columns, or with --narrow.
 
 positional arguments:
   issue          the issue number whose events to show (the whole log when
@@ -344,6 +346,17 @@ options:
   --until UNTIL  show events up to this time, its own moment left out
   --follow       keep reading the log until Ctrl-C
   --json         print the events as dev-org.event.v1 records, one per line
+
+what happened, newest last; --follow keeps reading
+
+Examples
+  dev-org log
+  dev-org log 13
+Options
+  --help  show these words and exit
+Exit codes
+  0 printed; 2 a time that cannot be read; 3 the log cannot be read
+See also: dev-org transcript, dev-org status
 ```
 
 `dev-org follow` is the organisation's event stream: it reads the durable
