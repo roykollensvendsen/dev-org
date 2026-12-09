@@ -41,6 +41,44 @@ log() {
     printf '%s %s\n' "$(date '+%H:%M:%S')" "$*" >>"$LOG"
 }
 
+#: Graceful restart on code advance (operator decision 2026-12-09): the loop
+#: runs the code it loaded when it started, so a merged mechanism stays inert
+#: in a long-lived loop. When the rig's git HEAD advances past the code the
+#: running loop was started with, this requests a graceful stop (`dev-org
+#: interrupt`): the active delivery finishes at its cycle boundary, the loop
+#: exits, and the normal start path launches a fresh loop on the new code.
+#: Never restarts mid-delivery (the interrupt is boundary-graceful), at most
+#: once per RESTART_MIN_PERIOD, and never while the org is BLOCKED. The state
+#: file (``started=``/``requested=``/``asked_at=``, one field per line)
+#: survives watch restarts, so a pending restart is not lost when the cron
+#: relaunches this script.
+RESTART_MIN_PERIOD="${RESTART_MIN_PERIOD:-1800}"        # 30 minutes at most
+LOOP_CODE_STATE="${LOOP_CODE_STATE:-$HOME/.config/dev-org/loop-code-state}"
+
+loop_code_advanced() {
+    # Whether the rig code advanced past the running loop and a graceful
+    # restart should happen; 0 = handled now, 1 = nothing to do this round.
+    local now_code started requested asked_at now
+    now_code=$(git -C "$DEV_ORG_HOME" rev-parse HEAD 2>/dev/null || true)
+    [ -n "$now_code" ] || return 1
+    if [ ! -f "$LOOP_CODE_STATE" ]; then
+        printf 'started=%s\n' "$now_code" >"$LOOP_CODE_STATE"
+        return 1
+    fi
+    started=$(sed -n 's/^started=//p' "$LOOP_CODE_STATE" | tail -1)
+    requested=$(sed -n 's/^requested=//p' "$LOOP_CODE_STATE" | tail -1)
+    asked_at=$(sed -n 's/^asked_at=//p' "$LOOP_CODE_STATE" | tail -1)
+    [ -n "$requested" ] && return 1            # stop pending: wait for the exit
+    [ "$started" != "$now_code" ] || return 1  # no code advance
+    [ -f "$BLOCKED_FILE" ] && { log "code advance: holding off while BLOCKED"; return 1; }
+    now=$(date +%s)
+    [ $((now - ${asked_at:-0})) -ge "$RESTART_MIN_PERIOD" ] || return 1
+    printf 'started=%s\nasked_at=%s\nrequested=%s\n' "$started" "$now" "$now_code" >"$LOOP_CODE_STATE"
+    log "code advanced ($started -> $now_code); graceful restart at the next cycle boundary"
+    (cd "$DEV_ORG_HOME" && timeout 60 env -u OPENAI_API_KEY uv run dev-org interrupt >>"$LOG" 2>&1)
+    return 0
+}
+
 loop_running() {
     pgrep -f "$LOOP_PATTERN" >/dev/null 2>&1
 }
@@ -176,6 +214,10 @@ ensure_loop_healthy() {
         start_loop_without_stepping_on_live_delivery
         return
     fi
+    # Graceful restart when the rig code advanced past the running loop
+    # (operator decision 2026-12-09): the request is boundary-graceful, so a
+    # mid-flight delivery finishes; the fresh loop then runs the merged code.
+    loop_code_advanced && return
     if loop_stuck; then
         log "loop stuck: no event for >${STUCK_AFTER_S}s; restarting"
         # Kill only the loop's own processes, never the watch's shell: pkill
@@ -190,8 +232,10 @@ ensure_loop_healthy() {
 start_loop() {
     # A fresh loop, once per round; nohup keeps it alive after the watch dies.
     # OPENAI_API_KEY is unset so the engine's own key (the configured
-    # provider) is used, never a stray environment key.
+    # provider) is used, never a stray environment key. The code the loop is
+    # started with is recorded, so a later code advance is measured against it.
     (cd "$DEV_ORG_HOME" && env -u OPENAI_API_KEY nohup uv run dev-org work --loop --interval 60 >>"$LOG" 2>&1 &)
+    printf 'started=%s\n' "$(git -C "$DEV_ORG_HOME" rev-parse HEAD 2>/dev/null || echo unknown)" >"$LOOP_CODE_STATE"
     log "loop started"
 }
 
