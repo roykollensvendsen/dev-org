@@ -401,6 +401,89 @@ def test_delivery_totals_says_unknown_when_the_log_holds_nothing():
     assert totals.deliveries.opening_to_merge_median_s.value is None
 
 
+def test_delivery_totals_counts_model_call_failures_and_retries_by_model():
+    """The report answers "how many failures and retries, by model, last night".
+
+    Every ``session.engine_error`` is one failed model call for its model,
+    carrying how many retries preceded it; a ``session.engine_retried`` is a
+    recovery carrying how many retries the recovery took. The fold counts
+    both, per model, and the totals, so the morning report answers the
+    question without grepping the raw stream (t-GH-502).
+    """
+    records = [
+        _record(
+            "session.engine_error",
+            occurred_at="2026-12-02T08:00:00Z",
+            payload={
+                "model": "engy/deepseek-v4-flash-0731",
+                "kind": "invalid_request",
+                "status": "Invalid request: context too long",
+                "retries": 0,
+            },
+        ),
+        _record(
+            "session.engine_error",
+            occurred_at="2026-12-02T08:00:03Z",
+            payload={
+                "model": "engy/deepseek-v4-flash-0731",
+                "kind": "timeout",
+                "status": "Request timed out",
+                "retries": 1,
+            },
+        ),
+        _record(
+            "session.engine_retried",
+            occurred_at="2026-12-02T08:00:05Z",
+            payload={"model": "engy/deepseek-v4-flash-0731", "retries": 2},
+        ),
+        _record(
+            "session.engine_error",
+            occurred_at="2026-12-02T09:00:00Z",
+            payload={
+                "model": "engy/deepseek-v4-flash-0731",
+                "kind": "provider",
+                "status": "provider refused",
+                "retries": 3,
+            },
+        ),
+        # A second model contributes its own failures; a model with no events
+        # is absent entirely.
+        _record(
+            "session.engine_error",
+            occurred_at="2026-12-02T09:05:00Z",
+            payload={
+                "model": "engy/other-model",
+                "kind": "network",
+                "status": "connection reset",
+                "retries": 0,
+            },
+        ),
+    ]
+    totals = delivery_totals(records)
+    calls = totals.engine_calls
+    assert calls.failures == 4
+    assert calls.retries == 6  # 0+1+2+3 + 0, summed across both events
+    model_a = next(row for row in calls.by_model if row[0] == "engy/deepseek-v4-flash-0731")
+    model_b = next(row for row in calls.by_model if row[0] == "engy/other-model")
+    assert model_a[1] == 3  # failures for the first model
+    assert model_a[2] == 6  # retries for the first model (0+1+2+3)
+    assert model_b[1] == 1
+    assert model_b[2] == 0
+    # The totals ride on the deliverables block, so a report prints them.
+    assert totals.deliveries.engine_call_failures.value == 4
+    assert totals.deliveries.engine_call_retries.value == 6
+
+
+def test_a_clean_log_reports_no_model_call_events():
+    """No failures means no model-call row and an honest zero (t-GH-502)."""
+    totals = delivery_totals(())
+    assert totals.engine_calls.by_model == ()
+    assert totals.engine_calls.failures == 0
+    assert totals.engine_calls.retries == 0
+    assert totals.deliveries.engine_call_failures.value == 0
+    assert totals.deliveries.engine_call_retries.value == 0
+
+
 # -- closing the iteration -------------------------------------------------
 
 

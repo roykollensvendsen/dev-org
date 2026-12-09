@@ -1143,3 +1143,189 @@ def test_an_unknown_model_ends_the_session_with_a_clear_cause(monkeypatch) -> No
 
     assert len(calls) == 1  # one session with the named model; no fallback retry
     assert attempt.engine_session_id is None
+
+
+# t-GH-502: model-call failures and retries are journaled and countable -----
+
+
+def _jc_task() -> Task:
+    return Task(id="t-502", organization_id="o-1", project_id="p-1", title="T")
+
+
+def _jc_records(records: list[dict[str, object]]) -> list[dict[str, object]]:
+    """The model-call records an adapter journaled, in order."""
+    return [r for r in records if r.get("event_type") in {"session.engine_error", "session.engine_retried"}]
+
+
+def test_a_failed_model_call_journals_engine_error_with_model_kind_and_attempt() -> None:
+    """A failed call journals ``session.engine_error`` with model, kind, status, attempt.
+
+    The event reaches the follow trace (the event sink) with the model, the
+    failure kind (e.g. ``invalid_request``), the provider/HTTP error text, and
+    the running attempt's id stamped on the record (issue #193) -- so a failure
+    is attributable to a delivery, not a raw stream grep.
+    """
+    seen: list[dict[str, object]] = []
+    adapter = AcpAdapter(
+        command="fake-acp",
+        version="test",
+        model="engy/deepseek-v4-flash-0731",
+        event_sink=seen.append,
+        max_retries=0,  # no retries: the first failure is the last
+    )
+    adapter._current_attempt_id = "a-t-GH-502-abcdef123456"  # noqa: SLF001 - test seam
+    task = _jc_task()
+
+    async def failing_call() -> object:
+        msg = "invalid request: the model refused the input"
+        raise RuntimeError(msg)
+
+    with pytest.raises(EngineError, match="invalid request"):
+        asyncio.run(adapter._model_call(task, failing_call))  # noqa: SLF001
+
+    error = [r for r in _jc_records(seen) if r.get("event_type") == "session.engine_error"]
+    assert len(error) == 1
+    payload = error[0]["payload"]
+    assert payload["model"] == "engy/deepseek-v4-flash-0731"
+    assert payload["kind"] == "invalid_request"
+    assert "invalid request" in payload["status"]
+    assert error[0]["attempt_id"] == "a-t-GH-502-abcdef123456"
+    assert error[0]["source"] == "acp"
+    # Nothing recovered, so no retry record is written.
+    assert not [r for r in _jc_records(seen) if r.get("event_type") == "session.engine_retried"]
+
+
+def test_a_retried_call_increments_the_count_and_records_the_recovery() -> None:
+    """A call that fails then succeeds is not a blockage: the retries are counted.
+
+    Each failed attempt journals ``session.engine_error`` with its running
+    retry count, and the recovery journals ``session.engine_retried`` with how
+    many retries preceded the success, so a delivery that needed N retries is
+    attributable per delivery.
+    """
+    seen: list[dict[str, object]] = []
+    adapter = AcpAdapter(
+        command="fake-acp",
+        version="test",
+        model="engy/deepseek-v4-flash-0731",
+        event_sink=seen.append,
+        max_retries=3,
+        retry_backoff_s=0.0,
+    )
+    adapter._current_attempt_id = "a-t-GH-502-abcdef123456"  # noqa: SLF001 - test seam
+    task = _jc_task()
+    attempts = 0
+
+    async def flaky_call() -> object:
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            msg = "provider timed out"
+            raise RuntimeError(msg)
+        return "ok"
+
+    result = asyncio.run(adapter._model_call(task, flaky_call))  # noqa: SLF001
+    assert result == "ok"
+    assert attempts == 3  # two failures, then a success; never exhausted
+
+    records = _jc_records(seen)
+    errors = [r for r in records if r.get("event_type") == "session.engine_error"]
+    assert len(errors) == 2
+    # The retry counts accumulate 0 then 1 across the two failures.
+    assert [r["payload"]["retries"] for r in errors] == [0, 1]
+    assert all(r["payload"]["model"] == "engy/deepseek-v4-flash-0731" for r in errors)
+    assert all(r["payload"]["kind"] == "timeout" for r in errors)
+    retried = [r for r in records if r.get("event_type") == "session.engine_retried"]
+    assert len(retried) == 1
+    assert retried[0]["payload"]["model"] == "engy/deepseek-v4-flash-0731"
+    assert retried[0]["payload"]["retries"] == 2
+
+
+def test_a_clean_model_call_journals_nothing_extra() -> None:
+    """A delivery with zero failures journals no model-call event at all.
+
+    The measurement is additive: a clean call writes neither an engine-error
+    nor a retry record, so a report's counts stay honest (nothing extra).
+    """
+    seen: list[dict[str, object]] = []
+    adapter = AcpAdapter(
+        command="fake-acp",
+        version="test",
+        model="engy/deepseek-v4-flash-0731",
+        event_sink=seen.append,
+    )
+    task = _jc_task()
+
+    async def clean_call() -> object:
+        return "ok"
+
+    result = asyncio.run(adapter._model_call(task, clean_call))  # noqa: SLF001
+    assert result == "ok"
+    assert _jc_records(seen) == []
+
+
+def test_the_journal_is_best_effort_and_never_changes_the_delivery() -> None:
+    """A journaling failure (the sink raising) must never fail the delivery.
+
+    The measurement is best-effort: the retry controller only adds
+    journaling; a consumer that fails to persist the trace is swallowed
+    (as ``_record_event`` already does), so the delivery's own behaviour --
+    here a success after one retry -- is unchanged.
+    """
+    adapter = AcpAdapter(
+        command="fake-acp",
+        version="test",
+        model="m",
+        event_sink=lambda _record: (_ for _ in ()).throw(RuntimeError("sink down")),
+        max_retries=3,
+        retry_backoff_s=0.0,
+    )
+    task = _jc_task()
+    attempts = 0
+
+    async def flaky() -> object:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            msg = "network error"
+            raise RuntimeError(msg)
+        return "ok"
+
+    result = asyncio.run(adapter._model_call(task, flaky))  # noqa: SLF001
+    # Despite the failing sink, the call recovered after one retry.
+    assert result == "ok"
+    assert attempts == 2
+
+
+def test_an_exhausted_model_call_surfaces_the_existing_engine_error() -> None:
+    """Only an exhausted model call surfaces as a failure (the EngineError path).
+
+    A call that keeps failing journals each attempt, and once the retry budget
+    is spent raises ``EngineError`` -- the existing delivery-failure surface
+    DEL-R2 : the model-call failure does not silently succeed, and it does not
+    raise a new error type the core must know.
+    """
+    seen: list[dict[str, object]] = []
+    adapter = AcpAdapter(
+        command="fake-acp",
+        version="test",
+        model="engy/deepseek-v4-flash-0731",
+        event_sink=seen.append,
+        max_retries=2,
+        retry_backoff_s=0.0,
+    )
+    task = _jc_task()
+
+    async def always_fails() -> object:
+        msg = "provider refused the call"
+        raise RuntimeError(msg)
+
+    with pytest.raises(EngineError, match="provider refused the call"):
+        asyncio.run(adapter._model_call(task, always_fails))  # noqa: SLF001
+
+    errors = [r for r in _jc_records(seen) if r.get("event_type") == "session.engine_error"]
+    assert len(errors) == 3  # the first try plus two retries, all journaled
+    assert [r["payload"]["retries"] for r in errors] == [0, 1, 2]
+    assert [r["payload"]["kind"] for r in errors] == ["provider", "provider", "provider"]
+    # Exhausted: no recovery record.
+    assert not [r for r in _jc_records(seen) if r.get("event_type") == "session.engine_retried"]

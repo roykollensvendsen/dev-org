@@ -222,9 +222,9 @@ def _page_catalogue():
 
 
 def test_the_catalogue_on_the_page_and_the_generated_file_agree() -> None:
-    """The 28 names, words and required payloads match in either direction (LOG-R3)."""
+    """The 30 names, words and required payloads match in either direction (LOG-R3)."""
     page = _page_catalogue()
-    assert len(page) == 28
+    assert len(page) == 30
     assert page == EVENT_CATALOGUE  # neither side may drift from the other
 
 

@@ -132,6 +132,7 @@ _INT_FIELDS = frozenset(
         "files_changed",
         "commits",
         "kept_events",
+        "retries",
     }
 )
 
@@ -165,6 +166,7 @@ _STRING_FIELDS = frozenset(
         "created_by",
         "source",
         "asked_event",
+        "status",
     }
 )
 

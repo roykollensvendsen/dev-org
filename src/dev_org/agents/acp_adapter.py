@@ -42,7 +42,7 @@ from dev_org.agents.session_steer import SessionSteer
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable
+    from collections.abc import AsyncIterator, Awaitable, Callable
 
     from acp.client.connection import ClientSideConnection
 
@@ -65,6 +65,10 @@ _SUBJECT_LIMIT = 72
 #: capitalization rule (``subject_capitalized``) applies to the descriptive
 #: word after it.
 _SUBJECT_TYPE = re.compile(r"^([a-z][\w-]*(?:\([^)]*\))?!?:)(.*)$", re.DOTALL)
+
+#: The bound on a journaled model-call error's status text, so a
+#: ``session.engine_error`` record never carries a full stack trace (t-GH-502).
+_ERROR_TEXT_LIMIT = 500
 
 #: Words an engine uses when it refuses a model it does not offer. The
 #: message must also name a model, so an unrelated "not found" is never
@@ -166,6 +170,8 @@ class AcpAdapter:
         trace_path: Path | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
         model: str | None = None,
+        max_retries: int = 3,
+        retry_backoff_s: float = 1.0,
     ) -> None:
         """Bind the adapter to the engine command, optional ACP args, and version.
 
@@ -193,6 +199,12 @@ class AcpAdapter:
         self.trace_path = trace_path
         self.event_sink = event_sink
         self.model = model
+        #: How many times a model call is retried after a transient failure
+        #: before its exhaustion is surfaced as an EngineError (t-GH-502).
+        #: A retried call that succeeds is not a blockage; each retry is
+        #: journaled so the retry count is visible per delivery.
+        self.max_retries = max_retries
+        self.retry_backoff_s = retry_backoff_s
         #: Observed working-tree progress per task id, recorded while the
         #: adapter waits. follow_run reads this journal; it never fabricates.
         self._progress: dict[str, list[dict[str, object]]] = {}  #: task_id -> snapshots
@@ -279,18 +291,127 @@ class AcpAdapter:
         message = f"the provider does not know the model {self.model!r}: {error}"
         raise ModelUnknownError(message) from None
 
-    async def _new_session(self, conn: ClientSideConnection, workspace: str) -> Any:
+    async def _new_session(self, conn: ClientSideConnection, task: Task, workspace: str) -> Any:
         """Start one ACP session with the chosen model, refusing a fallback.
 
         Every session the adapter starts goes through here, so the delivery
         path and the start path can never diverge on the model (the fault
-        behind DEL-R41: ``deliver_issue`` sent no model at all).
+        behind DEL-R41: ``deliver_issue`` sent no model at all). The session
+        setup is a model call too, so a transient provider refusal is retried
+        (t-GH-502); an unknown model is never retried (DEL-R41).
         """
-        try:
+
+        async def _open() -> object:
             return await conn.new_session(cwd=workspace, config_options=self._model_config_options())
-        except Exception as error:
-            self._raise_if_model_unknown(error)
-            raise
+
+        return await self._model_call(task, _open)
+
+    @staticmethod
+    def _failure_kind(error: BaseException) -> str:
+        """The failure kind of one failed model call, for the journal (t-GH-502).
+
+        An HTTP/status or provider message is turned into one of the stable
+        codes the catalogue names (``invalid_request``, ``timeout``,
+        ``rate_limit``, ``network``, ``provider``), so a downstream report
+        can count failures without matching providers' raw text. A message
+        the adapter cannot read with confidence reads as ``provider``.
+        """
+        text = str(error).lower()
+        if any(token in text for token in ("invalid request", "bad request", "400 ", "'400'")):
+            return "invalid_request"
+        if "timeout" in text or "timed out" in text:
+            return "timeout"
+        if "rate limit" in text or "429" in text or "too many requests" in text:
+            return "rate_limit"
+        if any(token in text for token in ("connection", "network", "unreachable", "econnrefused")):
+            return "network"
+        return "provider"
+
+    def _record_engine_error(self, task: Task, error: BaseException, *, retries: int = 0) -> None:
+        """Journal one failed model call to the follow trace (t-GH-502).
+
+        Best-effort observability: the record carries the model, the failure
+        kind, the provider/HTTP error text (bounded), and the running retry
+        count (how many retries preceded this attempt). A write failure here
+        must never change the delivery, so it goes through ``_record_event``.
+        The ``attempt_id`` of the current run is stamped by ``_record_event``.
+        """
+        status = str(error).strip()
+        if len(status) > _ERROR_TEXT_LIMIT:  # bounded: the journal stays small and never carries a full stack
+            status = f"{status[: _ERROR_TEXT_LIMIT - 3]}..."
+        self._record_event(
+            {
+                "event_type": "session.engine_error",
+                "task_id": task.id,
+                "title": task.title,
+                "organization_id": task.organization_id,
+                "project_id": task.project_id,
+                "source": self.engine_name,
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {
+                    "model": self.model,
+                    "kind": self._failure_kind(error),
+                    "status": status,
+                    "retries": retries,
+                },
+            }
+        )
+
+    def _record_engine_retried(self, task: Task, *, retries: int) -> None:
+        """Journal that a model call recovered after retries (t-GH-502).
+
+        Written when a call that failed ``retries`` times finally succeeds,
+        so a delivery that needed N retries under a flaky provider is
+        attributable per delivery, not hidden. Best-effort, never raises.
+        """
+        self._record_event(
+            {
+                "event_type": "session.engine_retried",
+                "task_id": task.id,
+                "title": task.title,
+                "organization_id": task.organization_id,
+                "project_id": task.project_id,
+                "source": self.engine_name,
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {
+                    "model": self.model,
+                    "retries": retries,
+                },
+            }
+        )
+
+    async def _model_call(self, task: Task, call: Callable[[], Awaitable[object]]) -> Any:
+        """Run one model call, retrying a transient failure explicitly.
+
+        A model/engine call that raises a transient provider error is retried
+        up to ``self.max_retries`` times with a short backoff. Each failed
+        attempt journals ``session.engine_error``; a success after retries
+        journals ``session.engine_retried`` with the retry count; only an
+        exhausted call surfaces the failure as ``EngineError`` (the existing
+        delivery-failure path, DEL-R2). An unknown model is never retried
+        (``_raise_if_model_unknown``, DEL-R41): it raises ``ModelUnknownError``
+        immediately. The journaling is best-effort and never changes the
+        delivery's own behaviour.
+        """
+        attempt_no = 0
+        while True:
+            try:
+                result = await call()
+            except Exception as error:  # noqa: BLE001 - every call failure is retried or surfaced
+                self._raise_if_model_unknown(error)
+                if attempt_no >= self.max_retries:
+                    # Exhausted: journal the final failure (with its retry
+                    # count) and let the existing EngineError path surface it.
+                    self._record_engine_error(task, error, retries=attempt_no)
+                    message = f"the engine model call failed: {error}"
+                    raise EngineError(message) from None
+                self._record_engine_error(task, error, retries=attempt_no)
+                attempt_no += 1
+                await asyncio.sleep(self.retry_backoff_s * attempt_no)
+                continue
+            if attempt_no:
+                self._record_engine_retried(task, retries=attempt_no)
+            return result
 
     # -- AgentAdapter contract -------------------------------------------
 
@@ -306,7 +427,7 @@ class AcpAdapter:
                 # fall back to OpenCode's free default ("Free usage limit
                 # reached" bug); the caller chooses the model, the adapter
                 # only passes it (issue #151, DEL-R41).
-                new = await self._new_session(conn, workspace)
+                new = await self._new_session(conn, task, workspace)
                 attempt.engine_session_id = new.session_id
                 # Journal the session as started before the first prompt, so
                 # follow_run can show "starting session" instead of nothing:
@@ -315,9 +436,14 @@ class AcpAdapter:
                 # the durable log owns the task -> session mapping (#155).
                 self._record_session(task, workspace, session_id=new.session_id)
                 prompt = f"Start task {task.id}: {task.title}\nMandate: {mandate}\nBudget: {budget}"
-                await conn.prompt(
-                    session_id=new.session_id, prompt=[TextContentBlock(type="text", text=prompt)]
-                )
+
+                async def _prompt() -> object:
+                    await conn.prompt(
+                        session_id=new.session_id, prompt=[TextContentBlock(type="text", text=prompt)]
+                    )
+                    return None
+
+                await self._model_call(task, _prompt)
 
         asyncio.run(_start())
 
@@ -346,16 +472,24 @@ class AcpAdapter:
                 # The delivery session carries the chosen model too. Before
                 # DEL-R41 only start_work did, so a real delivery ran on the
                 # engine's default while the log named the configured model.
-                new = await self._new_session(conn, workspace)
+                new = await self._new_session(conn, task, workspace)
                 attempt.engine_session_id = new.session_id
                 self._record_session(task, workspace)
                 text = f"Start task {task.id}: {task.title}\nMandate: {mandate}\nBudget: {budget}"
-                prompt_task = asyncio.create_task(
-                    conn.prompt(
+
+                async def _prompt() -> object:
+                    await conn.prompt(
                         session_id=new.session_id,
                         prompt=[TextContentBlock(type="text", text=text)],
                     )
-                )
+                    return None
+
+                # The prompt is the model call Roy sees "invalid request" on,
+                # and it owns the whole session: a transient failure is retried
+                # inside the task (t-GH-502) before the existing EngineError
+                # path surfaces an exhausted call. It still runs as a
+                # background task so the commit safety net stays reachable.
+                prompt_task = asyncio.create_task(self._model_call(task, _prompt))
                 try:
                     await self._wait_and_commit(
                         task=task, budget=budget, workspace=workspace, session_done=prompt_task
@@ -1012,6 +1146,8 @@ class OpenCodeApcAdapter(AcpAdapter):
         trace_path: Path | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
         model: str | None = None,
+        max_retries: int = 3,
+        retry_backoff_s: float = 1.0,
     ) -> None:
         """Bind the adapter to the OpenCode command and the pinned version."""
         super().__init__(
@@ -1021,6 +1157,8 @@ class OpenCodeApcAdapter(AcpAdapter):
             trace_path=trace_path,
             event_sink=event_sink,
             model=model,
+            max_retries=max_retries,
+            retry_backoff_s=retry_backoff_s,
         )
 
 
@@ -1038,10 +1176,18 @@ class HermesApcAdapter(AcpAdapter):
         trace_path: Path | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
         model: str | None = None,
+        max_retries: int = 3,
+        retry_backoff_s: float = 1.0,
     ) -> None:
         """Bind the adapter to the Hermes ACP command and the pinned version."""
         super().__init__(
-            command=command, version=version, trace_path=trace_path, event_sink=event_sink, model=model
+            command=command,
+            version=version,
+            trace_path=trace_path,
+            event_sink=event_sink,
+            model=model,
+            max_retries=max_retries,
+            retry_backoff_s=retry_backoff_s,
         )
 
 

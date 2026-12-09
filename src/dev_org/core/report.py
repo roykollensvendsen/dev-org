@@ -142,6 +142,8 @@ class Deliveries:
     most_at_once: Count = field(default_factory=Count)
     operator_step_ins: Count = field(default_factory=Count)
     reviews_asking_changes: Count = field(default_factory=Count)
+    engine_call_failures: Count = field(default_factory=Count)
+    engine_call_retries: Count = field(default_factory=Count)
     cost: str | None = None
     cost_was: Was | None = None
 
@@ -161,6 +163,29 @@ class StoppedMost:
     cause: str | None = None
     value: int | None = None
     of: int | None = None
+
+
+@dataclass(frozen=True)
+class EngineCalls:
+    """Model-call failures and retries in the period, per model (t-GH-502).
+
+    ``failures`` and ``retries`` count every ``session.engine_error`` and
+    every retry recovered from (``session.engine_retried`` / the ``retries``
+    field of an exhausted ``session.engine_error``), by ``model``. A model
+    with no events is absent. The list is ordered by model name.
+    """
+
+    by_model: tuple[tuple[str, int, int], ...] = ()
+
+    @property
+    def failures(self) -> int:
+        """The total model-call failures across every model."""
+        return sum(failures for _, failures, _ in self.by_model)
+
+    @property
+    def retries(self) -> int:
+        """The total retries recovered from across every model."""
+        return sum(retries for _, _, retries in self.by_model)
 
 
 @dataclass(frozen=True)
@@ -229,6 +254,7 @@ class Report:
     slices: Slices = field(default_factory=Slices)
     deliveries: Deliveries = field(default_factory=Deliveries)
     stopped_most: StoppedMost = field(default_factory=StoppedMost)
+    engine_calls: EngineCalls = field(default_factory=EngineCalls)
     examples: Examples = field(default_factory=Examples)
     blind_test: BlindTest = field(default_factory=BlindTest)
     defects: Defects = field(default_factory=Defects)
@@ -263,6 +289,7 @@ class Report:
             "slices": _encode(self.slices),
             "deliveries": _deliveries_out(self.deliveries),
             "stopped_most": _encode(self.stopped_most),
+            "engine_calls": _engine_calls_out(self.engine_calls),
             "examples": _encode(self.examples),
             "blind_test": _encode(self.blind_test),
             "defects": _defects_out(self.defects),
@@ -303,6 +330,7 @@ class Report:
             slices=_slices_in(data.get("slices")),
             deliveries=_deliveries_in(data.get("deliveries")),
             stopped_most=_stopped_in(data.get("stopped_most")),
+            engine_calls=_engine_calls_in(data.get("engine_calls")),
             examples=_examples_in(data.get("examples")),
             blind_test=_blind_in(data.get("blind_test")),
             defects=_defects_in(data.get("defects")),
@@ -358,6 +386,12 @@ class Report:
                 operator_step_ins=_count_was(self.deliveries.operator_step_ins, old.operator_step_ins.value),
                 reviews_asking_changes=_count_was(
                     self.deliveries.reviews_asking_changes, old.reviews_asking_changes.value
+                ),
+                engine_call_failures=_count_was(
+                    self.deliveries.engine_call_failures, old.engine_call_failures.value
+                ),
+                engine_call_retries=_count_was(
+                    self.deliveries.engine_call_retries, old.engine_call_retries.value
                 ),
                 cost_was=Was(value=before.deliveries.cost),
             ),
@@ -633,6 +667,7 @@ class DeliveryTotals:
 
     deliveries: Deliveries
     stopped_most: StoppedMost
+    engine_calls: EngineCalls = field(default_factory=EngineCalls)
 
 
 def delivery_totals(records: Iterable[LogRecord]) -> DeliveryTotals:  # noqa: C901, PLR0912, PLR0915 - one pass, one branch per log event
@@ -654,6 +689,13 @@ def delivery_totals(records: Iterable[LogRecord]) -> DeliveryTotals:  # noqa: C9
     money: list[Decimal] = []
     money_missing = False
     last_time: datetime | None = None
+    #: model -> [failures, retries], folded from the model-call events
+    #: (t-GH-502): every ``session.engine_error`` is one failed model call for
+    #: that model; ``retries`` is how many retries it journaled, from the
+    #: engine_error ``retries`` field and the ``session.engine_retried`` record
+    #: a recovery wrote. The counts answer "how many model-call failures and
+    #: retries, by model, last night" without grepping the raw stream.
+    engine_by_model: dict[str, list[int]] = {}
 
     for record in ordered:
         when = _time(record.occurred_at)
@@ -701,6 +743,10 @@ def delivery_totals(records: Iterable[LogRecord]) -> DeliveryTotals:  # noqa: C9
                 money.append(amount)
             else:
                 money_missing = True
+        elif record.event_type == "session.engine_error":
+            _count_engine_call(engine_by_model, record, failures=1)
+        elif record.event_type == "session.engine_retried":
+            _count_engine_call(engine_by_model, record, failures=0)
         elif record.event_type == "delivery.finished":
             if attempt is not None:
                 reason = record.payload.get("reason")
@@ -738,6 +784,9 @@ def delivery_totals(records: Iterable[LogRecord]) -> DeliveryTotals:  # noqa: C9
         for pr in merged
         if pr in opened and merged[pr] >= opened[pr]
     )
+    engine_by_model_rows: tuple[tuple[str, int, int], ...] = tuple(
+        (model, counts[0], counts[1]) for model, counts in sorted(engine_by_model.items())
+    )
     return DeliveryTotals(
         deliveries=Deliveries(
             pull_requests_opened=Count(value=opened_count),
@@ -754,10 +803,31 @@ def delivery_totals(records: Iterable[LogRecord]) -> DeliveryTotals:  # noqa: C9
             most_at_once=Count(value=_most_at_once(started, fallback=last_time)),
             operator_step_ins=Count(value=step_ins),
             reviews_asking_changes=Count(),
+            engine_call_failures=Count(value=sum(failures for _, failures, _ in engine_by_model_rows)),
+            engine_call_retries=Count(value=sum(retries for _, _, retries in engine_by_model_rows)),
             cost=_sum_money(money) if money and not money_missing else None,
         ),
         stopped_most=_stopped_most(started),
+        engine_calls=EngineCalls(by_model=engine_by_model_rows),
     )
+
+
+def _count_engine_call(by_model: dict[str, list[int]], record: LogRecord, *, failures: int) -> None:
+    """Fold one model-call record into the per-model failure and retry counts.
+
+    ``session.engine_error`` is one failed call (``failures=1``); its
+    ``retries`` field is how many retries preceded that failure. A recovery
+    (``session.engine_retried``) is no failure, and its ``retries`` field is
+    how many retries the recovery needed. A model with no events stays absent.
+    """
+    model = record.payload.get("model")
+    if not isinstance(model, str) or not model:
+        return
+    counts = by_model.setdefault(model, [0, 0])
+    counts[0] += failures
+    retries = _int(record.payload.get("retries"))
+    if retries is not None:
+        counts[1] += retries
 
 
 def _order(record: LogRecord) -> tuple[str, int]:
@@ -919,6 +989,8 @@ def _deliveries_out(deliveries: Deliveries) -> dict[str, object]:
         "most_at_once": _count_out(deliveries.most_at_once),
         "operator_step_ins": _count_out(deliveries.operator_step_ins),
         "reviews_asking_changes": _count_out(deliveries.reviews_asking_changes),
+        "engine_call_failures": _count_out(deliveries.engine_call_failures),
+        "engine_call_retries": _count_out(deliveries.engine_call_retries),
         "cost": deliveries.cost,
     }
     if deliveries.cost_was is not None:
@@ -1038,6 +1110,8 @@ def _deliveries_in(data: object) -> Deliveries:
         most_at_once=_count_in(data.get("most_at_once")),
         operator_step_ins=_count_in(data.get("operator_step_ins")),
         reviews_asking_changes=_count_in(data.get("reviews_asking_changes")),
+        engine_call_failures=_count_in(data.get("engine_call_failures")),
+        engine_call_retries=_count_in(data.get("engine_call_retries")),
         cost=_str(data.get("cost")),
         cost_was=_was_any(data, "cost_was"),
     )
@@ -1047,6 +1121,34 @@ def _stopped_in(data: object) -> StoppedMost:
     if not isinstance(data, Mapping):
         return StoppedMost()
     return StoppedMost(cause=_str(data.get("cause")), value=_int(data.get("value")), of=_int(data.get("of")))
+
+
+def _engine_calls_out(calls: EngineCalls) -> dict[str, object]:
+    return {
+        "by_model": [
+            {"model": model, "failures": failures, "retries": retries}
+            for model, failures, retries in calls.by_model
+        ]
+    }
+
+
+def _engine_calls_in(data: object) -> EngineCalls:
+    if not isinstance(data, Mapping):
+        return EngineCalls()
+    raw = data.get("by_model")
+    if not isinstance(raw, list):
+        return EngineCalls()
+    rows: list[tuple[str, int, int]] = []
+    for row in raw:
+        if not isinstance(row, Mapping):
+            continue
+        model = _str(row.get("model"))
+        failures = _int(row.get("failures"))
+        retries = _int(row.get("retries"))
+        if model is None or failures is None or retries is None:
+            continue
+        rows.append((model, failures, retries))
+    return EngineCalls(by_model=tuple(rows))
 
 
 def _examples_in(data: object) -> Examples:
@@ -1156,6 +1258,7 @@ __all__ = [
     "Defects",
     "Deliveries",
     "DeliveryTotals",
+    "EngineCalls",
     "Examples",
     "Need",
     "Period",

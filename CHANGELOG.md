@@ -766,6 +766,17 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   the step-1 mandatory statement includes the three insight capabilities and
   a delivery that adds or removes an acceptance test must update the backlog
   pilot statement in the same PR (t-GH-217).
+- Model-call failures and retries are logged and countable (t-GH-502, epic
+  #481): the ACP adapters journal a `session.engine_error` trace event per
+  failed model call (model, failure kind, provider/HTTP status text, attempt)
+  and a `session.engine_retried` event when a retried call recovers, retrying
+  a transient failure up to a bounded number of times so a flaky provider is
+  visible without stopping the night; only an exhausted call surfaces as an
+  `EngineError`. Two events join the closed log catalogue (LOG-R3), and the
+  iteration report folds failures and retries by model into `report.json`
+  (`engine_calls`), so the morning report answers "how many model-call
+  failures and retries last night, broken down by model" without grepping raw
+  streams.
 
 ### Changed
 

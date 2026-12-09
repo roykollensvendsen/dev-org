@@ -173,6 +173,7 @@ def build_report(sources: IterationSources) -> Report:
         slices=Slices(count=len(slices) if slices is not None else None, milestone=sources.milestone),
         deliveries=deliveries,
         stopped_most=totals.stopped_most,
+        engine_calls=totals.engine_calls,
         examples=sources.examples or Examples(),
         blind_test=blind,
         defects=sources.defects or Defects(),

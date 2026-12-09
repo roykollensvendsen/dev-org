@@ -5,7 +5,7 @@ The log is the one ordered record of everything the organization did: every pick
 ## In short
 
 - One record in one order. Every view reads it, and nothing keeps a second account of what happened.
-- One line, one fact: time, issue, a word for one of 28 kinds of event, then the text.
+- One line, one fact: time, issue, a word for one of 30 kinds of event, then the text.
 - Every start gets an end that says how it went. The log never says "delivered": it says `PR opened`, then `merged` and `closed`.
 - It never says more than it knows. What only the engine said ends in `(claimed)`, also the time, tokens and money it says it used.
 - Silence is written down. An idle loop says why nothing starts, and a silent delivery gets a `QUIET` line.
@@ -197,7 +197,7 @@ How to read it:
 
 **LOG-R2** `built` One record shape. Every event, whatever part of dev-org writes it, must reach the store as one `dev-org.event.v1` record with every field of the field table under "For programs". The store is the log: the database that holds every event. While it cannot be written, the writer keeps each event on the hub, in the same shape, in `~/.local/state/dev-org/log/kept.jsonl`. When the store answers, the kept events are written in order before anything new, and the file is emptied (OD-DEL-1). Today: three writers write three shapes, and the loop's events reach only the file `~/.config/dev-org/follow.jsonl`. See LOG-E17. Proven by `tests/test_log.py::test_a_record_carries_every_field_of_the_page_table`.
 
-**LOG-R3** `built` The list of events is closed: the 28 below. A name that is not in the list cannot be written. The list lives here, on this page, and nowhere else; a test fails when the code and the list disagree, in either direction. Where the list lives is a first guess this page owns: one generated file that the code, the tests and this page all read would serve as well. A reader that meets an unknown name prints the word `unknown event` and the name as the text, such as `unknown event  task.handover`, and never drops the record. Today: there is no list, and some names are built from a pattern at run time. See LOG-E1 and LOG-E18. Proven by `tests/test_log.py::test_the_catalogue_on_the_page_and_the_generated_file_agree`.
+**LOG-R3** `built` The list of events is closed: the 30 below. A name that is not in the list cannot be written. The list lives here, on this page, and nowhere else; a test fails when the code and the list disagree, in either direction. Where the list lives is a first guess this page owns: one generated file that the code, the tests and this page all read would serve as well. A reader that meets an unknown name prints the word `unknown event` and the name as the text, such as `unknown event  task.handover`, and never drops the record. Today: there is no list, and some names are built from a pattern at run time. See LOG-E1 and LOG-E18. Proven by `tests/test_log.py::test_the_catalogue_on_the_page_and_the_generated_file_agree`.
 
 On a phone, read the Word and Text columns; the rest is for builders.
 
@@ -214,6 +214,8 @@ On a phone, read the Word and Text columns; the rest is for builders.
 | `work.edited` | `edited` | claimed | `files` | the path, or `<k> files` when one edit touches several; a fold as LOG-R17 says |
 | `work.committed` | `committed` | checked | `commit`, `subject`, `files_changed`, `by` | the subject and ` (<n> files)`; a commit dev-org made for the engine: ` (<n> files, by dev-org)` |
 | `session.ended` | `engine done` | checked; `used` claimed | `duration_s`, `stop_reason`, `ended_by`, `commits`, `used` | `turn ended after <duration>`, or `ended by dev-org after <duration>` when dev-org ended it; then `: ` and the stop reason unless the turn simply finished; then `; <n> commits` |
+| `session.engine_error` | `engine error` | checked | `model`, `kind`, `status`, `retries` | `model <model> failed: <kind>`; failed model call, retried `<n>` times when it was exhausted; a retried call that still failed carries how many retries preceded it |
+| `session.engine_retried` | `retried` | checked | `model`, `retries` | `model <model> after <n> retr<y|ies>`; a call that failed and then succeeded, carrying how many retries preceded the recovery |
 | `checks.local` | `checks passed`, `CHECKS FAILED` | checked | `outcome`, `duration_s`, `command`, `failed` | `local checks, in <duration>`; failed: `local checks: <n> test failed (<first>), in <duration>`; out of time: `local checks did not end within <limit>` |
 | `branch.pushed` | `pushed` | checked | `branch`, `commit`, `rebased_at` | the branch; `rebased:` when the main branch had moved |
 | `pr.opened` | `PR opened` | checked | `pr`, `url`, `draft`, `labels` | `#<pr>; waits for checks; no model runs`; a draft: `#<pr>, a draft, labelled <labels>` |
@@ -243,6 +245,7 @@ The issue and the attempt number sit on the record itself, outside `payload`. A 
 | `delivery.refused` `reason` | `not_ready`: `it is not a slice marked ready`. `depends_on_open_issue`: `it depends on #12, which is still open`. `files_overlap`: `it shares files with #13, which runs`. `in_flight`: `a delivery of #13 is already in flight`. `at_limit`: `2 of 2 deliveries are running`. `loop_paused`: `the loop is paused`. `not_set_up`: `a check of dev-org doctor fails`. `done`: `the issue is closed`. `needs_operator`: `it waits for the operator`. `untrusted_text`: `someone other than the operator marked it ready or changed its text`. `node_unreachable`: `the node rented-1 does not answer`. |
 | `delivery.finished` `reason` | `PARTIAL`: `out_of_time`: `out of time, 2 of 4 criteria met`. `FAILED`: `no_change`: `the engine changed nothing`. `engine_died`: `the engine process ended`. `local_checks_failed`: `local checks failed`. `pr_checks_failed`: `checks failed on PR #22`. `conflict`: `the branch conflicts with the main branch`. `stopped`: `no_credit`: `no credit at the model provider`. `no_access`, `provider_limit`: the words of `loop.paused`. `question`: `it asked the operator`. `pr_closed`: `PR #22 was closed without a merge`. `loop_ended`: `the loop went down`. `stopped_by_operator`: `stopped by the operator`. `ready_removed`: `ready was taken off the issue`. `issue_closed`: `the issue was closed`. |
 | `session.ended` `stop_reason` | `finished`: no words. `question`: `a question`. `out_of_time`: `out of time`, as in `ended by dev-org after 30m 00s: out of time; 2 commits`. `no_credit`: `no credit`. `no_access`: `the model provider refuses the key`. `provider_limit`: `the model provider's limit is reached`. `stopped_by_operator`: `stopped by the operator`, as in `ended by dev-org after 9m 58s: stopped by the operator; 1 commit`. `ready_removed`: `ready was taken off`, as in `ended by dev-org after 9m 58s: ready was taken off; 1 commit`. `issue_closed`: `the issue was closed`. |
+| `session.engine_error` `kind` | `invalid_request`: `invalid request`. `timeout`: `timed out`. `network`: `network error`. `provider`: `the provider refused the call`. `rate_limit`: `rate limited by the provider`. A provider or HTTP error text stands in `status`. |
 | `pr.merged` `rule` | `green_complete_unprotected`: `checks green, complete, not protected`. `operator_approved`: `approved by the operator (protected: <class>)`. `by_hand`: `none; the operator merged by hand`. `status_only`: `checks green, complete; only statuses in the specification changed`. |
 | `pr.blocked` `reason` | `conflict`: `conflicts with the main branch in <n> file`. `protected`: `changes a protected class: <class>`. |
 | `operator.asked` `kind` | `question`: answered with `dev-org answer`, as `dev-org answer 15 "<your answer>"`. `approval`: answered with `dev-org approve`. `split`: `read_first` is `dev-org show 16` and `answer_with` is `dev-org approve 16`, so the line has two `next:` lines. `stopped`: answered by the command on the `next:` line; a delivery the operator stopped reads `stopped: stopped by you at 09:31`, then `next: dev-org deliver 13`. |
@@ -253,9 +256,9 @@ Every `payload` field has one type:
 
 | Field | Type and values |
 |---|---|
-| `version`, `title`, `subject`, `branch`, `url`, `asks`, `answer_with`, `text`, `command`, `error`, `session` | string, whole and uncut |
+| `version`, `title`, `subject`, `branch`, `url`, `asks`, `answer_with`, `text`, `command`, `error`, `session`, `model`, `status` | string, whole and uncut |
 | `resumes`, `next`, `read_first` | string or `null`: the command that ends a pause; the words of `then:`; the command whose output the operator reads before answering, `null` when there is none |
-| `interval_s`, `running_at_once`, `attempt_minutes`, `attempts`, `of`, `failures`, `priority`, `pr`, `passed`, `total`, `files_changed`, `commits`, `kept_events` | integer; `of` is the limit on failed attempts, 3; `failures` is how many attempts of the delivery ended `FAILED` and count against that limit when this one starts (DEL-R14), so attempt 2 after a `stopped` attempt 1 has `failures` 0 |
+| `interval_s`, `running_at_once`, `attempt_minutes`, `attempts`, `of`, `failures`, `priority`, `pr`, `passed`, `total`, `files_changed`, `commits`, `kept_events`, `retries` | integer; `of` is the limit on failed attempts, 3; `failures` is how many attempts of the delivery ended `FAILED` and count against that limit when this one starts (DEL-R14), so attempt 2 after a `stopped` attempt 1 has `failures` 0; `retries` is how many retries preceded a successful or exhausted model call |
 | every name that ends in `_s` | integer, whole seconds |
 | every name that ends in `_at`, and `ends_by` | UTC time, `YYYY-MM-DDTHH:MM:SSZ` |
 | `started_by`, `by`, `ended_by` | `operator` or `dev-org`; `ended_by` may be `engine`. `by` of `pr.merged` is `dev-org`, also when the operator approved, and `operator` only for a merge by hand. `by` of `issue.edited` is `operator` or `other`; an edit dev-org made itself is never an `issue.edited` |
@@ -710,7 +713,7 @@ How to read it: 09:20:02 CET on screen is `08:20:02Z` in the record. `causation_
 
 Number 4104 is the loop's `idle` of 09:01:05, which belongs to no issue. The edit is one event here; LOG-E1 folds it with the three that follow.
 
-**LOG-R22** `built` Within `dev-org.event.v1` the field names, the 28 event names, the required `payload` fields and their types, the codes and the exit codes change only by adding. A removal or a new meaning is `dev-org.event.v2`. A program must accept a field, an event or a code it does not know. `word`, `text`, `details` and every line for people may change, but only together with the examples on this page, in the same pull request. Today: one writer sets a schema version on the database rows. No line in the file has one, so a reader cannot tell an old shape from a new one. See LOG-E17 and LOG-E18. Proven by `tests/test_log.py::test_a_reader_accepts_unknown_fields_events_and_codes`.
+**LOG-R22** `built` Within `dev-org.event.v1` the field names, the 30 event names, the required `payload` fields and their types, the codes and the exit codes change only by adding. A removal or a new meaning is `dev-org.event.v2`. A program must accept a field, an event or a code it does not know. `word`, `text`, `details` and every line for people may change, but only together with the examples on this page, in the same pull request. Today: one writer sets a schema version on the database rows. No line in the file has one, so a reader cannot tell an old shape from a new one. See LOG-E17 and LOG-E18. Proven by `tests/test_log.py::test_a_reader_accepts_unknown_fields_events_and_codes`.
 
 | Exit code | When |
 |---|---|
@@ -729,7 +732,7 @@ Generation 1 has no `dev-org log`. Its nearest command is `dev-org follow`, and 
 | `dev-org log [<issue>]`, with `--follow` | `dev-org follow`, with `--task t-GH-13` and `--watch <seconds>` |
 | One record that every view reads | A database table, the file `~/.config/dev-org/follow.jsonl`, and a script's own text file; the views disagree |
 | One shape, with an id, a version and an arrival time | Three writers and three shapes; no line in the file has an id, a schema version or an arrival time |
-| A closed list of 28 events | No list; some names are built from a pattern; a line with no type is read as `task.progress` |
+| A closed list of 30 events | No list; some names are built from a pattern; a line with no type is read as `task.progress` |
 | An end for every start | `loop.delivered` or `loop.failed` after each pick and `loop.stopping` when the loop ends, but no view reads them as ends, and nothing ends a session; `dev-org tmux` listed 30 to 59 deliveries as running when one or none ran |
 | `merged` and `closed`; never "delivered" | `loop.delivered` after every attempt; one evening, all 20 written for real issues were failures or refusals |
 | Claimed told apart from checked | `agent_reported: true` on everything from the engine side, also the commit dev-org read itself |
