@@ -42,7 +42,7 @@ from dev_org.agents.session_steer import SessionSteer
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable
+    from collections.abc import AsyncIterator, Callable, Mapping
 
     from acp.client.connection import ClientSideConnection
 
@@ -166,6 +166,7 @@ class AcpAdapter:
         trace_path: Path | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
         model: str | None = None,
+        engine_env: Mapping[str, str] | None = None,
     ) -> None:
         """Bind the adapter to the engine command, optional ACP args, and version.
 
@@ -186,6 +187,14 @@ class AcpAdapter:
         ``config_options`` to ``new_session``; without it, OpenCode falls
         back to its free default, which is the "Free usage limit reached"
         bug. The caller chooses the model; the adapter only passes it.
+
+        ``engine_env`` is the exact environment to hand to the spawned engine
+        process, besides the owner mark and the ACP SDK's trimmed base (HOME,
+        LOGNAME, PATH, SHELL, TERM, USER). The delivery entry fills it from
+        the project settings' platform key (``ENGY_API_KEY=...``, t-GH-436);
+        the adapter never reads an ambient credential, so a foreign
+        ``OPENAI_API_KEY`` in the caller's environment is never forwarded to
+        the session.
         """
         self.command = command
         self.acp_args = acp_args
@@ -193,6 +202,7 @@ class AcpAdapter:
         self.trace_path = trace_path
         self.event_sink = event_sink
         self.model = model
+        self.engine_env = dict(engine_env or {})
         #: Observed working-tree progress per task id, recorded while the
         #: adapter waits. follow_run reads this journal; it never fabricates.
         self._progress: dict[str, list[dict[str, object]]] = {}  #: task_id -> snapshots
@@ -223,16 +233,28 @@ class AcpAdapter:
             transcript="supported",  # the reader opens this engine's store read-only
         )
 
+    def _engine_environment(self) -> dict[str, str]:
+        """The spawned engine's environment: the owner mark plus the settings' key.
+
+        Only what the settings named enters the child's environment. The ACP
+        SDK already trims the environment to a few base variables, and this
+        dict adds exactly the settings' platform key — never an ambient
+        ``OPENAI_API_KEY``, so a foreign credential in the caller's
+        environment cannot leak into the delivery session (ADR-DEV-025,
+        t-GH-436).
+        """
+        env = {OWNER_ENV: str(os.getpid())}
+        env.update(self.engine_env)
+        return env
+
     @asynccontextmanager
     async def _connection(self) -> AsyncIterator[ClientSideConnection]:
         """A connected, initialized ACP session with the agent subprocess."""
-        # The mark is added to the SDK's trimmed environment, not swapped for it:
-        # the engine still sees only the few variables the SDK passes on.
         async with spawn_agent_process(
             _Client(),
             self.command,
             *self.acp_args,
-            env={OWNER_ENV: str(os.getpid())},
+            env=self._engine_environment(),
             cwd="/tmp/opencode",
         ) as (
             conn,
@@ -1012,6 +1034,7 @@ class OpenCodeApcAdapter(AcpAdapter):
         trace_path: Path | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
         model: str | None = None,
+        engine_env: Mapping[str, str] | None = None,
     ) -> None:
         """Bind the adapter to the OpenCode command and the pinned version."""
         super().__init__(
@@ -1021,6 +1044,7 @@ class OpenCodeApcAdapter(AcpAdapter):
             trace_path=trace_path,
             event_sink=event_sink,
             model=model,
+            engine_env=engine_env,
         )
 
 
@@ -1038,10 +1062,16 @@ class HermesApcAdapter(AcpAdapter):
         trace_path: Path | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
         model: str | None = None,
+        engine_env: Mapping[str, str] | None = None,
     ) -> None:
         """Bind the adapter to the Hermes ACP command and the pinned version."""
         super().__init__(
-            command=command, version=version, trace_path=trace_path, event_sink=event_sink, model=model
+            command=command,
+            version=version,
+            trace_path=trace_path,
+            event_sink=event_sink,
+            model=model,
+            engine_env=engine_env,
         )
 
 

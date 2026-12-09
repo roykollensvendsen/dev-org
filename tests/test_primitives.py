@@ -145,6 +145,13 @@ def _stub_delivery(monkeypatch, tmp_path) -> dict:
     # A deterministic resolver standing in for the project settings' model, so
     # the test can tell the passed model from the settings model.
     monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "config-default-model"))
+    # A deterministic engine key so the entry's readiness check passes for any
+    # model (t-GH-436); the entry only needs it to be present to proceed.
+    monkeypatch.setattr(
+        cli,
+        "_resolve_engine_key",
+        staticmethod(lambda _model: cli.EngineKey(name="TEST_API_KEY", value="sk-test")),
+    )
     return captured
 
 

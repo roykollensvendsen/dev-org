@@ -1,0 +1,136 @@
+"""The ACP adapter's session environment: the settings' engine key, never an ambient one.
+
+t-GH-436 (ADR-DEV-025): the delivery engine's session must authenticate with
+the project's own engine platform key (a line such as ``ENGY_API_KEY=<sk-...>``
+in dev-org's ``keys.env``), never with an ambient ``OPENAI_API_KEY`` or with
+opencode's ``auth.json``. These tests pin how the adapter hands the settings'
+key to the spawned engine and prove that a foreign ``OPENAI_API_KEY`` in the
+caller's environment is never forwarded to the session.
+
+The engine is spawned through the ACP SDK, which already trims the environment
+to a few base variables plus what the caller passes; the adapter passes exactly
+its ``engine_env`` (the settings' key) and the owner mark, so the child's
+environment holds the settings' key and nothing ambient. The tests capture the
+env the SDK would receive through a fake ``spawn_agent_process``, so no engine
+process starts and no provider is called (DEL-R38).
+"""
+
+from __future__ import annotations
+
+import asyncio
+from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING
+
+from dev_org.agents.acp_adapter import OWNER_ENV, AcpAdapter, OpenCodeApcAdapter
+
+if TYPE_CHECKING:
+    import pytest
+
+
+def _adapter(**kwargs: object) -> AcpAdapter:
+    """A minimal ACP adapter with a fake engine command (never spawned here)."""
+    return AcpAdapter(command="fake-acp", version="test", **kwargs)
+
+
+def test_the_session_environment_holds_the_settings_key_and_the_owner_mark() -> None:
+    """The spawned session's environment carries the settings' key and the owner mark.
+
+    The adapter never invents credentials: the environment it builds is the
+    owner mark (so the clean-up knows the process is dev-org's) plus exactly
+    the ``engine_env`` the settings resolved (t-GH-436).
+    """
+    adapter = _adapter(model="engy/deepseek-v4-flash-0731", engine_env={"ENGY_API_KEY": "sk-engy-x"})
+    env = adapter._engine_environment()  # noqa: SLF001 - direct contract test
+    assert env["ENGY_API_KEY"] == "sk-engy-x"
+    assert OWNER_ENV in env
+    assert env[OWNER_ENV].isdigit()
+
+
+def test_default_engine_environment_never_carries_an_ambient_credential(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With no settings' key, the session env carries nothing ambient.
+
+    Even when the caller's own environment holds a credential, the spawned
+    session's environment is built only from the settings (here: none), never
+    copied from ``os.environ`` — the 4.-5.12. silent-ambient-fallback mode
+    cannot recur (t-GH-436).
+    """
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-foreign-ambient")
+    adapter = _adapter(model="engy/deepseek-v4-flash-0731")
+    env = adapter._engine_environment()  # noqa: SLF001 - direct contract test
+    assert "OPENAI_API_KEY" not in env
+    assert set(env) == {OWNER_ENV}
+
+
+def test_the_settings_can_name_openai_as_the_platform_key() -> None:
+    """A settings key named ``OPENAI_API_KEY`` is passed through (the "unless the settings named it" case).
+
+    The strip rule is not absolute: if the settings name ``OPENAI_API_KEY``
+    (a model whose provider is openai), the session carries it, because it is
+    then dev-org's own key, not a foreign one (t-GH-436).
+    """
+    adapter = _adapter(model="openai/gpt-5", engine_env={"OPENAI_API_KEY": "sk-openai-settings"})
+    env = adapter._engine_environment()  # noqa: SLF001 - direct contract test
+    assert env["OPENAI_API_KEY"] == "sk-openai-settings"
+    assert OWNER_ENV in env
+
+
+def _spawn_fake(captured: dict[str, object]):
+    """An async-context fake for ``spawn_agent_process`` that records the env.
+
+    The real spawn path builds its env and passes it as ``env=``; this fake
+    records exactly that env so the test can prove what the engine subprocess
+    would receive, without starting one (DEL-R38).
+    """
+
+    @asynccontextmanager
+    async def fake_spawn(
+        to_client: object,
+        command: str,
+        *args: str,
+        env: dict[str, str] | None = None,
+        cwd: str | None = None,
+    ):
+        del to_client, command, args, cwd
+        captured["env"] = env
+
+        class FakeConn:
+            async def initialize(self, protocol_version: int = 1) -> None:
+                del protocol_version
+
+        yield FakeConn(), object()
+
+    return fake_spawn
+
+
+def test_the_spawned_session_receives_the_settings_key_and_not_a_foreign_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The real spawn call passes the settings' key and strips a foreign OPENAI_API_KEY.
+
+    This drives the adapter's actual ``_connection`` (the same seam every
+    delivery session starts through) with a fake ``spawn_agent_process``, so
+    it proves the environment handed to the engine subprocess holds the
+    settings' key and that a foreign ambient ``OPENAI_API_KEY`` is not among
+    it (t-GH-436, AC: the spawned session's environment holds the settings'
+    key and a run with a foreign OPENAI_API_KEY still uses it).
+    """
+    captured: dict[str, object] = {}
+    monkeypatch.setattr("dev_org.agents.acp_adapter.spawn_agent_process", _spawn_fake(captured))
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-foreign-ambient")
+    adapter = OpenCodeApcAdapter(
+        model="engy/deepseek-v4-flash-0731", engine_env={"ENGY_API_KEY": "sk-engy-settings"}
+    )
+
+    async def _open() -> None:
+        async with adapter._connection() as conn:  # noqa: SLF001 - direct contract test
+            del conn
+
+    asyncio.run(_open())
+
+    env = captured["env"]
+    assert isinstance(env, dict)
+    assert env["ENGY_API_KEY"] == "sk-engy-settings"
+    assert env[OWNER_ENV].isdigit()
+    assert "OPENAI_API_KEY" not in env

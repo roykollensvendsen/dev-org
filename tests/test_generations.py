@@ -23,6 +23,23 @@ from dev_org.state import generations
 SPEC = pathlib.Path(__file__).parent.parent / "spec" / "generations.md"
 
 
+def _settings_in_place(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, *, key: str = "ENGY_API_KEY=sk-test"
+) -> None:
+    """Point doctor's settings at temporary files with the engine key in place.
+
+    The engine key's row (t-GH-436) reads the settings' model and dev-org's
+    own keys.env; point both at temporary files so the CLI doctor tests are
+    deterministic wherever they run, and carry the key by default.
+    """
+    config = tmp_path / "config.toml"
+    config.write_text('[project]\nmodel = "engy/test-model"\n', encoding="utf-8")
+    monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", config)
+    keys = tmp_path / "keys.env"
+    keys.write_text(f"{key}\n", encoding="utf-8")
+    monkeypatch.setattr(service, "KEYS_FILE", keys)
+
+
 def _block(marker: str, fence: str) -> str:
     text = SPEC.read_text()
     found = re.search(rf"```{fence}\n(.*?)```", text[text.index(marker) :], re.DOTALL)
@@ -223,6 +240,7 @@ def _all_checks_ok(monkeypatch):
 def test_the_command_prints_the_two_lines(tmp_path, monkeypatch, capsys, candidate_twin):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(service, "checkout_staleness", lambda: None)  # no live checkout (DEL-R38)
+    _settings_in_place(monkeypatch, tmp_path)  # no engine-key row (t-GH-436)
     root = generations.generations_root()
     generations.install_generation(root, 2, candidate_twin)
     (root / "current").symlink_to("2")
@@ -238,6 +256,7 @@ def test_the_command_prints_the_two_lines(tmp_path, monkeypatch, capsys, candida
 def test_the_command_fails_on_a_broken_current(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(service, "checkout_staleness", lambda: None)  # no live checkout (DEL-R38)
+    _settings_in_place(monkeypatch, tmp_path)  # no engine-key row (t-GH-436)
     root = generations.generations_root()
     (root / "1").mkdir(parents=True)
     (root / "current").symlink_to("9")
@@ -260,6 +279,7 @@ def test_doctor_names_a_stale_checkout_in_the_program_row(capsys, monkeypatch, t
         "checkout_staleness",
         lambda: CheckoutStatus(head="abc1234", needed="def5678", behind=True),
     )
+    _settings_in_place(monkeypatch, tmp_path)  # the engine key is in place (t-GH-436)
     assert cli.main(["doctor"]) == 1
     out = " ".join(capsys.readouterr().out.splitlines())
     assert "behind origin/main" in out
@@ -285,3 +305,70 @@ def test_doctor_reports_a_current_checkout_ok(capsys, monkeypatch, tmp_path):
     out = capsys.readouterr().out.splitlines()
     assert out[0].startswith("all 14 in place")
     assert not any(line.startswith("  program    MISSING") for line in out)
+
+
+# The engine platform key finding on the model row (CLI-R24, DEL-R32; t-GH-436)
+# ---------------------------------------------------------------------------
+
+
+def _rows_with_real_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The DEL-E2 checks all in place except the model row, which is the real one.
+
+    The model row reads the settings' engine platform key (ADR-DEV-025,
+    t-GH-436); the other thirteen checks are stubbed ``ok`` so the engine-key
+    finding is proven without reaching GitHub or starting an engine
+    (DEL-R38).
+    """
+
+    def rows() -> list[doctor.Row]:
+        return [
+            doctor._check_model()  # noqa: SLF001 - the seam under test
+            if name == "model"
+            else doctor.Row(name=name, state="ok", found="ok")
+            for name in doctor.CHECK_NAMES
+        ]
+
+    monkeypatch.setattr(doctor, "_rows", rows)
+
+
+def test_doctor_names_a_missing_engine_key_in_the_model_row(capsys, monkeypatch, tmp_path):
+    """A missing engine platform key is named in advance, as a MISSING model row.
+
+    Before t-GH-436 the failure appeared only at the first engine session of a
+    delivery; doctor's model row now names the key's name and file with the
+    way to fix it, and exits 1 because a delivery needs it (CLI-R24, DEL-R32).
+    """
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    _settings_in_place(monkeypatch, tmp_path, key="GITHUB_APP_ID=1234")  # no ENGY_API_KEY line
+    _rows_with_real_model(monkeypatch)
+
+    assert cli.main(["doctor"]) == 1
+    out = " ".join(capsys.readouterr().out.splitlines())
+    assert "MISSING" in out
+    assert "ENGY_API_KEY is missing from" in out
+    assert "keys.env" in out
+    assert "add ENGY_API_KEY=<sk-engy-...> to it" in out
+
+
+def test_doctor_names_an_empty_engine_key_as_missing(capsys, monkeypatch, tmp_path):
+    """An empty key line is a finding too: a line with no key cannot authenticate."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    _settings_in_place(monkeypatch, tmp_path, key="ENGY_API_KEY=")
+    _rows_with_real_model(monkeypatch)
+
+    assert cli.main(["doctor"]) == 1
+    out = " ".join(capsys.readouterr().out.splitlines())
+    assert "ENGY_API_KEY is empty in" in out
+    assert "MISSING" in out
+
+
+def test_doctor_prints_no_engine_key_finding_when_it_is_in_place(capsys, monkeypatch, tmp_path):
+    """A usable settings key is not a finding and keeps the exit code."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    _settings_in_place(monkeypatch, tmp_path)  # ENGY_API_KEY present
+    _rows_with_real_model(monkeypatch)
+
+    assert cli.main(["doctor"]) == 0
+    out = " ".join(capsys.readouterr().out.splitlines())
+    assert "MISSING" not in out
+    assert "engy/test-model is set, and the engine uses it" in out

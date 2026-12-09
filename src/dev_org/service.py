@@ -941,7 +941,7 @@ def _delivery_sink() -> OpenCodeApcAdapter | None:
     channel passes the recipient's session id as ``recipient``.
     """
     try:
-        return OpenCodeApcAdapter(model=_engine_model())
+        return OpenCodeApcAdapter(model=_engine_model(), engine_env=_engine_env(_engine_model()))
     except Exception:  # noqa: BLE001 - a missing sink never fails the channel
         return None
 
@@ -2244,6 +2244,84 @@ def _engine_model() -> str | None:
     return None
 
 
+def _platform_key_name(model: str | None) -> str | None:
+    """The engine platform key's name in keys.env, from a model's provider.
+
+    A model names its engine platform as the part before the first ``/``:
+    ``engy/deepseek-v4-flash-0731`` reads the ``ENGY_API_KEY`` line of
+    dev-org's own ``keys.env`` (ADR-DEV-025, the convention Roy's projects
+    already use for ``CHUTES_API_KEY``, ``TARGON_API_KEY`` and
+    ``ENGY_API_KEY``). A model with no provider (``deepseek-v4-flash``)
+    names no key, so the delivery is refused rather than left to fall back
+    to an ambient credential.
+    """
+    if not model or "/" not in model:
+        return None
+    provider, _, _ = model.partition("/")
+    provider = provider.strip()
+    if not provider:
+        return None
+    token = re.sub(r"[^A-Za-z0-9]+", "_", provider).upper()
+    return f"{token}_API_KEY"
+
+
+@dataclass(frozen=True)
+class EngineKey:
+    """The settings' engine platform key, or the finding when it is not usable.
+
+    ``name`` is the key's name in ``keys.env`` (for example ``ENGY_API_KEY``);
+    ``value`` is the key itself, or None when it is not usable; ``reason``
+    says why it is not usable (``missing``, ``empty``, ``unreadable``, or the
+    model naming no platform) and is None when the key is in place. The value
+    is never printed or logged: a row or refusal names the key's name and its
+    file, never its value (CLI-R24).
+    """
+
+    name: str
+    value: str | None = None
+    reason: str | None = None
+
+
+def _resolve_engine_key(model: str | None) -> EngineKey | None:
+    """The settings' engine platform key for a model, or None when unnamed.
+
+    None when the model names no provider: there is no key to name, and the
+    model's own finding owns that (DEL-R41). Otherwise an :class:`EngineKey`
+    whose ``value`` is set when the key is usable and whose ``reason`` names
+    why it is not when it is not. The file is dev-org's own ``keys.env``, so
+    a delivery never depends on the ambient environment or on opencode's
+    ``auth.json`` (ADR-DEV-025, t-GH-436).
+    """
+    name = _platform_key_name(model)
+    if name is None:
+        return None
+    try:
+        lines = KEYS_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        return EngineKey(name=name, reason=f"{KEYS_FILE} cannot be read: {error}")
+    for line in lines:
+        if line.startswith(f"{name}="):
+            value = line.split("=", 1)[1].strip()
+            if value:
+                return EngineKey(name=name, value=value)
+            return EngineKey(name=name, reason=f"{name} is empty in {KEYS_FILE}")
+    return EngineKey(name=name, reason=f"{name} is missing from {KEYS_FILE}")
+
+
+def _engine_env(model: str | None) -> dict[str, str]:
+    """The environment the settings add to a spawned engine session.
+
+    Exactly the settings' platform key when it is usable, else empty — never
+    an ambient ``OPENAI_API_KEY`` (ADR-DEV-025): a delivery's session is
+    authenticated by the key the settings name, not by whatever the caller's
+    environment happened to carry.
+    """
+    key = _resolve_engine_key(model)
+    if key is None or key.value is None:
+        return {}
+    return {key.name: key.value}
+
+
 def _delivery_lease(*, external_id: str, run_token: str) -> tuple[str, dict[str, object]]:
     """The delivery's durable lease: its stable claim key and claim.
 
@@ -2347,7 +2425,7 @@ def _dispatched_engine(
     return dispatched
 
 
-def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: C901, PLR0911, PLR0915 - the entry owns every refusal before the run
+def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns every refusal before the run
     """Shared delivery setup and run; the exit code."""
     # The delivery/merge/publish surface is the operator's hub mandate (issue
     # #211): a session or node context that attempts it is refused before any
@@ -2381,6 +2459,33 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         print(f"error: {external_id} was not delivered: no model is named")  # noqa: T201
         print(f"  why:  [project] model is missing from {PROJECT_SETTINGS_FILE}")  # noqa: T201
         print(f"  next: add it there, or run dev-org deliver {number} --model <model>")  # noqa: T201
+        return 1
+    # The engine's platform key is the settings' own, never the ambient
+    # environment's (ADR-DEV-025, t-GH-436): a delivery whose model names no
+    # platform, or whose key is missing, empty, or unreadable, is refused here
+    # with one clear error — before any lease is claimed and before any engine
+    # session starts. This is the 4.-5.12. night's failure made visible: the
+    # engine fell back to a foreign OPENAI_API_KEY silently; today nothing
+    # starts until dev-org can name the key it will authenticate with.
+    engine_key = _resolve_engine_key(chosen_model)
+    if engine_key is None or engine_key.value is None:
+        if engine_key is None:
+            print(f"error: {external_id} was not delivered: the model names no engine platform")  # noqa: T201
+            print(  # noqa: T201
+                f"  why:  {chosen_model!r} has no provider, so dev-org cannot name an engine key"
+            )
+            print(  # noqa: T201
+                f"  next: use a provider/model model, or add a key line to {KEYS_FILE}"
+            )
+        else:
+            print(  # noqa: T201
+                f"error: {external_id} was not delivered: no engine key is set"
+            )
+            print(f"  why:  {engine_key.reason}")  # noqa: T201
+            print(  # noqa: T201
+                f"  next: add {engine_key.name}=<sk-{engine_key.name.removesuffix('_API_KEY').lower()}-...> "
+                f"to {KEYS_FILE}, or run dev-org doctor"
+            )
         return 1
     app_id = _read_key("GITHUB_APP_ID")
     if not app_id or not PEM_FILE.exists():
@@ -2426,7 +2531,14 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     # the adapter as the engine's own session setting, so the engine never
     # falls back to a model of its own (DEL-R41, issue #151).
     engine: EngineAdapter = OpenCodeApcAdapter(
-        trace_path=trace, event_sink=_durable_event_sink(), model=chosen_model
+        trace_path=trace,
+        event_sink=_durable_event_sink(),
+        model=chosen_model,
+        # The engine's session authenticates with the settings' platform key,
+        # never an ambient credential (ADR-DEV-025, t-GH-436). The key was
+        # resolved above; the adapter only puts it into the spawned session's
+        # environment.
+        engine_env=_engine_env(chosen_model),
     )
     # Named remote-node dispatch (issue #201, ADR-DEV-018): when the caller
     # names a remote node on the delivery verbs, the engine session is routed
