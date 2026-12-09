@@ -576,6 +576,10 @@ The candidate database, test board, queue, and CI state are separate from active
 
 Thus dev-org can get better at improving its own ways of working, but a separate approval and activation boundary controls which changes become permanent in the active organization.
 
+### 9.4 The intervention learning rule
+
+Manual intervention is itself evidence. Every time an operator, the supervising role, or the tilsyn fixes something by hand — releasing a partial pull request, merging a stale one, clearing a false blockage, repairing a malformed body, preserving an abandoned worktree — the intervention must be converted in the same pass into a rule or mechanism that makes the class unnecessary: a delivery issue, an acceptance criterion on an existing issue, or a specification change through the operator. The conversion is recorded (intervention → issue or rule) in the same report that describes the intervention. A class that already has a standing mechanism may be handled by the mechanism; a class that needed a second manual handling is a fault to report, because the conversion was missed. (2026-12-09 observation: thirteen manual interventions were each converted that same day into #564, #566, #574, #575, #578, #580 and the queue rules of section 3; the supervising protocol carries the rule as step 5b until this paragraph lands.)
+
 Bootstrap happens stepwise:
 
 1. **Manually built core.** Implement the workflow in section 10 and confirm it on one small issue. Use GitHub Projects v2/Issues, OpenCode, and CI with human review. No automatic merging or rollout.
