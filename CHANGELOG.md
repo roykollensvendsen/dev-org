@@ -23,6 +23,24 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   class, and is not held back (DEL-R21). The thin whole-course `start
   --once` path carries it; both behaviours are proven in
   `tests/test_seams.py`.
+- The loop runs a second delivery in parallel on a machine with idle
+  capacity: up to `--max-concurrent` deliveries (DEL-R15's two) can be
+  `running` at once on their own lanes, started while the first is still
+  in flight, exactly when the board holds a second eligible issue whose
+  expected files do not overlap the lanes (issue #463, epic #198; DEL-R15
+  in the outside-in specification). Each started delivery runs on its own
+  lane thread, and `loop.picked`/`loop.delivered` name the lane; a lane
+  finishing frees its files and its slot for the next cycle. Never more
+  than `--max-concurrent` deliveries run at once: a lane-full loop refuses
+  a further start with a reason naming the running count, and the
+  interference gate (issue #335) holds a candidate whose expected files
+  overlap an in-flight lane until that lane frees. The durable per-issue
+  lease and the in-process `_started` guard are unchanged, so a restart
+  after either lane ran never starts a second owner, and no two deliveries
+  touch one file. The one-pass `work`/`start` surface (without `--loop`)
+  stays synchronous and single-lane.
+
+
 - One screen answers the watch's agenda, `dev-org health` (issue #542, the
 - The loop's switches, `dev-org start` and `dev-org stop` (issue #396, epic
   #198; CLI-R26): a bare `dev-org start` takes the loop to `running` and a

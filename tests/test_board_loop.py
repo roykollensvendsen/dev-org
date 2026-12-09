@@ -14,6 +14,8 @@ import dataclasses
 import json
 import subprocess
 import tempfile
+import threading
+import time
 
 import pytest
 
@@ -1199,6 +1201,220 @@ def test_the_staleness_probe_reads_a_real_git_repo(tmp_path) -> None:
     assert behind.head == head_sha
     assert behind.needed == needed_sha
     assert behind.head != behind.needed
+
+
+# ---------------------------------------------------------------------------
+# t-GH-463: the two delivery lanes (DEL-R15)
+# ---------------------------------------------------------------------------
+
+
+class _ParallelRun:
+    """Drive a BoardLoop on a background thread so blocked lanes can be watched.
+
+    ``deliver`` in the loop blocks until the test releases its lane; running
+    ``run()`` on a thread lets the test inspect what is in flight and then
+    release the lanes, so concurrency is proven, not just assumed.
+    """
+
+    def __init__(self, loop: BoardLoop, *, max_cycles: int) -> None:
+        self.loop = loop
+        self.max_cycles = max_cycles
+        self.deliveries = 0
+        self.done = threading.Event()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self) -> None:
+        self.deliveries = self.loop.run(max_cycles=self.max_cycles, sleep=lambda _seconds: None, interval_s=0)
+        self.done.set()
+
+    def start(self) -> _ParallelRun:
+        """Begin the loop on its own thread."""
+        self.thread.start()
+        return self
+
+    def stop(self) -> _ParallelRun:
+        """Ask the loop to stop at its next cycle boundary (safe to call anytime)."""
+        self.loop.request_stop()
+        return self
+
+    def join(self, timeout: float = 10) -> _ParallelRun:
+        """Wait for the loop's run to finish."""
+        self.thread.join(timeout)
+        return self
+
+
+def _blocking_deliver(releases: dict[str, threading.Event], observed: list[frozenset[str]]):
+    """A deliver that records which issues are in flight together, then blocks.
+
+    ``observed`` collects one frozenset of in-flight external ids each time a
+    delivery starts, so a test can assert whether a second lane joined the
+    first, and that never more than two are in flight at once.
+    """
+    active: list[str] = []
+
+    def deliver(chosen: BoardIssue) -> str:
+        active.append(chosen.external_id)
+        observed.append(frozenset(active))
+        releases[chosen.external_id].wait(timeout=10)
+        active.remove(chosen.external_id)
+        return f"PR-{chosen.external_id}"
+
+    return deliver
+
+
+def _wait_for(samples: list[frozenset[str]], condition, timeout: float = 5) -> bool:
+    """Poll ``samples`` until ``condition`` holds over some sample, or timeout."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if any(condition(sample) for sample in samples):
+            return True
+        time.sleep(0.005)
+    return any(condition(sample) for sample in samples)
+
+
+def test_two_non_overlapping_eligible_issues_run_concurrently():
+    """AC1/DEL-R15: a second delivery starts while the first is still in flight.
+
+    The board holds two non-overlapping eligible issues. The loop must start
+    the second on its own lane while the first has not finished, so both are
+    in flight at once (the whole point of t-GH-463's second lane).
+    """
+    releases = {"1": threading.Event(), "2": threading.Event()}
+    observed: list[frozenset[str]] = []
+    board = [
+        issue("1", labels=("prio:1",), body="## Expected files\n- src/a.py\n"),
+        issue("2", labels=("prio:1",), body="## Expected files\n- src/b.py\n"),
+    ]
+    loop = BoardLoop(fetch=lambda: list(board), deliver=_blocking_deliver(releases, observed))
+    run = _ParallelRun(loop, max_cycles=4).start()
+
+    # The second lane joined while the first was still in flight: two lanes.
+    assert _wait_for(observed, lambda sample: sample == frozenset({"1", "2"}))
+    releases["1"].set()
+    releases["2"].set()
+    run.join()
+    assert run.deliveries == 2
+
+
+def test_overlapping_second_candidate_waits_for_the_first_lane():
+    """AC5: an overlapping second candidate waits; it never starts in parallel.
+
+    Two issues share ``src/shared.py``. While the first delivery runs, the
+    interference gate (issue #335) holds the second: the observed in-flight set
+    never has more than one element, and the second only starts once the first
+    releases its lane.
+    """
+    releases = {"1": threading.Event(), "2": threading.Event()}
+    observed: list[frozenset[str]] = []
+    board = [
+        issue("1", labels=("prio:2",), body="## Expected files\n- src/shared.py\n"),
+        issue("2", labels=("prio:1",), body="## Expected files\n- src/shared.py\n"),
+    ]
+    loop = BoardLoop(fetch=lambda: list(board), deliver=_blocking_deliver(releases, observed))
+    run = _ParallelRun(loop, max_cycles=None).start()
+
+    # The first (highest-priority) delivery is in flight; the second must not
+    # join it now, because both want the same file.
+    assert _wait_for(observed, lambda sample: sample == frozenset({"2"}))
+    time.sleep(0.05)
+    assert all(len(sample) == 1 for sample in observed)  # never in parallel
+    releases["2"].set()  # release the one in flight
+    # Once its lane is free, the overlapping peer is eligible and starts.
+    assert _wait_for(observed, lambda sample: sample == frozenset({"1"}))
+    releases["1"].set()
+    run.stop().join()
+    assert run.deliveries == 2  # both eventually delivered, never together
+
+
+def test_a_third_candidate_waits_when_two_lanes_are_busy():
+    """AC5/DEL-R15: never more than two concurrent deliveries.
+
+    Three non-overlapping eligible issues. The loop fills two lanes; the third
+    must wait even though nothing overlaps it, because ``max_concurrent`` is 2.
+    Once a lane frees, the third joins it.
+    """
+    releases = {"1": threading.Event(), "2": threading.Event(), "3": threading.Event()}
+    observed: list[frozenset[str]] = []
+    board = [
+        issue("1", labels=("prio:1",), body="## Expected files\n- src/a.py\n"),
+        issue("2", labels=("prio:1",), body="## Expected files\n- src/b.py\n"),
+        issue("3", labels=("prio:1",), body="## Expected files\n- src/c.py\n"),
+    ]
+    loop = BoardLoop(fetch=lambda: list(board), deliver=_blocking_deliver(releases, observed))
+    run = _ParallelRun(loop, max_cycles=None).start()
+
+    # Two lanes fill. The third never runs while two are busy.
+    assert _wait_for(observed, lambda sample: sample == frozenset({"1", "2"}))
+    time.sleep(0.05)
+    assert not any(3 in sample for sample in observed)  # the third waits
+    releases["1"].set()  # free one lane
+    # The third joins the remaining lane once one frees.
+    assert _wait_for(observed, lambda sample: sample == frozenset({"2", "3"}))
+    releases["2"].set()
+    releases["3"].set()
+    run.stop().join()
+    assert run.deliveries == 3
+    assert not any(len(sample) > 2 for sample in observed)  # never three at once
+
+
+def test_a_restart_does_not_double_start_either_lane():
+    """AC5: a restart after both lanes ran does not start a second owner.
+
+    Two non-overlapping issues are delivered in parallel; the board is
+    re-fetched with both issues now carrying a branch (their durable lease),
+    and a fresh loop must not re-start either lane.
+    """
+    releases = {"1": threading.Event(), "2": threading.Event()}
+    observed: list[frozenset[str]] = []
+    board = [
+        issue("1", labels=("prio:1",), body="## Expected files\n- src/a.py\n"),
+        issue("2", labels=("prio:1",), body="## Expected files\n- src/b.py\n"),
+    ]
+    first = BoardLoop(fetch=lambda: list(board), deliver=_blocking_deliver(releases, observed))
+    run = _ParallelRun(first, max_cycles=4).start()
+    assert _wait_for(observed, lambda sample: sample == frozenset({"1", "2"}))
+    releases["1"].set()
+    releases["2"].set()
+    run.join()
+    assert run.deliveries == 2
+
+    # "Restart": a fresh loop over a board where both issues now have a branch.
+    restarted: list[str] = []
+    fresh_board = [
+        issue("1", labels=("prio:1",), body="## Expected files\n- src/a.py\n", has_branch=True),
+        issue("2", labels=("prio:1",), body="## Expected files\n- src/b.py\n", has_branch=True),
+    ]
+    second = BoardLoop(fetch=lambda: list(fresh_board), deliver=lambda c: restarted.append(c.external_id))
+    deliveries = second.run(max_cycles=3, sleep=lambda _s: None, interval_s=0)
+    assert deliveries == 0
+    assert restarted == []
+
+
+def test_two_lane_picked_and_delivered_events_name_the_lane():
+    """AC4: ``loop.picked``/``loop.delivered`` events name each delivery's lane."""
+    releases = {"1": threading.Event(), "2": threading.Event()}
+    observed: list[frozenset[str]] = []
+    events: list[tuple[str, dict[str, object]]] = []
+    board = [
+        issue("1", labels=("prio:1",), body="## Expected files\n- src/a.py\n"),
+        issue("2", labels=("prio:1",), body="## Expected files\n- src/b.py\n"),
+    ]
+    loop = BoardLoop(
+        fetch=lambda: list(board),
+        deliver=_blocking_deliver(releases, observed),
+        on_event=lambda t, p: events.append((t, p)),
+    )
+    run = _ParallelRun(loop, max_cycles=4).start()
+    assert _wait_for(observed, lambda sample: sample == frozenset({"1", "2"}))
+    picked = [p for t, p in events if t == "loop.picked"]
+    assert {p["external_id"] for p in picked} == {"1", "2"}
+    assert {p.get("lane") for p in picked} == {"a", "b"}  # two distinct lanes
+    releases["1"].set()
+    releases["2"].set()
+    run.join()
+    delivered = [p for t, p in events if t == "loop.delivered"]
+    assert {p["external_id"] for p in delivered} == {"1", "2"}
+    assert {p.get("lane") for p in delivered} == {"a", "b"}
 
 
 def _git_sha(checkout) -> str:

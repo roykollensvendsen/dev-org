@@ -341,6 +341,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             ("--max-cycles",),
             "stop the loop after this many cycles (default: run until interrupted)",
         ),
+        Option(
+            ("--max-concurrent",),
+            "how many deliveries the loop may run at once (DEL-R15: default 2)",
+            default=2,
+        ),
     ),
     "workload": (
         Option(
