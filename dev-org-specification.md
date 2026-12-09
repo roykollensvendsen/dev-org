@@ -82,9 +82,12 @@ the running process diverge on what is eligible, the divergence is a fault class
 detect and correct, not a condition to tolerate. In particular, a process must not
 keep treating an issue as in flight after the issue is completed and closed on the
 board, and it must never freeze a priority chain on files it believes are held when
-no open PR, branch, or live delivery holds them (2026-12-09 observation: a loop kept
-a completed issue's files in memory and blocked the prio:1 chain for hours while a
-fresh process saw the issue as ready).
+no open PR, branch, or live delivery holds them. The report commands answer the same
+gates as the selection, so a fresh view cannot drift into a second, weaker opinion
+(2026-12-09 observation: six priority-one issues stood unpickable for a day because
+their bodies failed the selection's grammar, the read commands reported them ready,
+and the divergence was only resolved by correcting the bodies and the oracles —
+restarting the running process changed nothing).
 
 ### Only grammar-valid issues enter the queue
 
