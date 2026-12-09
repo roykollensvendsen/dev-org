@@ -43,7 +43,7 @@ from dev_org.agents.session_history import (
     transcript_supported,
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
-from dev_org.core.board import BoardIssue, eligible, parse_blocked_by, select
+from dev_org.core.board import BoardIssue, eligible, parse_blocked_by, select, slice_reasons
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 from dev_org.core.board_states import BoardKeeper, IssueFacts
 from dev_org.core.board_states import stamp as board_stamp
@@ -2776,6 +2776,18 @@ def start_once(args: argparse.Namespace) -> int:
     return _start_once_seamed(args, clock, board_dir, github_dir, script)
 
 
+def _first_slice_reason(issue: BoardIssue, peers: list[BoardIssue]) -> str | None:
+    """The first slice reason an issue is held, or None when it is clear.
+
+    The loop's ``skip_reason`` contract (issue #444 AC1): the readiness
+    rules are the same ``slice_reasons`` its default selector ``pick``
+    applies, so the ``loop.skipped`` trace trail names the same hold the
+    pick would have made, in the same words.
+    """
+    reasons = slice_reasons(issue, peers)
+    return reasons[0] if reasons else None
+
+
 def _start_once_default(args: argparse.Namespace) -> int:
     """One look with the real board and the real engine: the default (GEN-R44).
 
@@ -2792,6 +2804,9 @@ def _start_once_default(args: argparse.Namespace) -> int:
         fetch=lambda: _fetch_open_issues(args.repo),
         deliver=deliver,
         on_event=_loop_event_sink(),
+        # Report every issue this look holds and why, so the trace trail is
+        # complete (issue #444 AC1): same readiness rules as the pick.
+        skip_reason=_first_slice_reason,
     )
     chosen = loop.run_once()
     if chosen is None:

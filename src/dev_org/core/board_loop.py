@@ -108,6 +108,7 @@ class BoardLoop:
         keep_board: Callable[[list[BoardIssue]], None] | None = None,
         held_issues: Callable[[], Mapping[str, str]] | None = None,
         check_checkout: Callable[[], CheckoutStatus | None] | None = None,
+        skip_reason: Callable[[BoardIssue, list[BoardIssue]], str | None] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -152,6 +153,17 @@ class BoardLoop:
         when it reports ``behind``, so a stale checkout never delivers work
         under rules it no longer has. Wiring the git comparison is the
         caller's job (the CLI); the loop knows only the contract.
+
+        ``skip_reason`` is the audit-tail contract (issue #444, AC1): a
+        callable that says, for each open issue the selection will not pick,
+        why it waits, or None when it is clear. When given, the loop emits a
+        ``loop.skipped`` event naming the issue and that reason before the
+        pick, so the full event trail — every ``loop.picked``, every
+        ``loop.skipped`` with its reason, every ``loop.delivered`` — is
+        auditable. The caller wires it to the same readiness function its
+        ``select_fn`` uses (the CLI and the constructed-backlog runner pass
+        the slice reasons); it is optional so an embedder that only needs the
+        selection keeps the old surface.
         """
         self.fetch = fetch
         self.deliver = deliver
@@ -162,6 +174,7 @@ class BoardLoop:
         self.keep_board = keep_board
         self.held_issues = held_issues
         self.check_checkout = check_checkout
+        self.skip_reason = skip_reason
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
         self._running_issues: list[int] = []
@@ -315,6 +328,8 @@ class BoardLoop:
         if held_filtered is None:
             return None
         candidates = held_filtered
+
+        self._report_skips(candidates, issues)
 
         def report_skip(issue: BoardIssue, reason: str) -> None:
             self._emit(
@@ -494,6 +509,25 @@ class BoardLoop:
     def _emit(self, event_type: str, payload: dict[str, object]) -> None:
         """Send one loop event to the audit sink."""
         self.on_event(event_type, payload)
+
+    def _report_skips(self, candidates: list[BoardIssue], issues: list[BoardIssue]) -> None:
+        """Report every candidate the selection will not pick, with its reason.
+
+        Issue #444 AC1: the event trail names the hold instead of dropping it
+        silently, so the loop's whole choice is auditable. Only a candidate
+        the caller's ``skip_reason`` readiness function says must wait is
+        skipped here; a clear candidate is picked or interference-skipped
+        below by the selection.
+        """
+        if self.skip_reason is None:
+            return
+        for issue in candidates:
+            reason = self.skip_reason(issue, issues)
+            if reason is not None:
+                self._emit(
+                    "loop.skipped",
+                    {"external_id": issue.external_id, "title": issue.title, "reason": reason},
+                )
 
 
 def _issue_number(issue: BoardIssue) -> int | None:

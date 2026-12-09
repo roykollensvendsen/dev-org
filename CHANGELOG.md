@@ -7,6 +7,24 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- The constructed-backlog regression suite runs the whole loop end to end
+  (issue #444, epic #198). A scenario runner under `tests/backlog/` builds
+  a constructed backlog — issues as files, labels, expected files,
+  priorities — runs the BoardLoop through the file-based board adapter
+  (`LocalBoard` / `--repo local:<dir>`), and asserts the full event trail
+  (`loop.picked`, `loop.skipped` with its reason, `loop.delivered`). To
+  make that trail complete the loop gained a `skip_reason` contract
+  (ADR-DEV-012: a callable, never an adapter): when wired, the loop emits
+  a `loop.skipped` event naming why each non-eligible issue waits, and the
+  CLI wires it, so the trace names the same hold the pick made. Four night
+  scenarios ship first, one per failure class from the 2026-12-05 night —
+  a non-ready prio:1 issue is never started, a torn trace tail does not
+  stop the loop or its reader, a ready issue on an open dependency is held
+  with the dependency named, and an issue missing only `ready` is skipped
+  with the ready reason. The convention is written into the runner: every
+  new failure class adds exactly one scenario when its delivery lands, so
+  the loop's whole workflow is re-tested end to end instead of relying on
+  unit gates alone.
 - An aborted delivery heals its own worktree instead of blocking the night
   (issue #524, epic #481). When an attempt ends without a completed PR, the
   runner now preserves any uncommitted work as a stash named by the issue in

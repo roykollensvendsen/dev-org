@@ -4,9 +4,8 @@ Failure class (2026-12-05): a stale checkout's selection picked issues
 without the ``ready`` label and started engine sessions. This runs the
 whole loop over a constructed backlog: issue 1 is prio:1 without
 ``ready``, issue 2 is prio:2 with it; one pass must start only issue 2.
-Note: today's loop filters non-eligible issues silently (no
-``loop.skipped`` for the ready gate), so the scenario asserts the pick,
-not the skip event.
+The companion scenario (``scenario_ready_skip``) asserts the ``ready``
+skip's reason on the event trail; this one pins the pick itself.
 """
 
 from __future__ import annotations
