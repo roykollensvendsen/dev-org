@@ -2982,6 +2982,7 @@ def _start_once_default(args: argparse.Namespace) -> int:
         fetch=lambda: _fetch_open_issues(args.repo),
         deliver=deliver,
         on_event=_loop_event_sink(),
+        max_concurrent=int(getattr(args, "max_concurrent", 2)),
     )
     chosen = loop.run_once()
     if chosen is None:

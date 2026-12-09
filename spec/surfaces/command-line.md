@@ -42,7 +42,7 @@ dev-org <command> [<issue>] ["<text>"] [options]
 | Setup | `dev-org login` | give or take back a client's access | `sessions` |
 | Setup | `dev-org init`, `check`, `completion` | as today | same |
 
-Every command must take `--help`. Every command that reads or changes something must also take `--json`; `attach` and `completion` do not. The See commands must take `--narrow`. `start`, `stop`, `deliver`, `say`, `answer` and `approve` must take `--dry-run`. `deliver` and `start` take `--node <node>` and `--model <model>`. Options of one command only: `log --follow`, `log --since <time>`, `log --until <time>`, `transcript --all`, `transcript --attempt <n>`, `deliver --wait`, `start --once`, `flow --since <time>` and `login --revoke`. Today's `--repo`, `--workspace`, `--interval` and `--max-cycles` keep their meaning.
+Every command must take `--help`. Every command that reads or changes something must also take `--json`; `attach` and `completion` do not. The See commands must take `--narrow`. `start`, `stop`, `deliver`, `say`, `answer` and `approve` must take `--dry-run`. `deliver` and `start` take `--node <node>` and `--model <model>`. Options of one command only: `log --follow`, `log --since <time>`, `log --until <time>`, `transcript --all`, `transcript --attempt <n>`, `deliver --wait`, `start --once`, `flow --since <time>`, `login --revoke` and `work --max-concurrent <n>`. Today's `--repo`, `--workspace`, `--interval` and `--max-cycles` keep their meaning.
 
 `attach` is shown on the tmux page (TMUX-E11). `dev-org login <client>` gives a client its token, and `--revoke` takes it back; CLI-E14 and the voice page show it. `send`, `inbox` and `thread` keep today's output until a page shows them; none does yet (CLI-R34).
 

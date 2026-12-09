@@ -1,10 +1,20 @@
-"""Board loop: periodically pick a clear eligible issue and deliver it.
+"""Board loop: periodically pick clear eligible issues and deliver them, in parallel lanes.
 
 Implements the loop part of issue #104: dev-org picks work from the board by
 itself instead of waiting for someone to run ``deliver --issue N`` by hand.
 Selection rules live in ``board.py``; this service owns the rhythm — fetch
-the open issues, choose one, deliver it, wait, repeat — and the safety: one
-delivery at a time, and never two starts for the same issue.
+the open issues, choose up to :attr:`BoardLoop.max_concurrent` of them,
+deliver each, wait, repeat — and the safety: never more than
+``max_concurrent`` deliveries in flight (DEL-R15's two), only when their
+expected files do not overlap, and never two starts for the same issue.
+
+A delivery runs on its own lane. The loop starts a second delivery in
+parallel while the first is still in flight as soon as the board holds a
+second eligible issue whose expected files do not overlap the running one
+(DEL-R15, issue #335's interference gate). Overlap, a shared lease, or one
+engine lane having no free slot refuses the second start with a clear reason
+in the trace (AC2). The ``loop.picked`` and ``loop.delivered`` events name
+the lane that started each delivery (AC4).
 
 The board is the durable lease (A05): an issue with an open PR or an
 existing branch is not eligible, so a crash or restart that left either one
@@ -31,6 +41,7 @@ so the loop's work is auditable (A28).
 
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -85,14 +96,28 @@ class CheckoutStaleError(Exception):
         self.status = status
 
 
+#: How many letter lane names the loop can form (``a``..``z``) before falling
+#: back to numbered ``lane-<n>`` names (t-GH-463). Two lanes never need it,
+#: but a larger ``max_concurrent`` in a configurable future stays unambiguous.
+_LANE_LETTERS = 26
+
+
 class BoardLoop:
-    """Pick one clear eligible issue and deliver it, one at a time.
+    """Pick clear eligible issues and deliver them, up to two lanes at once.
 
     ``fetch`` returns the open issues as the selector sees them; ``deliver``
     runs one delivery for a chosen issue; ``select`` picks among the eligible
     candidates (defaults to ``board.select``). ``on_event`` receives a loop
     event as ``(event_type, payload)`` for the audit trail, so every choice
     and result is auditable.
+
+    The loop holds up to ``max_concurrent`` deliveries in flight at once
+    (DEL-R15: two), each on its own lane. Each cycle the loop picks the best
+    eligible issue whose expected files do not overlap any in-flight lane and
+    starts it in parallel, so a second delivery begins while the first is
+    still running. A lone direct call to :meth:`run_once` keeps the single,
+    synchronous delivery behaviour used by the one-pass ``work`` and
+    ``start`` entries.
     """
 
     def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
@@ -108,14 +133,22 @@ class BoardLoop:
         keep_board: Callable[[list[BoardIssue]], None] | None = None,
         held_issues: Callable[[], Mapping[str, str]] | None = None,
         check_checkout: Callable[[], CheckoutStatus | None] | None = None,
+        max_concurrent: int = 2,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
+
+        ``max_concurrent`` bounds how many deliveries run at once (DEL-R15:
+        at most two, and only when their expected files do not overlap).
+        Each in-flight delivery runs on its own lane; the loop starts a new
+        lane only while a lane is free and the board holds an eligible issue
+        whose expected files do not overlap the ones in flight.
 
         ``stop_requested`` is the cross-process half of a graceful stop: a
         callable the loop polls at each cycle boundary (the loop-wide
         ``dev-org interrupt`` stores its request there). The in-process half
         is ``request_stop``, called directly (by a signal handler or a test).
-        The loop stops BETWEEN cycles and never cuts a running delivery.
+        The loop stops BETWEEN cycles and never cuts a running delivery; an
+        in-flight delivery is allowed to finish before the loop returns.
 
         ``reconcile`` is the startup leftover-state step (t-GH-255): a
         callable run once before the first cycle, given the loop's dry-run
@@ -162,6 +195,7 @@ class BoardLoop:
         self.keep_board = keep_board
         self.held_issues = held_issues
         self.check_checkout = check_checkout
+        self.max_concurrent = max_concurrent
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
         self._running_issues: list[int] = []
@@ -172,6 +206,11 @@ class BoardLoop:
         #: these, so two deliveries never touch the same file concurrently
         #: (issue #335, interference gate).
         self._running_files: list[frozenset[str]] = []
+        #: The live lanes: lane name -> the worker thread running that in-flight
+        #: delivery (t-GH-463, DEL-R15). A delivery starts on a free lane and
+        #: stays there until it finishes, so at most ``max_concurrent`` deliveries
+        #: run at once. The lane names arrive on ``loop.picked``/``loop.delivered``.
+        self._threads: dict[str, threading.Thread] = {}
         #: The selection round at which each open issue was first seen. The
         #: gap grows with every round the issue waits and is handed to the
         #: selection as its age, so a long-waiting issue is not starved
@@ -287,17 +326,20 @@ class BoardLoop:
             self._emit("board.write_failed", {"error": str(error)})
         return True
 
-    def run_once(self) -> BoardIssue | None:  # noqa: C901 - one pass, many independent gates
-        """One pass: fetch, choose, deliver. Returns the chosen issue or None.
+    def _select_candidate(self) -> tuple[list[BoardIssue] | None, BoardIssue | None]:
+        """One look: fetch the board and pick one clear eligible issue, or None.
 
-        An issue already started this run is left for the selection to skip,
-        so a delivery that left no branch or PR behind is not re-started in a
-        tight loop. ``None`` means no clear eligible issue right now; the
-        caller decides whether to wait and re-fetch.
+        Shared by the synchronous :meth:`run_once` and the parallel lanes of
+        :meth:`run`. Returns ``(candidates, chosen)`` so the caller can name
+        the silent-but-waiting issues when nothing is clear, or ``(None, None)``
+        when the look failed closed (an unreadable board or an unreadable
+        held-issue source) and must leave no trace of an idle. An issue already
+        started this run is left for the selection to skip, so a delivery
+        that left no branch or PR behind is not re-started in a tight loop.
         """
         issues = self.fetch()
         if not self._keep_board(issues):
-            return None
+            return None, None
         self._notice_edits(issues)
         self._round += 1
         for issue in issues:
@@ -310,10 +352,11 @@ class BoardLoop:
         # A live delivery session already owns some issues (issue #406): before
         # a pick the loop must not start a second owner, so each held candidate
         # is skipped with a reason naming its session. An unreadable held-issue
-        # source fails the look closed, exactly like an unreadable board.
+        # source fails the look closed, exactly like an unreadable board: both
+        # come back as ``(None, None)`` so the caller leaves the look silent.
         held_filtered = self._filter_held(candidates)
         if held_filtered is None:
-            return None
+            return None, None
         candidates = held_filtered
 
         def report_skip(issue: BoardIssue, reason: str) -> None:
@@ -323,10 +366,19 @@ class BoardLoop:
             )
 
         chosen = self.select_fn(candidates, running_files=self._running_files, age=age, on_skip=report_skip)
-        if chosen is None:
-            self._write_idle(candidates)
-            self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
-            return None
+        return candidates, chosen
+
+    def _record_pick(
+        self, chosen: BoardIssue, *, lane: str | None = None
+    ) -> tuple[int | None, frozenset[str]]:
+        """Record one picked issue as in flight; return (number, declared files).
+
+        The issue joins the ``_started`` set, its declared files join
+        ``_running_files`` so the interference gate holds them until the
+        delivery finishes (issue #335), and the choice lands on the audit
+        trail. ``lane`` names the delivery's lane (AC4): the lone synchronous
+        deliverer of :meth:`run_once` has no lane, so its pick is unlabelled.
+        """
         self._started.add(chosen.external_id)
         files = declared_files(chosen)
         self._running_files.append(files)
@@ -338,10 +390,43 @@ class BoardLoop:
         number = _issue_number(chosen)
         if number is not None:
             self._running_issues.append(number)
-        self._emit(
-            "loop.picked",
-            {"external_id": chosen.external_id, "title": chosen.title},
-        )
+        payload: dict[str, object] = {"external_id": chosen.external_id, "title": chosen.title}
+        if lane is not None:
+            payload["lane"] = lane
+        self._emit("loop.picked", payload)
+        return number, files
+
+    def _release_running(self, *, number: int | None, files: frozenset[str]) -> None:
+        """Drop one delivery from the running account once it has finished.
+
+        The delivery is no longer in flight once its worker returns (the
+        runner is synchronous: a PR is open, or the attempt failed), so its
+        declared files stop holding the interference gate. Only this one
+        delivery's files and number are removed — the other lanes keep their
+        hold (t-GH-463) — and the lifetime never outlives the delivery, so a
+        long loop does not accumulate every issue it has ever delivered and
+        skip any overlapping candidate forever (issue #335).
+        """
+        self._running_files = [other for other in self._running_files if other != files]
+        if number is not None:
+            self._running_issues = [n for n in self._running_issues if n != number]
+
+    def run_once(self) -> BoardIssue | None:
+        """One synchronous pass: fetch, choose, deliver. Returns the chosen issue or None.
+
+        This is the single-lane surface used by the one-pass ``work`` and
+        ``start`` entries: it runs one delivery to completion before
+        returning. The periodic :meth:`run` delivers on parallel lanes
+        instead, so a delivery started here never shares a lane.
+        """
+        candidates, chosen = self._select_candidate()
+        if candidates is None:  # the look failed closed; leave it silent
+            return None
+        if chosen is None:
+            self._write_idle(candidates)
+            self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
+            return None
+        number, files = self._record_pick(chosen)
         try:
             result = self.deliver(chosen)
         except Exception as error:  # a failed delivery stays on the board for later
@@ -350,16 +435,9 @@ class BoardLoop:
         else:
             self._emit("loop.delivered", {"external_id": chosen.external_id, "result": str(result)})
         finally:
-            # The delivery is no longer in flight once deliver() has returned
-            # (the runner is synchronous: a PR is open, or the attempt failed),
-            # so its declared files stop holding the interference gate. Keep
-            # the list to live deliveries only, or a long-running loop
-            # accumulates every issue it has ever delivered (issue #335 gate)
-            # and skips any overlapping candidate forever (Dec 2026: the watch
-            # sat in loop.no_eligible because old deliveries still "ran").
-            self._running_files = [other for other in self._running_files if other != files]
-            if number is not None:
-                self._running_issues = [n for n in self._running_issues if n != number]
+            # The delivery is no longer in flight now deliver() has returned,
+            # so its declared files stop holding the interference gate.
+            self._release_running(number=number, files=files)
         return chosen
 
     def run_look(self, *, advance: Callable[[], None] | None = None) -> BoardIssue | None:
@@ -369,7 +447,7 @@ class BoardLoop:
         delivery as far as the clock allows — play what is due, finish
         what ended, merge what is green — before any new work is chosen.
         It runs first so a look never starts new work over work that is
-        still moving. Then :meth:`run_once` picks and starts one clear
+        still moving. Then a synchronous pass picks and starts one clear
         eligible issue, if there is one. Returns the chosen issue or
         ``None``; the caller decides what the look prints.
         """
@@ -387,17 +465,22 @@ class BoardLoop:
     ) -> int:
         """Run the loop and return how many deliveries were started.
 
-        Each cycle fetches the board, chooses one eligible issue, and
-        delivers it; between cycles the loop sleeps ``interval_s`` and
-        re-fetches, so work that appears later is picked up. ``max_cycles``
-        bounds the run for tests and one-shot invocations; ``None`` runs
-        until interrupted. ``sleep`` and ``interval_s`` pace the periodic
-        re-fetch and are injectable so tests run without real waiting.
+        Each cycle fetches the board and, while a lane is free and the board
+        holds an eligible issue whose expected files do not overlap the
+        deliveries in flight, starts that delivery on a lane running parallel
+        to the others (DEL-R15: at most ``max_concurrent``). A lane that
+        finishes makes room for the next, so the loop keeps up to two
+        deliveries moving across the whole run. Between cycles the loop
+        sleeps ``interval_s`` and re-fetches, so work that appears later is
+        picked up. ``max_cycles`` bounds the run for tests and one-shot
+        invocations; ``None`` runs until interrupted. ``sleep`` and
+        ``interval_s`` pace the periodic re-fetch and are injectable so tests
+        run without real waiting.
 
         ``dry_run`` is the startup-reconcile mode (t-GH-255): before the
         first cycle the loop runs its ``reconcile`` hook with the dry-run
         flag, so the leftover state is listed without being changed; it also
-        skips starting real deliveries, so nothing is delivered at all.
+        skips starting real deliveries.
         """
         self._refuse_stale_checkout()
         if self.reconcile is not None:
@@ -406,7 +489,7 @@ class BoardLoop:
             self.log.recover()
             self.log.started(
                 interval_s=int(interval_s),
-                running_at_once=1,
+                running_at_once=self.max_concurrent,
                 started_by="dev-org",
             )
         deliveries = 0
@@ -414,12 +497,11 @@ class BoardLoop:
         try:
             while (max_cycles is None or cycles < max_cycles) and not self._stopping():
                 cycles += 1
-                if self.run_once() is not None:
-                    deliveries += 1
-                # Stop between cycles: the delivery that just ran finished (or was
-                # checkpointed by its engine) before the loop stops; the request
-                # that arrived while it ran is recorded here as a request, not as
-                # a termination of the delivery (issue #225).
+                deliveries += self._cycle()
+                # Stop between cycles: an in-flight delivery is allowed to
+                # finish before the loop stops; the request that arrived while
+                # it ran is recorded here as a request, not as a termination
+                # of that delivery (issue #225).
                 if self._stopping():
                     self._emit("loop.stopping", {"deliveries": deliveries, "cycles": cycles})
                     break
@@ -427,9 +509,95 @@ class BoardLoop:
                 if max_cycles is None or cycles < max_cycles:
                     sleep(interval_s)
         finally:
+            # Let every in-flight lane finish before the loop returns, so a
+            # one-cycle run still shows the delivery it started as delivered.
+            self._join_lanes()
             if self.log is not None and not dry_run:
                 self.log.stopped(reason="operator", runs_on=self.log.running_issues)
         return deliveries
+
+    def _cycle(self) -> int:
+        """One cycle: pick one eligible non-overlapping issue and run it on a free lane.
+
+        Returns 1 when the cycle started a delivery, else 0. The selection
+        skips candidates whose files overlap an in-flight lane (issue #335);
+        when every lane is busy, the chosen candidate is skipped with a
+        reason naming the running count, so a full loop refuses a further
+        start loudly instead of silently (AC2).
+        """
+        candidates, chosen = self._select_candidate()
+        if candidates is None:  # the look failed closed; leave it silent
+            return 0
+        if chosen is None:
+            self._write_idle(candidates)
+            self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
+            return 0
+        if len(self._threads) >= self.max_concurrent:
+            self._emit(
+                "loop.skipped",
+                {
+                    "external_id": chosen.external_id,
+                    "title": chosen.title,
+                    "reason": (
+                        "the loop already runs "
+                        f"{len(self._threads)} deliveries at once (max {self.max_concurrent})"
+                    ),
+                },
+            )
+            return 0
+        lane = self._free_lane()
+        number, files = self._record_pick(chosen, lane=lane)
+        self._start_lane(lane, chosen, number=number, files=files)
+        return 1
+
+    def _free_lane(self) -> str:
+        """A lane name not currently in flight (``a``, ``b``, ...)."""
+        index = 0
+        while True:
+            label = chr(ord("a") + index) if index < _LANE_LETTERS else f"lane-{index}"
+            if label not in self._threads:
+                return label
+            index += 1
+
+    def _start_lane(
+        self, lane: str, chosen: BoardIssue, *, number: int | None, files: frozenset[str]
+    ) -> None:
+        """Run one delivery on its own lane, parallel to the others (t-GH-463).
+
+        The worker runs ``deliver`` to completion on its lane thread; when it
+        finishes it emits the lane's ``loop.delivered`` and releases the
+        delivery's files and number from the running account, so the next
+        cycle has a free lane and the overlap gate is clear (issue #335).
+        """
+
+        def worker() -> None:
+            try:
+                result = self.deliver(chosen)
+            except Exception as error:  # noqa: BLE001 - a failed delivery stays on the board for later
+                self._emit(
+                    "loop.failed",
+                    {"external_id": chosen.external_id, "lane": lane, "error": str(error)},
+                )
+            else:
+                self._emit(
+                    "loop.delivered",
+                    {"external_id": chosen.external_id, "lane": lane, "result": str(result)},
+                )
+            finally:
+                self._release_running(number=number, files=files)
+                # Free the lane so the running account and the loop's capacity
+                # check both stop counting this finished delivery (t-GH-463).
+                self._threads.pop(lane, None)
+
+        thread = threading.Thread(target=worker, name=f"dev-org-lane-{lane}", daemon=True)
+        self._threads[lane] = thread
+        thread.start()
+
+    def _join_lanes(self) -> None:
+        """Wait for every in-flight lane to finish and drop it from the account."""
+        for lane, thread in list(self._threads.items()):
+            thread.join()
+            self._threads.pop(lane, None)
 
     def _write_idle(self, candidates: list[BoardIssue]) -> None:
         """Write the idle line for a look that starts nothing (LOG-R7).

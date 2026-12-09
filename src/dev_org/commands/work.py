@@ -22,13 +22,14 @@ def work(args: argparse.Namespace) -> int:
     so the same choice-and-deliver logic and its audit events are shared
     with the periodic loop.
 
-    With ``--loop`` the same BoardLoop keeps running: it re-fetches the
-    board, chooses, and delivers one issue per cycle, sleeping
-    ``--interval`` seconds between cycles, until interrupted or
-    ``--max-cycles`` is reached (issue #212). The loop's events land on
-    the same follow trace, so a continuously running dev-org is as
-    observable as a one-pass run. ``--interval 0`` is allowed for tests
-    and scheduled runs.
+    With ``--loop`` the same BoardLoop keeps running: each cycle it re-fetches
+    the board and, while a lane is free and an eligible issue's expected files
+    do not overlap a delivery in flight, starts it on its own lane running
+    parallel to the others (DEL-R15: at most ``--max-concurrent``, default
+    two). It sleeps ``--interval`` seconds between cycles until interrupted or
+    ``--max-cycles`` is reached (issue #212). The loop's events land on the
+    same follow trace, so a continuously running dev-org is as observable as
+    a one-pass run. ``--interval 0`` is allowed for tests and scheduled runs.
     """
     if args.dry_run:
         return service._work_dry_run(args.repo)
@@ -56,6 +57,7 @@ def work(args: argparse.Namespace) -> int:
         stop_requested=service._loop_stop_marker(),
         reconcile=service._reconcile_hook(args.repo),
         check_checkout=service.checkout_staleness,
+        max_concurrent=int(getattr(args, "max_concurrent", 2)),
     )
     if getattr(args, "loop", False):
         return _run_loop(args, loop)
