@@ -299,6 +299,15 @@ jobs:
         # picked before there is data is a guess with a gate on it.
         if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
         run: uv run pytest -q -p no:cacheprovider --strict-markers --cov
+      - name: Configure the project model for the check
+        # dev-org check now refuses a rig without a [project] model (t-GH-484,
+        # DEL-R41), which is the point of that gate. CI is a fresh checkout
+        # with no settings, so write the minimal config of a configured rig
+        # before the project's own check runs it.
+        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
+        run: |
+          mkdir -p ~/.config/dev-org
+          printf '[project]\nmodel = "ci/check-model"\n' > ~/.config/dev-org/config.toml
       - name: The project's own check
         # dev-org check runs the same fast gates (ruff, format, mypy, pytest)
         # the individual steps above run, plus the database tests once more
