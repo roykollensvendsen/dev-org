@@ -309,6 +309,11 @@ def test_a_non_delivery_error_releases_the_lease_so_a_retry_can_run(
     pem = tmp_path / "dev-org-app.pem"
     pem.write_text("pem")
     monkeypatch.setattr(cli, "PEM_FILE", pem)
+    # The entry also needs a present engine platform key before it will reach
+    # the runner (t-GH-436); the model is "test/model", so its key is TEST_API_KEY.
+    keys = tmp_path / "keys.env"
+    keys.write_text("TEST_API_KEY=sk-test\n", encoding="utf-8")
+    monkeypatch.setattr(cli, "KEYS_FILE", keys)
     app_id = "1234"
     monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: app_id))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
@@ -374,21 +379,29 @@ class _RecordingRunner(DeliveryRunner):
         return {"external_id": external_id, "pr": "PR-1", "branch": "devorg-branch"}
 
 
-def _entry(
+def _entry(  # noqa: PLR0913 - the entry's fixed doubles plus settings: model, override, runner, keys
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: pathlib.Path,
     *,
     settings_model: str | None = None,
     explicit_model: str | None = None,
     runner: type[DeliveryRunner] | None = None,
+    keys_content: str | None = "ENGY_API_KEY=sk-engy-settings",
 ) -> tuple[argparse.Namespace, dict[str, object], pathlib.Path]:
-    """Wire the delivery entry to doubles and a temporary settings file."""
+    """Wire the delivery entry to doubles and temporary settings files."""
     captured: dict[str, object] = {}
     pem = tmp_path / "dev-org-app.pem"
     pem.write_text("pem")
     monkeypatch.setattr(cli, "PEM_FILE", pem)
     monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(OperationJournal))
+    # The engine platform key comes from dev-org's own keys.env (t-GH-436), so
+    # point the entry at a temporary one. The default carries the settings'
+    # key so the model-delivery tests keep running; a test that checks the
+    # refusal passes its own keys.env without it.
+    keys = tmp_path / "keys.env"
+    keys.write_text(keys_content or "", encoding="utf-8")
+    monkeypatch.setattr(cli, "KEYS_FILE", keys)
 
     class HybridAdapter(FakeGit, FakeBoard):
         pass
@@ -487,7 +500,13 @@ def test_an_unknown_model_is_reported_with_model_unknown_as_the_cause(
             cause = "model unknown: the provider does not know the model 'ergo-1.0'"
             raise DeliveryError(cause)
 
-    args, _, _ = _entry(monkeypatch, tmp_path, settings_model="ergo-1.0", runner=UnknownModelRunner)
+    args, _, _ = _entry(
+        monkeypatch,
+        tmp_path,
+        settings_model="ergo/ergo-1.0",
+        runner=UnknownModelRunner,
+        keys_content="ERGO_API_KEY=sk-ergo",
+    )
 
     assert cli._run_delivery(args, external_id="GH-77") == 1  # noqa: SLF001 - direct entry test
 
@@ -495,3 +514,106 @@ def test_an_unknown_model_is_reported_with_model_unknown_as_the_cause(
     assert "error: GH-77 was not delivered" in out
     assert "why:  model unknown" in out
     assert "next: dev-org deliver 77 --model" in out
+
+
+# The engine platform key comes from the settings, never the ambient environment
+# ---------------------------------------------------------------------------
+
+
+def test_a_delivery_passes_the_settings_engine_key_to_the_session(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The session carries the settings' engine key (t-GH-436, ADR-DEV-025).
+
+    The delivery's engine adapter is built with ``engine_env`` holding the
+    platform key named by the settings model's provider, so the spawned
+    session authenticates with the project's own key — not with opencode's
+    auth.json or an ambient credential.
+    """
+    args, captured, _ = _entry(
+        monkeypatch,
+        tmp_path,
+        settings_model="engy/settings-model",
+        runner=_RecordingRunner,
+        keys_content="ENGY_API_KEY=sk-engy-here",
+    )
+
+    assert cli._run_delivery(args, external_id="GH-77") == 0  # noqa: SLF001 - direct entry test
+
+    engine = captured["engine"]
+    assert isinstance(engine, dict)
+    assert engine["engine_env"] == {"ENGY_API_KEY": "sk-engy-here"}
+
+
+def test_a_foreign_ambient_openai_key_still_uses_the_settings_engine_key(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A foreign ambient OPENAI_API_KEY never displaces the settings' key.
+
+    The 4.-5.12. night's failure was the engine authenticating with an
+    OPENAI_API_KEY from the supervising environment. The session's env is
+    built from the settings' key only, so even with a foreign OPENAI_API_KEY
+    present the delivery still uses the settings' key (t-GH-436).
+    """
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-foreign-ambient")
+    args, captured, _ = _entry(
+        monkeypatch,
+        tmp_path,
+        settings_model="engy/settings-model",
+        runner=_RecordingRunner,
+        keys_content="ENGY_API_KEY=sk-engy-settings",
+    )
+
+    assert cli._run_delivery(args, external_id="GH-77") == 0  # noqa: SLF001 - direct entry test
+
+    engine = captured["engine"]
+    assert isinstance(engine, dict)
+    assert engine["engine_env"] == {"ENGY_API_KEY": "sk-engy-settings"}
+    assert "OPENAI_API_KEY" not in engine["engine_env"]
+
+
+def test_a_delivery_with_no_engine_key_is_refused_before_an_engine_starts(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No engine platform key: refuse with one clear error, before any engine.
+
+    The missing-key failure used to appear only at the first engine session
+    of a delivery. Now the entry refuses up front, names the key and its
+    file, and constructs no adapter (the 4.-5.12. silent-ambient-fallback
+    mode is a clear refusal, t-GH-436).
+    """
+    args, captured, _ = _entry(
+        monkeypatch,
+        tmp_path,
+        settings_model="engy/settings-model",
+        keys_content="GITHUB_APP_ID=1234",  # no ENGY_API_KEY line
+    )
+
+    assert cli._run_delivery(args, external_id="GH-77") == 1  # noqa: SLF001 - direct entry test
+
+    assert "engine" not in captured  # no adapter was constructed
+    out = capsys.readouterr().out
+    assert "error: GH-77 was not delivered" in out
+    assert "no engine key is set" in out
+    assert "ENGY_API_KEY" in out
+    assert "keys.env" in out
+    assert "next:" in out
+
+
+def test_a_delivery_with_a_provider_less_model_is_refused(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A model with no provider names no engine key, so the delivery refuses.
+
+    A DEL-E16-style ``model = "deepseek-v4-flash"`` names no platform; the
+    entry refuses rather than silently running on whatever ambient credential
+    exists (t-GH-436).
+    """
+    args, captured, _ = _entry(monkeypatch, tmp_path, settings_model="deepseek-v4-flash")
+
+    assert cli._run_delivery(args, external_id="GH-77") == 1  # noqa: SLF001 - direct entry test
+
+    assert "engine" not in captured
+    out = capsys.readouterr().out
+    assert "no engine platform" in out
+    assert "deepseek-v4-flash" in out

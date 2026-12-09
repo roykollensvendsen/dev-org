@@ -340,21 +340,43 @@ def _check_engine() -> Row:
 
 
 def _check_model() -> Row:
-    """The model: the one the project settings name, and the engine uses it.
+    """The model: its engine platform key, and what the settings name.
 
     The settings are the only source (DEL-R41): no model is set until
     ``[project] model`` names one. Whether it answers is the provider's
     answer, which the loop's own look reads before it spends money on it.
+
+    A model that names a provider must also name the engine platform key that
+    provider authenticates with (ADR-DEV-025, t-GH-436): the part of the
+    model before the first ``/`` is the provider, and its key is a line such
+    as ``ENGY_API_KEY=<sk-engy-...>`` in dev-org's own keys.env. When that
+    key is missing, empty, or unreadable, the model row names it with the
+    way to fix it and the state is ``MISSING``, because a delivery needs it
+    (CLI-R24, DEL-R32) — the 4.-5.12. failure could only be seen at the
+    first engine session before this. The key's value is never named, only
+    its name and file (CLI-R24). A model with no provider (``deepseek-v4-flash``)
+    names no key; whether it can run is the delivery's refusal, not a matter
+    doctor can rule on here.
     """
     model = service._engine_model()
-    if model:
-        return Row("model", "ok", f"{model} is set, and the engine uses it")
-    return Row(
-        "model",
-        "MISSING",
-        "no model is set",
-        fix=f"set [project] model in {service.PROJECT_SETTINGS_FILE}",
-    )
+    if not model:
+        return Row(
+            "model",
+            "MISSING",
+            "no model is set",
+            fix=f"set [project] model in {service.PROJECT_SETTINGS_FILE}",
+        )
+    key = service._resolve_engine_key(model)
+    if key is not None and key.reason is not None:
+        # The model's provider does not name a usable key; the row is the
+        # enough-in-advance answer (ADR-DEV-025, t-GH-436).
+        return Row(
+            "model",
+            "MISSING",
+            f"{model}: {key.reason}",
+            fix=f"add {key.name}=<sk-{key.name.removesuffix('_API_KEY').lower()}-...> to it",
+        )
+    return Row("model", "ok", f"{model} is set, and the engine uses it")
 
 
 def _check_checks() -> Row:

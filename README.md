@@ -158,7 +158,11 @@ dev-org deliver: would deliver GH-77 on roykollensvendsen/dev-org (dry run, no P
 
 A real (non-dry) run needs GitHub App credentials in `~/.config/dev-org/`:
 the app id as `GITHUB_APP_ID=...` in `keys.env` and the app's private key as
-`dev-org-app.pem`. Without them the run refuses to start.
+`dev-org-app.pem`. The engine session authenticates with the project's own
+engine platform key in the same `keys.env` — for the engy model a line such
+as `ENGY_API_KEY=<sk-engy-...>` — never with an ambient `OPENAI_API_KEY` or
+opencode's `auth.json`. Without these the run refuses to start, and
+`dev-org doctor` names what is missing.
 
 <!-- not run: needs the GitHub App id and key above, and opens a real PR -->
 ```bash
