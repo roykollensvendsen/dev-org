@@ -30,6 +30,8 @@ from dev_org.commands import show as show_module
 from dev_org.commands import transcript as transcript_module
 from dev_org.core.board import BoardIssue
 from dev_org.service import Entry, redact_strict, transcript_entries
+from dev_org.state.models import Attempt as dev_org_models_Attempt
+from dev_org.state.models import Event as dev_org_models_Event
 
 #: The moment the reference story is read: 2026-12-02, 09:31 UTC.
 NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC).astimezone()
@@ -803,3 +805,185 @@ def test_doctor_is_a_command_of_the_parser(capsys: pytest.CaptureFixture[str]) -
     """``dev-org doctor`` is reached through the one table."""
     assert "doctor" in cli.COMMANDS
     _run(["doctor"], capsys)
+
+
+# --------------------------------------------------------------------------
+# t-GH-607: the delivery lane, where it runs, and its PR (follow and status)
+# --------------------------------------------------------------------------
+
+
+def _event(
+    event_type: str,
+    task_id: str,
+    attempt_id: str,
+    payload: dict[str, object],
+    at: datetime,
+) -> dev_org_models_Event:
+    """One durable event with a payload, for the follow lane tests."""
+    return dev_org_models_Event(
+        id=f"{event_type}-{task_id}-{at.timestamp()}",
+        event_type=event_type,
+        organization_id="o-1",
+        project_id="p-1",
+        task_id=task_id,
+        attempt_id=attempt_id,
+        source="opencode",
+        occurred_at=at,
+        recorded_at=at,
+        payload=payload,
+    )
+
+
+def test_follow_names_each_of_two_lanes_across_picked_progress_and_pr() -> None:
+    """Two lanes each read as the same lane on pick, progress and the PR.
+
+    t-GH-607: the follow stream must name the lane on every line of an active
+    delivery, not only at pick and completion, so the operator sees who is
+    doing what and where in one glance.
+    """
+    from dev_org import service  # noqa: PLC0415
+
+    base = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+    at = lambda s: base + timedelta(seconds=s)  # noqa: E731
+    events = [
+        _event("loop.picked", "t-GH-1", "a-t-GH-1-x", {"external_id": "GH-1", "lane": "a"}, at(0)),
+        _event("loop.picked", "t-GH-2", "a-t-GH-2-y", {"external_id": "GH-2", "lane": "b"}, at(1)),
+        _event("session.started", "t-GH-1", "a-t-GH-1-x", {"model": "engy/m1", "node": "local"}, at(2)),
+        _event("session.started", "t-GH-2", "a-t-GH-2-y", {"model": "targon/m2", "node": "targon"}, at(3)),
+        _event("task.progress", "t-GH-1", "a-t-GH-1-x", {"files": ["a.py"], "files_changed": 1}, at(4)),
+        _event("task.progress", "t-GH-2", "a-t-GH-2-y", {"files": ["b.py"], "files_changed": 1}, at(5)),
+        _event("pr.opened", "t-GH-1", "a-t-GH-1-x", {"pr": 41, "branch": "devorg-t-GH-1"}, at(6)),
+    ]
+    lines = service._render_follow_lines(events)  # noqa: SLF001
+    joined = "\n".join(lines)
+    a_rows = [line for line in lines if "task=t-GH-1" in line]
+    b_rows = [line for line in lines if "task=t-GH-2" in line]
+    # Every row of delivery 1 names lane a, node local, model and its PR.
+    assert a_rows
+    assert all("lane=a" in line for line in a_rows)
+    assert "node=local" in joined
+    assert "model=engy/m1" in joined
+    # Every row of delivery 2 names lane b and the targon node.
+    assert b_rows
+    assert all("lane=b" in line for line in b_rows)
+    assert "node=targon" in joined
+    assert "model=targon/m2" in joined
+    # The PR is shown on the follow stream (once its row appears).
+    assert any("pr=#41" in row for row in lines)
+
+
+def test_follow_names_a_single_lane_run_one_named_lane() -> None:
+    """A single-lane run still reads as one named lane (t-GH-607)."""
+    from dev_org import service  # noqa: PLC0415
+
+    base = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+    at = lambda s: base + timedelta(seconds=s)  # noqa: E731
+    events = [
+        _event("loop.picked", "t-GH-1", "a-t-GH-1-x", {"external_id": "GH-1", "lane": "a"}, at(0)),
+        _event("task.progress", "t-GH-1", "a-t-GH-1-x", {"files": [], "files_changed": 0}, at(5)),
+        _event(
+            "loop.delivered",
+            "t-GH-1",
+            "a-t-GH-1-x",
+            {"external_id": "GH-1", "lane": "a", "result": "ok"},
+            at(20),
+        ),
+    ]
+    lines = service._render_follow_lines(events)  # noqa: SLF001
+    rows = [line for line in lines if "task=t-GH-1" in line]
+    assert rows
+    assert all("lane=a" in line for line in rows)
+
+
+def test_follow_shows_a_progress_row_before_the_pr_as_no_pr_yet() -> None:
+    """Before the PR opens the row is 'no PR yet', not a stale PR number."""
+    from dev_org import service  # noqa: PLC0415
+
+    base = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+    at = lambda s: base + timedelta(seconds=s)  # noqa: E731
+    events = [
+        _event("loop.picked", "t-GH-1", "a-t-GH-1-x", {"external_id": "GH-1", "lane": "a"}, at(0)),
+        _event("task.progress", "t-GH-1", "a-t-GH-1-x", {"files": ["a.py"], "files_changed": 1}, at(5)),
+    ]
+    lines = service._render_follow_lines(events)  # noqa: SLF001
+    progress = next(line for line in lines if "task.progress" in line)
+    assert "pr=" not in progress
+
+
+def test_status_excludes_a_stale_session_left_by_a_restart_from_running() -> None:
+    """A stale session from a dead loop is not counted as a running lane.
+
+    t-GH-607 regression: two real lanes were reported as ``running 19 of 2``
+    because restart cycles left abandoned ``running`` attempts counted next to
+    the lanes. A session whose newest lifecycle marker is a close is shown as
+    stale, not as a lane.
+    """
+    from dev_org.commands import status as status_module  # noqa: PLC0415
+
+    base = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+    at = lambda s: base + timedelta(seconds=s)  # noqa: E731
+    # A live lane: newest marker is an open (session.started).
+    live = dev_org_models_Attempt(
+        id="a-t-GH-1-x", task_id="t-GH-1", status="running", started_at=base, ended_at=None
+    )
+    # A ghost: a restart left the attempt "running" but the log's newest
+    # lifecycle marker closed it (a loop.delivered follows the pick).
+    ghost = dev_org_models_Attempt(
+        id="a-t-GH-9-y", task_id="t-GH-9", status="running", started_at=base, ended_at=None
+    )
+
+    class FakeStore:
+        def __init__(self, events_by_attempt: dict[str, list[object]]) -> None:
+            self._events = events_by_attempt
+
+        def events_for_attempt(self, attempt_id: object) -> list[object]:
+            return self._events.get(str(attempt_id), [])
+
+    store = FakeStore(
+        {
+            "a-t-GH-1-x": [
+                _event(
+                    "session.started",
+                    "t-GH-1",
+                    "a-t-GH-1-x",
+                    {"model": "engy/m1", "node": "local"},
+                    at(0),
+                ),
+            ],
+            "a-t-GH-9-y": [
+                _event("loop.picked", "t-GH-9", "a-t-GH-9-y", {"external_id": "GH-9", "lane": "a"}, at(0)),
+                _event(
+                    "loop.delivered",
+                    "t-GH-9",
+                    "a-t-GH-9-y",
+                    {"external_id": "GH-9", "lane": "a", "result": "ok"},
+                    at(40),
+                ),
+            ],
+        }
+    )
+    live_facts = status_module._lane_facts(store, live)  # noqa: SLF001
+    ghost_facts = status_module._lane_facts(store, ghost)  # noqa: SLF001
+    assert live_facts[0] is True
+    assert ghost_facts[0] is False  # closed by loop.delivered, so not a live lane
+
+
+def test_status_running_line_names_the_lane_node_model_and_pr() -> None:
+    """A running delivery's line two names where it runs and its PR (t-GH-607)."""
+    from dev_org.commands import status as status_module  # noqa: PLC0415
+
+    base = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+    line = status_module._in_flight_line(  # noqa: SLF001
+        SimpleNamespace(started_at=base, ended_at=None),
+        "running",
+        now=base + timedelta(minutes=2),
+        lane="a",
+        node="local",
+        model="engy/deepseek-v4-flash-0731",
+        pr="41",
+    )
+    assert line.startswith("running ")
+    assert "lane a" in line
+    assert "local" in line
+    assert "engy/deepseek-v4-flash-0731" in line
+    assert "PR #41" in line

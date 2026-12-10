@@ -24,6 +24,7 @@ from dev_org.core import board as board_core
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Iterable
 
     from dev_org.core.board import BoardIssue
     from dev_org.state.models import Attempt
@@ -122,6 +123,85 @@ def _last_sign(store: Store | None, attempt: Attempt | None) -> datetime | None:
     return newest
 
 
+#: The lifecycle markers the supervisor (the night watch) uses to decide whether
+#: a delivery is live: an *opening* marker opens a session/lane, a *closing* one
+#: puts it to rest (t-GH-607, ADR-DEV-025). Status applies the same rule, so a
+#: stale session a restart left behind is never counted as a running lane.
+_LIVE_OPEN = frozenset({"session.started", "loop.picked"})
+_LIVE_CLOSE = frozenset({"session.ended", "loop.delivered", "loop.failed", "delivery.finished"})
+_LIVE_MARKERS = _LIVE_OPEN | _LIVE_CLOSE
+
+
+def _newest_lane(events: Iterable[object]) -> tuple[bool, str | None]:
+    """The supervisor's liveness of an attempt and the lane it ran in.
+
+    Live exactly when the newest lifecycle marker opens a session that no
+    later close has put to rest — the same rule the night watch uses. The
+    lane is the one the newest open marker carried.
+    """
+    newest: object | None = None
+    newest_at: datetime | None = None
+    for event in events:
+        seen = getattr(event, "event_type", None)
+        if seen not in _LIVE_MARKERS:
+            continue
+        occurred = getattr(event, "occurred_at", None)
+        if newest_at is None or (occurred is not None and occurred >= newest_at):
+            newest_at = occurred
+            newest = event
+    if newest is None:
+        return False, None
+    event_type = getattr(newest, "event_type", "")
+    payload = getattr(newest, "payload", None)
+    if not isinstance(payload, dict):
+        payload = {}
+    lane = str(payload["lane"]) if isinstance(payload.get("lane"), str) else None
+    live = event_type in _LIVE_OPEN
+    return live, lane
+
+
+def _lane_facts(
+    store: Store | None, attempt: Attempt | None
+) -> tuple[bool, str | None, str | None, str | None, str | None]:
+    """Whether an attempt is a live lane, and its lane, node, model and PR.
+
+    ``live`` is decided by the supervisor's liveness rule (t-GH-607): an
+    attempt is live exactly when its newest lifecycle marker opens a session
+    (``session.started``/``loop.picked``) that no later closing marker
+    (``session.ended``/``loop.delivered``/``loop.failed``/``delivery.finished``)
+    has put to rest. This is the same rule the night watch uses to decide the
+    loop is busy, so a stale session a restart left behind is never counted as
+    a running lane. The lane, node and model come back from the same events
+    where the log journals them, and the pull request from ``pr.opened``.
+
+    When the log cannot say (no store, or an attempt with no recorded run
+    identity), the attempt keeps the historical reading: a ``running`` attempt
+    is treated as live, so an unreadable log never silently hides running work.
+    """
+    if store is None or attempt is None:
+        return True, None, None, None, None
+    try:
+        events = store.events_for_attempt(attempt.id)
+    except Exception:  # noqa: BLE001 - an unreadable log falls back to "running"
+        return True, None, None, None, None
+    if not events:
+        return True, None, None, None, None
+    live, lane = _newest_lane(events)
+    node: str | None = None
+    model: str | None = None
+    pr: str | None = None
+    for event in events:
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        if event.event_type == "session.started":
+            if isinstance(payload.get("model"), str):
+                model = str(payload["model"])
+            if isinstance(payload.get("node"), str):
+                node = str(payload["node"])
+        elif event.event_type == "pr.opened" and isinstance(payload.get("pr"), (int, str)):
+            pr = str(payload["pr"])
+    return live, lane, node, model, pr
+
+
 # --------------------------------------------------------------------------
 # The classification: every open issue that is not an epic in one block
 # --------------------------------------------------------------------------
@@ -157,6 +237,13 @@ def _classify(issues: list[BoardIssue], store: Store | None, *, now: datetime) -
         if kind is not None:
             blocks["needs_you"].append((issue, attempt, kind))
         elif attempt is not None and attempt.status == "running":
+            live, _lane, _node, _model, _pr = _lane_facts(store, attempt)
+            if not live:
+                # A stale session a restart left behind: the newest lifecycle
+                # marker closed it, so it is not a running lane (t-GH-607). It
+                # waits in NEXT for a pick, never counted as running capacity.
+                blocks["next"].append((issue, attempt, "stale"))
+                continue
             seen = _last_sign(store, attempt)
             quiet = seen is not None and (now - seen) >= cli_view.QUIET_AFTER
             blocks["running"].append((issue, attempt, "quiet" if quiet else "running"))
@@ -207,6 +294,8 @@ def _mark_of(state: str) -> str:
         return "partial"
     if state in ("question", "stopped"):
         return "needs you"
+    if state == "stale":
+        return "waiting"
     return state
 
 
@@ -244,14 +333,52 @@ def _needs_you_fact(kind: str) -> str:
     return "needs you"
 
 
-def _in_flight_line(attempt: Attempt | None, state: str, *, now: datetime) -> str:
+def _where_suffix(
+    *,
+    state: str,
+    lane: str | None,
+    node: str | None,
+    model: str | None,
+    pr: str | None,
+) -> str:
+    """The ``  on lane a · node · model · PR`` tail of a running line (t-GH-607).
+
+    Named only for the states that are actually running (never quiet/…), so the
+    operator sees who is doing what and where at a glance. Each fact appears
+    only when the log journals it.
+    """
+    if state != "running":
+        return ""
+    bits: list[str] = []
+    if lane:
+        bits.append(f"lane {lane}")
+    if node:
+        bits.append(node)
+    if model:
+        bits.append(model)
+    if pr:
+        bits.append(f"PR #{pr}")
+    return ("  " + " · ".join(bits)) if bits else ""
+
+
+def _in_flight_line(  # noqa: PLR0913 - the running facts (lane, node, model, pr) are one line two
+    attempt: Attempt | None,
+    state: str,
+    *,
+    now: datetime,
+    lane: str | None = None,
+    node: str | None = None,
+    model: str | None = None,
+    pr: str | None = None,
+) -> str:
     """Line two of an issue the log knows: running, quiet, checking, failed, done."""
     budget = cli_view.limit(ATTEMPT_BUDGET.total_seconds())
     started = attempt.started_at if attempt is not None else None
     elapsed = cli_view.duration((now - cli_view.local(started)).total_seconds()) if started else ""
     ended = attempt.ended_at if attempt is not None else None
+    where = _where_suffix(state=state, lane=lane, node=node, model=model, pr=pr)
     if state == "running":
-        return f"running {elapsed} of {budget}"
+        return f"running {elapsed} of {budget}{where}"
     if state == "quiet":
         return f"quiet, running {elapsed} of {budget}"
     if state == "checking":
@@ -285,12 +412,20 @@ class _View:
     width: int
     ascii_marks: bool
     picked: str | None = None
+    store: Store | None = None
 
 
 def _state_line(issue: BoardIssue, attempt: Attempt | None, state: str, view: _View) -> str:
     """Line two: the state word, then the fact that matters (CLI-R10)."""
-    if state in ("running", "quiet", "checking", "failed", "done"):
+    if state in ("checking", "failed", "done"):
         return _in_flight_line(attempt, state, now=view.now)
+    if state == "stale":
+        return "stale session: not a running lane, left by a restart"
+    if state in ("running", "quiet"):
+        _live, lane, node, model, pr = _lane_facts(view.store, attempt)
+        return _in_flight_line(
+            attempt, state, now=view.now, lane=lane, node=node, model=model, pr=pr
+        )
     return _gate_line(issue, state, picked=view.picked)
 
 
@@ -402,7 +537,9 @@ def status(args: argparse.Namespace) -> int:
     ready, waiting = _order_blocks(blocks)
     picked = ready[0][0].external_id if ready else None
     needs = len(blocks["needs_you"])
-    view = _View(now=now, width=cli_view.view_width(), ascii_marks=cli_view.ascii_marks(), picked=picked)
+    view = _View(
+        now=now, width=cli_view.view_width(), ascii_marks=cli_view.ascii_marks(), picked=picked, store=store
+    )
 
     today_failed = sum(1 for e in blocks["next"] if e[2] == "failed" and _ended_today(e[1], now))
     today_partial = sum(1 for e in blocks["needs_you"] if e[2] == "split" and _ended_today(e[1], now))
