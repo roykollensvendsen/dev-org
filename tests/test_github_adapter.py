@@ -8,6 +8,7 @@ already covered by test_gateway_service.py with contract doubles.
 
 from __future__ import annotations
 
+import json as _json
 import time
 
 import jwt
@@ -16,7 +17,11 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from dev_org.gateway import GitHubAdapter
+from dev_org.gateway import github as gh_module
 from dev_org.gateway.protocol import BoardAdapter, GitPrAdapter
+
+_TAG = "partial-GH-1-2026-12-10"
+_TRANSIENT = "Expecting value"
 
 
 def _test_key() -> str:
@@ -181,10 +186,6 @@ def test_update_issue_strips_the_gh_prefix(monkeypatch):
 
 def test_release_partial_pr_retries_a_transient_api_error(monkeypatch):
     """A flaky API answer must not strand the issue: the release retries (t-GH-606)."""
-    import json as _json
-
-    from dev_org.gateway import github as gh_module
-
     adapter = make_adapter()
     calls: list[tuple[str, str]] = []
 
