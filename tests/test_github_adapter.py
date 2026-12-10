@@ -188,14 +188,16 @@ def test_release_partial_pr_retries_a_transient_api_error(monkeypatch):
     adapter = make_adapter()
     calls: list[tuple[str, str]] = []
 
-    def flaky_api(self, method: str, path: str, **kwargs):  # noqa: ANN001 - test double
+    def flaky_api(self, method: str, path: str, **kwargs):
         calls.append((method, path))
         if len(calls) == 1:
             raise _json.JSONDecodeError("Expecting value", "<empty>", 0)  # the observed transient
         return {"content": {"sha": "deadbeef"}} if path.startswith("/repos/") else {}
 
     monkeypatch.setattr(gh_module.GitHubAdapter, "_api", flaky_api)
-    monkeypatch.setattr(gh_module.GitHubAdapter, "_partial_tag_name", lambda self, issue: "partial-GH-1-2026-12-10")
+    monkeypatch.setattr(
+        gh_module.GitHubAdapter, "_partial_tag_name", lambda self, issue: "partial-GH-1-2026-12-10"
+    )
     tag = adapter.release_partial_pr(pr="1", branch="devorg-t-GH-1-fix", head_sha="abc123", issue="1")
     assert tag == "partial-GH-1-2026-12-10"
     assert len(calls) >= 4  # tag-create retried once, then close and branch-delete went through
