@@ -12,10 +12,12 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import pathlib
 import subprocess
 import tempfile
 import threading
 import time
+import tomllib
 
 import pytest
 
@@ -1157,6 +1159,70 @@ def test_run_once_journals_a_closed_engine_connection_and_does_not_propagate():
     assert not [k for k, _ in events if k == "loop.delivered"]  # never a false success
     # The failed delivery released its files: it is no longer in flight.
     assert loop._running_files == []  # noqa: SLF001 - the released gate, proved directly
+
+
+def test_worker_tags_never_break_the_version_resolution(tmp_path: pathlib.Path) -> None:
+    """A partial/aborted worker tag cannot take the build's version down.
+
+    PR #626 for this issue was closed as partial because its CI build died:
+    ``git describe`` found the deepest tag, ``partial/GH/20261210T160431Z`` (a
+    partial-release tag the delivery itself had just written, t-GH-488), and
+    hatch-vcs raised ``Can't parse version``, failing every clean
+    ``uv sync``. The fix lives in ``[tool.hatch.version]``: ``git describe``
+    is restricted with ``--match`` to real ``<digits>.<digits>`` version tags
+    and ``fallback-version`` covers a source with none. This guard proves both:
+    the configured ``--match`` glob skips a worker tag on HEAD (no version tag
+    is found), and the fallback is present so a build never dies for want of a
+    release tag.
+    """
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "f").write_text("x\n")
+    for command in (
+        ["init", "-q"],
+        ["config", "user.email", "t@t"],
+        ["config", "user.name", "t"],
+        ["add", "."],
+    ):
+        subprocess.run(["git", *command], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-qm", "init"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "tag", "partial/GH-623/20261210T160431Z"], cwd=repo, check=True, capture_output=True
+    )
+
+    project_root = pathlib.Path(__file__).resolve().parents[1]
+    config = _hatch_version_config(project_root)
+    describe_args = ["git", "describe", "--tags", "--long", *config["match_args"]]
+    # The worker tag carrying digits matches the default ``*[0-9]*`` glob, proving the
+    # restriction is what saves the build; with it, no version tag is found on HEAD.
+    loose = subprocess.run(
+        ["git", "describe", "--tags", "--long", "--match", "*[0-9]*"],
+        cwd=repo,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert "partial/GH-623" in loose.stdout or "partial/GH-623" in loose.stderr, loose.stdout
+    tight = subprocess.run(describe_args, cwd=repo, check=False, capture_output=True, text=True)
+    assert tight.returncode != 0  # no version-matching tag found: fallback is required
+    assert config["fallback_version"]  # so the build still resolves a version
+
+
+def _hatch_version_config(project_root: pathlib.Path) -> dict[str, object]:
+    """The ``[tool.hatch.version]`` build-version configuration, read live.
+
+    The package version comes from VCS tags (``source = "vcs"``); the keys
+    that keep dev-org worker tags from taking the build down are
+    ``fallback-version`` and the version-only ``git describe --match`` glob in
+    ``raw-options.git_describe_command``. Reading the real file means this
+    guard tracks the configuration it protects instead of a copy of it.
+    """
+    data = tomllib.loads((project_root / "pyproject.toml").read_text(encoding="utf-8"))
+    version = data["tool"]["hatch"]["version"]
+    describe = version.get("raw-options", {}).get("git_describe_command")
+    assert isinstance(describe, list), "git_describe_command must be configured in raw-options"
+    match = describe[describe.index("--match") + 1] if "--match" in describe else ""
+    return {"fallback_version": version.get("fallback-version"), "match_args": ["--match", match]}
 
 
 def test_fetch_open_issues_resolves_the_depends_section(monkeypatch) -> None:
