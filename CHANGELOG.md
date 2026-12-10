@@ -7,6 +7,18 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- Delivered work is measured per delivery (issue #501, epic #481). At a
+  delivery's end dev-org reads the resulting pull request from the gateway
+  (`gh pr view <n> --json commits,files,additions,deletions`) and records a
+  `delivery.work` event per delivery naming the number of distinct commits the
+  attempt produced and the PR's diff size (files changed, lines added/removed).
+  A poll that only advances timestamps is never counted as work: the measure is
+  distinct commits, not `task.progress` rows. The measure is observable in the
+  follow trace and, summed over the period, in `dev-org flow` (line 1 and
+  `--json`), so an operator sees actual work per delivery rather than "a PR
+  opened". The gateway read is best-effort — an unreadable gateway or an
+  unreachable durable log never fails the delivery, and no number is invented
+  for a measure that could not be read.
 - The clean-up of a finished delivery is backed by the created-record of
   DEL-R36, and the merge waits for the whole of DEL-R21 (issue #417, epic
   #198). dev-org now records each thing it creates — the local branch when

@@ -132,6 +132,8 @@ _INT_FIELDS = frozenset(
         "files_changed",
         "commits",
         "kept_events",
+        "additions",
+        "deletions",
         "tokens_in",
         "tokens_out",
         "tokens_per_s",
@@ -331,6 +333,37 @@ def format_money(totals: Mapping[str, Decimal]) -> str:
         amount = totals[currency].quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         parts.append(f"{currency} {amount:.2f}")
     return " and ".join(parts)
+
+
+def format_diff_stat(measure: Mapping[str, object]) -> str:
+    """One delivery's measured work as people read it (t-GH-501).
+
+    The concrete measure of "how much work a delivery did": the number of
+    distinct commits the attempt produced and the resulting PR's diff size
+    (files changed, lines added/removed). Reads ``X commits, +A/-D in F
+    files``; a part the measurement could not learn reads ``unknown`` (never
+    0), so an unreadable gateway is not mistaken for a delivery with no diff
+    and a poll that only advances timestamps is never counted as work. A
+    measure with no commits is still one change.
+    """
+    commits = measure.get("commits")
+    additions = measure.get("additions")
+    deletions = measure.get("deletions")
+    files = measure.get("files_changed")
+    if commits is None and additions is None and deletions is None and files is None:
+        return "work unknown"
+    commit_word = (
+        f"{commits} commit{'s' if commits != 1 else ''}" if isinstance(commits, int) else "commits unknown"
+    )
+    diff_parts: list[str] = []
+    if additions is None and deletions is None:
+        diff_parts.append("+/- unknown")
+    else:
+        plus = additions if isinstance(additions, int) else "?"
+        minus = deletions if isinstance(deletions, int) else "?"
+        count = f" in {files} file{'s' if files != 1 else ''}" if isinstance(files, int) else ""
+        diff_parts.append(f"+{plus}/-{minus}{count}")
+    return f"{commit_word}, {', '.join(diff_parts)}"
 
 
 def _used_int(report: Mapping[str, object], part: str) -> int | None:
@@ -1591,6 +1624,7 @@ __all__ = [
     "LoopLog",
     "OperatorLogWriteRefusedError",
     "UnknownEventError",
+    "format_diff_stat",
     "format_duration",
     "format_money",
     "format_tokens",
