@@ -14,7 +14,10 @@ itself, so a later command inherits it instead of re-deciding it:
 
 from __future__ import annotations
 
+import io
 import json
+import sys
+import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -35,6 +38,7 @@ from dev_org.cli_shell import (
     render_error,
     result,
     run,
+    spinner,
     text_arg,
     unreachable,
     usage,
@@ -302,3 +306,163 @@ def test_a_json_error_is_one_object_on_stderr_with_the_same_exit(
         "why": None,
         "next": "dev-org status",
     }
+
+
+# --------------------------------------------------------------------------
+# The shared live waiting indicator (t-GH-532): one source of truth, never on
+# a pipe, always carrying how long the wait took.
+# --------------------------------------------------------------------------
+
+
+class _SpinnerStream(io.StringIO):
+    """A stderr double: a terminal or not, so the spinner can be tested."""
+
+    def __init__(self, *, terminal: bool) -> None:
+        super().__init__()
+        self._terminal = terminal
+
+    def isatty(self) -> bool:
+        """Whether this stream is a terminal."""
+        return self._terminal
+
+
+class _SteppedClock:
+    """A monotonic clock a test moves by hand; no real waiting happens."""
+
+    def __init__(self, start: float = 0.0) -> None:
+        self._now = start
+
+    def __call__(self) -> float:
+        return self._now
+
+    def advance(self, seconds: float) -> None:
+        """Move the clock forward, as if time had passed."""
+        self._now += seconds
+
+
+def _spinner_cast(text: str) -> str:
+    r"""The spinner bytes a terminal received, with \r framing removed."""
+    text = text.replace("\r", "")
+    # Drop the ANSI dim-cyan wraps so a colour test reads the plain line.
+    return text.replace("\033[2;36m", "").replace("\033[0m", "")
+
+
+def test_the_spinner_is_a_no_op_when_the_stream_is_not_a_terminal() -> None:
+    """CLI-R5: a piped stream gets no frames, no colour, no timer, ever."""
+    stream = _SpinnerStream(terminal=False)
+    clock = _SteppedClock()
+    done: list[str] = []
+    with spinner("waiting for GH-403…", stream=stream, clock=clock, interval=0.0) as s:
+        s.done()
+        done.append(stream.getvalue())
+    assert done == [""]  # not a single byte reached the pipe
+    assert "\033" not in stream.getvalue()
+    assert "\u2800" not in stream.getvalue()
+
+
+def test_a_piped_or_piped_to_stream_never_draws_a_spinner() -> None:
+    """One pipe stays byte-identical to a run with no spinner (the named rule)."""
+    stream = _SpinnerStream(terminal=False)
+    with spinner("waiting…", stream=stream, interval=0.0):
+        pass
+    assert stream.getvalue() == ""
+
+
+def test_a_context_banner_draws_frames_and_a_live_timer_on_a_terminal() -> None:
+    """A terminal sees braille motion and the elapsed seconds, not stillness."""
+    stream = _SpinnerStream(terminal=True)
+    clock = _SteppedClock()
+    with spinner("waiting for GH-403", stream=stream, clock=clock, interval=0.0, threaded=False) as s:
+        s.pulse()
+        clock.advance(34)
+        s.pulse()
+        s.done()
+    drawn = _spinner_cast(stream.getvalue())
+    assert "⠋ waiting for GH-403… 0:00" in drawn
+    assert "0:34" in drawn
+    # The animation rewrites one line; not one newline reached the pipe.
+    assert "\n" not in drawn
+    # The braillle frames came from the shared set, not from the caller.
+    assert any(frame in drawn for frame in ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"))
+
+
+def test_a_finished_wait_journals_its_elapsed_time() -> None:
+    """``done()`` prints ``… done in <elapsed>`` with the injected clock (rule)."""
+    stream = _SpinnerStream(terminal=True)
+    clock = _SteppedClock()
+    with spinner("waiting for GH-403", stream=stream, clock=clock, interval=0.0) as s:
+        clock.advance(34)
+        s.done()
+    assert "… waiting for GH-403 done in 34s" in _spinner_cast(stream.getvalue())
+
+
+def test_the_done_line_carries_the_longer_elapsed_duration() -> None:
+    """Nine minutes and fifty-eight seconds read ``9m 58s`` on the done line."""
+    stream = _SpinnerStream(terminal=True)
+    clock = _SteppedClock()
+    with spinner("waiting", stream=stream, clock=clock, interval=0.0) as s:
+        clock.advance(9 * 60 + 58)
+        s.done()
+    assert "… waiting done in 9m 58s" in _spinner_cast(stream.getvalue())
+
+
+def test_done_is_idempotent_so_exit_and_explicit_done_print_once() -> None:
+    """Calling ``done()`` and then leaving the block prints exactly one line."""
+    stream = _SpinnerStream(terminal=True)
+    clock = _SteppedClock()
+    with spinner("waiting", stream=stream, clock=clock, interval=0.0) as s:
+        clock.advance(5)
+        s.done()
+        s.done()
+    assert _spinner_cast(stream.getvalue()).count("done in") == 1
+
+
+def test_no_colour_suppresses_colour_but_keeps_the_frames() -> None:
+    """``NO_COLOR`` stops the dim-cyan wrap, never the motion or the timer."""
+    stream = _SpinnerStream(terminal=True)
+    clock = _SteppedClock()
+    with spinner(
+        "waiting",
+        stream=stream,
+        environ={"NO_COLOR": "1"},
+        clock=clock,
+        interval=0.0,
+        threaded=False,
+    ) as s:
+        s.pulse()
+        s.done()
+    raw = stream.getvalue()
+    assert "\033" not in raw  # no escape code under NO_COLOR
+    assert "⠋ waiting" in raw  # the frame still turns
+
+
+def test_update_changes_the_message_the_spinner_shows() -> None:
+    """``s.update(...)`` retitles the indicator, picked up on the next frame."""
+    stream = _SpinnerStream(terminal=True)
+    clock = _SteppedClock()
+    with spinner("first", stream=stream, clock=clock, interval=0.0, threaded=False) as s:
+        s.update("second phase")
+        s.pulse()
+        s.done()
+    assert "⠋ second phase… 0:00" in _spinner_cast(stream.getvalue())
+
+
+def test_without_an_injected_stream_the_spinner_uses_stderr() -> None:
+    """The default is stderr, the progress stream, so the result stays clean."""
+    assert spinner("waiting")._stream is sys.stderr  # noqa: SLF001 - the seam under test
+
+
+def test_a_threaded_spinner_animates_while_the_wait_runs() -> None:
+    """A background thread draws frames during a wait; done journals the time.
+
+    The default production path: the caller's blocking wait just runs, the
+    spinner ticks on its own, and ``done()`` (here via the ``with`` exit)
+    records how long the wait took. A short real interval proves the thread
+    actually animates without a long wait of its own.
+    """
+    stream = _SpinnerStream(terminal=True)
+    with spinner("fetching the board", stream=stream, interval=0.01):
+        time.sleep(0.05)
+    text = stream.getvalue()
+    assert any(frame in text for frame in ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"))
+    assert "… fetching the board done in " in _spinner_cast(text)

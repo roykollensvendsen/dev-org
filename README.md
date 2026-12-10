@@ -394,15 +394,16 @@ dev-org follow: no events yet (durable log unreachable, trace empty).
 interval and never grows the terminal (issue #311). The summary line is
 shown once; a continuation of the step already on screen (only its poll
 count/time advancing) rewrites that line in place, and only a genuinely new
-distinct step appends a line. When nothing is new a single spinner line
-changes in place, so a working engine never floods the output:
+distinct step appends a line. When nothing is new the shared spinner (the
+same braille rotation, message and live timer every waiting phase uses,
+issue #532) changes in place, so a working engine never floods the output:
 
 <!-- not run: a live stream's output depends on the event log and never terminates; only its shape is shown -->
 ```text
 $ dev-org follow --watch 5
 dev-org follow: N event(s) in the organisation log (… distinct step(s))
   16:05:28   task.progress   task=…   …   committed: …
-dev-org follow: waiting |
+⠋ watching the organisation log… 0:05
 ```
 
 
