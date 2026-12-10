@@ -818,6 +818,34 @@ mutation($project: ID!, $text: String!) {
         data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
         return bool(data.get("merged") or data.get("merged_at"))
 
+    def pr_work(self, *, pr: str) -> dict[str, object]:
+        """The measured work of one pull request: commits and the diff size.
+
+        ``commits`` is the PR's distinct commit count and ``diff`` the size of
+        its changes (``files`` changed, ``additions`` and ``deletions``) as
+        GitHub reports them on ``GET /pulls/{pr}``. This is the concrete,
+        per-delivery measure of work done (t-GH-501): a poll that only
+        advances a timestamp adds no commit and no diff, so it never reads as
+        work here. Every part that GitHub did not report is ``None`` (unknown,
+        never 0), so a reader never mistakes an empty figure for a zero-work
+        delivery. Returns the measured record; the caller owns best-effort.
+        """
+        data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
+        commits = data.get("commits")
+        diff = {
+            "files": data.get("changed_files"),
+            "additions": data.get("additions"),
+            "deletions": data.get("deletions"),
+        }
+        return {
+            "commits": commits if isinstance(commits, int) and not isinstance(commits, bool) else None,
+            "diff": {
+                key: value
+                for key, value in diff.items()
+                if isinstance(value, int) and not isinstance(value, bool)
+            },
+        }
+
     def main_head_sha(self) -> str:
         """The current head of main."""
         return self._base_sha("main")

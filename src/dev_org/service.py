@@ -66,13 +66,21 @@ from dev_org.core.delivery import (
     DeliveryError,
     DeliveryRunner,
     EngineAdapter,
+    branch_for_pick,
     default_worktrees_root,
     delivery_branch,
     is_delivery_branch,
     make_policy,
 )
 from dev_org.core.labels import ensure as ensure_labels
-from dev_org.core.log import FileLogStore, LogRecord, make_record
+from dev_org.core.log import (
+    DeliveryWork,
+    FileLogStore,
+    LogRecord,
+    delivery_work_line,
+    make_record,
+    measure_delivery_work,
+)
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
@@ -468,6 +476,48 @@ def _loop_event_sink() -> Callable[[str, dict[str, object]], None]:
             return
 
     return sink
+
+
+def _delivery_work_measure(
+    repo: str,
+) -> Callable[[Any], object | None]:
+    """A per-delivery work measurement wired into the loop (t-GH-501).
+
+    Returns a callable the ``BoardLoop`` asks once, right after a delivery
+    returns, for how much work the resulting PR did: distinct commits and the
+    diff size, read from GitHub through the existing gateway. The loop only
+    knows the callable (ADR-DEV-012); this seam picks the concrete gateway,
+    resolves the delivery's branch from the issue, and reads the open PR by
+    it. The best-effort rule is the core contract ``measure_delivery_work``
+    (the ``#501`` pattern, A28): an unreadable board, a missing PR, or a
+    failed gateway call yields unknown work, never a failure, so measurement
+    never stops or slows a delivery.
+
+    The PR is found by branch because at the moment the loop measures it is
+    open (a delivered attempt opens one), so its diff and commit count are
+    what the attempt produced; ``external_id`` names the issue and the branch
+    carries its number and slug.
+    """
+
+    def measure(issue: object) -> object | None:
+        app_id = _read_key("GITHUB_APP_ID")
+        if not app_id or not PEM_FILE.exists():
+            return None
+
+        def reader(_: object) -> DeliveryWork:
+            # The concrete gateway is composed here (ADR-DEV-012); the core
+            # measure owns the best-effort contract around the call.
+            adapter = GitHubAdapter(app_id=int(app_id), private_key_path=PEM_FILE, repo=repo)
+            branch = branch_for_pick(issue)
+            pr = adapter.find_pr(branch=branch)
+            if pr is None:
+                return DeliveryWork()
+            return DeliveryWork.from_dict(adapter.pr_work(pr=pr))
+
+        measured = measure_delivery_work(reader, "question")
+        return measured.to_dict()
+
+    return measure
 
 
 def _delivery_event_sink() -> Callable[[dict[str, object]], None]:
@@ -1493,12 +1543,19 @@ def _event_insight(event: Event) -> str:
     """The payload insight of one event, in the operator's words.
 
     Progress shows what the engine actually changed (files, then the commit
-    subject) through the same description the work view uses; a session start
-    is labelled so the stream is not a silent gap.
+    subject) through the same description the work view uses; a delivered
+    delivery names how much work its PR actually did (t-GH-501); a session
+    start is labelled so the stream is not a silent gap.
     """
     payload = event.payload if isinstance(event.payload, dict) else {}
     if event.event_type == "task.progress":
         return _describe_payload(payload)
+    if event.event_type == "loop.delivered":
+        work = DeliveryWork.from_dict(payload.get("work") if isinstance(payload.get("work"), dict) else {})
+        line = delivery_work_line(work)
+        if line and line != "work unknown":
+            return f"delivered {line}"
+        return "delivered"
     if event.event_type == "session.started":
         return "session started"
     text = payload.get("text")
@@ -3334,6 +3391,7 @@ def _start_once_default(args: argparse.Namespace) -> int:
         deliver=deliver,
         on_event=_loop_event_sink(),
         max_concurrent=int(getattr(args, "max_concurrent", 2)),
+        measure_delivery=_delivery_work_measure(args.repo),
     )
     chosen = loop.run_once()
     if chosen is None:

@@ -1,14 +1,15 @@
 """The ``flow`` command: show how the work flows, from the log alone.
 
 Reads the authoritative store read-only and reports, in the shape of
-CLI-R38, how the work is flowing: the six rows ``now``, ``lead time``,
-``at once``, ``conflicts``, ``checks`` and ``stuck``, in that order,
-today from local midnight or from ``--since <time>``. Line 1 counts what
-merged today and gives the lead time. A measure with nothing to measure
-reads ``unknown``, never 0, so an empty history is not mistaken for a
-fast, conflict-free one. ``--json`` prints one object on stdout with
-``"schema": "dev-org.flow.v1"``, and an error one ``dev-org.error.v1``
-object on stderr.
+CLI-R38, how the work is flowing: the rows ``now``, ``lead time``,
+``at once``, ``conflicts``, ``checks``, ``stuck`` and ``delivery work``,
+in that order, today from local midnight or from ``--since <time>``. Line 1
+counts what merged today and gives the lead time; the ``delivery work`` row
+names how much each delivered PR actually did (t-GH-501). A measure with
+nothing to measure reads ``unknown``, never 0, so an empty history is not
+mistaken for a fast, conflict-free one. ``--json`` prints one object on
+stdout with ``"schema": "dev-org.flow.v1"``, and an error one
+``dev-org.error.v1`` object on stderr.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ def flow(args: argparse.Namespace) -> int:
     flowing — queue counts, lead time, parallelism, conflicts, CI time, and
     stuck work — today from local midnight, or from ``--since <time>``.
     ``--json`` prints the full report as one ``dev-org.flow.v1`` object;
-    otherwise it prints the six rows of CLI-R38, each measure unknown (never
+    otherwise it prints the flow rows of CLI-R38, each measure unknown (never
     zero) when the log carries nothing to measure it with.
     """
     as_json = bool(getattr(args, "json", False))
@@ -73,13 +74,14 @@ def _since_read(args: argparse.Namespace, *, now: datetime) -> str | None:
 
 
 def _six_rows(report: Mapping[str, object]) -> list[str]:
-    """The six flow rows of CLI-R38, in order, one measure per row."""
+    """The flow rows of CLI-R38, in order, one measure per row (t-GH-501)."""
     queue = _section(report, "queue")
     parallel = _section(report, "parallelism")
     lead = _section(report, "lead_time_seconds")
     conflicts = _section(report, "conflicts")
     ci = _section(report, "ci")
     stuck = _section(report, "stuck")
+    delivery = _section(report, "delivery")
 
     a = f"{lead.get('samples', 0)} merged today, lead time {_dl(lead.get('median'))}"
     b = (
@@ -93,7 +95,41 @@ def _six_rows(report: Mapping[str, object]) -> list[str]:
         f"stuck {stuck.get('count', 0)}"
     )
     f = f"stuck {stuck.get('count', 0)}; lead {_dl(lead.get('mean'))}"
-    return [a, b, c, d, e, f]
+    g = _delivery_work_row(delivery)
+    return [a, b, c, d, e, f, g]
+
+
+def _delivery_work_row(delivery: Mapping[str, object]) -> str:
+    """The delivered work row: commits and diff the PRs actually did (t-GH-501).
+
+    Measures distinct commits and the diff size of the delivered PRs, read
+    from the gateway when each delivery landed — never the ``task.progress``
+    poll rows, so a delivery that only advanced timestamps reads as no work.
+    An unhomed part reads ``unknown``, never 0 (CLI-R38).
+    """
+    commits = _ni(delivery.get("commits"))
+    diff = _section(delivery, "diff")
+    files = _ni(diff.get("files"))
+    parts: list[str] = []
+    if commits is not None:
+        parts.append(f"{commits} commit{'s' if commits != 1 else ''}")
+    if files is not None:
+        parts.append(f"{files} file{'s' if files != 1 else ''} changed")
+    additions = _ni(diff.get("additions"))
+    deletions = _ni(diff.get("deletions"))
+    if additions is not None and deletions is not None:
+        parts.append(f"+{additions}/-{deletions}")
+    elif additions is not None:
+        parts.append(f"+{additions}")
+    elif deletions is not None:
+        parts.append(f"-{deletions}")
+    text = ", ".join(parts) if parts else "unknown"
+    return f"delivery work: {delivery.get('deliveries', 0)} delivered, {text}"
+
+
+def _ni(value: object) -> int | None:
+    """A whole number or None (a boolean is not one)."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _dl(value: object) -> str:

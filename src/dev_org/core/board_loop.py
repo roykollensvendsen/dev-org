@@ -142,6 +142,7 @@ class BoardLoop:
         check_checkout: Callable[[], CheckoutStatus | None] | None = None,
         max_concurrent: int = 2,
         post_delivery: Callable[[object], object] | None = None,
+        measure_delivery: Callable[[BoardIssue], object] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -202,6 +203,16 @@ class BoardLoop:
         gateway. The loop only knows a callable, so the caller's closures
         carry the adapter (ADR-DEV-012). It receives the delivery's result
         and its return value rides on the ``loop.delivered`` event.
+
+        ``measure_delivery`` is the caller's per-delivery work measurement
+        (t-GH-501): after a delivery returns, the loop asks it once for how
+        much work the resulting PR did — distinct commits and the diff size —
+        and records its return on ``loop.delivered``. It receives the chosen
+        issue, so the caller's closure finds the delivery's branch and PR and
+        reads them through the concrete gateway; the loop knows only that a
+        callable exists (ADR-DEV-012). The measurement is best-effort: a
+        raising measure is swallowed and the delivery still lands, with the
+        work unknown rather than guessed.
         """
         self.fetch = fetch
         self.deliver = deliver
@@ -214,6 +225,7 @@ class BoardLoop:
         self.check_checkout = check_checkout
         self.max_concurrent = max_concurrent
         self.post_delivery = post_delivery
+        self.measure_delivery = measure_delivery
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
         self._running_issues: list[int] = []
@@ -466,10 +478,15 @@ class BoardLoop:
             self._emit("loop.failed", {"external_id": chosen.external_id, "error": str(error)})
         else:
             post = self.post_delivery(result) if self.post_delivery is not None else None
-            self._emit(
-                "loop.delivered",
-                {"external_id": chosen.external_id, "result": str(result), "post": post},
-            )
+            payload: dict[str, object] = {
+                "external_id": chosen.external_id,
+                "result": str(result),
+                "post": post,
+            }
+            work = self._measure_work(chosen)
+            if work is not None:
+                payload["work"] = work
+            self._emit("loop.delivered", payload)
         finally:
             # The delivery is no longer in flight now deliver() has returned,
             # so its declared files stop holding the interference gate.
@@ -625,15 +642,16 @@ class BoardLoop:
                 )
             else:
                 post = self.post_delivery(result) if self.post_delivery is not None else None
-                self._emit(
-                    "loop.delivered",
-                    {
-                        "external_id": chosen.external_id,
-                        "lane": lane,
-                        "result": str(result),
-                        "post": post,
-                    },
-                )
+                payload: dict[str, object] = {
+                    "external_id": chosen.external_id,
+                    "lane": lane,
+                    "result": str(result),
+                    "post": post,
+                }
+                work = self._measure_work(chosen)
+                if work is not None:
+                    payload["work"] = work
+                self._emit("loop.delivered", payload)
             finally:
                 self._release_running(number=number, files=files)
                 # Free the lane so the running account and the loop's capacity
@@ -713,6 +731,23 @@ class BoardLoop:
     def _emit(self, event_type: str, payload: dict[str, object]) -> None:
         """Send one loop event to the audit sink."""
         self.on_event(event_type, payload)
+
+    def _measure_work(self, chosen: BoardIssue) -> object | None:
+        """Measure one delivered PR's work for ``loop.delivered``, best-effort.
+
+        A caller-wired ``measure_delivery`` returns the per-delivery work (a
+        ``DeliveryWork``-shaped record) so the loop can record it on the
+        delivered event; ``None`` when no measure is wired. The measure is a
+        best-effort observation (t-GH-501): a raising measure must never fail
+        or suppress the delivery, so the exception is swallowed and the event
+        still fires with no ``work`` field (unknown) rather than a guessed one.
+        """
+        if self.measure_delivery is None:
+            return None
+        try:
+            return self.measure_delivery(chosen)
+        except Exception:  # noqa: BLE001 - a failed measure never fails the delivery (#501)
+            return None
 
 
 def _issue_number(issue: BoardIssue) -> int | None:
