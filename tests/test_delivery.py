@@ -28,7 +28,12 @@ from dev_org.core.delivery import (
     DeliveryError,
     DeliveryRunner,
     _why,
+    apply_delivery_trailers,
+    delivery_branch,
+    delivery_trailers,
+    is_delivery_branch,
     live_engine_session_from_trace,
+    message_faults,
 )
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
 from dev_org.state.models import Task
@@ -185,7 +190,7 @@ class FakeEngine:
         if not marker.exists():
             marker.write_text("Proof of a real delivery.\n")
             _git(where, "add", "docs/delivery-proof.md")
-            _git(where, "commit", "-m", "docs: deliver proof of the end-to-end delivery")
+            _git(where, "commit", "-m", "docs: Deliver proof of the end-to-end delivery")
         return _git_out(where, "rev-parse", "HEAD").strip()
 
 
@@ -198,7 +203,7 @@ class AcpLikeEngine:
         where = pathlib.Path(workspace)
         (where / "docs" / "engine-wrote.md").write_text("Written by the engine, committed by its adapter.\n")
         _git(where, "add", "-A")
-        _git(where, "commit", "-m", "feat: deliver the issue")
+        _git(where, "commit", "-m", "feat: Deliver the change written by the engine")
         return _git_out(where, "rev-parse", "HEAD").strip()
 
 
@@ -254,7 +259,7 @@ def test_a_delivery_reads_runs_commits_and_opens_one_pr(workspace: pathlib.Path)
     result = runner.deliver(external_id="GH-77")
 
     assert result["external_id"] == "GH-77"
-    assert str(result["branch"]).startswith("devorg-")
+    assert str(result["branch"]).startswith("devorg/")
     assert result["pr"] == "PR-1"
     assert len(git.prs) == 1  # one PR, not two
 
@@ -2266,3 +2271,145 @@ def test_preserve_and_reuse_are_written_to_the_follow_trace(tmp_path: pathlib.Pa
     assert len(reused) == 1
     assert reused[0]["task_id"] == "t-GH-914"
     assert reused[0]["payload"]["issue"] == "GH-914"
+
+
+# -- t-GH-403: the delivery branch and the message it carries -----------------
+# GIT-R1/GIT-R2/GIT-E8: one branch ``devorg/<n>-<slug>`` per issue from its
+# short name or title, fixed for every attempt, matched only by the guard.
+
+def test_delivery_branch_names_the_issue_from_its_short_name() -> None:
+    """GIT-R1: a delivery branch is ``devorg/<n>-<slug>`` from the short name."""
+    branch = delivery_branch("GH-12", slug="two decimal prices")
+    assert branch == "devorg/12-two-decimal-prices"
+    assert is_delivery_branch(branch)
+
+
+def test_delivery_branch_falls_back_to_a_generic_slug_and_stays_fixed() -> None:
+    """GIT-R1/R2: an empty short name becomes ``issue`` and the id is stable."""
+    assert delivery_branch("GH-7") == "devorg/7-issue"
+    # Every attempt of the same issue builds the identical branch (GIT-R2),
+    # whichever prefixed form the external id comes in.
+    assert delivery_branch("77") == delivery_branch("GH-77") == "devorg/77-issue"
+
+
+def test_is_delivery_branch_refuses_person_and_reused_or_malformed_branches() -> None:
+    """GIT-E8/GIT-R2: the guard matches only dev-org's own delivery branches."""
+    assert is_delivery_branch("devorg/13-decimals-and-notes")
+    # A person's branch, the generation-1 form, a zero-padded number and a
+    # capitalised or underscored slug are all refused, so dev-org pushes to and
+    # deletes only a branch its own naming made (GIT-R2).
+    assert not is_delivery_branch("fix/13-decimals")
+    assert not is_delivery_branch("devorg-t-GH-13-fix")
+    assert not is_delivery_branch("devorg/013-decimals")
+    assert not is_delivery_branch("devorg/13-Decimals")
+    assert not is_delivery_branch("devorg/13-decimals_notes")
+
+
+def test_the_runner_names_its_branch_from_the_issue_and_guards_the_push(
+    workspace: pathlib.Path,
+) -> None:
+    """GIT-R1/R2/R3: the runner builds ``devorg/<n>-<slug>`` and opens only that."""
+    git = FakeGit()
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+    )
+    result = runner.deliver(external_id="GH-77")
+    assert result["branch"] == "devorg/77-improve-the-docs"
+    assert is_delivery_branch(result["branch"])
+    assert git.prs.get("devorg/77-improve-the-docs") == "PR-1"
+
+
+def test_the_runner_refuses_to_push_a_non_delivery_branch(workspace: pathlib.Path) -> None:
+    """GIT-R2: dev-org never pushes a branch its own naming did not make."""
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+    )
+    with pytest.raises(DeliveryError, match="not a delivery branch"):
+        runner._push(branch="devorg-t-GH-77-fix")  # noqa: SLF001 - the guard is the thing under test
+
+
+# -- t-GH-403: the delivery commit message (GIT-R3/R4/R7) ---------------------
+
+def test_message_faults_judges_every_row_of_the_message_table() -> None:
+    """GIT-R3: each row of the machine message table is judged, one fault each."""
+    faults = message_faults("docs: deliver proof", changed_lines=4, file_names=("docs/README.md",))
+    as_text = "\n".join(faults)
+    assert "subject_capital" in as_text  # lowercase after the type
+    assert "trailers" in as_text  # the four trailers are missing
+    # An identifier in the subject and a long first line are refused too.
+    assert _has("identifier_in_subject", message_faults("docs: Inspect GH-77"))
+    assert _has("subject_too_long", message_faults("docs: " + "word " * 30))
+    # A Norwegian letter is refused anywhere in the message.
+    assert _has("not_english", message_faults("docs: Kj\xf8r\n\nA clean body.\n"))
+
+
+def _has(fault: str, faults: list[str]) -> bool:
+    """Whether one fault name is among the message table's judgements."""
+    return any(f.startswith(fault) for f in faults)
+
+
+def test_a_fully_table_clean_compliant_message_has_no_faults() -> None:
+    """GIT-R3: a compliant subject, body and trailers pass every row."""
+    message = (
+        "docs: Deliver the delivery proof\n"
+        "\n"
+        "The proof exists so the end to end delivery is shown.\n"
+        "\n"
+        "Issue: #77\n"
+        "Attempt: a-t-77-abc\n"
+        "Engine: acp\n"
+        "Model: example\n"
+    )
+    assert message_faults(message, changed_lines=4, file_names=("docs/README.md",)) == []
+
+
+def test_apply_delivery_trailers_ends_with_the_four_keys_in_order_and_idempotent() -> None:
+    """GIT-R7: the trailers are written once, in order, and a repeat is separate."""
+    trailers = delivery_trailers(issue="77", attempt="a-1", engine="acp", model="example")
+    message = apply_delivery_trailers("docs: Deliver the proof\n", trailers)
+    assert _trailer_keys_of(message)[:4] == ["Issue", "Attempt", "Engine", "Model"]
+    # Idempotent: re-applying replaces the same keys rather than duplicating them.
+    again = apply_delivery_trailers(message, trailers)
+    assert _trailer_keys_of(again).count("Issue") == 1
+    assert "Issue: #77" in again
+
+
+def _trailer_keys_of(message: str) -> list[str]:
+    """The keys git ``interpret-trailers --parse`` would report, in order."""
+    done = subprocess.run(
+        ["git", "interpret-trailers", "--parse"],
+        input=message,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return [line.split(":", 1)[0] for line in done.stdout.splitlines() if ":" in line]
+
+
+def test_the_runner_ends_delivery_commits_with_the_recorded_trailers(
+    workspace: pathlib.Path,
+) -> None:
+    """GIT-R7: dev-org writes Issue/Attempt/Engine/Model onto every commit."""
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        engine_name="acp",
+        model="example-model",
+    )
+    runner.deliver(external_id="GH-77")
+    head = _git_out(workspace, "rev-parse", "devorg/77-improve-the-docs").strip()
+    log = _git_out(workspace, "log", "-1", "--format=%B", head)
+    _blocks = [b for b in log.split("\n\n") if b.strip()]
+    last = " ".join(_blocks[-1].splitlines())
+    assert "Issue: #77" in last
+    assert "Engine: acp" in last
+    assert "Model: example-model" in last
+

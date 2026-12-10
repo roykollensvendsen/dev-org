@@ -321,7 +321,7 @@ def _facts(store: Store | None, number: str) -> Facts:
         node=node,
         ended=ended,
         used=used,
-        branch=delivery_core.delivery_branch(task.id),
+        branch=delivery_core.delivery_branch(task.external_id or task.id, slug=task.title),
         commits=None,
         checks=None,
         pr=None,

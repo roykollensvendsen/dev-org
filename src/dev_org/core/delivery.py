@@ -25,6 +25,8 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
+import tempfile
 import uuid
 import xml.etree.ElementTree as ET
 from contextlib import suppress
@@ -188,7 +190,7 @@ class DeliveryError(RuntimeError):
 class DeliveryRunner:
     """Run one issue through a real engine to a real PR."""
 
-    def __init__(  # noqa: PLR0913 - the six delivery bindings plus the worktree root and the event sink
+    def __init__(  # noqa: PLR0913 - the six delivery bindings plus the worktree root and the identity
         self,
         *,
         workspace: pathlib.Path,
@@ -199,6 +201,8 @@ class DeliveryRunner:
         worktrees_root: pathlib.Path | None = None,
         risk_classifier: RiskClassifier | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
+        engine_name: str | None = None,
+        model: str | None = None,
     ) -> None:
         """Bind the runner to the workspace, gateway, and engine.
 
@@ -228,12 +232,20 @@ class DeliveryRunner:
         ``attempt.reused`` when the next attempt applies that stash back), so
         preservation and reuse stay observable in the follow trace. The sink
         is best-effort: it, or its absence, never changes the delivery.
+
+        ``engine_name`` and ``model`` are the delivery's own record of the
+        engine and the model (GIT-R7): dev-org writes them as trailers onto
+        every delivery commit from its own record, never from the engine's
+        say-so. They default to ``unknown`` so a caller that does not record
+        them still gets an honest trailer rather than a fabricated one.
         """
         self.workspace = workspace
         self.worktrees_root = worktrees_root
         self._active_worktree: pathlib.Path | None = None
         self.gateway = gateway
         self.engine = engine
+        self.engine_name = engine_name or "unknown"
+        self.model = model or "unknown"
         self.engine_budget_s = engine_budget_s
         self.verify_commands = verify_commands
         self.risk_classifier = risk_classifier or RiskClassifier()
@@ -280,8 +292,10 @@ class DeliveryRunner:
             priority="P2",
         )
         attempt = Attempt(id=attempt_id or new_attempt_id(task.id), task_id=task.id)
+        self._attempt = attempt  # the delivery's own record, for the trailers (GIT-R7)
+        self._issue_number = _issue_number(external_id)
 
-        branch = self._branch_for(task)
+        branch = self._branch_for(task, issue)
         # The unfinished-work guard runs inside _ensure_clean_workspace,
         # before any checkout or reset (issue #176). Any now-preserved work
         # of an earlier aborted attempt is reapplied into the fresh tree after
@@ -388,6 +402,14 @@ class DeliveryRunner:
         # may have been rewritten, so the PR records the actual head, not the
         # pre-rebase sha the engine reported (issue #168).
         self._rebase_onto_main(branch=branch)
+        # GIT-R7/GIT-R3: dev-org writes the four delivery trailers (Issue,
+        # Attempt, Engine, Model) from its own record onto every delivery
+        # commit before the message check, then the whole machine-checked
+        # message table runs over the branch. A fault refuses the delivery
+        # with one line per fault and opens nothing, so the engine (or the
+        # next attempt) reads the faults and rewrites, and nothing is pushed.
+        self._ensure_delivery_trailers(branch)
+        self._check_delivery_messages(branch)
         self._push(branch=branch)
         verified_head = self._head(branch=branch)
         verification = self._verify(branch=branch)
@@ -1216,9 +1238,18 @@ class DeliveryRunner:
     def _push(self, *, branch: str) -> None:
         """Push the branch to origin so the PR has a head.
 
-        A local working copy with no remote (a test) skips the push: the
-        git double records the PR by branch alone.
+        dev-org pushes only a branch it would have named itself (GIT-R2): a
+        branch that does not match the delivery pattern of GIT-E8 is someone
+        else's (a person's branch, or a reused generation-1 form) and is never
+        pushed. A local working copy with no remote (a test) skips the push:
+        the git double records the PR by branch alone.
         """
+        if not is_delivery_branch(branch):
+            message = (
+                f"refusing to push {branch!r}: it is not a delivery branch of "
+                "the pattern dev-org names its own deliveries with (GIT-E8)"
+            )
+            raise DeliveryError(message)
         if not self._git("remote").strip():
             return
         self._git("push", "-u", "origin", branch)
@@ -1232,6 +1263,115 @@ class DeliveryRunner:
         the workspace that has the branch checked out.
         """
         return self._git("rev-parse", branch).strip()
+
+    def _ensure_delivery_trailers(self, branch: str) -> None:
+        """Write the four delivery trailers onto every delivery commit (GIT-R7).
+
+        dev-org ends each commit in the delivery range with ``Issue``,
+        ``Attempt``, ``Engine`` and ``Model``, in order, once each, from its
+        own record (the issue, the attempt, and the engine/model it chose),
+        replacing any lines the engine already used those keys for. The
+        rewrite changes only the message lines, never a tree. The result is
+        read back with ``git interpret-trailers --parse`` by the caller's
+        evidence or by a test, so the trailers are a verified fact, not a
+        claim.
+        """
+        base = "origin/main" if self._git("remote").strip() else "main"
+        trailers = delivery_trailers(
+            issue=self._issue_number,
+            attempt=self._attempt.id,
+            engine=self.engine_name,
+            model=self.model,
+        )
+        shas = self._git("log", "--format=%H", f"{base}..{branch}").splitlines()
+        if not shas:
+            return  # no delivery commits (a test engine made none); nothing to write
+        script = self._trailer_filter_script(trailers)
+        git_bin = self._git_bin()
+        try:
+            done = subprocess.run(  # noqa: S603 - git with our own arguments
+                [
+                    git_bin,
+                    "filter-branch",
+                    "-f",
+                    "--msg-filter",
+                    f"{sys.executable} {script}",
+                    "--",
+                    f"{base}..{branch}",
+                ],
+                cwd=self._active_dir(),
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+        finally:
+            pathlib.Path(script).unlink(missing_ok=True)
+        if done.returncode != 0:
+            detail = done.stderr.strip()[-200:]
+            message = f"could not write the delivery trailers: {detail}"
+            raise DeliveryError(message)
+
+    def _trailer_filter_script(self, trailers: str) -> str:
+        """A temporary msg-filter script that appends the delivery trailers.
+
+        filter-branch runs its msg-filter through a shell, so a ``-c "..."`
+        program with embedded quotes does not survive it; a plain script path
+        does. The script carries the trailer rule inline and never imports
+        the package, so it runs in any workspace and interpreter whether or
+        not dev-org is importable there. It replaces any line with one of the
+        four owned keys and keeps every other line exactly as it was.
+        """
+        keys = "{" + ", ".join(repr(key.lower()) for key in TRAILER_KEYS) + "}"
+        trailer_literal = repr(trailers)
+        source = (
+            "import sys\n"
+            f"KEYS = {keys}\n"
+            f"TRAILERS = {trailer_literal}\n"
+            "def owned(line):\n"
+            '    head, _, _ = line.partition(":")\n'
+            "    return head.strip().lower() in KEYS\n"
+            "def main():\n"
+            '    lines = sys.stdin.read().rstrip("\\n").splitlines()\n'
+            "    kept = [line for line in lines if not owned(line)]\n"
+            "    while kept and not kept[-1].strip():\n"
+            "        kept.pop()\n"
+            "    if not kept:\n"
+            '        sys.stdout.write(TRAILERS + "\\n")\n'
+            "    else:\n"
+            '        sys.stdout.write("\\n".join(kept) + "\\n\\n" + TRAILERS + "\\n")\n'
+            "main()\n"
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as fetch:
+            fetch.write(source)
+        return fetch.name
+
+    def _check_delivery_messages(self, branch: str) -> None:
+        """Run the whole message table over the delivery commits (GIT-R3).
+
+        Every commit in the delivery range is judged against every row of
+        the machine-checked message table that applies. A row that fails is
+        printed to stderr, one line per fault, and the delivery refuses here
+        (before anything is pushed) so the engine or the next attempt reads
+        the faults and rewrites the message. A clean range is silent.
+        """
+        base = "origin/main" if self._git("remote").strip() else "main"
+        shas = self._git("log", "--format=%H", f"{base}..{branch}").splitlines()
+        faults: list[str] = []
+        for sha in shas:
+            message = self._git("log", "-1", "--format=%B", sha)
+            numstat = self._git("show", "--numstat", "--format=", sha)
+            changed_lines, names = _numstat(numstat)
+            faults.extend(
+                f"{sha[:8]}: {fault}"
+                for fault in message_faults(message, changed_lines=changed_lines, file_names=tuple(names))
+            )
+        if not faults:
+            return
+        for fault in faults:
+            print(fault, file=sys.stderr)  # noqa: T201
+        detail = f"the delivery's commit messages fail the message table ({len(faults)} fault(s))"
+        raise DeliveryError(detail)
 
     def _verify(self, *, branch: str) -> dict[str, object]:
         """Run the project's own documented checks on the branch; measured.
@@ -1423,9 +1563,17 @@ class DeliveryRunner:
         return found
 
     @staticmethod
-    def _branch_for(task: Task) -> str:
-        """One branch per delivery, from the task's stable ID."""
-        return delivery_branch(task.id)
+    def _branch_for(task: Task, issue: dict[str, object]) -> str:
+        """One branch per delivery, fixed for every attempt of the issue.
+
+        The branch is ``devorg/<issue>-<slug>``, built from the issue's own
+        short-name line (GIT-R1), or its title when there is none, so the
+        branch names the issue it carries and reads as the work, not a
+        meaningless suffix. The name is deterministic: every attempt of the
+        same issue builds the identical branch (GIT-R2), so one issue has one
+        branch and one pull request.
+        """
+        return delivery_branch(task.external_id or task.id, slug=_branch_slug(issue))
 
 
 def make_policy() -> PolicyEngine:
@@ -1437,14 +1585,416 @@ def make_policy() -> PolicyEngine:
     )
 
 
-def delivery_branch(task_id: str) -> str:
-    """One branch per delivery, from the task's stable ID.
+# -- the delivery commit message: trailers and the message table -------------
 
-    Shared by the runner (which creates the branch) and the delivery entry
-    (which names the branch in its durable lease), so the two never diverge
-    (issue #168).
+#: The keys dev-org writes on every delivery commit, in order (GIT-R7).
+TRAILER_KEYS: tuple[str, ...] = ("Issue", "Attempt", "Engine", "Model")
+
+#: The types the message table allows (committed.toml, scripts/imperative.py).
+_ALLOWED_TYPES = frozenset(
+    {"build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"}
+)
+#: The not-imperative vocabulary, from scripts/imperative.py (its source).
+_IMP_VERBS = frozenset(  # "imperative verbs that happen to end like a past or a gerund"
+    {
+        "address",
+        "bless",
+        "bring",
+        "cross",
+        "discuss",
+        "dismiss",
+        "embed",
+        "exceed",
+        "express",
+        "feed",
+        "focus",
+        "guess",
+        "miss",
+        "need",
+        "pass",
+        "ping",
+        "press",
+        "proceed",
+        "process",
+        "read",
+        "ring",
+        "seed",
+        "shed",
+        "sing",
+        "speed",
+        "spread",
+        "string",
+        "succeed",
+        "toss",
+    }
+)
+_IMP_PAST = frozenset(  # "irregular past tenses, which no ending gives away"
+    {
+        "began",
+        "broke",
+        "brought",
+        "built",
+        "came",
+        "caught",
+        "chose",
+        "did",
+        "drew",
+        "fell",
+        "found",
+        "gave",
+        "got",
+        "grew",
+        "held",
+        "kept",
+        "knew",
+        "led",
+        "left",
+        "lost",
+        "made",
+        "met",
+        "paid",
+        "ran",
+        "said",
+        "saw",
+        "sent",
+        "showed",
+        "sold",
+        "spoke",
+        "stood",
+        "taught",
+        "thought",
+        "told",
+        "took",
+        "understood",
+        "went",
+        "won",
+        "wrote",
+    }
+)
+_IMP_PHRASES = frozenset(  # "words that open a phrase or a question, never an instruction"
+    {
+        "a",
+        "an",
+        "the",
+        "this",
+        "that",
+        "these",
+        "those",
+        "it",
+        "there",
+        "what",
+        "which",
+        "why",
+        "how",
+        "when",
+        "where",
+        "who",
+        "whose",
+    }
+)
+_NORWEGIAN = re.compile("[\u00e6\u00f8\u00e5\u00c6\u00d8\u00c5]")
+_TYPE_RE = re.compile(r"^([a-z]+)(?:\([^)]*\))?!?: (.+)$")
+_IDENTIFIER_RE = re.compile(r"#[0-9]+|\b(t-)?GH-[0-9]+\b")
+_CLOSING_RE = re.compile(r"(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\b:?\s+([\w.-]+/[\w.-]+)?#[0-9]+")
+_TRAILER_LINE_RE = re.compile(r"^[A-Za-z-]+: ")
+_CHANGELOG_RE = re.compile(r"^(changelog|changes|history|news)(\.[^/]*)?$", re.IGNORECASE)
+#: The message table's stated limits (spec/surfaces/commits-and-pull-requests.md).
+_SLUG_LIMIT = 30  # a branch slug, and a body-triggering change, are both 30
+_SUBJECT_LIMIT = 72  # characters a subject may be at most
+_LINE_LIMIT = 100  # characters any line may be at most
+_BODY_FIRST = 2  # the index where a message's body starts once subject and blank line are past
+_BODY_LINES = 30  # a change this large must carry a body
+_NUMSTAT_PARTS = 3  # git show --numstat prints "added\tdeleted\tpath"
+
+
+def delivery_trailers(*, issue: str, attempt: str, engine: str, model: str) -> str:
+    """The four delivery trailers, in order, each once (GIT-R7).
+
+    dev-org writes these from its own record onto the end of every delivery
+    commit before the message check. ``issue`` is the bare number (written
+    as ``#<n>``), ``attempt`` this run's identity, ``engine`` the engine's
+    name from dev-org's settings or the log's started line, and ``model``
+    the engine's own word (``unknown`` when it said none).
     """
-    return f"devorg-{task_id}-fix"
+    return "\n".join(
+        (
+            f"Issue: #{issue}",
+            f"Attempt: {attempt}",
+            f"Engine: {engine}",
+            f"Model: {model}",
+        )
+    )
+
+
+def apply_delivery_trailers(message: str, trailers: str) -> str:
+    """Append the delivery trailers to a message, replacing same-key lines.
+
+    dev-org writes the four trailer keys it owns (GIT-R7), replacing any
+    lines the engine already wrote with those keys, so the engine's own
+    subject and body are never edited. A line git would not read as one of
+    the four owned keys (``Signed-off-by:``) stays where it is, as the spec's
+    message table allows.
+    """
+    lines = message.rstrip("\n").splitlines()
+    if not lines:
+        return trailers + "\n"
+    owned = {key.lower() for key in TRAILER_KEYS}
+    subject_and_body = [line for line in lines if not _is_owned_trailer(line, owned)]
+    # A repeat pass on a message that already carries the trailers leaves
+    # their blank separator line behind; drop trailing blanks so the fresh
+    # trailers get exactly one blank line, once (GIT-R7 is idempotent: the
+    # record keeps the same four keys in the same order).
+    while subject_and_body and not subject_and_body[-1].strip():
+        subject_and_body.pop()
+    return "\n".join(subject_and_body) + "\n\n" + trailers + "\n"
+
+
+def _is_owned_trailer(line: str, owned: set[str]) -> bool:
+    """Whether a line carries one of dev-org's four owned trailer keys."""
+    if not _TRAILER_LINE_RE.match(line):
+        return False
+    return line.split(":", 1)[0].lower() in owned
+
+
+def _trailer_keys(message: str) -> list[str]:
+    """The keys of the message's trailer block, top-down.
+
+    A trailer block is the last paragraph, when that paragraph is made only
+    of ``Token: value`` lines (git's own convention for reading trailers).
+    The subject line (e.g. ``docs: Something``) lives in its own paragraph,
+    so it is never read as a trailer. An empty turn returns an empty list.
+    """
+    blocks = [block for block in message.rstrip("\n").split("\n\n") if block.strip()]
+    if not blocks:
+        return []
+    last = blocks[-1].splitlines()
+    if not last or not all(_TRAILER_LINE_RE.match(line) for line in last):
+        return []
+    return [line.split(":", 1)[0] for line in last]
+
+
+def message_faults(
+    message: str,
+    *,
+    changed_lines: int = 0,
+    file_names: tuple[str, ...] = (),
+) -> list[str]:
+    """The rows of the machine message table a message violates, one string each.
+
+    One entry per row that fails, in the order of the table, each a plain
+    sentence a commit's writer can act on. Rows that only warn (long
+    sentences) and facts a single message cannot carry (a merge's parents)
+    are left out. ``changed_lines`` and ``file_names`` are the change's
+    diff counts, so ``body_missing`` and ``changelog_edited`` can judge a
+    commit against what it actually changed.
+    """
+    faults = _subject_faults(message)
+    lines = message.strip("\n").splitlines()
+
+    # closing_keyword: no line but the last may hold a closing word before an
+    # issue number (the PR's own Closes line lives in the PR body, not here).
+    if any(_CLOSING_RE.search(line) for line in lines[:-1]):
+        faults.append("closing_keyword: Hold no closing word before an issue number.")
+    # body_missing: a commit that changes more than 30 lines must carry a body.
+    if changed_lines > _BODY_LINES and not _body(message):
+        faults.append("body_missing: Have a body when it changes more than 30 lines.")
+    # trailers
+    if _trailer_keys(message)[:4] != list(TRAILER_KEYS):
+        faults.append("trailers: End with the trailers Issue, Attempt, Engine and Model, in order.")
+    # changelog_edited
+    if any(_CHANGELOG_RE.match(pathlib.PurePosixPath(name).name) for name in file_names):
+        fault = "changelog_edited: Change no changelog file."
+        if fault not in faults:
+            faults.append(fault)
+    return faults
+
+
+def _subject_faults(message: str) -> list[str]:  # noqa: C901 - one branch per subject row of the message table
+    """The subject rows of the message table (type through line length).
+
+    Returns the faults and, from the shared subject parse, whatever the rest
+    of the table still needs: the type match (which decides ``type`` and
+    ``subject_capital``) and the body-aware flags that follow are all read
+    off the same subject, so the parse lives here, once.
+    """
+    subject = message.strip("\n").splitlines()[0] if message.strip() else ""
+    lines = message.strip("\n").splitlines()
+    match = _TYPE_RE.match(subject)
+    if match is None or match.group(1) not in _ALLOWED_TYPES:
+        type_ok = False
+        description = ""
+    else:
+        type_ok = True
+        description = match.group(2)
+    faults: list[str] = []
+
+    if not type_ok:
+        faults.append("type: Start with a type, a colon and one space.")
+    if description and not description[0].isupper():
+        faults.append("subject_capital: Start the subject with a capital letter, after the type.")
+    if subject.rstrip().endswith("."):
+        faults.append("subject_full_stop: Not end the first line with a full stop.")
+    if len(subject.rstrip()) > _SUBJECT_LIMIT:
+        faults.append("subject_too_long: Keep the first line at 72 characters or fewer.")
+    if _imperative_offence(subject):
+        faults.append(
+            "not_imperative: Open the subject with an instruction, not a phrase, a past or a gerund."
+        )
+    if _NORWEGIAN.search(message):
+        faults.append("not_english: Hold none of the letters English never needs.")
+    if any(len(line) > _LINE_LIMIT for line in lines):
+        faults.append("line_too_long: Keep every line at 100 characters or fewer.")
+    lower = subject.lower()
+    if lower.startswith(("fixup!", "squash!", "amend!", "wip")) or lower.rstrip().endswith("wip"):
+        faults.append("fixup_or_wip: Be no fixup, squash, wip or merge commit.")
+    if len(lines) >= _BODY_FIRST and lines[1].strip():
+        faults.append("no_blank_line: Leave the first line's follower empty (a blank second line).")
+    if description and _IDENTIFIER_RE.search(description):
+        faults.append("identifier_in_subject: Keep identifiers out of the first line.")
+    return faults
+
+
+def _body(message: str) -> str:
+    """The message's body: everything after the subject's blank line.
+
+    The body is what stands between the blank line after the subject and the
+    trailers (the message table's definition). A message with no blank second
+    line, or with only trailers after it, has no body.
+    """
+    lines = message.strip("\n").splitlines()
+    if len(lines) < _BODY_FIRST or lines[1].strip():
+        return ""
+    return "\n".join(lines[_BODY_FIRST:]).strip()
+
+
+def _imperative_offence(subject: str) -> str | None:
+    """Say what is wrong with a subject's first word, or nothing.
+
+    The same test as scripts/imperative.py, the file that owns this rule and
+    the vocabulary: a subject that opens a phrase, a past tense or a gerund
+    does not complete "if applied, this commit will ...".
+    """
+    m = re.match(r"^(?:\w+(?:\([^)]*\))?!?:\s*)?(\w+)", subject)
+    if not m:
+        return None
+    word = m.group(1).lower()
+    if word in _IMP_VERBS:
+        return None
+    ends_past = word.endswith(("ing", "ed")) or (word.endswith("s") and not word.endswith("ss"))
+    if word in _IMP_PHRASES or word in _IMP_PAST or ends_past:
+        return word
+    return None
+
+
+def _numstat(output: str) -> tuple[int, list[str]]:
+    r"""The diff's added+deleted lines and changed file names, from numstat.
+
+    ``git show --numstat`` prints ``added\tdeleted\tpath`` per file and
+    ``-`` for a binary file (counted as 0, per the message table). Returns
+    the total line change and the file names, for the ``body_missing`` and
+    ``changelog_edited`` rows.
+    """
+    changed = 0
+    names: list[str] = []
+    for line in output.splitlines():
+        parts = line.split("\t")
+        if len(parts) < _NUMSTAT_PARTS:
+            continue
+        added, deleted, path = parts[0], parts[1], parts[2].strip()
+        changed += sum(int(n) for n in (added, deleted) if n.isdigit())
+        if path:
+            names.append(path)
+    return changed, names
+
+
+def delivery_branch(external_id: str, slug: str | None = None) -> str:
+    """One issue's one delivery branch: ``devorg/<n>-<slug>`` (GIT-R1, GIT-E8).
+
+    Shared by the runner (which creates and pushes the branch), the delivery
+    entry (which names the branch in its durable lease), and the branch guard
+    (which recognizes dev-org's own branches for push and delete), so each
+    never diverges (issue #168). The number is read from the external id,
+    whatever prefix it carries; ``slug`` is the issue's short name or title
+    (an empty slug becomes ``issue``, GIT-R1's empty result). The result
+    always matches the GIT-E8 pattern.
+    """
+    number = _issue_number(external_id)
+    return f"devorg/{number}-{issue_slug(slug or '')}"
+
+
+def _issue_number(external_id: str) -> str:
+    """The issue's bare number, read from an id string in any form.
+
+    Accepts ``77``, ``GH-77`` and ``t-GH-77`` alike: the number is the only
+    part any of those id programs shares, and it is the part the branch guard
+    and the board grammar read (GIT-R2), so the branch name is stable whichever
+    of those forms a caller has in hand.
+    """
+    match = re.search(r"(\d+)\s*$", external_id)
+    if match is None:
+        message = f"no issue number in {external_id!r}; cannot name a delivery branch"
+        raise DeliveryError(message)
+    return match.group(1)
+
+
+def _branch_slug(issue: dict[str, object]) -> str:
+    """The slug the branch is made from: the issue's short-name line or title.
+
+    GIT-R1: the slug comes from the issue's ``Short name: <words>`` line, or
+    from its title when it has none. The parser is deliberately lenient for
+    the slice; it reads a ``Short name:`` line wherever it stands and falls
+    back to the title, so a body without the line still names its branch.
+    """
+    body = str(issue.get("body") or "")
+    for line in body.splitlines():
+        stripped = line.strip()
+        if stripped.lower().startswith("short name:"):
+            return stripped.split(":", 1)[1].strip()
+    return str(issue.get("title") or "")
+
+
+def issue_slug(raw: str) -> str:
+    """The ``<slug>`` of a delivery branch, from the issue's short name or title.
+
+    GIT-R1: lower-case the text, turn every run of characters outside a-z and
+    0-9 into one hyphen, drop hyphens at both ends, keep the longest run of
+    whole words that fits in 30 characters (a first word longer than that is
+    cut at 30), and an empty result is ``issue``.
+    """
+    lowered = raw.lower()
+    dashed = re.sub(r"[^a-z0-9]+", "-", lowered).strip("-")
+    if not dashed:
+        return "issue"
+    if len(dashed) <= _SLUG_LIMIT:
+        return dashed
+    first = dashed.split("-", 1)[0]
+    if len(first) > _SLUG_LIMIT:
+        return first[:_SLUG_LIMIT]
+    # Keep the longest run of whole words that fits in 30 characters.
+    words = dashed.split("-")
+    kept: list[str] = []
+    length = 0
+    for word in words:
+        extra = len(word) + (1 if kept else 0)
+        if length + extra > _SLUG_LIMIT:
+            break
+        kept.append(word)
+        length += extra
+    return "-".join(kept)
+
+
+def is_delivery_branch(name: str) -> bool:
+    """Whether a branch name is one dev-org would have made (GIT-E8).
+
+    The pattern ``devorg/([1-9][0-9]*)-<slug>`` with a slug of 1 to 30
+    characters matches only dev-org's own delivery branches. A person's branch
+    (``fix/13-decimals``), the generation-1 form (``devorg-t-GH-13-fix``), a
+    zero-padded number (``devorg/013-...``) and a capitalised or underscored
+    slug are all refused, so dev-org pushes to and deletes only a branch its
+    own naming made (GIT-R2).
+    """
+    match = re.fullmatch(r"devorg/([1-9][0-9]*)-([a-z0-9]+(-[a-z0-9]+)*)", name)
+    return bool(match) and 1 <= len(match.group(2)) <= _SLUG_LIMIT  # type: ignore[union-attr]
 
 
 def new_attempt_id(task_id: str) -> str:
@@ -1809,14 +2359,20 @@ def _verification_text(verification: dict[str, object]) -> str:
 __all__ = [
     "LABEL_NEEDS_SPLIT",
     "LABEL_PARTIAL",
+    "TRAILER_KEYS",
     "DeliveryError",
     "DeliveryGateway",
     "DeliveryRunner",
     "EngineAdapter",
     "PartialReleaseGateway",
     "PrDraftGateway",
+    "apply_delivery_trailers",
     "default_worktrees_root",
     "delivery_branch",
+    "delivery_trailers",
+    "is_delivery_branch",
+    "issue_slug",
     "make_policy",
+    "message_faults",
     "new_attempt_id",
 ]

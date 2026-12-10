@@ -21,6 +21,8 @@ import pathlib
 import re
 import subprocess
 
+from dev_org.core.delivery import TRAILER_KEYS
+
 ROOT = pathlib.Path(__file__).parent.parent
 # \u00e6 \u00f8 \u00e5 \u00c6 \u00d8 \u00c5: the three letters English never uses.
 NORWEGIAN = re.compile("[\u00e6\u00f8\u00e5\u00c6\u00d8\u00c5]")
@@ -55,6 +57,18 @@ def test_no_tracked_file_content_contains_norwegian_letters():
             if NORWEGIAN.search(line):
                 hits.append(f"{path}:{number}: {line.strip()[:80]}")
     assert not hits, "tracked content containing Norwegian letters:\n" + "\n".join(hits)
+
+
+def test_delivery_trailer_keys_are_the_four_english_words():
+    """GIT-R7: the trailers dev-org writes on every delivery are plain English.
+
+    The four keys an automated reader must find -- Issue, Attempt, Engine,
+    Model -- carry none of the letters English never needs, so the English-only
+    rule is asserted for the delivery commit surface explicitly here even
+    though the content scan above would also catch a Norwegian key.
+    """
+    assert list(TRAILER_KEYS) == ["Issue", "Attempt", "Engine", "Model"]
+    assert not any(NORWEGIAN.search(key) for key in TRAILER_KEYS)
 
 
 def read_text(path: str) -> str | None:
