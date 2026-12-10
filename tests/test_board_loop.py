@@ -20,7 +20,8 @@ import time
 import pytest
 
 from dev_org import cli, service
-from dev_org.core.board import BoardIssue, eligible, select
+from dev_org.commands import ready_check as ready_check_module
+from dev_org.core.board import BoardIssue, eligible, pick, select, slice_reasons
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.log import FileLogStore, LoopLog
@@ -315,18 +316,19 @@ def test_work_without_loop_flag_delivers_exactly_once(monkeypatch) -> None:
 
 
 def test_work_dry_run_shows_the_chosen_issue_without_delivering(monkeypatch, capsys) -> None:
-    """Work --dry-run runs the real selection and names the next issue.
+    """Work --dry-run runs the loop's selection and names the next issue.
 
     A dry run must show what would be picked before the loop starts, so the
     operator can check the intended order (HANDOVER §1, issue #254). It
-    must never open a PR.
+    must never open a PR. The dry run shares the loop's ``pick`` grammar, so
+    the issue it names is exactly one the loop would deliver.
     """
     issued = [
-        BoardIssue(
-            external_id="9",
-            title="nine",
-            labels=frozenset({"type:delivery", "ready"}),
-            body="## Expected files\n- src/x.py\n",
+        issue(
+            "9",
+            labels=("type:delivery",),
+            body="## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
+            "## Expected files\n\n- src/x.py\n\n## Depends on\n\n- nothing\n",
         )
     ]
     monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: list(issued))
@@ -345,8 +347,75 @@ def test_work_dry_run_shows_the_chosen_issue_without_delivering(monkeypatch, cap
     assert code == 0
     assert calls == []  # nothing was delivered
     out = capsys.readouterr().out
-    assert "would deliver #9 [nine]" in out
+    assert "would deliver #9 [issue 9]" in out
     assert "no PR opened" in out
+
+
+def test_work_dry_run_refuses_a_body_the_loop_would_refuse(monkeypatch, capsys) -> None:
+    """The dry run shares the loop's grammar, so a broken body is refused.
+
+    Regression for the 2026-12-09 divergence: the dry run (and ready-check)
+    used the weaker ``select``/``wait_reasons`` gates, which never ran the
+    slice grammar of BOARD-R6 — so a prio:1 issue whose body had no
+    ``## Why``, no checkbox criteria and no ``## Depends on`` was named
+    ``would deliver`` while the loop's ``pick`` refused it. The dry run now
+    runs ``pick`` and keeps the disagreeing body's grammar reason, so the two
+    cannot drift apart.
+    """
+    broken = [
+        BoardIssue(
+            external_id="1",
+            title="broken body",
+            labels=frozenset({"type:delivery", "prio:1", "ready"}),
+            body="## Expected files\n- src/x.py\n",
+        )
+    ]
+    monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: list(broken))
+    args = argparse.Namespace(repo="owner/repo", loop=False, interval=60.0, max_cycles=None, dry_run=True)
+
+    code = service._work_dry_run(args.repo)  # noqa: SLF001 - the dry-run helper under test
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "would deliver #1" not in out
+    assert "no clear eligible issue" in out
+    # The grammar reason the loop would give stays in the dry-run output.
+    assert "does not say why" in out
+    assert "no acceptance criteria" in out
+    assert "no Depends on list" in out
+
+
+def test_ready_check_reports_the_same_verdict_as_the_loop(monkeypatch, capsys) -> None:
+    """ready-check reports ``is not ready`` for a body the loop would refuse.
+
+    Regression for the 2026-12-09 night: ready-check judged readiness with
+    ``wait_reasons``, which never ran the slice grammar, so it called the
+    whole prio:1/prio:2 chain ``is ready`` while the loop's ``pick`` refused
+    every one of them because their bodies did not follow BOARD-R6. The
+    ready-check verdict now comes from the same ``slice_reasons`` the loop
+    runs, so a fresh view and the loop agree on what is eligible.
+    """
+    broken = BoardIssue(
+        external_id="527",
+        title="grammar-broken",
+        labels=frozenset({"type:delivery", "prio:1", "ready"}),
+        body="## Expected files\n- src/x.py\n",
+    )
+    monkeypatch.setattr(ready_check_module, "_read_one_issue", lambda _repo, _number: broken)
+    monkeypatch.setattr(ready_check_module, "_read_peers", lambda _repo, _number: [])
+
+    args = argparse.Namespace(issue="527", repo="owner/repo", json=False)
+    code = ready_check_module.ready_check(args)
+
+    assert code == 1  # not ready
+    out = capsys.readouterr().out
+    assert "is not ready" in out
+    assert "does not say why" in out
+    assert "no acceptance criteria" in out
+    assert "no Depends on list" in out
+    # And the loop's pick agrees: it refuses the same body.
+    assert pick([broken]) is None
+    assert "does not say why" in " ".join(slice_reasons(broken, [broken]))
 
 
 def test_fetch_open_issues_reads_more_than_thirty(monkeypatch) -> None:

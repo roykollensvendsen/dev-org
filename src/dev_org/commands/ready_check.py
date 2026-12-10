@@ -8,7 +8,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable
-from dev_org.core.board import BoardIssue, parse_blocked_by, priority_of, wait_reasons
+from dev_org.core.board import BoardIssue, parse_blocked_by, priority_of, slice_reasons
 from dev_org.core.delivery import DeliveryError
 
 if TYPE_CHECKING:
@@ -95,11 +95,17 @@ def ready_check(args: argparse.Namespace) -> int:
     """Report why one issue is not ready, or confirm it is (t-GH-259, #335-AC3).
 
     ``dev-org ready-check <n>`` reads the issue and reports every gate it
-    fails: priority, epic, human decision, policy, the ``ready`` label, open
-    dependencies, expected files, open PR, branch, and file overlap with
-    other open issues. ``--json`` emits the same report as JSON. It exits
-    non-zero when the issue is not ready, so a scheduler or a human can act
-    on the outcome. Reading is read-only: nothing here changes the board.
+    fails, using the loop's own verdict: the slice grammar of BOARD-R6
+    (type and priority labels, the ``## Why``, acceptance criteria,
+    expected files and ``## Depends on`` sections), the ``ready`` label,
+    human/split holds, open dependencies, an open PR or branch. This is the
+    same ``slice_reasons`` the loop's ``pick`` runs, so the operator's fresh
+    view and the running process agree on what is eligible (2026-12-09:
+    ready-check called bodies ``is ready`` that ``pick`` refused because
+    they did not follow the grammar). ``--json`` emits the same report as
+    JSON. It exits non-zero when the issue is not ready, so a scheduler or a
+    human can act on the outcome. Reading is read-only: nothing here changes
+    the board.
     """
     number = str(issue_arg(getattr(args, "issue", "") or None, command="ready-check"))
     repo = str(getattr(args, "repo", "roykollensvendsen/dev-org"))
@@ -122,7 +128,7 @@ def ready_check(args: argparse.Namespace) -> int:
             next_step="dev-org status",
         )
     peers = _read_peers(repo, number)
-    missing = wait_reasons(issue, peers=peers)
+    missing = slice_reasons(issue, peers)
     ready = not missing
     report = {
         "external_id": issue.external_id,
@@ -142,12 +148,14 @@ def ready_check(args: argparse.Namespace) -> int:
 
 
 def _read_peers(repo: str, number: str) -> list[BoardIssue]:
-    """Every other open issue as the selector sees it, for overlap checks.
+    """Every other open issue as the selector sees it, for the grammar checks.
 
-    The interference gate compares expected files against the other open
-    deliveries, so ready-check needs the same board view the loop reads:
-    labels, body, and resolved dependencies. The target issue itself is
-    excluded; a peer that cannot be read is skipped, never guessed.
+    The loop's slice grammar judges ``bad_epic``, ``bad_depends`` and
+    ``circle`` from the board facts the open issues carry (which issue
+    numbers exist, which are epics, and each issue's own dependencies), so
+    ready-check needs the same board view the loop reads: labels, body, and
+    resolved dependencies. The target issue itself is excluded; a peer that
+    cannot be read is skipped, never guessed.
     """
     gh = _gh()
     probe = subprocess.run(  # noqa: S603 - gh with our own arguments

@@ -49,7 +49,7 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.core import loop_lock as _loop_lock
-from dev_org.core.board import BoardIssue, eligible, parse_blocked_by, select, wait_reasons
+from dev_org.core.board import BoardIssue, eligible, parse_blocked_by, pick, slice_reasons
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 from dev_org.core.board_states import BoardKeeper, IssueFacts
 from dev_org.core.board_states import stamp as board_stamp
@@ -337,13 +337,18 @@ def _merge_trace_back(backup: pathlib.Path, trace: pathlib.Path) -> None:
 def _work_dry_run(repo: str) -> int:
     """Show what the next delivery would be, without delivering anything.
 
-    Reads the board and runs the real selection, then prints the chosen
+    Reads the board and runs the loop's own selection, then prints the chosen
     issue — this is how an operator checks the intended order before
-    starting the loop (HANDOVER §1; issue #254). When the board cannot be
-    read (no GitHub token in CI, for example), it says so plainly instead
-    of pretending, so the documented output stays deterministic, and exits
-    with code 3: a command that needs the board never pretends to have read
-    it (BOARD-R39, CLI-R18).
+    starting the loop (HANDOVER §1; issue #254). The selection is the loop's
+    ``pick`` (through ``slice_reasons``), never the weaker ``select``: a
+    body that does not follow the slice grammar is refused exactly as the
+    loop refuses it, and its grammar reason stays in the dry-run output, so
+    the dry run and the loop cannot disagree about what is eligible
+    (2026-12-09: a dry run named issues ``pick`` refused all day). When the
+    board cannot be read (no GitHub token in CI, for example), it says so
+    plainly instead of pretending, so the documented output stays
+    deterministic, and exits with code 3: a command that needs the board
+    never pretends to have read it (BOARD-R39, CLI-R18).
     """
     try:
         issues = _fetch_open_issues(repo)
@@ -354,12 +359,24 @@ def _work_dry_run(repo: str) -> int:
         )
         print("dev-org work: dry run, no PR opened.")  # noqa: T201
         return 3
-    chosen = select(issues)
-    if chosen is None:
-        print("dev-org work: dry run — no clear eligible issue to deliver right now.")  # noqa: T201
+    chosen = pick(issues)
+    if chosen is not None:
+        print(f"dev-org work: would deliver #{chosen.external_id} [{chosen.title}]")  # noqa: T201
+        # The loop's grammar refuses the rest; their reasons are the truth a
+        # fresh view must read, so a disagreeing body keeps its reason here.
+        for issue in issues:
+            if issue.external_id == chosen.external_id:
+                continue
+            reasons = slice_reasons(issue, issues)
+            if reasons:
+                print(f"  #{issue.external_id}: " + "; ".join(reasons))  # noqa: T201
         print("dev-org work: dry run, no PR opened.")  # noqa: T201
         return 0
-    print(f"dev-org work: would deliver #{chosen.external_id} [{chosen.title}]")  # noqa: T201
+    print("dev-org work: dry run — no clear eligible issue to deliver right now.")  # noqa: T201
+    for issue in issues:
+        reasons = slice_reasons(issue, issues)
+        if reasons:
+            print(f"  #{issue.external_id}: " + "; ".join(reasons))  # noqa: T201
     print("dev-org work: dry run, no PR opened.")  # noqa: T201
     return 0
 
