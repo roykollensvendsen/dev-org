@@ -58,6 +58,7 @@ def work(args: argparse.Namespace) -> int:
         reconcile=service._reconcile_hook(args.repo),
         check_checkout=service.checkout_staleness,
         max_concurrent=int(getattr(args, "max_concurrent", 2)),
+        measure_delivery=service._delivery_work_measure(args.repo),
     )
     if getattr(args, "loop", False):
         return _run_loop(args, loop)

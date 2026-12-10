@@ -45,6 +45,18 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   reports only the faults a body's own sections can earn and never guesses the
   type/priority (labels) or the epic/dependency facts (the board).
 
+- Delivered work is measured per delivery from the pull request (issue #501).
+  At `loop.delivered` the loop records each delivery's distinct commit count
+  and the size of its diff (files changed, lines added/removed), read from
+  GitHub through the existing gateway when the delivery lands — never from
+  the `task.progress` poll rows, so a delivery that only advanced a timestamp
+  reads as no work, not as 100 rows. The follow stream names the work each
+  delivery did (`delivered 2 commits, 5 files, +120/-30`), and `dev-org flow`
+  gains a `delivery work` row summing commits and diff over the delivered PRs.
+  The measurement is best-effort: an unreachable gateway or a missing PR
+  leaves the work unknown, never fails or delays a delivery (issue #199's
+  poll-collapse is the view side of the same truth). ADR-DEV-027.
+
 - `dev-org follow` and `dev-org status` name the delivery lane and where it
   runs (issue #607). The follow stream now carries the lane on every line of
   an active delivery — picks, progress and outcomes — with the engine, the
@@ -107,7 +119,6 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   after either lane ran never starts a second owner, and no two deliveries
   touch one file. The one-pass `work`/`start` surface (without `--loop`)
   stays synchronous and single-lane.
-
 
 - One screen answers the watch's agenda, `dev-org health` (issue #542, the
 - The loop's switches, `dev-org start` and `dev-org stop` (issue #396, epic

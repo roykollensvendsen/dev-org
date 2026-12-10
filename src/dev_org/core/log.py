@@ -1022,6 +1022,118 @@ def journal_session_usage(  # noqa: PLR0913 - one argument per measured field th
         return None
 
 
+@dataclass(frozen=True)
+class DeliveryDiff:
+    """The measured size of one pull request's changes (t-GH-501).
+
+    One part is ``None`` (unknown) when the gateway did not report it — never
+    ``0``, so an absent figure is not misread as "no change" (LOG-R6's
+    unknown-never-zero rule, the ``#501/#502`` measurement pattern).
+    """
+
+    files: int | None
+    additions: int | None
+    deletions: int | None
+
+
+@dataclass(frozen=True)
+class DeliveryWork:
+    """The measured work of one delivery: its commits and the PR's diff (t-GH-501).
+
+    ``commits`` is the number of distinct commits the attempt produced (read
+    from the PR, not from ``task.progress`` poll rows) and ``diff`` the size
+    of the resulting PR read from the gateway. A measure the gateway did not
+    return is ``None`` (unknown, never 0). This is the plain-data contract the
+    loop records on ``loop.delivered`` and the flow view reads back, so core
+    and reader share one shape without importing the gateway (ADR-DEV-012).
+    """
+
+    commits: int | None = None
+    diff: DeliveryDiff | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """The work as a JSON-ready object, for the ``loop.delivered`` payload."""
+        data: dict[str, object] = {"commits": self.commits}
+        if self.diff is not None:
+            data["diff"] = {
+                "files": self.diff.files,
+                "additions": self.diff.additions,
+                "deletions": self.diff.deletions,
+            }
+        return data
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, object] | None) -> DeliveryWork:
+        """The work read from a payload, tolerantly (unknown becomes None)."""
+        if not isinstance(data, Mapping):
+            return cls(commits=None, diff=None)
+        commits = data.get("commits")
+        diff_raw = data.get("diff")
+        diff: DeliveryDiff | None = None
+        if isinstance(diff_raw, Mapping):
+            diff = DeliveryDiff(
+                files=_as_int(diff_raw.get("files")),
+                additions=_as_int(diff_raw.get("additions")),
+                deletions=_as_int(diff_raw.get("deletions")),
+            )
+        return cls(commits=_as_int(commits), diff=diff)
+
+
+def measure_delivery_work(
+    reader: Callable[..., DeliveryWork],
+    *args: object,
+) -> DeliveryWork:
+    """Measure one delivery's work through a caller-wired reader, best-effort.
+
+    ``reader`` is the caller's closure over the concrete gateway (ADR-DEV-012:
+    core knows only the measurement shape, never an adapter). It must return a
+    :class:`DeliveryWork`. Any exception from the reader — an unreadable
+    gateway, an unavailable installation, an unreachable PR — is swallowed and
+    the work is reported all-unknown, exactly the ``#501/#502`` measurement
+    pattern (A28): a measurement failure never fails or delays the delivery,
+    never retries, and never guesses a figure. A delivery with nothing
+    measured reads ``commits unknown; diff unknown`` in the view, never 0.
+    """
+    try:
+        work = reader(*args)
+        if isinstance(work, DeliveryWork):
+            return work
+    except LogError, OSError, RuntimeError, ValueError:
+        pass
+    return DeliveryWork(commits=None, diff=None)
+
+
+def delivery_work_line(work: DeliveryWork | None) -> str:
+    """The ``delivery.work`` words for people, from a measured or empty work.
+
+    Reads, for example, ``2 commits, 5 files +120/-30``. A part the gateway
+    did not report reads ``unknown`` (LOG-R6), never 0, and a delivery with
+    nothing measured reads ``work unknown`` rather than a fabricated zero.
+    """
+    if work is None:
+        return "work unknown"
+    commits = work.commits
+    diff = work.diff
+    if commits is None and (
+        diff is None or all(getattr(diff, p) is None for p in ("files", "additions", "deletions"))
+    ):
+        return "work unknown"
+    parts: list[str] = []
+    if commits is not None:
+        parts.append(f"{commits} commit{'s' if commits != 1 else ''}")
+    if diff is not None and diff.files is not None:
+        parts.append(f"{diff.files} file{'s' if diff.files != 1 else ''}")
+    additions = diff.additions if diff is not None else None
+    deletions = diff.deletions if diff is not None else None
+    if additions is not None and deletions is not None:
+        parts.append(f"+{additions}/-{deletions}")
+    elif additions is not None:
+        parts.append(f"+{additions}")
+    elif deletions is not None:
+        parts.append(f"-{deletions}")
+    return ", ".join(parts)
+
+
 def operator_place(env: Mapping[str, str] | None = None) -> Path:
     """The operator's log folder: the default when no setting names a place.
 
@@ -1595,6 +1707,8 @@ __all__ = [
     "SCHEMA",
     "SOURCE_VALUES",
     "STORE_FILENAME",
+    "DeliveryDiff",
+    "DeliveryWork",
     "FileLogStore",
     "InvalidRecordError",
     "LogError",
@@ -1602,12 +1716,14 @@ __all__ = [
     "LoopLog",
     "OperatorLogWriteRefusedError",
     "UnknownEventError",
+    "delivery_work_line",
     "format_duration",
     "format_money",
     "format_tokens",
     "idle_words",
     "journal_session_usage",
     "make_record",
+    "measure_delivery_work",
     "operator_place",
     "pause_words",
     "stop_words",

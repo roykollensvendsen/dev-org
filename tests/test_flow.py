@@ -187,3 +187,52 @@ def test_missing_resolution_time_leaves_ci_total_unknown() -> None:
     store.save_wait_condition(_wait("t-x", created_at=base + timedelta(minutes=5), resolved=True))
     report = FlowView(store=store, now=NOW).report()
     assert report["ci"] == {"currently_waiting": 0, "resolved": 1, "total_wait_seconds": None}
+
+
+def _delivered(task_id: str, *, work: dict[str, object]) -> Event:
+    """One ``loop.delivered`` event carrying a measured ``work`` (t-GH-501)."""
+    return Event(
+        id=f"ev-del-{task_id}",
+        event_type="loop.delivered",
+        organization_id="o-1",
+        project_id="p-1",
+        task_id=task_id,
+        attempt_id=f"a-{task_id}",
+        source="dev-org-loop",
+        occurred_at=NOW,
+        recorded_at=NOW,
+        payload={"work": work},
+    )
+
+
+def test_flow_aggregates_delivered_work_from_the_prs() -> None:
+    """The flow view sums commits and diff over the delivered PRs (t-GH-501).
+
+    Two deliveries with two and one commits, and a +120/-30 and +9/-1 diff,
+    read back as three commits and +129/-31 across 7 files. The 100
+    ``task.progress`` poll rows that also ran contribute nothing: the measure
+    is the PR's distinct commits, not the poll count.
+    """
+    store = InMemoryStore()
+    store.append_event(
+        _delivered("t-1", work={"commits": 2, "diff": {"files": 5, "additions": 120, "deletions": 30}})
+    )
+    store.append_event(
+        _delivered("t-2", work={"commits": 1, "diff": {"files": 2, "additions": 9, "deletions": 1}})
+    )
+    report = FlowView(store=store, now=NOW).report()
+    assert report["delivery"] == {
+        "deliveries": 2,
+        "commits": 3,
+        "diff": {"files": 7, "additions": 129, "deletions": 31},
+    }
+
+
+def test_flow_with_no_delivered_work_is_unknown_never_zero() -> None:
+    """A log with no measured delivery work reads unknown, not zero (t-GH-501)."""
+    report = FlowView(store=InMemoryStore(), now=NOW).report()
+    assert report["delivery"] == {
+        "deliveries": 0,
+        "commits": None,
+        "diff": {"files": None, "additions": None, "deletions": None},
+    }

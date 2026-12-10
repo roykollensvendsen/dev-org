@@ -164,6 +164,7 @@ class FlowView:
             "conflicts": self._conflicts(events),
             "ci": self._ci_waits(conditions, events),
             "stuck": self._stuck(conditions),
+            "delivery": self._delivery_work(events),
             "basis": (
                 "stored tasks, attempts, wait conditions, and the append-only event "
                 "log; a measure with no data is unknown, never zero"
@@ -260,6 +261,53 @@ class FlowView:
         """The conflicts the log records, by this module's one convention."""
         matches = [e for e in events if _is_conflict(e)]
         return {"count": len(matches)}
+
+    def _delivery_work(self, events: list[Event]) -> dict[str, object]:
+        """The measured work of delivered PRs, summed over ``loop.delivered``.
+
+        The work a delivery actually did is recorded on its ``loop.delivered``
+        event (t-GH-501): distinct commits and the PR's diff size, read from
+        the gateway when the delivery landed. A poll that only advances a
+        timestamp records no commit and no diff, so it contributes nothing
+        here — this is the per-delivery measure, not ``task.progress`` rows.
+        Each part is summed exactly; when no delivery carries a measured part
+        that part is ``None`` (unknown, never 0), so an empty history or a
+        measure the gateway did not return is never read as zero work.
+        """
+        deliveries = 0
+        commits: int | None = None
+        files: int | None = None
+        additions: int | None = None
+        deletions: int | None = None
+        for event in events:
+            if event.event_type != "loop.delivered":
+                continue
+            deliveries += 1
+            payload = event.payload if isinstance(event.payload, dict) else {}
+            work = payload.get("work")
+            if not isinstance(work, dict):
+                continue
+            part = work.get("commits")
+            if isinstance(part, int) and not isinstance(part, bool):
+                commits = (commits or 0) + part
+            diff = work.get("diff")
+            if not isinstance(diff, dict):
+                continue
+            _ints = {
+                "files": files,
+                "additions": additions,
+                "deletions": deletions,
+            }
+            for key, value in diff.items():
+                if key not in _ints or not isinstance(value, int) or isinstance(value, bool):
+                    continue
+                _ints[key] = (_ints[key] or 0) + value
+            files, additions, deletions = _ints["files"], _ints["additions"], _ints["deletions"]
+        return {
+            "deliveries": deliveries,
+            "commits": commits,
+            "diff": {"files": files, "additions": additions, "deletions": deletions},
+        }
 
     def _ci_waits(self, conditions: list[CiWaitCondition], events: list[Event]) -> dict[str, object]:
         """CI waits and their total wait time.

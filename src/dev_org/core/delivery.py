@@ -1861,6 +1861,28 @@ def delivery_branch(external_id: str, slug: str | None = None) -> str:
     return f"devorg/{number}-{issue_slug(slug or '')}"
 
 
+def branch_for_pick(issue: object) -> str:
+    """The one branch a picked issue's delivery lands on (GIT-R2, t-GH-501).
+
+    The measure of a delivered PR needs the delivery's branch to find the PR
+    on the gateway; naming that branch is shared with the runner so the two
+    never diverge. Accepts any issue carrying ``external_id``, ``body`` and
+    ``title`` in the shape the loop picks (a ``BoardIssue``); the slug is the
+    same ``Short name:`` line or title the runner reads, and the number is the
+    trailing number of the external id, so the branch matches the one the
+    runner created however the id is written.
+    """
+    return delivery_branch(
+        str(getattr(issue, "external_id", "") or ""),
+        slug=_branch_slug(
+            {
+                "body": str(getattr(issue, "body", "") or ""),
+                "title": str(getattr(issue, "title", "") or ""),
+            }
+        ),
+    )
+
+
 def _issue_number(external_id: str) -> str:
     """The issue's bare number, read from an id string of any prefix form.
 

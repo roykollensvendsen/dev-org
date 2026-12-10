@@ -13,6 +13,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from dev_org.core.log import (
+    DeliveryDiff,
+    DeliveryWork,
+    delivery_work_line,
+    measure_delivery_work,
+)
 from dev_org.state.log_exporter import LogExporter
 from dev_org.state.models import Event, Task
 from dev_org.state.store import InMemoryStore
@@ -149,3 +155,70 @@ def test_stale_diagnostics_are_marked_in_the_export() -> None:
 
     assert report.stale_marked == 1
     assert exported[0].get("stale") is True  # marked, never passed off as current
+
+
+def test_a_delivery_tracks_its_distinct_commits_and_its_pr_diff() -> None:
+    """Two commits and a +X/-Y diff on the delivered PR read back exactly (t-GH-501)."""
+    work = DeliveryWork(
+        commits=2,
+        diff=DeliveryDiff(files=5, additions=120, deletions=30),
+    )
+    # The loop records the same shape it reads back: the payload dict.
+    recorded = work.to_dict()
+    assert recorded == {
+        "commits": 2,
+        "diff": {"files": 5, "additions": 120, "deletions": 30},
+    }
+    assert DeliveryWork.from_dict(recorded) == work
+    # The operator sees "2 commits, 5 files, +120/-30", so a two-commit
+    # delivery is told apart from the ~100 poll rows that also advanced timestamps.
+    assert delivery_work_line(work) == "2 commits, 5 files, +120/-30"
+
+
+def test_a_one_commit_delivery_reports_one_commit() -> None:
+    """A delivery with a single commit reads as one commit, not a count or none."""
+    work = DeliveryWork(commits=1, diff=DeliveryDiff(files=2, additions=9, deletions=1))
+    assert delivery_work_line(work) == "1 commit, 2 files, +9/-1"
+
+
+def test_a_poll_that_only_advances_timestamps_is_not_work() -> None:
+    """A delivery with no measured commits/diff reads as unknown work, never zero.
+
+    The measure is per-PR (distinct commits and diff from the gateway), so a
+    poll that only advanced a timestamp contributes nothing: an unmeasured or
+    empty work renders ``work unknown``, not a fabricated ``0 commits``
+    (t-GH-501, the 10094-rows-vs-two-commits phenomenon).
+    """
+    assert delivery_work_line(None) == "work unknown"
+    assert delivery_work_line(DeliveryWork()) == "work unknown"
+    assert delivery_work_line(DeliveryWork(commits=2)) == "2 commits"
+
+
+def test_the_gateway_reading_never_fails_the_delivery() -> None:
+    """A reader that raises yields unknown work; the best-effort measure never raises.
+
+    The ``#501`` measurement pattern: an unreachable gateway, a missing PR, or
+    a malformed reply must not fail, delay, or guess for a delivery. The
+    measure returns an all-unknown work instead, which the loop records as a
+    delivered event without a measured work figure.
+    """
+    def exploding(_: object) -> DeliveryWork:
+        message = "gateway: connection refused"
+        raise RuntimeError(message)
+
+    work = measure_delivery_work(exploding, "issue")
+    assert work == DeliveryWork(commits=None, diff=None)
+    assert delivery_work_line(work) == "work unknown"
+
+
+def test_a_partial_gateway_reply_is_partial_not_a_guess() -> None:
+    """Parts the gateway did not report stay unknown, never filled with a zero."""
+    def partial(_: object) -> DeliveryWork:
+        return DeliveryWork(commits=None, diff=DeliveryDiff(files=1, additions=None, deletions=None))
+
+    work = measure_delivery_work(partial, "issue")
+    assert work.commits is None
+    assert work.diff is not None
+    assert work.diff.files == 1
+    assert work.diff.additions is None  # unknown, never 0
+    assert delivery_work_line(work) == "1 file"
