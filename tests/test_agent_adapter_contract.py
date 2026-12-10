@@ -41,7 +41,6 @@ from dev_org.agents import (
 from dev_org.agents.protocol import (
     AgentAdapter,
     DeliveryPartialError,
-    EngineError,
     ModelUnknownError,
 )
 from dev_org.state.models import Attempt, Task
@@ -390,7 +389,7 @@ def test_wait_and_commit_rescues_work_when_the_budget_runs_out(tmp_path) -> None
     (tmp_path / "f.txt").write_text("v1\n")
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-m", "init")
-    _git(tmp_path, "checkout", "-b", "devorg-t-GH-93-fix")
+    _git(tmp_path, "checkout", "-b", "devorg/93-keep-unfinished-work")
 
     adapter = AcpAdapter(command="fake-acp", version="test")
     task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
@@ -424,32 +423,27 @@ def test_wait_and_commit_rescues_work_when_the_budget_runs_out(tmp_path) -> None
         ["git", "status", "--porcelain"], cwd=tmp_path, capture_output=True, text=True, check=False
     ).stdout.strip()
     assert status == ""  # nothing left uncommitted
-    # The rescue commit subject satisfies conventional-commits (capitalized,
-    # crate-ci/committed), so the delivery's commits check does not fail on
-    # the engine's own rescue (issue #185).
-    subject = subprocess.run(
-        ["git", "log", "-1", "--format=%s"], cwd=tmp_path, capture_output=True, text=True, check=False
-    ).stdout.strip()
-    assert subject.startswith("feat: Deliver ")
+    # The rescue commit is the fixed GIT-E10 message of GIT-R8: a chore whose
+    # subject ends with the branch's slug, with the fixed reason (GIT-R4).
+    body = subprocess.run(
+        ["git", "log", "-1", "--format=%B"], cwd=tmp_path, capture_output=True, text=True, check=False
+    ).stdout
+    assert body.startswith("chore: Keep unfinished work on keep unfinished work\n")
+    assert "ran out of its 30 minutes" in body
+    assert "- src" in body
 
 
-# The long issue title that triggered the report: naming the issue in the
-# subject made it longer than conventional-commits' 72 chars, failing the
-# delivery's own commits CI check.
-_LONG_TITLE = "Scope and redact transcript reads instead of printing engine inputs directly"
+def test_leftover_commit_uses_the_fixed_git_e10_message(tmp_path) -> None:
+    """Leftover engine work is committed under the fixed GIT-E10 message.
 
-
-def test_rescue_subject_stays_within_the_commit_length_limit(tmp_path) -> None:
-    """A long-titled issue yields a ≤72-char rescue subject on both paths.
-
-    When the issue title is long, the rescue subject must stay within the
-    conventional-commits subject limit (committed.toml subject_length=72),
-    or the delivery's own commits check blocks the PR (issue #204). The
-    subject names the issue but truncates the title at a word boundary; the
-    task id is always kept, so the issue identity is not lost.
+    The one commit dev-org writes itself is the fixed GIT-E10 message of
+    GIT-R8 for work the engine left uncommitted (GIT-R4). Its subject ends
+    with the branch's slug (spaced, so no two such pull requests share a
+    title) and its reason is ``ran out of its 30 minutes`` when the budget
+    ran out or ``ended in time`` when it did not. Only the slug, the reason,
+    the count and the file paths change; every other line is fixed. The four
+    delivery trailers are appended later, in the core, at push time (GIT-R7).
     """
-    # The full-title subject really would overflow, so the truncation matters.
-    assert len(f"feat: Deliver t-GH-204: {_LONG_TITLE}") > 72
 
     def run_scenario(*, budget_reached_path: bool) -> str:
         # The scratch git copy is reused across both scenarios, so reset it
@@ -465,10 +459,10 @@ def test_rescue_subject_stays_within_the_commit_length_limit(tmp_path) -> None:
         (tmp_path / "f.txt").write_text("v1\n")
         _git(tmp_path, "add", ".")
         _git(tmp_path, "commit", "-m", "init")
-        _git(tmp_path, "checkout", "-b", "devorg-t-GH-204-fix")
+        _git(tmp_path, "checkout", "-b", "devorg/204-keep-unfinished-work")
 
         adapter = AcpAdapter(command="fake-acp", version="test")
-        task = Task(id="t-GH-204", organization_id="o-1", project_id="p-1", title=_LONG_TITLE)
+        task = Task(id="t-GH-204", organization_id="o-1", project_id="p-1", title="T")
         (tmp_path / "src").mkdir(exist_ok=True)
         (tmp_path / "src" / "work.py").write_text("written, never committed\n")
 
@@ -497,195 +491,33 @@ def test_rescue_subject_stays_within_the_commit_length_limit(tmp_path) -> None:
             adapter._git_runner(str(tmp_path)),  # noqa: SLF001
             base_sha=_git_rev(tmp_path, "main"),
             touched={"src/work.py"},
+            budget_reached=False,
         )
 
-    # Both rescue-commit paths produce a commit whose subject fits the limit.
-    for budget_reached_path in (True, False):
+    # Both rescue-commit paths produce a commit with the fixed GIT-E10 message.
+    expected_reasons = {True: "ran out of its 30 minutes", False: "ended in time"}
+    for budget_reached_path, reason in expected_reasons.items():
         result = run_scenario(budget_reached_path=budget_reached_path)
         assert result  # a commit sha the rescue produced
-        subject = subprocess.run(
-            ["git", "log", "-1", "--format=%s"], cwd=tmp_path, capture_output=True, text=True, check=False
+        body = subprocess.run(
+            ["git", "log", "-1", "--format=%B"], cwd=tmp_path, capture_output=True, text=True, check=False
+        ).stdout
+        # The subject ends with the branch's slug, spaced (GIT-R8).
+        assert body.startswith("chore: Keep unfinished work on keep unfinished work\n")
+        # The fixed reason appears; the trailer keys are added by the core.
+        assert reason in body
+        assert "dev-org wrote this message; no model did." in body
+        # The details section lists the touched paths (git's porcelain collapses
+        # an untracked directory to its directory, so the path may be `src/` or
+        # `src/work.py` depending on the path; DEL-R13 stages only what the
+        # engine touched, never `git add -A`).
+        assert "The details, for whoever maintains this:" in body
+        assert "- src" in body
+        # Only the touched file is staged — never `git add -A` (DEL-R13).
+        status = subprocess.run(
+            ["git", "status", "--porcelain"], cwd=tmp_path, capture_output=True, text=True, check=False
         ).stdout.strip()
-        assert subject.startswith("feat: Deliver ")
-        assert len(subject) <= 72, subject
-        assert "t-GH-204" in subject  # the issue identity is never lost
-        if shutil.which("committed"):
-            # The same linter CI runs accepts the subject: the length and
-            # capitalization rules are what keep a delivery's own commits
-            # check green (issues #185, #204). Point it at the repo's config,
-            # since the scratch git copy has no committed.toml of its own.
-            config = Path(__file__).parent.parent / "committed.toml"
-            checked = subprocess.run(
-                [
-                    shutil.which("committed"),
-                    "--config",
-                    str(config),
-                    "--commit-file",
-                    "-",
-                    "--no-merge-commit",
-                ],
-                input=f"{subject}\n\nA rescue commit.\n",
-                cwd=tmp_path,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            assert checked.returncode == 0, checked.stderr
-
-
-def test_engine_commit_subjects_are_normalized_before_push(tmp_path: Path) -> None:
-    """The engine's own commits are normalized before the delivery is pushed.
-
-    The rescue-commit fix (#185, #204) covers only the commit the adapter
-    makes itself. The engine is told to commit each logical step directly, and
-    a lowercase or over-long subject it writes itself still fails the
-    delivery's commits CI check and blocks its own PR (issue #227). This
-    proves both are normalized deterministically, with the change preserved.
-    """
-    _git(tmp_path, "init", "-b", "main")
-    _git(tmp_path, "config", "user.email", "test@dev-org.local")
-    _git(tmp_path, "config", "user.name", "dev-org test")
-    (tmp_path / "f.txt").write_text("v1\n")
-    _git(tmp_path, "add", ".")
-    _git(tmp_path, "commit", "-m", "init")
-    _git(tmp_path, "checkout", "-b", "devorg-t-GH-227-fix")
-
-    # The engine commits two logical steps itself: one with a lowercase first
-    # word (the #199 live failure) and one whose subject overflows the 72-char
-    # committed limit (#204).
-    overlong = (
-        "feat: This subject is intentionally made much longer than seventy two "
-        "characters so committed and CI reject and block the whole PR"
-    )
-    _git(tmp_path, "add", ".")
-    (tmp_path / "a.txt").write_text("engine step one\n")
-    _git(tmp_path, "add", "a.txt")
-    _git(tmp_path, "commit", "-m", "feat: make dev-org follow a truthful, throttled, backward-lookable log")
-    (tmp_path / "b.txt").write_text("engine step two\n")
-    _git(tmp_path, "add", "b.txt")
-    _git(tmp_path, "commit", "-m", overlong)
-
-    base = _git_rev(tmp_path, "main")
-    tree_before = _git_rev(tmp_path, "HEAD^{tree}")
-    adapter = AcpAdapter(command="fake-acp", version="test")
-    head = adapter._normalize_engine_subjects(str(tmp_path))  # noqa: SLF001 - direct contract test
-    assert head  # a commit sha
-    # The change is preserved: rewriting messages never touches the trees.
-    assert _git_rev(tmp_path, "HEAD^{tree}") == tree_before
-    status = subprocess.run(
-        ["git", "status", "--porcelain"], cwd=tmp_path, capture_output=True, text=True, check=False
-    ).stdout.strip()
-    assert status == ""  # nothing lost, nothing left uncommitted
-
-    # Both engine subjects are now committed-compliant (capitalized, ≤72).
-    subjects = [
-        line.split("\t", 1)[1]
-        for line in subprocess.run(
-            ["git", "log", f"{base}..HEAD", "--format=%h\t%s"],
-            cwd=tmp_path,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.splitlines()
-    ]
-    assert len(subjects) == 2
-    for subject in subjects:
-        assert len(subject) <= 72, subject
-        assert not subject.split(": ", 1)[-1][0].islower(), subject
-        if committed_bin := shutil.which("committed"):
-            checked = subprocess.run(
-                [
-                    committed_bin,
-                    "--config",
-                    str(Path(__file__).parent.parent / "committed.toml"),
-                    "--commit-file",
-                    "-",
-                    "--no-merge-commit",
-                ],
-                input=f"{subject}\n",
-                cwd=tmp_path,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            assert checked.returncode == 0, f"{subject}: {checked.stderr}"
-    # Deterministic and idempotent: a second pass churns no shas.
-    assert head == adapter._normalize_engine_subjects(str(tmp_path))  # noqa: SLF001
-
-
-def test_normalize_subject_capitalizes_and_truncates() -> None:
-    """The normalizer fixes a lowercase word and an over-long subject, alone."""
-    capitalized = AcpAdapter._normalize_subject(  # noqa: SLF001
-        "feat: make dev-org follow a truthful, throttled, backward-lookable log"
-    )
-    assert capitalized == "feat: Make dev-org follow a truthful, throttled, backward-lookable log"
-    long = "feat: " + "word " * 30
-    truncated = AcpAdapter._normalize_subject(long)  # noqa: SLF001
-    assert len(truncated) <= 72
-    assert truncated.startswith("feat: ")  # the type token survives
-    # A compliant subject is reported compliant and left untouched.
-    assert AcpAdapter._subject_is_compliant(capitalized)  # noqa: SLF001
-    assert not AcpAdapter._subject_is_compliant(  # noqa: SLF001
-        "feat: lowercase first word"
-    )
-    assert not AcpAdapter._subject_is_compliant(capitalized + " and a tail that pushes it past seventy two")  # noqa: SLF001
-
-
-def test_subject_normalization_runs_even_when_the_session_fails(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A dropped session still normalizes the engine's own commit subjects.
-
-    Live on #256: the ACP session raised (ConnectionError), which threw out
-    of _wait_and_commit and skipped the subject normalizer, so the engine's
-    89-char subject reached CI and blocked the PR. The normalizer must run
-    before the failure is re-raised (issue #304).
-    """
-    calls: list[str] = []
-
-    class FakeConn:
-        async def new_session(self, *, cwd: str, config_options: list[object] | None = None) -> object:
-            del cwd, config_options
-            return type("NewSession", (), {"session_id": "sid-1"})()
-
-        async def prompt(self, *, session_id: str, prompt: list[object]) -> None:
-            del session_id, prompt
-
-    class FakeCtx:
-        async def __aenter__(self) -> FakeConn:
-            return FakeConn()
-
-        async def __aexit__(self, *exc: object) -> None:
-            del exc
-
-    adapter = AcpAdapter(command="fake-acp", version="test")
-
-    async def failing_wait(*args: object, **kwargs: object) -> str:
-        del args, kwargs
-        failure = "the engine session failed: Connection closed"
-        raise EngineError(failure)
-
-    def fake_normalize(workspace: str) -> str:
-        del workspace
-        calls.append("normalize")
-        return "deadbeef"
-
-    monkeypatch.setattr(adapter, "_connection", FakeCtx)
-    monkeypatch.setattr(adapter, "_wait_and_commit", failing_wait)
-    monkeypatch.setattr(adapter, "_normalize_engine_subjects", fake_normalize)
-
-    attempt = Attempt(id="a-1", task_id="t-1")
-    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
-    with pytest.raises(EngineError, match="Connection closed"):
-        adapter.deliver_issue(
-            task=task,
-            attempt=attempt,
-            mandate="m",
-            budget="5s",
-            workspace="/tmp/x",  # noqa: S108 - fake; never opened
-        )
-
-    assert calls == ["normalize"]  # the normalizer ran despite the failure
+        assert status == ""  # nothing left uncommitted
 
 
 def _git_rev(where: Path, ref: str) -> str:
@@ -1092,7 +924,6 @@ def test_deliver_issue_sends_the_configured_model_to_new_session(monkeypatch) ->
         return "deadbeef"
 
     monkeypatch.setattr(adapter, "_wait_and_commit", fake_wait)
-    monkeypatch.setattr(adapter, "_normalize_engine_subjects", lambda _workspace: "deadbeef")
     attempt = Attempt(id="a-1", task_id="t-1")
     task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
 

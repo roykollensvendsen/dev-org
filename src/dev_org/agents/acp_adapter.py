@@ -20,13 +20,10 @@ import os
 import re
 import shutil
 import subprocess as sp
-import sys
-import tempfile
 import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from acp.client.connection import Client, InitialSessionConfigOption2, TextContentBlock  # type: ignore[attr-defined]  # SDK does not export these in __all__
@@ -43,6 +40,7 @@ from dev_org.state.models import Event
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Mapping
+    from pathlib import Path
 
     from acp.client.connection import ClientSideConnection
 
@@ -54,17 +52,6 @@ if TYPE_CHECKING:
 #: the engine not answering its session).
 OPENCODE_VERSION = "2.4.3"
 HERMES_VERSION = "0.21.3"
-
-#: Conventional-commits subject limit (committed.toml ``subject_length = 72``).
-#: A delivery's own commit subject may never exceed it, or the delivery's
-#: commits CI check blocks the PR (issue #204).
-_SUBJECT_LIMIT = 72
-
-#: The leading conventional-commits type token of a subject ("feat: rest",
-#: "revert: rest", "feat(scope)!: rest"). The type stays lowercase; committed's
-#: capitalization rule (``subject_capitalized``) applies to the descriptive
-#: word after it.
-_SUBJECT_TYPE = re.compile(r"^([a-z][\w-]*(?:\([^)]*\))?!?:)(.*)$", re.DOTALL)
 
 #: Words an engine uses when it refuses a model it does not offer. The
 #: message must also name a model, so an unrelated "not found" is never
@@ -351,7 +338,10 @@ class AcpAdapter:
         project's commit convention in the mandate, waits for the engine's
         work (the ACP follow_run channel is not built yet, so it polls the
         working tree), and commits leftover work itself rather than losing
-        it. The core never needs to know any of this (section 4.1).
+        it. The one message dev-org writes is the fixed GIT-E10 one for that
+        leftover commit (GIT-R4, GIT-R8); it never cuts or repairs an
+        engine's own subject. The core never needs to know any of this
+        (section 4.1).
 
         The ACP SDK's ``prompt()`` blocks until the session is finished, so
         the prompt runs as a background task on the same connection while
@@ -378,26 +368,9 @@ class AcpAdapter:
                         prompt=[TextContentBlock(type="text", text=text)],
                     )
                 )
-                try:
-                    await self._wait_and_commit(
-                        task=task, budget=budget, workspace=workspace, session_done=prompt_task
-                    )
-                except EngineError:
-                    # The engine's session dropped (a ConnectionError) before
-                    # _wait_and_commit finalized; its work may still be
-                    # committed in the tree. The engine's own commit subjects
-                    # still need normalization, or the delivery's PR is blocked
-                    # by its own commits check (issue #227/#304). Normalize,
-                    # then re-raise so the core still sees the failure.
-                    self._normalize_engine_subjects(workspace)
-                    raise
-                # The engine committed its own logical steps; its subjects are
-                # not validated by the rescue-commit fix (#185/#204), so a
-                # lowercase or over-long subject the engine wrote directly would
-                # still fail the delivery's commits CI check and block its own
-                # PR. Normalize them before handing the head back to the core,
-                # which pushes and opens the PR (issue #227).
-                return self._normalize_engine_subjects(workspace)
+                return await self._wait_and_commit(
+                    task=task, budget=budget, workspace=workspace, session_done=prompt_task
+                )
 
         return asyncio.run(_deliver())
 
@@ -532,11 +505,10 @@ class AcpAdapter:
         """
         final_head = git("rev-parse", "HEAD").strip()
         left_work = bool(git("status", "--porcelain").strip())
-        subject = self._rescue_subject(task, budget_reached=budget_reached)
         if final_head != base_sha:
             self._record_commit(task, workspace, commit_sha=final_head)
             if left_work:
-                self._commit_leftover(task, workspace, git, touched=touched, subject=subject)
+                self._commit_leftover(task, workspace, git, touched=touched, budget_reached=budget_reached)
             if budget_reached or left_work:
                 raise DeliveryPartialError(
                     git("rev-parse", "HEAD").strip(),
@@ -544,7 +516,7 @@ class AcpAdapter:
                 )
             return final_head
         if left_work:
-            head = self._commit_leftover(task, workspace, git, touched=touched, subject=subject)
+            head = self._commit_leftover(task, workspace, git, touched=touched, budget_reached=budget_reached)
             if budget_reached:
                 raise DeliveryPartialError(
                     head,
@@ -562,13 +534,22 @@ class AcpAdapter:
         return f"{task.id}: the engine committed but left uncommitted work behind"
 
     def _commit_leftover(
-        self, task: Task, workspace: str, git: Callable[..., str], *, touched: set[str], subject: str
+        self,
+        task: Task,
+        workspace: str,
+        git: Callable[..., str],
+        *,
+        touched: set[str],
+        budget_reached: bool,
     ) -> str:
         """Commit the engine's leftover work, staging only the files it named.
 
         Only the files the engine touched are staged — never ``git add -A``,
-        which would sweep unrelated edits into the delivery (issue #251). An
-        empty set with uncommitted work means the engine named nothing we can
+        which would sweep unrelated edits into the delivery (issue #251,
+        DEL-R13). The message is the fixed GIT-E10 one (GIT-R8), written by
+        dev-org under the fixed subject that ends with the branch's slug; the
+        reason is ``ran out of its 30 minutes`` or ``ended in time``. An empty
+        set with uncommitted work means the engine named nothing we can
         attribute to it, so nothing is committed and the delivery stops;
         attributing someone else's edits to the engine would be dishonest.
         """
@@ -577,167 +558,47 @@ class AcpAdapter:
             msg = "uncommitted work remains but no engine-named file could be staged; nothing committed"
             raise EngineError(msg)
         git("add", *files)
-        git("commit", "-m", subject)
+        slug, _ = self._delivery_slug(git)
+        git(
+            "commit",
+            "-m",
+            _leftover_message(
+                slug=slug, reason=self._leftover_reason(budget_reached=budget_reached), files=files
+            ),
+        )
         head = git("rev-parse", "HEAD").strip()
         self._record_commit(task, workspace, commit_sha=head)
         return head
 
     @staticmethod
-    def _rescue_subject(task: Task, *, budget_reached: bool = False) -> str:
-        """A deterministic rescue-commit subject within the 72-char limit.
+    def _delivery_slug(git: Callable[..., str]) -> tuple[str, str]:
+        """The branch's slug and its issue number, read off the delivery branch.
 
-        Conventional-commits (committed.toml, ``subject_length = 72``) rejects
-        a subject longer than 72 characters; the acceptance-criteria regression
-        is that a long-titled issue must not block the delivery's own commits
-        CI check (issue #204). The subject always names the delivered issue so
-        it reads as a real feat, but when the title is long it is truncated at
-        a word boundary instead of being used whole. The task id is always
-        kept, so the issue identity is never lost however short the subject
-        is.
+        A delivery branch is ``devorg/<issue>-<slug>`` (GIT-R1, GIT-E8); the
+        slug is what the fixed GIT-E10 subject ends with, spaced (GIT-R8), so
+        no two such pull requests share a title. A branch dev-org did not
+        name this way (a person's branch, or a generation-1 form) has no such
+        slug: it falls back to ``issue``, keeping the commit readable rather
+        than failing the delivery.
         """
-        head = f"feat: Deliver {task.id}"
-        if budget_reached:
-            head = f"{head} (budget reached)"
-        title = task.title.strip()
-        sep = ": "
-        if not title:
-            return head
-        full = f"{head}{sep}{title}"
-        if len(full) <= _SUBJECT_LIMIT:
-            return full
-        # Only the title can push the subject over: leave room for the head
-        # and the separator, then cut the title at the last whole word.
-        room = _SUBJECT_LIMIT - len(head) - len(sep)
-        cut = title[:room]
-        if " " in cut:
-            cut = cut.rsplit(" ", 1)[0]
-        return f"{head}{sep}{cut}" if cut else head
-
-    @classmethod
-    def _subject_is_compliant(cls, subject: str) -> bool:
-        """Whether a subject passes committed's capitalization and length rules.
-
-        The two rules that block a delivery's own PR (issue #227): the
-        descriptive word after an optional type token must start uppercase
-        (``subject_capitalized``) and the whole subject must fit committed's
-        ``subject_length = 72`` (issue #204). Anything else about the subject
-        (imperative grammar, punctuation) is out of scope here.
-        """
-        subject = subject.strip()
-        if not subject or len(subject) > _SUBJECT_LIMIT:
-            return False
-        match = _SUBJECT_TYPE.match(subject)
-        rest = (match.group(2) if match else subject).lstrip()
-        return bool(rest) and not rest[0].islower()
-
-    @classmethod
-    def _normalize_subject(cls, subject: str) -> str:
-        """Rewrite one subject into a committed-compliant form, deterministically.
-
-        Keeps an existing conventional type token (lowercase, as committed
-        requires) and rewrites only the descriptive part: the first word is
-        capitalized (issue #227, the lowercase ``make`` live failure) and the
-        subject is cut at a word boundary when it would exceed the 72-char
-        limit (issue #204). Trailing punctuation is trimmed (committed's
-        ``subject_not_punctuated``). The change itself is untouched: only the
-        message line changes, never the tree.
-        """
-        subject = subject.strip()
-        if not subject:
-            return subject
-        match = _SUBJECT_TYPE.match(subject)
-        head = match.group(1) if match else ""
-        rest = (match.group(2) if match else subject).strip()
-        if not head:
-            return rest[:_SUBJECT_LIMIT].rstrip()
-        if rest and rest[0].islower():
-            rest = rest[0].upper() + rest[1:]
-        # The whole subject is "type: description"; leave room for the type and
-        # its ": " so the result fits the 72-char limit, then cut the
-        # description at the last whole word before the limit.
-        room = _SUBJECT_LIMIT - len(head) - 2  # two: the ": " after the type
-        cut = rest[:room]
-        if len(rest) > room and " " in cut:
-            cut = cut.rsplit(" ", 1)[0]
-        return f"{head} {cut}".rstrip()
-
-    @classmethod
-    def _rewrite_message(cls, message: str) -> str:
-        """The msg-filter body: rewrite only a non-compliant subject, else as-is.
-
-        Used as ``git filter-branch --msg-filter`` so delivery-branch commits
-        with a lowercase or over-long subject are normalized before push while
-        every other line of the message is preserved exactly.
-        """
-        subject, sep, rest = message.partition("\n")
-        if cls._subject_is_compliant(subject):
-            return message
-        return cls._normalize_subject(subject) + (f"{sep}{rest}" if sep else "")
-
-    def _normalize_engine_subjects(self, workspace: str) -> str:
-        """Make the engine's own delivery commits pass committed; return new HEAD.
-
-        The rescue commit (``_rescue_subject``) already satisfies committed
-        (#185, #204), but the engine is told to commit each logical step itself
-        and its own subjects are not validated anywhere. A lowercase or
-        over-long subject the engine wrote directly fails CI and blocks the
-        delivery's own PR (#227). This rewrites those subjects deterministically,
-        preserving every change; already-compliant subjects are left untouched
-        and churn no shas. The branch's HEAD is returned either way.
-        """
-        git = self._git_runner(workspace)
-        base_ref = "origin/main" if git("remote").strip() else "main"
-        base_sha = git("rev-parse", base_ref).strip()
-        subjects = git("log", "--format=%s", f"{base_sha}..HEAD").splitlines()
-        if not any(not self._subject_is_compliant(subject) for subject in subjects):
-            return git("rev-parse", "HEAD").strip()
-        script = self._subject_filter_script()
-        git_bin = shutil.which("git") or "git"
-        try:
-            # A msg-filter that imports this adapter's own normalizer, so the
-            # rewrite rule lives in exactly one place. filter-branch runs it in
-            # the workspace, rewrites only messages, and preserves every tree.
-            rewritten = sp.run(  # noqa: S603 - git with our own arguments
-                [
-                    git_bin,
-                    "filter-branch",
-                    "-f",
-                    "--msg-filter",
-                    f"{sys.executable} {script}",
-                    "--",
-                    f"{base_sha}..HEAD",
-                ],
-                cwd=workspace,
-                capture_output=True,
-                text=True,
-                timeout=120,
-                check=False,
-            )
-        finally:
-            Path(script).unlink(missing_ok=True)
-        if rewritten.returncode != 0:
-            detail = rewritten.stderr.strip()[-200:]
-            msg = f"could not normalize the engine's commit subjects: {detail}"
-            raise EngineError(msg)
-        return git("rev-parse", "HEAD").strip()
+        branch = git("branch", "--show-current").strip()
+        mark = "devorg/"
+        if branch.startswith(mark):
+            rest = branch[len(mark) :]
+            # rest is "<number>-<slug>"; everything after the first hyphen is
+            # the slug, with the number dropped (GIT-E8).
+            if "-" in rest:
+                number, slug = rest.split("-", 1)
+                if number.isdigit() and slug:
+                    return (slug.replace("-", " "), number)
+        return ("issue", "")
 
     @staticmethod
-    def _subject_filter_script() -> str:
-        """A temporary msg-filter script that runs this adapter's normalizer.
-
-        filter-branch runs its msg-filter through a shell, so a ``-c "..."`
-        program with embedded quotes does not survive that shell; a plain
-        script path does. The script imports this module's own
-        ``_rewrite_message`` via the same interpreter (``sys.executable``), so
-        the normalization rule lives here, not in a second copy.
-        """
-        with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as fetch:
-            fetch.write(
-                "import sys\n"
-                "from dev_org.agents.acp_adapter import AcpAdapter\n"
-                "sys.stdout.write(AcpAdapter._rewrite_message(sys.stdin.read()))\n"
-            )
-        return fetch.name
+    def _leftover_reason(*, budget_reached: bool) -> str:
+        """The fixed reason sentence of the GIT-E10 leftover commit (GIT-R8)."""
+        if budget_reached:
+            return "ran out of its 30 minutes"
+        return "ended in time"
 
     @staticmethod
     def _git_runner(workspace: str) -> Callable[..., str]:
@@ -1088,6 +949,39 @@ def _event(event_type: str, attempt: Attempt, payload: dict[str, object]) -> Eve
         occurred_at=datetime.now(UTC),
         recorded_at=datetime.now(UTC),
         payload=payload,
+    )
+
+
+def _leftover_message(*, slug: str, reason: str, files: list[str]) -> str:
+    """The fixed GIT-E10 message dev-org writes over work the engine left (GIT-R8).
+
+    This is dev-org's only self-written commit message (GIT-R4): the fixed
+    text of GIT-E10, whose subject ends with the branch's slug (spaced) and
+    whose reason is ``ran out of its 30 minutes`` or ``ended in time``. Only
+    the slug, the reason, the count and the file paths change; everything
+    else is fixed. The four delivery trailers (Issue, Attempt, Engine,
+    Model) are appended afterwards, in the core, at push time (GIT-R7).
+
+    ``slug`` is the branch slug, already spaced (``orders export``).
+    """
+    noun = "file" if len(files) == 1 else "files"
+    return "\n".join(
+        (
+            f"chore: Keep unfinished work on {slug}",
+            "",
+            (
+                f"The engine {reason}, and had not committed {len(files)} {noun} it changed. "
+                "dev-org kept them here as they were, so that the work is not lost."
+            ),
+            "",
+            (
+                "dev-org wrote this message; no model did. The local checks run after this "
+                "commit, and the pull request says how they went."
+            ),
+            "",
+            "The details, for whoever maintains this:",
+            *(f"- {path}" for path in files),
+        )
     )
 
 

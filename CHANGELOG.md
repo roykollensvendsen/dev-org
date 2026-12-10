@@ -7,6 +7,15 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- The one commit dev-org writes itself for engine work it did not commit is
+  now the fixed GIT-E10 message of GIT-R8, not a subject cut from the issue
+  title (issue #404, epic #198). Its subject ends with the delivery branch's
+  slug and its body names the reason — `ran out of its 30 minutes` when the
+  budget ran out, `ended in time` otherwise — and the touched files, while
+  only the files the engine was seen to touch are staged (DEL-R13). dev-org
+  no longer cuts or repairs an engine's own commit subject at all (GIT-R4):
+  the delivery message check the engine reads decides whether a subject is
+  compliant, instead.
 - `dev-org follow` and `dev-org status` name the delivery lane and where it
   runs (issue #607). The follow stream now carries the lane on every line of
   an active delivery — picks, progress and outcomes — with the engine, the
