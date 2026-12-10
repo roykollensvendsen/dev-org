@@ -423,9 +423,7 @@ def _state_line(issue: BoardIssue, attempt: Attempt | None, state: str, view: _V
         return "stale session: not a running lane, left by a restart"
     if state in ("running", "quiet"):
         _live, lane, node, model, pr = _lane_facts(view.store, attempt)
-        return _in_flight_line(
-            attempt, state, now=view.now, lane=lane, node=node, model=model, pr=pr
-        )
+        return _in_flight_line(attempt, state, now=view.now, lane=lane, node=node, model=model, pr=pr)
     return _gate_line(issue, state, picked=view.picked)
 
 
