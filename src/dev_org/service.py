@@ -2584,6 +2584,60 @@ _HYPHENS = re.compile(r"[^a-z0-9]+")
 _SHORT_NAME = re.compile(r"^Short name:\s*(.+)$", re.MULTILINE)
 
 
+#: The created-records file of DEL-R36: one line of JSON per thing dev-org
+#: created (its kind, its issue, and what identifies it). It is the proof of
+#: ownership: dev-org records each thing before it uses it, and removes a
+#: thing only when the record proves dev-org created it.
+CREATED_FILENAME = "created.jsonl"
+
+
+class _CreatedStore:
+    """The durable proof of what dev-org created (DEL-R36).
+
+    Each line of ``created.jsonl`` records one thing dev-org made before it
+    used it. ``owns`` answers whether the record proves dev-org created a
+    thing, so a clean-up removes only what its own record backs (the
+    removal table of DEL-R36), and names the rest ``left alone:``.
+    """
+
+    def __init__(self, state_dir: pathlib.Path) -> None:
+        """Bind the store to the state folder's ``created.jsonl``."""
+        self.path = state_dir / CREATED_FILENAME
+
+    def record(self, kind: str, issue: str, identifier: str) -> None:
+        """Record one created thing before it is used (DEL-R36)."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        line = {"kind": kind, "issue": issue, "identifier": identifier}
+        with self.path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(line, sort_keys=True, ensure_ascii=True) + "\n")
+
+    def owns(self, kind: str, issue: str, identifier: str) -> bool:
+        """Whether the record proves dev-org created this thing (DEL-R36)."""
+        try:
+            raw = self.path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return False
+        for line in raw.splitlines():
+            if not line.strip():
+                continue
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue
+            if (
+                item.get("kind") == kind
+                and item.get("issue") == issue
+                and item.get("identifier") == identifier
+            ):
+                return True
+        return False
+
+
+def _seam_created_store() -> _CreatedStore:
+    """The state folder's created-records store for a look (DEL-R36)."""
+    return _CreatedStore(_seam_state_dir())
+
+
 def _delivery_branch_for(number: str, title: str, body: str) -> str:
     """One issue's one branch (GIT-R1/GIT-R2): ``devorg/<n>-<slug>``."""
     short = _SHORT_NAME.search(body)
@@ -2904,6 +2958,7 @@ def _start_once_seamed(
     project = board.project_name() or "example/shop"
     workspace = pathlib.Path(args.workspace).expanduser() if getattr(args, "workspace", None) else None
     attempts = _load_attempts(state_dir)
+    created = _seam_created_store()
     found: list[str] = []
 
     def emit(  # noqa: PLR0913 - one argument per record field the writer sets
@@ -2950,6 +3005,7 @@ def _start_once_seamed(
                     now=now,
                     emit=emit,
                     found=found,
+                    created=created,
                 )
             except (ScriptError, BoardDirError, GitHubDirError, DeliveryError) as error:
                 print(f"dev-org start: #{number} stopped: {error}")  # noqa: T201
@@ -2964,6 +3020,7 @@ def _start_once_seamed(
             attempts=attempts,
             emit=emit,
             found=found,
+            created=created,
         )
         return f"started {issue.external_id}"
 
@@ -2996,6 +3053,7 @@ def _start_attempt(  # noqa: PLR0913 - the delivery bindings plus the log writer
     attempts: dict[str, dict[str, Any]],
     emit: Callable[..., None],
     found: list[str],
+    created: _CreatedStore,
 ) -> None:
     """Start one attempt: the branch, the log's first lines, the card's move."""
     number = issue.external_id
@@ -3003,16 +3061,19 @@ def _start_attempt(  # noqa: PLR0913 - the delivery bindings plus the log writer
         msg = f"#{number} needs a working copy; give --workspace"
         raise DeliveryError(msg)
     branch = _delivery_branch_for(number, issue.title, issue.body)
-    created = subprocess.run(  # noqa: S603 - git with our own arguments
+    made = subprocess.run(  # noqa: S603 - git with our own arguments
         [_git_bin(), "-C", str(workspace), "checkout", "-b", branch, "main"],
         capture_output=True,
         text=True,
         timeout=30,
         check=False,
     )
-    if created.returncode != 0 and "already exists" not in created.stderr:
-        msg = f"the delivery branch cannot be made: {created.stderr.strip()[-200:]}"
+    if made.returncode != 0 and "already exists" not in made.stderr:
+        msg = f"the delivery branch cannot be made: {made.stderr.strip()[-200:]}"
         raise DeliveryError(msg)
+    # DEL-R36: record the branch before it is used, so a clean-up may remove
+    # it later only when the record proves dev-org created it.
+    created.record("local-branch", number, branch)
     attempt_id = f"a-t-GH-{number}-{uuid.uuid4().hex[:12]}"
     priority = 9
     for label in issue.labels:
@@ -3075,16 +3136,33 @@ def _advance_attempt(  # noqa: PLR0913 - the delivery bindings plus the log writ
     now: datetime,
     emit: Callable[..., None],
     found: list[str],
+    created: _CreatedStore,
 ) -> None:
     """Move one in-flight delivery as far as the clock allows."""
     phase = state.get("phase")
     if phase == "engine":
         _advance_engine(
-            number, state, engine=engine, github=github, workspace=workspace, now=now, emit=emit, found=found
+            number,
+            state,
+            engine=engine,
+            github=github,
+            workspace=workspace,
+            now=now,
+            emit=emit,
+            found=found,
+            created=created,
         )
     elif phase == "checking":
         _advance_checking(
-            number, state, board=board, github=github, workspace=workspace, now=now, emit=emit, found=found
+            number,
+            state,
+            board=board,
+            github=github,
+            workspace=workspace,
+            now=now,
+            emit=emit,
+            found=found,
+            created=created,
         )
 
 
@@ -3098,6 +3176,7 @@ def _advance_engine(  # noqa: PLR0913 - the delivery bindings plus the log write
     now: datetime,
     emit: Callable[..., None],
     found: list[str],
+    created: _CreatedStore,
 ) -> None:
     """Play the scripted steps due by the clock; finish the attempt when it ended."""
     if workspace is None:
@@ -3201,7 +3280,14 @@ def _advance_engine(  # noqa: PLR0913 - the delivery bindings plus the log write
             )
             state["used"] = step.used
             _finish_attempt(
-                number, state, github=github, workspace=workspace, now=now, emit=emit, found=found
+                number,
+                state,
+                github=github,
+                workspace=workspace,
+                now=now,
+                emit=emit,
+                found=found,
+                created=created,
             )
         # The step is played whatever comes of the steps after it: the count
         # moves with each one, so a later failure never replays an earlier edit.
@@ -3217,6 +3303,7 @@ def _finish_attempt(  # noqa: PLR0913 - the delivery bindings plus the log write
     now: datetime,
     emit: Callable[..., None],
     found: list[str],
+    created: _CreatedStore,
 ) -> None:
     """The attempt ended in time: push the branch and open the pull request."""
     if workspace is None:
@@ -3226,6 +3313,10 @@ def _finish_attempt(  # noqa: PLR0913 - the delivery bindings plus the log write
     branch = str(state.get("branch") or "")
     attempt = int(state.get("attempt") or 1)
     head = github.push(workspace, branch)
+    # DEL-R36: the branch now exists on the remote; record it before it is
+    # used (the open pull request), so a clean-up may remove it later only
+    # when the record proves dev-org created it.
+    created.record("remote-branch", number, branch)
     emit(
         "branch.pushed",
         {"branch": branch, "commit": head, "rebased_at": None},
@@ -3265,8 +3356,9 @@ def _advance_checking(  # noqa: PLR0913 - the delivery bindings plus the log wri
     now: datetime,
     emit: Callable[..., None],
     found: list[str],
+    created: _CreatedStore,
 ) -> None:
-    """A pull request waits for checks: merge it when they are green."""
+    """A pull request waits for checks: merge it when DEL-R21 holds."""
     issue = int(number)
     attempt = int(state.get("attempt") or 1)
     pr = str(state.get("pr") or "")
@@ -3286,11 +3378,17 @@ def _advance_checking(  # noqa: PLR0913 - the delivery bindings plus the log wri
         in ("FAILURE", "FAILED", "ERROR", "TIMED_OUT")
     ]
     complete = not record.get("isDraft")
+    labels = record.get("labels")
+    held_back = "needs:human" in (set(labels) if isinstance(labels, list) else set())
     protection = github.branch_protection()
     protected_paths = protection.get("protected_paths")
     protected_names = set(protected_paths) if isinstance(protected_paths, list) else set()
     protected = bool(set(github.pr_files(pr)) & protected_names)
-    if green and complete and not protected:
+    # DEL-R21: merge only when every condition holds at once — complete, at
+    # least one check and every check green, not held back for a person, and
+    # nothing in a protected class (the loop-not-stopped and up-to-date
+    # conditions are decision of the caller, who owns the loop and the clock).
+    if green and complete and not protected and not held_back:
         _merge_and_close(
             number,
             state,
@@ -3304,6 +3402,7 @@ def _advance_checking(  # noqa: PLR0913 - the delivery bindings plus the log wri
             issue=issue,
             attempt=attempt,
             pr=pr,
+            created=created,
         )
     elif failed and not state.get("checks_failed_written"):
         emit(
@@ -3339,8 +3438,9 @@ def _merge_and_close(  # noqa: PLR0913 - the delivery bindings plus the log writ
     issue: int,
     attempt: int,
     pr: str,
+    created: _CreatedStore,
 ) -> None:
-    """Checks green, complete, not protected: merge, close, and clean up."""
+    """DEL-R21 holds: merge, close, and clean up what the record proves."""
     emit(
         "pr.checks",
         {
@@ -3365,7 +3465,7 @@ def _merge_and_close(  # noqa: PLR0913 - the delivery bindings plus the log writ
         attempt=attempt,
         at=now,
         text=f"PR #{pr} by dev-org",
-        details=("rule: checks green, complete, not protected",),
+        details=("rule: checks green, complete, not protected, not held",),
     )
     board.update_issue(number, {"state": "CLOSED"})
     duration = _duration_s(str(state.get("started_at") or ""), now)
@@ -3386,50 +3486,74 @@ def _merge_and_close(  # noqa: PLR0913 - the delivery bindings plus the log writ
         text=f"done in {duration}s, 1 attempt; the board shows done",
     )
     board.write_card(issue, "Done", f"✓ done: PR #{pr} merged at {now:%H:%M}")
-    removed = _clean_up(state, github=github, workspace=workspace)
+    removed, left_alone = _clean_up(state, number, github=github, workspace=workspace, created=created)
     emit(
         "cleanup.done",
-        {"removed": removed, "left_alone": [], "created_by": "@devorg"},
+        {"removed": removed, "left_alone": left_alone, "created_by": "@devorg"},
         issue=issue,
         attempt=attempt,
         at=now,
         text="working copy, local branch, the branch on GitHub",
+        details=_left_alone_lines(left_alone),
     )
     state["phase"] = "done"
     found.append(f"#{number} merged: PR #{pr}")
     found.append(f"#{number} closed: the board shows done")
 
 
+def _left_alone_lines(left_alone: list[dict[str, str]]) -> tuple[str, ...]:
+    """The ``cleanup.done`` detail lines: what dev-org chose not to remove."""
+    if not left_alone:
+        return ()
+    return (f"left alone: {', '.join(entry['name'] for entry in left_alone)}",)
+
+
 def _clean_up(
     state: dict[str, Any],
+    number: str,
     *,
     github: GitHubDirAdapter,
     workspace: pathlib.Path | None,
-) -> list[dict[str, str]]:
-    """Remove what dev-org made for the issue: its branches, on both sides."""
+    created: _CreatedStore,
+) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """Remove what DEL-R36 lets dev-org remove; say what it did not.
+
+    A thing is removed only when the created-record proves dev-org created
+    it and the DEL-R36 removal table allows it (a local branch whose name
+    starts with ``devorg/``; a branch on GitHub dev-org pushed). Anything
+    the record does not prove is left alone and named. Returns
+    ``(removed, left_alone)``; ``cleanup.done`` carries both.
+    """
     branch = str(state.get("branch") or "")
     removed: list[dict[str, str]] = []
+    left_alone: list[dict[str, str]] = []
     if workspace is not None and branch:
-        subprocess.run(  # noqa: S603 - git with our own arguments
-            [_git_bin(), "-C", str(workspace), "checkout", "main"],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-        dropped = subprocess.run(  # noqa: S603 - git with our own arguments
-            [_git_bin(), "-C", str(workspace), "branch", "-D", branch],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-        if dropped.returncode == 0:
-            removed.append({"kind": "local_branch", "name": branch})
+        if created.owns("local-branch", number, branch):
+            subprocess.run(  # noqa: S603 - git with our own arguments
+                [_git_bin(), "-C", str(workspace), "checkout", "main"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            dropped = subprocess.run(  # noqa: S603 - git with our own arguments
+                [_git_bin(), "-C", str(workspace), "branch", "-D", branch],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            if dropped.returncode == 0:
+                removed.append({"kind": "local_branch", "name": branch})
+        else:
+            left_alone.append({"kind": "local_branch", "name": branch})
     if branch:
-        github.delete_remote_branch(branch)
-        removed.append({"kind": "remote_branch", "name": branch})
-    return removed
+        if created.owns("remote-branch", number, branch):
+            github.delete_remote_branch(branch)
+            removed.append({"kind": "remote_branch", "name": branch})
+        else:
+            left_alone.append({"kind": "remote_branch", "name": branch})
+    return removed, left_alone
 
 
 __all__ = [

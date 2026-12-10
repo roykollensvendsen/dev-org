@@ -303,6 +303,7 @@ def issue_records(seam: types.SimpleNamespace, number: int = 11) -> list[dict[st
             "claimed": list(r.claimed),
             "source": r.source,
             "attempt": r.attempt,
+            "details": list(r.details),
         }
         for r in seam.log.read_all()
         if r.issue == number
@@ -481,6 +482,93 @@ def test_the_story_engine_script_gives_the_story_log_for_11(seam: types.SimpleNa
     cleaned = one_record(records, "cleanup.done")
     kinds_removed = {entry["kind"] for entry in cleaned["payload"]["removed"]}
     assert kinds_removed == {"local_branch", "remote_branch"}
+
+
+# -- the created-record of DEL-R36 and the merge gate of DEL-R21 ---------------
+
+
+def test_cleanup_is_backed_by_created_records_and_names_what_it_leaves_alone(
+    seam: types.SimpleNamespace,
+) -> None:
+    """DEL-R36: removal is backed by a created-record; `cleanup.done` names the rest.
+
+    The branches dev-org created are recorded in ``created.jsonl`` before
+    they are used; the clean-up removes exactly what the record proves, and
+    names the things it does not remove in a ``cleanup.done`` detail line
+    that begins ``left alone:``.
+    """
+    assert look(seam, cet(9, 0, 5)) == 0
+    assert look(seam, cet(9, 12, 5)) == 0
+    # The branches dev-org made were recorded before they were used: the
+    # local branch at the pick, the remote branch at the push.
+    created_path = seam.state / "dev-org" / "created.jsonl"
+    rows = [
+        json.loads(line) for line in created_path.read_text(encoding="utf-8").splitlines() if line.strip()
+    ]
+    kinds = [(row["kind"], row["identifier"]) for row in rows]
+    assert ("local-branch", "devorg/11-cart-total-shipping") in kinds
+    assert ("remote-branch", "devorg/11-cart-total-shipping") in kinds
+
+    write_pr_checks(seam, 21, 6)
+    assert look(seam, cet(9, 20, 2)) == 0
+
+    cleaned = one_record(issue_records(seam), "cleanup.done")
+    removed = {entry["kind"] for entry in cleaned["payload"]["removed"]}
+    assert removed == {"local_branch", "remote_branch"}
+    # A record proves dev-org made both branches, so nothing is left alone.
+    assert cleaned["payload"]["left_alone"] == []
+    assert cleaned["details"] == []
+
+
+def test_cleanup_leaves_alone_a_branch_the_record_does_not_prove(
+    seam: types.SimpleNamespace,
+) -> None:
+    """DEL-R36: a branch with no created-record is never removed -- it is left alone.
+
+    Without the record that dev-org created it, the branch is out of the
+    DEL-R36 removal table's reach, so the clean-up keeps it and names it in
+    ``cleanup.done`` under ``left alone:`` instead of deleting it.
+    """
+    assert look(seam, cet(9, 0, 5)) == 0
+    assert look(seam, cet(9, 12, 5)) == 0
+    # Drop the created-record rows the pick and push wrote; the branches now
+    # have no proof that dev-org created them.
+    created_path = seam.state / "dev-org" / "created.jsonl"
+    created_path.write_text("", encoding="utf-8")
+
+    write_pr_checks(seam, 21, 6)
+    assert look(seam, cet(9, 20, 2)) == 0
+
+    cleaned = one_record(issue_records(seam), "cleanup.done")
+    assert cleaned["payload"]["removed"] == []
+    left = {entry["kind"] for entry in cleaned["payload"]["left_alone"]}
+    assert left == {"local_branch", "remote_branch"}
+    assert any(str(d).startswith("left alone:") for d in cleaned["details"])
+
+
+def test_a_pull_request_held_back_for_a_person_is_never_merged(
+    seam: types.SimpleNamespace,
+) -> None:
+    """DEL-R21: a `needs:human` pull request is not merged, even when checks are green.
+
+    The operator's hold-back label (GIT-R29) keeps the merge from happening;
+    the delivery stays ``checking`` and the branch stays on the remote.
+    """
+    assert look(seam, cet(9, 0, 5)) == 0
+    assert look(seam, cet(9, 12, 5)) == 0
+    # The operator marks the pull request as needing a person (GIT-R29).
+    pr_path = seam.github_dir / "pulls" / "21.json"
+    record = json.loads(pr_path.read_text(encoding="utf-8"))
+    record["labels"] = ["needs:human"]
+    pr_path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_pr_checks(seam, 21, 6)
+    assert look(seam, cet(9, 20, 2)) == 0
+
+    # Nothing merged: the issue is still open, the branch still on the remote.
+    kinds = [r["event_type"] for r in issue_records(seam)]
+    assert "pr.merged" not in kinds
+    branches = _git(None, "--git-dir", str(seam.remote), "branch", "--list")
+    assert "devorg/11-cart-total-shipping" in branches
 
 
 # -- the board folder seam -----------------------------------------------------
