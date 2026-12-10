@@ -33,6 +33,12 @@ def work(args: argparse.Namespace) -> int:
     """
     if args.dry_run:
         return service._work_dry_run(args.repo)
+    # The limits of DEL-R11 are read before any look: a settings file that
+    # cannot be read, or a key or value that does not parse, starts nothing
+    # and exits 1 naming the file, line and key (DEL-R11).
+    pending = service.pending_limits()
+    if isinstance(pending, int):
+        return pending
     # The loop knows exactly the labels of BOARD-R9 and creates a missing one
     # with its description before the first look (never an area: label).
     service._ensure_loop_labels(args.repo)

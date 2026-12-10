@@ -7,6 +7,21 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- Every limit of the limits table is read from the `[limits]` table of
+  `~/.config/dev-org/config.toml` (issue #418, epic #198; DEL-R11, DEL-E16),
+  and dev-org's config files now follow `XDG_CONFIG_HOME` (DEL-R28, GEN-R37).
+  A new `dev_org.config` module (the reader `config.limits`) turns an absent
+  line into the spec's default, parses a duration as a whole number above zero
+  followed by `s`, `m` or `h` into seconds, and raises a `SettingsError` naming
+  the file, line and key when the file cannot be read or a key or value does
+  not parse. `dev-org work` and `dev-org start --once` read the limits before
+  any look, so a bad settings file starts nothing and exits 1 naming the file,
+  line and key (DEL-R11); the values themselves are still the loop's and the
+  attempt-counting slices' to use. The config files (the GitHub App
+  `keys.env`, the app's `dev-org-app.pem` and `config.toml`) are read from
+  `forms.config_dir()`, the one form of the config folder, instead of a
+  literal `~/.config/dev-org`, so `XDG_CONFIG_HOME` moves the whole layout
+  together. Proved in `tests/test_config.py`.
 - The clean-up of a finished delivery is backed by the created-record of
   DEL-R36, and the merge waits for the whole of DEL-R21 (issue #417, epic
   #198). dev-org now records each thing it creates — the local branch when

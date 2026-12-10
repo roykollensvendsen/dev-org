@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any
 
 import psycopg
 
-from dev_org import cli_shell, cli_view
+from dev_org import cli_shell, cli_view, config
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.agents.session_history import (
@@ -258,8 +258,11 @@ DISPATCH_NODES: tuple[str, ...] = ("local", "targon", "hippius")
 #: until the operator sets this to ``on``; any other value is off.
 REMOTE_DISPATCH_SWITCH = "DEVORG_REMOTE_DISPATCH"
 
-#: dev-org's own config, where the GitHub App id and the repo live.
-CONFIG_DIR = pathlib.Path.home() / ".config" / "dev-org"
+#: dev-org's own config, where the GitHub App id and the repo live. The one
+#: form of the config folder is ``forms.config_dir`` (DEL-R28, GEN-R37): it
+#: follows ``XDG_CONFIG_HOME`` when set, so the config files (keys, pem, the
+#: project settings) live in the same folder every generation reads.
+CONFIG_DIR = forms.config_dir()
 KEYS_FILE = CONFIG_DIR / "keys.env"
 PEM_FILE = CONFIG_DIR / "dev-org-app.pem"
 #: The project settings (DEL-E16): ``[project]`` names the engine, model and
@@ -2348,6 +2351,22 @@ def _engine_env(model: str | None) -> dict[str, str]:
     return {key.name: key.value}
 
 
+def pending_limits() -> config.Limits | int:
+    """The limits in force, or the exit code 1 when the settings file is bad.
+
+    DEL-R11: every limit is read from the ``[limits]`` table of the settings
+    file. A file that cannot be read, or a key or value that does not parse,
+    starts nothing: this prints the report naming the file, line and key and
+    returns 1, and the loop command performs no look. A caller that only
+    inspects a value never needs this; only the entry that starts a loop asks.
+    """
+    try:
+        return config.limits()
+    except config.SettingsError as error:
+        print(f"dev-org: cannot use the settings: {error.report()}")  # noqa: T201
+        return 1
+
+
 def _delivery_lease(*, external_id: str, run_token: str) -> tuple[str, dict[str, object]]:
     """The delivery's durable lease: its stable claim key and claim.
 
@@ -3075,6 +3094,12 @@ def start_once(args: argparse.Namespace) -> int:
     board and the real engine remain the default, and the look is one pass
     of the loop ``work`` runs.
     """
+    # The limits of DEL-R11 are read before any look: a settings file that
+    # cannot be read, or a key or value that does not parse, starts nothing
+    # and exits 1 naming the file, line and key (DEL-R11).
+    pending = pending_limits()
+    if isinstance(pending, int):
+        return pending
     if getattr(args, "dry_run", False):
         print("dev-org start: dry run — the loop would look once at the board and stop.")  # noqa: T201
         return 0
