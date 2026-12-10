@@ -1074,6 +1074,91 @@ def test_a_failed_board_write_does_not_stop_a_delivery():
     assert "board.write_failed" in [e[0] for e in recorded.events]
 
 
+# t-GH-623: a closed engine connection is a journaled delivery failure,
+# never a silent loop exit
+# ---------------------------------------------------------------------------
+
+
+def _failing_deliver(events: list[tuple[str, dict[str, object]]]):
+    """A deliver that raises a closed-connection error at deliver time."""
+
+    def deliver(chosen: BoardIssue) -> str:
+        events.append(("called", {"external_id": chosen.external_id}))
+        msg = "Connection closed"
+        raise ConnectionError(msg)
+
+    return deliver
+
+
+def test_a_closed_engine_connection_is_journaled_and_keeps_the_loop_running():
+    """AC1/AC2: a dropped engine channel is a loop.failed, never a loop exit.
+
+    The 2026-12-10 capture run ended with ``ConnectionError: Connection
+    closed`` and the loop exited, leaving its unjournaled session ghosts to
+    block the restart. Here a delivery whose connection closes mid-work must
+    leave the periodic loop alive and journal one ``loop.failed`` per lane
+    naming the connection error — the failure is journaled, never a termination
+    and never a false success.
+    """
+    events: list[tuple[str, dict[str, object]]] = []
+    # Two non-overlapping issues: the first's connection closes mid-work, the
+    # second is free to start on the freed lane afterwards.
+    board = [
+        issue("1", labels=("prio:1",), body="## Expected files\n- src/a.py\n"),
+        issue("2", labels=("prio:2",), body="## Expected files\n- src/b.py\n"),
+    ]
+    loop = BoardLoop(
+        fetch=lambda: list(board),
+        deliver=_failing_deliver(events),
+        on_event=lambda kind, payload: events.append((kind, payload)),
+    )
+
+    deliveries = loop.run(max_cycles=2, sleep=lambda _seconds: None, interval_s=0)
+
+    # The loop did not exit: both cycles moved (each started a lane, whose
+    # connection then closed). A ConnectionError from a lane is a journaled
+    # failure, not a termination.
+    assert deliveries == 2
+    failed = [p for k, p in events if k == "loop.failed"]
+    assert failed, "the closed engine connections must be journaled"
+    assert len(failed) == 2
+    assert {p["external_id"] for p in failed} == {"1", "2"}
+    assert all("Connection closed" in str(p["error"]) for p in failed)
+    assert not [k for k, _ in events if k == "loop.delivered"]  # never a false success
+
+
+def test_run_once_journals_a_closed_engine_connection_and_does_not_propagate():
+    """AC2: the single-pass cycle never propagates a delivery ConnectionError.
+
+    The periodic lane worker already journaled and swallowed a failed
+    delivery; the synchronous ``run_once`` cycle used by the one-pass
+    ``work``/``start`` entries instead re-raised it, so a capture run driven
+    pass by pass over a dropped engine connection would propagate the
+    exception and exit. It must journal ``loop.failed`` and return, exactly
+    like a lane — the delivery was attempted, so the issue is returned, and
+    its files are released for a later try.
+    """
+    events: list[tuple[str, dict[str, object]]] = []
+    loop = BoardLoop(
+        fetch=lambda: [issue("1", labels=("type:delivery",))],
+        deliver=_failing_deliver(events),
+        on_event=lambda kind, payload: events.append((kind, payload)),
+    )
+
+    chosen = loop.run_once()  # must not raise
+
+    assert chosen is not None
+    assert chosen.external_id == "1"
+    kinds = [k for k, _ in events]
+    assert "loop.picked" in kinds
+    assert "loop.failed" in kinds
+    failed = [p for k, p in events if k == "loop.failed"]
+    assert "Connection closed" in str(failed[0]["error"])
+    assert not [k for k, _ in events if k == "loop.delivered"]  # never a false success
+    # The failed delivery released its files: it is no longer in flight.
+    assert loop._running_files == []  # noqa: SLF001 - the released gate, proved directly
+
+
 def test_fetch_open_issues_resolves_the_depends_section(monkeypatch) -> None:
     """A ``## Depends on`` number carries its state into the pick (BOARD-R13).
 
