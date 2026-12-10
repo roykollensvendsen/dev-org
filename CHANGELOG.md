@@ -7,6 +7,20 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- `dev-org follow` and `dev-org status` name the delivery lane and where it
+  runs (issue #607). The follow stream now carries the lane on every line of
+  an active delivery — picks, progress and outcomes — with the engine, the
+  model and the node the delivery runs in (the local rig, a targon/hippius
+  dispatch, or a sandboxed machine such as TrajRL/Cathedral), and each
+  delivery's pull request the moment it opens, so the operator sees
+  pick → work → PR in one line. `task.progress` rows inherit the lane from the
+  delivery's pick across live-watch refreshes, so a progress event that arrives
+  in a later batch never loses its lane. `dev-org status` counts only the live
+  lanes: a running screen shows exactly the running deliveries "X of 2", each
+  with lane, agent, node, model and PR, and a stale `running` attempt a restart
+  left behind is shown as not-running (a waiting "stale session") because status
+  applies the same liveness rule the night watch uses.
+
 - The build surface of a generation starts to take shape (issue #429,
   epic #198; GEN-R14, GEN-R15 and GEN-R47 in the outside-in
   specification). What a build is, when it starts, and how a slice's
