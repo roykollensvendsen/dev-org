@@ -49,6 +49,17 @@ def _when(event: Event) -> tuple[datetime, datetime]:
     return (event.occurred_at, event.recorded_at)
 
 
+def _payload(event: Event) -> dict[str, object]:
+    """One event's payload as a dict, never a non-dict."""
+    payload = event.payload
+    return payload if isinstance(payload, dict) else {}
+
+
+def _int(value: object) -> int:
+    """A whole-number part of a measure, 0 when it is not a whole number."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
 def check_time(events: Iterable[Event]) -> CheckTime:
     """Measure each completed CI wait in the event log.
 
@@ -164,6 +175,7 @@ class FlowView:
             "conflicts": self._conflicts(events),
             "ci": self._ci_waits(conditions, events),
             "stuck": self._stuck(conditions),
+            "work": self._work(events),
             "basis": (
                 "stored tasks, attempts, wait conditions, and the append-only event "
                 "log; a measure with no data is unknown, never zero"
@@ -299,6 +311,31 @@ class FlowView:
         """Stuck work: waits that ended red after the automatic retry."""
         stuck = [c for c in conditions if c.stuck]
         return {"count": len(stuck), "task_ids": [c.task_id for c in stuck]}
+
+    def _work(self, events: list[Event]) -> dict[str, object]:
+        """The measured work done per delivery, from ``delivery.work`` events.
+
+        A ``delivery.work`` event records, per completed delivery, the number
+        of distinct commits the attempt produced and the size of its PR diff
+        (files changed, lines added/removed), read from the gateway (t-GH-501).
+        A poll that only advances timestamps is never counted here: the measure
+        is the distinct commits and the diff stat of the resulting PR, not
+        ``task.progress`` rows. Totals are sums over the recorded deliveries; a
+        delivery whose measurement could not be read (an unreadable gateway) is
+        not recorded at all, so no number is invented for it.
+        """
+        deliveries = [e for e in events if e.event_type == "delivery.work"]
+        commits = sum(_int(_payload(e).get("commits")) for e in deliveries)
+        files_changed = sum(_int(_payload(e).get("files_changed")) for e in deliveries)
+        additions = sum(_int(_payload(e).get("additions")) for e in deliveries)
+        deletions = sum(_int(_payload(e).get("deletions")) for e in deliveries)
+        return {
+            "deliveries": len(deliveries),
+            "commits": commits,
+            "files_changed": files_changed,
+            "additions": additions,
+            "deletions": deletions,
+        }
 
 
 def _max_overlap(intervals: list[tuple[datetime, datetime]]) -> int:

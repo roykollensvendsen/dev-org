@@ -72,7 +72,7 @@ from dev_org.core.delivery import (
     make_policy,
 )
 from dev_org.core.labels import ensure as ensure_labels
-from dev_org.core.log import FileLogStore, LogRecord, make_record
+from dev_org.core.log import FileLogStore, LogRecord, format_diff_stat, make_record
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
@@ -1497,6 +1497,8 @@ def _event_insight(event: Event) -> str:
         return _describe_payload(payload)
     if event.event_type == "session.started":
         return "session started"
+    if event.event_type == "delivery.work":
+        return format_diff_stat(payload)
     text = payload.get("text")
     if isinstance(text, str) and text.strip():
         return f"{text.strip()[:120]}"
@@ -2434,6 +2436,104 @@ def _durable_event_sink() -> Callable[[dict[str, object]], None] | None:
     return sink
 
 
+def _pr_work_measure(repo: str, pr: str) -> dict[str, int] | None:
+    """One measure of a delivered PR's work, read from the gateway (t-GH-501).
+
+    The concrete, honest figure of "how much work a delivery did": the number
+    of distinct commits the attempt produced and the size of the resulting PR
+    diff. It is read from GitHub (``gh pr view <n> --json
+    commits,files,additions,deletions``) — never from ``task.progress`` poll
+    rows, because a poll that only advances timestamps is not work. Returns
+    None when the gateway cannot be read, so the measurement is best-effort
+    and never makes a delivery fail; the caller records nothing at all in
+    that case rather than inventing a number.
+    """
+    gh = _gh()
+    probe = subprocess.run(  # noqa: S603 - gh with our own literal arguments
+        [
+            gh,
+            "pr",
+            "view",
+            str(pr),
+            "-R",
+            repo,
+            "--json",
+            "commits,files,additions,deletions",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if probe.returncode != 0:
+        return None
+    try:
+        data = json.loads(probe.stdout)
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    commits = data.get("commits")
+    files = data.get("files")
+    additions = data.get("additions")
+    deletions = data.get("deletions")
+    if additions is None or deletions is None:
+        return None
+    if not isinstance(commits, list) or not isinstance(files, list):
+        return None
+    return {
+        "commits": len(commits),
+        "files_changed": len(files),
+        "additions": additions if isinstance(additions, int) else 0,
+        "deletions": deletions if isinstance(deletions, int) else 0,
+    }
+
+
+def _append_delivery_work(  # the measure's four parts plus the delivery keys
+    *,
+    repo: str,
+    pr: str,
+    task_id: str,
+    attempt_id: str,
+    external_id: str,
+) -> None:
+    """Record one delivered PR's measure of work, best-effort (t-GH-501).
+
+    Reads the measure from the gateway and appends a ``delivery.work`` event
+    to the follow trace and, when the durable log is reachable, to the store
+    that feeds ``dev-org flow``. A gateway read failure, a trace write
+    failure, or an unreachable durable log each only skip the measure — they
+    never fail the delivery. A single delivery that produced two commits and
+    a ``+X/-Y`` diff reports exactly that; a delivery with one commit reports
+    one, and a poll that only advances timestamps is never counted as work.
+    """
+    try:
+        measure = _pr_work_measure(repo, pr)
+        if measure is None:
+            return
+        record: dict[str, object] = {
+            "event_type": "delivery.work",
+            "task_id": task_id,
+            "attempt_id": attempt_id,
+            "source": "dev-org-loop",
+            "occurred_at": datetime.now(UTC).isoformat(),
+            "payload": {
+                "external_id": external_id,
+                "pr": pr,
+                **measure,
+            },
+        }
+        # The follow trace, so an operator watching `dev-org follow` sees the
+        # measured work appear at the delivery's end (best-effort).
+        _delivery_event_sink()(record)
+        # The durable log the flow view sums, when it is reachable (best-effort).
+        durable = _durable_event_sink()
+        if durable is not None:
+            durable(record)
+    except Exception:  # noqa: BLE001 - measurement is best-effort and never fails the delivery
+        return
+
+
 def _verb(args: argparse.Namespace) -> str:
     """The dispatch verb (deliver or work) for a diagnostic message."""
     return getattr(args, "command", "deliver") or "deliver"
@@ -2856,6 +2956,17 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         print(f"dev-org deliver: {error}")  # noqa: T201
         return 1
     print(f"dev-org deliver: {result['external_id']} -> PR #{result['pr']} on {result['branch']}")  # noqa: T201
+    # Measure the delivered work and record it, best-effort (t-GH-501): the
+    # distinct commits and the diff size of the resulting PR, read from the
+    # gateway. It runs after the PR is open, so it has the real number to
+    # read; a gateway or trace failure never fails the delivery.
+    _append_delivery_work(
+        repo=args.repo,
+        pr=str(result["pr"]),
+        task_id=task_id,
+        attempt_id=attempt_id,
+        external_id=external_id,
+    )
     return 0
 
 

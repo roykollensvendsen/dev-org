@@ -4,9 +4,11 @@ Reads the authoritative store read-only and reports, in the shape of
 CLI-R38, how the work is flowing: the six rows ``now``, ``lead time``,
 ``at once``, ``conflicts``, ``checks`` and ``stuck``, in that order,
 today from local midnight or from ``--since <time>``. Line 1 counts what
-merged today and gives the lead time. A measure with nothing to measure
-reads ``unknown``, never 0, so an empty history is not mistaken for a
-fast, conflict-free one. ``--json`` prints one object on stdout with
+merged today, gives the lead time, and (t-GH-501) the measured work done:
+the number of deliveries, the distinct commits they produced, and the
+summed size of their PR diffs. A measure with nothing to measure reads
+``unknown``, never 0, so an empty history is not mistaken for a fast,
+conflict-free one. ``--json`` prints one object on stdout with
 ``"schema": "dev-org.flow.v1"``, and an error one ``dev-org.error.v1``
 object on stderr.
 """
@@ -80,8 +82,9 @@ def _six_rows(report: Mapping[str, object]) -> list[str]:
     conflicts = _section(report, "conflicts")
     ci = _section(report, "ci")
     stuck = _section(report, "stuck")
+    work = _section(report, "work")
 
-    a = f"{lead.get('samples', 0)} merged today, lead time {_dl(lead.get('median'))}"
+    a = f"{lead.get('samples', 0)} merged today, lead time {_dl(lead.get('median'))}; {_work_line(work)}"
     b = (
         f"now {queue.get('In progress', 0)} running, {queue.get('Waiting', 0)} waiting, "
         f"{queue.get('Ready', 0)} ready, {queue.get('Completed', 0)} done"
@@ -101,6 +104,21 @@ def _dl(value: object) -> str:
     if not isinstance(value, (int, float)):
         return "unknown"
     return f"{int(value)}s"
+
+
+def _work_line(work: Mapping[str, object]) -> str:
+    """The measured work done in the period, appended to line 1 (t-GH-501).
+
+    The concrete figure of actual work: how many deliveries were measured, how
+    many distinct commits they produced in total, and the summed size of their
+    PR diffs. A row of ``task.progress`` polls is never counted — the measure
+    is the distinct commits and the diff stat of the resulting PRs.
+    """
+    deliveries = work.get("deliveries", 0)
+    commits = work.get("commits", 0)
+    additions = work.get("additions", 0)
+    deletions = work.get("deletions", 0)
+    return f"work {deliveries} delivered, {commits} commits, +{additions}/-{deletions}"
 
 
 __all__ = ["flow"]
