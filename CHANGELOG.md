@@ -90,6 +90,20 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   its idle gap instead of its own `|/-\` table, fixing the pipe-cleanliness
   of that path. The two load-bearing invariants (a piped stream never draws
   a spinner; a finished wait journals its elapsed time) are mutation rules.
+- One `session.usage` event per engine session, journaled best-effort so a
+  slow or failing model provider is visible and a model switch is a data
+  decision rather than a feeling (issue #528, serves epic #481; LOG-R24 in
+  the outside-in specification). The log's closed catalogue now has 29 names:
+  `session.usage` carries the model and provider of `delivery.started`, the
+  provider's own `tokens_in`, `tokens_out` and `request_id` (claimed, as the
+  provider reported them) and what dev-org's own clock measured on the call,
+  `latency_ms` and `tokens_per_s`. A part a call did not report is recorded
+  as unknown, never 0, matching the `used` line of LOG-R23; `dev-org log`
+  and `dev-org follow` render a `usage:` detail line with tokens in and out,
+  tokens per second and latency per delivery. The measurement is best-effort
+  and transparent, the pattern of #501/#502: a failure to journal one record
+  never fails, slows or delays the delivery and is never retried, proven by
+  `tests/test_log.py::test_usage_journaling_never_changes_delivery_behaviour`.
 - dev-org keeps exactly one loop lock and one form for what a
   generation keeps (issue #431, epic #198; GEN-R36 and GEN-R37, with
   DEL-R28 and DEL-R36, in the outside-in specification). The plain

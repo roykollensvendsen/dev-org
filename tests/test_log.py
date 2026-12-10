@@ -44,8 +44,10 @@ from dev_org.core.log import (
     format_duration,
     format_money,
     format_tokens,
+    journal_session_usage,
     make_record,
     operator_place,
+    usage_line,
     used_line,
     validate_record,
     word_for,
@@ -222,9 +224,9 @@ def _page_catalogue():
 
 
 def test_the_catalogue_on_the_page_and_the_generated_file_agree() -> None:
-    """The 28 names, words and required payloads match in either direction (LOG-R3)."""
+    """The 29 names, words and required payloads match in either direction (LOG-R3)."""
     page = _page_catalogue()
-    assert len(page) == 28
+    assert len(page) == 29
     assert page == EVENT_CATALOGUE  # neither side may drift from the other
 
 
@@ -2079,3 +2081,162 @@ def test_a_window_that_holds_nothing_names_the_newest() -> None:
         since=datetime(2026, 12, 2, 0, 0, tzinfo=CET),
     )
     assert lines[2] == "no events for #11 since 00:00:00; the newest is from 2026-12-01 09:00:05"
+
+
+# -- session.usage (LOG-R24): one measured event per engine session ----------
+
+
+def test_session_usage_is_journaled_and_measured_and_never_estimated(tmp_path) -> None:
+    """A call that reported usage journals the fields; the writer measures speed (LOG-R24)."""
+    store = FileLogStore(tmp_path)
+    stored = journal_session_usage(
+        store,
+        "example/shop",
+        model="deepseek-v4-flash",
+        provider="engy",
+        tokens_in=92000,
+        tokens_out=8000,
+        latency_ms=1000,  # 100 000 tokens over 1 second is 100 000 tokens/s
+        request_id="req-123",
+        issue=11,
+        attempt=1,
+    )
+    assert stored is not None
+    assert stored.event_type == "session.usage"
+    assert stored.word == "usage"
+    # The provider's reply is claimed; dev-org's own clock is checked (LOG-R24).
+    assert stored.source == "dev-org"
+    assert set(stored.claimed) == {"model", "provider", "tokens_in", "tokens_out", "request_id"}
+    payload = stored.payload
+    assert payload["tokens_per_s"] == 100000  # measured from tokens and latency
+    assert payload["latency_ms"] == 1000
+    assert payload["request_id"] == "req-123"
+    # The record reached the store, one line, read back exactly.
+    read = store.read_all()
+    assert len(read) == 1
+    assert read[0].payload == payload
+    # What the provider reported and dev-org measured reads on one usage line.
+    assert usage_line(payload) == (
+        "92k tokens in, 8k tokens out, 100000 tok/s, in 1 s, (engy request req-123)"
+    )
+
+
+def test_a_call_without_usage_journals_unknown_and_never_estimates(tmp_path) -> None:
+    """No usage reported means unknown fields are null, never 0 (LOG-R24)."""
+    store = FileLogStore(tmp_path)
+    stored = journal_session_usage(
+        store,
+        "example/shop",
+        model="deepseek-v4-flash",
+        provider="engy",
+        tokens_in=None,
+        tokens_out=None,
+        latency_ms=None,
+        request_id=None,
+        issue=11,
+        attempt=1,
+    )
+    assert stored is not None
+    payload = stored.payload
+    assert payload["tokens_in"] is None
+    assert payload["tokens_out"] is None
+    assert payload["tokens_per_s"] is None  # no tokens, no latency: no speed, never 0
+    assert payload["latency_ms"] is None
+    assert payload["request_id"] is None
+    assert usage_line(payload).startswith("tokens in unknown")
+    # Without a latency the writer cannot measure a speed even when tokens are known.
+    only_tokens = journal_session_usage(
+        store,
+        "example/shop",
+        model="deepseek-v4-flash",
+        provider="engy",
+        tokens_in=5000,
+        tokens_out=500,
+        latency_ms=None,
+        request_id=None,
+        issue=11,
+        attempt=1,
+    )
+    assert only_tokens is not None
+    assert only_tokens.payload["tokens_per_s"] is None
+
+
+def test_usage_journaling_never_changes_delivery_behaviour(tmp_path) -> None:
+    """A store that refuses the event still leaves the delivery untouched (LOG-R24, A28)."""
+    store = FileLogStore(tmp_path)
+    original_append = store.append
+
+    def _refuse(record):
+        del record
+        _msg = "nope"
+        raise InvalidRecordError(_msg)
+
+    store.append = _refuse  # the store refuses the event: best-effort, never raised
+    result = journal_session_usage(
+        store,
+        "example/shop",
+        model="deepseek-v4-flash",
+        provider="engy",
+        tokens_in=1,
+        tokens_out=1,
+        latency_ms=100,
+        request_id="req-x",
+        issue=11,
+        attempt=1,
+    )
+    assert result is None  # the failure is swallowed
+    # A logging failure does not change delivery behaviour: the writer returns.
+    store.append = original_append
+    # Unknown fields also journal cleanly and never raise.
+    empty_store = FileLogStore(tmp_path)
+    nothing = journal_session_usage(
+        empty_store,
+        "example/shop",
+        model="deepseek-v4-flash",
+        provider="engy",
+        tokens_in=None,
+        tokens_out=None,
+        latency_ms=None,
+        request_id=None,
+        issue=11,
+        attempt=1,
+    )
+    assert nothing is not None
+    assert empty_store.read_all()[0].payload["tokens_in"] is None
+
+
+def test_session_usage_renders_a_usage_detail_line_in_the_log_view() -> None:
+    """``dev-org log`` shows the speed of a delivery, not a raw stream (LOG-R24, AC)."""
+    usage = _rec(
+        "session.usage",
+        {
+            "model": "deepseek-v4-flash",
+            "provider": "engy",
+            "tokens_in": 92000,
+            "tokens_out": 8000,
+            "tokens_per_s": 50,
+            "latency_ms": 2000,
+            "request_id": "req-123",
+        },
+        issue=11,
+        attempt=1,
+        when="2026-12-02T08:10:00Z",
+        claimed=("model", "provider", "tokens_in", "tokens_out", "request_id"),
+        text="engy deepseek-v4-flash",
+    )
+    lines = log_view.render([usage], project="example/shop", read_at=READ_AT, issue=11)
+    # Details wrap, so gather the usage line and its continuation lines together.
+    usage_lines = []
+    started = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("usage: "):
+            usage_lines.append(stripped)
+            started = True
+        elif started and stripped:
+            usage_lines.append(stripped)
+            started = False
+    assert usage_lines
+    joined = " ".join(usage_lines)
+    assert "92k tokens in, 8k tokens out, 50 tok/s" in joined
+    assert joined.endswith("(claimed)")

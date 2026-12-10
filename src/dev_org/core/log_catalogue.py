@@ -144,6 +144,21 @@ EVENT_CATALOGUE: dict[str, dict[str, object]] = json.loads(
     ],
     "conditional_payload": {}
   },
+  "session.usage": {
+    "words": [
+      "usage"
+    ],
+    "required_payload": [
+      "model",
+      "provider",
+      "tokens_in",
+      "tokens_out",
+      "tokens_per_s",
+      "latency_ms",
+      "request_id"
+    ],
+    "conditional_payload": {}
+  },
   "checks.local": {
     "words": [
       "checks passed",
