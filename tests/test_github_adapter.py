@@ -7,8 +7,10 @@ already covered by test_gateway_service.py with contract doubles.
 """
 
 from __future__ import annotations
-
 import json as _json
+
+from dev_org.gateway import github as gh_module
+
 import time
 
 import jwt
@@ -17,11 +19,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from dev_org.gateway import GitHubAdapter
-from dev_org.gateway import github as gh_module
 from dev_org.gateway.protocol import BoardAdapter, GitPrAdapter
-
-_TAG = "partial-GH-1-2026-12-10"
-_TRANSIENT = "Expecting value"
 
 
 def _test_key() -> str:
@@ -32,6 +30,15 @@ def _test_key() -> str:
         format=serialization.PrivateFormat.TraditionalOpenSSL,
         encryption_algorithm=serialization.NoEncryption(),
     ).decode()
+
+
+_TAG = "partial-GH-1-2026-12-10"
+_TRANSIENT = "Expecting value"
+
+
+def _tag_name(_self, **_kwargs) -> str:
+    """The tag the release returns (test double)."""
+    return _TAG
 
 
 def make_adapter(key_path: str = "/nonexistent.pem") -> GitHubAdapter:
@@ -189,16 +196,14 @@ def test_release_partial_pr_retries_a_transient_api_error(monkeypatch):
     adapter = make_adapter()
     calls: list[tuple[str, str]] = []
 
-    def flaky_api(self, method: str, path: str, **kwargs):
+    def flaky_api(_self, method: str, path: str, **_kwargs) -> dict[str, object]:
         calls.append((method, path))
         if len(calls) == 1:
-            raise _json.JSONDecodeError("Expecting value", "<empty>", 0)  # the observed transient
-        return {"content": {"sha": "deadbeef"}} if path.startswith("/repos/") else {}
+            raise _json.JSONDecodeError(_TRANSIENT, "<empty>", 0)  # the observed transient
+        return {"ref": "refs/tags/partial-GH-1-2026-12-10", "content": {"sha": "abc123"}}
 
     monkeypatch.setattr(gh_module.GitHubAdapter, "_api", flaky_api)
-    monkeypatch.setattr(
-        gh_module.GitHubAdapter, "_partial_tag_name", lambda self, issue: "partial-GH-1-2026-12-10"
-    )
+    monkeypatch.setattr(gh_module.GitHubAdapter, "_partial_tag_name", _tag_name)
     tag = adapter.release_partial_pr(pr="1", branch="devorg-t-GH-1-fix", head_sha="abc123", issue="1")
-    assert tag == "partial-GH-1-2026-12-10"
+    assert tag == _TAG
     assert len(calls) >= 4  # tag-create retried once, then close and branch-delete went through
