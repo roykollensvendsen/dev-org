@@ -1,0 +1,388 @@
+"""The ``health`` command's five rows, and its colour and fallback contract.
+
+Each acceptance criterion of t-GH-542 has its own test here: the live-vs-stale
+decision, the next-pick and its why, the holding-claim inventory, the chain's
+moving/blocked/stuck state, and the colour/unicode fallback (a pipe or
+``NO_COLOR`` never emits an escape code). The tests drive the pure
+classification and render functions directly (the board, the durable log and
+the process table are seams a test replaces), so they are deterministic and
+need no network, board, or delivery loop.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime, timedelta
+
+from dev_org.commands import health
+from dev_org.core.board import BoardIssue
+
+#: A moment both ``now`` and the trace rows agree on.
+NOW = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
+
+
+def issue(  # noqa: PLR0913 - one keyword per board field the tool reads
+    number: str,
+    *,
+    title: str = "A delivery",
+    labels: frozenset[str] = frozenset(),
+    has_open_pr: bool = False,
+    has_branch: bool = False,
+    body: str = "",
+    blocked_by: frozenset[str] = frozenset(),
+) -> BoardIssue:
+    """One open board issue, with its health-relevant fields."""
+    return BoardIssue(
+        external_id=number,
+        title=title,
+        labels=labels,
+        has_open_pr=has_open_pr,
+        has_branch=has_branch,
+        body=body,
+        blocked_by=blocked_by,
+    )
+
+
+def free_text(files: str) -> str:
+    """An issue body whose "Expected files" list names ``files`` (colon form)."""
+    items = "\n".join(f"- {f}" for f in files.split())
+    return f"## Expected files\n{items}"
+
+
+# --------------------------------------------------------------------------
+# Row 1: live vs stale sessions
+# --------------------------------------------------------------------------
+
+
+def test_live_session_is_live():
+    """A running session with a recent sign of life is LIVE (green)."""
+    state = health._session_state(proc_live=False, recent=True, row_status="running", has_open_pr=False)  # noqa: SLF001
+    assert state == "live"
+
+
+def test_stale_view_with_a_live_process_is_named_stale_live_not_live():
+    """A stale view whose issue still has a live process is amber, never live.
+
+    The acceptance criterion: a stale tmux view is flagged, never counted as
+    live, even when the delivery process behind it is still alive.
+    """
+    state = health._session_state(proc_live=True, recent=False, row_status="running", has_open_pr=False)  # noqa: SLF001
+    assert state == "stale-live"
+
+
+def test_stale_view_with_no_process_is_stale():
+    """A running session with no sign of life for hours and no process is a stale view."""
+    state = health._session_state(proc_live=False, recent=False, row_status="running", has_open_pr=False)  # noqa: SLF001
+    assert state == "stale"
+
+
+def test_completed_attempt_with_open_pr_is_checking():
+    """A completed attempt whose pull request is open waits in CI: checking."""
+    state = health._session_state(proc_live=False, recent=False, row_status="completed", has_open_pr=True)  # noqa: SLF001
+    assert state == "checking"
+
+
+def test_failed_attempt_is_failed():
+    """A failed attempt is red (broken), the tilsyn's attention."""
+    state = health._session_state(proc_live=False, recent=True, row_status="failed", has_open_pr=False)  # noqa: SLF001
+    assert state == "failed"
+
+
+def test_session_rows_collapse_one_issue_to_one_session():
+    """Several attempts of one issue in the trace become one session, live wins."""
+    rows = [
+        {
+            "task_id": "t-GH-1",
+            "external_id": "1",
+            "title": "A",
+            "status": "running",
+            "data_updated_at": (NOW - timedelta(hours=3)).isoformat(),
+        },
+        {
+            "task_id": "t-GH-1",
+            "external_id": "1",
+            "title": "A",
+            "status": "running",
+            "data_updated_at": NOW.isoformat(),
+        },
+    ]
+    sessions = health._session_rows(rows, [], set(), now=NOW)  # noqa: SLF001
+    assert len(sessions) == 1
+    assert sessions[0].number == "1"
+    assert sessions[0].state == "live"
+
+
+# --------------------------------------------------------------------------
+# Row 2: the next pick and why
+# --------------------------------------------------------------------------
+
+
+def test_next_pick_names_a_ready_high_priority_delivery():
+    """A ready prio:1 delivery is named as the next pick, ready."""
+    ready = issue("1", labels=frozenset({"prio:1", "ready"}), body=free_text("src tests"))
+    busy = issue("2", labels=frozenset({"prio:1", "ready"}), body=free_text("other"))
+    pick = health.next_pick([busy, ready], set())
+    assert pick is not None
+    assert pick.number == "1"
+    assert pick.ready is True
+    assert "priority 1" in pick.why
+
+
+def test_next_pick_names_a_holding_pr_as_the_why():
+    """A held ready issue names its own open PR as the reason it cannot be picked."""
+    held = issue("5", labels=frozenset({"prio:1", "ready"}), body=free_text("src tests"), has_open_pr=True)
+    pick = health.next_pick([held], set())
+    assert pick is not None
+    assert pick.ready is False
+    assert "held by its own open PR #5" in pick.why
+
+
+# --------------------------------------------------------------------------
+# Row 3: holding claims
+# --------------------------------------------------------------------------
+
+
+def test_holding_claims_list_an_open_pr_issue_with_no_live_process():
+    """An open-PR issue holding files with no live process is a hanging claim."""
+    holder = issue("7", body=free_text("src tests"), has_open_pr=True)
+    claims = health.holding_claims([holder], set())
+    assert len(claims) == 1
+    assert claims[0].holder == "PR #7"
+    assert "src" in claims[0].files
+
+
+def test_holding_claims_exclude_a_live_process_holder():
+    """A holder whose issue has a live process is working, not hanging."""
+    holder = issue("7", body=free_text("src tests"), has_open_pr=True)
+    claims = health.holding_claims([holder], {"7"})
+    assert claims == []
+
+
+# --------------------------------------------------------------------------
+# Row 4: the chain's moving / blocked / stuck state
+# --------------------------------------------------------------------------
+
+
+def _chain_issues() -> list[BoardIssue]:
+    """The prio:1 chain of the mandate, as a synthetic board.
+
+    ``#527 -> #529 -> #524 -> #488 -> #463`` is the delivery order (each waits
+    on the one before, so the root dependency ships first); all are open,
+    prio:1 deliveries, each "ready" with its files.
+    """
+    numbers = ["463", "488", "524", "529", "527"]
+    links = {"527": "529", "529": "524", "524": "488", "488": "463", "463": ""}
+    result = []
+    for number in numbers:
+        dep = links[number]
+        blocked = frozenset({dep}) if dep else frozenset()
+        result.append(
+            issue(
+                number,
+                title=f"chain {number}",
+                labels=frozenset({"prio:1", "ready"}),
+                body=free_text("src"),
+                blocked_by=blocked,
+            )
+        )
+    return result
+
+
+def test_chain_ready_and_moving_is_green():
+    """With the loop running and the next dependency ready, the chain moves (green)."""
+    issues = _chain_issues()
+    # The whole chain is ready; the loop is running; nothing holds it.
+    chain = health.chain_status(issues, set(), loop_running=True)
+    assert chain.state == "moving"
+    assert chain.next_link == "463"  # the root dependency ships first
+    assert set(chain.links) == {"527", "529", "524", "488", "463"}
+
+
+def test_chain_blocked_names_the_holder():
+    """A chain whose root is held names the issue and why, amber."""
+    issues = _chain_issues()
+    # The root dependency #463 is held by its own open PR with no live process.
+    for i in issues:
+        if i.external_id == "463":
+            issues = [j for j in issues if j.external_id != "463"] + [
+                issue(
+                    "463",
+                    title="chain 463",
+                    labels=frozenset({"prio:1", "ready"}),
+                    body=free_text("src"),
+                    has_open_pr=True,
+                )
+            ]
+            break
+    chain = health.chain_status(issues, set(), loop_running=True)
+    assert chain.state == "blocked"
+    assert chain.next_link == "463"
+    assert "open PR" in chain.why
+
+
+def test_chain_stuck_when_the_loop_is_down_and_nothing_is_live():
+    """A prio:1 chain with the loop down and nothing live is stuck (red)."""
+    issues = _chain_issues()
+    chain = health.chain_status(issues, set(), loop_running=False)
+    assert chain.state == "stuck"
+    assert "not running" in chain.why
+
+
+# --------------------------------------------------------------------------
+# The render, its one-screen shape, and its colour fallback
+# --------------------------------------------------------------------------
+
+
+def sample_row(number: str, state: str, hours_ago: float) -> health.SessionRow:
+    """One session row whose age is ``hours_ago``, for the render."""
+    age = hours_ago * 3600.0
+    return health.SessionRow(number=number, title=f"session {number}", state=state, age=age, fact="")
+
+
+def style_colour() -> health._Style:
+    """The view drawn with colour and wide unicode marks, as on a terminal."""
+    return health._Style(width=80, ascii_marks=False, colour=True)  # noqa: SLF001
+
+
+def test_render_holds_all_five_rows_of_the_tilsyn_agenda():
+    """One screen answers all five rows: sessions, next, holds, chain, last."""
+    sessions = [sample_row("1", "live", 0.1), sample_row("2", "stale", 4)]
+    issues = [issue("1", title="live one", labels=frozenset({"prio:1", "ready"}), body=free_text("src"))]
+    out = health.render(
+        sessions=sessions,
+        issues=issues,
+        live=set(),
+        loop_running=True,
+        board_ok=True,
+        blocked=None,
+        repo="roykollensvendsen/dev-org",
+        now=NOW,
+        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001,
+    )
+    text = "\n".join(out)
+    for row in ("sessions  ", "next   ", "holds  ", "chain  ", "last   "):
+        assert any(line.startswith(row) for line in out), f"the report must hold the {row!r} row:\n{text}"
+
+
+def test_a_pipe_renders_ascii_marks_and_no_escape_codes():
+    """A non-terminal (a pipe or NO_COLOR) never emits an escape code (CLI-R5)."""
+    sessions = [sample_row("1", "live", 0.1), sample_row("2", "stale", 4)]
+    out = health.render(
+        sessions=sessions,
+        issues=[],
+        live=set(),
+        loop_running=True,
+        board_ok=True,
+        blocked=None,
+        repo="roykollensvendsen/dev-org",
+        now=NOW,
+        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001,
+    )
+    text = "\n".join(out)
+    assert "\033[" not in text
+    assert re.search(r"\S", text)  # not blank
+
+
+def test_colour_is_green_amber_red_and_only_applied_when_allowed():
+    """With colour allowed a live session is green, a stale one amber, a fail red."""
+    sessions = [
+        sample_row("1", "live", 0.1),
+        sample_row("2", "stale", 4),
+        sample_row("3", "failed", 1),
+    ]
+    out = health.render(
+        sessions=sessions,
+        issues=[],
+        live=set(),
+        loop_running=True,
+        board_ok=True,
+        blocked=None,
+        repo="roykollensvendsen/dev-org",
+        now=NOW,
+        style=style_colour(),
+    )
+    text = "\n".join(out)
+    assert "\033[32m" in text  # green
+    assert "\033[33m" in text  # amber
+    assert "\033[31m" in text  # red
+
+
+def test_no_colour_means_no_escape_codes_even_when_asked():
+    """A view drawn without colour is identical in text, never tinted."""
+    sessions = [sample_row("1", "live", 0.1)]
+    colour_view = health.render(
+        sessions=sessions,
+        issues=[],
+        live=set(),
+        loop_running=True,
+        board_ok=True,
+        blocked=None,
+        repo="roykollensvendsen/dev-org",
+        now=NOW,
+        style=style_colour(),
+    )
+    plain_view = health.render(
+        sessions=sessions,
+        issues=[],
+        live=set(),
+        loop_running=True,
+        board_ok=True,
+        blocked=None,
+        repo="roykollensvendsen/dev-org",
+        now=NOW,
+        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001,
+    )
+    assert any("\033[" in line for line in colour_view)  # colour only when allowed
+    assert not any("\033[" in line for line in plain_view)
+
+
+def test_loop_down_alarm_is_red():
+    """A loop that is not running opens with the LOOP DOWN alarm (red)."""
+    out = health.render(
+        sessions=[],
+        issues=[],
+        live=set(),
+        loop_running=False,
+        board_ok=True,
+        blocked=None,
+        repo="roykollensvendsen/dev-org",
+        now=NOW,
+        style=style_colour(),
+    )
+    assert "LOOP DOWN:" in out[0]
+    assert "\033[31m" in out[0]  # red
+
+
+def test_blocked_notice_is_red_above_everything():
+    """A BLOCKED notice (the blockage script's file) opens red, above all else.
+
+    The acceptance criterion: BLOCKED is red. The night blockage script's
+    notice is the authoritative broken state, so health surfaces it on line 1
+    even when the loop itself reports running.
+    """
+    out = health.render(
+        sessions=[],
+        issues=[],
+        live=set(),
+        loop_running=True,
+        board_ok=True,
+        blocked="/home/roy/.config/dev-org/BLOCKED.md",
+        repo="roykollensvendsen/dev-org",
+        now=NOW,
+        style=style_colour(),
+    )
+    assert "BLOCKED:" in out[0]
+    assert "\033[31m" in out[0]  # red
+    plain = health.render(
+        sessions=[],
+        issues=[],
+        live=set(),
+        loop_running=True,
+        board_ok=True,
+        blocked="/home/roy/.config/dev-org/BLOCKED.md",
+        repo="roykollensvendsen/dev-org",
+        now=NOW,
+        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001
+    )
+    assert "BLOCKED:" in plain[0]
+    assert "\033[" not in plain[0]  # a pipe still carries the word, never an escape

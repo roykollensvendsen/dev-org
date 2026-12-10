@@ -76,6 +76,30 @@ the other 5 open issues
   1 epic        #390 collects the others
 ```
 
+`dev-org health` is one screen for the tilsyn, the 2-hourly watch: it
+answers the watch's agenda — which delivery sessions are live and which are
+stale views, what the loop would pick next and why, which open pull
+requests or branches hang with no live process behind them, where the
+priority-1 dependency chain stands, and the consolidated last real event per
+session. Green is working, amber is attention, red is broken; colour and
+the unicode marks appear only on a terminal without `NO_COLOR`:
+
+```console
+$ dev-org health
+2 need you
+roykollensvendsen/dev-org, read 09:31 CET
+loop running; board ok
+
+sessions  2 live, 1 stale, 0 done
+● #395 The next slice                    12s ago
+● #394 status and next: what waits...    4h ago
+… #396 A blocked slice                   6h ago
+next   #395 (prio 1) ready, priority 1
+holds  none
+chain  moving: #527 → #488 → #463
+last   #395 12s ago · #394 4h ago
+```
+
 `dev-org show <issue>` shows one issue in full: its state, its attempts,
 its pull request and checks, what it waits for, and what is asked of you.
 A row with no answer yet says so in words:

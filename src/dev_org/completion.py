@@ -46,6 +46,7 @@ COMMAND_HELP: dict[str, str] = {
     "doctor": "is everything this program needs in place?",
     "follow": "stream the organisation's event log; look back with a filter",
     "flow": "show throughput from the durable log: how long CI checks take",
+    "health": "one screen answers the tilsyn's agenda: sessions, next, holds, chain, last",
     "init": "map the repo, CI, board, and resources; establish project links",
     "inbox": "a session reads its own durable message inbox",
     "interrupt": "ask a running work --loop to stop gracefully at its next boundary",
@@ -178,6 +179,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
         Option(("--since",), "start the report at this time (default: today from midnight)"),
     ),
+    "health": (),
     "init": (),
     "model": (
         Option(
