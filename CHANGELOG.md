@@ -24,6 +24,23 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   --once` path carries it; both behaviours are proven in
   `tests/test_seams.py`.
 - One screen answers the watch's agenda, `dev-org health` (issue #542, the
+- The loop's switches, `dev-org start` and `dev-org stop` (issue #396, epic
+  #198; CLI-R26): a bare `dev-org start` takes the loop to `running` and a
+  bare `dev-org stop` takes it to `stopped`, each returning at once and
+  reporting the state that now holds; asking for a state that already holds
+  changes nothing and exits 0. `stop` also writes the shared `loop-stop`
+  marker so a foreground `work --loop` obeys it at its next boundary, and
+  nothing new starts and nothing merges from the moment it is asked while an
+  attempt already running runs on to its own end. `dev-org stop <issue>` ends
+  that issue's running attempt now, keeps its work on its branch, puts the
+  issue to needs-you `stopped`, and lets the loop pick it again only after
+  `dev-org deliver <issue>` (CLI-R37); with no running attempt it refuses
+  with `wrong_state`. `dev-org deliver <issue>` answers within five seconds
+  because the checks of DEL-R33 come first: an issue that is not clear is
+  refused with exit code 1, `code` `wrong_state` and its reason, and with
+  `--wait` it follows the issue's log until the attempt ends (CLI-R27,
+  CLI-R28). Regression-tested in `tests/test_cli_loop.py`.
+
   tilsyn post-mortem #540; CLI-R14 to CLI-R20): the read-only report names,
   on a single screen, which delivery sessions are live and which are stale
   views (a stale view still held by a live process is named as such), what
