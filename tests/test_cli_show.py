@@ -895,6 +895,55 @@ def test_follow_names_a_single_lane_run_one_named_lane() -> None:
     assert all("lane=a" in line for line in rows)
 
 
+def test_follow_live_watch_keeps_the_lane_across_refresh_batches() -> None:
+    """A task.progress in a later refresh still names its lane, node and model.
+
+    t-GH-607: a live ``--watch`` fetches only the events after its cursor, so a
+    ``task.progress`` can arrive in a refresh whose ``loop.picked`` and
+    ``session.started`` were already consumed in an earlier one. The watch
+    remembers the delivery context across batches so every line of an active
+    delivery names the lane (criterion: never ``lane=-`` while the delivery
+    runs). Also proves the delivered leg stays named when the close arrives in
+    a later batch than the progress it follows.
+    """
+    from dev_org import service  # noqa: PLC0415
+
+    base = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+    at = lambda s: base + timedelta(seconds=s)  # noqa: E731
+    state = service._FollowWatchState()  # noqa: SLF001 - the live-view helper under test
+    # Refresh 1 consumes the pick and the session start.
+    first = [
+        _event("loop.picked", "t-GH-1", "a-t-GH-1-x", {"external_id": "GH-1", "lane": "a"}, at(0)),
+        _event("session.started", "t-GH-1", "a-t-GH-1-x", {"model": "engy/m1", "node": "local"}, at(2)),
+    ]
+    service._merge_follow_context(state, first)  # noqa: SLF001
+    # Refresh 2 sees only a task.progress; its pick is not in the batch.
+    progress = [
+        _event("task.progress", "t-GH-1", "a-t-GH-1-x", {"files": ["a.py"], "files_changed": 1}, at(5))
+    ]
+    lines = service._render_follow_lines(progress, prior=state.lanes)  # noqa: SLF001
+    row = next(line for line in lines if "task.progress" in line)
+    assert "lane=a" in row
+    assert "node=local" in row
+    assert "model=engy/m1" in row
+    assert "lane=-" not in row
+    # Refresh 3: the close arrives alone; it still names the lane it closed.
+    service._merge_follow_context(state, progress)  # noqa: SLF001
+    delivered = [
+        _event(
+            "loop.delivered",
+            "t-GH-1",
+            "a-t-GH-1-x",
+            {"external_id": "GH-1", "lane": "a", "result": "ok"},
+            at(20),
+        )
+    ]
+    lines = service._render_follow_lines(delivered, prior=state.lanes)  # noqa: SLF001
+    assert any("lane=a" in line and "loop.delivered" in line for line in lines)
+    # The close frees the lane for a later, possibly restarted, run.
+    assert "t-GH-1" not in state.lanes
+
+
 def test_follow_shows_a_progress_row_before_the_pr_as_no_pr_yet() -> None:
     """Before the PR opens the row is 'no PR yet', not a stale PR number."""
     from dev_org import service  # noqa: PLC0415

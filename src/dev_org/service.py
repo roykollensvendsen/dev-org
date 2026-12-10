@@ -794,8 +794,8 @@ _follow_last_identity: contextvars.ContextVar[tuple[object, ...] | None] = conte
 class _FollowWatchState:
     """The live ``--watch`` view.
 
-    It records whether the summary was shown, and how many rendered lines are
-    currently on screen.
+    It records whether the summary was shown, how many rendered lines are
+    currently on screen, and the delivery context each refresh has seen so far.
 
     ``--watch`` must not grow the terminal (issue #302 follow-up): it shows the
     summary once, then updates the last step's line in place as it advances,
@@ -803,10 +803,18 @@ class _FollowWatchState:
     summary flag and the on-screen line count in one object lets the render
     rewrite exactly the block it drew, so a refresh never leaves orphaned lines
     or repeats the summary.
+
+    ``lanes`` remembers the lane, node and pull request of each (task, attempt)
+    a refresh has already seen. A live watch only fetches the events after the
+    cursor, so a ``loop.picked``/``session.started`` that arrived in an earlier
+    refresh is not in the same batch as the ``task.progress`` it runs behind;
+    carrying the context forward keeps the lane (and node and PR) named on
+    every line of an active delivery, across refresh boundaries (t-GH-607).
     """
 
     summary_shown: bool = False
     lines_shown: int = 0
+    lanes: dict[tuple[str, str | None], dict[str, str]] = dataclasses.field(default_factory=dict)
 
 
 def _follow_cursor_path(reader: str) -> pathlib.Path:
@@ -875,9 +883,10 @@ def _print_follow_batch(
     """
     what = "in the organisation log" if started_fresh else "new since the last refresh"
     read = _read_note()
+    prior: dict[tuple[str, str | None], dict[str, str]] | None = state.lanes if state is not None else None
     steps = _collapse_steps(events)
     identity = steps[-1].identity if steps else None
-    lines = _fitted_lines(_render_follow_lines(events), wrap=not watch)
+    lines = _fitted_lines(_render_follow_lines(events, prior=prior), wrap=not watch)
     if not watch:
         print(f"dev-org follow: {len(events)} event(s) {what} ({len(steps)} distinct step(s)){read}")  # noqa: T201
         for line in lines:
@@ -889,6 +898,7 @@ def _print_follow_batch(
     # so the summary is the first thing an empty terminal shows.
     if state is None:
         state = _FollowWatchState()
+    _merge_follow_context(state, events)
     if not state.summary_shown:
         print(f"dev-org follow: {len(events)} event(s) {what} ({len(steps)} distinct step(s)){read}")  # noqa: T201
         state.summary_shown = True
@@ -907,6 +917,36 @@ def _print_follow_batch(
         state.lines_shown = len(lines[-1]) if lines else 0
         _follow_last_identity.set(identity)
     return identity
+
+
+def _merge_follow_context(state: _FollowWatchState, events: list[Event]) -> None:
+    """Advance the live watch's remembered delivery context by one batch.
+
+    A live watch fetches only the events after its cursor, so the ``loop.picked``
+    and ``session.started`` of a delivery can arrive in an earlier refresh than
+    the ``task.progress`` it runs behind. The state keeps the newest lane, node
+    and pull request of each (task, attempt) so the later batch still names them
+    on every line (t-GH-607). A close frees the lane so a restarted run is not
+    mislabelled; a pick or PR in this batch overrides what was remembered.
+    """
+    for event in events:
+        if not event.task_id or not isinstance(event.payload, dict):
+            continue
+        payload = event.payload
+        key = (event.task_id, event.attempt_id)
+        held = state.lanes.setdefault(key, {})
+        if event.event_type == "loop.picked":
+            if isinstance(payload.get("lane"), str):
+                held["lane"] = str(payload["lane"])
+        elif event.event_type in ("loop.delivered", "loop.failed"):
+            state.lanes.pop(key, None)
+        elif event.event_type == "session.started":
+            if isinstance(payload.get("node"), str):
+                held["node"] = str(payload["node"])
+            if isinstance(payload.get("model"), str):
+                held["model"] = str(payload["model"])
+        elif event.event_type == "pr.opened" and isinstance(payload.get("pr"), (int, str)):
+            held["pr"] = str(payload["pr"])
 
 
 def _follow_lookback(*, task: str | None, since: str | None, until: str | None) -> int:
@@ -1441,7 +1481,11 @@ def _event_insight(event: Event) -> str:
     return ""
 
 
-def _follow_context(events: list[Event]) -> dict[tuple[str, str | None], dict[str, str]]:
+def _follow_context(
+    events: list[Event],
+    *,
+    prior: dict[tuple[str, str | None], dict[str, str]] | None = None,
+) -> dict[tuple[str, str | None], dict[str, str]]:
     """The lane, node and pull request of each (task, attempt), as the log tells it.
 
     Walk the events once, oldest first. ``loop.picked`` opens a delivery's lane
@@ -1450,8 +1494,15 @@ def _follow_context(events: list[Event]) -> dict[tuple[str, str | None], dict[st
     node comes from ``session.started`` and the pull request from ``pr.opened``.
     Only the newest value of each survives, so the map answers "what does this
     delivery run as right now".
+
+    ``prior`` carries the context an earlier live-watch refresh already saw (the
+    pick, the session start), so a ``task.progress`` event that arrives in a
+    later refresh without its pick in the same batch still names its lane, node
+    and PR (t-GH-607). A pick in this batch overrides it; a close clears it.
     """
     context: dict[tuple[str, str | None], dict[str, str]] = {}
+    if prior:
+        context = {key: dict(value) for key, value in prior.items()}
     for event in events:
         if not event.task_id:
             continue
@@ -1473,7 +1524,11 @@ def _follow_context(events: list[Event]) -> dict[tuple[str, str | None], dict[st
     return context
 
 
-def _collapse_steps(events: list[Event]) -> list[_FollowStep]:
+def _collapse_steps(
+    events: list[Event],
+    *,
+    prior: dict[tuple[str, str | None], dict[str, str]] | None = None,
+) -> list[_FollowStep]:
     """Collapse consecutive identical poll rows into one step (issue #199).
 
     Each event becomes a step, except a ``task.progress``/``files`` row
@@ -1482,13 +1537,19 @@ def _collapse_steps(events: list[Event]) -> list[_FollowStep]:
     view while the raw log still carries every event. Each step also carries
     the lane, node and pull request of its delivery, so the stream names who
     is doing what and where on every line of an active delivery (t-GH-607).
+    ``prior`` carries the delivery context an earlier live-watch refresh saw, so
+    a step whose pick came in a previous batch still names its lane.
     """
     steps: list[_FollowStep] = []
     # The final node/model/PR facts per delivery (static), and the live lane
     # per (task, attempt) advanced in time as the events are consumed, so a
     # delivered delivery's rows still show the lane it ran in up to the close.
-    context = _follow_context(events)
+    context = _follow_context(events, prior=prior)
     live_lanes: dict[tuple[str, str | None], str | None] = {}
+    if prior:
+        for prior_key, prior_value in prior.items():
+            if "lane" in prior_value:
+                live_lanes[prior_key] = prior_value["lane"]
     for event in events:
         key = _step_key(event)
         at = event.occurred_at or event.recorded_at
@@ -1590,7 +1651,11 @@ def _fitted_lines(lines: list[str], *, width: int | None = None, wrap: bool = Tr
     return fitted
 
 
-def _render_follow_lines(events: list[Event]) -> list[str]:
+def _render_follow_lines(
+    events: list[Event],
+    *,
+    prior: dict[tuple[str, str | None], dict[str, str]] | None = None,
+) -> list[str]:
     """The follow rows for events: throttled, with payload insight and identity.
 
     Renders the distinct steps (repeats collapsed), carrying on each row the
@@ -1598,18 +1663,26 @@ def _render_follow_lines(events: list[Event]) -> list[str]:
     the payload insight (files changed, commit subject, pull request). The
     engine/model/attempt/lane identifiers match what the tmux pane shows, so
     the CLI and the pane tell the same story (issue #183, #199; t-GH-607).
+    ``prior`` carries the delivery context an earlier live-watch refresh saw, so
+    a row whose pick came in a previous batch still names its lane and node.
     """
     models = _follow_model_map(events)
     pr_at = _follow_pr_opened_at(events)
     lines: list[str] = []
-    for step in _collapse_steps(events):
+    for step in _collapse_steps(events, prior=prior):
         at = step.occurred_at
         time = cli_view.clock_seconds(at) if at else "??:??:??"
         task = step.task_id or "-"
         attempt = step.attempt_id or "-"
         lane = step.lane or "-"
         node = step.node or "-"
-        model = (models.get((step.task_id, step.attempt_id)) if step.task_id else None) or "-"
+        batch_model = models.get((step.task_id, step.attempt_id)) if step.task_id else None
+        prior_model = (
+            (prior.get((step.task_id or "", step.attempt_id)) or {}).get("model")
+            if prior and step.task_id
+            else None
+        )
+        model = batch_model or prior_model or "-"
         count = f" x{step.count}" if step.count > 1 else ""
         # A pull request renders on a row only once the log shows it opened:
         # before that the delivery is still working and has no PR yet (t-GH-607).
