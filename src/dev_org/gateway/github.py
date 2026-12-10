@@ -822,6 +822,8 @@ mutation($project: ID!, $text: String!) {
         """The current head of main."""
         return self._base_sha("main")
 
+    _PARTIAL_RELEASE_ATTEMPTS = 3  # t-GH-606: bounded retries before the issue is stranded
+
     def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
         """Preserve a partial delivery's work and release its issue (BH3, BL5).
 
@@ -838,7 +840,8 @@ mutation($project: ID!, $text: String!) {
             head_sha = self._head_sha_of_pr(pr)
         tag = self._partial_tag_name(issue=issue)
         last_error: Exception | None = None
-        for attempt in range(1, 4):  # a transient API error must not strand the issue (t-GH-606)
+        for attempt in range(1, self._PARTIAL_RELEASE_ATTEMPTS + 1):
+            # a transient API error must not strand the issue (t-GH-606)
             try:
                 self._create_tag_if_absent(tag, sha=head_sha)
                 # Close the draft PR; a closed PR stops counting as the issue's open PR.
@@ -853,7 +856,7 @@ mutation($project: ID!, $text: String!) {
                 TimeoutError,
             ) as error:
                 last_error = error
-                if attempt < 3:
+                if attempt < self._PARTIAL_RELEASE_ATTEMPTS:
                     time.sleep(attempt * 2)  # short bounded backoff before the next try
             else:
                 return tag
