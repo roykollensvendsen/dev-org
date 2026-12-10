@@ -29,7 +29,18 @@ dev-org = "dev_org.cli:main"
 
 # One source for the version: the Git tag. A literal here would drift from it.
 [tool.hatch.version]
+# The version comes from VCS tags, but dev-org's own worker tags
+# ("partial/...", "aborted-...", from partial releases and aborted deliveries)
+# are named for the work they preserve, not for a release, and never parse as a
+# version. Without these options the deepest such tag is what ``git describe``
+# finds, and every clean build dies (the partial-release tag for one issue
+# broke the build for every later pull request). The describe ``--match`` glob
+# below only accepts real ``<digits>.<digits>`` version tags, so worker tags
+# are skipped, and ``fallback-version`` covers a source that has no release tag
+# yet.
 source = "vcs"
+fallback-version = "0.0.1"
+raw-options = { git_describe_command = ["git", "describe", "--tags", "--long", "--match", "*[0-9]*.*[0-9]*"] }
 
 [tool.hatch.build.hooks.vcs]
 version-file = "src/dev_org/_version.py"
