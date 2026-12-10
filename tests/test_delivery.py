@@ -28,7 +28,11 @@ from dev_org.core.delivery import (
     DeliveryError,
     DeliveryRunner,
     _why,
+    delivery_branch,
+    is_delivery_branch,
+    issue_slug,
     live_engine_session_from_trace,
+    message_faults,
 )
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
 from dev_org.state.models import Task
@@ -185,7 +189,7 @@ class FakeEngine:
         if not marker.exists():
             marker.write_text("Proof of a real delivery.\n")
             _git(where, "add", "docs/delivery-proof.md")
-            _git(where, "commit", "-m", "docs: deliver proof of the end-to-end delivery")
+            _git(where, "commit", "-m", "docs: Prove the end-to-end delivery")
         return _git_out(where, "rev-parse", "HEAD").strip()
 
 
@@ -198,7 +202,7 @@ class AcpLikeEngine:
         where = pathlib.Path(workspace)
         (where / "docs" / "engine-wrote.md").write_text("Written by the engine, committed by its adapter.\n")
         _git(where, "add", "-A")
-        _git(where, "commit", "-m", "feat: deliver the issue")
+        _git(where, "commit", "-m", "feat: Deliver the issue")
         return _git_out(where, "rev-parse", "HEAD").strip()
 
 
@@ -254,7 +258,7 @@ def test_a_delivery_reads_runs_commits_and_opens_one_pr(workspace: pathlib.Path)
     result = runner.deliver(external_id="GH-77")
 
     assert result["external_id"] == "GH-77"
-    assert str(result["branch"]).startswith("devorg-")
+    assert str(result["branch"]).startswith("devorg/77-")
     assert result["pr"] == "PR-1"
     assert len(git.prs) == 1  # one PR, not two
 
@@ -345,7 +349,7 @@ def test_the_pr_body_is_built_from_the_deliverys_own_commits(workspace: pathlib.
     assert "## Why" in body
     assert "Improve the docs." in body  # the issue's own mandate is the why
     assert "## What changed" in body
-    assert "docs: deliver proof of the end-to-end delivery" in body  # the engine's commit
+    assert "docs: Prove the end-to-end delivery" in body  # the engine's commit
     assert "## How verified" in body
     assert "boilerplate" not in body  # no "real engine, real commit" filler
 
@@ -657,7 +661,7 @@ def test_a_delivery_commits_the_engines_uncommitted_work(workspace: pathlib.Path
         text=True,
         check=False,
     )
-    assert "deliver" in log.stdout
+    assert "Deliver" in log.stdout
 
 
 def test_a_delivery_refuses_to_overwrite_aborted_work_on_the_branch(
@@ -892,7 +896,7 @@ class EvidenceEngine:
             "def test_evidence_passes() -> None:\n    assert True\n", encoding="utf-8"
         )
         _git(where, "add", "tests/test_evidence.py")
-        _git(where, "commit", "-m", "test: add the evidence test")
+        _git(where, "commit", "-m", "test: Add the evidence test")
         devorg = where / ".devorg"
         devorg.mkdir(exist_ok=True)
         if self.report is not None:
@@ -1173,8 +1177,8 @@ def test_a_worktree_never_blocks_another_delivery_when_its_branch_is_aborted(
         engine_budget_s=30,
         worktrees_root=worktrees_root,
     )
-    first.deliver(external_id="GH-400")
-    branch_a = "devorg-t-GH-400-fix"
+    first_result = first.deliver(external_id="GH-400")
+    branch_a = str(first_result["branch"])
     (worktrees_root / branch_a / "docs" / "aborted.md").write_text("aborted\n")
     _git(worktrees_root / branch_a, "add", "docs/aborted.md")
 
@@ -1239,7 +1243,7 @@ def test_an_aborted_delivery_cleans_up_its_own_worktree(tmp_path: pathlib.Path) 
         engine_budget_s=30,
         worktrees_root=worktrees_root,
     )
-    branch = "devorg-t-GH-524-fix"
+    branch = delivery_branch("GH-524", "improve the docs")
     with pytest.raises(DeliveryError) as caught:
         runner.deliver(external_id="GH-524")
 
@@ -2066,7 +2070,7 @@ class ContinuesFromPreservedWorkEngine:  # finds the preserved work and commits 
         assert preserved.read_text(encoding="utf-8") == self.expected_content
         preserved.write_text(f"{self.expected_content}completed on retry.\n", encoding="utf-8")
         _git(where, "add", f"docs/{self.file_name}")
-        _git(where, "commit", "-m", "feat: continue the preserved work")
+        _git(where, "commit", "-m", "feat: Continue the preserved work")
         return _git_out(where, "rev-parse", "HEAD").strip()
 
 
@@ -2094,7 +2098,7 @@ def test_a_preserved_abort_stash_is_labeled_with_issue_and_abort_time(
 
     stash = _git_out(workspace, "stash", "list")
     # The label names the issue, names the branch, and carries an ISO abort time.
-    assert "dev-org preserved GH-910 on devorg-t-GH-910-fix at " in stash
+    assert "dev-org preserved GH-910 on devorg/910-improve-the-docs at " in stash
     assert re.search(r"at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", stash) is not None
 
 
@@ -2123,7 +2127,7 @@ def test_the_next_attempt_starts_from_the_preserved_work(tmp_path: pathlib.Path)
     # The abort's work is preserved as a stash, and no worktree is left behind.
     stash = _git_out(workspace, "stash", "list")
     assert "GH-911" in stash
-    assert not (worktrees_root / "devorg-t-GH-911-fix").exists()
+    assert not (worktrees_root / "devorg/911-improve-the-docs").exists()
 
     # Attempt 2: same issue. The engine continues from the preserved work and
     # commits it; the delivery completes and the preserved content lands in the
@@ -2141,7 +2145,7 @@ def test_the_next_attempt_starts_from_the_preserved_work(tmp_path: pathlib.Path)
 
     assert result["pr"] == "PR-1"
     # The work that survived the abort is part of the delivered branch's commit.
-    branch = "devorg-t-GH-911-fix"
+    branch = str(result["branch"])
     delivered = _git_out(worktrees_root / branch, "show", f"{branch}:docs/preserved.md")
     assert "investigated the issue" in delivered
     assert "completed on retry" in delivered
@@ -2201,7 +2205,7 @@ def test_the_aborted_work_guard_still_refuses_live_work(tmp_path: pathlib.Path) 
         worktrees_root=worktrees_root,
     )
     result = runner.deliver(external_id="GH-913")
-    branch = "devorg-t-GH-913-fix"
+    branch = str(result["branch"])
     assert result["pr"] == "PR-1"
 
     # A live session left real uncommitted work in its own worktree (nothing a
@@ -2266,3 +2270,165 @@ def test_preserve_and_reuse_are_written_to_the_follow_trace(tmp_path: pathlib.Pa
     assert len(reused) == 1
     assert reused[0]["task_id"] == "t-GH-914"
     assert reused[0]["payload"]["issue"] == "GH-914"
+
+
+# -- t-GH-403: the delivery branch and the message it carries -----------------
+
+
+def test_a_delivery_branch_names_the_issue_and_a_real_slug() -> None:
+    """GIT-R1/GIT-E8: the branch is ``devorg/<n>-<slug>``, from the short name.
+
+    The fixture issues of GIT-E8 each name their branch from the issue's short
+    name, and a body without a short-name line falls back to the title, so the
+    branch carries the issue and reads as the work (not a meaningless suffix).
+    """
+    short_names = {
+        "11": "cart total shipping",
+        "12": "empty cart message",
+        "13": "two-decimal prices",
+        "15": "card or invoice",
+        "16": "orders export",
+        "17": "delivery date email",
+    }
+    for number, short_name in short_names.items():
+        assert delivery_branch(f"GH-{number}", short_name) == f"devorg/{number}-{issue_slug(short_name)}"
+    assert delivery_branch("GH-17", "delivery date email") == "devorg/17-delivery-date-email"
+    # Without a short-name line the title becomes the slug; here the fixture
+    # title is used, exactly as GIT-E8's note shows.
+    assert issue_slug("The order confirmation e-mail") == "the-order-confirmation-e-mail"
+
+
+def test_the_branch_slug_lowercases_collapses_and_truncates() -> None:
+    """GIT-R1: capitalised and foreign runs collapse; long slugs are cut at words."""
+    assert issue_slug("Two Decimal Prices") == "two-decimal-prices"
+    assert issue_slug("a!!b__c   d") == "a-b-c-d"
+    assert issue_slug("   ...   ") == "issue"  # empty result is ``issue``
+    long = "a very long title that keeps going far beyond thirty characters"
+    assert len(issue_slug(long)) <= 30
+    assert not issue_slug(long).startswith("-")
+    assert "  " not in issue_slug(long)
+
+
+def test_only_the_git_e8_shape_is_a_delivery_branch() -> None:
+    """GIT-R2/GIT-E8: dev-org recognizes, pushes and deletes only its own shape.
+
+    A person's branch, the generation-1 ``-fix`` form, a zero-padded number
+    and a capitalised or underscored slug are all refused, so dev-org never
+    touches a branch it did not name.
+    """
+    assert is_delivery_branch("devorg/13-cart-total-shipping")
+    assert is_delivery_branch("devorg/7-x")
+    for rejected in (
+        "devorg-t-GH-13-fix",  # the reused generation-1 form
+        "fix/13-decimals",  # a person's branch
+        "devorg/013-two-decimal-prices",  # a zero before the number
+        "devorg/13-Two_Decimal_Prices",  # capitals and an underscore
+        "devorg/main",  # no issue number
+        "main",
+    ):
+        assert not is_delivery_branch(rejected), rejected
+
+
+def test_dev_org_never_pushes_a_branch_it_did_not_name(workspace: pathlib.Path) -> None:
+    """GIT-R2: the push guard refuses a reused or a person's branch."""
+    runner, _ = _make_runner(workspace)
+    for foreign in ("devorg-t-GH-77-fix", "fix/13-decimals", "main"):
+        with pytest.raises(DeliveryError, match="refusing to push"):
+            runner._push(branch=foreign)  # noqa: SLF001 - the test targets the push guard
+
+
+def test_a_compliant_delivery_commit_ends_with_the_four_trailers_in_order(
+    workspace: pathlib.Path,
+) -> None:
+    """GIT-R7 by its mechanism: dev-org writes Issue, Attempt, Engine, Model.
+
+    After a delivery the branch's commit message ends with the four delivery
+    trailers in order, read back the way git reads them (``git
+    interpret-trailers --parse``), so the record is a verified fact, not a
+    claim written into the harness's own memory.
+    """
+    runner, _ = _make_runner(workspace, engine_commits=True)
+    runner.deliver(external_id="GH-77")
+
+    # Read the trailers back the way git reads them: the commit message is
+    # piped into ``git interpret-trailers --parse`` (GIT-R7 records a fact
+    # the engine can verify, not a claim written into the harness's memory).
+    message = subprocess.run(
+        ["git", "log", "-1", "--format=%B"],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    parsed = subprocess.run(
+        ["git", "interpret-trailers", "--parse"],
+        cwd=workspace,
+        input=message,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    keys = [line.split(":", 1)[0] for line in parsed]
+    assert keys == ["Issue", "Attempt", "Engine", "Model"]
+    assert any(line == "Issue: #77" for line in parsed)
+
+
+class NonCompliantEngine:
+    """An engine whose commit subject fails a row of the message table."""
+
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        """Commit a subject the message table refuses (lowercase after the type)."""
+        del task, attempt, mandate, budget
+        where = pathlib.Path(workspace)
+        (where / "docs" / "bad-subject.md").write_text("work\n")
+        _git(where, "add", "docs/bad-subject.md")
+        _git(where, "commit", "-m", "docs: fix a typoed subject")
+        return _git_out(where, "rev-parse", "HEAD").strip()
+
+
+def test_a_message_fault_refuses_the_delivery_and_opens_nothing(
+    workspace: pathlib.Path,
+) -> None:
+    """GIT-R3: a delivery commit failing the message table is refused, not pushed.
+
+    The refusal prints one stderr line per fault and raises before anything is
+    pushed, so the engine (or the next attempt) reads the faults and rewrites
+    the message; no PR is opened for a branch that does not pass.
+    """
+    git = FakeGit()
+    gateway = FakeGateway(board=FakeBoard(title="Improve the docs"), git=git)
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=NonCompliantEngine(),
+        engine_budget_s=30,
+    )
+    with pytest.raises(DeliveryError, match="fail the message table"):
+        runner.deliver(external_id="GH-77")
+    assert len(git.prs) == 0  # nothing was pushed or opened
+    assert len(git.bodies) == 0
+
+
+def test_message_faults_tells_a_writer_what_is_wrong() -> None:
+    """The message table returns one row's plain sentence per fault."""
+    faults = message_faults("docs: fix a typoed subject")
+    assert any(fault.startswith("subject_capital:") for fault in faults)
+    assert any(fault.startswith("trailers:") for fault in faults)
+    good = "docs: Fix the first subject\n\nIssue: #1\nAttempt: a\nEngine: opencode\nModel: m\n"
+    assert message_faults(good) == []
+
+
+@pytest.mark.parametrize(
+    "past",
+    ["Saw", "Told", "Broke", "Wrote", "Made"],
+)
+def test_the_message_table_refuses_the_same_past_tenses_as_the_imperative_hook(past: str) -> None:
+    """GIT-R3: the core message check and the local imperative hook are one rule.
+
+    ``scripts/imperative.py`` owns the not-imperative vocabulary (the
+    irregular past tenses and gerunds its endings cannot give away); the
+    delivery's ``message_faults`` must refuse exactly those same subjects,
+    so a subject the local commit-msg hook accepts on the way in is not
+    silently cleared by the delivery on the way out.
+    """
+    assert any(fault.startswith("not_imperative:") for fault in message_faults(f"docs: {past} the change"))

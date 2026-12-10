@@ -97,7 +97,7 @@ class FakeEngine:
         if not marker.exists():
             marker.write_text("Proof of a real delivery.\n")
             _git(where, "add", "docs/delivery-proof.md")
-            _git(where, "commit", "-m", "docs: deliver proof of the end-to-end delivery")
+            _git(where, "commit", "-m", "docs: Prove the end-to-end delivery")
         return _git_out(where, "rev-parse", "HEAD").strip()
 
 

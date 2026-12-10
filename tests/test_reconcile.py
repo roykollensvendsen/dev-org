@@ -233,8 +233,8 @@ def test_store_lock_reconciler_lists_and_discards_expired_locks():
 
 
 def test_branch_without_pr_reconciler_skips_live_branches_and_repairs_orphans():
-    branches = ["devorg-t-GH-1-fix", "devorg-t-GH-2-fix", "main"]
-    prs = {"devorg-t-GH-1-fix"}
+    branches = ["devorg/1-first", "devorg/2-second", "main"]
+    prs = {"devorg/1-first"}
     discarded: list[str] = []
 
     reconciler = BranchWithoutPrReconciler(
@@ -244,10 +244,10 @@ def test_branch_without_pr_reconciler_skips_live_branches_and_repairs_orphans():
     )
 
     leftovers = reconciler.list_leftover()
-    assert [item.id for item in leftovers] == ["devorg-t-GH-2-fix"]  # GH-1 has a PR; main is not devorg
+    assert [item.id for item in leftovers] == ["devorg/2-second"]  # GH-1 has a PR; main is not devorg
     for leftover in leftovers:
         reconciler.repair(leftover)
-    assert discarded == ["devorg-t-GH-2-fix"]
+    assert discarded == ["devorg/2-second"]
 
 
 def test_worktree_without_delivery_reconciler_removes_orphan_worktrees():
