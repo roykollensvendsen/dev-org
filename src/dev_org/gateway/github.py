@@ -837,13 +837,23 @@ mutation($project: ID!, $text: String!) {
         if not head_sha:
             head_sha = self._head_sha_of_pr(pr)
         tag = self._partial_tag_name(issue=issue)
-        self._create_tag_if_absent(tag, sha=head_sha)
-        # Close the draft PR; a closed PR stops counting as the issue's open PR.
-        self._api("PATCH", f"/repos/{self.repo}/pulls/{pr}", body={"state": "closed"})
-        # Remove the branch claim that also marks the issue held.
-        with contextlib.suppress(RuntimeError):
-            self._api("DELETE", f"/repos/{self.repo}/git/refs/heads/{branch}")
-        return tag
+        last_error: Exception | None = None
+        for attempt in range(1, 4):  # a transient API error must not strand the issue (t-GH-606)
+            try:
+                self._create_tag_if_absent(tag, sha=head_sha)
+                # Close the draft PR; a closed PR stops counting as the issue's open PR.
+                self._api("PATCH", f"/repos/{self.repo}/pulls/{pr}", body={"state": "closed"})
+                # Remove the branch claim that also marks the issue held.
+                with contextlib.suppress(RuntimeError):
+                    self._api("DELETE", f"/repos/{self.repo}/git/refs/heads/{branch}")
+                return tag
+            except (urllib.error.HTTPError, urllib.error.URLError, json.JSONDecodeError, TimeoutError) as error:
+                last_error = error
+                if attempt < 3:
+                    time.sleep(attempt * 2)  # short bounded backoff before the next try
+        if last_error is not None:
+            raise last_error
+        return tag  # pragma: no cover - the loop above always returns or raises
 
     def _head_sha_of_pr(self, pr: str) -> str:
         """The current head sha of one PR, read from GitHub."""

@@ -177,3 +177,25 @@ def test_update_issue_strips_the_gh_prefix(monkeypatch):
     monkeypatch.setattr(adapter, "_api", fake_api)
     adapter.update_issue("GH-78", {"state": "closed"})
     assert seen == ["/repos/owner/repo/issues/78"]
+
+
+def test_release_partial_pr_retries_a_transient_api_error(monkeypatch):
+    """A flaky API answer must not strand the issue: the release retries (t-GH-606)."""
+    import json as _json
+
+    from dev_org.gateway import github as gh_module
+
+    adapter = make_adapter()
+    calls: list[tuple[str, str]] = []
+
+    def flaky_api(self, method: str, path: str, **kwargs):  # noqa: ANN001 - test double
+        calls.append((method, path))
+        if len(calls) == 1:
+            raise _json.JSONDecodeError("Expecting value", "<empty>", 0)  # the observed transient
+        return {"content": {"sha": "deadbeef"}} if path.startswith("/repos/") else {}
+
+    monkeypatch.setattr(gh_module.GitHubAdapter, "_api", flaky_api)
+    monkeypatch.setattr(gh_module.GitHubAdapter, "_partial_tag_name", lambda self, issue: "partial-GH-1-2026-12-10")
+    tag = adapter.release_partial_pr(pr="1", branch="devorg-t-GH-1-fix", head_sha="abc123", issue="1")
+    assert tag == "partial-GH-1-2026-12-10"
+    assert len(calls) >= 4  # tag-create retried once, then close and branch-delete went through
