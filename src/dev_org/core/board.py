@@ -88,6 +88,32 @@ def parse_blocked_by(body: str) -> frozenset[str]:
     return frozenset(numbers)
 
 
+def dependency_states(
+    body: str,
+    *,
+    open_numbers: collections.abc.Container[str],
+    closed: collections.abc.Mapping[str, str] = {},
+) -> dict[str, str]:
+    """Resolve a body's ``## Depends on`` numbers to their board states.
+
+    The one rule both the loop and the operator's oracles use to turn a
+    body's declared dependencies into the states ``slice_reasons`` checks: a
+    number still on the open board is ``open``, one that closed is
+    ``completed`` unless it closed as ``not_planned``, and one neither read
+    knows is taken as ``completed`` — never guessed, which keeps the pick
+    safe (BOARD-R13). Reading through ``parse_issue`` is the point: it reads
+    the same ``## Depends on`` grammar the loop's ``slice_reasons`` reads, so
+    the loop and a fresh view infer exactly the same dependencies and
+    disagree on none of them (2026-12-09: ready-check resolved only the old
+    ``Blocked by`` line and so judged a body ``is ready`` whose ``## Depends
+    on`` the loop was legitimately waiting on).
+    """
+    return {
+        str(number): "open" if str(number) in open_numbers else closed.get(str(number), "completed")
+        for number in parse_issue(body).depends_on
+    }
+
+
 def has_expected_files(body: str) -> bool:
     """Whether the body carries an "Expected files" list with at least one item.
 
@@ -541,6 +567,7 @@ __all__ = [
     "AttemptText",
     "BoardIssue",
     "declared_files",
+    "dependency_states",
     "edit_notice",
     "effective_priority",
     "eligible",
