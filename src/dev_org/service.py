@@ -1396,6 +1396,11 @@ class _FollowStep:
     last_occurred_at: datetime | None
     count: int
     insight: str
+    #: The parallel lane and the node the delivery runs in, and its pull
+    #: request, when the log records them for this (task, attempt).
+    lane: str | None = None
+    node: str | None = None
+    pr: str | None = None
 
 
 def _step_key(event: Event) -> tuple[object, ...]:
@@ -1436,15 +1441,54 @@ def _event_insight(event: Event) -> str:
     return ""
 
 
+def _follow_context(events: list[Event]) -> dict[tuple[str, str | None], dict[str, str]]:
+    """The lane, node and pull request of each (task, attempt), as the log tells it.
+
+    Walk the events once, oldest first. ``loop.picked`` opens a delivery's lane
+    with the lane the payload names and ``loop.delivered``/``loop.failed`` close
+    it, so a ``task.progress`` row of a live delivery inherits its lane. The
+    node comes from ``session.started`` and the pull request from ``pr.opened``.
+    Only the newest value of each survives, so the map answers "what does this
+    delivery run as right now".
+    """
+    context: dict[tuple[str, str | None], dict[str, str]] = {}
+    for event in events:
+        if not event.task_id:
+            continue
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        key = (event.task_id, event.attempt_id)
+        state = context.setdefault(key, {})
+        if event.event_type == "loop.picked":
+            lane = payload.get("lane")
+            if isinstance(lane, str):
+                state["lane"] = lane
+        elif event.event_type in ("loop.delivered", "loop.failed"):
+            state.pop("lane", None)
+        elif event.event_type == "session.started":
+            node = payload.get("node")
+            if isinstance(node, str):
+                state["node"] = node
+        elif event.event_type == "pr.opened" and isinstance(payload.get("pr"), (int, str)):
+            state["pr"] = str(payload["pr"])
+    return context
+
+
 def _collapse_steps(events: list[Event]) -> list[_FollowStep]:
     """Collapse consecutive identical poll rows into one step (issue #199).
 
     Each event becomes a step, except a ``task.progress``/``files`` row
     identical to its immediate predecessor, which is folded into it with a
     count. This is the throttle that keeps ~30 poll rows from flooding the
-    view while the raw log still carries every event.
+    view while the raw log still carries every event. Each step also carries
+    the lane, node and pull request of its delivery, so the stream names who
+    is doing what and where on every line of an active delivery (t-GH-607).
     """
     steps: list[_FollowStep] = []
+    # The final node/model/PR facts per delivery (static), and the live lane
+    # per (task, attempt) advanced in time as the events are consumed, so a
+    # delivered delivery's rows still show the lane it ran in up to the close.
+    context = _follow_context(events)
+    live_lanes: dict[tuple[str, str | None], str | None] = {}
     for event in events:
         key = _step_key(event)
         at = event.occurred_at or event.recorded_at
@@ -1454,6 +1498,34 @@ def _collapse_steps(events: list[Event]) -> list[_FollowStep]:
             if at and (step.last_occurred_at is None or at > step.last_occurred_at):
                 step.last_occurred_at = at
             continue
+        ekey: tuple[str, str | None] = (event.task_id or "", event.attempt_id)
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        if event.event_type == "loop.picked" and isinstance(payload.get("lane"), str):
+            live_lanes[ekey] = str(payload["lane"])
+        elif event.event_type in ("loop.delivered", "loop.failed"):
+            # The close row still names the lane it closed, then the lane is
+            # freed so later events of a restarted run are not mislabelled.
+            step_lane = payload.get("lane") if isinstance(payload.get("lane"), str) else live_lanes.get(ekey)
+            live_lanes[ekey] = None
+            _ctx = context.get(ekey, {})
+            steps.append(
+                _FollowStep(
+                    identity=key,
+                    event_type=event.event_type,
+                    task_id=event.task_id,
+                    attempt_id=event.attempt_id,
+                    source=event.source,
+                    occurred_at=at,
+                    last_occurred_at=at,
+                    count=1,
+                    insight=_event_insight(event),
+                    lane=step_lane,
+                    node=_ctx.get("node"),
+                    pr=_ctx.get("pr"),
+                )
+            )
+            continue
+        _ctx = context.get(ekey, {})
         steps.append(
             _FollowStep(
                 identity=key,
@@ -1465,6 +1537,9 @@ def _collapse_steps(events: list[Event]) -> list[_FollowStep]:
                 last_occurred_at=at,
                 count=1,
                 insight=_event_insight(event),
+                lane=live_lanes.get(ekey),
+                node=_ctx.get("node"),
+                pr=_ctx.get("pr"),
             )
         )
     return steps
@@ -1519,34 +1594,65 @@ def _render_follow_lines(events: list[Event]) -> list[str]:
     """The follow rows for events: throttled, with payload insight and identity.
 
     Renders the distinct steps (repeats collapsed), carrying on each row the
-    moment, event type, task, attempt, engine/source, model, and the payload
-    insight (files changed or commit subject). The engine/model/attempt
-    identifiers match what the tmux pane shows, so the CLI and the pane tell
-    the same story (issue #183, #199).
+    moment, event type, task, attempt, lane, engine/source, model and node, and
+    the payload insight (files changed, commit subject, pull request). The
+    engine/model/attempt/lane identifiers match what the tmux pane shows, so
+    the CLI and the pane tell the same story (issue #183, #199; t-GH-607).
     """
     models = _follow_model_map(events)
+    pr_at = _follow_pr_opened_at(events)
     lines: list[str] = []
     for step in _collapse_steps(events):
         at = step.occurred_at
         time = cli_view.clock_seconds(at) if at else "??:??:??"
         task = step.task_id or "-"
         attempt = step.attempt_id or "-"
+        lane = step.lane or "-"
+        node = step.node or "-"
         model = (models.get((step.task_id, step.attempt_id)) if step.task_id else None) or "-"
         count = f" x{step.count}" if step.count > 1 else ""
+        # A pull request renders on a row only once the log shows it opened:
+        # before that the delivery is still working and has no PR yet (t-GH-607).
+        opened = pr_at.get((step.task_id, step.attempt_id)) if step.task_id else None
+        pr = step.pr if opened is not None and at is not None and opened <= at else None
         parts = [
             f"{time}  ",
             f"{step.event_type:<20}",
             f"task={task:<14}",
             f"attempt={attempt:<24}",
+            f"lane={lane:<3}",
             f"engine={step.source:<9}",
             f"model={model}",
+            f"node={node}",
         ]
+        if pr:
+            parts.append(f" pr=#{pr}")
         if step.insight:
             parts.append(f" {step.insight}")
         if count:
             parts.append(count)
         lines.append("  " + " ".join(parts))
     return lines
+
+
+def _follow_pr_opened_at(events: list[Event]) -> dict[tuple[str, str | None], datetime]:
+    """The moment each (task, attempt)'s pull request opened, from ``pr.opened``.
+
+    Only the first ``pr.opened`` for a delivery counts, so a row before the PR
+    opens renders no PR number and a row after it does — the operator sees
+    ``pick -> work -> PR`` in one stream (t-GH-607).
+    """
+    when: dict[tuple[str, str | None], datetime] = {}
+    for event in events:
+        if event.event_type != "pr.opened" or not event.task_id or event.occurred_at is None:
+            continue
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        if not isinstance(payload.get("pr"), (int, str)):
+            continue
+        key = (event.task_id, event.attempt_id)
+        if key not in when or event.occurred_at < when[key]:
+            when[key] = event.occurred_at
+    return when
 
 
 def _load_trace(trace: pathlib.Path, store: InMemoryStore) -> int:
