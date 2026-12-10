@@ -75,6 +75,10 @@ ignore = ["D203", "D213", "COM812", "ISC001", "CPY001", "D401"]
 # are assembled at the call site, because each names the command's own state,
 # and the shell's constructors are where the exit code and shape are decided.
 "src/dev_org/commands/*" = ["SLF001", "EM101", "EM102", "TRY003"]
+# The settings reader builds one rich SettingsError per bad file, key or
+# value, naming the file, line and key (DEL-R11); the message is the point,
+# so it is assembled at the raise site.
+"src/dev_org/config.py" = ["EM102", "TRY003"]
 
 [tool.mypy]
 python_version = "3.14"

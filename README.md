@@ -701,6 +701,25 @@ dev-org model: how a delivery's engine model is chosen
 
 An unknown `--node` value is refused with a concrete diagnostic on the node,
 model, deliver, and work commands — a typo is never silently run on a default.
+The limits of a delivery live in the `[limits]` table of the same settings
+file (`~/.config/dev-org/config.toml`, moved by `XDG_CONFIG_HOME`): each key a
+delivery reads is a whole number above zero followed by `s`, `m` or `h` for a
+duration (seconds), or a whole number above zero for a count. An absent line
+means the default, and a value that does not parse makes `dev-org work` and
+`dev-org start --once` start nothing, name the file, line and key, and exit
+with code 1 (DEL-R11).
+
+```toml
+[limits]
+look_every = "10s"         # how often the loop looks (default 60s)
+attempt_time = "30m"       # one attempt's engine time (default 30m)
+quiet_after = "10m"        # before a silent delivery is shown quiet (default 10m)
+local_checks_time = "10m"  # one attempt's local checks time (default 10m)
+checks_time = "60m"        # how long a pull request's checks may take (default 60m)
+attempts_per_issue = 3     # attempts before dev-org asks (default 3)
+running_at_once = 2        # deliveries running at once (default 2)
+```
+
 `deliver` and `work` take `--node local|targon|hippius` and `--model <model>`:
 `--node` routes the engine session to that node (a `targon`/`hippius` session
 runs remotely over ssh, never locally), and `--model` is used and recorded
