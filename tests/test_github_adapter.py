@@ -7,10 +7,8 @@ already covered by test_gateway_service.py with contract doubles.
 """
 
 from __future__ import annotations
+
 import json as _json
-
-from dev_org.gateway import github as gh_module
-
 import time
 
 import jwt
@@ -19,6 +17,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from dev_org.gateway import GitHubAdapter
+from dev_org.gateway import github as gh_module
 from dev_org.gateway.protocol import BoardAdapter, GitPrAdapter
 
 
