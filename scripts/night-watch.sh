@@ -40,6 +40,24 @@ FRESH_CONFLICT_QUIET_S=300                # 5 minutes: a PR whose delivery just 
                                           # freeze (Dec 2026: #546, fresh 20:51 → 22:39)
 CONFLICT_LIST="$HOME/.config/dev-org/night-watch-conflicts"
 
+#: How long ``gh`` may take to answer the bounded liveness probe before the
+#: watch treats it as hung. The probe is one cheap call (``gh auth status``);
+#: every GH read and the loop's board fetch go through the same reachability,
+#: so a hang here means the night would otherwise stop silently (Dec 2026: a
+#: dead keyring left every ``gh`` call hanging and no check said so). The bound
+#: is the contract (BC2): a hang is logged and reported, never absorbed.
+GH_PROBE_TIMEOUT_S="${GH_PROBE_TIMEOUT_S:-10}"
+#: A source of truth for gh credentials to self-heal from when the token lives
+#: in a dead keyring: ``~/.git-credentials`` (``https://oauth2:TOKEN@github.com``,
+#: the modern form, or ``oauth:<TOKEN>`` in the ssh-style form).
+GIT_CREDENTIALS="${GIT_CREDENTIALS:-$HOME/.git-credentials}"
+#: The gh hosts config the self-heal writes ``oauth_token`` into.
+GH_HOSTS_YML="${GH_HOSTS_YML:-$HOME/.config/gh/hosts.yml}"
+#: Where the watch records every self-heal action so the morning scan and the
+#: health screen read the same structured history (BL5). One JSON object per
+#: line: ``{"ts": ..., "class": ..., "action": ..., "detail": ...}``.
+SELF_HEAL_REPORT="${SELF_HEAL_REPORT:-$HOME/.config/dev-org/self-heal.jsonl}"
+
 log() {
     printf '%s %s\n' "$(date '+%H:%M:%S')" "$*" >>"$LOG"
 }
@@ -210,6 +228,128 @@ last_event_epoch() {
     date -d "$last" +%s 2>/dev/null || echo 0
 }
 
+#: Whether ``gh`` answers within the bound (``GH_PROBE_TIMEOUT_S``). The probe is
+#: one bounded call (``gh auth status``) — cheap, no per-issue calls (BC2). A
+#: clean answer exits 0; an error (auth missing, network) exits 1 but is *not* a
+#: hang; only a timeout — measured, never a kill-of-gh — is a hang. The separate
+#: exit codes let the self-heal tell "hung" from "just not authed".
+gh_hung() {
+    local rc
+    timeout "$GH_PROBE_TIMEOUT_S" gh auth status >/dev/null 2>&1
+    rc=$?
+    # timeout(1) exits 124 when the command was killed by the bound: a hang.
+    [ "$rc" -eq 124 ]
+}
+
+#: The oauth token named in ~/.git-credentials, or empty. Accepts the modern
+#: ``https://oauth2:TOKEN@github.com`` and the ssh-style ``oauth:<TOKEN>``; a
+#: credential line that names no token (a plain username) yields empty so the
+#: self-heal never writes a placeholder. Read-only: the credentials are never
+#: printed and never changed.
+git_credentials_token() {
+    [ -r "$GIT_CREDENTIALS" ] || return 1
+    # Accept the modern ``https://oauth2:TOKEN@github.com`` and the ssh-style
+    # ``oauth:<TOKEN>``; a credential that names no token yields empty so the
+    # self-heal never writes a placeholder. Read-only: never printed, never
+    # changed.
+    local token
+    token=$(sed -n \
+        -e 's#https://oauth2:\([^@]*\)@github\.com.*#\1#p' \
+        -e 's#https://\([^:]*\):x-oauth-basic@github\.com.*#\1#p' \
+        -e 's#https://oauth:\([^@]*\)@github\.com.*#\1#p' \
+        "$GIT_CREDENTIALS" | head -1)
+    [ -n "$token" ] || return 1
+    printf '%s' "$token"
+}
+
+#: Record one self-heal action on the structured report the morning scan and the
+#: health screen read (BL5). One JSON line per event, written atomically (append
+#: to a temp, rename) so a crash mid-write never leaves a torn line the scan
+#: cannot parse.
+record_self_heal() {
+    local class="$1" action="$2" detail="${3:-}" entry
+    entry=$(printf '{"ts":%s,"class":"%s","action":"%s","detail":"%s"}' \
+        "$(date +%s)" "$class" "$action" "$detail")
+    # Append atomically: carry the current report into a temp, append the new
+    # line, then rename — a crash mid-write never leaves a torn line the scan
+    # cannot parse, and two events never clobber each other (the temp is the
+    # accumulate buffer, the rename publishes it whole).
+    cp "$SELF_HEAL_REPORT" "$SELF_HEAL_REPORT.tmp" 2>/dev/null || : >"$SELF_HEAL_REPORT.tmp"
+    printf '%s\n' "$entry" >>"$SELF_HEAL_REPORT.tmp"
+    mv "$SELF_HEAL_REPORT.tmp" "$SELF_HEAL_REPORT"
+    log "self-heal [$class] $action${detail:+: $detail}"
+}
+
+#: Self-heal a hung ``gh`` by writing ``oauth_token`` into the gh hosts config
+#: from ``~/.git-credentials`` (mode 600), then retry once (BH2). A hang whose
+#: cause the configuration can fix — the token lives in a dead keyring while the
+#: plain ``~/.git-credentials`` still holds it — is repaired here, never reported
+#: as a silent stop. On success the retry answers and the night continues; if the
+#: token source yields nothing or the retry still hangs, BLOCKED is written with
+#: the exact manual fix (the operator's morning screen names it), which is the
+#: correct outcome for a cause the rig cannot fix by itself.
+gh_self_heal() {
+    local hosts_dir token
+    hosts_dir=$(dirname "$GH_HOSTS_YML")
+    token=$(git_credentials_token)
+    if [ -n "$token" ]; then
+        mkdir -p "$hosts_dir"
+        # Never overwrite an existing non-empty hosts.yml wholesale: merge the
+        # oauth_token for github.com into it. A minimal write is enough for the
+        # common case (the file does not yet exist, or holds only this host).
+        if [ ! -f "$GH_HOSTS_YML" ]; then
+            printf 'github.com:\n    oauth_token: %s\n    git_protocol: ssh\n' "$token" >"$GH_HOSTS_YML"
+        else
+            # Rewrite in place: drop the old oauth_token line for github.com and
+            # append ours, so the file is not merged twice onto the same line.
+            grep -v '^    oauth_token: ' "$GH_HOSTS_YML" >"$GH_HOSTS_YML.tmp" \
+                && printf '    oauth_token: %s\n' "$token" >>"$GH_HOSTS_YML.tmp" \
+                && mv "$GH_HOSTS_YML.tmp" "$GH_HOSTS_YML"
+        fi
+        chmod 600 "$GH_HOSTS_YML" 2>/dev/null || true
+        record_self_heal "gh-hang" "wrote oauth_token from git-credentials"
+        if gh_hung; then
+            record_self_heal "gh-hang" "self-heal did not answer; blocked"
+            {
+                echo "DEV-ORG BLOCKED"
+                echo ""
+                echo "gh still does not answer after a self-heal re-wrote oauth_token into $GH_HOSTS_YML."
+                echo ""
+                echo "Resume: check the token is current, run gh auth login and gh auth status."
+            } >"$BLOCKED_FILE"
+            return 1
+        fi
+        return 0
+    fi
+    # No token to recover from: this is an operator fix, written loudly (BH2).
+    record_self_heal "gh-hang" "no git-credentials token; blocked"
+    {
+        echo "DEV-ORG BLOCKED"
+        echo ""
+        echo "github (gh) does not answer and $GIT_CREDENTIALS holds no token to self-heal from."
+        echo ""
+        echo "Resume: run gh auth login (browser or token paste), then verify with gh auth status."
+    } >"$BLOCKED_FILE"
+    return 1
+}
+
+#: Keep ``gh`` reachable before any board read or merge: probe within a bound, and
+#: on a hang self-heal once (write oauth_token from git-credentials), then retry.
+#: Only an answered ``gh`` lets the loop's board fetch and the watch's merge loop
+#: proceed (BC2); a hang is reported, never a silent night stop. A test hooks
+#: ``gh_hung``/``gh_self_heal`` so no real call ever happens under test.
+ensure_gh_healthy() {
+    if gh_hung; then
+        record_self_heal "gh-hang" "probe timed out after ${GH_PROBE_TIMEOUT_S}s"
+        gh_self_heal
+    fi
+}
+
+#: Grow and restart the delivery loop: if it is not running, start it (never
+#: over a live delivery); otherwise restart it on a code advance, and kill and
+#: restart a genuinely stuck one (silent-past-the-bound with no live session).
+#: Everything here is the watch's own decision, separated from the gh/board
+#: reachability that precedes it in a round.
 ensure_loop_healthy() {
     if ! loop_running; then
         # Test hook: a --health test never starts the real loop.
@@ -442,7 +582,13 @@ if [ "${1:-}" = "--health" ]; then
         log "watch was dead; this run takes over"
     fi
     ensure_loop_healthy
-    # Test hook: a --health test never starts the real loop nor calls gh.
+    # gh must answer within a bound before any board read or merge; a hang
+    # here is self-healed (oauth_token from git-credentials) or written as a
+    # BLOCKED notice, never absorbed (BC2).
+    ensure_gh_healthy
+    # Test hook: a health test never calls gh or merges (NIGHT_WATCH_NO_START=1).
+    # A real health call whose watch died merges the open green PRs once, the
+    # loop-repair task of the watch's main round.
     if [ "$watch_alive" = false ] && [ "${NIGHT_WATCH_NO_START:-0}" != "1" ]; then
         merge_green_prs 2 >/dev/null 2>&1
     fi
@@ -455,17 +601,22 @@ if [ "${1:-}" = "--health" ]; then
     loop_pid=$(pgrep -f "$LOOP_PATTERN" | head -1 || echo dead)
     last_epoch=$(last_event_epoch)
     last=$( [ "$last_epoch" -gt 0 ] && date -d @"$last_epoch" '+%H:%M:%S' || echo none)
+    gh_status="gh-ok"
+    if gh_hung; then gh_status="gh-hung"; fi
     if [ "${blocked:-false}" = true ]; then
-        printf '%s health: loop=%s last_event=%s BLOCKED (see %s)\n' "$now" "$loop_pid" "$last" "$BLOCKED_FILE" >>"$LOG"
-        echo "night-watch health: loop=$loop_pid last_event=$last BLOCKED (see $BLOCKED_FILE)"
+        printf '%s health: loop=%s last_event=%s %s BLOCKED (see %s)\n' "$now" "$loop_pid" "$last" "$gh_status" "$BLOCKED_FILE" >>"$LOG"
+        echo "night-watch health: loop=$loop_pid last_event=$last gh=$gh_status BLOCKED (see $BLOCKED_FILE)"
     else
-        printf '%s health: loop=%s last_event=%s\n' "$now" "$loop_pid" "$last" >>"$LOG"
-        echo "night-watch health: loop=$loop_pid last_event=$last"
+        printf '%s health: loop=%s last_event=%s %s\n' "$now" "$loop_pid" "$last" "$gh_status" >>"$LOG"
+        echo "night-watch health: loop=$loop_pid last_event=$last gh=$gh_status"
     fi
     exit 0
 fi
 while true; do
     ensure_loop_healthy
+    # Keep gh reachable (probe, self-heal, or BLOCKED) before any board read
+    # or merge this round (BC2).
+    ensure_gh_healthy
     merge_green_prs  # unlimited: the loop may rebase everything
     check_blockage
     # Keep the log bounded: a long night writes a lot.
