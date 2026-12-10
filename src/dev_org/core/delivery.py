@@ -190,6 +190,12 @@ class DeliveryError(RuntimeError):
 class DeliveryRunner:
     """Run one issue through a real engine to a real PR."""
 
+    #: How long one documented verification command may run (t-GH-633).
+    #: The full `dev-org check` on this repository measured ~736 s on
+    #: 2026-12-10 after the suite outgrew the old 600 s bound, so the bound
+    #: must cover growth; 1800 s is three times the measured duration.
+    _VERIFY_TIMEOUT_S = 1800
+
     def __init__(  # noqa: PLR0913 - the six delivery bindings plus the worktree root, the event sink and the delivery identity
         self,
         *,
@@ -198,6 +204,7 @@ class DeliveryRunner:
         engine: EngineAdapter,
         engine_budget_s: int = ENGINE_BUDGET_S,
         verify_commands: tuple[str, ...] = (),
+        verify_timeout_s: int = _VERIFY_TIMEOUT_S,
         worktrees_root: pathlib.Path | None = None,
         risk_classifier: RiskClassifier | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
@@ -245,6 +252,7 @@ class DeliveryRunner:
         self.model = model or "unknown"
         self.engine_budget_s = engine_budget_s
         self.verify_commands = verify_commands
+        self.verify_timeout_s = verify_timeout_s
         self.risk_classifier = risk_classifier or RiskClassifier()
         self.event_sink = event_sink
 
@@ -1421,7 +1429,7 @@ class DeliveryRunner:
                 cwd=self._active_dir(),
                 capture_output=True,
                 text=True,
-                timeout=600,
+                timeout=self.verify_timeout_s,
                 check=False,
             )
             results.append(
