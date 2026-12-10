@@ -242,17 +242,46 @@ $ dev-org interrupt
 dev-org interrupt: requested the running loop to stop at its next cycle boundary.
 ```
 
-`dev-org stop` is the spec's loop stop (GEN-R35, GEN-R37): it ends the loop the
-one loop lock names, and only when that lock's record proves dev-org started
-the live process (DEL-R36), so a reused process id is never signalled. The
-plain `dev-org` of every generation reads that same lock and writes the same
-shared stop marker in the state folder, so each generation can stop the
-other's loop:
+`dev-org stop` is the first phase of the safe three-phase lifecycle (t-GH-531):
+it waits for a safe moment to restart dev-org/OpenCode — no `opencode acp`
+engine session and no live `t-GH-*` delivery — then drains dev-org's engine
+sessions gracefully. A stale tmux view of a finished delivery is not a live
+delivery, so it never blocks a stop. The drain reuses the graceful interrupt
+(`dev-org interrupt`): a loop stops at its next boundary and an in-flight
+delivery is allowed to finish, so a delivery is never cut mid-run. No
+`kill -9`, no killing an `opencode acp` process or the pty anywhere in the
+lifecycle; the operator's own interactive OpenCode session is never touched.
+`--dry-run` reports the state without waiting or draining, so its output is
+deterministic wherever it is read:
 
 ```console
-$ dev-org stop
-dev-org stop: nothing was stopped; no live loop dev-org started is recorded in the lock.
+$ dev-org stop --dry-run
+dev-org stop: a safe moment already holds; would drain (dry run; nothing changed).
 ```
+
+Wait, upgrade, start: `dev-org stop` waits (bounded, default 2 h) while a
+delivery is live and reports it, then drains. `dev-org update` upgrades
+OpenCode only while dev-org is stopped, and `dev-org start` (re)starts the
+OpenCode service dev-org uses. `dev-org restart` composes the phases; with
+`--update` it inserts the upgrade. Each step is printed and journaled, and a
+step that waited the whole timeout says so and exits non-zero without touching
+anything:
+
+```console
+$ dev-org update --dry-run
+dev-org update: would upgrade OpenCode to latest (dry run; nothing changed).
+
+$ dev-org start --dry-run
+dev-org start: would start the OpenCode service (dry run; nothing changed).
+
+$ dev-org restart --dry-run
+dev-org restart: would run stop, then start (dry run; nothing changed).
+```
+
+The real `dev-org stop`/`update`/`start`/`restart` run against the live rig and
+are not shown as a worked example here (`<!-- not run: performs a real,
+machine-dependent stop/upgrade/start of dev-org's rig -->`): the dry-run forms
+above are the deterministic, inspectable shape of each phase.
 
 ## Explore and complete
 

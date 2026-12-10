@@ -1,4 +1,15 @@
 {
+  "t-GH-531": {
+    "subject": "Rig lifecycle commands: stop / update / start / restart",
+    "metadata": {"goal": "Deliver t-GH-531: safe 3-phase rig lifecycle so restarting dev-org/OpenCode never cuts a live delivery, with stop draining engine sessions, upgrade only while stopped, idempotent start, and restart composing them."},
+    "nodes": [
+      {"id": "core", "subject": "Lifecycle core: detect live engine sessions and deliveries, the bounded safe-moment wait, and the drain that never kills", "status": "completed", "description": "src/dev_org/core/opencode_lifecycle.py — a RigLifecycle with injected hooks whose live-proc check names an opencode acp/serve and a t-GH-* delivery, waits (bounded default 2h) for a safe moment reporting 'not yet — <delivery> is running (attempt <id>, <age>)', drains via the interrupt marker, refuses update while live, and never constructs a kill/pkill command line."},
+      {"id": "adapter", "subject": "Concrete adapter: single-instance OpenCode service launcher in dev-org's own pty", "status": "completed", "description": "src/dev_org/agents/opencode_service.py — the concrete adapter that starts the OpenCode background service (serve --service) in a pty and has a start guard so running twice does not double-start; placed in agents per ADR-DEV-011.", "blocked_by": ["core"]},
+      {"id": "commands", "subject": "Command modules: rewired stop, redefined start, new update and restart", "status": "completed", "description": "commands/stop.py, start.py, update.py, restart.py with COMMANDS + _HANDLER + completion.py + help entries wired; each step printed and journaled; a run that waited the full timeout says so and exits non-zero touching nothing; --dry-run shapes each phase deterministically.", "blocked_by": ["adapter"]},
+      {"id": "tests", "subject": "Regression tests: refusal while live, drain on none, update only stopped + verifies, start idempotent, no kill command line", "status": "completed", "description": "tests/test_opencode_lifecycle.py — live process makes stop/update refuse naming it; none drains and proceeds; update only in the stopped state and verifies; start is idempotent; no command ever constructs a kill/pkill line; timeout exits non-zero touching nothing.", "blocked_by": ["commands"]},
+      {"id": "docs", "subject": "Documented examples and delivery verification", "status": "in_progress", "description": "README + help text examples for the four verbs (runnable stream-finalized as --dry-run); documented-command test green (53 passed); ruff/mypy green; need dev-org check + PR + merge.", "blocked_by": ["tests", "commands"]}
+    ]
+  },
   "gen-one-loop": {
     "subject": "One loop per generation, one loop lock, shared forms",
     "metadata": {"goal": "Deliver t-GH-431: the one loop lock and shared forms so generations never share a board and carry each other's state"},

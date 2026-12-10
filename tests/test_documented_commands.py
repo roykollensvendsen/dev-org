@@ -45,6 +45,35 @@ NOT_RUN = re.compile(r"<!--\s*not run:\s*(.+?)\s*-->\s*$")
 # plainly that gh is not installed.
 NEEDS_TOOL = (("dev-org ready-check", "gh"), ("dev-org tmux --apply", "tmux"))
 
+#: The lifecycle dry-run commands (t-GH-531) report a state that depends on the
+#: machine's live rig (a delivery/engine session in flight or a clean stop), so
+#: their exact text is not deterministic; the shape — that the phase names what
+#: it would do and that nothing was changed — is. They must pass alike on a
+#: live rig and a clean one.
+_LIFECYCLE_DRY_RUN = {
+    "dev-org stop --dry-run",
+    "dev-org update --dry-run",
+    "dev-org start --dry-run",
+    "dev-org restart --dry-run",
+    "dev-org restart --update --dry-run",
+}
+
+
+def _shape_lifecycle_dry_run(command: str, got: str) -> bool:
+    """Assert a lifecycle dry-run's shape; return True when handled.
+
+    The exact text depends on the live rig; what must hold everywhere is that
+    the command names the phase and says nothing was changed.
+    """
+    if command not in _LIFECYCLE_DRY_RUN:
+        return False
+    assert "dry run" in got, f"the dry-run line must say it is a dry run:\n{got}"
+    assert "nothing changed" in got or "nothing was changed" in got, (
+        f"the dry-run line must say nothing was changed:\n{got}"
+    )
+    return True
+
+
 #: The repository the live commands read, as the commands themselves name it.
 REPO_LIVE = "roykollensvendsen/dev-org"
 
@@ -99,7 +128,7 @@ def test_the_documentation_shows_at_least_one_command():
 
 @pytest.mark.skipif(shutil.which("dev-org") is None, reason="the command is not installed")
 @pytest.mark.parametrize(("page", "command", "expected"), CASES, ids=[c[1][:40] for c in CASES])
-def test_a_documented_command_prints_what_the_page_says(  # noqa: C901 - one branch per command family whose live output is not deterministic
+def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 - one branch per command family whose live output is not deterministic
     page: str, command: str, expected: str
 ):
     for prefix, tool in NEEDS_TOOL:
@@ -139,7 +168,8 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901 - one bra
                 command, shell=True, capture_output=True, text=True, cwd=ROOT, env=env, check=False
             )
             got = (r.stdout + r.stderr).strip()
-            assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
+            if not _shape_lifecycle_dry_run(command, got):
+                assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
         return
     r = subprocess.run(command, shell=True, capture_output=True, text=True, cwd=ROOT, check=False)  # noqa: S602
     got = (r.stdout + r.stderr).strip()
@@ -216,6 +246,11 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901 - one bra
             f"{page} says:\n{expected}\nit prints:\n{got}"
         )
         assert "no PR opened" in got
+        return
+    # The lifecycle dry-run commands (t-GH-531) report a state that depends on
+    # the machine's live rig; the shape is what is deterministic, so the helper
+    # asserts it and says it was handled.
+    if _shape_lifecycle_dry_run(command, got):
         return
     assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
 

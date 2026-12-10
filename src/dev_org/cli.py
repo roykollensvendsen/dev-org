@@ -42,6 +42,7 @@ from dev_org.commands import next as _next
 from dev_org.commands import node as _node
 from dev_org.commands import ready_check as _ready_check
 from dev_org.commands import reconstruct as _reconstruct
+from dev_org.commands import restart as _restart
 from dev_org.commands import roles as _roles
 from dev_org.commands import sandbox as _sandbox
 from dev_org.commands import send as _send
@@ -55,6 +56,7 @@ from dev_org.commands import stop as _stop
 from dev_org.commands import thread as _thread
 from dev_org.commands import tmux as _tmux
 from dev_org.commands import transcript as _transcript
+from dev_org.commands import update as _update
 from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
 from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
@@ -90,6 +92,7 @@ COMMANDS: tuple[str, ...] = (
     "node",
     "reconstruct",
     "ready-check",
+    "restart",
     "roles",
     "sandbox",
     "session",
@@ -103,6 +106,7 @@ COMMANDS: tuple[str, ...] = (
     "thread",
     "tmux",
     "transcript",
+    "update",
     "work",
     "workload",
 )
@@ -132,6 +136,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "node": _node.node,
     "reconstruct": _reconstruct.reconstruct,
     "ready-check": _ready_check.ready_check,
+    "restart": _restart.restart,
     "roles": _roles.roles_cmd,
     "sandbox": _sandbox.sandbox,
     "session": _session.session,
@@ -145,6 +150,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "thread": _thread.thread,
     "tmux": _tmux.tmux,
     "transcript": _transcript.transcript,
+    "update": _update.update,
     "work": _work.work,
     "workload": _workload.workload,
 }
@@ -165,6 +171,7 @@ init = _init.init
 inbox = _inbox.inbox
 interrupt = _interrupt.interrupt
 ready_check = _ready_check.ready_check
+restart = _restart.restart
 knowledge = _knowledge.knowledge
 log = _log.log
 login = _login.login
@@ -185,6 +192,8 @@ steer = _steer.steer
 stop = _stop.stop
 thread = _thread.thread
 tmux = _tmux.tmux
+transcript = _transcript.transcript
+update = _update.update
 work = _work.work
 workload = _workload.workload
 

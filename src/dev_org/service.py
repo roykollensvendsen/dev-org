@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tomllib
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -36,6 +37,7 @@ import psycopg
 
 from dev_org import cli_shell, cli_view
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
+from dev_org.agents.opencode_service import OpenCodeServiceLauncher
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.agents.session_history import (
     Entry,
@@ -47,6 +49,7 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.core import loop_lock as _loop_lock
+from dev_org.core import opencode_lifecycle as core_opencode_lifecycle
 from dev_org.core.board import BoardIssue, eligible, parse_blocked_by, select
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 from dev_org.core.board_states import BoardKeeper, IssueFacts
@@ -2820,6 +2823,163 @@ def _attempts_running_line() -> Callable[[], str | None]:
         return None
 
     return running
+
+
+def _live_engine_session_names() -> tuple[str, ...]:
+    """The ``opencode acp``/``serve`` processes dev-org owns, as short names.
+
+    ``stop`` and ``update`` (t-GH-531) never touch a process dev-org did not
+    start, so the liveness check reuses the same owner rule as the start-up
+    reconciler (the ``DEVORG_OWNER_PID`` mark): an engine the operator started
+    in their own session has no mark and is left out entirely. The names are
+    the engine command plus the pid, so a refusal names exactly what is live.
+    """
+    names: list[str] = []
+    for pid, _owner in _engine_processes():
+        names.append(f"opencode:{pid}")
+    return tuple(names)
+
+
+def _live_delivery() -> core_opencode_lifecycle.LiveDelivery | None:
+    """The flow of one ``t-GH-*`` delivery still in flight, or None (t-GH-531).
+
+    A delivery that is not ``done`` in the shared ``attempts.json`` (DEL-R28) is
+    still running. A finished delivery with a leftover tmux view is *not* a live
+    delivery: the live-proc check looks at the deliveries themselves, never at a
+    stale view, so a leftover view does not block a stop (the acceptance
+    criteria's "live vs stale view" rule).
+    """
+    attempts = _load_attempts(forms.state_dir())
+    for number in sorted(attempts, key=lambda n: int(n) if str(n).isdigit() else 0):
+        state = attempts[number]
+        if state.get("phase") == "done":
+            continue
+        attempt = str(state.get("attempt") or 1)
+        title = str(state.get("title") or number)
+        started_at = _parse_ts(str(state.get("started_at") or "")) or datetime.now(UTC)
+        return core_opencode_lifecycle.LiveDelivery(
+            name=f"t-GH-{number}",
+            attempt=attempt,
+            age=core_opencode_lifecycle.alive_age(started_at),
+            title=title,
+        )
+    return None
+
+
+def _rig_lifecycle_state() -> core_opencode_lifecycle.RigState:
+    """Everything the rig lifecycle can see right now (t-GH-531)."""
+    return core_opencode_lifecycle.RigState(
+        engine_sessions=_live_engine_session_names(),
+        delivery=_live_delivery(),
+    )
+
+
+def _rig_drain() -> None:
+    """Ask every loop to stop at its next boundary; nothing is ever killed.
+
+    The drain is the same graceful interrupt ``dev-org interrupt`` writes (the
+    shared ``loop-stop`` marker): a running loop polls it at each cycle boundary
+    and an in-flight delivery is allowed to finish, so a delivery is never cut
+    mid-run (issue #225). No ``kill``/``pkill`` command line is constructed.
+    """
+    with contextlib.suppress(OSError):
+        STOP_MARKER.parent.mkdir(parents=True, exist_ok=True)
+        STOP_MARKER.write_text("", encoding="utf-8")
+
+
+def _rig_opencode_upgrade(target: str) -> tuple[bool, str]:
+    """Upgrade the OpenCode CLI to ``target``; ``(True, detail)`` or ``(False, why)``.
+
+    Runs ``opencode upgrade <target>`` and returns the concrete reason when it
+    fails or ``opencode`` is not on this machine. The caller (``dev-org update``)
+    only invokes this in the stopped state, so an upgrade never races a live
+    engine session.
+    """
+    opencode = shutil.which("opencode")
+    if opencode is None:
+        return False, "opencode is not installed on this machine"
+    done = subprocess.run(  # noqa: S603 - opencode with our own arguments
+        [opencode, "upgrade", target],
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+    if done.returncode != 0:
+        detail = done.stderr.strip() or done.stdout.strip() or "opencode upgrade failed"
+        return False, detail[-300:]
+    return True, (done.stdout.strip() or done.stderr.strip() or "")
+
+
+def _rig_opencode_version() -> str | None:
+    """The running OpenCode version from ``opencode --version``, or None."""
+    opencode = shutil.which("opencode")
+    if opencode is None:
+        return None
+    done = subprocess.run(  # noqa: S603 - opencode with our own arguments
+        [opencode, "--version"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    if done.returncode != 0:
+        return None
+    return done.stdout.strip() or done.stderr.strip() or ""
+
+
+def rig_lifecycle(
+    *,
+    wait_total: timedelta = core_opencode_lifecycle.DEFAULT_WAIT,
+) -> core_opencode_lifecycle.RigLifecycle:
+    """A lifecycle bound to the real rig sources (t-GH-531); the composition root.
+
+    Wires the live-state probe, the graceful drain, the journal, the OpenCode
+    service launcher (the concrete adapter, chosen here as the caller's
+    composition choice per ADR-DEV-012), and the upgrade/version hooks, so the
+    command modules are thin adapters over one persistent lifecycle.
+    """
+    return core_opencode_lifecycle.RigLifecycle(
+        state=_rig_lifecycle_state,
+        drain=_rig_drain,
+        journal=_journal_rig_step,
+        launcher=OpenCodeServiceLauncher().ensure_started,
+        probe_version=_rig_opencode_version,
+        upgrade=_rig_opencode_upgrade,
+        wait_total=wait_total,
+    )
+
+
+def _journal_rig_step(event_type: str, record: Mapping[str, object]) -> None:
+    """Append one lifecycle step to the durable journal, best-effort.
+
+    A journal write failure never fails the lifecycle step; the step's outcome
+    is already printed by the command, so the journal is an audit trail, not a
+    gate.
+    """
+    store = _durable_store()
+    if store is None:
+        return
+    try:
+        raw_payload = record.get("payload", {})
+        payload = dict(raw_payload) if isinstance(raw_payload, Mapping) else {}
+        if record.get("detail"):
+            payload["detail"] = str(record["detail"])
+        store.append_event(
+            Event(
+                id=f"ev-{uuid.uuid4().hex[:12]}",
+                event_type=event_type,
+                organization_id="",
+                project_id="",
+                task_id=None,
+                source="rig",
+                occurred_at=datetime.now(UTC),
+                recorded_at=datetime.now(UTC),
+                payload=payload,
+            )
+        )
+    except Exception:  # noqa: BLE001 - a journal write never fails the lifecycle
+        return
 
 
 def start_once(args: argparse.Namespace) -> int:

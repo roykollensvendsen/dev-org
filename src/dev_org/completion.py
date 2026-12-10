@@ -59,19 +59,21 @@ COMMAND_HELP: dict[str, str] = {
     "node": "list the dispatch nodes a delivery can run on, and how",
     "reconstruct": "re-append events from the temporary trace into the durable log",
     "ready-check": "report whether one issue is ready for the loop to pick",
+    "restart": "stop, optionally update, then start the rig's services again",
     "roles": "resolve a role address to its current live sessions",
     "sandbox": "run one job in a rented room and bring the result home",
     "session": "drill into one delivery's engine session and print its transcript",
     "sessions": "register or revoke a client session for an actor",
     "send": "send a low-level message to a session or role",
     "show": "one issue: state, attempts, pull request, checks, what it waits for",
-    "start": "start the loop; --once: one look at the board, then stop",
+    "start": "start the OpenCode services; --once: one look at the board, then stop",
     "status": "what runs, what is next, what needs you",
     "steer": "send a prompt into a running delivery session to debug and steer",
-    "stop": "end the loop the one loop lock names, when dev-org started it",
+    "stop": "wait for a safe moment, then drain dev-org's engine sessions — never a live delivery",
     "thread": "list an inspectable message thread by id",
     "tmux": "render the ongoing deliveries as a colour-coded tmux group",
     "transcript": "what the engine said and did",
+    "update": "upgrade OpenCode; refused while a delivery or engine session is live",
     "work": "pick the next clear issue from the board and deliver it",
     "workload": "show workload by role and by agent from the durable log",
 }
@@ -251,6 +253,18 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             action="store_true",
         ),
     ),
+    "restart": (
+        Option(
+            ("--update",),
+            "upgrade OpenCode between stop and start",
+            action="store_true",
+        ),
+        Option(
+            ("--version",),
+            "restart --update: the OpenCode version to upgrade to (default latest)",
+        ),
+        _DRY_RUN,
+    ),
     "roles": (Option(("--role",), "the role address to resolve to its live sessions"),),
     "sandbox": (
         Option(("--provider",), "the rented-room provider to run on (no adapter yet; #350)"),
@@ -301,9 +315,16 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         _DRY_RUN,
     ),
     "steer": (_TASK, _ATTEMPT, _TEXT, *_IDENTITY),
-    "stop": (),
+    "stop": (_DRY_RUN,),
     "thread": (Option(("--thread",), "the thread id (a question's message id)", dest="thread_id"),),
     "tmux": (Option(("--apply",), "create or update real devorg- tmux sessions", action="store_true"),),
+    "update": (
+        Option(
+            ("--version",),
+            "the OpenCode version to upgrade to (default latest; a version pins or rolls back)",
+        ),
+        _DRY_RUN,
+    ),
     "transcript": (
         _NARROW,
         Option(
