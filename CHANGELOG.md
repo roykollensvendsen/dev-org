@@ -934,6 +934,16 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A closed engine connection is a journaled delivery failure, never a silent
+  loop exit (issue #623, epic #198; the 2026-12-10 capture run ended with
+  `ConnectionError: Connection closed` and the loop exited, leaving its
+  unjournaled session ghosts to block the restart). When a delivery's engine
+  channel closes mid-work or at completion, the loop now journals it as
+  `loop.failed` with the connection error and keeps running, and the issue
+  stays on the board for a later try; the synchronous `work`/`start` cycle
+  (`run_once`) no longer re-raises a delivery failure out of its cycle
+  (the parallel lane worker already journaled and swallowed them), so a
+  dropped connection on the engine channel is never a loop termination.
 - The night watch's stuck-kill never takes a live delivery with it
   (issue #529, epic #481; the 1200s aborted-worktree cause). A loop whose
   engine/ACP session runs as a separate process the watch's process pattern

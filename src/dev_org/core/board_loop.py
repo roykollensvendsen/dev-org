@@ -37,6 +37,13 @@ core depends on contracts, never on concrete adapters). Wiring the real
 board read, the session source, and the delivery runner is the caller's job
 (the CLI). ``on_event`` carries every choice and result to the event log,
 so the loop's work is auditable (A28).
+
+A failed delivery is journaled and never terminates the loop (t-GH-623): a
+delivery whose ``deliver`` raises — a closed engine connection included — is
+recorded as ``loop.failed``, its files are released, and the loop carries on,
+so the issue stays on the board for a later try. Neither the parallel lane
+worker nor the synchronous :meth:`BoardLoop.run_once` cycle propagates a
+delivery failure out of its cycle.
 """
 
 from __future__ import annotations
@@ -429,6 +436,13 @@ class BoardLoop:
         ``start`` entries: it runs one delivery to completion before
         returning. The periodic :meth:`run` delivers on parallel lanes
         instead, so a delivery started here never shares a lane.
+
+        A delivered issue whose engine connection closes is a delivery
+        failure like any other (t-GH-623): the cycle journals ``loop.failed``
+        with the connection error and returns — it never propagates the
+        exception out of the cycle, so a closed engine channel is a journaled
+        failure, never a silent loop exit. The issue has been attempted, so it
+        is still returned; it was picked, and its files were released.
         """
         candidates, chosen = self._select_candidate()
         if candidates is None:  # the look failed closed; leave it silent
@@ -440,9 +454,12 @@ class BoardLoop:
         number, files = self._record_pick(chosen)
         try:
             result = self.deliver(chosen)
-        except Exception as error:  # a failed delivery stays on the board for later
+        except Exception as error:  # noqa: BLE001 - a failed delivery stays on the board for later
+            # The delivery failed (an engine connection drop included); journal
+            # it and move on, exactly like the parallel lane worker (t-GH-623).
+            # Never re-raise: the loop must keep running and let the board pick
+            # the issue again on a later try, not terminate on its behalf.
             self._emit("loop.failed", {"external_id": chosen.external_id, "error": str(error)})
-            raise
         else:
             post = self.post_delivery(result) if self.post_delivery is not None else None
             self._emit(

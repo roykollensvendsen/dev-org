@@ -320,6 +320,12 @@ class DeliveryRunner:
                 raise DeliveryError(message) from None
             raise
         except BaseException as error:  # noqa: BLE001 - any crash must still self-heal
+            # A dropped engine connection is a delivery failure, never a loop
+            # killer (t-GH-623): the engine channel closed mid-work or at
+            # completion surfaces here (a ConnectionError is not an EngineError),
+            # the abort's work is preserved and its tree removed just like any
+            # crash, and the delivery is re-raised as a plain DeliveryError so
+            # the loop journals ``loop.failed`` and leaves the issue on the board.
             self._preserve_aborted_worktree(
                 branch=branch, task=task, attempt=attempt, external_id=external_id
             )
