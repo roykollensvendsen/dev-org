@@ -327,6 +327,12 @@ def _positionals(parser: argparse.ArgumentParser, name: str) -> None:
             nargs="?",
             help="the issue number whose newest split proposal to carry out",
         )
+    elif name == "stop":
+        parser.add_argument(
+            "issue",
+            nargs="?",
+            help="the issue number whose running attempt to end",
+        )
 
 
 def _add_option(parser: argparse.ArgumentParser, option: Option) -> None:

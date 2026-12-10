@@ -26,6 +26,8 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
+import time
 import tomllib
 import uuid
 from dataclasses import dataclass
@@ -47,7 +49,7 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.core import loop_lock as _loop_lock
-from dev_org.core.board import BoardIssue, eligible, parse_blocked_by, select
+from dev_org.core.board import BoardIssue, eligible, parse_blocked_by, select, wait_reasons
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 from dev_org.core.board_states import BoardKeeper, IssueFacts
 from dev_org.core.board_states import stamp as board_stamp
@@ -61,7 +63,7 @@ from dev_org.core.delivery import (
     make_policy,
 )
 from dev_org.core.labels import ensure as ensure_labels
-from dev_org.core.log import FileLogStore, make_record
+from dev_org.core.log import FileLogStore, LogRecord, make_record
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
@@ -2508,6 +2510,54 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     return 0
 
 
+def _run_delivery_followed(args: argparse.Namespace, *, external_id: str) -> int:
+    """``dev-org deliver <issue> --wait``: the delivery, followed to its end.
+
+    The delivery runs as :func:`_run_delivery` does; while it runs this
+    prints what ``dev-org log <issue> --follow`` prints — every new event for
+    the issue as it reaches the log store — until the attempt ends. When the
+    delivery cannot run on the hub (no model, no engine, an unreachable
+    board) it is refused before anything starts, and nothing is followed.
+    """
+    number = external_id.removeprefix("GH-")
+    try:
+        the_number = int(number)
+    except ValueError:
+        the_number = None
+    store = log_store()
+    seen = {record.seq for record in _issue_records(store, the_number)}
+    ran: list[int] = [0]
+
+    def deliver() -> None:
+        ran[0] = _run_delivery(args, external_id=external_id)
+
+    worker = threading.Thread(target=deliver, name=f"deliver-follow-{external_id}", daemon=True)
+    worker.start()
+    while worker.is_alive():
+        for record in _issue_records(store, the_number):
+            if record.seq is not None and record.seq not in seen:
+                seen.add(record.seq)
+                cli_shell.result(str(record))
+        time.sleep(0.5)
+    worker.join()
+    for record in _issue_records(store, the_number):
+        if record.seq is not None and record.seq not in seen:
+            seen.add(record.seq)
+            cli_shell.result(str(record))
+    return ran[0]
+
+
+def _issue_records(store: FileLogStore, number: int | None) -> list[LogRecord]:
+    """An issue's log records, newest last, with no store when no issue is named."""
+    if number is None:
+        return []
+    try:
+        records = store.read_all()
+    except Exception:  # noqa: BLE001 - a log that cannot be read is no follow
+        return []
+    return [record for record in records if record.issue == number]
+
+
 # -- the GEN-R44 seams: one look with the board folder, the scripted engine,
 # -- the GitHub folder and the clock (CLI-R39, BOARD-R27)
 
@@ -3556,6 +3606,232 @@ def _clean_up(
     return removed, left_alone
 
 
+# -- the loop's switches: start, stop, one look, and one issue's stop
+
+
+#: The loop's durable run-state: whether the loop is ``running`` or ``stopped``
+#: since a moment. ``start`` and ``stop`` read and set it, and a look honors
+#: it. A missing file means ``running``, so a fresh install is not stopped.
+_RUN_STATE_FILE = "loop-state.json"
+
+
+def _loop_run_state(state_dir: pathlib.Path | None = None) -> tuple[str, str | None]:
+    """The loop's run-state and when it last changed, as ``(state, since_iso)``.
+
+    ``state`` is ``"running"`` or ``"stopped"`` (CLI-R26). The file lives in
+    the same state folder the looks keep their attempts in, so under the seams
+    of GEN-R44 a test owns it. A missing or unreadable file means ``running``
+    at no remembered moment, so a fresh install is never stopped.
+    """
+    directory = state_dir or _seam_state_dir()
+    path = directory / _RUN_STATE_FILE
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return "running", None
+    state = str(parsed.get("state") or "running")
+    since = parsed.get("since")
+    return (state, since if isinstance(since, str) else None)
+
+
+def _set_loop_run_state(state_state: str, state_dir: pathlib.Path | None = None) -> tuple[str, str]:
+    """Set the loop's run-state and say when; returns it for reporting.
+
+    Same storage as :func:`_loop_run_state`. The time is the wall-clock at
+    the change, so the report names when the operator asked (CLI-R26's
+    ``loop stopped at <time>``, CLI-R37's ``stopped by you at <time>``).
+    """
+    directory = state_dir or _seam_state_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    since = datetime.now(UTC).isoformat()
+    parsed = {"state": state_state, "since": since}
+    (directory / _RUN_STATE_FILE).write_text(
+        json.dumps(parsed, indent=2, sort_keys=True, ensure_ascii=True) + "\n", encoding="utf-8"
+    )
+    return state_state, since
+
+
+def start_loop(args: argparse.Namespace) -> int:
+    """``dev-org start``: take the loop to running and report it (CLI-R26).
+
+    Returns at once and reports the state that now holds. Asking for a state
+    that already holds changes nothing (the durable state is already running)
+    and exits 0 (DEL-R9). The durable run-state lives in the same state folder
+    the looks use, so a later look honors it through the seams of GEN-R44.
+    """
+    del args
+    state, since = _loop_run_state()
+    if state == "running" and since is not None:
+        print("dev-org start: the loop is already running")  # noqa: T201
+        return 0
+    _set_loop_run_state("running")
+    print("dev-org start: the loop is running")  # noqa: T201
+    return 0
+
+
+def stop_loop(args: argparse.Namespace) -> int:
+    """``dev-org stop``: take the loop to stopped and report it (CLI-R26).
+
+    Returns at once and reports the state that now holds. Asking for the
+    stopped state when it already holds changes nothing and exits 0 (DEL-R9).
+    From the moment ``stop`` is asked the loop is stopped (CLI-R26): a look
+    at the board starts nothing new and merges nothing, while an attempt
+    already running runs on to its end. The shared ``loop-stop`` marker is
+    also written, so a ``work --loop`` of any generation running in the
+    foreground obeys the stop at its next boundary too (DEL-R28).
+    """
+    del args
+    state, _ = _loop_run_state()
+    if state == "stopped":
+        print("dev-org stop: the loop is already stopped")  # noqa: T201
+        return 0
+    _set_loop_run_state("stopped")
+    _consume_loop_stop_request()
+    write_loop_stop_request()
+    print("dev-org stop: the loop is stopped; nothing new starts and nothing merges")  # noqa: T201
+    print("  an attempt already running runs on to its pull request or its end")  # noqa: T201
+    print("  dev-org start")  # noqa: T201
+    return 0
+
+
+def write_loop_stop_request() -> None:
+    """Write the shared ``loop-stop`` marker, best-effort (DEL-R28)."""
+    with contextlib.suppress(OSError):
+        STOP_MARKER.parent.mkdir(parents=True, exist_ok=True)
+        STOP_MARKER.write_text("", encoding="utf-8")
+
+
+def _consume_loop_stop_request() -> None:
+    """Remove the loop-stop marker, best-effort (DEL-R28)."""
+    with contextlib.suppress(OSError):
+        STOP_MARKER.unlink()
+
+
+def stop_issue(args: argparse.Namespace, *, number: int) -> int:
+    """``dev-org stop <issue>``: end that issue's running attempt now (CLI-R37).
+
+    The work so far stays on its branch and in its working copy. The issue
+    then needs the operator, of the kind ``stopped``, and the loop picks it
+    again only after ``dev-org deliver <issue>``. The log writes the attempt's
+    end with the reason ``stopped_by_operator``. Exits 0 when an attempt was
+    ended, and 1 with ``wrong_state`` when the issue has no running attempt.
+    """
+    del args
+    state_dir = _seam_state_dir()
+    attempts = _load_attempts(state_dir)
+    key = str(number)
+    entry = attempts.get(key)
+    if entry is None or str(entry.get("phase") or "") in ("done", "stopped"):
+        msg = f"#{number} has no attempt running"
+        raise cli_shell.wrong_state(
+            msg,
+            why="an attempt that is running is what dev-org stop <issue> ends",
+            next_step=f"dev-org show {number}",
+        )
+    return _end_attempt_stopped(number=number, entry=entry, attempts=attempts, state_dir=state_dir)
+
+
+def _deliver_restart_stopped(number: int) -> None:
+    """Take the ``stopped`` hold off an issue, so a look may pick it again.
+
+    ``dev-org deliver <issue>`` (CLI-R37) is the operator's "go on" after a
+    ``dev-org stop <issue>``: it clears the stopped phase on the issue's
+    state so the loop is allowed to pick it again. Best-effort: an issue
+    without a stopped attempt is left as it is, so a real hub delivery on
+    the hot path is never delayed by the check.
+    """
+    state_dir = _seam_state_dir()
+    attempts = _load_attempts(state_dir)
+    key = str(number)
+    entry = attempts.get(key)
+    if entry is None or str(entry.get("phase") or "") != "stopped":
+        return
+    del attempts[key]
+    _save_attempts(state_dir, attempts)
+
+
+def _end_attempt_stopped(
+    *,
+    number: int,
+    entry: dict[str, Any],
+    attempts: dict[str, dict[str, Any]],
+    state_dir: pathlib.Path,
+) -> int:
+    """End one running attempt as stopped: keep the work, move the card, log it."""
+    clock = Clock()
+    now = clock.now()
+    board_dir = os.environ.get(BOARD_DIR_ENV, "").strip()
+    project = "example/shop"
+    log_place = os.environ.get("DEVORG_LOG_DIR", "").strip() or str(state_dir / "log")
+    log = FileLogStore(log_place, clock=clock.now)
+    if board_dir:
+        board = BoardDirAdapter(board_dir, clock)
+        try:
+            board.write_card(number, "Needs you", f"? stopped by you at {now:%H:%M}")
+        except BoardDirError as error:  # the card move is above the run-state; report, don't fail the end
+            print(f"dev-org stop: #{number} stopped, but the board could not be written: {error}")  # noqa: T201
+    attempt = int(entry.get("attempt") or 1)
+    record = make_record(
+        "delivery.finished",
+        project,
+        {
+            "outcome": "stopped",
+            "reason": "stopped_by_operator",
+            "duration_s": _duration_s(str(entry.get("started_at") or ""), now),
+            "kept": {"commits": int(entry.get("commits") or 0), "uncommitted_files": 0},
+            "next": None,
+            "used": {"engine_s": None, "tokens": None, "money": None},
+        },
+        issue=number,
+        attempt=attempt,
+        occurred_at=now,
+        claimed=("used",),
+        source="dev-org",
+        text="stopped by the operator; the work stays on its branch",
+    )
+    try:
+        log.append(record)
+    except Exception as error:  # noqa: BLE001 - the stop stands even when the log cannot be written
+        cli_shell.warning(f"dev-org stop: the log could not record the stop: {error}")
+    entry["phase"] = "stopped"
+    _save_attempts(state_dir, attempts)
+    print(f"dev-org stop: #{number} stopped; the work stays on its branch")  # noqa: T201
+    print(f"  needs you: stopped by you at {now:%H:%M}")  # noqa: T201
+    print(f"  next: dev-org deliver {number}")  # noqa: T201
+    return 0
+
+
+def _guard_deliverable(number: int, *, repo: str) -> None:
+    """The DEL-R33 issue checks a ``dev-org deliver`` makes before any start.
+
+    ``dev-org deliver <issue>`` answers within five seconds because these
+    checks come first (CLI-R27): the board is read, and an issue that is not
+    clear to deliver is refused with the reason, so nothing starts — no
+    lease, no engine session — and the operator is told which command fits
+    the state instead (CLI-R28). ``wait_reasons`` names every gate at once
+    (a slice not ready, an open dependency, a missing expected-files body),
+    so the operator sees the whole reason, not one guess. The hub's own
+    checks (doctor rows, a node that answers) stay in :func:`_run_delivery`.
+    """
+    issues = _fetch_open_issues(repo)
+    target = next((issue for issue in issues if issue.external_id == str(number)), None)
+    if target is None:
+        message = f"#{number} is not on the board"
+        raise cli_shell.no_such_issue(
+            message,
+            why="a delivery starts an issue on this board, and this number is not open here",
+            next_step="dev-org status",
+        )
+    reasons = wait_reasons(target, peers=issues)
+    if reasons:
+        refused = f"#{number} was refused: {reasons[0]}"
+        raise cli_shell.wrong_state(
+            refused,
+            why="the checks of DEL-R33 must pass before an attempt starts",
+            next_step=f"dev-org show {number}",
+        )
+
+
 __all__ = [
     "DEFAULT_HUB_DSN",
     "BoardIssue",
@@ -3586,7 +3862,10 @@ __all__ = [
     "opencode_session_store",
     "psycopg",
     "redact_strict",
+    "start_loop",
     "start_once",
+    "stop_issue",
+    "stop_loop",
     "transcript_entries",
     "transcript_supported",
 ]

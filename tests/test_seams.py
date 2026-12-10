@@ -669,7 +669,14 @@ def test_start_once_dry_run_writes_nothing(capsys: pytest.CaptureFixture[str]) -
     assert "dry run" in capsys.readouterr().out
 
 
-def test_bare_start_points_at_the_looks_that_work(capsys: pytest.CaptureFixture[str]) -> None:
-    """The continuous loop is a later slice; the command says so, not silently."""
-    assert cli.main(["start"]) == 1
-    assert "not built yet" in capsys.readouterr().out
+def test_bare_start_reports_the_loop_running(capsys: pytest.CaptureFixture[str], tmp_path) -> None:
+    """A bare ``dev-org start`` takes the loop to running and reports it (CLI-R26)."""
+    # Read and set the durable run-state in a throwaway state folder (DEL-R28),
+    # so the operator's real state on this machine is never touched.
+    state = tmp_path / "state"
+    os.environ["XDG_STATE_HOME"] = str(state)
+    try:
+        assert cli.main(["start"]) == 0
+        assert "the loop is running" in capsys.readouterr().out
+    finally:
+        os.environ.pop("XDG_STATE_HOME", None)

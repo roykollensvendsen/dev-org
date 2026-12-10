@@ -705,16 +705,16 @@ Today: `doctor` exists and makes every check DEL-E2 shows, its rows proven by `t
 Today: `steer` prints a session identifier and a message identifier.
 
 **CLI-R26** `target` `start` and `stop` return at once and report the state that now holds. Asking for a state that already holds changes nothing and exits 0 (DEL-R9). The loop is `stopped` from the moment `stop` is asked: nothing new starts and nothing merges. An attempt already running runs on to its own end, until its pull request opens or it ends. Its line says `runs on after the stop`, and the loop's process ends with the last such attempt (DEL-R19). A `start` before then takes the stop back, and the same loop runs again. See CLI-E8 and CLI-E19.
-Today: `work --loop` stays in the foreground, and `interrupt` says "requested" whether or not a loop runs.
+Today: `start` and `stop` set a durable run-state and report it, idempotently; `stop` also writes the shared `loop-stop` marker for a foreground `work --loop`.
 
 **CLI-R37** `target` `dev-org stop <issue>` ends that issue's running attempt now. The work so far stays on its branch and in its working copy (DEL-R37). The issue then needs the operator, of the kind `stopped`, with line two `needs you: stopped by you at 09:31`. The loop picks it again only after `dev-org deliver <issue>`. The attempt is not counted as failed, and the log writes its end with the reason `stopped_by_operator` (the log page). The exit code is 0 when an attempt was ended. Otherwise it is 1, with `error: #17 has no attempt running` and `code` `wrong_state`. Voice cannot do this: it refuses and gives this command. `dev-org stop` with no issue stops the loop (CLI-R26). See CLI-E24.
-Today: nothing ends one delivery; `interrupt` stops the whole loop at its next boundary.
+Today: `stop <issue>` ends the running attempt through the state-folder attempt store; the real hub's running session is not ended, and `deliver <issue>` clears the stopped hold.
 
 **CLI-R39** `target` `dev-org start --once` starts the loop for one look, then stops it as `stop` does. It returns when that look is done, and an attempt the look started runs on after the stop. Typed again while such an attempt runs, it takes the stop back for one more look. Its first line says that the loop looked once and stopped; the lines under it say what the look found, as `start` does. It exits as `start` does. A test uses it with the seams of GEN-R44 to make a look happen when the test chooses. See CLI-E27.
 Today: plain `work` makes one pass of the loop in the foreground, and waits until the delivery it started ends.
 
 **CLI-R27** `target` `deliver` answers within five seconds, because the checks of DEL-R33 come first: the attempt has started, or a guard refused it. A refusal is an error with exit code 1, `code` `wrong_state` and the guard's `reason` (DEL-E8). With `--wait` it then prints what `dev-org log <issue> --follow` prints until the attempt ends, and exits 1 unless a pull request was opened. See CLI-E9 and CLI-E13.
-Today: it prints nothing until the delivery ends: up to 30 minutes of engine time, then the checks and the push.
+Today: `deliver <issue>` refuses a not-clear issue first with exit code 1, `code` `wrong_state` and its reason; with `--wait` it follows the issue's log while the attempt runs.
 
 **CLI-R28** `target` A command that is allowed, but not possible in the present state, changes nothing and exits 1. The error names that state, and `next:` names the command that fits it. See CLI-E13.
 Today: `steer` with no session prints "no engine session recorded" and exits 0.

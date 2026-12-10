@@ -266,16 +266,19 @@ $ dev-org interrupt
 dev-org interrupt: requested the running loop to stop at its next cycle boundary.
 ```
 
-`dev-org stop` is the spec's loop stop (GEN-R35, GEN-R37): it ends the loop the
-one loop lock names, and only when that lock's record proves dev-org started
-the live process (DEL-R36), so a reused process id is never signalled. The
-plain `dev-org` of every generation reads that same lock and writes the same
-shared stop marker in the state folder, so each generation can stop the
-other's loop:
+`dev-org stop` stops the loop (CLI-R26): it takes the loop to `stopped` from
+the moment it is asked, so nothing new starts and nothing merges, while an
+attempt already running runs on to its own end. It reports the state that now
+holds and returns at once; asking for the stopped state when it already holds
+changes nothing and exits 0. `dev-org stop <issue>` ends that issue's running
+attempt now, keeping its work, and the loop picks it again only after
+`dev-org deliver <issue>` (CLI-R37):
 
 ```console
 $ dev-org stop
-dev-org stop: nothing was stopped; no live loop dev-org started is recorded in the lock.
+dev-org stop: the loop is stopped; nothing new starts and nothing merges
+  an attempt already running runs on to its pull request or its end
+  dev-org start
 ```
 
 ## Explore and complete
