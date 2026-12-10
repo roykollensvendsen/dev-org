@@ -7,6 +7,22 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- The clean-up of a finished delivery is backed by the created-record of
+  DEL-R36, and the merge waits for the whole of DEL-R21 (issue #417, epic
+  #198). dev-org now records each thing it creates — the local branch when
+  it is made, the branch on GitHub when it is pushed — in the state folder's
+  `created.jsonl` before it uses the thing, and its clean-up removes a branch
+  only when that record proves dev-org created it, writing the one
+  `cleanup.done` with what was removed and then `left alone:` for what the
+  record did not back, so nothing outside its own record is ever deleted on
+  the hub or in a working copy (DEL-R36). The merge itself no longer happens
+  on "green checks" alone: a pull request the operator has held back with
+  the `needs:human` label (GIT-R29) is never merged even when every check is
+  green, and dev-org merges only when the pull request is complete, has at
+  least one check and every check green, changes nothing in a protected
+  class, and is not held back (DEL-R21). The thin whole-course `start
+  --once` path carries it; both behaviours are proven in
+  `tests/test_seams.py`.
 - One screen answers the watch's agenda, `dev-org health` (issue #542, the
   tilsyn post-mortem #540; CLI-R14 to CLI-R20): the read-only report names,
   on a single screen, which delivery sessions are live and which are stale
