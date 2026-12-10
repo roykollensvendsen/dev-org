@@ -50,3 +50,15 @@ name = "the clean-up stops only an engine this program started"
 file = "src/dev_org/service.py"
 find = 'if owner is not None:'
 replace = 'if True:'
+
+[[rule]]
+name = "a piped or piped-to stream never draws a spinner"
+file = "src/dev_org/cli_shell.py"
+find = 'self\._enabled = bool\(self\._stream\.isatty\(\)\)'
+replace = 'self._enabled = True'
+
+[[rule]]
+name = "a finished wait journals its elapsed time"
+file = "src/dev_org/cli_shell.py"
+find = 'done in \{when\}'
+replace = 'self._write(f"… {message} done")'

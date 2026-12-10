@@ -7,6 +7,22 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- One shared live waiting indicator, `dev_org.cli_shell.spinner(...)`
+  (issue #532, epic #198; CLI-R5): a waiting command shows the braille
+  rotation, its message and a live `M:SS` elapsed timer on stderr, where it is
+  progress and never part of the result. It is a context manager — `with
+  spinner("waiting for GH-403…") as s:` — and on `s.done()` (or at the end of
+  the block) it clears its line and prints `… done in <elapsed>`, so the
+  duration of a wait is journaled rather than guessed. On a stream that is not
+  a terminal it draws nothing at all, so `dev-org … | cat` stays
+  byte-identical to a run with no spinner; colour (dim-cyan) additionally
+  respects `NO_COLOR`, which stops the escape codes but not the motion.
+  The clock and the interval are injectable so a test runs without real
+  waiting. Every waiting phase draws from this one helper — no command
+  embeds frames of its own — and `dev-org follow --watch` now uses it for
+  its idle gap instead of its own `|/-\` table, fixing the pipe-cleanliness
+  of that path. The two load-bearing invariants (a piped stream never draws
+  a spinner; a finished wait journals its elapsed time) are mutation rules.
 - dev-org keeps exactly one loop lock and one form for what a
   generation keeps (issue #431, epic #198; GEN-R36 and GEN-R37, with
   DEL-R28 and DEL-R36, in the outside-in specification). The plain

@@ -17,11 +17,16 @@ import json
 import os
 import re
 import sys
+import threading
+import time
 from enum import IntEnum, StrEnum
 from typing import TYPE_CHECKING
 
+from dev_org import cli_view
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from typing import TextIO
 
 
 class Exit(IntEnum):
@@ -139,6 +144,13 @@ def progress(line: str) -> None:
     print(line, file=sys.stderr, flush=True)  # noqa: T201 - the shell is where printing lives
 
 
+#: The braille rotation of the shared spinner: calm, and visually distinct from
+#: a line of text. One frame per item; the animation walks the list in order.
+_SPIN_FRAMES = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
+#: The dim-cyan the spinner wears on a terminal that supports colour.
+_SPIN_COLOUR = "2;36"
+
+
 def warning(line: str) -> None:
     """A warning, on stderr, starting with ``warning:`` (CLI-R5)."""
     progress(f"warning: {line}")
@@ -147,6 +159,202 @@ def warning(line: str) -> None:
 def hint(line: str) -> None:
     """A hint, on stderr, starting with ``hint:`` (CLI-R5)."""
     progress(f"hint: {line}")
+
+
+class Spinner:
+    r"""One live waiting line on stderr: a braille rotation, a message, a timer.
+
+    The one shared indicator that a waiting command is not a dead one: a
+    waiting phase shows visible motion and how long it has waited, so a slow
+    command is not confused with a hung one. It is a context manager —
+    ``with spinner(...)`` — and on ``done()`` (or at the end of the ``with``
+    block) it clears its line and prints ``… done in <elapsed>``, so the
+    duration is journaled rather than guessed.
+
+    The indicator is progress, never part of the result (CLI-R5): it is
+    written to stderr, with a ``\\r`` so it rewrites one line in place. When
+    the stream is not a terminal there are no frames, no colour and no timer
+    at all — a pipe stays byte-identical to a run with no spinner. The clock
+    and the interval are injectable so a test runs without real waiting.
+    """
+
+    def __init__(  # noqa: PLR0913 - one keyword per seam a test hands the spinner
+        self,
+        message: str,
+        *,
+        stream: TextIO | None = None,
+        environ: dict[str, str] | None = None,
+        interval: float = 0.2,
+        clock: Callable[[], float] | None = None,
+        frames: Sequence[str] = _SPIN_FRAMES,
+        threaded: bool = True,
+    ) -> None:
+        """Bind the spinner to a stream, an interval and an injectable clock.
+
+        ``threaded`` starts the animation on a background thread so the caller's
+        own blocking wait just runs; a caller that already drives its own loop
+        (such as ``follow --watch``, which rewrites its result lines on the very
+        stream the spinner shares) passes ``threaded=False`` and calls
+        :meth:`pulse` and :meth:`clear` by hand, so the spinner and the result
+        lines never race.
+        """
+        self._message = message
+        self._stream = stream if stream is not None else sys.stderr
+        self._interval = max(interval, 0.0)
+        self._clock = clock or time.monotonic
+        self._frames = tuple(frames)
+        self._frame_index = 0
+        self._started = self._clock()
+        self._thread: threading.Thread | None = None
+        self._done = False
+        self._threaded = threaded
+        self._environment = environ if environ is not None else os.environ
+        self._colour = cli_view.colour_allowed(stream=self._stream, environ=self._environment)
+        # The indicator is only for a person at a terminal; a piped stream gets
+        # nothing, so ``dev-org … | cat`` stays byte-identical to no spinner.
+        # Colour (and with it the escape codes) additionally respect ``NO_COLOR``,
+        # so motion survives there even though the colour does not.
+        # RULE: a piped or piped-to stream never draws a spinner
+        try:
+            self._enabled = bool(self._stream.isatty())
+        except AttributeError, OSError, ValueError:
+            self._enabled = False
+        if not self._enabled:
+            self._colour = False
+
+    # ------------------------------------------------------------------
+    # The context-manager lifecycle
+    # ------------------------------------------------------------------
+
+    def __enter__(self) -> Spinner:  # noqa: PYI034 - the thread starts only when enabled, self is still returned
+        """Start the animation (a no-op when the stream is not a terminal)."""
+        if self._enabled and self._threaded:
+            self._thread = threading.Thread(target=self._loop, daemon=True, name="dev-org-spinner")
+            self._thread.start()
+        return self
+
+    def __exit__(self, _exc_type: object, _exc: object, _tb: object) -> None:
+        """End the indicator and journal the elapsed time on the way out."""
+        self.done()
+
+    # ------------------------------------------------------------------
+    # The animation
+    # ------------------------------------------------------------------
+
+    def update(self, message: str | None = None, *, text: str | None = None) -> None:
+        """Change the message the spinner shows, at the next frame.
+
+        ``message`` and the keyword ``text`` are aliases, so a caller picks
+        whichever reads naturally. Nothing is redrawn here; the running thread
+        (or the next hand-driven :meth:`pulse`) picks the new message up, so
+        the spinner and the stream stay single-writer.
+        """
+        next_message = message if message is not None else text
+        if next_message is not None:
+            self._message = next_message
+
+    def pulse(self) -> None:
+        """One frame forward, rewritten in place: frame, message, live timer.
+
+        Hand-driven animation for a caller that coordinates :meth:`clear` and
+        :meth:`pulse` around its own result lines; a threaded spinner draws
+        this from its background loop instead. A safe no-op when the stream is
+        not a terminal.
+        """
+        if not self._enabled:
+            return
+        frame = self._frames[self._frame_index % len(self._frames)]
+        self._frame_index += 1
+        elapsed = self._clock() - self._started
+        line = f"{frame} {self._message}… {_elapsed(elapsed)}"
+        if self._colour:
+            line = f"\033[{_SPIN_COLOUR}m{line}\033[0m"
+        self._write(line)
+
+    def clear(self) -> None:
+        """Overwrite the spinner line with spaces, so a result line starts clean.
+
+        A no-op when nothing was ever drawn, so ``done()`` and a caller that
+        clears before each result line do not write to a pipe.
+        """
+        if not self._enabled:
+            return
+        self._write(" " * 60)
+
+    def done(self) -> None:
+        """Stop the animation, clear its line, and print ``… done in <elapsed>``.
+
+        Idempotent: called once from ``__exit__`` and once by a caller that
+        also wants to name the moment, the second call prints nothing. The
+        elapsed time is read from the same injected clock as the wait, so it
+        is the duration of the wait, never a guess.
+        """
+        if self._done:
+            return
+        self._done = True
+        if self._thread is not None:
+            self._thread.join(timeout=max(self._interval * 2, 0.05))
+        if not self._enabled:
+            return
+        self.clear()
+        self._finish(self._message)
+
+    def _finish(self, message: str) -> None:
+        """Print the journaled duration of one finished wait (idempotent by done)."""
+        elapsed = self._clock() - self._started
+        when = cli_view.duration(elapsed)
+        # RULE: a finished wait journals its elapsed time
+        self._write(f"… {message} done in {when}")
+
+    def _loop(self) -> None:
+        """The background animation: pulse the one line until told to stop."""
+        while not self._done:
+            self.pulse()
+            time.sleep(self._interval)
+
+    def _write(self, line: str) -> None:
+        """Write one spinner line ending in a carriage return, flushed at once."""
+        self._stream.write(f"\r{line}\r")
+        self._stream.flush()
+
+
+def _elapsed(seconds: float) -> str:
+    """A live waiting time in ``M:SS`` (or ``H:MM:SS`` past the hour): ``0:34``."""
+    whole = max(int(seconds), 0)
+    hours, rest = divmod(whole, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes}:{secs:02d}"
+
+
+def spinner(  # noqa: PLR0913 - one keyword per seam the helper passes through
+    message: str,
+    *,
+    stream: TextIO | None = None,
+    environ: dict[str, str] | None = None,
+    interval: float = 0.2,
+    clock: Callable[[], float] | None = None,
+    frames: Sequence[str] = _SPIN_FRAMES,
+    threaded: bool = True,
+) -> Spinner:
+    """One shared live waiting indicator, as a context manager (CLI-R5).
+
+    ``with spinner("waiting for GH-403…") as s:`` runs the braille rotation
+    and a live ``M:SS`` timer on stderr while the body waits; ``s.done()``
+    prints ``… done in <elapsed>``. When the stream is not a terminal nothing
+    is drawn at all. The same parameters as :class:`Spinner` let a test hand
+    it a fake stream, a stepped clock and a small interval.
+    """
+    return Spinner(
+        message,
+        stream=stream,
+        environ=environ,
+        interval=interval,
+        clock=clock,
+        frames=frames,
+        threaded=threaded,
+    )
 
 
 def render_error(error: CliError) -> None:
@@ -284,6 +492,7 @@ __all__ = [
     "CliError",
     "Code",
     "Exit",
+    "Spinner",
     "checked",
     "end_on_closed_stdout",
     "error_object",
@@ -299,6 +508,7 @@ __all__ = [
     "render_error",
     "result",
     "run",
+    "spinner",
     "text_arg",
     "unreachable",
     "usage",
