@@ -27,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 import xml.etree.ElementTree as ET
 from contextlib import suppress
@@ -79,6 +80,26 @@ ENGINE_BUDGET_S = 30 * 60
 # LABEL_PARTIAL and LABEL_NEEDS_SPLIT, the names callers already use):
 # partial says the delivery is not complete, needs:split says the work
 # ran out of time and the issue must be split.
+
+#: How long one documented project check may run before the delivery gives up.
+#: Derived from measurement, never hand-tuned: the host's own suite is the thing
+#: verified here, so the bound must cover the suite's latest measured duration
+#: or every deliverable that grows the suite fails verification (a stranding
+#: mechanism). Measured 2026-12-10: the full local ``dev-org check`` took ~736 s
+#: and two deliveries timed out at exactly 600 s (t-GH-404, t-GH-432), so the
+#: old fixed 600 s bound was already below the suite it was meant to gate.
+#: ``30 * 60`` (1800 s) covers that measurement with margin and gives the next
+#: suites room to grow. Tests mirror this derivation: the constant must never
+#: fall below the recorded baseline (see tests/test_delivery.py) and a check
+#: that outgrows a stricter bound still passes (t-GH-633).
+VERIFY_BUDGET_S = 30 * 60
+
+#: The legacy bound this constant replaces, kept for the regression test that
+#: proves a check outgrowing it now passes (t-GH-633). The 2026-12-10 23:00
+#: watch timed two deliveries out at exactly this figure; the constant is the
+#: documented record of what no longer holds, so the regression has a number to
+#: beat instead of a magic literal.
+_LEGACY_VERIFY_BOUND_S = 600
 
 #: The state field value that closes an issue on the board (GIT-R24 step 1).
 #: Provider-neutral: the adapter maps it to the board's own "closed" word.
@@ -190,12 +211,6 @@ class DeliveryError(RuntimeError):
 class DeliveryRunner:
     """Run one issue through a real engine to a real PR."""
 
-    #: How long one documented verification command may run (t-GH-633).
-    #: The full `dev-org check` on this repository measured ~736 s on
-    #: 2026-12-10 after the suite outgrew the old 600 s bound, so the bound
-    #: must cover growth; 1800 s is three times the measured duration.
-    _VERIFY_TIMEOUT_S = 1800
-
     def __init__(  # noqa: PLR0913 - the six delivery bindings plus the worktree root, the event sink and the delivery identity
         self,
         *,
@@ -204,7 +219,7 @@ class DeliveryRunner:
         engine: EngineAdapter,
         engine_budget_s: int = ENGINE_BUDGET_S,
         verify_commands: tuple[str, ...] = (),
-        verify_timeout_s: int = _VERIFY_TIMEOUT_S,
+        verify_budget_s: int = VERIFY_BUDGET_S,
         worktrees_root: pathlib.Path | None = None,
         risk_classifier: RiskClassifier | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
@@ -229,7 +244,12 @@ class DeliveryRunner:
         (its AGENTS.md / CI gates), chosen by the caller, that the runner
         executes on the delivery branch before opening the PR. Their result
         is measured and reported in the PR body, so "verified" is a number,
-        not a claim. ``risk_classifier`` decides the change's risk class
+        not a claim. ``verify_budget_s`` is how long one such check may run
+        before the runner gives up on it; it derives from the suite's own
+        measured duration (t-GH-633) and defaults to the documented
+        ``VERIFY_BUDGET_S``, so a check that outgrows the suite's strictest
+        bound still completes instead of being silently timed out.
+        ``risk_classifier`` decides the change's risk class
         from the branch's paths and the issue's labels (issue #262); it
         defaults to the built-in versioned rules. ``engine_name`` and
         ``model`` are the delivery's own record of the engine and the model
@@ -252,7 +272,7 @@ class DeliveryRunner:
         self.model = model or "unknown"
         self.engine_budget_s = engine_budget_s
         self.verify_commands = verify_commands
-        self.verify_timeout_s = verify_timeout_s
+        self.verify_budget_s = verify_budget_s
         self.risk_classifier = risk_classifier or RiskClassifier()
         self.event_sink = event_sink
 
@@ -1417,25 +1437,52 @@ class DeliveryRunner:
         branch checked out, so the result is the project's real gates, not a
         claim. A failure is reported, never hidden; a project with no
         documented checks is reported as such (no verification is invented).
+        Each check runs within ``verify_budget_s`` (derived from the suite's
+        own measured duration, t-GH-633); a check that outruns that budget is
+        reported as a failed check carrying a timeout line, never silently
+        dropped and never left to take the loop down. The budget itself is
+        reported alongside each result the way the result tail is, so a
+        check that comes near it is visible, not silent.
         """
         results: list[dict[str, object]] = []
         for command in self.verify_commands:
             # The commands are the caller's own documented project gates
             # (verify_commands is injected by the CLI); running them is the
             # point, so shell=True is the caller's explicit choice.
-            done = subprocess.run(  # noqa: S602 - the caller's own documented project gate
-                command,
-                shell=True,
-                cwd=self._active_dir(),
-                capture_output=True,
-                text=True,
-                timeout=self.verify_timeout_s,
-                check=False,
-            )
+            started = time.monotonic()
+            try:
+                done = subprocess.run(  # noqa: S602 - the caller's own documented project gate
+                    command,
+                    shell=True,
+                    cwd=self._active_dir(),
+                    capture_output=True,
+                    text=True,
+                    timeout=self.verify_budget_s,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired as timeout:
+                # A check that outran its budget is a failed check, not a crash:
+                # the delivery keeps moving and the PR reports the timeout, so
+                # the loop cannot be stranded by the very bound it sets.
+                elapsed = time.monotonic() - started
+                results.append(
+                    {
+                        "command": command,
+                        "passed": False,
+                        "timeout": True,
+                        "elapsed_s": round(elapsed),
+                        "budget_s": self.verify_budget_s,
+                        "tail": [f"timed out after {self.verify_budget_s}s ({timeout!r})"],
+                    }
+                )
+                continue
+            elapsed = time.monotonic() - started
             results.append(
                 {
                     "command": command,
                     "passed": done.returncode == 0,
+                    "elapsed_s": round(elapsed),
+                    "budget_s": self.verify_budget_s,
                     "tail": (done.stdout or done.stderr).strip().splitlines()[-6:],
                 }
             )
@@ -1443,6 +1490,7 @@ class DeliveryRunner:
             "branch": branch,
             "results": results,
             "ran_any": bool(self.verify_commands),
+            "budget_s": self.verify_budget_s,
         }
 
     def _pr_title(self, title: str, *, draft: bool) -> str:
@@ -2367,7 +2415,9 @@ def _verification_text(verification: dict[str, object]) -> str:
 
     Each documented command that ran is listed with its result; a failure is
     shown as failed, and a project with no documented checks is reported as
-    such — verification is never invented.
+    such — verification is never invented. The verification budget each check
+    ran under is reported here the way each result's tail is, so a check that
+    comes near (or outruns) its bound is visible, not silent (t-GH-633).
     """
     raw_results = verification.get("results", [])
     if not isinstance(raw_results, list) or not raw_results:
@@ -2377,6 +2427,7 @@ def _verification_text(verification: dict[str, object]) -> str:
             "The project's own checks run in CI on this branch "
             "(dev-org's delivery does not invent a local pass)."
         )
+    budget = verification.get("budget_s")
     lines: list[str] = []
     for raw in raw_results:
         if not isinstance(raw, dict):
@@ -2386,9 +2437,16 @@ def _verification_text(verification: dict[str, object]) -> str:
         tail_lines = tail_raw if isinstance(tail_raw, list) else []
         tail = "\n".join(str(line) for line in tail_lines)
         status = "passed" if raw.get("passed") else "FAILED"
-        lines.append(f"- `{command}`: {status}")
+        elapsed = raw.get("elapsed_s")
+        if raw.get("timeout"):
+            label = f"timed out (bounded by {raw.get('budget_s') or '?'}s)"
+        else:
+            label = f"{elapsed}s" if isinstance(elapsed, int) else "measured"
+        lines.append(f"- `{command}`: {status} in {label}")
         if tail:
             lines.append(f"  ```\n{tail}\n  ```")
+    if budget:
+        lines.append(f"Verification bound: {budget}s (derived from the suite's measured duration).")
     return "\n".join(lines)
 
 
@@ -2396,6 +2454,7 @@ __all__ = [
     "LABEL_NEEDS_SPLIT",
     "LABEL_PARTIAL",
     "TRAILER_KEYS",
+    "VERIFY_BUDGET_S",
     "DeliveryError",
     "DeliveryGateway",
     "DeliveryRunner",

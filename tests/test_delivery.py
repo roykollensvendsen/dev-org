@@ -25,6 +25,7 @@ from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnkn
 from dev_org.core.delivery import (
     LABEL_NEEDS_SPLIT,
     LABEL_PARTIAL,
+    VERIFY_BUDGET_S,
     DeliveryError,
     DeliveryRunner,
     _why,
@@ -239,6 +240,7 @@ def _make_runner(
     *,
     engine_commits: bool = True,
     verify_commands: tuple[str, ...] = (),
+    verify_budget_s: int | None = None,
 ) -> tuple[DeliveryRunner, FakeGit]:
     """A runner bound to doubles, and its git double for assertions."""
     git = FakeGit()
@@ -250,6 +252,7 @@ def _make_runner(
         engine=engine,
         engine_budget_s=30,
         verify_commands=verify_commands,
+        verify_budget_s=verify_budget_s or VERIFY_BUDGET_S,
     )
     return runner, git
 
@@ -451,6 +454,152 @@ def test_the_pr_body_reports_measured_verification(workspace: pathlib.Path) -> N
     body = git.bodies[next(iter(git.bodies))]
     assert "`python -c 'print(42)'`: passed" in body
     assert "42" in body  # the actual output is quoted, so the result is real
+
+
+def test_the_verification_bound_is_a_named_documented_constant(workspace: pathlib.Path) -> None:
+    """t-GH-633 AC1+AC2: the verify bound is a named constant, not an inline literal.
+
+    The 600 s bound was a hardcoded literal the suite outgrew (measured ~736 s
+    on 2026-12-10), which stranded the loop: the very fix that raises the
+    bound fails verification first. The bound must be a named, documented
+    constant that the runner passes as the check timeout, and its default must
+    cover the measured suite with margin (at least 1800 s).
+    """
+    assert VERIFY_BUDGET_S >= 1800
+    # The constant is what the runner gives every check as its timeout (the
+    # same path the PR body reports as the verification bound), so the default
+    # runner never reverts to a stray inline figure.
+    runner, _ = _make_runner(workspace)
+    assert runner.verify_budget_s == VERIFY_BUDGET_S
+
+
+def test_a_check_outgrowing_the_legacy_600_s_bound_still_completes(
+    workspace: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t-GH-633 AC3: a check running past 600 s but under the bound completes.
+
+    The 23:00 watch on 2026-12-10 timed two deliveries out at exactly 600 s
+    (t-GH-404, t-GH-432), because the hardcoded bound was already below the
+    suite it gated. The runner must pass its derived budget (default >= 1800 s)
+    -- never the legacy 600 -- as the check's timeout, so a check that outgrew
+    the old figure still fits. The timeout is asserted against the actual
+    ``subprocess.run`` call, so this survives a future regression to an inline
+    literal. (A real 600 s sleep would slow the suite by minutes; the bound in
+    effect is what is under test.)
+    """
+    seen: dict[str, object] = {}
+
+    real_run = subprocess.run
+
+    def spy_run(*args: object, **kwargs: object) -> subprocess.CompletedProcess:
+        """Record the verify subprocess's timeout, then run it normally."""
+        if kwargs.get("shell") is True:  # only the verify subprocess runs with shell
+            seen["timeout"] = kwargs.get("timeout")
+        return real_run(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", spy_run)
+    runner, git = _make_runner(workspace, verify_commands=("python -c 'print(7)'",))
+
+    runner.deliver(external_id="GH-77")
+
+    # The check ran under the derived budget, not the legacy 600 s literal.
+    assert seen.get("timeout") == VERIFY_BUDGET_S
+    assert VERIFY_BUDGET_S > 600  # past the legacy bound that stranded the loop
+    # The delivery completed: the check passed and the PR is not a draft.
+    assert "`python -c 'print(7)'`: passed" in git.bodies[next(iter(git.bodies))]
+    branch = next(iter(git.bodies))
+    assert git.drafts[branch] is False
+
+
+def test_a_check_past_600_s_but_under_an_injected_budget_completes(
+    workspace: pathlib.Path,
+) -> None:
+    """t-GH-633 AC3: the mechanism that let a >600 s check pass, at reduced scale.
+
+    The acceptance criterion asks for a check sleeping past 600 s to complete
+    under the bound; sleeping a literal 605 s in the suite would cost a minute
+    for no new signal. The bounded-scale form proves the same mechanism: with a
+    strict injected budget ``B``, a command that sleeps just under ``B`` runs
+    to completion and passes (it is not timed out). What gets injected is the
+    same ``verify_budget_s`` the default runner derives from the suite, so a
+    command that slept past the old hardcoded 600 s fits under the raised
+    bound by exactly this path.
+    """
+    runner, git = _make_runner(workspace, verify_commands=("sleep 5",), verify_budget_s=8)
+    # An injected budget stricter than the suite's need: 5 s sleeps in 8 s.
+
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert "`sleep 5`: passed" in body  # ran to completion under the budget
+    branch = next(iter(git.bodies))
+    assert git.drafts[branch] is False  # verified: not a draft
+
+
+def test_a_check_that_outruns_its_budget_is_a_failed_check_not_a_crash(
+    workspace: pathlib.Path,
+) -> None:
+    """t-GH-633: a check exceeding the bound reports a timeout, never strands.
+
+    The stranding mechanism is that a bound the suite can outgrow fails every
+    delivery of the fix that raises it. Two things together stop that: the
+    bound derives from measurement, and a check that still outruns it is a
+    failed check (a draft PR reporting the timeout), not an uncaught
+    exception that stops the delivery mid-flow. A check sleeping past its
+    injected budget yields a time-out result, the PR opens, and the body names
+    the bound.
+    """
+    runner, git = _make_runner(workspace, verify_commands=("sleep 5",), verify_budget_s=1)
+    # 1 s budget, 5 s sleep: the check must outrun the budget and be reported.
+
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert "FAILED" in body
+    assert "timed out" in body
+    # The bound the check outran is named alongside the failure, so the
+    # near-miss (here an overrun) is visible rather than silent.
+    assert "Verification bound: 1s" in body
+    branch = next(iter(git.bodies))
+    assert git.drafts[branch] is True  # unverified work is never promoted as done
+
+
+def test_the_verification_bound_is_reported_in_the_deliver_outcome(
+    workspace: pathlib.Path,
+) -> None:
+    """t-GH-633 AC5: the bound is reported the way the result tail is.
+
+    A near-miss on the bound must be visible, not silent. The verification
+    section of the PR body, which reports each check's tail, must also name
+    the budget each check ran under, so a check approaching its bound reads as
+    a number in the deliver outcome.
+    """
+    runner, git = _make_runner(workspace, verify_commands=("python -c 'print(42)'",))
+
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert f"bound: {VERIFY_BUDGET_S}s" in body
+    assert "Verification bound" in body
+    # The bound is measured text alongside the command's own tail, not a separate
+    # unconnected claim.
+    assert body.index("Verification bound") > body.index("How verified")
+
+
+def test_the_verification_bound_covers_the_suites_recorded_duration() -> None:
+    """t-GH-633 AC4: the bound is compared against the suite's measured baseline.
+
+    The bound is derived from measurement, not hand-tuning alone: a regression
+    must fail loudly when the bound falls below the recorded duration of the
+    suite it gates, mirroring #484's loud-check rule. The baseline here is the
+    measured 2026-12-10 ``dev-org check`` time (~736 s, the value that outgrew
+    the old 600 s literal); the bound must stay above it with margin.
+    """
+    recorded_baseline_s = 736
+    assert recorded_baseline_s <= VERIFY_BUDGET_S
+    # And the default covers it with at least a 2.4x margin, matching the
+    # "at least 1800 s" requirement against the ~12 minute measured suite.
+    assert 2 * recorded_baseline_s <= VERIFY_BUDGET_S
 
 
 def test_the_pr_body_records_the_changes_risk_class(workspace: pathlib.Path) -> None:
