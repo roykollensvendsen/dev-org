@@ -1,7 +1,7 @@
 ---
 name: dev-org-delivery-verification
 description: Verify a dev-org delivery before opening or merging its PR — the checks that catch a broken or half-finished delivery that lint alone misses. Use before opening any PR from a delivery worktree (loop-delivered or hand-built), when a delivery's CI is red, and when a delivery was aborted and its work preserved. Skip for a trivial doc-only change whose gates are already green.
-last_reviewed: 2026-12-09 (help-text drift lesson: documented console blocks must travel with the output change, t-GH-397/#582)
+last_reviewed: 2026-12-10 (pre-push gate in full; help-text drift 09.12; worktree-venv fallback and editor trap)
 ---
 
 # Verify a dev-org delivery before it opens or merges
@@ -41,6 +41,21 @@ worktree with its own `.venv` synced (`uv sync --locked --all-extras`):
    reshaped the help texts, README still showed the old `dev-org log --help`
    block, and CI failed exactly here; the fix was a docs commit on the same
    branch, verified by this same test before pushing.
+
+3b. **The pre-push gate must go green in full, and the final line is read.**
+   `uv run ruff check src tests` is green only when ruff prints `All checks passed!`
+   (or "Found 0 errors") — a "`N` fixable" suggestion line means one error is still
+   open. Observed 2026-12-10: a branch was pushed twice with "1 fixable" on the
+   table; CI's lint step failed in 35 s both times. Same for `ruff format --check`
+   ("would be reformatted" for nothing must not print). When the worktree's own
+   `.venv` cannot be created (disk full, tmpfs quota — check `df -h / /tmp` first),
+   fall back to the rig's venv + `PYTHONPATH=src`: run ruff and pytest with the rig's
+   binaries. Before pushing, fetch+rebase onto the remote branch: the watch rebases
+   active PR branches onto new main, so a local branch falls behind in minutes.
+   A manual `rebase --continue` on the headless rig must run with
+   `GIT_EDITOR=true EDITOR=true VISUAL=true git -c core.hooksPath=/dev/null -c
+   core.editor=true rebase --continue` — the installed `code --wait` editor otherwise
+   never closes and the rebase hangs forever (09.12).
 4. The full suite: `uv run python -m pytest -q`. A delivery is not verified
    by its own new tests alone; it must not break the other deliveries'
    tests (shared read paths, CI workflow files, board selection).
