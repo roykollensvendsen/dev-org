@@ -424,34 +424,37 @@ def test_wait_and_commit_rescues_work_when_the_budget_runs_out(tmp_path) -> None
         ["git", "status", "--porcelain"], cwd=tmp_path, capture_output=True, text=True, check=False
     ).stdout.strip()
     assert status == ""  # nothing left uncommitted
-    # The rescue commit subject satisfies conventional-commits (capitalized,
-    # crate-ci/committed), so the delivery's commits check does not fail on
-    # the engine's own rescue (issue #185).
+    # The leftover commit is dev-org's own: its fixed subject (GIT-R8/GIT-E10)
+    # ends with the branch slug, carries no issue identifier in the subject,
+    # and passes the conventional-commits check the delivery's commits CI runs.
     subject = subprocess.run(
         ["git", "log", "-1", "--format=%s"], cwd=tmp_path, capture_output=True, text=True, check=False
     ).stdout.strip()
-    assert subject.startswith("feat: Deliver ")
+    assert subject.startswith("chore: Keep unfinished work on ")  # GIT-R4: dev-org writes it, not the engine
 
 
 # The long issue title that triggered the report: naming the issue in the
 # subject made it longer than conventional-commits' 72 chars, failing the
-# delivery's own commits CI check.
+# delivery's own commits CI check. GIT-R8 removes the subject-from-title
+# entirely: dev-org's own commit no longer embeds the title.
 _LONG_TITLE = "Scope and redact transcript reads instead of printing engine inputs directly"
 
 
-def test_rescue_subject_stays_within_the_commit_length_limit(tmp_path) -> None:
-    """A long-titled issue yields a ≤72-char rescue subject on both paths.
+def test_leftover_message_is_the_fixed_git_e10_commit(tmp_path) -> None:
+    """Work the engine left uncommitted is committed dev-org's fixed GIT-E10 way.
 
-    When the issue title is long, the rescue subject must stay within the
-    conventional-commits subject limit (committed.toml subject_length=72),
-    or the delivery's own commits check blocks the PR (issue #204). The
-    subject names the issue but truncates the title at a word boundary; the
-    task id is always kept, so the issue identity is not lost.
+    GIT-R8: when an attempt ends with changes the engine did not commit,
+    dev-org commits them under the fixed message of GIT-E10, staging only the
+    files the engine was seen to touch (DEL-R13). The subject ends with the
+    branch's slug and names no issue; the body states the reason (`ran out of
+    its 30 minutes` for a budget expiry, `ended in time` otherwise), the issue
+    and the file list. The old subject-from-title (a `feat: Deliver <id>:
+    <title>` cut to fit) is gone, so a long title can never overflow the
+    72-char limit or leak the issue identifier into the subject (issues #204,
+    #227, GIT-R4).
     """
-    # The full-title subject really would overflow, so the truncation matters.
-    assert len(f"feat: Deliver t-GH-204: {_LONG_TITLE}") > 72
 
-    def run_scenario(*, budget_reached_path: bool) -> str:
+    def run_scenario(*, budget_reached_path: bool) -> tuple[str, str]:
         # The scratch git copy is reused across both scenarios, so reset it
         # before each so the second run starts from a fresh bare init.
         for child in tmp_path.iterdir():
@@ -473,42 +476,53 @@ def test_rescue_subject_stays_within_the_commit_length_limit(tmp_path) -> None:
         (tmp_path / "src" / "work.py").write_text("written, never committed\n")
 
         async def scenario() -> str:
-            if budget_reached_path:
-                # Budget-end rescue (_wait_and_commit): the session stays alive
-                # past the whole budget, leaving uncommitted work to be rescued
-                # as a partial delivery.
-                session = asyncio.get_running_loop().create_task(asyncio.sleep(30))
-                return await adapter._wait_and_commit(  # noqa: SLF001 - direct contract test
-                    task=task, budget="1s", workspace=str(tmp_path), session_done=session
-                )
-            # Finalize rescue (_finalize): a finished session with leftover work.
-            return "finalize-path"
+            # Budget-end rescue (_wait_and_commit): the session stays alive past
+            # the whole budget, leaving uncommitted work to be rescued as a
+            # partial delivery.
+            session = asyncio.get_running_loop().create_task(asyncio.sleep(30))
+            return await adapter._wait_and_commit(  # noqa: SLF001 - direct contract test
+                task=task, budget="1s", workspace=str(tmp_path), session_done=session
+            )
 
         if budget_reached_path:
             try:
                 asyncio.run(scenario())
             except DeliveryPartialError as caught:
-                return caught.commit
+                return caught.commit, "BudgetExpired-but-partial"
             msg = "expected the budget-reached rescue to signal a partial delivery"
             raise AssertionError(msg)
-        return adapter._finalize(  # noqa: SLF001 - direct contract test
+        # Ended-in-time rescue (_finalize): a finished session with leftover work.
+        head = adapter._finalize(  # noqa: SLF001 - direct contract test
             task,
             str(tmp_path),
             adapter._git_runner(str(tmp_path)),  # noqa: SLF001
             base_sha=_git_rev(tmp_path, "main"),
             touched={"src/work.py"},
         )
+        return head, "ended-in-time"
 
-    # Both rescue-commit paths produce a commit whose subject fits the limit.
     for budget_reached_path in (True, False):
         result = run_scenario(budget_reached_path=budget_reached_path)
-        assert result  # a commit sha the rescue produced
-        subject = subprocess.run(
-            ["git", "log", "-1", "--format=%s"], cwd=tmp_path, capture_output=True, text=True, check=False
+        head = result[0]
+        assert head  # a commit sha the leftover produced
+        full = subprocess.run(
+            ["git", "log", "-1", "--format=%B"], cwd=tmp_path, capture_output=True, text=True, check=False
         ).stdout.strip()
-        assert subject.startswith("feat: Deliver ")
+        # The fixed GIT-E10 subject: chore, imperative, ends with the slug,
+        # no issue identifier, within the conventional-commits 72-char limit.
+        subject = full.splitlines()[0]
+        assert subject.startswith("chore: Keep unfinished work on ")
         assert len(subject) <= 72, subject
-        assert "t-GH-204" in subject  # the issue identity is never lost
+        assert "t-GH-204" not in subject  # GIT-R4: no internal identifier in dev-org's own subject
+        # The fixed body names the issue and lists only the touched files; the
+        # reason is the one the attempt ended with (GIT-R8).
+        assert "on issue #204" in full
+        assert "- src/" in full
+        assert "dev-org wrote this message; no model did." in full
+        expected_reason = "ran out of its 30 minutes" if budget_reached_path else "ended in time"
+        assert expected_reason in full
+        # dev-org judges no type and writes no model's words into the message.
+        assert "Deliver" not in full.splitlines()[0]
         if shutil.which("committed"):
             # The same linter CI runs accepts the subject: the length and
             # capitalization rules are what keep a delivery's own commits
@@ -524,7 +538,7 @@ def test_rescue_subject_stays_within_the_commit_length_limit(tmp_path) -> None:
                     "-",
                     "--no-merge-commit",
                 ],
-                input=f"{subject}\n\nA rescue commit.\n",
+                input=f"{subject}\n\n{full}\n",
                 cwd=tmp_path,
                 capture_output=True,
                 text=True,
