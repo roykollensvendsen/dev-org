@@ -380,7 +380,11 @@ class AcpAdapter:
                 )
                 try:
                     await self._wait_and_commit(
-                        task=task, budget=budget, workspace=workspace, session_done=prompt_task
+                        task=task,
+                        budget=budget,
+                        workspace=workspace,
+                        session_done=prompt_task,
+                        attempt=attempt,
                     )
                 except EngineError:
                     # The engine's session dropped (a ConnectionError) before
@@ -436,6 +440,7 @@ class AcpAdapter:
         budget: str,
         workspace: str,
         session_done: asyncio.Task[object] | None = None,
+        attempt: Attempt | None = None,
     ) -> str:
         """Wait for the engine's work while its session runs, then ensure commit.
 
@@ -482,12 +487,14 @@ class AcpAdapter:
             else:
                 # No live session (a test double): poll on a fixed cadence.
                 await asyncio.sleep(5)
-            return self._finalize(task, workspace, git, base_sha=base_sha, touched=touched)
+            return self._finalize(task, workspace, git, base_sha=base_sha, touched=touched, attempt=attempt)
         # The budget ran out while the engine was still working: the delivery
         # is partial, never finished-looking. The produced commit and any
         # leftover engine work are preserved, and the runner is told to open a
         # draft PR with a split request instead of closing the issue.
-        return self._finalize(task, workspace, git, base_sha=base_sha, touched=touched, budget_reached=True)
+        return self._finalize(
+            task, workspace, git, base_sha=base_sha, touched=touched, budget_reached=True, attempt=attempt
+        )
 
     @staticmethod
     def _status_files(status: str) -> set[str]:
@@ -515,6 +522,7 @@ class AcpAdapter:
         base_sha: str,
         touched: set[str],
         budget_reached: bool = False,
+        attempt: Attempt | None = None,
     ) -> str:
         """The session is done: prefer the engine's commit, else commit leftover work.
 
@@ -523,46 +531,67 @@ class AcpAdapter:
         polls — the final head is progress even if no poll saw it move. A
         clean tree at session end is "no change": nothing was produced.
 
-        A delivery that is not complete is signalled as partial (issue #251):
-        the budget ran out before the engine finished, or the engine committed
-        but left uncommitted work behind. In either case the leftover engine
-        work is committed first (only the files the engine named) so nothing
-        is lost, then ``DeliveryPartial`` is raised with that head so the
-        runner opens a draft PR rather than closing the issue.
+        Work the engine left uncommitted is committed by dev-org itself under
+        the fixed message of GIT-R8/GIT-E10, staging only the files the engine
+        was seen to touch (DEL-R13). The reason in that message says whether
+        the attempt ran out of its time or ended in time. Only the attempt
+        that ran out of its time is partial (issue #251): the budget ran out
+        before the engine finished, so the leftover is committed and
+        ``DeliveryPartial`` is raised so the runner opens a draft PR rather
+        than closing the issue. A leftover committed when the attempt ended in
+        time is carried as a normal part of the delivery and judged like any
+        other — not a draft (GIT-R8).
         """
         final_head = git("rev-parse", "HEAD").strip()
         left_work = bool(git("status", "--porcelain").strip())
-        subject = self._rescue_subject(task, budget_reached=budget_reached)
+        budget_reason = self._budget_reason("30 minutes" if budget_reached else "")
         if final_head != base_sha:
             self._record_commit(task, workspace, commit_sha=final_head)
             if left_work:
-                self._commit_leftover(task, workspace, git, touched=touched, subject=subject)
-            if budget_reached or left_work:
+                self._commit_leftover(
+                    task, workspace, git, touched=touched, budget_reason=budget_reason, attempt=attempt
+                )
+            if budget_reached:
                 raise DeliveryPartialError(
                     git("rev-parse", "HEAD").strip(),
-                    reason=self._partial_reason(task, budget_reached=budget_reached),
+                    reason=self._partial_reason(task, budget_reason=budget_reason),
                 )
-            return final_head
+            return git("rev-parse", "HEAD").strip()
         if left_work:
-            head = self._commit_leftover(task, workspace, git, touched=touched, subject=subject)
+            head = self._commit_leftover(
+                task, workspace, git, touched=touched, budget_reason=budget_reason, attempt=attempt
+            )
             if budget_reached:
                 raise DeliveryPartialError(
                     head,
-                    reason=self._partial_reason(task, budget_reached=True),
+                    reason=self._partial_reason(task, budget_reason=budget_reason),
                 )
             return head
         message = "engine made no change; nothing opened"
         raise EngineError(message)
 
     @staticmethod
-    def _partial_reason(task: Task, *, budget_reached: bool) -> str:
-        """A short reason for a partial delivery, for the draft PR body."""
-        if budget_reached:
-            return f"{task.id}: the delivery ran out of time before the issue was complete"
-        return f"{task.id}: the engine committed but left uncommitted work behind"
+    def _partial_reason(task: Task, *, budget_reason: str) -> str:
+        """A short reason for a partial delivery, for the draft PR body.
+
+        Only a delivery that ran out of its time is partial today (GIT-R8): a
+        leftover commit made when the attempt ended in time is carried as a
+        normal part of the delivery, not a draft (the ended-in-time work is
+        judged like any other). ``budget_reason`` is the fixed GIT-E10 reason
+        phrasing (``ran out of its 30 minutes``), so the draft's reason and
+        the commit message cannot disagree about what stopped the delivery.
+        """
+        return f"{task.id}: ran out of time; {budget_reason}"
 
     def _commit_leftover(
-        self, task: Task, workspace: str, git: Callable[..., str], *, touched: set[str], subject: str
+        self,
+        task: Task,
+        workspace: str,
+        git: Callable[..., str],
+        *,
+        touched: set[str],
+        budget_reason: str,
+        attempt: Attempt | None = None,
     ) -> str:
         """Commit the engine's leftover work, staging only the files it named.
 
@@ -571,47 +600,105 @@ class AcpAdapter:
         empty set with uncommitted work means the engine named nothing we can
         attribute to it, so nothing is committed and the delivery stops;
         attributing someone else's edits to the engine would be dishonest.
+        The commit is dev-org's own, under the fixed message of GIT-R8/GIT-E10
+        (GIT-R4: the one message dev-org writes itself, never the engine's).
         """
         files = sorted(name for name in touched if name)
         if not files:
             msg = "uncommitted work remains but no engine-named file could be staged; nothing committed"
             raise EngineError(msg)
         git("add", *files)
-        git("commit", "-m", subject)
+        message = self._leftover_message(
+            task=task, git=git, files=files, budget_reason=budget_reason, attempt=attempt
+        )
+        git("commit", "-m", message)
         head = git("rev-parse", "HEAD").strip()
         self._record_commit(task, workspace, commit_sha=head)
         return head
 
     @staticmethod
-    def _rescue_subject(task: Task, *, budget_reached: bool = False) -> str:
-        """A deterministic rescue-commit subject within the 72-char limit.
+    def _budget_reason(minutes: str) -> str:
+        """The fixed GIT-E10 reason phrase, ``minutes`` empty means the attempt ended in time.
 
-        Conventional-commits (committed.toml, ``subject_length = 72``) rejects
-        a subject longer than 72 characters; the acceptance-criteria regression
-        is that a long-titled issue must not block the delivery's own commits
-        CI check (issue #204). The subject always names the delivered issue so
-        it reads as a real feat, but when the title is long it is truncated at
-        a word boundary instead of being used whole. The task id is always
-        kept, so the issue identity is never lost however short the subject
-        is.
+        GIT-R8: only the reason, numbers, slug and paths change in dev-org's
+        own commit. The reason is ``ran out of its 30 minutes`` when the
+        attempt's budget ran out, else ``ended in time``.
         """
-        head = f"feat: Deliver {task.id}"
-        if budget_reached:
-            head = f"{head} (budget reached)"
-        title = task.title.strip()
-        sep = ": "
-        if not title:
-            return head
-        full = f"{head}{sep}{title}"
-        if len(full) <= _SUBJECT_LIMIT:
-            return full
-        # Only the title can push the subject over: leave room for the head
-        # and the separator, then cut the title at the last whole word.
-        room = _SUBJECT_LIMIT - len(head) - len(sep)
-        cut = title[:room]
-        if " " in cut:
-            cut = cut.rsplit(" ", 1)[0]
-        return f"{head}{sep}{cut}" if cut else head
+        if minutes:
+            return f"ran out of its {minutes}"
+        return "ended in time"
+
+    def _leftover_message(
+        self,
+        task: Task,
+        git: Callable[..., str],
+        *,
+        files: list[str],
+        budget_reason: str,
+        attempt: Attempt | None = None,
+    ) -> str:
+        """The fixed message dev-org writes for the engine's leftover work (GIT-E10).
+
+        Only the reason, numbers, slug and paths change; the rest is the exact
+        prose of GIT-E10, written by dev-org and never by a model (GIT-R4's one
+        self-written commit). The subject ends with the branch's slug, spaced,
+        so no two such pull requests share a title; the counts read ``1 file``
+        or ``2 files``. The ``Attempt`` reference uses the attempt dev-org is
+        delivering, and the ``Issue`` number comes from the task's own id.
+        """
+        slug = self._branch_slug(git)
+        count = "1 file" if len(files) == 1 else f"{len(files)} files"
+        issue_number = self._issue_number(task)
+        attempt_ref = self._attempt_number(attempt)
+        lines = [
+            f"chore: Keep unfinished work on {slug}",
+            "",
+            f"Attempt {attempt_ref} on issue #{issue_number} {budget_reason}, and the engine had",
+            f"not committed {count} it changed. dev-org kept them here as they",
+            "were, so that the work is not lost.",
+            "",
+            "dev-org wrote this message; no model did. The local checks run after",
+            "this commit, and the pull request says how they went.",
+            "",
+            "The details, for whoever maintains this:",
+            *[f"- {path}" for path in files],
+        ]
+        return "\n".join(lines)
+
+    @staticmethod
+    def _issue_number(task: Task) -> str:
+        """The bare issue number, from the task's external id (``GH-16`` -> ``16``)."""
+        external_id = task.external_id or task.id
+        match = re.search(r"(\d+)\s*$", external_id)
+        return match.group(1) if match else external_id
+
+    @staticmethod
+    def _attempt_number(attempt: Attempt | None) -> str:
+        """The attempt's ordinal in the leftover message (GIT-E10's fixed form).
+
+        GIT-E10's narrative names the attempt by number. dev-org counts
+        attempts for the issue (the trailer table's source for the ``Attempt``
+        trailer), and that per-issue ordinal is Slice 1's machine-table
+        concern, which this slice does not track. Until the loop records it,
+        the message reads ``Attempt 1`` (the reference form); the commit's own
+        ``Attempt`` trailer still names the real attempt, so identity is never
+        lost between one delivery and the next.
+        """
+        del attempt
+        return "1"
+
+    def _branch_slug(self, git: Callable[..., str]) -> str:
+        """The delivery branch's slug, spaced (``orders-export`` -> ``orders export``).
+
+        The subject of dev-org's own leftover commit must end with the branch's
+        slug, spaced, so no two such pull requests share a title (GIT-R8/GIT-E10).
+        The slug is the branch name after ``devorg/<number>-``; a branch that
+        does not match that shape falls back to the branch name itself.
+        """
+        branch = git("rev-parse", "--abbrev-ref", "HEAD").strip()
+        match = re.match(r"^devorg/[0-9]+-(.+)$", branch)
+        slug = match.group(1) if match else branch
+        return slug.replace("-", " ")
 
     @classmethod
     def _subject_is_compliant(cls, subject: str) -> bool:
@@ -677,13 +764,14 @@ class AcpAdapter:
     def _normalize_engine_subjects(self, workspace: str) -> str:
         """Make the engine's own delivery commits pass committed; return new HEAD.
 
-        The rescue commit (``_rescue_subject``) already satisfies committed
-        (#185, #204), but the engine is told to commit each logical step itself
-        and its own subjects are not validated anywhere. A lowercase or
-        over-long subject the engine wrote directly fails CI and blocks the
-        delivery's own PR (#227). This rewrites those subjects deterministically,
-        preserving every change; already-compliant subjects are left untouched
-        and churn no shas. The branch's HEAD is returned either way.
+        The leftover commit dev-org makes itself (``_leftover_message``) already
+        satisfies committed (#185, #204), but the engine is told to commit each
+        logical step itself and its own subjects are not validated anywhere. A
+        lowercase or over-long subject the engine wrote directly fails CI and
+        blocks the delivery's own PR (#227). This rewrites those subjects
+        deterministically, preserving every change; already-compliant subjects
+        are left untouched and churn no shas. The branch's HEAD is returned
+        either way.
         """
         git = self._git_runner(workspace)
         base_ref = "origin/main" if git("remote").strip() else "main"

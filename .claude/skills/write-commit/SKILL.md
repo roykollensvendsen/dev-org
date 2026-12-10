@@ -75,6 +75,12 @@ before the blog post usually credited for it. Neither GitHub nor gitk truncates 
 both clip by the width of the column, so the number is about reading, not
 about tooling.
 
+**The type follows what changed, never who made it.** A change to tests only
+is `test`, to documents only `docs`. The type describes the tree the commit
+touches, not the person, the role, or the tool that wrote it — so a commit
+delivered by an agent is still `feat`, `fix` or `test` according to what it
+changed (GIT-R6).
+
 **A specific verb beats a vague one.** "Refuse", "Pin", "Split", "Narrow",
 "Guard" say what happened; "Update", "Change", "Improve" could describe
 anything. This is guidance and not a rule: no published source names verbs to

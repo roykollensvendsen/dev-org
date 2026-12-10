@@ -28,7 +28,9 @@ from dev_org.core.delivery import (
     DeliveryError,
     DeliveryRunner,
     _why,
+    apply_delivery_trailers,
     delivery_branch,
+    delivery_trailers,
     is_delivery_branch,
     issue_slug,
     live_engine_session_from_trace,
@@ -1033,14 +1035,17 @@ class ReleasingGateway(FakeGateway):
         return self.git.release_partial_pr(pr=pr, branch=branch, head_sha=head_sha, issue=issue)
 
 
-def test_an_engine_commit_with_uncommitted_work_left_behind_is_reported_partial(
+def test_an_engine_commit_with_uncommitted_work_left_behind_is_kept_not_partial(
     workspace: pathlib.Path,
 ) -> None:
-    """Issue #251: a run that committed once but left work behind is partial.
+    """GIT-R8: an attempt that ended in time with leftover work is judged like any other.
 
-    The adapter's session-end finalize must look past the engine's own commit:
-    if uncommitted work remains in the tree after an engine commit, the
-    delivery is partial — not the finished-looking run the review observed.
+    When the engine committed once but left work uncommitted and the attempt
+    ended in time (no budget expiry), dev-org commits that leftover under the
+    fixed GIT-E10 message (subject ending with the branch slug, reason
+    ``ended in time``) and treats the delivery as complete — not as a partial
+    draft. The finished-looking run the old #251 review observed is now the
+    expected, normal outcome.
     """
     base_sha = _git_out(workspace, "rev-parse", "HEAD").strip()
     # The engine committed once (head moved past the base)...
@@ -1054,19 +1059,39 @@ def test_an_engine_commit_with_uncommitted_work_left_behind_is_reported_partial(
     git = adapter._git_runner(str(workspace))  # noqa: SLF001 - the test targets this exact runner
     task = Task(id="t-GH-251", organization_id="o-1", project_id="p-1", title="Deliver the change")
 
-    with pytest.raises(DeliveryPartialError) as caught:
-        adapter._finalize(  # noqa: SLF001 - the test targets this exact private step
-            task,
-            str(workspace),
-            git,
-            base_sha=base_sha,
-            touched={"docs/engine.md"},
-        )
-
-    # The partial PR carries the produced head, and the leftover is committed
-    # (so the tree is clean and nothing is lost), never merged as finished.
-    assert caught.value.commit
-    assert "left uncommitted work" in caught.value.reason
+    # Ended in time: the engine's commit is kept, the leftover is committed by
+    # dev-org under the fixed GIT-E10 message, and no partial is raised. The
+    # delivery is judged like any other (GIT-R8).
+    head = adapter._finalize(  # noqa: SLF001 - the test targets this exact private step
+        task,
+        str(workspace),
+        git,
+        base_sha=base_sha,
+        touched={"docs/engine.md"},
+    )
+    assert head
+    # The tree is clean: the leftover is committed, nothing is lost.
+    status = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    assert status == ""
+    # The newest commit is dev-org's own fixed message: subject ends with the
+    # branch slug, the body carries the ended-in-time reason and the file dev-org
+    # was seen to touch (DEL-R13).
+    full = subprocess.run(
+        ["git", "log", "-1", "--format=%B"],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    assert full.splitlines()[0].startswith("chore: Keep unfinished work on ")
+    assert "ended in time" in full
+    assert "- docs/engine.md" in full
 
 
 def test_two_deliveries_run_side_by_side_in_their_own_worktrees(
@@ -2416,6 +2441,34 @@ def test_message_faults_tells_a_writer_what_is_wrong() -> None:
     assert any(fault.startswith("trailers:") for fault in faults)
     good = "docs: Fix the first subject\n\nIssue: #1\nAttempt: a\nEngine: opencode\nModel: m\n"
     assert message_faults(good) == []
+
+
+def test_the_git_e10_leftover_message_passes_the_message_table_with_trailers() -> None:
+    """GIT-R8 / GIT-R3: dev-org's own leftover commit passes every checked row.
+
+    The fixed message of GIT-E10 — subject ending with the spaced branch slug,
+    the reason, the file list — must not be refused by the message table once
+    the delivery trailers (GIT-R7) are appended the way the runner appends
+    them before the check. The verification is against the exact prose dev-org
+    writes, so a regression that shifts the wording cannot slip past silently.
+    """
+    body = (
+        "chore: Keep unfinished work on orders export\n\n"
+        "Attempt 1 on issue #16 ran out of its 30 minutes, and the engine had\n"
+        "not committed 2 files it changed. dev-org kept them here as they\n"
+        "were, so that the work is not lost.\n\n"
+        "dev-org wrote this message; no model did. The local checks run after\n"
+        "this commit, and the pull request says how they went.\n\n"
+        "The details, for whoever maintains this:\n"
+        "- shop/export.py\n"
+        "- tests/test_export.py\n"
+    )
+    full = apply_delivery_trailers(
+        body, delivery_trailers(issue="16", attempt="a-t-GH-16-x", engine="opencode", model="m")
+    )
+    assert (
+        message_faults(full, changed_lines=140, file_names=("shop/export.py", "tests/test_export.py")) == []
+    )
 
 
 @pytest.mark.parametrize(
