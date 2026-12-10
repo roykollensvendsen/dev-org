@@ -99,7 +99,7 @@ def test_the_documentation_shows_at_least_one_command():
 
 @pytest.mark.skipif(shutil.which("dev-org") is None, reason="the command is not installed")
 @pytest.mark.parametrize(("page", "command", "expected"), CASES, ids=[c[1][:40] for c in CASES])
-def test_a_documented_command_prints_what_the_page_says(  # noqa: C901 - one branch per command family whose live output is not deterministic
+def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 - one branch per command family whose live output is not deterministic
     page: str, command: str, expected: str
 ):
     for prefix, tool in NEEDS_TOOL:
@@ -146,7 +146,7 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901 - one bra
     got_lines = got.splitlines()
     # `dev-org status` and `dev-org next` read the live board, so the issues
     # and counts they name are not deterministic; the shape of the view is.
-    if command in ("dev-org status", "dev-org next"):
+    if command in ("dev-org status", "dev-org next", "dev-org health"):
         first = got_lines[0] if got_lines else ""
         if command == "dev-org status":
             assert re.match(
@@ -155,6 +155,16 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901 - one bra
             for block in ("RUNNING", "CHECKING", "NEXT", "TODAY", "NEEDS YOU"):
                 assert any(line.startswith(f"{block} ") for line in got_lines), (
                     f"the overview must hold the {block} block:\n{got}"
+                )
+        elif command == "dev-org health":
+            # `health` reads the live board and the durable log, so what it
+            # names is not deterministic, and in CI a lost board is the shape
+            # it sees; the five rows of the tilsyn's agenda are the contract.
+            alarm = re.compile(r"^(BLOCKED|LOOP DOWN|HOLDING CLAIMS|SESSIONS BROKE):|\d+ need you$")
+            assert alarm.match(first), f"`health` must open with the count and the first alarm:\n{got}"
+            for row in ("sessions ", "next", "holds ", "chain", "last"):
+                assert any(line.startswith(row) for line in got_lines), (
+                    f"`health` must hold the {row.strip()} row:\n{got}"
                 )
         else:
             # A board that cannot be reached is an answer of its own: `next`

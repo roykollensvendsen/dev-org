@@ -7,6 +7,22 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- One screen answers the watch's agenda, `dev-org health` (issue #542, the
+  tilsyn post-mortem #540; CLI-R14 to CLI-R20): the read-only report names,
+  on a single screen, which delivery sessions are live and which are stale
+  views (a stale view still held by a live process is named as such), what
+  the loop would pick next and why, which open pull requests or branches
+  hold files with no live process behind them, the state of the priority-1
+  dependency chain (moving, blocked, or stuck), and the consolidated last
+  real event per session. Green is working, amber is attention, red is
+  broken; colour and the unicode marks appear only on a terminal without
+  `NO_COLOR`, and a pipe gets the ASCII marks and no escape codes (CLI-R5).
+  The live-vs-stale decision reuses the delivery process tags the night
+  blockage script and the watch search for, so health, the blockage script
+  and the watch agree on what "live" means. The 2-hourly tilsyn reads this
+  command first instead of grepping raw `follow.jsonl`, the greps the
+  observability post-mortem (#540) called out. Regression-tested in
+  `tests/test_health.py`.
 - One shared live waiting indicator, `dev_org.cli_shell.spinner(...)`
   (issue #532, epic #198; CLI-R5): a waiting command shows the braille
   rotation, its message and a live `M:SS` elapsed timer on stderr, where it is

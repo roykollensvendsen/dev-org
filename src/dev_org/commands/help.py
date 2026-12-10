@@ -41,6 +41,12 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
         "exit": "0 named a pick or said there is none; 3 the board cannot be read",
         "see_also": ("dev-org status", "dev-org deliver"),
     },
+    "health": {
+        "purpose": "one screen answers the tilsyn's agenda",
+        "examples": ("dev-org health",),
+        "exit": "0 printed, read-only, whether or not everything is well",
+        "see_also": ("dev-org status", "dev-org next"),
+    },
     "log": {
         "purpose": "what happened, newest last; --follow keeps reading",
         "examples": ("dev-org log", "dev-org log 13"),
