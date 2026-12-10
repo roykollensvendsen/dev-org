@@ -50,6 +50,7 @@ COMMAND_HELP: dict[str, str] = {
     "init": "map the repo, CI, board, and resources; establish project links",
     "inbox": "a session reads its own durable message inbox",
     "interrupt": "ask a running work --loop to stop gracefully at its next boundary",
+    "issue-check": "validate a body against the slice grammar before it enters the board",
     "knowledge": "share or query a durable knowledge item (experience memory)",
     "log": "the log page: what happened, one event per line, at any width",
     "login": "give the voice client its token, or take it back",
@@ -194,6 +195,29 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "inbox": (Option(("--session",), "the session id whose inbox to read", dest="session_id"),),
+    "issue-check": (
+        _REPO,
+        Option(
+            ("--issue",),
+            "the issue number whose grammar to check",
+            dest="issue",
+        ),
+        Option(
+            ("--file",),
+            "a body file whose grammar to check before the issue is created",
+            dest="file",
+        ),
+        Option(
+            ("--all",),
+            "scan every open issue and list the grammar-broken ones",
+            action="store_true",
+        ),
+        Option(
+            ("--json",),
+            "print the grammar report as JSON and exit non-zero when not grammar-valid",
+            action="store_true",
+        ),
+    ),
     "merge": (
         _REPO,
         Option(("--state",), "the durable state file (~/.config/dev-org/merge-state.json)"),

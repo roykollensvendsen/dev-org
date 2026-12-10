@@ -7,6 +7,19 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- `dev-org issue-check` validates a body against the slice grammar before
+  it enters the board (t-GH-566): the grammar was enforced only in the
+  negative, when the loop's `pick` refused a body that broke it, while
+  nothing said so when a body was created or edited — so a broken body was
+  born telling nobody and stalled the queue (2026-12-09: 86 of 102 open
+  issues failed it). `issue-check <n>` reads one issue and reports the
+  grammar faults with the same words as the loop's selection
+  (`slice_reasons`); `issue-check --file <path>` validates a body from a
+  file judging only the faults a bare body can prove, so a new issue is
+  proven valid before it is created; `issue-check --all` scans every open
+  issue and lists the grammar-broken ones for a sweep. It exits non-zero
+  when the body is not grammar-valid, `--json` prints the report
+  machine-readably, and it never writes to the board.
 - The clean-up of a finished delivery is backed by the created-record of
   DEL-R36, and the merge waits for the whole of DEL-R21 (issue #417, epic
   #198). dev-org now records each thing it creates — the local branch when

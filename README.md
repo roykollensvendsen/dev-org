@@ -206,6 +206,28 @@ $ dev-org ready-check 999999 --json
 {"ready": false, "missing": ["no such issue"]}
 ```
 
+`dev-org issue-check` validates a body against the slice grammar before it
+enters the board, closing the writer's hole where a broken body is born
+telling nobody (t-GH-566). `--file <path>` checks a body from a file
+judging only the faults a bare body can prove — so a new issue is proven
+valid before it is created; `<n>` checks one live issue with the loop's own
+words; `--all` scans every open issue and lists the grammar-broken ones.
+It exits non-zero when the body is not grammar-valid and never writes to
+the board. The examples read the committed example bodies, so they print
+the same every time:
+
+```console
+$ dev-org issue-check --file example/slice-bodies/valid.md
+dev-org issue-check: file:example/slice-bodies/valid.md: body follows the slice grammar
+$ dev-org issue-check --file example/slice-bodies/broken.md
+dev-org issue-check: file:example/slice-bodies/broken.md is not grammar-valid:
+  does not say why
+  no acceptance criteria
+  no list of files
+  a file line is not a path
+  no Depends on list
+```
+
 `dev-org show <n>` shows one issue as the board holds it: its type,
 labels, priority, epic, milestone, closed state, form, board card, the
 newest split proposal and, on an epic, its children and progress.

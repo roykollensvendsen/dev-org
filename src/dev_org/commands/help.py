@@ -140,7 +140,7 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
 }  # fmt: skip
 
 #: The reports and administration commands of CLI-R34, named on one line.
-REPORTS = "workload, compare, flow, knowledge, cooperate, reconstruct, node, model, roles"
+REPORTS = "issue-check, workload, compare, flow, knowledge, cooperate, reconstruct, node, model, roles"
 
 #: The old name of a command, and what it is now (CLI-R33). ``None`` means
 #: the new name is not built this generation, so the old one keeps working
