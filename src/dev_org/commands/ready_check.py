@@ -8,8 +8,15 @@ import subprocess
 from typing import TYPE_CHECKING
 
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable
-from dev_org.core.board import BoardIssue, parse_blocked_by, priority_of, slice_reasons
+from dev_org.core.board import (
+    BoardIssue,
+    dependency_states,
+    parse_blocked_by,
+    priority_of,
+    slice_reasons,
+)
 from dev_org.core.delivery import DeliveryError
+from dev_org.core.slice_parser import parse_issue
 
 if TYPE_CHECKING:
     import argparse
@@ -45,9 +52,10 @@ def _read_one_issue(repo: str, number: str) -> BoardIssue | None:
     """One issue as the selector sees it (open or not), or None when unknown.
 
     Reads a single issue's labels, body, and state and resolves its declared
-    ``Blocked by`` dependencies against the open set, so ``ready-check`` and
-    the loop judge readiness by exactly the same facts. None when the issue
-    does not exist, so the caller can report that plainly.
+    ``## Depends on`` (and the legacy ``Blocked by`` line) against the board,
+    so ``ready-check`` and the loop judge readiness by exactly the same
+    facts. None when the issue does not exist, so the caller can report that
+    plainly.
     """
     gh = _gh()
     probe = subprocess.run(  # noqa: S603 - gh with our own arguments
@@ -88,7 +96,67 @@ def _read_one_issue(repo: str, number: str) -> BoardIssue | None:
         ),
         body=body,
         blocked_by=parse_blocked_by(body) & open_numbers,
+        # The same resolved ``## Depends on`` states the loop feeds its own
+        # ``pick``, so an open dependency holds ready-check exactly when it
+        # holds the loop (2026-12-09: only ``Blocked by`` was resolved, and
+        # ready-check called an issue ``is ready`` whose ``## Depends on``
+        # the loop was waiting on).
+        dependencies=dependency_states(
+            body,
+            open_numbers=open_numbers,
+            closed=_closed_issue_states(gh, repo, body, open_numbers=open_numbers),
+        ),
     )
+
+
+def _closed_issue_states(
+    gh: str,
+    repo: str,
+    body: str,
+    *,
+    open_numbers: frozenset[str],
+) -> dict[str, str]:
+    """The closed state of a body's ``## Depends on`` numbers, or ``completed``.
+
+    Matches the loop's one read: a declared dependency that is not on the
+    open board has already closed, so its state is ``completed`` unless it
+    was closed as ``not_planned`` (which ``slice_reasons`` then reports). A
+    number the closed read cannot show is left out and the parser reports it
+    as no issue here — never guessed. A failed read yields nothing, so the
+    dependency is taken as ``completed`` and the pick stays safe.
+    """
+    depends_on = frozenset(str(number) for number in parse_issue(body).depends_on)
+    needed = depends_on - open_numbers
+    if not needed:
+        return {}
+    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
+        [
+            gh,
+            "issue",
+            "list",
+            "-R",
+            repo,
+            "--state",
+            "closed",
+            "--limit",
+            "500",
+            "--json",
+            "number,stateReason",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if probe.returncode != 0:
+        return {}
+    states: dict[str, str] = {}
+    for item in json.loads(probe.stdout):
+        number = str(item.get("number"))
+        if number in needed:
+            reason = str(item.get("stateReason") or "").upper()
+            states[number] = "not_planned" if reason == "NOT_PLANNED" else "completed"
+    return states
 
 
 def ready_check(args: argparse.Namespace) -> int:

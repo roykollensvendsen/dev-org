@@ -49,7 +49,15 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.core import loop_lock as _loop_lock
-from dev_org.core.board import BoardIssue, eligible, parse_blocked_by, pick, slice_reasons
+from dev_org.core.board import (
+    BoardIssue,
+    dependency_states,
+    eligible,
+    parse_blocked_by,
+    pick,
+    slice_reasons,
+    wait_reasons,
+)
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 from dev_org.core.board_states import BoardKeeper, IssueFacts
 from dev_org.core.board_states import stamp as board_stamp
@@ -1742,10 +1750,11 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
         # keep its dependents waiting. The open set is the very board we just
         # read, so this resolution costs no extra calls.
         blocked_by = frozenset(n for n in parse_blocked_by(body) if n in open_numbers)
-        dependencies = {
-            str(dep): ("open" if str(dep) in open_numbers else closed.get(str(dep), "completed"))
-            for dep in parsed[number].depends_on
-        }
+        dependencies = dependency_states(
+            body,
+            open_numbers=open_numbers,
+            closed=closed,
+        )
         result.append(
             BoardIssue(
                 external_id=number,

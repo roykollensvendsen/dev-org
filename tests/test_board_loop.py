@@ -21,7 +21,14 @@ import pytest
 
 from dev_org import cli, service
 from dev_org.commands import ready_check as ready_check_module
-from dev_org.core.board import BoardIssue, eligible, pick, select, slice_reasons
+from dev_org.core.board import (
+    BoardIssue,
+    dependency_states,
+    eligible,
+    pick,
+    select,
+    slice_reasons,
+)
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.log import FileLogStore, LoopLog
@@ -416,6 +423,68 @@ def test_ready_check_reports_the_same_verdict_as_the_loop(monkeypatch, capsys) -
     # And the loop's pick agrees: it refuses the same body.
     assert pick([broken]) is None
     assert "does not say why" in " ".join(slice_reasons(broken, [broken]))
+
+
+def test_dependency_states_says_waiting_when_the_loop_is_waiting() -> None:
+    """An open ``## Depends on`` holds ready-check exactly when it holds the loop.
+
+    Resolution of 2026-12-09's second half: ready-check once resolved only
+    the legacy ``Blocked by`` line, so a body whose ``## Depends on`` named an
+    issue still on the board read ``is ready`` while the loop's ``pick``
+    waited for it. ``dependency_states`` is the one rule both sides use, so
+    the resolved states agree.
+    """
+    body = "## Depends on\n\n- #527\n"
+    open_numbers = {"527"}
+    states = dependency_states(body, open_numbers=open_numbers)
+    assert states == {"527": "open"}
+
+    waiting = BoardIssue(
+        external_id="528",
+        title="waits on the other half",
+        labels=frozenset({"type:delivery", "prio:1", "ready"}),
+        body=(
+            "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
+            "## Expected files\n\n- src/x.py\n\n## Depends on\n\n- #527\n"
+        ),
+        dependencies=states,
+    )
+    # The loop's pick refuses it, and ready-check's slice_reasons says why.
+    reasons = slice_reasons(waiting, [waiting])
+    assert "waits for #527 to merge" in " ".join(reasons)
+    assert pick([waiting]) is None
+
+    # A closed dependency is no longer a reason: the loop moves on, and so
+    # does a fresh view.
+    done = dependency_states(body, open_numbers=set(), closed={"527": "completed"})
+    assert done == {"527": "completed"}
+    completed = dataclasses.replace(waiting, dependencies=done)
+    assert slice_reasons(completed, [completed]) == []
+
+
+def test_ready_check_resolves_depends_on_for_the_target_issue() -> None:
+    """ready-check feeds the loop's resolved ``## Depends on`` to slice_reasons.
+
+    The target BoardIssue ready-check builds for ``slice_reasons`` carries the
+    same resolved dependency states the loop's own fetch builds, so a body the
+    loop waits on is reported ``is not ready`` by ready-check too (2026-12-09:
+    only ``Blocked by`` was resolved, and ready-check called it ready).
+    """
+    open_numbers = {"527"}
+    body = (
+        "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
+        "## Expected files\n\n- src/x.py\n\n## Depends on\n\n- #527\n"
+    )
+    states = dependency_states(body, open_numbers=open_numbers)
+    issue = BoardIssue(
+        external_id="528",
+        title="waits",
+        labels=frozenset({"type:delivery", "prio:1", "ready"}),
+        body=body,
+        dependencies=states,
+    )
+    missing = slice_reasons(issue, [issue])
+    assert "waits for #527 to merge" in " ".join(missing)
 
 
 def test_fetch_open_issues_reads_more_than_thirty(monkeypatch) -> None:

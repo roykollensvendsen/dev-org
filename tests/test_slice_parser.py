@@ -219,6 +219,31 @@ def test_an_issue_with_no_fault_is_a_slice():
     assert not parse_issue(E2, **{**CONTEXT, "labels": ()}).is_slice
 
 
+def test_the_dry_run_and_ready_check_share_the_whole_grammar_verdict():
+    """A body that fails the grammar fails it for every oracle alike.
+
+    The 2026-12-09 engraving: ``dev-org work --dry-run`` and ``dev-org
+    ready-check`` judged readiness with ``select``/``wait_reasons``, which
+    never ran the slice grammar, so a prio:1/prio:2 body with sections but no
+    ``## Why``/``Acceptance criteria``/``## Expected files``/``## Depends
+    on`` was called ``is ready`` while the loop's ``pick`` refused it. Both
+    oracles now run the same ``slice_reasons``/``parse_issue`` verdict, so a
+    body that is not a slice is refused with these exact faults by the dry
+    run, by ready-check, and by the loop. Pin the verdict at the parser so
+    the shared grammar cannot drift between an oracle and the loop.
+    """
+    # The 2026-12-09 shape: sections exist but the grammar's gates are empty.
+    body = "## Why\n## Acceptance criteria\n## Expected files\n## Depends on\n"
+    parsed = parse_issue(body, labels=("type:delivery", "prio:1", "ready"))
+    assert not parsed.is_slice
+    assert codes(parsed) == (["no_why", "no_criteria", "no_files", "no_depends"], [])
+    # A source-only body (the exact 2026-12-09 case) carries the same verdict.
+    source_only = "## Expected files\n\n- src/x.py\n"
+    also = parse_issue(source_only, labels=("type:delivery", "prio:1", "ready"))
+    assert not also.is_slice
+    assert codes(also) == (["no_why", "no_criteria", "no_depends"], [])
+
+
 def test_the_template_holds_the_grammar_and_the_fault_words():
     template = (Path(__file__).parent.parent / ".github" / "ISSUE_TEMPLATE" / "slice.md").read_text()
     headings = tuple(line for line in template.splitlines() if line.startswith("## "))
