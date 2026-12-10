@@ -132,6 +132,10 @@ _INT_FIELDS = frozenset(
         "files_changed",
         "commits",
         "kept_events",
+        "tokens_in",
+        "tokens_out",
+        "tokens_per_s",
+        "latency_ms",
     }
 )
 
@@ -169,7 +173,7 @@ _STRING_FIELDS = frozenset(
 )
 
 #: Payload fields that hold text or null when it cannot be learned.
-_STRING_OR_NONE_FIELDS = frozenset({"resumes", "next", "read_first", "was", "now"})
+_STRING_OR_NONE_FIELDS = frozenset({"resumes", "next", "read_first", "was", "now", "request_id", "provider"})
 
 #: Payload fields that hold a list of strings.
 _LIST_OF_STR_FIELDS = frozenset({"files", "failed", "labels", "change"})
@@ -196,6 +200,9 @@ CLAIMED_FIELDS: dict[str, tuple[str, ...]] = {
     "session.ended": ("used",),
     "issue.closed": ("used",),
     "delivery.finished": ("used",),
+    # The model, provider, token counts and request id are the provider's
+    # reply; latency and tokens per second are dev-org's own clock (LOG-R24).
+    "session.usage": ("model", "provider", "tokens_in", "tokens_out", "request_id"),
 }
 
 #: The one event whose fact is the engine's own report (LOG-R6).
@@ -380,6 +387,60 @@ def used_line(reports: Sequence[Mapping[str, object]]) -> str:
     if all(part.endswith("unknown") for part in parts):
         return "unknown"
     return ", ".join(parts)
+
+
+def usage_line(payload: Mapping[str, object]) -> str:
+    """The text after ``usage: `` for one ``session.usage`` record (LOG-R24).
+
+    What a call reported is shown as it reported it and never estimated:
+    the provider's token counts and what dev-org's own clock measured as
+    the call's speed and latency. A part a call did not report reads
+    ``unknown``, never 0. The line reads, for example,
+    ``92k tokens in, 8k out at 140 tok/s, in 2200 ms (claimed)``.
+    """
+    parts: list[str] = []
+    tokens_in = _as_int(payload.get("tokens_in"))
+    tokens_out = _as_int(payload.get("tokens_out"))
+    if tokens_in is None:
+        parts.append("tokens in unknown")
+    else:
+        parts.append(f"{format_tokens(tokens_in)} in")
+    if tokens_out is None:
+        parts.append("tokens out unknown")
+    else:
+        parts.append(f"{format_tokens(tokens_out)} out")
+    speed = _as_int(payload.get("tokens_per_s"))
+    if speed is None:
+        parts.append("speed unknown")
+    else:
+        parts.append(f"{speed} tok/s")
+    latency = _as_int(payload.get("latency_ms"))
+    if latency is None:
+        parts.append("latency unknown")
+    else:
+        parts.append(f"in {_ms(latency)}")
+    provider = payload.get("provider")
+    request_id = payload.get("request_id")
+    if isinstance(provider, str) and isinstance(request_id, str):
+        parts.append(f"({provider} request {request_id})")
+    elif isinstance(provider, str):
+        parts.append(f"({provider})")
+    if all(part.endswith("unknown") for part in parts):
+        return "unknown"
+    return ", ".join(parts)
+
+
+def _as_int(value: object) -> int | None:
+    """One integer part of a record, ``None`` when it did not report one."""
+    return value if _is_int(value) else None
+
+
+def _ms(milliseconds: int) -> str:
+    """A latency for people: ``420 ms``, ``1.5 s`` or ``2 s``."""
+    if milliseconds < 1000:  # noqa: PLR2004 - a second is the unit boundary
+        return f"{milliseconds} ms"
+    seconds = Decimal(milliseconds) / 1000
+    return f"{seconds.quantize(Decimal('0.1')).normalize()} s"
 
 
 def _summed_ints(reports: Sequence[Mapping[str, object]], part: str) -> tuple[int, bool] | None:
@@ -887,6 +948,77 @@ def make_record(  # noqa: PLR0913 - one argument per record field a writer sets
     )
     _validate_envelope(record)
     return record
+
+
+#: The best-effort journaling of one ``session.usage`` event (LOG-R24).
+#: The writer builds and stores the record but never lets a logging failure
+#: reach the delivery, and never retries (A28, the #501/#502 measurement
+#: pattern). A field the call did not report is ``None`` (unknown, never 0).
+def journal_session_usage(  # noqa: PLR0913 - one argument per measured field the page carries
+    store: FileLogStore,
+    project: str,
+    *,
+    model: str | None,
+    provider: str | None,
+    tokens_in: int | None,
+    tokens_out: int | None,
+    latency_ms: int | None,
+    request_id: str | None,
+    issue: int | None = None,
+    attempt: int | None = None,
+    occurred_at: datetime | str | None = None,
+) -> LogRecord | None:
+    """Journal one measured ``session.usage`` per engine session (LOG-R24).
+
+    Builds a record from the provider's own figures (``model``, ``provider``,
+    ``tokens_in``, ``tokens_out``, ``request_id``) and dev-org's timing
+    (``latency_ms``, from which ``tokens_per_s`` is measured), storing the
+    record best-effort. The field a call did not report is recorded as
+    unknown, never 0. A failure to store the record is swallowed and the
+    function returns ``None``; it never raises, never slows or delays the
+    delivery, and never retries. Returns the stored record when the event
+    was journaled, else ``None``.
+    """
+    tokens_per_s = None
+    if latency_ms is not None and latency_ms > 0:
+        seconds = Decimal(latency_ms) / 1000
+        total = 0
+        whole = True
+        if tokens_in is not None:
+            total += tokens_in
+        else:
+            whole = False
+        if tokens_out is not None:
+            total += tokens_out
+        else:
+            whole = False
+        if whole:
+            tokens_per_s = int((Decimal(total) / seconds).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    payload: dict[str, object] = {
+        "model": model,
+        "provider": provider,
+        "tokens_in": tokens_in,
+        "tokens_out": tokens_out,
+        "tokens_per_s": tokens_per_s,
+        "latency_ms": latency_ms,
+        "request_id": request_id,
+    }
+    text = f"{provider or 'unknown'} {model or 'unknown'}"
+    try:
+        record = make_record(
+            "session.usage",
+            project,
+            payload,
+            issue=issue,
+            attempt=attempt,
+            occurred_at=occurred_at,
+            claimed=("model", "provider", "tokens_in", "tokens_out", "request_id"),
+            text=text,
+        )
+        return store.append(record)
+    except LogError, OSError, InvalidOperation:
+        # Best-effort: a usage journaling failure never changes the delivery.
+        return None
 
 
 def operator_place(env: Mapping[str, str] | None = None) -> Path:
@@ -1463,10 +1595,12 @@ __all__ = [
     "format_money",
     "format_tokens",
     "idle_words",
+    "journal_session_usage",
     "make_record",
     "operator_place",
     "pause_words",
     "stop_words",
+    "usage_line",
     "used_line",
     "validate_record",
     "word_for",

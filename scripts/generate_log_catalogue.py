@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the log event catalogue the code reads, from the log page.
 
-The page ``spec/surfaces/log.md`` owns the closed list of 28 events
+The page ``spec/surfaces/log.md`` owns the closed list of events
 (LOG-R3): each row of its catalogue table names the event, its word or
 words for people, and the required ``payload`` fields. This script reads
 that table and writes ``src/dev_org/core/log_catalogue.py``, the one

@@ -45,7 +45,13 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import QUIET_S, LogRecord, used_line, word_for
+from dev_org.core.log import (
+    QUIET_S,
+    LogRecord,
+    usage_line,
+    used_line,
+    word_for,
+)
 
 if TYPE_CHECKING:
     from datetime import date, tzinfo
@@ -596,6 +602,13 @@ def _details(record: LogRecord) -> list[str]:
             len(base),
         )
         base.insert(at, line)
+        return base
+    if record.event_type == "session.usage":
+        line = f"usage: {usage_line(record.payload)}"
+        if CLAIMED_MARK not in line:
+            line = f"{line} {CLAIMED_MARK}"
+        base = [detail for detail in record.details if not detail.startswith("usage:")]
+        base.append(line)
         return base
     out = []
     for detail in record.details:
