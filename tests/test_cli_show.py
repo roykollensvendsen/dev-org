@@ -1015,9 +1015,15 @@ def test_status_excludes_a_stale_session_left_by_a_restart_from_running() -> Non
     ghost_facts = status_module._lane_facts(store, ghost)  # noqa: SLF001
     assert live_facts[0] is True
     assert ghost_facts[0] is False  # closed by loop.delivered, so not a live lane
+    # The live lane's "where it runs" facts read back: lane, agent, node, model.
+    # The session.started event here carries no lane, so lane and model/node come
+    # from that event's payload and the agent from its source (t-GH-607).
+    assert live_facts[2] == "opencode"  # the agent, from session.started's source
+    assert live_facts[3] == "local"  # node
+    assert live_facts[4] == "engy/m1"  # model
 
 
-def test_status_running_line_names_the_lane_node_model_and_pr() -> None:
+def test_status_running_line_names_the_lane_agent_node_model_and_pr() -> None:
     """A running delivery's line two names where it runs and its PR (t-GH-607)."""
     from dev_org.commands import status as status_module  # noqa: PLC0415
 
@@ -1027,12 +1033,14 @@ def test_status_running_line_names_the_lane_node_model_and_pr() -> None:
         "running",
         now=base + timedelta(minutes=2),
         lane="a",
+        agent="opencode",
         node="local",
         model="engy/deepseek-v4-flash-0731",
         pr="41",
     )
     assert line.startswith("running ")
     assert "lane a" in line
+    assert "opencode" in line
     assert "local" in line
     assert "engy/deepseek-v4-flash-0731" in line
     assert "PR #41" in line

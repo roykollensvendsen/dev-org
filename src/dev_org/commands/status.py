@@ -162,8 +162,8 @@ def _newest_lane(events: Iterable[object]) -> tuple[bool, str | None]:
 
 def _lane_facts(
     store: Store | None, attempt: Attempt | None
-) -> tuple[bool, str | None, str | None, str | None, str | None]:
-    """Whether an attempt is a live lane, and its lane, node, model and PR.
+) -> tuple[bool, str | None, str | None, str | None, str | None, str | None]:
+    """Whether an attempt is a live lane, and its lane, agent, node, model, PR.
 
     ``live`` is decided by the supervisor's liveness rule (t-GH-607): an
     attempt is live exactly when its newest lifecycle marker opens a session
@@ -171,35 +171,40 @@ def _lane_facts(
     (``session.ended``/``loop.delivered``/``loop.failed``/``delivery.finished``)
     has put to rest. This is the same rule the night watch uses to decide the
     loop is busy, so a stale session a restart left behind is never counted as
-    a running lane. The lane, node and model come back from the same events
-    where the log journals them, and the pull request from ``pr.opened``.
+    a running lane. The lane, agent, node and model come back from the same
+    events where the log journals them (the agent is the ``session.started``
+    event's own ``source``, the engine that ran the delivery), and the pull
+    request from ``pr.opened``.
 
     When the log cannot say (no store, or an attempt with no recorded run
     identity), the attempt keeps the historical reading: a ``running`` attempt
     is treated as live, so an unreadable log never silently hides running work.
     """
     if store is None or attempt is None:
-        return True, None, None, None, None
+        return True, None, None, None, None, None
     try:
         events = store.events_for_attempt(attempt.id)
     except Exception:  # noqa: BLE001 - an unreadable log falls back to "running"
-        return True, None, None, None, None
+        return True, None, None, None, None, None
     if not events:
-        return True, None, None, None, None
+        return True, None, None, None, None, None
     live, lane = _newest_lane(events)
+    agent: str | None = None
     node: str | None = None
     model: str | None = None
     pr: str | None = None
     for event in events:
         payload = event.payload if isinstance(event.payload, dict) else {}
         if event.event_type == "session.started":
+            if event.source:
+                agent = str(event.source)
             if isinstance(payload.get("model"), str):
                 model = str(payload["model"])
             if isinstance(payload.get("node"), str):
                 node = str(payload["node"])
         elif event.event_type == "pr.opened" and isinstance(payload.get("pr"), (int, str)):
             pr = str(payload["pr"])
-    return live, lane, node, model, pr
+    return live, lane, agent, node, model, pr
 
 
 # --------------------------------------------------------------------------
@@ -237,7 +242,7 @@ def _classify(issues: list[BoardIssue], store: Store | None, *, now: datetime) -
         if kind is not None:
             blocks["needs_you"].append((issue, attempt, kind))
         elif attempt is not None and attempt.status == "running":
-            live, _lane, _node, _model, _pr = _lane_facts(store, attempt)
+            live, _lane, _agent, _node, _model, _pr = _lane_facts(store, attempt)
             if not live:
                 # A stale session a restart left behind: the newest lifecycle
                 # marker closed it, so it is not a running lane (t-GH-607). It
@@ -333,15 +338,16 @@ def _needs_you_fact(kind: str) -> str:
     return "needs you"
 
 
-def _where_suffix(
+def _where_suffix(  # noqa: PLR0913 - the running facts (lane, agent, node, model, pr) are one line two
     *,
     state: str,
     lane: str | None,
+    agent: str | None,
     node: str | None,
     model: str | None,
     pr: str | None,
 ) -> str:
-    """The ``  on lane a · node · model · PR`` tail of a running line (t-GH-607).
+    """The ``  on lane a · agent · node · model · PR`` tail of a running line (t-GH-607).
 
     Named only for the states that are actually running (never quiet/…), so the
     operator sees who is doing what and where at a glance. Each fact appears
@@ -352,6 +358,8 @@ def _where_suffix(
     bits: list[str] = []
     if lane:
         bits.append(f"lane {lane}")
+    if agent:
+        bits.append(agent)
     if node:
         bits.append(node)
     if model:
@@ -361,12 +369,13 @@ def _where_suffix(
     return ("  " + " · ".join(bits)) if bits else ""
 
 
-def _in_flight_line(  # noqa: PLR0913 - the running facts (lane, node, model, pr) are one line two
+def _in_flight_line(  # noqa: PLR0913 - the running facts (lane, agent, node, model, pr) are one line two
     attempt: Attempt | None,
     state: str,
     *,
     now: datetime,
     lane: str | None = None,
+    agent: str | None = None,
     node: str | None = None,
     model: str | None = None,
     pr: str | None = None,
@@ -376,7 +385,7 @@ def _in_flight_line(  # noqa: PLR0913 - the running facts (lane, node, model, pr
     started = attempt.started_at if attempt is not None else None
     elapsed = cli_view.duration((now - cli_view.local(started)).total_seconds()) if started else ""
     ended = attempt.ended_at if attempt is not None else None
-    where = _where_suffix(state=state, lane=lane, node=node, model=model, pr=pr)
+    where = _where_suffix(state=state, lane=lane, agent=agent, node=node, model=model, pr=pr)
     if state == "running":
         return f"running {elapsed} of {budget}{where}"
     if state == "quiet":
@@ -422,8 +431,10 @@ def _state_line(issue: BoardIssue, attempt: Attempt | None, state: str, view: _V
     if state == "stale":
         return "stale session: not a running lane, left by a restart"
     if state in ("running", "quiet"):
-        _live, lane, node, model, pr = _lane_facts(view.store, attempt)
-        return _in_flight_line(attempt, state, now=view.now, lane=lane, node=node, model=model, pr=pr)
+        _live, lane, agent, node, model, pr = _lane_facts(view.store, attempt)
+        return _in_flight_line(
+            attempt, state, now=view.now, lane=lane, agent=agent, node=node, model=model, pr=pr
+        )
     return _gate_line(issue, state, picked=view.picked)
 
 
