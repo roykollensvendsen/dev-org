@@ -448,6 +448,28 @@ class DeliveryRunner:
             draft=draft,
             labels=tuple(labels),
         )
+        # The delivery's pull request is observable the moment it opens: one
+        # ``pr.opened`` event names the branch and the PR number, so the follow
+        # stream and the running view can tell the operator "pick -> work -> PR"
+        # in one line instead of leaving a working-quiet delivery without a PR
+        # looking the same as one that has none (2026-12-10 observation). The
+        # record carries the attempt's own run identity and the branch, exactly
+        # the facts a reader needs; best-effort like every delivery event.
+        self._emit(
+            {
+                "event_type": "pr.opened",
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {
+                    "pr": pr_number,
+                    "branch": branch,
+                    "draft": bool(draft),
+                },
+            }
+        )
         # A partial (draft) delivery must not leave its own issue unpickable:
         # the draft PR sets ``has_open_pr`` on the board, so without a release
         # the loop would never reach this issue again and the half-done work
