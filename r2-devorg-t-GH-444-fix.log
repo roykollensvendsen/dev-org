@@ -1,0 +1,13 @@
+Rebasing (1/1)Auto-merging CHANGELOG.md
+CONFLICT (content): Merge conflict in CHANGELOG.md
+Auto-merging src/dev_org/core/board_loop.py
+CONFLICT (content): Merge conflict in src/dev_org/core/board_loop.py
+Auto-merging src/dev_org/service.py
+CONFLICT (content): Merge conflict in src/dev_org/service.py
+error: could not apply d2b0a37... feat: Deliver t-GH-444: The constructed-backlog regression suite runs
+hint: Resolve all conflicts manually, mark them as resolved with
+hint: "git add/rm <conflicted_files>", then run "git rebase --continue".
+hint: You can instead skip this commit: run "git rebase --skip".
+hint: To abort and get back to the state before "git rebase", run "git rebase --abort".
+hint: Disable this message with "git config set advice.mergeConflict false"
+Could not apply d2b0a37... # feat: Deliver t-GH-444: The constructed-backlog regression suite runs

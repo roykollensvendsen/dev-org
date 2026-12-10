@@ -1,0 +1,21 @@
+Rebasing (1/1)Auto-merging .session-tree/tasks.json
+Auto-merging README.md
+CONFLICT (content): Merge conflict in README.md
+Auto-merging src/dev_org/cli.py
+Auto-merging src/dev_org/commands/help.py
+Auto-merging src/dev_org/commands/start.py
+CONFLICT (content): Merge conflict in src/dev_org/commands/start.py
+Auto-merging src/dev_org/commands/stop.py
+CONFLICT (content): Merge conflict in src/dev_org/commands/stop.py
+Auto-merging src/dev_org/completion.py
+CONFLICT (content): Merge conflict in src/dev_org/completion.py
+Auto-merging src/dev_org/service.py
+CONFLICT (content): Merge conflict in src/dev_org/service.py
+Auto-merging tests/test_documented_commands.py
+error: could not apply 7db79bd... feat: Deliver t-GH-531 (budget reached): stop / update / start: drain
+hint: Resolve all conflicts manually, mark them as resolved with
+hint: "git add/rm <conflicted_files>", then run "git rebase --continue".
+hint: You can instead skip this commit: run "git rebase --skip".
+hint: To abort and get back to the state before "git rebase", run "git rebase --abort".
+hint: Disable this message with "git config set advice.mergeConflict false"
+Could not apply 7db79bd... # feat: Deliver t-GH-531 (budget reached): stop / update / start: drain

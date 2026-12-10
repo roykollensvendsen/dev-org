@@ -157,35 +157,45 @@ jobs:
       - name: How readable the messages are
         run: python scripts/readable.py ${{ steps.range.outputs.range }}
 
-  # A docs-only PR still must not smuggle in a letter English never uses,
-  # and the few tests that read documents (README, AGENTS.md, the spec,
-  # decisions) must still see the change they depend on — so this job runs
-  # exactly those tests, plus nothing else, instead of a full suite over
-  # 900 tests. The push to main runs the full `checks` suite regardless,
-  # so a documents test missed here cannot land on main unverified.
-  # Which files a pull request (or push) touches decides what needs to run.
+  # A pull request (or push) is classified by the files it touches: docs-only
+  # or code. That classification decides what CI must run — the light docs job
+  # for a docs-only change, the full pipe for a code change.
   # A docs-only change cannot break Python code, so it must not pay for the
-  # full suite (mypy + coverage over 900 tests); it needs only the English
-  # gate plus the few tests that read documents. `code` covers everything
-  # that can affect running code — including the workflow itself, because a
-  # CI change must be checked by CI. The push to main runs the full suite
-  # regardless of `changes` (see the `checks` job's if), so a docs change
-  # whose real gate was missed cannot land on main unverified.
+  # full pipe (uv sync + ruff + mypy + the suite over 900 tests); it needs
+  # only the light docs job (English + the document-structure checks), which
+  # the `checks` job runs without uv and without pytest. `code` is the
+  # fallback of scripts/classify_changes.py — every path is either a
+  # markdown page or a document-tree file, or it is code — so nothing falls
+  # through both and nothing falls through neither, and the decision has one
+  # source of truth that the regression tests in
+  # tests/test_ci_change_classification.py hold honest. Code covers the
+  # workflow itself, because a CI change must be checked by CI. The push to
+  # main runs the full suite regardless of `kind` (see the `checks` job's
+  # if), so a docs change whose real gate was missed cannot land on main
+  # unverified.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      code: ${{ steps.changed.outputs.code }}
-      docs: ${{ steps.changed.outputs.docs }}
+      # The changed range, so the light docs job can run check_docs.py over it.
+      range: ${{ steps.changed.outputs.range }}
+      # docs (every changed path is a markdown page or under a document tree)
+      # or code (anything else, including this workflow itself).
+      kind: ${{ steps.changed.outputs.kind }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Which kinds of files changed
+      - name: Which kind of change this is
         id: changed
+        env:
+          # A body quoting these is unwanted; pass through env, not an inline
+          # ${{ }} (GitHub escapes env values, it does not escape run blocks).
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ -n "${{ github.event.pull_request.base.sha }}" ]; then
-            range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          if [ -n "$BASE_SHA" ]; then
+            range="$BASE_SHA..$HEAD_SHA"
           else
             before='${{ github.event.before }}'
             if [ -n "$before" ] && [ "$before" != "0000000000000000000000000000000000000000" ] \
@@ -195,24 +205,13 @@ jobs:
               range=""
             fi
           fi
+          echo "range=$range" >> "$GITHUB_OUTPUT"
           if [ -z "$range" ]; then
             # First commit or unknown base: run everything; it is cheap to be safe.
-            echo "code=true" >> "$GITHUB_OUTPUT"
-            echo "docs=true" >> "$GITHUB_OUTPUT"
+            echo "kind=code" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          code=false
-          docs=false
-          for f in $(git diff --name-only "$range"); do
-            case "$f" in
-              src/*|tests/*|pyproject.toml|uv.lock|.github/workflows/*|scripts/*.py)
-                code=true ;;
-              *)
-                docs=true ;;
-            esac
-          done
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "docs=$docs" >> "$GITHUB_OUTPUT"
+          echo "kind=$(python scripts/classify_changes.py "$range")" >> "$GITHUB_OUTPUT"
 
   checks:
     runs-on: ubuntu-latest
@@ -226,10 +225,12 @@ jobs:
     timeout-minutes: 30
     needs: changes
     # The job always runs, so the required `checks (3.14)` status exists on
-    # every PR; only the heavy steps are skipped on a docs-only change. A
-    # push to main always pays for the full suite: main is the last line of
-    # defence, so a docs change whose real gate was missed cannot land
-    # unverified.
+    # every PR, and the CLEAN gate on main is never missing a context. On a
+    # docs-only change the whole branch is the light docs job (English +
+    # the document-structure checks, with no uv and no pytest); on a code
+    # change it is the full pipe. A push to main always pays for the full
+    # suite: main is the last line of defence, so a docs change whose real
+    # gate was missed cannot land unverified.
     strategy:
       fail-fast: false           # one version failing should not hide another
       matrix:                    # every version pyproject.toml claims to support
@@ -259,7 +260,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0         # the last-checked rule reads each page's commit date
+      - name: The light docs job (docs-only changes)
+        # A docs-only change gets its whole gate here, under the interpreter,
+        # with no uv and no pytest: English over the changed range, the
+        # English content/filename scan, and the document-structure checks.
+        # Reaching it needs the checkout only; setup-uv and uv sync are skipped
+        # (see their ifs above), so the job stays well under a minute. A push
+        # to main never reaches this step: main always pays for the full pipe.
+        if: needs.changes.outputs.kind == 'docs' && github.event_name != 'push'
+        run: python scripts/check_docs.py ${{ needs.changes.outputs.range }}
       - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        if: needs.changes.outputs.kind == 'code' || github.event_name == 'push'
         with:
           enable-cache: true     # setup-python's own cache covers pip, not uv
           version: "0.12.13"     # pin uv itself
@@ -269,24 +280,26 @@ jobs:
       # --all-extras so the dev extra (ruff, mypy, pytest) is installed too;
       # --locked alone would install only the runtime dependencies and the
       # lint / type / test steps below would find no ruff, mypy or pytest.
+      # uv sync is the expensive step a docs-only change must not pay for, so
+      # it is skipped whenever kind is docs.
       - run: uv sync --locked --all-extras
-      # On a docs-only change nothing that can affect Python code changed, so
-      # lint, types and the suite are skipped; the document-reading tests at
-      # the end are then the only steps that still need to see the change.
-      # A push to main runs every step below regardless (see the matrix's
-      # `if` on the suite steps).
+        if: needs.changes.outputs.kind == 'code' || github.event_name == 'push'
+      # On a docs-only change the light job above has already run the doc
+      # checks, so lint, types and the suite are skipped. A push to main runs
+      # every step below regardless (see the `if` on each heavy step), because
+      # main is the last line of defence.
       - name: Lint and format
-        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
+        if: needs.changes.outputs.kind == 'code' || github.event_name == 'push'
         run: uv run ruff check . && uv run ruff format --check .
       - name: Types
-        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
+        if: needs.changes.outputs.kind == 'code' || github.event_name == 'push'
         run: uv run mypy src
       - name: Let the backup tests use the service's own pg_dump
         # tests/test_backup.py runs pg_dump/pg_restore inside the database
         # container so the tools match the server version. The service
         # container is the only postgres:16 container on this runner; without
         # its name the backup tests would skip even though the database is up.
-        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
+        if: needs.changes.outputs.kind == 'code' || github.event_name == 'push'
         run: |
           name=$(docker ps --filter "ancestor=postgres:16" --format '{{.Names}}' | head -n 1)
           if [ -z "$name" ]; then
@@ -297,23 +310,12 @@ jobs:
       - name: The rules that guard the rules
         # Coverage is measured and printed, with no threshold yet: a number
         # picked before there is data is a guess with a gate on it.
-        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
+        if: needs.changes.outputs.kind == 'code' || github.event_name == 'push'
         run: uv run pytest -q -p no:cacheprovider --strict-markers --cov
       - name: The project's own check
         # dev-org check runs the same fast gates (ruff, format, mypy, pytest)
         # the individual steps above run, plus the database tests once more
         # against the postgres service. It is the check a delivery runner
         # invokes, so CI proves that command itself stays green.
-        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
+        if: needs.changes.outputs.kind == 'code' || github.event_name == 'push'
         run: uv run dev-org check
-      # A docs-only change still must not smuggle in a letter English never
-      # uses, and the few tests that read documents (README, AGENTS.md, the
-      # spec, decisions) still need to see the change they depend on.
-      - name: Documents stay English and the reading tests still pass
-        if: needs.changes.outputs.code != 'true'
-        run: |
-          uv run pytest -q -p no:cacheprovider \
-            tests/test_english_only.py \
-            tests/test_documented_commands.py \
-            tests/test_documentation.py \
-            tests/test_acceptance_references.py

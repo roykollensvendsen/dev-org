@@ -54,6 +54,7 @@ decision nobody writes down.
 | [ADR-DEV-022](ADR-DEV-022-risk-classes-from-paths-and-labels.md) | Risk classes are decided from paths and labels, in the core, raise-only, without a human gate | Accepted |
 | [ADR-DEV-024](ADR-DEV-024-rented-machine-sandbox-bundle-transport.md) | Work in a rented machine goes in and out as a git bundle, trust stays on the hub, and a sandbox is not a worker node (amends the remote-node-dispatch record) | Proposed |
 | [ADR-DEV-025](ADR-DEV-025-two-delivery-lanes-in-one-loop.md) | The loop runs two delivery lanes in parallel inside one process, bounded by its file-overlap gate and the durable lease | Accepted |
+| [ADR-DEV-025](ADR-DEV-025-ci-splits-docs-from-code-pipe.md) | CI runs a light docs job for a docs-only change and the full pipe for a code change, decided by one tested classifier | Accepted |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing

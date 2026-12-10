@@ -1,0 +1,13 @@
+Rebasing (1/1)Auto-merging CHANGELOG.md
+Auto-merging spec/README.md
+CONFLICT (content): Merge conflict in spec/README.md
+Auto-merging spec/surfaces/log.md
+Auto-merging src/dev_org/core/log.py
+Auto-merging tests/test_log.py
+error: could not apply 7fa7ff6... feat: Deliver t-GH-440: The log trace tolerates a torn last line and
+hint: Resolve all conflicts manually, mark them as resolved with
+hint: "git add/rm <conflicted_files>", then run "git rebase --continue".
+hint: You can instead skip this commit: run "git rebase --skip".
+hint: To abort and get back to the state before "git rebase", run "git rebase --abort".
+hint: Disable this message with "git config set advice.mergeConflict false"
+Could not apply 7fa7ff6... # feat: Deliver t-GH-440: The log trace tolerates a torn last line and

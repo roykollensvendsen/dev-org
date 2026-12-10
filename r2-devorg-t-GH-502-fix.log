@@ -1,0 +1,22 @@
+Rebasing (1/1)Auto-merging CHANGELOG.md
+CONFLICT (content): Merge conflict in CHANGELOG.md
+Auto-merging scripts/generate_log_catalogue.py
+CONFLICT (content): Merge conflict in scripts/generate_log_catalogue.py
+Auto-merging spec/surfaces/log.md
+CONFLICT (content): Merge conflict in spec/surfaces/log.md
+Auto-merging src/dev_org/agents/acp_adapter.py
+CONFLICT (content): Merge conflict in src/dev_org/agents/acp_adapter.py
+Auto-merging src/dev_org/core/log.py
+CONFLICT (content): Merge conflict in src/dev_org/core/log.py
+Auto-merging src/dev_org/core/log_catalogue.py
+CONFLICT (content): Merge conflict in src/dev_org/core/log_catalogue.py
+Auto-merging tests/test_agent_adapter_contract.py
+Auto-merging tests/test_log.py
+CONFLICT (content): Merge conflict in tests/test_log.py
+error: could not apply 4ffdd06... feat: Deliver t-GH-502: log model-call failures and retry counts
+hint: Resolve all conflicts manually, mark them as resolved with
+hint: "git add/rm <conflicted_files>", then run "git rebase --continue".
+hint: You can instead skip this commit: run "git rebase --skip".
+hint: To abort and get back to the state before "git rebase", run "git rebase --abort".
+hint: Disable this message with "git config set advice.mergeConflict false"
+Could not apply 4ffdd06... # feat: Deliver t-GH-502: log model-call failures and retry counts
