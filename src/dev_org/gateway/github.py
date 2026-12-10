@@ -846,14 +846,20 @@ mutation($project: ID!, $text: String!) {
                 # Remove the branch claim that also marks the issue held.
                 with contextlib.suppress(RuntimeError):
                     self._api("DELETE", f"/repos/{self.repo}/git/refs/heads/{branch}")
-                return tag
-            except (urllib.error.HTTPError, urllib.error.URLError, json.JSONDecodeError, TimeoutError) as error:
+            except (
+                urllib.error.HTTPError,
+                urllib.error.URLError,
+                json.JSONDecodeError,
+                TimeoutError,
+            ) as error:
                 last_error = error
                 if attempt < 3:
                     time.sleep(attempt * 2)  # short bounded backoff before the next try
+            else:
+                return tag
         if last_error is not None:
             raise last_error
-        return tag  # pragma: no cover - the loop above always returns or raises
+        return tag  # pragma: no cover - the retried sequence always returns or raises
 
     def _head_sha_of_pr(self, pr: str) -> str:
         """The current head sha of one PR, read from GitHub."""
