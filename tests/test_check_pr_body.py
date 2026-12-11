@@ -199,3 +199,15 @@ def test_a_sentence_per_line_and_list_continuations_pass():
 def test_code_and_comments_may_wrap():
     body = "```text\nfirst half\nsecond half\n```\n<!-- a hint that\n     wraps -->\n"
     assert not check_pr_body.broken_lines(body)
+
+
+def test_a_link_to_the_word_list_is_allowed_in_the_intent():
+    url = "https://github.com/roykollensvendsen/dev-org/blob/main/spec/vocabulary.md#attempt"
+    body = GOOD.replace("what they will pay.", f"what they will pay, in one [attempt]({url}).")
+    assert blocking(body) == []
+    assert not any("attempt" in w for w in warnings(body))
+
+
+def test_a_link_to_another_file_is_still_a_path():
+    body = GOOD.replace("what they will pay.", "what they will pay ([here](src/dev_org/cart.py)).")
+    assert any("path" in fault for fault in blocking(body))

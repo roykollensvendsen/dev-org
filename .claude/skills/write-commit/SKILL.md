@@ -196,7 +196,9 @@ The parts, under exactly these headings and in this order (GIT-R13). The
    conversation can read the rest, in plain words. No path, code, rule number
    or issue number. A word a newcomer would not know gets a few words in
    parentheses at first use, or a link to its entry in `spec/vocabulary.md`,
-   such as `spec/vocabulary.md#attempt`.
+   with its full address, such as
+   `https://github.com/roykollensvendsen/dev-org/blob/main/spec/vocabulary.md#attempt`;
+   GitHub opens no short link in a pull request.
 2. **`## What changed`**, and why it was done this way rather than another way.
 3. **`## Acceptance criteria`**, with the test that shows each one met. Left
    out when no issue lists criteria.

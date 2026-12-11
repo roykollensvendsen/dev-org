@@ -219,7 +219,9 @@ address dev-org are left out. Its reply comes back as news. Words that shape
 a proposal, such as a split, are passed on. These are not: a request to
 approve a merge or a split, to merge, close or delete, or to stop one
 delivery. For them the assistant calls `devorg_needs_me` with that issue
-(VOICE-R21). See
+(VOICE-R21). Steering words, such as a priority, a label, the engine of an
+issue or its text, the lead session may act on. It then reads back what it
+did, and the log keeps the spoken words with the act. See
 VOICE-E9 and VOICE-E14. Today: the code names an OpenCode session as the
 lead and carries the words to it, but only tests reach it. No command starts
 a lead session.

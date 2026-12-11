@@ -65,6 +65,11 @@ SIGNATURES = (
 )
 
 PATH = re.compile(r"(?<![\w.])(?:[\w.-]+/)+[\w.-]+|\b[\w-]+\.(?:py|md|toml|ya?ml|json|sh|txt|cfg|ini)\b")
+#: A link to an entry of the word list explains a word, so it is no jargon:
+#: its address is taken out of the intent before the jargon is looked for.
+VOCABULARY_LINK = re.compile(
+    r"\]\((?:https://github\.com/[\w.-]+/[\w.-]+/blob/[\w.-]+/)?(?:\.\./)?(?:spec/)?vocabulary\.md(?:#[\w-]+)?\)"
+)
 #: A table row has a cell between two bars; a term shorter than this is noise.
 MIN_CELLS = 3
 SEPARATOR = re.compile(r"^\|[\s:|-]+\|$")
@@ -176,8 +181,9 @@ def _intent_faults(body: str, found: list[str]) -> list[str]:
     intent = section(body, INTENT)
     if INTENT in found and not intent:
         faults.append("the intent is empty")
+    plain = VOCABULARY_LINK.sub("]", intent)
     for pattern, what in JARGON:
-        match = pattern.search(intent)
+        match = pattern.search(plain)
         if match:
             faults.append(f"the intent holds {what} ({match.group(0)!r}); keep those for the details")
     return faults

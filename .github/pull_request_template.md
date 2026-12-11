@@ -5,7 +5,7 @@
      name, code, rule number or issue number here. A word a newcomer would
      not know gets a few words of explanation in parentheses at first use,
      or a link to its entry in the word list:
-     [attempt](spec/vocabulary.md#attempt). -->
+     [attempt](https://github.com/roykollensvendsen/dev-org/blob/main/spec/vocabulary.md#attempt). -->
 
 ## What changed
 

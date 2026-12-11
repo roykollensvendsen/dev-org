@@ -158,8 +158,10 @@ dev-org. The form lives in these places; read them rather than a copy here.
   reads. Only `## Depends on` orders issues.
 - [The `write-commit` skill](.claude/skills/write-commit/SKILL.md) for commit
   messages, below for the machine rules.
-- [The word list](spec/vocabulary.md): link a word as
-  `spec/vocabulary.md#<word>` instead of explaining it again.
+- [The word list](spec/vocabulary.md): in a pull request or an issue, link a
+  word with its full address,
+  `https://github.com/roykollensvendsen/dev-org/blob/main/spec/vocabulary.md#<word>`,
+  instead of explaining it again.
 - The rules themselves: GIT-R3 to GIT-R16 and GIT-R30 in
   [commits and pull requests](spec/surfaces/commits-and-pull-requests.md), and
   BOARD-R4 on [the board page](spec/surfaces/board-and-issues.md).

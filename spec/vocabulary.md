@@ -12,8 +12,10 @@ every example are on [the reference story](story.md).
 ## Words
 
 Each word has its own anchor, its name in lower case with a hyphen for each
-space: a page or a pull request links `operator` as
-`spec/vocabulary.md#operator`. A word added here gets its anchor in the same
+space. A page of the specification links `operator` as
+`vocabulary.md#operator`. A pull request or an issue needs the full address,
+since GitHub opens no short link there:
+`https://github.com/roykollensvendsen/dev-org/blob/main/spec/vocabulary.md#operator`. A word added here gets its anchor in the same
 change.
 
 | Word | Meaning |
