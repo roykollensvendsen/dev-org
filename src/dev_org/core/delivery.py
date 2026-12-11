@@ -1739,14 +1739,18 @@ class DeliveryRunner:
         # RULE: a self-delivered PR body opens with its status line
         parts = [
             _state_line(outcome),
-            _needs_line(outcome, number),
+            _needs_line(outcome, number, checks_ran=ran_any),
             _written_line(self._now(), checks_passed=checks_passed, checks_ran=ran_any),
             "",
         ]
         parts.extend(self._intent_part(report=report, pr_intent=pr_intent, title=title))
         parts.extend(self._changed_part(report=report))
         parts.extend(self._criteria_part(outcome))
-        parts.extend(self._reviewer_part(report=report, outcome=outcome, external_id=external_id))
+        parts.extend(
+            self._reviewer_part(
+                report=report, outcome=outcome, external_id=external_id, checks_ran=ran_any
+            )
+        )
         if risk == "high":
             parts.extend(["## Risk", risk_section(risk, self.risk_classifier.rules.version), ""])
         if _risk_class(issue) == "high":
@@ -1800,7 +1804,12 @@ class DeliveryRunner:
         return parts
 
     def _reviewer_part(
-        self, *, report: EngineReport | None, outcome: AttemptOutcome, external_id: str
+        self,
+        *,
+        report: EngineReport | None,
+        outcome: AttemptOutcome,
+        external_id: str,
+        checks_ran: bool = True,
     ) -> list[str]:
         """The reviewer's part, or ``## What happens next`` when the delivery is partial."""
         if outcome.complete:
@@ -1808,7 +1817,12 @@ class DeliveryRunner:
             if weak:
                 return ["## What a reviewer should push on", "", *[f"- {point}" for point in weak], ""]
             return ["## What a reviewer should push on", "The engine named no weak point.", ""]
-        return ["## What happens next", "", _split_request(external_id), ""]
+        return [
+            "## What happens next",
+            "",
+            _split_request(external_id, outcome=outcome, checks_ran=checks_ran),
+            "",
+        ]
 
     def _details_part(self, *, number: str, branch: str, verified_head: str, budget_s: int) -> list[str]:
         """The ``## The details`` part: git facts and who wrote which words."""
@@ -2474,19 +2488,44 @@ def live_engine_session_from_trace(trace: pathlib.Path | str) -> dict[str, objec
     }
 
 
-def _split_request(external_id: str) -> str:
+def _split_request(
+    external_id: str, *, outcome: AttemptOutcome | None = None, checks_ran: bool = True
+) -> str:
     """The request, in a partial PR, to split the oversized issue.
 
     A budget expiry means the issue was too large for one run: the work is
     carried but not finished. The draft PR asks a human to split the issue
     into smaller, independently deliverable pieces and re-deliver each, so
     the partial work is not merged by accident and the follow-up is concrete.
+    The request names how the local checks ended (DEL-R12), so the operator
+    tells work that only ran late from half-done work: a delivery whose checks
+    passed was close, one whose checks failed is not finished.
     """
+    lead = f"The delivery ran out of time before {external_id} was complete."
+    if outcome is not None and outcome.kind == OUTCOME_PARTIAL:
+        lead = (
+            f"The delivery ran out of time before {external_id} was complete; "
+            f"{_checks_words(outcome, checks_ran=checks_ran).rstrip('.')}."
+        )
     return (
-        f"The delivery ran out of time before {external_id} was complete. "
+        f"{lead} "
         f"Please split {external_id} into smaller, independently deliverable "
         "pieces, then re-deliver each one."
     )
+
+
+def _checks_words(outcome: AttemptOutcome, *, checks_ran: bool) -> str:
+    """How a partial delivery's local checks ended, in the operator's words.
+
+    Distinguishes the three cases DEL-R12 cares about: the checks failed
+    (half-done work), the checks passed (work that only ran late), and no
+    documented checks ran (so nothing is claimed either way).
+    """
+    if outcome.checks_failed:
+        return "the local checks failed"
+    if checks_ran:
+        return "the local checks passed"
+    return "the local checks did not run"
 
 
 def _issue_labels(issue: dict[str, object]) -> list[str]:
@@ -2611,16 +2650,24 @@ def _partial_state_line(outcome: AttemptOutcome) -> str:
     return "Status: partial. Out of time; criteria met: unknown."
 
 
-def _needs_line(outcome: AttemptOutcome, number: str) -> str:
+def _needs_line(outcome: AttemptOutcome, number: str, *, checks_ran: bool = True) -> str:
     """The second opening line: what the body needs from the operator.
 
     When it asks for something, the line ends with the exact command that
     answers it, so a reader knows what to do from the line alone (GIT-R12).
+    For a partial (out-of-time) split the line says whether the local checks
+    passed, so the operator tells work that only ran late from half-done work
+    (DEL-R12); a project with no documented checks is said so, never named
+    clean.
     """
     if outcome.complete:
         return "Needs you: nothing. dev-org merges this when the checks here are green."
     if outcome.kind == OUTCOME_PARTIAL:
-        return f"Needs you: a split. Read the proposal on #{number}, then: dev-org approve {number}"
+        check = _checks_words(outcome, checks_ran=checks_ran)
+        return (
+            f"Needs you: a split; {check}. Read the proposal on "
+            f"#{number}, then: dev-org approve {number}"
+        )
     if outcome.kind == OUTCOME_STOPPED:
         return f"Needs you: stopped. Fix it, then: dev-org deliver {number}"
     return "Needs you: nothing. The checks here failed; the change is not ready."
