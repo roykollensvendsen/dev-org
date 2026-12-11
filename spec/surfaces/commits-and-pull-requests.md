@@ -516,7 +516,9 @@ criteria` when no issue lists any. `## Intent` comes first: two to five
 sentences on what the change is for and how things stood before. It names
 no path, code, rule or issue number. A word a newcomer would not know is
 explained at its first use, in a few words in parentheses, or linked to its
-entry in [the vocabulary](../vocabulary.md). The details hold one `Made by:`
+entry in [the vocabulary](../vocabulary.md). The link is the full address
+of that entry on GitHub, since a pull request opens no short link. The
+details hold one `Made by:`
 line for each session that made a commit, from the trailers of GIT-R7.
 A line ends where a sentence or a list item ends, never inside one: GitHub
 shows every line break, so a text wrapped at a fixed width reads as ragged
@@ -706,7 +708,8 @@ hours, a first guess. Advanced means a new attempt, a push or the
 operator's answer. To release, dev-org tags the head
 `partial/<issue>/<UTC time>`, closes the draft, deletes its branch, and
 comments once with kind released, naming the tag. The issue stays open,
-and its next attempt starts from the tag. Today: a draft out of time is
+and its next attempt starts from the tag, up to three partial attempts in
+a row (DEL-R12). Today: a draft out of time is
 released as soon as it opens, and any other draft of dev-org's at the next
 merge pass, whatever its age. Nothing comments, and the next attempt starts
 from the main branch. The tag names the issue as `GH-16` or as `16`,

@@ -244,7 +244,9 @@ GitHub. The issue is picked again, and the next attempt starts from the
 tagged work. The `PARTIAL` line names the tag and says whether the checks
 passed. A draft still open at a later look, because its release failed, is
 released then. A branch with no change at all ends as `FAILED` `no_change`
-instead. Today: the tag, the closed draft and the new pick are built (#488).
+instead. After three partial attempts in a row, the issue is not picked
+again: it gets `needs:split` and asks the operator, since it is likely too
+big for one attempt. Today: the tag, the closed draft and the new pick are built (#488).
 The next attempt starts from the main branch, not from the tag. See DEL-E4.
 
 **Example DEL-E4.** Yesterday at 16:40: issue #16 runs out of time and becomes draft pull request #19; `dev-org log 16`, read yesterday at 16:41, with `edited` lines left out. Status: target.
