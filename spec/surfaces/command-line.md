@@ -559,7 +559,7 @@ Today: only `deliver` and `work` take `--dry-run`.
 Today: the shared shell sends errors, warnings, hints and progress to stderr. A command not yet moved onto it may still print them on stdout.
 
 **CLI-R42** `target` No command ends in a traceback. A missing tool, or an error the command did not expect, gives the error of CLI-R7 with exit code 1. A source it cannot reach gives exit code 3. Ctrl-C ends any long-running command at once, quietly, with exit code 130, as shells report it. A view that keeps reading, such as `log --follow`, ends the same way (LOG-R19).
-Today: Ctrl-C in `follow --watch`, and `tmux --apply` without tmux, print a Python traceback.
+Today: Ctrl-C in `follow --watch` ends at the shell boundary with 130 and no traceback (issue t-GH-609); `tmux --apply` without tmux still prints a Python traceback.
 
 **CLI-R43** `target` While a command waits on a slow source, stderr shows one moving line with the time so far, but only on a terminal. When the wait ends, a line says how long it took. A pipe or a file gets no moving line and no control characters.
 Today: one shared waiting line does this for every waiting phase, and `tests/test_cli_shell.py` covers the pipe.

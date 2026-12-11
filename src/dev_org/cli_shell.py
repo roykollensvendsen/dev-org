@@ -44,6 +44,14 @@ class Exit(IntEnum):
     NOT_BUILT = 5
 
 
+#: The code a command exits with when the operator interrupts it (CLI-R42).
+#: Not one of the six answers: the six are what a command *did*; this is the
+#: shell reporting that the run was cut short by Ctrl-C, as ``128 + SIGINT``.
+#: Only the shell boundary (:func:`run`) grants it — a command cannot return it
+#: through :func:`checked` — so the six stay the closed set of command answers.
+SIGINT_CODE = 128 + 2
+
+
 class Code(StrEnum):
     """The ``code`` an error carries with ``--json`` (CLI-R6, CLI-E22)."""
 
@@ -404,13 +412,26 @@ def json_result(obj: dict[str, object]) -> None:
     result(json.dumps(obj, ensure_ascii=False, default=str))
 
 
-def run[A](handler: Callable[[A], int], args: A) -> Exit:
-    """Run one command, turning its error into the shell's shape and code."""
+def run[A](handler: Callable[[A], int], args: A) -> int:
+    """Run one command, turning its error into the shell's shape and code.
+
+    The one boundary every command's answer crosses. It renders a
+    :class:`CliError` and returns the error's exit code; any other ``int`` is
+    passed through :func:`checked` so the six codes are the only codes a
+    command may return. An operator's Ctrl-C (:class:`KeyboardInterrupt`,
+    which is not a :class:`CliError`) is not passed through a command at all:
+    any long-running command that loops or sleeps is cut short here, quietly,
+    with the shell's code 130 (CLI-R42), never a traceback. SIGINT has already
+    drawn ``^C`` on the terminal, so there is nothing to print — returning
+    :data:`SIGINT_CODE` is the whole answer.
+    """
     try:
         code = handler(args)
     except CliError as error:
         render_error(error)
         return error.exit
+    except KeyboardInterrupt:
+        return SIGINT_CODE
     return checked(code)
 
 
@@ -489,6 +510,7 @@ def text_arg(words: Sequence[str], *, command: str, noun: str = "text") -> str:
 
 
 __all__ = [
+    "SIGINT_CODE",
     "CliError",
     "Code",
     "Exit",

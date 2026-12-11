@@ -289,6 +289,27 @@ def test_a_command_that_writes_nothing_is_quiet(capsys: pytest.CaptureFixture[st
     assert capsys.readouterr() == ("", "")
 
 
+def test_ctrl_c_is_caught_at_the_shell_boundary_and_exits_130(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """CLI-R42: an interrupting command stops at 130, quietly, never a traceback.
+
+    The one boundary every long-running command crosses (follow --watch, log
+    --follow) turns an operator's Ctrl-C into the shell's code 130 instead of
+    letting KeyboardInterrupt unwind past the shell into a traceback.
+    """
+
+    def interrupted(_args: argparse.Namespace) -> int:
+        result("watching…")
+        raise KeyboardInterrupt  # as raised through a blocking wait by Ctrl-C
+
+    assert run(interrupted, None) == cli_shell.SIGINT_CODE == 130
+    # Quiet: no traceback, no error lines — the ^C the terminal echoed is enough.
+    captured = capsys.readouterr()
+    assert captured.out == "watching…\n"
+    assert captured.err == ""
+
+
 def test_a_json_error_is_one_object_on_stderr_with_the_same_exit(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
