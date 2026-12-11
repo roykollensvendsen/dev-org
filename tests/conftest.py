@@ -267,31 +267,109 @@ def pg_test_dsn() -> str | None:
 
 
 #: t-GH-688: a test that runs tmux against the operator's server is refused.
-#: ``tmux kill-server`` / ``pkill tmux`` without a ``-L <server>`` or ``-S
-#: <socket>`` targeting a throwaway server would destroy the operator's
-#: session group (2026-12-11: one kill-session by name pattern took the whole
-#: server down). The audit hook refuses such process starts in-process; the
-#: subprocess guard in conftest covers child processes.
+#: ``tmux kill-server`` / ``pkill tmux`` / ``kill -9`` without a ``-L
+#: <server>`` or ``-S <socket>`` targeting a throwaway server would destroy
+#: the operator's session group (2026-12-11: one kill-session by name pattern
+#: took the whole server down, ``claude-code-work`` included). The audit hook
+#: refuses such process starts in-process at the moment they are spawned, and
+#: refuses ``os.kill``/``os.killpg`` SIGKILL against a tmux server process in
+#: the same process. A child process only inherits the isolation of its own
+#: environment: dev-org's engine children get a throwaway ``TMUX_TMPDIR``
+#: (acp_adapter ``_engine_environment``), so a ``tmux`` they start can never
+#: reach the operator's server either.
+_TMUX_WORDS = ("tmux", "tmux-server", "/tmux")
+#: The hard-kill (SIGKILL) flags that mark a ``kill``/``pkill`` as ``kill -9``.
+_SIGKILL_FLAGS = ("-9", "-KILL", "-s", "--signal", "-signal", "-SIGKILL")
+
+
+def mentions_tmux(words: list[str]) -> bool:
+    """Whether any argument names a tmux executable or a tmux session/server."""
+    return any(any(word in w for word in _TMUX_WORDS) for w in words)
+
+
+def is_sigkill(words: list[str]) -> bool:
+    """Whether this is a ``kill -9``/SIGKILL form: a hard flag, incl. ``-s 9``."""
+    for index, word in enumerate(words):
+        if word not in _SIGKILL_FLAGS:
+            continue
+        if word in ("-s", "--signal"):
+            following = words[index + 1] if index + 1 < len(words) else ""
+            return following in ("SIGKILL", "9", "KILL")
+        return True
+    return False
+
+
+def _is_tmux_killer(words: list[str]) -> bool:
+    """Whether this is a tmux-killing command.
+
+    A killer is the ``tmux … kill-server`` subcommand or a kill executable
+    aimed at tmux. ``pkill``/``killall`` match by name across processes, so a
+    mere TERM is already a server-wide kill and is always a guard target; only
+    a bare single-target ``kill`` needs a SIGKILL flag to count.
+    """
+    if "kill-server" in words:
+        return True
+    base = words[0].rsplit("/", 1)[-1]
+    if base in ("pkill", "killall"):
+        return True
+    if base == "kill":
+        return is_sigkill(words)
+    return False
+
+
 def _refuse_shared_tmux_kills(event: str, args: tuple[object, ...]) -> None:
-    """Audit hook: refuse tmux/pkill server-kills without an isolated socket."""
+    """Audit hook: refuse tmux/pkill/kill server-kills without an isolated socket."""
+    if event in {"os.kill", "os.killpg"}:
+        # A ``kill -9``-style SIGKILL against a live tmux server process on the
+        # shared socket. The target is read from /proc so a test cannot kill a
+        # tmux server by pid without naming it through a throwaway -S/-L.
+        if len(args) >= 2 and isinstance(args[0], int) and isinstance(args[1], int) and args[1] == 9:
+            refuse_tmux_pid_kill(args[0])
+        return
     if event != "subprocess.Popen":
         return
     argv = args[1] if len(args) > 1 else ()
     if not isinstance(argv, (list, tuple)):
         return
     words = [str(w) for w in argv]
-    if not any("tmux" in w for w in words):
+    if not words or not mentions_tmux(words):
         return
-    killer = any(w in words for w in ("kill-server", "killall"))
-    killer = killer or ("pkill" in words[0] if words else False)
-    if not killer:
+    killer = _is_tmux_killer(words)
+    if not killer or isolated_socket(words):
         return
-    isolated = any(w in words for w in ("-L", "-S")) and any(
-        w for w in words if w.startswith("/") or w == "devorg-tmux" or "test" in w
-    )
-    if not isolated:
-        message = "a test may not kill the shared tmux server; point -L/-S to a throwaway server"
-        raise PermissionError(message)
+    message = "a test may not kill the shared tmux server; point -L/-S to a throwaway server"
+    raise PermissionError(message)
+
+
+def isolated_socket(words: list[str]) -> bool:
+    """Whether the command names a throwaway ``-L <server>``/``-S <socket>`` target."""
+    isolated = False
+    for index, word in enumerate(words):
+        if word not in ("-L", "-S"):
+            continue
+        value = words[index + 1] if index + 1 < len(words) else ""
+        if value.startswith("/") or value == "devorg-tmux" or "test" in value:
+            isolated = True
+    return isolated
+
+
+def refuse_tmux_pid_kill(pid: int) -> None:
+    """Refuse a SIGKILL against a process that runs a tmux server or tmux client.
+
+    The shared tmux server the operator works in must survive every removal
+    pass (t-GH-688). A ``kill -9 <pid>`` from dev-org code on a process whose
+    command owns the operator's sessions is exactly the failure class of
+    2026-12-11. Reading the command line from ``/proc`` is best-effort: a pid
+    with no readable command line cannot be proven tmux, so it passes.
+    """
+    try:
+        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace")
+    except OSError:
+        return
+    if not mentions_tmux(cmdline.split("\0")):
+        return
+    message = f"a test may not SIGKILL the tmux process {pid}; the operator's server must survive"
+    raise PermissionError(message)
 
 
 sys.addaudithook(_refuse_shared_tmux_kills)
