@@ -22,8 +22,8 @@ touches the rig's operation, an agent must do this **without being asked**:
    open the spec PR first; it is protected class and the operator merges it.
 2. **Epic and slices**: if the work spans several deliveries, create (or
    reuse) a `type:epic` issue, break it into children with acceptance
-   criteria, dependencies, and `Part of epic #N` in each body, and link
-   them with `blocked_by` in delivery order.
+   criteria, a `## Depends on` list, and `Part of epic #N` in each body,
+   in delivery order.
 3. **Then small PRs**: each slice is one runnable delivery.
 
 The Dec 2026 pattern this prevents: a rig failure (missing model config,
@@ -36,7 +36,7 @@ without the reminder.
 
 1. Read the repo's [AGENTS.md](../../AGENTS.md), the [work protocol](../../docs/development/work-protocol.md), and the relevant sections of [the specification](../../dev-org-specification.md).
 2. Confirm the epic is a "planned epic, not a ready implementation issue" (its body says so) before decomposing it.
-3. Break it into concrete issues **on the board**, each with its own acceptance criteria, dependencies, scope, and the A-tests it must pass. Link them in delivery order with the blocked_by chain, and mark each child's body with `Part of epic #N` so the epic's children are findable. (Write `#N` as a placeholder — a concrete number in a tracked file would look like a parallel plan.)
+3. Break it into concrete issues **on the board**, each with its own acceptance criteria, dependencies, scope, and the A-tests it must pass. Order them with each child's `## Depends on` list (issues only, never a pull request), and mark each child's body with `Part of epic #N` so the epic's children are findable. (Write `#N` as a placeholder — a concrete number in a tracked file would look like a parallel plan.)
 4. Do **not** write the breakdown as a tracked document in the repository. The plan lives on the board; a repo copy duplicates the authoritative source and silently drifts.
 
 ## Splitting an over-big delivery issue (by hand, until `approve` lands)

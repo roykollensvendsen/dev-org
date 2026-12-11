@@ -145,6 +145,41 @@ There is no retrospective ritual here on purpose. Every source measuring one
 is about information flowing between people in a team, which has no referent
 when the team is one person and their agents.
 
+## Issues, commits and pull requests
+
+People follow this project by reading what it writes, so every issue, commit
+and pull request has one form, the same for a person's session and for
+dev-org. The form lives in these places; read them rather than a copy here.
+
+- [The pull request template](.github/pull_request_template.md): `## Intent`
+  first, in plain words, then what changed, the criteria, what a reviewer
+  should push on, how it was checked, and the details with a `Made by:` line.
+- [The slice template](.github/ISSUE_TEMPLATE/slice.md): the sections dev-org
+  reads. Only `## Depends on` orders issues.
+- [The `write-commit` skill](.claude/skills/write-commit/SKILL.md) for commit
+  messages, below for the machine rules.
+- [The word list](spec/vocabulary.md): link a word as
+  `spec/vocabulary.md#<word>` instead of explaining it again.
+- The rules themselves: GIT-R3 to GIT-R16 and GIT-R30 in
+  [commits and pull requests](spec/surfaces/commits-and-pull-requests.md), and
+  BOARD-R4 on [the board page](spec/surfaces/board-and-issues.md).
+
+Every commit ends with the same trailers, so the history says which engine and
+model made each change and in which session:
+
+<!-- not run: the trailers of a commit, not a command -->
+```text
+Issue: #647
+Engine: claude-code
+Model: claude-opus-5-5
+Session: <the session's identity>
+```
+
+`Issue:` is left out when the change serves no issue; dev-org's own commits
+add `Attempt:`. A tool's own signature, such as a "Generated with" line or a
+co-author line naming a tool, is never added. CI checks the form of every
+body and message, and only warns on the prose; it starts by warning only.
+
 ## Commit messages
 
 **Write them for somebody who has never seen this project.** They do not know
