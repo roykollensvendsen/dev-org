@@ -44,6 +44,196 @@ if TYPE_CHECKING:
 #: and review work depends on.
 EXPECTED_FILES_MARKER = "Expected files"
 
+#: The body heading whose bullet list names the files a delivery actually
+#: changed (t-GH-544). dev-org writes it after a successful delivery from the
+#: branch's measured diff; it stays the operator's forecast untouched. The
+#: interference gate (how the selection resolves an issue's claimed files)
+#: prefers this measured list over ``## Expected files`` when both exist,
+#: because dev-org writes it only after a delivery actually changed the file
+#: that a branch must not collide with, so its presence is newer than the
+#: forecast.
+ACTUAL_FILES_MARKER = "Actual files"
+
+
+def _files_section(body: str, marker: str) -> frozenset[str]:
+    """One bullet-list files section's names, or empty for none.
+
+    Shared by :func:`expected_files` and :func:`actual_files`: finds the
+    heading line whose case-insensitive text contains ``marker`` and reads the
+    bullet list that follows it, stopping at a blank line, another heading, or
+    a non-bullet line (t-GH-544). A section that is absent, or present but
+    empty, yields an empty set: it is "nothing was declared", which overlaps
+    nothing.
+    """
+    files: set[str] = set()
+    lines = body.splitlines()
+    for index, line in enumerate(lines):
+        if marker.casefold() not in line.casefold():
+            continue
+        for bullet in lines[index + 1 :]:
+            stripped = bullet.strip()
+            if not stripped:
+                continue
+            if stripped.startswith("##"):
+                break
+            if stripped.startswith(("-", "*")):
+                name = stripped.lstrip("-* ").strip()
+                if name:
+                    files.add(name)
+            else:
+                break
+        return frozenset(files)
+    return frozenset()
+
+
+def actual_files(body: str) -> frozenset[str]:
+    """The file names an issue's ``## Actual files`` list records, or empty.
+
+    The list is dev-org's measured record of what its delivery actually
+    changed, written after the PR opens (t-GH-544). Empty means no actual-files
+    list is present yet — an issue dev-org has not yet delivered (a resolved
+    dependency, a pre-write issue), which the gate then falls back to the
+    operator's ``## Expected files`` forecast for (unchanged behaviour).
+    """
+    return _files_section(body, ACTUAL_FILES_MARKER)
+
+
+def claimed_files(body: str) -> frozenset[str]:
+    """The files an issue claims for the interference gate (t-GH-544).
+
+    The gate (the loop's running-files hold and the overlap check between open
+    issues) prefers ``## Actual files`` over ``## Expected files`` when the
+    body carries an actual-files list, and falls back to the expected forecast
+    when it does not. The actual list is dev-org's measured truth written only
+    after a delivery changed the files, so when both sections exist it is
+    strictly newer than the forecast the loop should never collide against a
+    file the branch really touched. An issue with neither list claims nothing.
+    """
+    measured = actual_files(body)
+    return measured or expected_files(body)
+
+
+def write_actual_files(body: str, files: object) -> str:
+    """Return ``body`` with its ``## Actual files`` list replaced or inserted.
+
+    Idempotent (t-GH-544): re-running with the same files leaves the body
+    unchanged; ``## Expected files`` and every other section are never edited.
+    ``files`` is the delivery's measured paths (from the branch's diff); each
+    is written as one bullet under the heading. When the body already carries
+    an actual-files list it is replaced in place; when it does not, the list is
+    inserted directly before the ``## Expected files`` heading (a body dev-org
+    delivers always has one), never appended where it could collide.
+    """
+    names = sorted(
+        str(item).strip() for item in (files if isinstance(files, (list, tuple, set, frozenset)) else [])
+        if str(item).strip()
+    )
+    bullets = [""] + [f"- {name}" for name in names]
+    marker_line = "## Expected files"
+    # Replace an existing actual-files section in place first: a redelivery or a
+    # re-run must refresh it, never add a second one (idempotency, t-GH-544).
+    replaced = _replace_section(
+        body.split("\n"),
+        ACTUAL_FILES_MARKER,
+        "## Actual files",
+        bullets,
+    )
+    if replaced is not None:
+        return replaced
+    if marker_line in body:
+        # Insert the actual-files section directly before the expected-files
+        # heading, separated by one blank line on each side.
+        prefix = body[: body.index(marker_line)].rstrip("\n")
+        suffix = body[body.index(marker_line) :]
+        inserted = "## Actual files" + (("\n" + "\n".join(bullets)) if len(bullets) > 1 else "")
+        return f"{prefix}\n{inserted}\n\n{suffix}"
+    # No expected-files heading: append the section at the very end (an unusual body).
+    section = "## Actual files" + (("\n" + "\n".join(bullets)) if len(bullets) > 1 else "")
+    return body.rstrip("\n") + "\n\n" + section + ("\n" if len(bullets) > 1 else "")
+
+
+def _replace_section(
+    lines: list[str], marker: str, heading: str, bullets: list[str]
+) -> str | None:
+    """Replace one ``marker`` section in ``lines``; None when absent.
+
+    A section is the marker line and the blank line and bullet lines that
+    follow it. Only that span is replaced, so the operator's other sections
+    (``## Expected files`` included) are never touched (t-GH-544). Idempotent:
+    the old span is matched by the marker, never by content, so re-running
+    writes the same block over itself and the body is unchanged.
+    """
+    has_items = len(bullets) > 1
+    out: list[str] = []
+    index = 0
+    replaced = False
+    while index < len(lines):
+        line = lines[index]
+        if not replaced and marker.casefold() in line.casefold():
+            if has_items:
+                out.extend([heading, "", *bullets[1:]])
+            else:
+                out.append(heading)
+            replaced = True
+            index += 1
+            # skip the blank line and the bullet lines of the old section
+            while index < len(lines) and (
+                not lines[index].strip() or lines[index].strip().startswith(("-", "*"))
+            ):
+                index += 1
+            # ensure one blank line separates the block from what follows
+            if index < len(lines) and lines[index].strip():
+                out.append("")
+            continue
+        out.append(line)
+        index += 1
+    return "\n".join(out) if replaced else None
+
+
+def drop_dependency_blocks(body: str, open_numbers: collections.abc.Container[str]) -> str:
+    """Return ``body`` with resolved dependencies' ``Blocked by`` lines removed.
+
+    A dependency that is no longer on the open board does not block (the reader
+    already resolves it away); this rewrites the board text to match so a human
+    reading dev-org's issues sees the truth (t-GH-544). Every ``Blocked by ...``
+    line is kept only if it names at least one number still in ``open_numbers``;
+    a line whose references are all resolved is dropped. Idempotent and pure.
+    """
+    kept: list[str] = []
+    for line in body.splitlines():
+        if "blocked by" not in line.casefold():
+            kept.append(line)
+            continue
+        numbers = re.findall(r"#(\d+)", line)
+        if any(number in open_numbers for number in numbers):
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def resolve_dependency_blocks(
+    issues: collections.abc.Iterable[BoardIssue],
+) -> dict[str, str]:
+    """The open issues whose ``Blocked by`` lines lose a resolved dependency.
+
+    Board-wide self-maintenance (t-GH-544): the reader already resolves a
+    ``Blocked by #N`` to nothing when ``#N`` is not on the open board (a sibling
+    the org delivered and merged, or a number never on this board). This returns
+    ``external_id -> new_body`` for exactly the open issues whose body still
+    names such a resolved dependency, so a caller rewrites only those and the
+    write is idempotent (re-running finds nothing new).
+    """
+    issues = list(issues)
+    open_ids = {issue.external_id for issue in issues}
+    rewritten: dict[str, str] = {}
+    for issue in issues:
+        numbered = set(parse_blocked_by(issue.body))
+        if not numbered or all(number in open_ids for number in numbered):
+            continue
+        new_body = drop_dependency_blocks(issue.body, open_ids)
+        if new_body != issue.body:
+            rewritten[issue.external_id] = new_body
+    return rewritten
+
 
 @dataclass(frozen=True)
 class BoardIssue:
@@ -135,25 +325,7 @@ def expected_files(body: str) -> frozenset[str]:
     declared", which deliberately overlaps nothing (a delivery without a
     declared surface cannot be guarded yet, issue #335).
     """
-    files: set[str] = set()
-    lines = body.splitlines()
-    for index, line in enumerate(lines):
-        if EXPECTED_FILES_MARKER.casefold() not in line.casefold():
-            continue
-        for bullet in lines[index + 1 :]:
-            stripped = bullet.strip()
-            if not stripped:
-                continue
-            if stripped.startswith("##"):
-                break
-            if stripped.startswith(("-", "*")):
-                name = stripped.lstrip("-* ").strip()
-                if name:
-                    files.add(name)
-            else:
-                break
-        return frozenset(files)
-    return frozenset()
+    return _files_section(body, EXPECTED_FILES_MARKER)
 
 
 def _priority(issue: BoardIssue) -> int:
@@ -248,7 +420,7 @@ def overlap_partners(issue: BoardIssue, peers: collections.abc.Iterable[BoardIss
     open issues that only overlapped its declared files; none of them
     moved, and the mutual freeze kept the whole priority chain stuck).
     """
-    mine = expected_files(issue.body)
+    mine = claimed_files(issue.body)
     if not mine:
         return []
     return [
@@ -256,7 +428,7 @@ def overlap_partners(issue: BoardIssue, peers: collections.abc.Iterable[BoardIss
         for peer in peers
         if peer.external_id != issue.external_id
         and (peer.has_open_pr or peer.has_branch)
-        and (mine & expected_files(peer.body))
+        and (mine & claimed_files(peer.body))
     ]
 
 
@@ -434,7 +606,17 @@ def read_slice(issue: BoardIssue, issues: collections.abc.Iterable[BoardIssue] =
 
 
 def declared_files(issue: BoardIssue) -> frozenset[str]:
-    """The expected files the grammar reads from an issue's body."""
+    """The files one issue claims for the interference gate (t-GH-544).
+
+    The gate prefers an issue's ``## Actual files`` list over its
+    ``## Expected files`` forecast when the body carries one (the measured
+    files are what the branch really touches), and falls back to the expected
+    forecast when it does not, so the loop and the overlap check see the same
+    surface the risk classifier's diff measured.
+    """
+    measured = actual_files(issue.body)
+    if measured:
+        return measured
     return frozenset(parse_issue(issue.body).expected_files)
 
 
@@ -563,11 +745,15 @@ def edit_notice(started: AttemptText, current: BoardIssue) -> dict[str, str] | N
 
 
 __all__ = [
+    "ACTUAL_FILES_MARKER",
     "READY_LABEL",
     "AttemptText",
     "BoardIssue",
+    "actual_files",
+    "claimed_files",
     "declared_files",
     "dependency_states",
+    "drop_dependency_blocks",
     "edit_notice",
     "effective_priority",
     "eligible",
@@ -582,7 +768,9 @@ __all__ = [
     "priority_of",
     "read_slice",
     "ready_reasons",
+    "resolve_dependency_blocks",
     "select",
     "slice_reasons",
     "wait_reasons",
+    "write_actual_files",
 ]

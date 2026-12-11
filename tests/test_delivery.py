@@ -2753,3 +2753,130 @@ def test_the_message_table_refuses_the_same_past_tenses_as_the_imperative_hook(p
     silently cleared by the delivery on the way out.
     """
     assert any(fault.startswith("not_imperative:") for fault in message_faults(f"docs: {past} the change"))
+
+
+# -- t-GH-544: the delivery writes its actual files back to the issue
+
+
+class RecordingBoard(FakeBoard):
+    """A board double that records the issue body dev-org writes back."""
+
+    def __init__(self, *, title: str, body: str) -> None:
+        """Start with a body carrying an expected-files list (the forecast)."""
+        super().__init__(title=title)
+        self.written: list[str] = []
+        self.body = body
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Return the issue's fields with the body as it now stands."""
+        return {"external_id": external_id, "title": self.title, "body": self.body}
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Record the new body and keep the read in step with it."""
+        del external_id
+        new = str(fields.get("body") or "")
+        if new:
+            self.body = new
+            self.written.append(new)
+
+
+def _writing_runner(workspace: pathlib.Path, *, body: str) -> tuple[DeliveryRunner, RecordingBoard]:
+    """A runner bound to a recording board whose read stays in step with updates."""
+    board = RecordingBoard(title="A delivery", body=body)
+    git = FakeGit()
+    gateway = FakeGateway(board=board, git=git)
+    engine = FakeEngine(commit=True)
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=engine,
+        engine_budget_s=30,
+        verify_commands=(),
+        verify_budget_s=VERIFY_BUDGET_S,
+    )
+    return runner, board
+
+
+def test_a_successful_delivery_writes_its_actual_files_to_the_issue(
+    workspace: pathlib.Path,
+) -> None:
+    runner, board = _writing_runner(workspace, body="## Why\nwork\n## Expected files\n- src/plan.py\n")
+    outcome = runner.deliver(external_id="GH-77")
+    assert outcome["pr"]  # a PR opened: the delivery succeeded
+    assert len(board.written) == 1
+    written = board.written[0]
+    assert "## Actual files" in written
+    # The measured diff refs the engine's own commit, not the forecast.
+    assert "- docs/delivery-proof.md" in written
+    assert "- src/plan.py" in written  # the forecast is untouched and still there
+
+
+def test_actual_files_write_is_idempotent_across_a_repeat_delivery(
+    workspace: pathlib.Path,
+) -> None:
+    runner, board = _writing_runner(workspace, body="## Why\nwork\n## Expected files\n- src/plan.py\n")
+    first = runner.deliver(external_id="GH-77")
+    assert "## Actual files" in board.body
+    snapshot = board.body
+    second = runner.deliver(external_id="GH-77")
+    assert second["pr"]
+    # The second delivery refreshed the same list; it did not duplicate it.
+    assert board.body == snapshot
+    assert board.body.count("## Actual files") == 1
+
+
+def test_no_actual_files_write_after_a_failed_delivery(workspace: pathlib.Path) -> None:
+    board = RecordingBoard(title="A delivery", body="## Why\nwork\n## Expected files\n- src/plan.py\n")
+    git = FakeGit()
+    gateway = FakeGateway(board=board, git=git)
+
+    class FailingEngine(FakeEngine):
+        """An engine that fails, so no PR opens and nothing may be rewritten."""
+
+        def deliver_issue(self, task, attempt, mandate, budget, workspace):  # noqa: ANFTPH - mirrors the engine contract
+            del task, attempt, mandate, budget, workspace
+            raise EngineError("the engine stopped")
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=FailingEngine(),
+        engine_budget_s=30,
+        verify_commands=(),
+        verify_budget_s=VERIFY_BUDGET_S,
+    )
+    with pytest.raises(DeliveryError):
+        runner.deliver(external_id="GH-77")
+    assert board.written == []
+
+
+def test_a_manual_edit_after_the_delivery_started_is_never_overwritten(
+    workspace: pathlib.Path,
+) -> None:
+    board = RecordingBoard(title="A delivery", body="## Why\nwork\n## Expected files\n- a.py\n")
+    git = FakeGit()
+    gateway = FakeGateway(board=board, git=git)
+    engine = FakeEngine(commit=True)
+
+    class EditingEngine(FakeEngine):
+        """An engine that edits the issue body mid-delivery, like a person would."""
+
+        def deliver_issue(self, task, attempt, mandate, budget, workspace):  # noqa: ANFTPH - mirrors the engine contract
+            board.body = board.body.replace("- a.py", "- operator.py")
+            return super().deliver_issue(task, attempt, mandate, budget, workspace)
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=EditingEngine(),
+        engine_budget_s=30,
+        verify_commands=(),
+        verify_budget_s=VERIFY_BUDGET_S,
+    )
+    original = board.body
+    outcome = runner.deliver(external_id="GH-77")
+    assert outcome["pr"]
+    # The delivery began with the pre-edit body, so the person's mid-flight edit
+    # is honoured: no actual-files write, no blind overwrite of the change.
+    assert board.body == original.replace("- a.py", "- operator.py")
+    assert "## Actual files" not in board.body

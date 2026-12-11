@@ -11,7 +11,10 @@ from __future__ import annotations
 from dev_org.core.board import (
     AttemptText,
     BoardIssue,
+    actual_files,
+    claimed_files,
     declared_files,
+    drop_dependency_blocks,
     edit_notice,
     effective_priority,
     eligible,
@@ -23,9 +26,11 @@ from dev_org.core.board import (
     parse_blocked_by,
     pick,
     priority_of,
+    resolve_dependency_blocks,
     select,
     slice_reasons,
     wait_reasons,
+    write_actual_files,
 )
 
 
@@ -588,3 +593,83 @@ def test_an_edit_notice_is_written_once_and_the_attempt_keeps_its_text():
     notice = edit_notice(started, unready)
     assert notice is not None
     assert notice["next"] == "waiting: not marked ready"
+
+
+# -- t-GH-544: deliver actual files back to the issue (self-maintaining board)
+
+
+def test_actual_files_reads_the_measured_list_only() -> None:
+    body = "## Why\nx\n## Actual files\n- src/change.py\n- docs/readme.md\n## Expected files\n- src/plan.py\n"
+    assert actual_files(body) == {"src/change.py", "docs/readme.md"}
+    # Without an actual-files list it is empty, never a guess.
+    assert actual_files("## Expected files\n- src/plan.py\n") == frozenset()
+
+
+def test_claimed_files_prefers_actual_over_expected_when_actual_is_present() -> None:
+    forecast = "## Expected files\n- src/plan.py\n"
+    assert claimed_files(forecast) == {"src/plan.py"}
+    measured = "## Actual files\n- src/change.py\n## Expected files\n- src/plan.py\n"
+    assert claimed_files(measured) == {"src/change.py"}
+
+
+def test_declared_files_prefers_the_measured_actual_over_the_forecast() -> None:
+    forecast = issue("11", body="## Expected files\n- src/plan.py\n")
+    assert declared_files(forecast) == {"src/plan.py"}
+    measured = issue("11", body="## Actual files\n- src/really_touched.py\n## Expected files\n- src/plan.py\n")
+    assert declared_files(measured) == {"src/really_touched.py"}
+
+
+def test_write_actual_files_inserts_before_expected_and_is_idempotent() -> None:
+    body = "## Why\nwork\n## Expected files\n- src/plan.py\n"
+    written = write_actual_files(body, ["src/change.py", "docs/readme.md"])
+    assert "## Actual files" in written
+    assert "- src/change.py" in written
+    assert "- docs/readme.md" in written
+    assert "## Expected files\n- src/plan.py\n" in written
+    assert actual_files(written) == {"src/change.py", "docs/readme.md"}
+    # Re-running writes the same body: no duplicate, no drift.
+    assert write_actual_files(written, ["src/change.py", "docs/readme.md"]) == written
+
+
+def test_write_actual_files_replaces_a_stale_actual_list_in_place() -> None:
+    body = "## Actual files\n- src/old.py\n## Expected files\n- src/plan.py\n"
+    written = write_actual_files(body, ["src/new.py"])
+    assert actual_files(written) == {"src/new.py"}
+    assert written.count("## Actual files") == 1
+    assert "- src/old.py" not in written
+
+
+def test_write_actual_files_never_touches_expected_or_other_sections() -> None:
+    body = "## Why\nwork\n## Acceptance criteria\n- [ ] a thing\n## Expected files\n- src/plan.py\n"
+    written = write_actual_files(body, ["src/change.py"])
+    assert "## Acceptance criteria\n- [ ] a thing" in written
+    assert "## Expected files\n- src/plan.py" in written
+
+
+def test_drop_dependency_blocks_keeps_only_lines_with_a_still_open_reference() -> None:
+    body = "Why.\nBlocked by #12, #13\nmore\n"
+    assert drop_dependency_blocks(body, {"12"}) == "Why.\nBlocked by #12, #13\nmore"
+    assert drop_dependency_blocks(body, {"13"}) == "Why.\nBlocked by #12, #13\nmore"
+    # Both dependencies resolved (no longer open): the whole line is dropped.
+    assert drop_dependency_blocks(body, set()) == "Why.\nmore"
+
+
+def test_resolve_dependency_blocks_returns_only_issues_whose_block_is_resolved() -> None:
+    dependent_resolved = issue(
+        "14",
+        body="Depends on #12.\nBlocked by #12\n## Expected files\n- b.py\n",
+    )
+    dependent_open = issue(
+        "15",
+        body="Depends on #16.\nBlocked by #16\n## Expected files\n- b.py\n",
+    )
+    open_issues = [dependent_resolved, dependent_open, issue("16", body="## Expected files\n- c.py\n")]
+    # #12 is closed (not on the open board): 14's block drops. #16 is open: 15 keeps it.
+    rewritten = resolve_dependency_blocks(open_issues)
+    assert "14" in rewritten
+    assert "## Expected files" in rewritten["14"]
+    assert "Blocked by" not in rewritten["14"]
+    assert "15" not in rewritten
+    # Idempotent: running again over the already-rewritten list finds nothing new.
+    refreshed = [issue("14", body=rewritten["14"])] + [issue for issue in open_issues if issue.external_id != "14"]
+    assert resolve_dependency_blocks(refreshed) == {}

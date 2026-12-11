@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
+from dev_org.core.board import write_actual_files
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
 from dev_org.core.labels import READY_LABEL as LABEL_READY
@@ -396,6 +397,9 @@ class DeliveryRunner:
         self.risk_classifier = risk_classifier or RiskClassifier()
         self.event_sink = event_sink
         self._now = now if now is not None else lambda: datetime.now(UTC)
+        #: The issue body this attempt started with, for the self-maintain
+        #: write-back's no-blind-overwrite guard (t-GH-544); set in ``deliver``.
+        self._attempt_body: str | None = None
 
     def _emit(self, record: dict[str, object]) -> None:
         """Send one trace record to the event sink, best-effort.
@@ -429,6 +433,11 @@ class DeliveryRunner:
         """
         issue = self.gateway.read_issue(external_id)
         title = str(issue.get("title") or external_id)
+        # The body this attempt reads at its start (t-GH-544): the self-maintain
+        # write-back records whether it is still true before it edits the issue,
+        # so a manual edit made after the attempt started is never overwritten
+        # (BOARD-R42's spirit, the no-blind-overwrite rule).
+        self._attempt_body = str(issue.get("body") or "")
         task = Task(
             id=f"t-{external_id}",
             organization_id="o-1",
@@ -657,6 +666,20 @@ class DeliveryRunner:
                 task=task,
                 attempt=attempt,
             )
+        # The delivery is done and its pull request is open, so dev-org can now
+        # write its measured truth back to the issue (t-GH-544): the files this
+        # branch actually changed become the ``## Actual files`` list the gate
+        # prefers, and any of this issue's own resolved dependencies stop being
+        # named as ``Blocked by``. Best-effort and never a failure: an
+        # unreachable gateway or a missing field leaves the board unchanged and
+        # the delivery already returned.
+        self._self_maintain_issue(
+            external_id=external_id,
+            branch=branch,
+            changed_paths=self._changed_paths(branch),
+            task=task,
+            attempt=attempt,
+        )
         return {
             "task_id": task.id,
             "external_id": external_id,
@@ -848,6 +871,76 @@ class DeliveryRunner:
         if fields:
             self.gateway.update_issue(external_id, fields)
         return changed
+
+    def _self_maintain_issue(
+        self,
+        *,
+        external_id: str,
+        branch: str,
+        changed_paths: list[str],
+        task: Task,
+        attempt: Attempt,
+    ) -> None:
+        """Write the delivery's measured truth back to the issue (t-GH-544).
+
+        After a successful delivery (a PR is open) dev-org makes the board
+        self-maintaining: the files this branch actually changed (the same
+        measured diff the Risk section and the interference gate read) become
+        the issue's ``## Actual files`` list, which the gate then prefers over
+        the operator's ``## Expected files`` forecast. The write is best-effort
+        and journaled (``files-written``); a failure never undoes a delivered
+        PR or changes the delivery's result. It is never blind (BOARD-R42): if
+        the issue body differs from the one this attempt began with, a person
+        edited it after the delivery started, so nothing is written and a
+        ``files-written-skipped`` event says the edit won.
+        """
+        del branch, task
+        if not isinstance(self.gateway, PrFinalizeGateway):
+            return
+
+        def note(event_type: str, **payload: object) -> None:
+            self._emit(
+                {
+                    "event_type": event_type,
+                    "task_id": "",
+                    "external_id": external_id,
+                    "source": "dev-org",
+                    "occurred_at": datetime.now(UTC).isoformat(),
+                    "payload": payload,
+                }
+            )
+
+        try:
+            current = self.gateway.read_issue(external_id)
+        except Exception as error:  # noqa: BLE001 - a failed read is a skipped write, never a failing delivery
+            note("files-written-skipped", reason="unreadable", error=str(error))
+            return
+        body = str(current.get("body") or "")
+        if self._attempt_body is not None and body != self._attempt_body:
+            note(
+                "files-written-skipped",
+                reason="edited",
+                notice="the issue body changed after this delivery started",
+            )
+            return
+        new_body = write_actual_files(body, changed_paths)
+        if new_body == body:
+            return
+        try:
+            self.gateway.update_issue(external_id, {"body": new_body})
+        except Exception as error:  # noqa: BLE001 - a failed write is journaled, never a failing delivery
+            note("files-written-skipped", reason="write_failed", error=str(error))
+            return
+        self._emit(
+            {
+                "event_type": "files-written",
+                "task_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {"files": changed_paths},
+            }
+        )
 
     @staticmethod
     def _criteria_unchanged(body: str, outcome: AttemptOutcome) -> bool:
