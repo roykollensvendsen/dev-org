@@ -2524,7 +2524,9 @@ def _checked_text(verification: dict[str, object], verified_head: str) -> str:
 
     Each documented command that ran is listed with its result; a project
     with no documented checks is reported as such -- dev-org invents no
-    local pass (GIT-R13).
+    local pass (GIT-R13). The budget each check ran under is named alongside
+    the results, so a check that comes near (or outruns) its bound reads as a
+    number rather than a silent near-miss (t-GH-633).
     """
     raw = verification.get("results")
     if not isinstance(raw, list) or not raw:
@@ -2536,6 +2538,12 @@ def _checked_text(verification: dict[str, object], verified_head: str) -> str:
         command = str(item.get("command") or "")
         status = "passed" if item.get("passed") else "FAILED"
         lines.append(f"- Local checks at {verified_head[:7]}: `{command}`: {status}.")
+    budget = verification.get("budget_s")
+    tail_raw = raw[0].get("tail") if raw and isinstance(raw[0], dict) else None
+    if isinstance(tail_raw, list) and tail_raw:
+        lines.extend(f"  {line!s}" for line in tail_raw)
+    if budget:
+        lines.append(f"Verification bound: {budget}s (derived from the suite's measured duration).")
     return "\n".join(lines)
 
 
@@ -2627,7 +2635,6 @@ def _risk_text(issue: dict[str, object]) -> str:
         "a non-routine change: it needs closer review before it may be "
         "merged, not automatic promotion."
     )
-
 
 
 __all__ = [
