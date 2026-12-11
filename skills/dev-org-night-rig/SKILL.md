@@ -1,7 +1,7 @@
 ---
 name: dev-org-night-rig
 description: Run and repair the dev-org night rig — the loop, the watch, and the state it depends on. Use when dev-org seems stuck or quiet (follow shows nothing, "hengende", loop or watch missing), when a delivery bounces, when the durable log lags, when PostgreSQL or the key file is missing, and before any manual loop restart. The rig runs from /home/roy/dev-org-natt with a clean environment (always `env -u OPENAI_API_KEY`), the loop journals to ~/.config/dev-org/follow.jsonl, the watch to night-watch.log, and the durable store is PostgreSQL (pg_isready).
-last_reviewed: 2026-12-10 (first lesson set: death classes captured with the capture-run, tmux-session ghosts, keys.env, tmpfs quota)
+last_reviewed: 2026-12-11 (batch-rebase traps: force-push from in-flight rebase overwrote a branch, stuck rebase state fakes conflicts, uv-run loop start picked the wrong venv; status "needs you" names issues, not protected PRs)
 ---
 
 # The dev-org night rig: keep it alive, or fix it with evidence
@@ -71,6 +71,32 @@ line. Then start; never start a second loop while one runs (the pick/deliver bou
   `/home/roy/.cache/dev-org-night-rebases` (env `WORKTREE_BASE`) on 10.12.
 - **`code --wait` never closes headless** — any manual `git rebase --continue` must carry
   `GIT_EDITOR=true … -c core.hooksPath=/dev/null -c core.editor=true`.
+- **Never push from a branch with an in-flight rebase or a conflict in the index.** A
+  `git push --force-with-lease` while `git status` shows "needs merge" pushes the
+  *half-resolved* working tree — on 11.12 this overwrote PR #573's branch tip with the
+  main tip before it was caught and restored from the last good commit. Check
+  `git status --porcelain` is empty before any force push after a manual conflict
+  resolution; after a batch of rebases, also confirm you are not on a detached HEAD
+  whose parent is an *old* main (a rebased branch built on a stale base returns
+  `BEHIND`/`diverged` on GitHub and needs one more `rebase origin/main`; observed on
+  #586, 11.12). Keep the pre-conflict branch tip's SHA recorded so a bad force push
+  can be restored (`git checkout -B <branch> <sha>`).
+- **A batch rebase dies silently on a leftover rebase state.** A hanging
+  `rebase-merge` dir makes every later `git rebase` in the same clone fail with
+  "you need to resolve your current index first" and report a false conflict with
+  zero files. Abort or finish the first rebase before starting the next; treat
+  "KONFLIKT: 0 filer" as "rebase state is stuck", not as a real conflict.
+- **The loop start command must pin the rig's venv explicitly.** `uv run` inside a
+  `nohup bash -c '…'` resolved the wrong project checkout on 11.12 (ran
+  `/home/roy/dev-org/.venv` instead of the rig's, dying with
+  `ModuleNotFoundError: psycopg`). Start the loop as
+  `cd /home/roy/dev-org-natt && .venv/bin/python -m dev_org.cli work --loop --interval 60`,
+  never `uv run`, so the venv cannot be resolved from the wrong cwd.
+- **The `status` "n needs you" line names issues, not PRs.** It counts issues waiting
+  for an operator answer (`needs:human`, partials, stopped attempts) — protected-class
+  PRs that are CLEAN and waiting for the operator's merge do NOT appear there (they
+  show in `gh pr list` with the spec filter instead). Do not answer "what waits for
+  Roy" from `status` alone.
 - **Hidden trap in state files** — the loop stop marker lives at `~/.local/state/dev-org/loop-stop`;
   the code-advance state at `~/.config/dev-org/loop-code-state` (one field per line);
   and the watch's merge-pass heartbeat at `~/.config/dev-org/night-watch-heartbeat`
