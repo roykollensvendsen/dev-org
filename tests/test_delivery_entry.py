@@ -412,7 +412,7 @@ def _entry(  # noqa: PLR0913 - the entry's fixed doubles plus settings: model, o
         captured["engine"] = kwargs
         return object()
 
-    monkeypatch.setattr(cli, "OpenCodeApcAdapter", staticmethod(make_engine))
+    monkeypatch.setattr(cli, "make_engine", staticmethod(make_engine))
     monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
     monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda **_: None))
     monkeypatch.setattr(

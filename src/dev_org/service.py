@@ -92,6 +92,7 @@ from dev_org.core.work_view import _describe as _describe_payload
 from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirError
 from dev_org.gateway.clock import Clock
 from dev_org.gateway.engine_script import SCRIPT_ENV, ScriptedEngine, ScriptError
+from dev_org.providers.engine_factory import make_engine
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github_dir import GITHUB_DIR_ENV, GitHubDirAdapter, GitHubDirError
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
@@ -266,6 +267,15 @@ DISPATCH_NODES: tuple[str, ...] = ("local", "targon", "hippius")
 #: node (issue #292). A rented node costs money, so remote runs stay off
 #: until the operator sets this to ``on``; any other value is off.
 REMOTE_DISPATCH_SWITCH = "DEVORG_REMOTE_DISPATCH"
+
+#: The environment switch that names which engine a delivery runs on.
+#: Defaults to ``opencode`` (the long-standing hub-local engine); ``sandbox``
+#: drives a rented, sealed-off machine through ``SandboxIO`` (ADR-DEV-024,
+#: t-GH-347). A rented machine costs money and needs a registered provider, so
+#: the sandbox engine is refused by name until one is configured, and a refused
+#: run never falls back to a local one. Engine choice is the caller's job; this
+#: switch is the one place the entry reads that choice (issue t-GH-347).
+ENGINE_KIND_SWITCH = "DEVORG_ENGINE"
 
 #: dev-org's own config, where the GitHub App id and the repo live. It is the
 #: one config folder of DEL-R28 (``forms.config_dir``), so ``XDG_CONFIG_HOME``
@@ -2610,6 +2620,39 @@ def _engine_env(model: str | None) -> dict[str, str]:
     return {key.name: key.value}
 
 
+def _engine_kind() -> str:
+    """The engine kind a delivery runs on, from ``DEVORG_ENGINE`` (default opencode).
+
+    Engine choice is the caller's decision (ADR-DEV-011/012), and this is the
+    one place the entry reads that choice before building the engine through
+    the factory. A ``sandbox`` engine runs the delivery in a rented, sealed-off
+    machine (ADR-DEV-024); any other value is a concrete refusal, never a
+    silent fallback to the default.
+    """
+    return str(os.environ.get(ENGINE_KIND_SWITCH, "opencode")).strip() or "opencode"
+
+
+def _sandbox_backend() -> tuple[object, object, str, str] | None:
+    """The registered sandbox provider's backend and agent, or None when unconfigured.
+
+    The provider registry lives beside the ``sandbox`` command (issue #350 is
+    the real Cathedral adapter; tests put the in-memory ``FakeSandbox`` there).
+    It is read lazily to avoid a circular import: ``commands.sandbox`` imports
+    this module. Returns ``(backend_factory, agent_command, image, size)``, or
+    None when no provider is registered, so the delivery entry can refuse a
+    sandbox engine cleanly instead of running locally.
+    """
+    try:
+        from dev_org.commands.sandbox import DEFAULT_COMMAND, PROVIDERS
+    except ImportError:  # pragma: no cover - a missing command module is a refusal
+        return None
+    if not PROVIDERS:
+        return None
+    name = next(iter(PROVIDERS))
+    backend = PROVIDERS[name]
+    return backend.open, DEFAULT_COMMAND, backend.image, backend.size
+
+
 def _delivery_lease(
     *, external_id: str, run_token: str, slug: str | None = None
 ) -> tuple[str, dict[str, object]]:
@@ -2783,6 +2826,24 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
                 f"to {KEYS_FILE}, or run dev-org doctor"
             )
         return 1
+    # Which engine runs is the caller's choice, read from DEVORG_ENGINE and
+    # applied through the factory (t-GH-347). An unknown kind is refused here,
+    # before any lease is claimed; a ``sandbox`` engine also needs a registered
+    # rented-machine provider, and one that is missing is refused by name -- a
+    # refused paid run never falls back to a local one (specification 7.2).
+    engine_kind = _engine_kind()
+    if engine_kind not in ("opencode", "sandbox"):
+        print(  # noqa: T201
+            f"error: {external_id} was not delivered: no engine named {engine_kind!r}; "
+            f"set {ENGINE_KIND_SWITCH} to 'opencode' or 'sandbox', or unset it for the default"
+        )
+        return 1
+    if engine_kind == "sandbox" and _sandbox_backend() is None:
+        print(  # noqa: T201
+            f"error: {external_id} was not delivered: the sandbox engine has no registered provider; "
+            "a rented machine needs one, and nothing runs locally instead"
+        )
+        return 1
     app_id = _read_key("GITHUB_APP_ID")
     if not app_id or not PEM_FILE.exists():
         if not app_id:
@@ -2825,17 +2886,37 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     trace = CONFIG_DIR / "follow.jsonl"
     # The model resolved above is the one the session gets: it is handed to
     # the adapter as the engine's own session setting, so the engine never
-    # falls back to a model of its own (DEL-R41, issue #151).
-    engine: EngineAdapter = OpenCodeApcAdapter(
-        trace_path=trace,
-        event_sink=_durable_event_sink(),
-        model=chosen_model,
+    # falls back to a model of its own (DEL-R41, issue #151). Which engine
+    # runs is the caller's choice, read from DEVORG_ENGINE and applied by the
+    # engine factory (t-GH-347): engine choice no longer lives inline here.
+    # The chosen kind and, for the sandbox, a registered provider were refused
+    # before the lease was claimed, so building the engine here is exact.
+    engine_kind = _engine_kind()
+    sandbox_facts = None
+    if engine_kind == "sandbox":
+        sandbox_facts = _sandbox_backend()
+    trace_arg = trace
+    sink_arg = _durable_event_sink()
+    base_engine_kwargs: dict[str, object] = {
+        "kind": engine_kind,
+        "trace_path": trace_arg,
+        "event_sink": sink_arg,
+        "model": chosen_model,
         # The engine's session authenticates with the settings' platform key,
         # never an ambient credential (ADR-DEV-025, t-GH-436). The key was
         # resolved above; the adapter only puts it into the spawned session's
         # environment.
-        engine_env=_engine_env(chosen_model),
-    )
+        "engine_env": _engine_env(chosen_model),
+    }
+    if sandbox_facts is not None:
+        (open_backend, agent_command, image, size) = sandbox_facts
+        base_engine_kwargs.update(
+            sandbox=open_backend(),
+            agent_command=shlex.split(agent_command),
+            image=image,
+            size=size,
+        )
+    engine: EngineAdapter = make_engine(**base_engine_kwargs)  # type: ignore[arg-type]
     # Named remote-node dispatch (issue #201, ADR-DEV-018): when the caller
     # names a remote node on the delivery verbs, the engine session is routed
     # to that node through a RemoteEngine adapter; ``local`` (the default)
