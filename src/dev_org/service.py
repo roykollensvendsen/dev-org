@@ -56,6 +56,7 @@ from dev_org.core.board import (
     eligible,
     parse_blocked_by,
     pick,
+    resolve_dependency_blocks,
     slice_reasons,
     wait_reasons,
 )
@@ -706,6 +707,48 @@ def _delivery_work_measure(
         return measured.to_dict()
 
     return measure
+
+
+def _board_dependency_maintenance(
+    repo: str,
+) -> Callable[[list[BoardIssue]], None]:
+    """Board self-maintenance: drop resolved ``Blocked by`` lines (t-GH-544).
+
+    Returns the ``keep_board`` callable the loop runs at every look with the
+    open issues. It rewrites each open issue whose ``Blocked by`` names only
+    dependencies that are no longer on the open board, so a delivered-and-merged
+    sibling stops being declared as a blocker in the issue text, matching the
+    resolution the reader already computes. Each rewrite is journaled as a
+    ``dependency-resolved`` event. Best-effort (the A28 pattern): an unconfigured
+    installation, an unreachable gateway, or one failed write never fails or
+    slows the loop — the issue stays on the board and the next look retries it.
+    """
+    sink = _loop_event_sink()
+
+    def maintain(issues: list[BoardIssue]) -> None:
+        app_id = _read_key("GITHUB_APP_ID")
+        if not app_id or not PEM_FILE.exists():
+            return
+        adapter = GitHubAdapter(app_id=int(app_id), private_key_path=PEM_FILE, repo=repo)
+        original = {issue.external_id: issue.body for issue in issues}
+        rewritten = resolve_dependency_blocks(issues)
+        open_ids = {issue.external_id for issue in issues}
+        for external_id, new_body in rewritten.items():
+            try:
+                adapter.update_issue(external_id, {"body": new_body})
+            except Exception as error:  # noqa: BLE001 - one failed write is retried next look
+                sink(
+                    "dependency-resolved-skipped",
+                    {"external_id": external_id, "error": str(error)},
+                )
+                continue
+            removed = sorted(set(parse_blocked_by(original.get(external_id, ""))) - open_ids)
+            sink(
+                "dependency-resolved",
+                {"external_id": external_id, "removed": removed},
+            )
+
+    return maintain
 
 
 def _delivery_event_sink(
@@ -3800,6 +3843,7 @@ def _start_once_default(args: argparse.Namespace) -> int:
         on_event=_loop_event_sink(),
         max_concurrent=int(getattr(args, "max_concurrent", 2)),
         measure_delivery=_delivery_work_measure(args.repo),
+        keep_board=_board_dependency_maintenance(args.repo),
     )
     chosen = loop.run_once()
     if chosen is None:

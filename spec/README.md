@@ -174,7 +174,7 @@ by hand.
 | [black-box.md](black-box.md) | 0 | 7 | 0 | 2 | 2 | 0 |
 | [delivery.md](delivery.md) | 4 | 53 | 0 | 20 | 11 | 2 |
 | [generations.md](generations.md) | 0 | 55 | 0 | 19 | 9 | 5 |
-| [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 3 | 48 | 0 | 16 | 9 | 4 |
+| [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 4 | 47 | 0 | 16 | 9 | 4 |
 | [surfaces/command-line.md](surfaces/command-line.md) | 14 | 35 | 1 | 29 | 6 | 1 |
 | [surfaces/commits-and-pull-requests.md](surfaces/commits-and-pull-requests.md) | 1 | 33 | 0 | 20 | 6 | 3 |
 | [surfaces/log.md](surfaces/log.md) | 20 | 13 | 3 | 16 | 4 | 0 |
