@@ -287,6 +287,54 @@ def test_the_loop_sleeps_between_periodic_rounds():
     assert len(sleeps) == 2  # waited after the first two of three cycles
 
 
+def test_the_ordering_tick_runs_through_the_sleep_at_its_cadence():
+    """The tmux ordering step runs through a long interval sleep (TMUX-R23).
+
+    ``TMUX-R22`` needs a `delivery.started` window within 2 s and a
+    `cleanup.done` window gone within 5 s, so the ordering tick must run at
+    least every 5 seconds even while the loop waits up to 60 seconds between
+    selection cycles (issue #412). With no tick wired the sleep is a plain one
+    step, so a loop that drives no view paces exactly as before.
+    """
+    recorded = Recorded()
+    observed = Recorded()
+    slept: list[float] = []
+    ticks = {"n": 0}
+
+    def tick() -> None:
+        ticks["n"] += 1
+        observed.on_event("tick", {})
+
+    loop = BoardLoop(
+        fetch=lambda: [issue("1", labels=("type:delivery",))],
+        deliver=recorded.deliver,
+        on_event=observed.on_event,
+        tmux_tick=tick,
+    )
+
+    loop.run(max_cycles=2, sleep=slept.append, interval_s=60, tick_interval_s=5)
+
+    # Two cycles sleep once, 60 s each; the tick runs at each 5 s mark. The
+    # first tick of each round also fires at the cycle's top, so the cadence is
+    # at least every 5 seconds, never faster than the tick interval.
+    assert slept[0] == 5
+    assert sum(slept) == 60
+    assert ticks["n"] >= 12  # 60 s / 5 s, both the top-of-cycle and the sleep steps
+
+
+def test_the_ordering_tick_swallows_a_failure():
+    """A raising tmux tick is never a loop failure (TMUX-R28)."""
+    loop, _, _ = make_loop([issue("1", labels=("type:delivery",))])
+
+    def raising() -> None:
+        raise RuntimeError("tmux is gone")  # noqa: TRY003, EM101 - a probe; the loop swallows it
+
+    loop.tmux_tick = raising
+
+    # The loop still completes a run; the tick raised but did not stop it.
+    assert loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=60, tick_interval_s=5) == 1
+
+
 def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
     """dev-org work --loop runs the periodic BoardLoop, not one pass (issue #212).
 

@@ -72,6 +72,13 @@ if TYPE_CHECKING:
 #: How long to wait between iterations when the board is fetched again.
 DEFAULT_INTERVAL_S = 60
 
+#: How often the loop keeps the caller's view in order while it runs (TMUX-R23),
+#: independent of the longer delivery-selection ``interval_s``. ``TMUX-R22``
+#: needs a `delivery.started` window within 2 s and a `cleanup.done` window
+#: gone within 5 s, so the ordering tick must run at least every 5 seconds even
+#: while the loop sleeps 60 s between selection cycles.
+DEFAULT_TICK_S = 5
+
 
 @dataclass(frozen=True)
 class CheckoutStatus:
@@ -541,6 +548,7 @@ class BoardLoop:
         max_cycles: int | None = None,
         sleep: Callable[[float], None] = time.sleep,
         interval_s: float = DEFAULT_INTERVAL_S,
+        tick_interval_s: float = DEFAULT_TICK_S,
         dry_run: bool = False,
     ) -> int:
         """Run the loop and return how many deliveries were started.
@@ -556,6 +564,14 @@ class BoardLoop:
         invocations; ``None`` runs until interrupted. ``sleep`` and
         ``interval_s`` pace the periodic re-fetch and are injectable so tests
         run without real waiting.
+
+        ``tick_interval_s`` is how often the caller's ordering tick
+        (``tmux_tick``) runs while the loop waits between selection cycles
+        (TMUX-R23, issue #412). It is independent of ``interval_s`` so the one
+        ``devorg`` session stays in order at least every 5 seconds (TMUX-R22)
+        while the loop sleeps up to 60 seconds between board looks. It is
+        bounded by ``interval_s``, so ``--interval 0`` still runs the tick once
+        per cycle rather than busy-waiting.
 
         ``dry_run`` is the startup-reconcile mode (t-GH-255): before the
         first cycle the loop runs its ``reconcile`` hook with the dry-run
@@ -586,7 +602,7 @@ class BoardLoop:
                     break
                 # Pace the periodic re-fetch, except after the last bounded cycle.
                 if max_cycles is None or cycles < max_cycles:
-                    sleep(interval_s)
+                    self._sleep_with_tick(sleep, interval_s, tick_interval_s)
             # A stop is always written down, whenever it was seen: after a
             # cycle, or at the top of the next one when the request arrived
             # during the pause. A stop seen only at the top used to end the
@@ -655,6 +671,33 @@ class BoardLoop:
             self.tmux_tick()
         except Exception:  # noqa: BLE001 - a tmux tick is best-effort, never a loop failure
             return
+
+    def _sleep_with_tick(
+        self,
+        sleep: Callable[[float], None],
+        total: float,
+        tick_interval: float,
+    ) -> None:
+        """Sleep ``total`` seconds, running the ordering tick on its own cadence.
+
+        ``TMUX-R23``/``TMUX-R22`` — the one session stays in order at least
+        every 5 seconds even while the loop sleeps up to ``interval_s`` (60)
+        between board looks. The tick runs at ``tick_interval`` marks through
+        the sleep (never more often than ``total``), and a tick is swallowed on
+        failure so a view never blocks the loop (TMUX-R28). With no tick wired,
+        or a non-positive ``tick_interval`` (``--interval 0``), this is a plain
+        sleep, so a loop that drives no view paces exactly as before and a
+        bounded one-shot run never busy-waits.
+        """
+        if self.tmux_tick is None or tick_interval <= 0:
+            sleep(total)
+            return
+        remaining = total
+        while remaining > 0:
+            self._tick_tmux()
+            step = min(tick_interval, remaining)
+            sleep(step)
+            remaining -= step
 
     def _free_lane(self) -> str:
         """A lane name not currently in flight (``a``, ``b``, ...)."""
