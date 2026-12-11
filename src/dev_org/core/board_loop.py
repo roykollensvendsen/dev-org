@@ -143,6 +143,7 @@ class BoardLoop:
         max_concurrent: int = 2,
         post_delivery: Callable[[object], object] | None = None,
         measure_delivery: Callable[[BoardIssue], object] | None = None,
+        tmux_tick: Callable[[], None] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -213,6 +214,14 @@ class BoardLoop:
         callable exists (ADR-DEV-012). The measurement is best-effort: a
         raising measure is swallowed and the delivery still lands, with the
         work unknown rather than guessed.
+
+        ``tmux_tick`` is the loop's view-keeping step (issue #412, TMUX-R23):
+        a plain callable the loop runs once per cycle so the caller keeps the
+        one ``devorg`` tmux session in order while the loop runs. It is an
+        optional contract, like ``reconcile`` and ``held_issues``, so the core
+        never names a tmux command and can never start a tmux server itself
+        (TMUX-R1, ADR-DEV-012); a raising tick is swallowed, because a view
+        must never stop a delivery (TMUX-R28).
         """
         self.fetch = fetch
         self.deliver = deliver
@@ -226,6 +235,7 @@ class BoardLoop:
         self.max_concurrent = max_concurrent
         self.post_delivery = post_delivery
         self.measure_delivery = measure_delivery
+        self.tmux_tick = tmux_tick
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
         self._running_issues: list[int] = []
@@ -604,6 +614,7 @@ class BoardLoop:
         reason naming the running count, so a full loop refuses a further
         start loudly instead of silently (AC2).
         """
+        self._tick_tmux()
         candidates, chosen = self._select_candidate()
         if candidates is None:  # the look failed closed; leave it silent
             return 0
@@ -628,6 +639,22 @@ class BoardLoop:
         number, files = self._record_pick(chosen, lane=lane)
         self._start_lane(lane, chosen, number=number, files=files)
         return 1
+
+    def _tick_tmux(self) -> None:
+        """Run the caller-wired tmux reconcile once per cycle, best-effort.
+
+        ``TMUX-R23`` — while the loop runs, the caller's ``tmux_tick`` keeps the
+        one ``devorg`` session in order; it is wired as a plain callable, so the
+        core never names a tmux command or starts a server itself (ADR-DEV-012,
+        TMUX-R1). A raising tick must never stop the loop: it is a view of the
+        work, and a deliverable runs the same without tmux (TMUX-R28).
+        """
+        if self.tmux_tick is None:
+            return
+        try:
+            self.tmux_tick()
+        except Exception:  # noqa: BLE001 - a tmux tick is best-effort, never a loop failure
+            return
 
     def _free_lane(self) -> str:
         """A lane name not currently in flight (``a``, ``b``, ...)."""

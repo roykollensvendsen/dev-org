@@ -16,6 +16,8 @@ without a tmux server and never touches the ACP channel.
 
 from __future__ import annotations
 
+import re
+import shutil
 import subprocess
 import time
 from typing import TYPE_CHECKING
@@ -33,6 +35,55 @@ TmuxResult = tuple[int, str]
 
 #: The name of the one session the spec's tmux surface lives in (TMUX-R1).
 DEVORG = "devorg"
+
+#: The value `@devorg` carries on a session and a window dev-org made: the
+#: version of the options table (TMUX-R25, spec "For programs"). A session
+#: named `devorg` without it is the operator's and dev-org leaves it alone.
+OWNED_MARK = "1"
+
+#: The oldest tmux that carries the options and window-id targets dev-org needs
+#: (TMUX-R28): an older one is treated as missing.
+_MIN_TMUX_MAJOR = 3
+_MIN_TMUX_MINOR = 2
+
+_VERSION_RE = re.compile(r"tmux\s+(\d+)\.(\d+)")
+
+
+def tmux_available() -> bool:
+    """Whether a tmux binary is on the path and new enough (TMUX-R28)."""
+    binary = shutil.which("tmux")
+    if binary is None:
+        return False
+    version = tmux_version(binary)
+    return version is not None and version >= (_MIN_TMUX_MAJOR, _MIN_TMUX_MINOR)
+
+
+def tmux_version(binary: str | None = None) -> tuple[int, int] | None:
+    """The installed tmux version as ``(major, minor)``, or None when it is old/absent.
+
+    ``tmux -V`` prints ``tmux 3.2`` (or a ``3.2a`` suffix, which counts as
+    3.2). A binary that does not answer a parseable version is treated as
+    absent, so no version ever means "old" without evidence.
+    """
+    path = binary or shutil.which("tmux")
+    if path is None:
+        return None
+    try:
+        done = subprocess.run(  # noqa: S603 - a probe with our own argument
+            [path, "-V"], capture_output=True, text=True, timeout=5, check=False
+        )
+    except OSError:
+        return None
+    match = _VERSION_RE.search(done.stdout or "")
+    if match is None:
+        return None
+    minor = int(match.group(2).split("a", 1)[0])  # ``3.2a`` counts as 3.2
+    return int(match.group(1)), minor
+
+
+def tmux_meets_requirements(version: tuple[int, int] | None) -> bool:
+    """Whether ``version`` is 3.2 or newer (TMUX-R28)."""
+    return version is not None and version >= (_MIN_TMUX_MAJOR, _MIN_TMUX_MINOR)
 
 
 def _as_int(value: str | None) -> int | None:
@@ -312,6 +363,91 @@ class TmuxSessions:
             diagnostics.append(f"{DEVORG}: cannot mark window {window_id}: {out.strip()}")
         return window_id, diagnostics
 
+    def delivery_window_id(self, issue: int) -> str | None:
+        """The delivery window id for one issue in ``devorg``, or None when it is gone.
+
+        ``TMUX-R26`` — a window is found by its ``@devorg_issue`` mark, never
+        by name or position, so this reads what dev-org itself marked.
+        """
+        return self._window_for(issue=issue)[0]
+
+    def devorg_owned(self) -> bool:
+        """Whether the running ``devorg`` session carries dev-org's ownership mark.
+
+        ``TMUX-R25`` — a session named ``devorg`` without ``@devorg`` is the
+        operator's, and dev-org must change, move or close none of it. True
+        only when the session exists and ``@devorg`` is set to the ownership
+        mark; False for the operator's session, and False when no ``devorg``
+        session runs (nothing dev-org owns, so nothing may be touched).
+        """
+        code, _ = self.run(["tmux", "has-session", "-t", f"={DEVORG}"])
+        if code != 0:
+            return False
+        code, value = self.run(["tmux", "show-options", "-v", "-q", "-t", DEVORG, "@devorg"])
+        if code != 0:
+            return False
+        return value.strip() == OWNED_MARK
+
+    def devorg_session_present(self) -> bool:
+        """Whether a session named ``devorg`` runs on this server, marked or not."""
+        code, _ = self.run(["tmux", "has-session", "-t", f"={DEVORG}"])
+        return code == 0
+
+    def close_delivery_window(self, issue: int) -> list[str]:
+        """Close one delivery window of dev-org's own; return diagnostics.
+
+        ``TMUX-R25`` — dev-org closes only single windows it owns, and never a
+        session or the whole server (TMUX-R22's ``cleanup.done`` closes the
+        delivery window, never ``devorg``). ``TMUX-R26`` — the window is found
+        by ``@devorg_issue`` and closed by its window id through ``=devorg``.
+        ``TMUX-R3`` — the operator may have closed it sooner; a window that is
+        already gone is a true nothing, not a fault.
+        """
+        window_id, _ = self._window_for(issue=issue)
+        if window_id is None:
+            return []
+        code, out = self.run(["tmux", "kill-window", "-t", _window_target(window_id)])
+        if code != 0:
+            return [f"{DEVORG}: cannot close window for issue {issue}: {out.strip()}"]
+        return []
+
+    def reconcile(self, issues_with_windows: Sequence[int]) -> tuple[list[str], list[str]]:
+        """Put the one ``devorg`` session in order; return ``(windows, diagnostics)``.
+
+        ``TMUX-R22``/``TMUX-R23`` — while the loop runs and a tmux server is
+        up, the caller calls this at least every 5 seconds: it lays the frame
+        (``status``/``loop``), opens a window for every issue that carries one
+        (from its ``delivery.started``) and closes the window of every issue
+        that no longer does (a merged, cleaned-up delivery, ``cleanup.done``),
+        so the session comes back at once as a new one when the whole ``devorg``
+        session is closed. The caller decides the issue list from the log, so
+        this method never guesses. It never starts a tmux server by itself:
+        with no server up it reports a diagnostic and changes nothing
+        (TMUX-R23). A window the operator closed comes back only because it is
+        still in the caller's list (its state changed), never without a reason.
+        """
+        diagnostics: list[str] = []
+        # A session named `devorg` the operator made is left alone (TMUX-R25):
+        # dev-org changes nothing it did not mark, so the loop runs without
+        # tmux rather than claim another owner's session.
+        if self.devorg_session_present() and not self.devorg_owned():
+            diagnostics.append(f"{DEVORG}: a session named {DEVORG} exists and dev-org did not make it")
+            return [], diagnostics
+        diagnostics.extend(self.ensure_devorg_frame())
+        wanted = list(issues_with_windows)
+        windows: list[str] = []
+        for issue in wanted:
+            window_id, issue_diagnostics = self.ensure_issue_window(issue)
+            diagnostics.extend(issue_diagnostics)
+            if window_id is not None:
+                windows.append(window_id)
+        # Close windows of issues no longer to be shown, one owned window at a
+        # time; the ``devorg`` session and the server are never touched.
+        for _, _, role, win_issue in self._windows():
+            if role is None and win_issue is not None and win_issue not in wanted:
+                diagnostics.extend(self.close_delivery_window(win_issue))
+        return windows, diagnostics
+
     def _ensure_devorg_session(self) -> list[str]:
         """Create the ``devorg`` session when absent and pin its numbering."""
         diagnostics: list[str] = []
@@ -320,6 +456,9 @@ class TmuxSessions:
             code, out = self.run(["tmux", "new-session", "-d", "-s", DEVORG, "-n", "status"])
             if code != 0:
                 return [f"{DEVORG}: cannot create the session: {out.strip()}"]
+            code, out = self.run(["tmux", "set-option", "-t", DEVORG, "@devorg", OWNED_MARK])
+            if code != 0:
+                diagnostics.append(f"{DEVORG}: cannot mark the session owned: {out.strip()}")
         code, out = self.run(["tmux", "set-option", "-t", DEVORG, "renumber-windows", "off"])
         if code != 0:
             diagnostics.append(f"{DEVORG}: cannot pin renumber-windows: {out.strip()}")
@@ -391,6 +530,13 @@ class TmuxSessions:
         if code != 0:
             return None, out.strip()
         window_id = out.strip()
+        # a window dev-org makes carries the ownership mark (TMUX-R25), so a
+        # later pass knows it belongs to dev-org and only it is ever changed.
+        mark_code, mark_out = self.run(
+            ["tmux", "set-window-option", "-t", _window_target(window_id), "@devorg", OWNED_MARK]
+        )
+        if mark_code != 0:
+            return None, f"cannot mark window owned: {mark_out.strip()}"
         return window_id, ""
 
     def _place_window(self, window_id: str, index: int) -> list[str]:
@@ -548,4 +694,12 @@ class TmuxSessions:
         return (done.returncode, done.stdout + done.stderr)
 
 
-__all__ = ["TmuxResult", "TmuxSessions"]
+__all__ = [
+    "DEVORG",
+    "OWNED_MARK",
+    "TmuxResult",
+    "TmuxSessions",
+    "tmux_available",
+    "tmux_meets_requirements",
+    "tmux_version",
+]

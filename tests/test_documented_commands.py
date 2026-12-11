@@ -123,7 +123,8 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 
     # Other commands (init, deliver, work) need the real configuration or
     # are config-free, so they keep it.
     isolated = any(
-        word in command for word in ("tmux", "session", "steer", "follow", "interrupt", "stop", "check")
+        word in command
+        for word in ("attach", "tmux", "session", "steer", "follow", "interrupt", "stop", "check")
     )
     if isolated:
         with tempfile.TemporaryDirectory() as isolated_home:
