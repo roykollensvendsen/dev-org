@@ -360,25 +360,21 @@ def test_the_pr_body_is_built_from_the_deliverys_own_commits(workspace: pathlib.
     assert "boilerplate" not in body  # no "real engine, real commit" filler
 
 
-def test_pr_intent_note_written_by_the_engine_becomes_the_why(workspace: pathlib.Path) -> None:
-    """The engine's own plain-language PR intent wins over the issue's text.
+def test_the_pr_intent_is_read_from_the_engine_report_only(workspace: pathlib.Path) -> None:
+    """GIT-R13: the intent is the engine's report words, never a PR-INTENT note.
 
-    Spec (progress requirements): a self-delivered PR opens with an intent
-    written by the engine that made the change, not a mechanical restatement
-    of the issue's metadata. The adapter's mandate asks the engine to write
-    `.dev-org/PR-INTENT.md` in the workspace; whatever it says becomes the
-    `## Why` section of the PR body. The note is untracked (in .gitignore),
-    so the aborted-work guard does not treat it as leftover work.
+    A leftover ``.dev-org/PR-INTENT.md`` note must not steer the body: the
+    intent is read only from the engine's report (the `.devorg/report.json`
+    file, GIT-R27). The note is ignored (repository .gitignore carries
+    `.dev-org/`), so the aborted-work guard and the engine commit see no
+    file, and it never reaches the body.
     """
     note_dir = workspace / ".dev-org"
     note_dir.mkdir()
     (note_dir / "PR-INTENT.md").write_text(
-        "The log must not repeat the issue metadata: this change makes the "
-        "record say only what the delivery read back from its source.\n",
+        "A note the delivery must no longer read into the PR body.\n",
         encoding="utf-8",
     )
-    # The note is ignored by git (repository .gitignore carries .dev-org/),
-    # so the delivery's aborted-work guard and engine commit see no file.
     (workspace / ".gitignore").write_text(".dev-org/\n", encoding="utf-8")
     _git(workspace, "add", ".gitignore")
     _git(workspace, "commit", "-q", "-m", "test: ignore the delivery note dir")
@@ -389,15 +385,18 @@ def test_pr_intent_note_written_by_the_engine_becomes_the_why(workspace: pathlib
     branch = next(iter(git.bodies))
     body = git.bodies[branch]
     assert "## Intent" in body
-    assert "not repeat the issue metadata" in body  # the engine's own words
-    assert "Improve the docs." not in body  # the issue's text is not used
+    # The note's words are never read into the body.
+    assert "must no longer read" not in body
+    # Without a report the intent falls back to the issue's title (GIT-R13).
+    assert 'The engine left no report. The issue says: "Improve the docs".' in body
 
 
-def test_pr_intent_note_missing_falls_back_to_the_issue_mandate(workspace: pathlib.Path) -> None:
-    """No PR-INTENT.md means the PR body uses the issue's own why.
+def test_the_pr_intent_falls_back_to_the_issue_title_without_a_report(workspace: pathlib.Path) -> None:
+    """No report means the PR body uses the issue's own title, never a note.
 
-    The engine may not leave a note (an older adapter, a failed write); the
-    body must then fall back to the issue-derived mandate, never be empty.
+    The engine may leave no report (an older adapter, a failed write); the
+    body must then fall back to the issue-derived intent, never be empty, and
+    never read a stale PR-INTENT note.
     """
     runner, git = _make_runner(workspace)
 
@@ -604,13 +603,15 @@ def test_the_verification_bound_covers_the_suites_recorded_duration() -> None:
     assert 2 * recorded_baseline_s <= VERIFY_BUDGET_S
 
 
-def test_the_pr_body_records_the_changes_risk_class(workspace: pathlib.Path) -> None:
-    """The PR body's Risk section names the class and its rules version.
+def test_the_pr_body_carries_no_risk_section_even_for_a_high_risk_change(
+    workspace: pathlib.Path,
+) -> None:
+    """GIT-R13: dev-org's self-delivered PR body carries no ``## Risk`` part.
 
-    A policy change is high risk, and the section names the class and the
-    rules version that produced it, so the class stays attributable (issue
-    #262). An ordinary low-risk delivery gets no Risk section at all (issue
-    #268).
+    The rules dropped the Risk part from the body layout (GIT-R13), so even
+    a change to the policy paths names no Risk section; the reviewer's part
+    and the details carry the change, and the layout check refuses a body
+    that would reopen a Risk heading.
     """
     git = FakeGit()
     board = LabeledBoard(title="Change the policy", labels=("area:policy",))
@@ -625,9 +626,8 @@ def test_the_pr_body_records_the_changes_risk_class(workspace: pathlib.Path) -> 
     runner.deliver(external_id="GH-77")
 
     body = git.bodies[next(iter(git.bodies))]
-    assert "## Risk" in body
-    assert "Risk class: **HIGH**" in body
-    assert "(rules " in body
+    assert "## Risk" not in body
+    assert "Risk class" not in body
 
 
 class _CompletedFake:
@@ -638,14 +638,12 @@ class _CompletedFake:
     stderr = ""
 
 
-def test_a_high_risk_issue_label_is_reflected_in_the_pr_body(
-    workspace: pathlib.Path,
-) -> None:
-    """A high-risk label on the issue marks the delivered PR high risk.
+def test_a_high_risk_issue_label_never_invents_a_risk_section(workspace: pathlib.Path) -> None:
+    """A high-risk label does not reopen a Risk part in the self-delivered body.
 
-    The engine's own commit is a low-risk docs file, but the issue is a
-    policy change, so the change as a whole is high risk and that shows in
-    the PR body's Risk section.
+    The engine's commit is a low-risk docs file, but the issue is a policy
+    change; the body still carries no Risk section, and the Closes line is
+    still last (GIT-R13 dropped the Risk part).
     """
     git = FakeGit()
     board = LabeledBoard(title="Change the policy", labels=("area:policy",))
@@ -660,8 +658,8 @@ def test_a_high_risk_issue_label_is_reflected_in_the_pr_body(
     runner.deliver(external_id="GH-78")
 
     body = git.bodies[next(iter(git.bodies))]
-    assert "Risk class: **HIGH**" in body
-    assert body.endswith("Closes #78")  # the Risk section never drops the Closes line
+    assert "## Risk" not in body
+    assert body.endswith("Closes #78")  # the last line is still the Closes line
 
 
 def test_the_pr_body_why_skips_bootstrap_comments() -> None:
@@ -860,7 +858,9 @@ def test_the_acp_adapter_sends_the_commit_convention_in_its_mandate() -> None:
 
     The convention is the adapter's job now (section 4.1: the engine is
     interchangeable, so how it is told to commit is adapter-specific), not
-    something the core knows.
+    something the core knows. The report instruction also carries the DEL-E18
+    intent words: the engine must write the intent for someone who does not
+    know the code, and explain any word a newcomer would not know.
     """
     adapter = AcpAdapter(command="fake-acp", version="test")
     mandate = adapter.delivery_directive()
@@ -868,6 +868,9 @@ def test_the_acp_adapter_sends_the_commit_convention_in_its_mandate() -> None:
     assert "one commit per logical change" in mandate
     assert "never `git add -A`" in mandate
     assert "readable.py" in mandate  # the project's own convention
+    # DEL-R40: the brief asks for an intent a newcomer can read (DEL-E18).
+    assert "Write the intent for someone who does not know the code" in mandate
+    assert "explain any word a newcomer would not know" in mandate
 
 
 def test_the_runner_adds_the_architecture_procedure_to_every_delivery_mandate(
@@ -1980,12 +1983,13 @@ def test_a_merged_deliverys_issue_is_closed_but_not_ticked_when_criteria_changed
     assert "- [x]" not in board.body
 
 
-def test_a_high_risk_delivery_gets_a_risk_section(workspace: pathlib.Path) -> None:
-    """A high-risk issue earns a Risk section; an ordinary one does not.
+def test_a_high_risk_delivery_carries_no_risk_section(workspace: pathlib.Path) -> None:
+    """A high-risk issue earns no Risk section; the layout dropped the part.
 
-    When the issue declares a high risk class, the PR body says so plainly
-    under ``## Risk``; a routine low-risk delivery gets no invented Risk
-    section (issue #268).
+    Even when the issue declares a high risk class, dev-org's self-delivered
+    PR body names no ``## Risk`` part (GIT-R13 removed it) — the change's
+    weight belongs to the reviewer's part and the details, not a heading the
+    rules abandoned.
     """
     high = FakeGateway(
         board=CriteriaBoard(
@@ -2003,8 +2007,9 @@ def test_a_high_risk_delivery_gets_a_risk_section(workspace: pathlib.Path) -> No
 
     high_git = high.git
     runner.deliver(external_id="GH-268")
-    assert "## Risk" in high_git.bodies[next(iter(high_git.bodies))]
-    assert "high risk" in high_git.bodies[next(iter(high_git.bodies))]
+    body = high_git.bodies[next(iter(high_git.bodies))]
+    assert "## Risk" not in body
+    assert body.rstrip().endswith("Closes #268")
 
 
 def test_an_ordinary_low_risk_delivery_has_no_risk_section(workspace: pathlib.Path) -> None:
@@ -2040,6 +2045,92 @@ def test_a_complete_pr_body_follows_the_template_shape(workspace: pathlib.Path) 
     assert body.index("Delivery budget:") > body.index("## The details")
     assert body.rstrip().endswith("Closes #77")
     assert "## Risk" not in body
+    assert f"- Made by: unknown, unknown, session {runner.session_id}." in body
+
+
+def test_the_pr_body_names_the_maker_under_the_details(workspace: pathlib.Path) -> None:
+    """GIT-R13: the details carry one ``Made by:`` line for the making session.
+
+    The engine and model are dev-org's own record of the delivery, and the
+    session is the attempt's own session identity (the same ``ses-`` form the
+    ``Session`` trailer holds), so the body says who made the change exactly
+    once.
+    """
+    git = FakeGit()
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        engine_name="opencode",
+        model="deepseek-v4-flash",
+    )
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert f"- Made by: opencode, deepseek-v4-flash, session {runner.session_id}." in body
+
+
+def _workspace_with_pr_body_check(workspace: pathlib.Path) -> None:
+    """Put the real ``scripts/check_pr_body.py`` (and its import) into the workspace.
+
+    The delivery's pre-open gate runs ``scripts/check_pr_body.py`` from the
+    active tree, matching CI's ``pr-body`` job; a workspace without the
+    script silently skips the gate. This copies the real script and the
+    ``readable`` module it imports, so the refusal path is exercised against
+    the very check CI runs.
+    """
+    repo = pathlib.Path(__file__).resolve().parent.parent
+    scripts = workspace / "scripts"
+    scripts.mkdir(parents=True, exist_ok=True)
+    for name in ("check_pr_body.py", "readable.py"):
+        (scripts / name).write_text((repo / "scripts" / name).read_text(encoding="utf-8"), encoding="utf-8")
+
+
+def test_a_pr_body_with_a_fault_is_never_sent(workspace: pathlib.Path) -> None:
+    """GIT-R13: a body failing the pr-body check opens no pull request.
+
+    dev-org's own body must pass the same form check as CI's ``pr-body`` job
+    before it is sent. A body that carries a ``## Risk`` part the rules
+    dropped (or any other block) raises here, before the gateway's ``open_pr``
+    is ever reached, so a faulty body is never sent to GitHub.
+    """
+    _workspace_with_pr_body_check(workspace)
+    runner, git = _make_runner(workspace)
+
+    faulty = (
+        "Status: complete. 1 of 1 criteria met, all checked. Local checks passed.\n"
+        "Needs you: nothing.\n"
+        "Written by dev-org on 2 Dec at 09:11 CET, before the checks here ran.\n"
+        "\n"
+        "## Intent\n"
+        "\n"
+        "The change fixes the thing.\n"
+        "\n"
+        "## Risk\n"
+        "\n"
+        "High risk.\n"
+        "\n"
+        "## What changed\n"
+        "\n"
+        "The thing is fixed.\n"
+        "\n"
+        "## How it was checked\n"
+        "\n"
+        "- Local checks passed.\n"
+        "\n"
+        "## The details, for whoever maintains this\n"
+        "\n"
+        "- Made by: opencode, model, session ses-0123456789ab.\n"
+        "\n"
+        "Closes #77\n"
+    )
+    with pytest.raises(DeliveryError, match="pr-body"):
+        runner._check_pr_body(body=faulty)  # noqa: SLF001 - the test targets the gate
+
+    # The gateway that records deliveries is never told to open a PR.
+    assert len(git.prs) == 0
+    assert len(git.bodies) == 0
 
 
 def test_the_engine_report_dir_is_ignored_by_the_repository_itself() -> None:
@@ -2523,15 +2614,16 @@ def test_dev_org_never_pushes_a_branch_it_did_not_name(workspace: pathlib.Path) 
             runner._push(branch=foreign)  # noqa: SLF001 - the test targets the push guard
 
 
-def test_a_compliant_delivery_commit_ends_with_the_four_trailers_in_order(
+def test_a_compliant_delivery_commit_ends_with_the_five_trailers_in_order(
     workspace: pathlib.Path,
 ) -> None:
-    """GIT-R7 by its mechanism: dev-org writes Issue, Attempt, Engine, Model.
+    """GIT-R7 by its mechanism: dev-org writes Issue, Attempt, Engine, Model, Session.
 
-    After a delivery the branch's commit message ends with the four delivery
+    After a delivery the branch's commit message ends with the delivery
     trailers in order, read back the way git reads them (``git
     interpret-trailers --parse``), so the record is a verified fact, not a
-    claim written into the harness's own memory.
+    claim written into the harness's own memory. The Session trailer holds
+    the attempt's own session identity (dev-org's ``ses-`` form).
     """
     runner, _ = _make_runner(workspace, engine_commits=True)
     runner.deliver(external_id="GH-77")
@@ -2555,8 +2647,9 @@ def test_a_compliant_delivery_commit_ends_with_the_four_trailers_in_order(
         check=True,
     ).stdout.splitlines()
     keys = [line.split(":", 1)[0] for line in parsed]
-    assert keys == ["Issue", "Attempt", "Engine", "Model"]
+    assert keys == ["Issue", "Attempt", "Engine", "Model", "Session"]
     assert any(line == "Issue: #77" for line in parsed)
+    assert any(line == f"Session: {runner.session_id}" for line in parsed)
 
 
 class NonCompliantEngine:
@@ -2600,7 +2693,10 @@ def test_message_faults_tells_a_writer_what_is_wrong() -> None:
     faults = message_faults("docs: fix a typoed subject")
     assert any(fault.startswith("subject_capital:") for fault in faults)
     assert any(fault.startswith("trailers:") for fault in faults)
-    good = "docs: Fix the first subject\n\nIssue: #1\nAttempt: a\nEngine: opencode\nModel: m\n"
+    good = (
+        "docs: Fix the first subject\n\nIssue: #1\nAttempt: a\nEngine: opencode\nModel: m\n"
+        "Session: ses-1234567890ab\n"
+    )
     assert message_faults(good) == []
 
 
@@ -2625,7 +2721,14 @@ def test_the_git_e10_leftover_message_passes_the_message_table_with_trailers() -
         "- tests/test_export.py\n"
     )
     full = apply_delivery_trailers(
-        body, delivery_trailers(issue="16", attempt="a-t-GH-16-x", engine="opencode", model="m")
+        body,
+        delivery_trailers(
+            issue="16",
+            attempt="a-t-GH-16-x",
+            engine="opencode",
+            model="m",
+            session="ses-0f6a3d8e5b21",
+        ),
     )
     assert (
         message_faults(full, changed_lines=140, file_names=("shop/export.py", "tests/test_export.py")) == []

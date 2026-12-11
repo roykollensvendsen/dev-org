@@ -126,6 +126,11 @@ def test_a_body_without_an_issue_line_is_blocked():
     assert any("Closes #N" in x for x in blocking(GOOD.replace("Closes #11", "")))
 
 
+def test_a_risk_part_is_blocked():
+    body = GOOD.replace("## What a reviewer should push on", "## Risk", 1)
+    assert any("'## Risk' is not part of the layout" in x for x in blocking(body))
+
+
 def test_no_issue_with_a_reason_counts_as_the_issue_line():
     assert blocking(GOOD.replace("Closes #11", "No issue: a typo in a comment")) == []
 

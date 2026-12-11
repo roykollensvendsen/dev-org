@@ -49,7 +49,7 @@ from dev_org.core.lifecycle import (
     attempt_outcome,
     criterion_evidence,
 )
-from dev_org.core.risk import RiskClass, RiskClassifier, risk_section
+from dev_org.core.risk import RiskClassifier
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
@@ -372,6 +372,12 @@ class DeliveryRunner:
         self.engine = engine
         self.engine_name = engine_name or "unknown"
         self.model = model or "unknown"
+        #: The delivery's own session identity (GIT-R7): the ``ses-`` form
+        #: dev-org writes as the ``Session`` trailer on every delivery commit
+        #: and in the PR body's ``Made by:`` line. Minted once per runner, so
+        #: the whole delivery — every commit it carries — shares the one
+        #: session that worked on it.
+        self.session_id = f"ses-{uuid.uuid4().hex[:12]}"
         self.engine_budget_s = engine_budget_s
         self.verify_commands = verify_commands
         self.verify_budget_s = verify_budget_s
@@ -520,15 +526,10 @@ class DeliveryRunner:
         except EngineError as error:
             message = f"the engine could not deliver: {error}"
             raise DeliveryError(message) from None
-        # The engine's own plain-language PR intent (spec progress
-        # requirements): the adapter's mandate asks the engine to write it
-        # to .dev-org/PR-INTENT.md in the workspace. Read it after the
-        # engine finished — the file is never committed, and a missing note
-        # falls back to the issue-derived _why in the PR body.
-        pr_intent = self._read_pr_intent()
         # The engine's report (GIT-R27): dev-org reads its criteria map and
-        # its own words for the PR body, then removes the file so it is never
-        # committed.
+        # its own words for the PR body — the intent, what changed and the
+        # reviewer's points come from here and nowhere else (GIT-R13) — then
+        # removes the file so it is never committed.
         report = self._read_engine_report()
         # Main may have moved while the engine worked; dev-org rebases its own
         # branch before opening the PR, so the delivery is never left BEHIND.
@@ -537,12 +538,13 @@ class DeliveryRunner:
         # may have been rewritten, so the PR records the actual head, not the
         # pre-rebase sha the engine reported (issue #168).
         self._rebase_onto_main(branch=branch)
-        # GIT-R7/GIT-R3: dev-org writes the four delivery trailers (Issue,
-        # Attempt, Engine, Model) from its own record onto every delivery
-        # commit before the message check, then the whole machine-checked
-        # message table runs over the branch. A fault refuses the delivery
-        # with one line per fault and opens nothing, so the engine (or the
-        # next attempt) reads the faults and rewrites, and nothing is pushed.
+        # GIT-R7/GIT-R3: dev-org writes the delivery trailers (Issue,
+        # Attempt, Engine, Model, Session) from its own record onto every
+        # delivery commit before the message check, then the whole
+        # machine-checked message table runs over the branch. A fault refuses
+        # the delivery with one line per fault and opens nothing, so the
+        # engine (or the next attempt) reads the faults and rewrites, and
+        # nothing is pushed.
         self._ensure_delivery_trailers(branch)
         self._check_delivery_messages(branch)
         self._push(branch=branch)
@@ -570,31 +572,28 @@ class DeliveryRunner:
         )
         draft = outcome.draft
         labels = list(outcome.labels)
-        # The change's risk class comes from the files the branch touches and
-        # the issue's labels, so it is decided by what the delivery actually
-        # changed (issue #262) and recorded in the PR body's Risk section.
-        risk: RiskClass = self.risk_classifier.classify(
-            paths=self._changed_paths(branch),
-            labels=_issue_labels(issue),
+        body = self._pr_body(
+            external_id=external_id,
+            branch=branch,
+            title=title,
+            report=report,
+            verification=verification,
+            verified_head=verified_head,
+            outcome=outcome,
+            budget_s=self.engine_budget_s,
         )
+        # GIT-R13: dev-org's own body must pass the same form check as CI's
+        # ``pr-body`` job before it is sent. A body with a fault (a missing or
+        # misplaced heading, no Made by: line, a tool's signature, a Risk part
+        # the rules dropped) is refused here, before any pull request opens, so
+        # a faulty body is never sent to GitHub.
+        self._check_pr_body(body=body)
         pr_number = self.gateway.open_pr(
             actor=DEV_ORG_ACTOR,
             task_id=task.id,
             branch=branch,
             title=self._pr_title(branch, fallback=title),
-            body=self._pr_body(
-                external_id=external_id,
-                branch=branch,
-                title=title,
-                issue=issue,
-                report=report,
-                verification=verification,
-                verified_head=verified_head,
-                risk=risk,
-                outcome=outcome,
-                budget_s=self.engine_budget_s,
-                pr_intent=pr_intent,
-            ),
+            body=body,
             draft=draft,
             labels=tuple(labels),
         )
@@ -850,22 +849,44 @@ class DeliveryRunner:
 
     # -- git plumbing ------------------------------------------------------
 
-    def _read_pr_intent(self) -> str:
-        """The engine's own plain-language PR intent, or empty.
+    def _check_pr_body(self, *, body: str) -> None:
+        """Refuse a pull request body that a fault would block (GIT-R13).
 
-        The delivery mandate asks the engine to write its intent for the PR
-        body to ``.dev-org/PR-INTENT.md`` in the workspace when it finishes
-        (spec, progress requirements). The file is never committed — it is
-        delivery-local evidence — and a missing note returns empty so the
-        PR body falls back to the issue-derived ``_why``.
+        Before any pull request opens, dev-org's own body runs through the
+        same form check as CI's ``pr-body`` job (``scripts/check_pr_body.py``),
+        so a body with a fault — a heading out of layout, a ``## Risk`` part
+        the rules dropped, no ``Made by:`` line, a tool's signature — is never
+        sent to GitHub. A fault prints one stderr line per problem and raises
+        here, before anything opens.
         """
-        active = self._active_dir()
-        note = active / ".dev-org" / "PR-INTENT.md"
+        checkout = self._active_dir()
+        script = checkout / "scripts" / "check_pr_body.py"
+        if not script.exists():
+            # The gate can only run where the host project carries it; without
+            # the script there is nothing to run, so nothing is refused.
+            return
+        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as handle:
+            handle.write(body)
+            file = handle.name
         try:
-            text = note.read_text(encoding="utf-8").strip()
-        except OSError:
-            return ""
-        return text[:400]
+            done = subprocess.run(  # noqa: S603 - the host's own pr-body gate with our own body
+                [sys.executable, str(script), "--file", file],
+                cwd=checkout,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+        finally:
+            with suppress(OSError):
+                pathlib.Path(file).unlink()
+        if done.returncode == 0:
+            return
+        for line in done.stdout.splitlines() + done.stderr.splitlines():
+            if line.strip():
+                print(line, file=sys.stderr)  # noqa: T201
+        detail = "the pull request body fails the pr-body check"
+        raise DeliveryError(detail)
 
     def _read_engine_report(self) -> EngineReport | None:
         """The engine's report (GIT-R27), or None for no report.
@@ -1430,16 +1451,16 @@ class DeliveryRunner:
         return self._git("rev-parse", branch).strip()
 
     def _ensure_delivery_trailers(self, branch: str) -> None:
-        """Write the four delivery trailers onto every delivery commit (GIT-R7).
+        """Write the delivery trailers onto every delivery commit (GIT-R7).
 
         dev-org ends each commit in the delivery range with ``Issue``,
-        ``Attempt``, ``Engine`` and ``Model``, in order, once each, from its
-        own record (the issue, the attempt, and the engine/model it chose),
-        replacing any lines the engine already used those keys for. The
-        rewrite changes only the message lines, never a tree. The result is
-        read back with ``git interpret-trailers --parse`` by the caller's
-        evidence or by a test, so the trailers are a verified fact, not a
-        claim.
+        ``Attempt``, ``Engine``, ``Model`` and ``Session``, in order, once
+        each, from its own record (the issue, the attempt, the engine and
+        model it chose, and the attempt's own session identity), replacing
+        any lines the engine already used those keys for. The rewrite changes
+        only the message lines, never a tree. The result is read back with
+        ``git interpret-trailers --parse`` by the caller's evidence or by a
+        test, so the trailers are a verified fact, not a claim.
         """
         base = "origin/main" if self._git("remote").strip() else "main"
         trailers = delivery_trailers(
@@ -1447,6 +1468,7 @@ class DeliveryRunner:
             attempt=self._attempt.id,
             engine=self.engine_name,
             model=self.model,
+            session=self.session_id,
         )
         subjects = self._git("log", "--format=%h", f"{base}..{branch}").splitlines()
         if not subjects:
@@ -1623,14 +1645,11 @@ class DeliveryRunner:
         external_id: str,
         branch: str,
         title: str,
-        issue: dict[str, object],
         report: EngineReport | None,
         verification: dict[str, object],
         verified_head: str,
-        risk: RiskClass,
         outcome: AttemptOutcome,
         budget_s: int,
-        pr_intent: str = "",
     ) -> str:
         """The pull request body says what happened, honestly (GIT-R12/R13/R16).
 
@@ -1641,10 +1660,10 @@ class DeliveryRunner:
         and What changed and the reviewer's points are the engine's words
         from its report, the criteria are the issue's words with dev-org's
         one evidence line under each, How it was checked is dev-org's own
-        record of the local checks, and The details names the git facts. A
-        high-risk change carries a Risk section. The status line, the ticked
-        boxes and the last line all come from the one ``outcome`` record
-        (GIT-R15), so they cannot disagree.
+        record of the local checks, and The details names the git facts and
+        who made it. The status line, the ticked boxes and the last line all
+        come from the one ``outcome`` record (GIT-R15), so they cannot
+        disagree.
 
         A complete delivery's body always ends with ``Closes #<issue>``,
         appended last and unconditionally, so a template or a long title can
@@ -1664,14 +1683,10 @@ class DeliveryRunner:
             _written_line(self._now(), checks_passed=checks_passed, checks_ran=ran_any),
             "",
         ]
-        parts.extend(self._intent_part(report=report, pr_intent=pr_intent, title=title))
+        parts.extend(self._intent_part(report=report, title=title))
         parts.extend(self._changed_part(report=report))
         parts.extend(self._criteria_part(outcome))
         parts.extend(self._reviewer_part(report=report, outcome=outcome, external_id=external_id))
-        if risk == "high":
-            parts.extend(["## Risk", risk_section(risk, self.risk_classifier.rules.version), ""])
-        if _risk_class(issue) == "high":
-            parts.extend(["## Risk", _risk_text(issue), ""])
         parts.extend(["## How it was checked", _checked_text(verification, verified_head), ""])
         parts.extend(
             self._details_part(number=number, branch=branch, verified_head=verified_head, budget_s=budget_s)
@@ -1683,16 +1698,14 @@ class DeliveryRunner:
             parts.append(_part_of_line(external_id))
         return "\n".join(parts).rstrip()
 
-    def _intent_part(self, *, report: EngineReport | None, pr_intent: str, title: str) -> list[str]:
-        """The ``## Intent`` part: the engine's report words, its note, or the title.
+    def _intent_part(self, *, report: EngineReport | None, title: str) -> list[str]:
+        """The ``## Intent`` part: the engine's report words, or the title.
 
-        The engine's own intent from its report wins; the older PR-INTENT
-        note (or its absence) and the issue's title are the fallbacks, so
-        the part is never empty (GIT-R13).
+        The engine's own intent from its report is the only source; with no
+        report the issue's title is the fallback, so the part is never empty
+        (GIT-R13).
         """
         intent = list(report.intent) if report is not None else []
-        if not intent and pr_intent.strip():
-            intent = [pr_intent.strip()]
         if not intent:
             intent = [_intent_fallback(title)]
         return ["## Intent", *intent, ""]
@@ -1732,7 +1745,7 @@ class DeliveryRunner:
         return ["## What happens next", "", _split_request(external_id), ""]
 
     def _details_part(self, *, number: str, branch: str, verified_head: str, budget_s: int) -> list[str]:
-        """The ``## The details`` part: git facts and who wrote which words."""
+        """The ``## The details`` part: git facts and who made each change (GIT-R13)."""
         subjects = self._commit_subjects(branch)
         paths = self._changed_paths(branch)
         return [
@@ -1742,6 +1755,7 @@ class DeliveryRunner:
             f"- Commits: {', '.join(subjects) if subjects else 'none read'}.",
             f"- Files: {', '.join(paths) if paths else 'none read'}.",
             f"- Delivery budget: {budget_s}s.",
+            f"- Made by: {self.engine_name}, {self.model}, session {self.session_id}.",
             "- Intent, What changed and the reviewer's points are the engine's words.",
             "- The criteria are the issue's words. The rest is dev-org's own record.",
             "",
@@ -1769,11 +1783,10 @@ class DeliveryRunner:
     def _changed_paths(self, branch: str) -> list[str]:
         """The files this delivery actually changed on its branch.
 
-        The risk class (issue #262) is decided by what the change touches, so
-        the PR's Risk section reflects the real files, not a guess: the set of
-        paths the branch adds over its merge-base with main. Falls back to
+        The set of paths the branch adds over its merge-base with main, so
+        the PR's details name the real files, not a guess. Falls back to
         empty when the range cannot be resolved (a local test worktree), so a
-        delivery still opens rather than failing on classification.
+        delivery still opens rather than failing.
         """
         base = "origin/main" if self._git("remote").strip() else "main"
         try:
@@ -1938,7 +1951,7 @@ def is_delivery_branch(name: str) -> bool:
 # -- the delivery commit message: trailers and the message table -------------
 
 #: The keys dev-org writes on every delivery commit, in order (GIT-R7).
-TRAILER_KEYS: tuple[str, ...] = ("Issue", "Attempt", "Engine", "Model")
+TRAILER_KEYS: tuple[str, ...] = ("Issue", "Attempt", "Engine", "Model", "Session")
 
 #: The types the message table allows (committed.toml, script/imperative.py).
 _ALLOWED_TYPES = frozenset(
@@ -2057,14 +2070,15 @@ _BODY_LINES = 30  # a change this large must carry a body
 _NUMSTAT_PARTS = 3  # git show --numstat prints "added\tdeleted\tpath"
 
 
-def delivery_trailers(*, issue: str, attempt: str, engine: str, model: str) -> str:
-    """The four delivery trailers, in order, each once (GIT-R7).
+def delivery_trailers(*, issue: str, attempt: str, engine: str, model: str, session: str) -> str:
+    """The delivery trailers, in order, each once (GIT-R7).
 
     dev-org writes these from its own record onto the end of every delivery
     commit before the message check. ``issue`` is the bare number (written
     as ``#<n>``), ``attempt`` this run's identity, ``engine`` the engine's
-    name from dev-org's settings or the log's started line, and ``model``
-    the engine's own word (``unknown`` when it said none).
+    name from dev-org's settings or the log's started line, ``model``
+    the engine's own word (``unknown`` when it said none), and ``session``
+    the attempt's own session identity (dev-org's ``ses-`` form, GIT-R7).
     """
     return "\n".join(
         (
@@ -2072,6 +2086,7 @@ def delivery_trailers(*, issue: str, attempt: str, engine: str, model: str) -> s
             f"Attempt: {attempt}",
             f"Engine: {engine}",
             f"Model: {model}",
+            f"Session: {session}",
         )
     )
 
@@ -2149,8 +2164,8 @@ def message_faults(
     if changed_lines > _BODY_LINES and not _body(message):
         faults.append("body_missing: Have a body when it changes more than 30 lines.")
     # trailers
-    if _trailer_keys(message)[:4] != list(TRAILER_KEYS):
-        faults.append("trailers: End with the trailers Issue, Attempt, Engine and Model, in order.")
+    if _trailer_keys(message)[: len(TRAILER_KEYS)] != list(TRAILER_KEYS):
+        faults.append("trailers: End with the trailers Issue, Attempt, Engine, Model and Session, in order.")
     # changelog_edited
     if any(_CHANGELOG_RE.match(pathlib.PurePosixPath(name).name) for name in file_names):
         fault = "changelog_edited: Change no changelog file."
@@ -2657,33 +2672,6 @@ def _text_test_range(lines: list[str], test_name: str) -> tuple[int, int] | None
             end += 1
         return (index + 1, end)
     return None
-
-
-def _risk_class(issue: dict[str, object]) -> str:
-    """The issue's declared risk class, defaulting to low.
-
-    The delivery reads the risk the issue declares; without one it assumes
-    the ordinary low-risk change, so no invented alarming Risk section is
-    written for a routine delivery. Only a high class earns a Risk section.
-    """
-    declared = str(issue.get("risk") or issue.get("risk_class") or "low")
-    value = declared.strip().lower()
-    return value if value in ("low", "medium", "high") else "low"
-
-
-def _risk_text(issue: dict[str, object]) -> str:
-    """The Risk section's honest text for a high-risk delivery.
-
-    A high-risk delivery is not a routine merge: the section says so plainly
-    and points the reader at the issue's own declaration, so nothing about
-    the heightened class is hidden or invented.
-    """
-    declared = str(issue.get("risk") or issue.get("risk_class") or "high")
-    return (
-        f"This delivery carries a high risk class ({declared}). Treat it as "
-        "a non-routine change: it needs closer review before it may be "
-        "merged, not automatic promotion."
-    )
 
 
 __all__ = [

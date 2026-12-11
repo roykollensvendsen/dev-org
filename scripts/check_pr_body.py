@@ -139,6 +139,10 @@ def vocabulary_terms(path: pathlib.Path = VOCABULARY) -> list[str]:
         # Each word carries its own link target, <a id="word"></a>, which is not prose.
         for term in ANCHOR.sub("", cells[1]).split(","):
             word = term.strip()
+            # A term may carry its cross-reference anchor (<a id="slice"></a>slice):
+            # the word of prose is the text after the closing tag.
+            if "</a>" in word:
+                word = word.rsplit("</a>", 1)[-1].strip()
             # A name in backticks is a field or a command, not a word of prose.
             if word.startswith("`"):
                 continue
@@ -216,6 +220,8 @@ def faults(body: str) -> tuple[list[str], list[str]]:
     body = body.replace("\r\n", "\n")
     found = headings(body)
     blocking = _intent_faults(body, found) + _order_faults(found)
+    if "## Risk" in found:
+        blocking.append("the heading '## Risk' is not part of the layout (GIT-R13 dropped it)")
     lines = [line.strip() for line in body.splitlines()]
     if not any(ISSUE_LINE.match(line) for line in lines):
         blocking.append("no line 'Closes #N', 'Part of #N' or 'No issue: <reason>'")
