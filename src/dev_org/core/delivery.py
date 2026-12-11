@@ -1609,6 +1609,7 @@ class DeliveryRunner:
         number = external_id.removeprefix("GH-").removeprefix("#")
         ran_any = bool(verification.get("ran_any"))
         checks_passed = _checks_passed(verification)
+        # RULE: a self-delivered PR body opens with its status line
         parts = [
             _state_line(outcome),
             _needs_line(outcome, number),
