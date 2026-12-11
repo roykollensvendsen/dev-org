@@ -41,6 +41,9 @@ dev-org <command> [<issue>] ["<text>"] [options]
 | Setup | `dev-org whoami` | who am I here, and what may I do | new |
 | Setup | `dev-org login` | give or take back a client's access | `sessions` |
 | Setup | `dev-org init`, `check`, `completion` | as today | same |
+| Report | `dev-org workload`, `compare`, `flow`, `health`, `audit`, `graph` | how the work went and goes (CLI-R34) | same; `audit` and `graph` new |
+| Admin | `dev-org merge`, `sandbox`, `issue-check`, `update`, `restart`, and six more | keep dev-org and its projects running (CLI-R34) | same; `update` and `restart` new |
+| Serve | `dev-org api serve`, `mcp serve` | let clients reach the hub (CLI-R40) | new |
 
 Every command must take `--help`. Every command that reads or changes something must also take `--json`; `attach` and `completion` do not. The See commands must take `--narrow`. `start`, `stop`, `deliver`, `say`, `answer` and `approve` must take `--dry-run`. `deliver` and `start` take `--node <node>` and `--model <model>`. Options of one command only: `log --follow`, `log --since <time>`, `log --until <time>`, `transcript --all`, `transcript --attempt <n>`, `deliver --wait`, `start --once`, `flow --since <time>`, `login --revoke` and `work --max-concurrent <n>`. Today's `--repo`, `--workspace`, `--interval` and `--max-cycles` keep their meaning.
 
@@ -465,8 +468,12 @@ Do
 Talk          send, inbox, thread
 Setup         doctor, whoami, login, check, completion,
               init (not built yet)
-Reports and administration
-  workload, compare, flow, knowledge, cooperate, reconstruct, node, model, roles
+Reports       workload, compare, flow, health,
+              audit and graph (not built yet)
+Admin         knowledge, cooperate, reconstruct, node, model, roles,
+              merge, sandbox, issue-check,
+              update and restart (not built yet)
+Servers       api serve and mcp serve (not built yet)
 
 Every command takes --help, and every view --json. Exit codes: 0 done, 1 failed,
 2 typed wrongly, 3 cannot reach, 4 not allowed, 5 not built yet.
@@ -529,13 +536,19 @@ How to read it: one row for each measure, always in this order. `today` starts a
 ### Grammar and names
 
 **CLI-R1** `target` Every command has the form at the top of this page: one lower-case word, then the issue, then the text. The issue is typed `13`, or `#13` where the shell passes it on. In bash `#13` must be quoted, because an unquoted `#` starts a comment there. After the issue, every word up to the first option is the text, joined with one space, and `--` ends the options. Quotes are needed only for what the shell would change. Each command that takes text shows one placeholder for it: `<your words>` for `say`, `<your answer>` for `answer`. Empty text is refused with exit code 2, and so is text that is exactly a placeholder in angle brackets, such as `<your answer>` or `<your words>`. So a command copied as it stands sends nothing. No command asks for an internal identifier. See CLI-E12 and CLI-E13.
-Today: `deliver --issue 17`, and `--task t-GH-17` on seven other commands.
+Today: `deliver`, `show`, `log`, `stop` and `transcript` take the plain number. `session`, `steer` and `follow` still take `--task t-GH-17`.
 
 **CLI-R2** `built` `dev-org` with no command prints exactly what `dev-org status` prints, with the same exit code. See CLI-E12.
 Proof: `tests/test_cli_shell.py::test_no_command_runs_status` and `tests/test_cli_shell.py::test_no_command_and_status_agree_when_status_is_built`.
 
-**CLI-R3** `target` The caller's identity is never typed. On the hub, whoever runs the program as the operator's user is the operator. Any other client holds a token given by `dev-org login`. No command needs an address, password or file name typed or set by hand. On the hub dev-org finds its own log store, and `doctor` names what it could not find. See CLI-E11 and CLI-E14.
-Today: `session` and `steer` take four typed identity options, and the code marks them verified. The log store's address is built into the program, and the README's examples set another by hand.
+**CLI-R3** `target` The caller's identity is never typed. On the hub, whoever runs the program as the operator's user is the operator. Any other client holds a token given by `dev-org login`. No command needs an address, password or file name typed or set by hand. On the hub dev-org finds its own log store, and `doctor` names what it could not find. dev-org knows it runs on the hub only from the hub's own settings, which name the log store. A missing token never makes a machine the hub. A command that needs to know the caller, run with neither the hub's settings nor a token, is refused with exit code 4. See CLI-E11 and CLI-E14.
+Today: `session` and `steer` take four typed identity options, and the code marks them verified. The log store's address and password are built into the program, and the README's examples set another by hand.
+
+**CLI-R40** `target` A client that is not the hub reads the log and sends words only through the hub, with its token from `dev-org login`. It never opens the log store, and holds no password for it. The hub serves this with `dev-org api serve`, and `dev-org mcp serve` offers the same as tools (CLI-R34).
+Today: there is no way through the hub, so a client would need the store's address and password.
+
+**CLI-R41** `target` A token given by `dev-org login` may carry an end time. After that time it is refused like a token taken back, with exit code 4.
+Today: `login --revoke` takes a token back, but a token never runs out.
 
 **CLI-R4** `target` No command waits for typed input: the command is the confirmation. A dry run makes every check the real command makes (DEL-R34). It changes nothing, and exits as the real command would. Its last line is `nothing was` and the command's own word: `started`, `stopped`, `sent`, `answered`, `approved`. See CLI-E9 and CLI-E10.
 Today: only `deliver` and `work` take `--dry-run`.
@@ -543,7 +556,13 @@ Today: only `deliver` and `work` take `--dry-run`.
 ### Streams, exit codes and errors
 
 **CLI-R5** `target` Results go to stdout. Errors, warnings, hints and progress go to stderr, and such a line starts with `error:`, `warning:` or `hint:`. The `why:` and `next:` lines under an `error:` line go there too; elsewhere a `why:` line is part of the result. When stdout is closed early, as by `head`, the command ends at once, quietly, with exit code 0. See CLI-E13, CLI-E15 and CLI-E16.
-Today: nearly every line goes to stdout.
+Today: the shared shell sends errors, warnings, hints and progress to stderr. A command not yet moved onto it may still print them on stdout.
+
+**CLI-R42** `target` No command ends in a traceback. A missing tool, or an error the command did not expect, gives the error of CLI-R7 with exit code 1. A source it cannot reach gives exit code 3. Ctrl-C ends any long-running command at once, quietly, with exit code 130, as shells report it. A view that keeps reading, such as `log --follow`, ends the same way (LOG-R19).
+Today: Ctrl-C in `follow --watch`, and `tmux --apply` without tmux, print a Python traceback.
+
+**CLI-R43** `target` While a command waits on a slow source, stderr shows one moving line with the time so far, but only on a terminal. When the wait ends, a line says how long it took. A pipe or a file gets no moving line and no control characters.
+Today: one shared waiting line does this for every waiting phase, and `tests/test_cli_shell.py` covers the pipe.
 
 **CLI-R6** `built` The exit code is one of the six below. It says whether the command did what was asked, not whether the organization is healthy: `status` exits 0 when the loop is stopped.
 Proof: `tests/test_cli_shell.py::test_the_exit_codes_are_the_six_on_the_page` and `tests/test_cli_shell.py::test_a_handler_cannot_return_a_code_outside_the_six`.
@@ -638,11 +657,17 @@ Proof: `tests/test_cli_status.py::test_an_issue_is_the_mark_number_and_title_the
 **CLI-R11** `built` `status` prints RUNNING, CHECKING, NEXT, TODAY and NEEDS YOU, in that order, each with its count, also when it is 0. Every open issue that is not an epic is in exactly one block: quiet in RUNNING, failed in NEXT, partial in NEEDS YOU. An issue not marked ready, or lacking its list of files, is waiting in NEXT. RUNNING and CHECKING list the longest-standing first, and a quiet delivery counts in `1 of 2`. NEXT is in pick order, ready before waiting. TODAY lists the issues done since local midnight, the newest last; its failed and partial counts point to issues in other blocks. A block shows at most five issues, then `  and 4 more`; NEEDS YOU is never shortened. When nothing runs and nothing is ready, a `hint:` line names the cause. See CLI-E1 and CLI-E16.
 Proof: `tests/test_cli_status.py::test_the_blocks_come_in_one_order_each_with_its_count`, `tests/test_cli_status.py::test_every_zero_block_still_shows_its_count`, `tests/test_cli_status.py::test_every_open_issue_that_is_not_an_epic_stands_in_exactly_one_block`, `tests/test_cli_status.py::test_a_block_shows_at_most_five_issues_then_says_how_many_more`, `tests/test_cli_status.py::test_needs_you_is_never_shortened` and `tests/test_cli_status.py::test_nothing_running_and_nothing_ready_gives_a_hint`.
 
+**CLI-R46** `target` When the loop runs and every pick since it started was refused, `status` gives a `hint:` with the newest refusal's words and its `next:` line. These are the words `deliver` prints for the same refusal, and the log's `refused` line carries them too (the log page).
+Today: the cause and the fix of a refusal reach only the loop's own output.
+
 **CLI-R12** `target` What waits on the operator is listed last, after one blank line. Each item says what is asked, in full, and ends with the command that answers it. A split ends with two commands: `show`, because its proposal must be read before the yes, then `approve`. The newest item is last. A paused loop that needs the operator, for lack of credit or a refused key (`no_credit`, `no_access`), is an item of its own, named `loop`, last of all. Any other pause ends by itself and is no item. Nothing that waits on the operator lapses or is answered by default, and dev-org sends no reminder: the item stays, and its age grows. See CLI-E1, CLI-E20 and CLI-E25.
-Today: nothing lists what waits on the operator.
+Today: `status` lists what waits last, each item with its command. No test checks the `loop` item, or that an item outlives a day.
 
 **CLI-R13** `built` A command the operator is meant to run stands alone on its line, after two spaces. It is never cut and never wrapped. See CLI-E2.
 Proof: `tests/test_cli_status.py::test_a_command_stands_alone_on_its_line_after_two_spaces`.
+
+**CLI-R44** `target` Every command that a view, a `next:` line or a NEEDS YOU item suggests is accepted as printed, once its placeholder is filled in. A test runs each one against the fixture, so a rename breaks a test and not the operator.
+Today: the needs-you view once suggested an answer command that did not exist.
 
 **CLI-R14** `built` No line is wider than 80 columns. The width is the terminal's, or `COLUMNS` when stdout is not a terminal, or else 80, and never more than 80. A width under 80, or `--narrow`, gives the narrow form, at 40 columns even on a narrower screen. The narrow form is the same view. In a list a title that does not fit keeps one column less than the width, drops trailing spaces, and ends with `…`. In `show` a title wraps, and goes on two spaces in. Any other long line wraps at the last space that fits, under the first character of the text it continues. See CLI-E2 and CLI-E6.
 Proof: `tests/test_cli_views.py::test_the_width_is_the_terminals_or_columns_or_eighty`, `tests/test_cli_views.py::test_a_width_under_eighty_or_the_flag_gives_the_narrow_form`, `tests/test_cli_views.py::test_a_title_is_cut_to_the_width_with_an_ellipsis` and `tests/test_cli_views.py::test_a_long_line_wraps_under_its_text`.
@@ -656,7 +681,10 @@ Proof: `tests/test_cli_views.py::test_a_view_names_the_zone_once`, `tests/test_c
 ### Truth
 
 **CLI-R17** `target` Every view that reads the board, the log or the engine says when it read them. That is its second line, or the line after the title when the title wraps. In `status` a header follows, in this order. First the loop: `loop running`, `loop stopped at 09:26, as you asked`, `loop paused since 09:33:` with the cause on the next line, or, for a lost loop, `the loop ended at 09:24 without a stop`. Then the sources that are `ok`, after `loop running; ` or on a line of their own. Then every other source: `board stale, read 09:12`, or `log unreachable since 09:28:` with the cause on the next line. A command follows when NEEDS YOU does not already hold the fix: `dev-org start` for a stopped or lost loop. A source is `stale` when its last good read is older than two looks: 120s with the default limit (DEL-R11). `status` and the voice tools use this one threshold. Other views name a source only when it is not `ok`. A stale source does not change the exit code. See CLI-E1, CLI-E18, CLI-E19, CLI-E20 and CLI-E26.
-Today: `follow` says when it read the log; the overview and `show` do not exist yet.
+Today: `status`, `show` and `next` exist, but no test checks this header, its order or the stale threshold.
+
+**CLI-R45** `target` `status`, `next` and `show` answer within 5 seconds from a cold start, whatever the number of open issues.
+Today: `status` answers in seconds, where it once took 52 seconds; no test holds it to 5.
 
 **CLI-R18** `target` When a source cannot be read, `status`, `show` and `next` give the alarm of CLI-R9 and the header of CLI-R17, and print what the other sources give. A fact only the lost source knows, by the table below, reads `unknown since 09:28`, and a count that may be too low reads `at least 2`. Every other command prints only the error, whose `why:` names the cause. The exit code is 3. See CLI-E18.
 Today: `follow --task` and `follow --since` print "durable log unreachable; nothing to show." and exit 0. Plain `follow` says the log is unreachable and shows a temporary trace instead, also with exit code 0.
@@ -668,10 +696,10 @@ Today: `follow --task` and `follow --since` print "durable log unreachable; noth
 | engine | whether a session is alive now |
 
 **CLI-R19** `target` What only the engine reported ends with `(claimed)`, and a transcript says in its header whose account it is. See CLI-E4 and CLI-E7.
-Today: `tmux` marks engine-reported progress `(claimed)`; there is no transcript view yet.
+Today: `tmux` marks engine-reported progress `(claimed)`, and `transcript` says whose account it is (CLI-R23). No test names this rule.
 
 **CLI-R20** `target` An issue is shown as running only while its attempt is in flight: from `started` until its pull request opens or the attempt ends. The local checks and the push after the engine's turn count as running. It is shown as quiet after 10 minutes without a sign of life. See CLI-E1.
-Today: `tmux` shows a delivery quiet after ten minutes; no overview shows an issue in flight yet.
+Today: `status` lists running deliveries under RUNNING (CLI-R11), but no test names this rule.
 
 ### What each command holds
 
@@ -707,6 +735,9 @@ Today: `steer` prints a session identifier and a message identifier.
 **CLI-R26** `target` `start` and `stop` return at once and report the state that now holds. Asking for a state that already holds changes nothing and exits 0 (DEL-R9). The loop is `stopped` from the moment `stop` is asked: nothing new starts and nothing merges. An attempt already running runs on to its own end, until its pull request opens or it ends. Its line says `runs on after the stop`, and the loop's process ends with the last such attempt (DEL-R19). A `start` before then takes the stop back, and the same loop runs again. See CLI-E8 and CLI-E19.
 Today: `start` and `stop` set a durable run-state and report it, idempotently; `stop` also writes the shared `loop-stop` marker for a foreground `work --loop`.
 
+**CLI-R47** `target` `dev-org update` upgrades the engine program only while the loop is stopped and no attempt runs. Otherwise it changes nothing and exits 1, naming what still runs. Afterwards it checks the engine's new version, and a failed upgrade changes nothing else. It never touches the operator's own engine sessions. `dev-org restart` is `stop`, then `start` once no attempt runs.
+Today: the operator upgrades the engine by hand and picks the moment; neither command exists.
+
 **CLI-R37** `target` `dev-org stop <issue>` ends that issue's running attempt now. The work so far stays on its branch and in its working copy (DEL-R37). The issue then needs the operator, of the kind `stopped`, with line two `needs you: stopped by you at 09:31`. The loop picks it again only after `dev-org deliver <issue>`. The attempt is not counted as failed, and the log writes its end with the reason `stopped_by_operator` (the log page). The exit code is 0 when an attempt was ended. Otherwise it is 1, with `error: #17 has no attempt running` and `code` `wrong_state`. Voice cannot do this: it refuses and gives this command. `dev-org stop` with no issue stops the loop (CLI-R26). See CLI-E24.
 Today: `stop <issue>` ends the running attempt through the state-folder attempt store; the real hub's running session is not ended, and `deliver <issue>` clears the stopped hold.
 
@@ -727,6 +758,9 @@ Today: the help of `follow` cites three issues and a code name. `dev-org --versi
 **CLI-R30** `built` The argument parser and shell completion take every command and every option from one table, so both name the same commands and options. An option that belongs to another command is refused. See CLI-E15.
 Proven by `tests/test_cli_completion.py::test_the_command_table_is_one_consistent_set`, `tests/test_cli_completion.py::test_bash_completion_lists_every_commands_options` and `tests/test_cli_completion.py::test_a_foreign_option_is_refused_for_a_command_that_does_not_take_it`.
 
+**CLI-R49** `target` `dev-org --help --json` prints the command table of CLI-R30 as one `dev-org.commands.v1` object: each command, its options and its exit codes.
+Today: only shell completion reads the table.
+
 **CLI-R31** `built` A command cannot be added without an example that a test runs. See CLI-E15.
 Proven by `tests/test_documented_commands.py::test_every_verb_the_command_has_appears_in_a_worked_example`.
 
@@ -742,7 +776,7 @@ _dev-org() {
 Today: `init` prints "not implemented yet" and exits 0.
 
 **CLI-R33** `target` Every old name below works for one generation. It runs the new command, accepts the old spelling of the issue, and first prints one warning on stderr. `work` delivers what `next` would pick. `--watch <n>` becomes `--follow`, and its number is ignored. `--cursor` and the four identity options are accepted, ignored and named in the warning. See CLI-E7.
-Today: only the old names exist.
+Today: the new names exist beside the old ones. Each old name still runs its own code, and its warning names the new command.
 
 | Today | From now on |
 |---|---|
@@ -754,8 +788,22 @@ Today: only the old names exist.
 | `ready-check 17`, `tmux`, `tmux --apply` | `show 17`, `status`, `attach` |
 | `message`, `sessions` | `send`, `login` |
 
-**CLI-R34** `target` `workload`, `compare` and `flow` are reports. `knowledge`, `cooperate`, `reconstruct`, `node`, `model` and `roles` are administration: nine commands in all. They keep today's names and follow this page on streams, exit codes, errors, identity and `--json`. CLI-R38 fixes the layout of `flow`. The other eight, and `send`, `inbox` and `thread`, have no example on any page yet, so this page does not fix their layout. Until a page gives one an example, GEN-R45 counts it as not core, and OD-GEN-8 decides whether it stays. See CLI-E12 and CLI-E29.
-Today: they print to stdout only, and only `flow` takes `--json`.
+**CLI-R34** `target` Beside the commands of the table at the top, dev-org has the commands below; six of them are not built yet. They keep today's names and follow this page on streams, exit codes, errors, identity and `--json`. CLI-R38 fixes the layout of `flow`, CLI-R48 the content of `health`, and CLI-R47 what `update` and `restart` do. The others, and `send`, `inbox` and `thread`, have no example on any page yet, so this page does not fix their layout. Until a page gives one an example, GEN-R45 counts it as not core, and OD-GEN-8 decides whether it stays. See CLI-E12 and CLI-E29.
+Today: `audit`, `graph`, `update`, `restart`, `api serve` and `mcp serve` do not exist. The others print to stdout only, and only `flow` takes `--json`.
+
+| Group | Commands | What they are for |
+|---|---|---|
+| Reports | `workload`, `compare`, `flow`, `health` | how the work went and how it goes now |
+| Reports | `audit`, `graph` | one pass that checks the board against itself; the issues and their dependencies as a graph |
+| Administration | `knowledge`, `cooperate`, `reconstruct`, `node`, `model`, `roles` | as today |
+| Administration | `merge`, `sandbox`, `issue-check` | arm or switch off the merging of one pull request; run one job on a rented machine; check an issue's text against the form of a slice |
+| Administration | `update`, `restart` | upgrade the engine while nothing runs; stop and start the loop |
+| Servers | `api serve`, `mcp serve` | let a client that is not the hub read and send through the hub (CLI-R40) |
+
+`check` stays under Setup, as in the table at the top.
+
+**CLI-R48** `target` `health` is a report. It fits one screen of 80 by 24. It says which deliveries are live, which views are stale, what is next, which claims hold, and whether the chain of ready issues moves. It reads the log and the running processes, and changes nothing.
+Today: built for the night watch, with no example on any page.
 
 **CLI-R38** `target` `flow` says how the work flows, from the log alone: today from local midnight, or from `--since <time>`. Line 1 counts what merged and gives the lead time. Six rows follow, in this order. `now` counts running, checking, ready, waiting and need you, as `status` does. `lead time` is the median time from `picked` to `merged`. `at once` is the most deliveries running at the same moment, of the limit. `conflicts` counts the `merge blocked` lines for a conflict. `checks` is the median time the checks on a pull request took, then the pull request that has waited longest. `stuck` counts quiet deliveries and what waits on the operator, with the oldest. A measure with nothing to measure reads `unknown`, never 0. See CLI-E29 and CLI-E30.
 Today: `flow` prints two lines that start `dev-org flow:`. Its lead time is a mean in seconds from when the product first recorded the issue, and its CI time is a sum.
@@ -1106,7 +1154,7 @@ Stable: the schema names, the field names shown, the state words, the four kinds
 - **Width is tested apart.** Every view is run with a title of 200 characters and a question of 500. No line may pass the limit, no command line may be cut, and the question must come out whole.
 - **A phone is simulated.** CLI-E2 and CLI-E6 are printed into a real terminal of 40 by 30, read back and compared, to prove that nothing wraps by accident.
 - **Every read command meets every empty answer.** Nothing there, source down and not allowed must give exit codes 0, 3 and 4.
-- **Rules with no line to compare** get a test named by the rule. Stdin is closed and no command hangs (CLI-R4). `NO_COLOR` is set and no colour code is printed (CLI-R15). `dev-org` alone prints what `dev-org status` prints (CLI-R2). Each old name gives the result of the new one, plus its one warning (CLI-R33). Any text that is one pair of angle brackets is refused with exit code 2 by `say` and `answer` (CLI-R1). An item that waits on the operator is still there after the clock moves a day on (CLI-R12).
+- **Rules with no line to compare** get a test named by the rule. Stdin is closed and no command hangs (CLI-R4). `NO_COLOR` is set and no colour code is printed (CLI-R15). `dev-org` alone prints what `dev-org status` prints (CLI-R2). Each old name gives the result of the new one, plus its one warning (CLI-R33). Any text that is one pair of angle brackets is refused with exit code 2 by `say` and `answer` (CLI-R1). An item that waits on the operator is still there after the clock moves a day on (CLI-R12). Every command a view, a `next:` line or a NEEDS YOU item suggests is run with its placeholder filled in, and must not exit 2 (CLI-R44). Each long-running command gets a Ctrl-C and must exit 130 with no traceback (CLI-R42).
 - **The built example.** CLI-E15 is fenced `console`, so the repository's documentation test runs it as it stands.
 - **No test touches the operator's files.** A test fails if anything under `~/.config/dev-org` or `~/.local/state/dev-org` changed while it ran.
 - **The gap is counted.** The examples here with `Status: target` are the measured distance to the product: 29 of 30 today.
