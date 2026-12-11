@@ -425,12 +425,17 @@ class AcpAdapter:
             "words. Stage only the files of the current step with "
             "`git add <files>` — never `git add -A` — and make one commit per "
             "logical change. Leave the tree clean when you are done. "
-            "When the work is complete, write the pull request's intent to "
-            "`.dev-org/PR-INTENT.md` in the workspace: two to five plain "
-            "sentences saying what this change is for and where it stood "
-            "before, in words a newcomer could follow — no commit hashes, no "
+            "When the work is complete, write the delivery's report to "
+            "`.devorg/report.json` in the workspace: a JSON object of the "
+            "shape `dev-org.engine-report.v1` with four keys — `intent` "
+            "(two to five plain sentences: what this change is for and where "
+            "it stood before), `changed` (one short sentence per thing that "
+            "is different now), `weak_points` (the weakest parts a reviewer "
+            "should push on), and `criteria` (a map from each acceptance "
+            "criterion's number to the full `path::test` name that proves "
+            "it). Write the words in plain English with no commit hashes, no "
             "file names up front, no AI phrasing. Do not commit that file; "
-            "it stays untracked for the delivery to read."
+            "it stays untracked for the delivery to read and remove."
         )
 
     async def _wait_and_commit(
