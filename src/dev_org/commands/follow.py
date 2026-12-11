@@ -26,8 +26,10 @@ def follow(args: argparse.Namespace) -> int:
     so re-running it never re-reads the whole history and keeps the operator's
     earlier output (and scroll position) on screen. The first refresh, or one
     after the log was reset, shows the recent tail as the seed. When the
-    durable log is unreachable it falls back to the temporary JSONL trace and
-    says so honestly; it never claims a full history it does not have.
+    durable log is unreachable, empty, or far behind the recovery trace, it
+    falls back to the temporary JSONL trace, says so with a degradation banner,
+    and shows the recovery copy in the interim — it never presents a silently
+    stale timeline (t-GH-619).
 
     Each row now carries the payload insight (files changed, commit subject)
     and the same engine/model/attempt identity the tmux pane shows, and

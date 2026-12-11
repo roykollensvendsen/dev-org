@@ -441,39 +441,45 @@ def log_store(place: str | pathlib.Path | None = None) -> FileLogStore:
     return FileLogStore(place)
 
 
-def _loop_event_sink() -> Callable[[str, dict[str, object]], None]:
-    """An audit sink for BoardLoop events: append each to the follow trace.
+def _loop_event_sink(
+    durable: Callable[[dict[str, object]], None] | None = None,
+) -> Callable[[str, dict[str, object]], None]:
+    """An audit sink for BoardLoop events: append each to the durable log.
 
-    Loop choices and results are events (A28); appending them to the same
-    trace that ``dev-org follow`` reads keeps the loop's work observable
-    with the deliveries. The sink is best-effort: a trace write failure
-    never fails the loop.
+    Loop choices and results are events (A28); appending them to the durable
+    store (the authoritative sink) and the same ``follow.jsonl`` trace that
+    ``dev-org follow`` reads keeps the loop's work observable with the
+    deliveries (t-GH-619). ``durable`` is an optional already-built durable
+    appender; when omitted the sink builds its own best-effort one. The sink is
+    best-effort: a trace or durable write failure never fails the loop.
     """
     trace = CONFIG_DIR / "follow.jsonl"
+    durable = _durable_event_sink() if durable is None else durable
 
     def sink(event_type: str, payload: dict[str, object]) -> None:
+        # The same task id the delivery runner builds (t-GH-<number>), so the
+        # loop's events merge with the engine's into one work-view row instead
+        # of a duplicate (#94 vs t-GH-94).
+        number = str(payload.get("external_id") or "")
+        task_id = f"t-GH-{number}" if number else ""
+        record: dict[str, object] = {
+            "event_type": event_type,
+            "task_id": task_id,
+            "title": str(payload.get("title") or ""),
+            "source": "dev-org-loop",
+            "occurred_at": datetime.now(UTC).isoformat(),
+            "payload": payload,
+        }
         try:
-            # The same task id the delivery runner builds (t-GH-<number>), so
-            # the loop's events merge with the engine's into one work-view
-            # row instead of a duplicate (#94 vs t-GH-94).
-            number = str(payload.get("external_id") or "")
-            task_id = f"t-GH-{number}" if number else ""
             with trace.open("a", encoding="utf-8") as handle:
-                handle.write(
-                    json.dumps(
-                        {
-                            "event_type": event_type,
-                            "task_id": task_id,
-                            "title": str(payload.get("title") or ""),
-                            "source": "dev-org-loop",
-                            "occurred_at": datetime.now(UTC).isoformat(),
-                            "payload": payload,
-                        }
-                    )
-                    + "\n"
-                )
+                handle.write(json.dumps(record) + "\n")
         except OSError:
             return
+        if durable is not None:
+            try:
+                durable(record)
+            except Exception:  # noqa: BLE001 - a durable-log write never fails the loop
+                return
 
     return sink
 
@@ -520,18 +526,26 @@ def _delivery_work_measure(
     return measure
 
 
-def _delivery_event_sink() -> Callable[[dict[str, object]], None]:
-    """A best-effort trace writer for the delivery runner's own events (t-GH-459).
+def _delivery_event_sink(
+    durable: Callable[[dict[str, object]], None] | None = None,
+) -> Callable[[dict[str, object]], None]:
+    """A best-effort observation writer for the delivery runner's events (t-GH-459).
 
     The runner journals its preservation and reuse of an aborted attempt's work
     (``attempt.preserved`` / ``attempt.reused``) through this sink, appending
     each record to the same ``follow.jsonl`` the loop and engine already write,
     so a preserved-and-reused delivery is observable in the follow trace. The
     records carry the runner's own ``task_id``/``attempt_id``, shaped exactly
-    like the engine's, so they merge into one work-view row. The sink is
-    best-effort: a trace write failure never fails the delivery.
+    like the engine's, so they merge into one work-view row. The same record is
+    also appended to the durable store (the authoritative event sink), so the
+    runner's own events feed the durable log continuously and never wait for a
+    ``reconstruct`` (t-GH-619). ``durable`` is an optional already-built durable
+    appender shared with the engine so a delivery does not open extra
+    connections; when omitted the sink builds its own best-effort one. The sink
+    is best-effort: a trace or durable write failure never fails the delivery.
     """
     trace = CONFIG_DIR / "follow.jsonl"
+    durable = _durable_event_sink() if durable is None else durable
 
     def sink(record: dict[str, object]) -> None:
         try:
@@ -539,6 +553,11 @@ def _delivery_event_sink() -> Callable[[dict[str, object]], None]:
                 handle.write(json.dumps(record) + "\n")
         except OSError:
             return
+        if durable is not None:
+            try:
+                durable(record)
+            except Exception:  # noqa: BLE001 - a durable-log write never fails the delivery
+                return
 
     return sink
 
@@ -911,32 +930,104 @@ def _follow_once(
     """
     cursor = _read_follow_cursor_path(cursor_path)
     batch = _durable_follow_batch(cursor)
+    trace = CONFIG_DIR / "follow.jsonl"
     if batch is None:
         # No durable log: fall back to the temporary trace and say so.
-        trace = CONFIG_DIR / "follow.jsonl"
-        store = InMemoryStore()
-        loaded = _load_trace(trace, store)
-        if not loaded:
-            print("dev-org follow: no events yet (durable log unreachable, trace empty).")  # noqa: T201
-            return False, None
-        print("dev-org follow: durable log unreachable; showing the temporary trace (partial history).")  # noqa: T201
-        rows = WorkView(store=store).snapshot()
-        if not rows:
-            print(f"dev-org follow: read {loaded} trace events but no work rows; nothing to show")  # noqa: T201
-            return False, None
-        for row in rows:
-            print(  # noqa: T201
-                f"  {row['task_id']} [{row['status']}] {row['last_verified_progress'] or 'no progress'}"
-            )
-        return False, None
+        return _follow_recovery(trace, behind=False)
     events, latest, started_fresh = batch
     if not events:
+        # A durable store that holds nothing while the recovery trace has events
+        # is the torn/missing case (t-GH-619): show the recovery copy with a
+        # degradation banner instead of a silently empty timeline.
+        if _recovery_trace_has_events(trace):
+            return _follow_recovery(trace, behind=True)
         if started_fresh:
             print("dev-org follow: the event log is empty.")  # noqa: T201
         return False, None
+    if events and _durable_behind_recovery(events[-1], trace):
+        # The store is reachable but far behind the trace (a fresh or partial
+        # store): show the recovery copy in the interim, never a stale timeline.
+        return _follow_recovery(trace, behind=True)
     identity = _print_follow_batch(events, started_fresh=started_fresh, watch=watch, state=state)
     _write_follow_cursor_path(cursor_path, latest)
     return True, identity
+
+
+def _recovery_trace_has_events(trace: pathlib.Path) -> bool:
+    """Whether the recovery trace holds any well-formed event."""
+    return bool(_read_trace_records(trace))
+
+
+def _trace_latest_occurred(trace: pathlib.Path) -> datetime | None:
+    """The newest ``occurred_at`` of the recovery trace, or None when empty."""
+    newest: datetime | None = None
+    for record in _read_trace_records(trace):
+        occurred = record.get("occurred_at")
+        if not occurred:
+            continue
+        try:
+            at = _parse_ts(occurred)
+        except ValueError:
+            continue
+        if newest is None or at > newest:
+            newest = at
+    return newest
+
+
+def _durable_behind_recovery(durable_latest: Event, trace: pathlib.Path) -> bool:
+    """Whether the durable store's newest event is far behind the recovery trace.
+
+    The durable store is the authoritative event sink and the JSONL trace the
+    recovery copy (t-GH-619). When the trace's newest event is meaningfully
+    newer than the durable's, the store is fresh-or-partial; the view should
+    show the recovery copy in the interim rather than a silently stale
+    timeline. An event with no timestamp counts as behind whenever the trace
+    holds anything.
+    """
+    newest = _trace_latest_occurred(trace)
+    if newest is None:
+        return False
+    durable_at = durable_latest.occurred_at
+    if durable_at is None:
+        return True
+    return newest - durable_at > timedelta(seconds=_FOLLOW_DURABLE_STALE_S)
+
+
+def _follow_recovery(trace: pathlib.Path, *, behind: bool) -> tuple[bool, None]:
+    """Show the recovery trace when the durable store cannot be trusted.
+
+    ``behind`` is True when the durable store is reachable but empty or far
+    behind the trace (the #614 degradation banner), False when the store is
+    unreachable. Either way the view says why it is showing the recovery copy
+    rather than a silently stale timeline. Returns ``(False, None)`` so a live
+    ``--watch`` never treats recovered trace rows as durable-bound events.
+    """
+    store = InMemoryStore()
+    loaded = _load_trace(trace, store)
+    if not loaded:
+        message = (
+            "dev-org follow: the event log is empty."
+            if behind
+            else "dev-org follow: no events yet (durable log unreachable, trace empty)."
+        )
+        print(message)  # noqa: T201
+        return False, None
+    message = (
+        "dev-org follow: the durable event log is empty or behind the trace; "
+        "showing the recovery trace in the interim."
+        if behind
+        else "dev-org follow: durable log unreachable; showing the temporary trace (partial history)."
+    )
+    print(message)  # noqa: T201
+    rows = WorkView(store=store).snapshot()
+    if not rows:
+        print(f"dev-org follow: read {loaded} trace events but no work rows; nothing to show")  # noqa: T201
+        return False, None
+    for row in rows:
+        print(  # noqa: T201
+            f"  {row['task_id']} [{row['status']}] {row['last_verified_progress'] or 'no progress'}"
+        )
+    return False, None
 
 
 def _print_follow_batch(
@@ -1413,6 +1504,12 @@ def _durable_events() -> list[Event] | None:
 #: Bounding the batch keeps an observer refresh constant as history grows,
 #: instead of re-reading the whole log on every render.
 _FOLLOW_LIMIT = 200
+
+#: How far the durable store may lag the recovery trace before a ``follow`` view
+#: calls it "behind" and shows the recovery copy in the interim (t-GH-619). The
+#: threshold is minutes, not seconds, so a few moments of normal buffering never
+#: turns the view over to the trace.
+_FOLLOW_DURABLE_STALE_S = 300
 
 #: Where ``follow`` remembers the last sequence number it streamed, so the
 #: next refresh continues from the cursor rather than from the start.
@@ -2487,19 +2584,26 @@ def _overview_view_command() -> str:
     return f"sh -c {shlex.quote(loop)}"
 
 
-def _record_session_start(start: dict[str, object]) -> None:
-    """Record a delivery start in the trace so reconciliation can see it.
+def _record_session_start(
+    start: dict[str, object],
+    durable: Callable[[dict[str, object]], None] | None = None,
+) -> None:
+    """Record a delivery start so reconciliation and the durable log can see it.
 
     The delivery's own context (issue, attempt, engine, model) is written as a
-    ``session.started`` event line before the engine begins. It is the
-    recorded session start that drives both the automatic attach and a later
-    explicit ``tmux --apply``: even with an otherwise-empty trace, the task
-    has a row and a pane can be seeded. Best-effort: a write failure never
+    ``session.started`` event line before the engine begins. It feeds both the
+    recovery trace and the durable store (the authoritative event sink), so a
+    fresh ``follow`` reads it from the durable without a ``reconstruct`` and a
+    later explicit ``tmux --apply`` still seeds a pane even from an otherwise
+    empty store (t-GH-619). ``durable`` is an optional already-built durable
+    appender shared with the engine and the delivery sink; when omitted the
+    start builds its own best-effort one. Best-effort: a write failure never
     stops the delivery.
     """
     trace = CONFIG_DIR / "follow.jsonl"
+    durable = _durable_event_sink() if durable is None else durable
     node_id = str(start.get("node") or "")
-    record = {
+    record: dict[str, object] = {
         "event_type": "session.started",
         "task_id": str(start["task_id"]),
         "title": str(start.get("title") or start["task_id"]),
@@ -2514,8 +2618,8 @@ def _record_session_start(start: dict[str, object]) -> None:
         "payload": {
             "session_started": True,
             "agent_reported": True,
-            # A model nobody recorded is unknown, never a word like
-            # "default" that reads as a real choice (LOG-R6, DEL-R41).
+            # A model nobody recorded is unknown, never a word like "default"
+            # that reads as a real choice (LOG-R6, DEL-R41).
             "model": str(start.get("model") or "unknown"),
             "attempt_id": str(start.get("attempt_id") or "a-" + str(start["task_id"])),
             **({"node": node_id} if node_id else {}),
@@ -2526,7 +2630,12 @@ def _record_session_start(start: dict[str, object]) -> None:
         with trace.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record) + "\n")
     except OSError:
-        pass
+        return
+    if durable is not None:
+        try:
+            durable(record)
+        except Exception:  # noqa: BLE001 - a durable-log write never stops the delivery
+            return
 
 
 def _durable_event_sink() -> Callable[[dict[str, object]], None] | None:
@@ -2904,12 +3013,18 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     # the delivery runs; it is an observability sink, not the store (#90). The
     # engine also appends each event to the durable log when it is reachable.
     trace = CONFIG_DIR / "follow.jsonl"
+    # The one durable appender for this delivery, shared by the engine, the
+    # delivery runner, and the recorded session start, so the whole delivery
+    # feeds the authoritative event log on one connection (t-GH-619). It is
+    # None when the durable store is unreachable, in which case the trace alone
+    # stays the recovery copy.
+    durable_sink = _durable_event_sink()
     # The model resolved above is the one the session gets: it is handed to
     # the adapter as the engine's own session setting, so the engine never
     # falls back to a model of its own (DEL-R41, issue #151).
     engine: EngineAdapter = OpenCodeApcAdapter(
         trace_path=trace,
-        event_sink=_durable_event_sink(),
+        event_sink=durable_sink,
         model=chosen_model,
         # The engine's session authenticates with the settings' platform key,
         # never an ambient credential (ADR-DEV-025, t-GH-436). The key was
@@ -2943,7 +3058,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         model=chosen_model,
         verify_commands=("uv run dev-org check",),
         worktrees_root=worktrees_root,
-        event_sink=_delivery_event_sink(),
+        event_sink=_delivery_event_sink(durable=durable_sink),
     )
     # Surface the delivery as a devorg- tmux session before it starts. The
     # starting delivery's own context (issue, attempt, engine, model) is
@@ -2970,7 +3085,10 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         "attempt_id": attempt_id,
         "node": node_id or "local",
     }
-    _record_session_start(start)
+    if durable_sink is not None:
+        _record_session_start(start, durable=durable_sink)
+    else:
+        _record_session_start(start)
     _apply_tmux_view(start=start)
     try:
         result = runner.deliver(external_id=external_id, attempt_id=attempt_id)
