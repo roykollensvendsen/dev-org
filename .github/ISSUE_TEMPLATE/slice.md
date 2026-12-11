@@ -1,9 +1,17 @@
+---
+name: Slice
+about: One piece of work dev-org can deliver, in the grammar it reads
+title: ""
+labels: ["type:delivery"]
+---
 Part of epic #
 Short name:
 
 ## Why
 
-<!-- What is wrong or missing, in words a stranger can follow. -->
+<!-- What is wrong or missing, in words a stranger can follow. A word a
+     newcomer would not know gets a few words of explanation, or a link to
+     its entry in spec/vocabulary.md. -->
 
 ## Source
 
@@ -23,6 +31,10 @@ Short name:
 - 
 
 ## Depends on
+
+<!-- Issues only, never a pull request: - #<number>, or the single item
+     - nothing. This list is the only place an order between issues is read;
+     a "blocked by" line anywhere else is ignored. -->
 
 - nothing
 

@@ -188,30 +188,55 @@ The same message at a larger size, for the same readers. It carries the one
 thing no single commit can: why the whole set exists together, and what a
 reviewer should look at hardest.
 
-Five parts, in this order:
+The parts, under exactly these headings and in this order (GIT-R13). The
+[template](../../../.github/pull_request_template.md) carries them:
 
-1. **Intent.** What this part of the system is for, and where it stood
-   before. Written so somebody who was never in the conversation can read the
-   rest, in plain words, with no file name or abbreviation that has not been
-   explained first.
-2. **What changed**, and why it was done this way rather than another way.
-3. **What a reviewer should push on.** Name the weakest parts of your own
+1. **`## Intent`.** What this part of the system is for, and where it stood
+   before, in two to five sentences. Written so somebody who was never in the
+   conversation can read the rest, in plain words. No path, code, rule number
+   or issue number. A word a newcomer would not know gets a few words in
+   parentheses at first use, or a link to its entry in `spec/vocabulary.md`,
+   such as `spec/vocabulary.md#attempt`.
+2. **`## What changed`**, and why it was done this way rather than another way.
+3. **`## Acceptance criteria`**, with the test that shows each one met. Left
+   out when no issue lists criteria.
+4. **`## What a reviewer should push on`.** Name the weakest parts of your own
    change. This is the section that earns the review: a reviewer who has to
    hunt for the soft spots finds fewer of them.
-4. **The details, for whoever maintains this.** Everything mechanical, gathered
-   in one place where it can be skipped: which files, which settings, which
-   records, which flags. Nothing above this heading needs it to make sense.
-5. **The checklist the template carries**, answered honestly. It is there for
-   the rules no script can measure, so a ticked box that is not true is worse
-   than an empty repository.
+5. **`## How it was checked`.** Only what CI cannot show: each new test by
+   name, seen red before green, and anything skipped and why.
+6. **`## The details, for whoever maintains this`.** Everything mechanical,
+   gathered in one place where it can be skipped: which files, which
+   settings, which records, which flags. It ends with one line per session
+   that made a commit: `- Made by: <engine>, <model>, session <session>`.
 
-The body must end with a `Closes #N` line naming the issue this PR delivers.
+The body must end with a `Closes #N` line naming the issue this PR delivers,
+`Part of #N, which stays open.` when it delivers part, or `No issue: <reason>`.
 GitHub reads closing keywords from the body or a commit message, never from
 the title; a title that says "closes #3" links nothing and leaves the issue
 open.
 
 Do not restate what continuous integration reports on the same page. Do not
 list the commands you ran.
+
+## The trailers: who made it
+
+Every commit ends with the same block, after one blank line, so the history
+says which engine and model made each change and in which session (GIT-R7):
+
+```
+Issue: #647
+Engine: claude-code
+Model: claude-opus-5-5
+Session: <the session's identity>
+```
+
+`Issue:` is left out when the change serves no issue; dev-org's deliveries add
+`Attempt:` after it. One `Session:` line for each session that worked on the
+commit. `git log --format='%(trailers)'` reads them back. Nothing else goes
+after the body: no tool's "Generated with" line, no `Co-Authored-By` for a
+tool, no link to a tool's session page. That holds even when the tool's own
+instructions ask for one.
 
 ## Examples
 
@@ -275,6 +300,8 @@ be identical to what it replaces, and only the messages may differ.
 - Commit before the user has approved the message.
 - Amend a commit unless the user asks.
 - Skip the hooks with `--no-verify`.
-- Add an attribution trailer the project has not asked for.
+- Add a tool's own signature: a "Generated with" line, a `Co-Authored-By`
+  line for a tool, or a link to a tool's session page. The trailers above say
+  who made it.
 - Use an emoji, in the subject or the body.
 - Pass the message any way but a heredoc, so quoting cannot mangle it.
