@@ -1120,6 +1120,82 @@ def test_a_budget_reached_delivery_opens_a_draft_pr_that_does_not_close(workspac
     assert "split" in body
 
 
+def test_an_out_of_time_draft_says_whether_the_local_checks_passed(workspace: pathlib.Path) -> None:
+    """DEL-R12: the split a budget-expired delivery asks for names the checks' result.
+
+    The operator must be able to tell work that only ran late (the local
+    checks passed) from half-done work (they failed) purely from the draft PR.
+    A partial body that ends only "the work is not finished" keeps that fact
+    hidden, so every partial split must say whether the checks passed, failed,
+    or did not run -- and no sentence may put a closing word before the
+    issue's number (DEL-R6), or GitHub's keyword rule would close it on merge.
+    """
+    # Checks passed: the delivery was close, just out of time.
+    git = FakeGit()
+    gateway = FakeGateway(board=FakeBoard(title="Improve the docs"), git=git)
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=BudgetReachedEngine(),
+        engine_budget_s=30,
+        verify_commands=("python -c 'import sys; sys.exit(0)'",),
+    )
+    result = runner.deliver(external_id="GH-77")
+    assert result["partial"] is True
+    passed_body = git.bodies[next(iter(git.bodies))]
+    assert "the local checks passed" in passed_body
+    assert "the local checks failed" not in passed_body
+    assert _no_closing_word_before("GH-77", passed_body)
+
+    # Checks failed: the work is half-done, and the draft must say so.
+    git2 = FakeGit()
+    gateway2 = FakeGateway(board=FakeBoard(title="Improve the docs"), git=git2)
+    runner2 = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway2,
+        engine=BudgetReachedEngine(),
+        engine_budget_s=30,
+        verify_commands=("python -c 'import sys; sys.exit(1)'",),
+    )
+    runner2.deliver(external_id="GH-77")
+    failed_body = git2.bodies[next(iter(git2.bodies))]
+    assert "the local checks failed" in failed_body
+    assert "the local checks passed" not in failed_body
+    assert _no_closing_word_before("GH-77", failed_body)
+
+    # No documented checks: nothing is claimed either way, and never a pass.
+    git3 = FakeGit()
+    gateway3 = FakeGateway(board=FakeBoard(title="Improve the docs"), git=git3)
+    runner3 = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway3,
+        engine=BudgetReachedEngine(),
+        engine_budget_s=30,
+    )
+    runner3.deliver(external_id="GH-77")
+    no_checks_body = git3.bodies[next(iter(git3.bodies))]
+    assert "the local checks did not run" in no_checks_body
+    assert "the local checks passed" not in no_checks_body
+
+
+def _no_closing_word_before(number: str, body: str) -> bool:
+    """Whether no closing word stands before the issue's number in any sentence (DEL-R6).
+
+    A sentence ends at a full stop, question mark or newline. If any sentence
+    carries ``close`` (in any form) and the issue's number appears later in
+    that same sentence, GitHub's keyword rule could read it as a close.
+    """
+    closing = re.compile(r"\bclos(?:e|es|ed|ing)\b", re.IGNORECASE)
+    for sentence in re.split(r"[.\n?!]", body):
+        closing_at = closing.search(sentence)
+        if closing_at is None:
+            continue
+        number_at = sentence.find(number, closing_at.end())
+        if number_at != -1:
+            return False
+    return True
+
+
 def test_a_failed_devorg_check_still_opens_a_draft_pr(workspace: pathlib.Path) -> None:
     """Issue #251: a failed dev-org check gives a draft PR, not a finished one.
 
