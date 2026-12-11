@@ -91,10 +91,14 @@ def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
         service._consume_stop_marker()
         print(f"dev-org work: {error}")  # noqa: T201
         return 1
+    # Read the request before consuming it: the marker half of
+    # ``requested_stop`` is the file itself, so reading after the consume
+    # always saw no request and a marker stop ended the loop without a word.
+    requested_stop = loop.requested_stop
     # A graceful stop request is one-shot: consume it so a later, intentional
     # start (a new version taking over) is not stopped by a stale request.
     service._consume_stop_marker()
-    if loop.requested_stop:
+    if requested_stop:
         print(  # noqa: T201
             "dev-org work: graceful stop requested; the active delivery finished "
             "and the loop stopped at the next boundary."

@@ -1742,3 +1742,72 @@ def _git_sha(checkout) -> str:
     )
     assert done.returncode == 0
     return done.stdout.strip()
+
+
+def test_a_stop_that_arrives_during_the_pause_is_written_down():
+    """A marker stop seen only at the top of the next cycle still emits ``loop.stopping``.
+
+    The night deaths of 10-11 Dec: the shared ``loop-stop`` marker appeared
+    while the loop slept between cycles, the ``while`` condition saw it and
+    the loop ended with no event, so the trace stopped without a reason.
+    """
+    marker = {"set": False}
+    recorded = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("1", labels=("type:delivery",))],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        stop_requested=lambda: marker["set"],
+    )
+
+    def pause(_seconds: float) -> None:
+        marker["set"] = True  # the request lands while the loop waits
+
+    deliveries = loop.run(max_cycles=5, sleep=pause, interval_s=60)
+
+    assert deliveries == 1
+    stopping = [payload for kind, payload in recorded.events if kind == "loop.stopping"]
+    assert stopping == [{"deliveries": 1, "cycles": 1, "requested_by": "the loop-stop marker"}]
+
+
+def test_a_stop_asked_in_this_process_names_its_source():
+    """A signal or caller stop is told apart from the shared marker in the event."""
+    loop, recorded, sleeps = make_loop([issue("1", labels=("type:delivery",))])
+    original = loop.deliver
+
+    def deliver_then_stop(chosen: BoardIssue) -> str:
+        loop.request_stop()
+        return original(chosen)
+
+    loop.deliver = deliver_then_stop
+    run_with(loop, sleeps, max_cycles=3)
+
+    stopping = [payload for kind, payload in recorded.events if kind == "loop.stopping"]
+    assert [payload["requested_by"] for payload in stopping] == ["this process"]
+
+
+def test_work_loop_says_so_when_the_marker_stopped_it(monkeypatch, capsys) -> None:
+    """``work --loop`` prints the graceful-stop line for a marker stop, then consumes the marker.
+
+    It used to consume the marker first and then ask ``requested_stop``,
+    which reads the marker: a marker stop always looked like no stop, and
+    the loop exited 0 without a line (the capture log's bare ``EXIT=0``).
+    """
+    monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: [issue("1", labels=("type:delivery",))])
+    monkeypatch.setattr(service, "checkout_staleness", lambda: None)
+
+    def deliver_while_a_stop_is_asked(*_args: object, **_kwargs: object) -> int:
+        # A marker that is there at start-up is repaired as stale; this one
+        # arrives mid-delivery, as `dev-org stop` (or a stray test) writes it.
+        service.write_loop_stop_request()  # the test's own marker (conftest moves it)
+        return 0
+
+    monkeypatch.setattr(cli, "_run_delivery", deliver_while_a_stop_is_asked)
+
+    args = argparse.Namespace(repo="owner/repo", loop=True, interval=0.0, max_cycles=3, dry_run=False)
+    code = cli.work(args)
+
+    out = capsys.readouterr().out
+    assert "graceful stop requested" in out
+    assert not service.STOP_MARKER.exists()  # consumed: one request stops the loop once
+    assert code == 0
