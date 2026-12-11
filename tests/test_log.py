@@ -29,6 +29,7 @@ import pytest
 
 from dev_org import cli, service
 from dev_org.commands import log as log_cmd
+from dev_org.core import log as log_core
 from dev_org.core import log_view
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
@@ -223,11 +224,99 @@ def _page_catalogue():
     return catalogue
 
 
+#: An event name is `<area>.<what happened>`, in lower case (LOG-R3).
+EVENT_NAME = re.compile(r"[a-z]+(?:_[a-z]+)*\.[a-z]+(?:_[a-z]+)*")
+
+
+def _page_not_built():
+    """The page's table of events wanted and not built yet: name -> the fields it lists.
+
+    A row whose event is already in the first table names only the fields
+    it adds to that event (LOG-R3).
+    """
+    lines = (ROOT / "spec" / "surfaces" / "log.md").read_text(encoding="utf-8").splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("| Not built yet | Word | Basis |"))
+    row = re.compile(r"^\| `([^`]+)` \| [^|]+ \| [^|]+ \| ([^|]+) \|")
+    code = re.compile(r"`([^`]+)`")
+    rows: dict[str, list[str]] = {}
+    for line in lines[start + 2 :]:
+        match = row.match(line)
+        if match is None:
+            break
+        name, fields_cell = match.groups()
+        rows[name] = code.findall(fields_cell)
+    return rows
+
+
+def _provisional_events() -> frozenset[str]:
+    """The events the code marks provisional, by naming them in `PROVISIONAL_EVENTS` of the log module.
+
+    None is marked today; the mark is how code may add an event before the
+    page lists it (LOG-R3).
+    """
+    return frozenset(getattr(log_core, "PROVISIONAL_EVENTS", ()))
+
+
+def _catalogue_faults(page, not_built, code, provisional) -> list[str]:
+    """Every way the code's events and the page's two tables disagree (LOG-R3).
+
+    `page` is the first table, `not_built` the second, `code` the generated
+    catalogue the writer reads, and `provisional` the events the code marks
+    provisional.
+    """
+    faults = []
+    if page != code:
+        drift = sorted(set(page) ^ set(code)) or sorted(n for n in page if page[n] != code.get(n))
+        faults.append(f"the first table and the code disagree on {drift}")
+    unlisted = sorted((set(code) | provisional) - set(page) - provisional)
+    faults.extend(f"{name} is written by the code, but neither listed nor provisional" for name in unlisted)
+    for name, fields in not_built.items():
+        if name in page:
+            built = set(code.get(name, {}).get("required_payload", ()))
+            faults.extend(f"{name} `{f}` is built: move it to the first table" for f in fields if f in built)
+        elif name in code or name in provisional:
+            faults.append(f"{name} is written by the code: move its row to the first table")
+    faults.extend(
+        f"{name} is listed, so it is no longer provisional" for name in sorted(provisional & set(page))
+    )
+    names = sorted({*page, *not_built, *provisional})
+    faults.extend(
+        f"{n} is not of the form <area>.<what happened>" for n in names if not EVENT_NAME.fullmatch(n)
+    )
+    return faults
+
+
 def test_the_catalogue_on_the_page_and_the_generated_file_agree() -> None:
-    """The 29 names, words and required payloads match in either direction (LOG-R3)."""
+    """Every event in code is listed or provisional, and the lists match the code (LOG-R3)."""
     page = _page_catalogue()
     assert len(page) == 29
     assert page == EVENT_CATALOGUE  # neither side may drift from the other
+    not_built = _page_not_built()
+    assert not_built, "the page names the events wanted and not built yet"
+    code = dict(EVENT_CATALOGUE)
+    assert set(log_core.EVENT_TYPES) == set(code)  # the writer accepts exactly the catalogue
+    assert _catalogue_faults(page, not_built, code, _provisional_events()) == []
+
+
+def test_the_catalogue_check_fails_for_an_event_neither_listed_nor_provisional() -> None:
+    """A name the code writes off the list fails, unless the code marks it provisional (LOG-R3)."""
+    page = _page_catalogue()
+    not_built = _page_not_built()
+    extra = {"words": ["handed over"], "required_payload": [], "conditional_payload": {}}
+    code = {**EVENT_CATALOGUE, "task.handover": extra}
+    faults = _catalogue_faults(page, not_built, code, frozenset())
+    assert any(
+        "task.handover is written by the code, but neither listed nor provisional" in f for f in faults
+    )
+    # Marked provisional, the same name is allowed beside the list.
+    assert _catalogue_faults(page, not_built, dict(EVENT_CATALOGUE), frozenset({"task.handover"})) == []
+    # A wanted event the code starts writing must move to the first table.
+    code = {**EVENT_CATALOGUE, "delivery.work": extra}
+    faults = _catalogue_faults(page, not_built, code, frozenset())
+    assert any("delivery.work is written by the code: move its row" in f for f in faults)
+    # A provisional name must still have the form of a name.
+    faults = _catalogue_faults(page, not_built, dict(EVENT_CATALOGUE), frozenset({"Handover"}))
+    assert any("Handover is not of the form" in f for f in faults)
 
 
 def test_a_name_outside_the_catalogue_cannot_be_written(tmp_path) -> None:

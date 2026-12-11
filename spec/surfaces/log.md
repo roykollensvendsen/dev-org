@@ -5,7 +5,7 @@ The log is the one ordered record of everything the organization did: every pick
 ## In short
 
 - One record in one order. Every view reads it, and nothing keeps a second account of what happened.
-- One line, one fact: time, issue, a word for one of 28 kinds of event, then the text.
+- One line, one fact: time, issue, a word from the list of events, then the text.
 - Every start gets an end that says how it went. The log never says "delivered": it says `PR opened`, then `merged` and `closed`.
 - It never says more than it knows. What only the engine said ends in `(claimed)`, also the time, tokens and money it says it used.
 - Silence is written down. An idle loop says why nothing starts, and a silent delivery gets a `QUIET` line.
@@ -195,9 +195,17 @@ How to read it:
 
 **LOG-R1** `target` The log is the only record of what dev-org did. Status, tmux, voice and the board display must take every fact about what happened from it, and keep no account of their own. Today: a database table, a file and a script's own text file each hold a part, and the views disagree. Checked by the property that line 1 of a whole-log view equals line 1 of `dev-org status`.
 
-**LOG-R2** `built` One record shape. Every event, whatever part of dev-org writes it, must reach the store as one `dev-org.event.v1` record with every field of the field table under "For programs". The store is the log: the database that holds every event. While it cannot be written, the writer keeps each event on the hub, in the same shape, in `~/.local/state/dev-org/log/kept.jsonl`. When the store answers, the kept events are written in order before anything new, and the file is emptied (OD-DEL-1). Today: three writers write three shapes, and the loop's events reach only the file `~/.config/dev-org/follow.jsonl`. See LOG-E17. Proven by `tests/test_log.py::test_a_record_carries_every_field_of_the_page_table`.
+**LOG-R2** `target` One record shape. Every event, whatever part of dev-org writes it, must reach the store as one `dev-org.event.v1` record with every field of the field table under "For programs". The store is the log: the database that holds every event. While it cannot be written, the writer keeps each event on the hub, in the same shape, in `~/.local/state/dev-org/log/kept.jsonl`. When the store answers, the kept events are written in order before anything new, and the file is emptied (OD-DEL-1). See LOG-E17. The record's shape is checked by `tests/test_log.py::test_a_record_carries_every_field_of_the_page_table`.
+Today: the loop's events reach the store only when `reconstruct` runs. On 10 December the store held none of about 74,000 live events (#619).
 
-**LOG-R3** `built` The list of events is closed: the 29 below. A name that is not in the list cannot be written. The list lives here, on this page, and nowhere else; a test fails when the code and the list disagree, in either direction. Where the list lives is a first guess this page owns: one generated file that the code, the tests and this page all read would serve as well. A reader that meets an unknown name prints the word `unknown event` and the name as the text, such as `unknown event  task.handover`, and never drops the record. Today: there is no list, and some names are built from a pattern at run time. See LOG-E1 and LOG-E18. Proven by `tests/test_log.py::test_the_catalogue_on_the_page_and_the_generated_file_agree`.
+**LOG-R32** `target` Each event is written whole or not at all, so a writer that is killed leaves no half line. A reader that meets a last line it cannot read skips it with one `warning:` and reads the rest. The loop never stops on such a line.
+Today: a kill can tear the last line of the kept file, and one night a torn line left the loop silent.
+
+**LOG-R3** `built` The envelope is fixed: every event is one `dev-org.event.v1` record, with its ids, its times and its cause, as the field table under "For programs" gives them. Every event name has the form `<area>.<what happened>`, in lower case, such as `loop.started` or `pr.merged`. The list of events is open in this generation, because this generation explores. The first table below lists the events the code writes. The second lists events that are wanted, with their meaning and fields, and not built yet. Code may write an event outside both tables only when the code marks it provisional. A test fails when the code writes an event that is neither listed nor provisional. It also fails when the first table and the code disagree, or when the code writes an event of the second table. At the freeze of the generation, each provisional event is either listed or removed. The list lives here, on this page; the code reads a file generated from the first table. Where the list lives is a first guess this page owns. `dev-org log` prints an event it does not know with the word `unknown event` and the name as the text, such as `unknown event  task.handover`, and never drops the record. See LOG-E1 and LOG-E18. Proven by `tests/test_log.py::test_the_catalogue_on_the_page_and_the_generated_file_agree`.
+Today: the code marks no event provisional, and its writer refuses every name outside the first table.
+
+**LOG-R33** `target` Every reader that builds a view from the log skips an event it does not know: `status`, `tmux`, the voice tools and `follow`. It never fails or stops on such an event, and draws no state from it. The line view of `dev-org log` still shows it as `unknown event` (LOG-R3), so nothing is hidden. A field or a code a reader does not know is skipped the same way (LOG-R22).
+Today: a line with no type is read as `task.progress`, and no test gives each reader an event it does not know.
 
 On a phone, read the Word and Text columns; the rest is for builders.
 
@@ -232,6 +240,30 @@ On a phone, read the Word and Text columns; the rest is for builders.
 | `cleanup.done` | `cleaned up` | checked | `removed`, `left_alone`, `created_by` | what was removed; `left alone:` what dev-org could not prove its own |
 | `board.repaired` | `card repaired` | checked | `cause`, `was`, `now` | `the card moved from <was> to <now>: `, `the card was added in <now>: ` or `the card left <was>: `, then the cause's words |
 | `issue.edited` | `issue edited` | checked | `change`, `by`, `next` | the words of each change, then `, by the operator` or `, by someone else`; `then:` the words of `next` |
+
+The events below are wanted, and the code does not write them yet. Each row gives the meaning, the fields and the text, so the code that writes one adds nothing new to decide. When the code writes one, its row moves to the table above. A row whose event is already above names only the fields it adds. `loop.stopped` is today's `loop.stopping`.
+
+| Not built yet | Word | Basis | Fields in `payload` | Meaning, then the text |
+|---|---|---|---|---|
+| `delivery.work` | `work` | checked | `pr`, `commits`, `files_changed`, `lines_added`, `lines_removed` | How much work the delivery did, as dev-org read it from GitHub after `PR opened` (LOG-R27): `<n> commits, <k> files, +<a> -<r> lines on PR #<pr>` |
+| `session.engine_error` | `engine error` | checked; `error` claimed | `model`, `provider`, `kind`, `status`, `error`, `gave_up` | A model call that failed (LOG-R25): `<provider> <model>: ` and the kind's words, then `, <status>` when the provider gave one; `then: retried`, or `then: the attempt ends` when `gave_up` is true |
+| `session.ended` | `engine done` | checked | adds `retries` | How many failed calls a retry made good in the turn: `; <n> retries` after the commits, left out when it is 0 |
+| `loop.cycle_failed` | `look failed` | checked | `stage`, `error`, `in_a_row`, `pause_s` | A look of the loop failed, and the loop goes on: the stage's words, `: ` and the error; `then: next look in <duration>` |
+| `loop.unhealthy` | `loop unhealthy` | checked | `in_a_row`, `since_at` | Many looks in a row failed, and the loop still goes on: `<n> looks in a row failed since HH:MM; the loop goes on looking` |
+| `loop.parked` | `parked` | checked | `reasons`, `attempts` | The loop leaves the issue alone until it starts again, because a retry would fail the same way: `parked after <n> attempts: ` and the reasons' words |
+| `loop.engine_unhealthy` | `engine unhealthy` | checked | `engine`, `in_a_row`, `resumes_at` | Deliveries on one engine failed in a row, so nothing new starts: `<engine>: <n> deliveries in a row failed; nothing new starts`; `then: starts again when a test call passes, or at HH:MM` |
+| `loop.stopped` | `loop stopped` | checked | adds `requested_by` | Who asked for the stop (LOG-R26): after the reason's words, `, asked by ` and who |
+
+| Field | Type, codes and their words |
+|---|---|
+| `lines_added`, `lines_removed`, `retries`, `in_a_row`, `attempts` | integer; `null` when GitHub or the engine did not give it |
+| `status` | string or `null`: the provider's status code, such as `400` |
+| `gave_up` | boolean: true when this failure ends the attempt |
+| `kind` | `invalid_request`: `the request was refused as invalid`. `rate_limited`: `too many requests`. `server_error`: `the provider failed`. `timeout`: `no answer in time`. `connection`: `the provider cannot be reached`. |
+| `stage` | `fetch`: `reading the board`. `pick`: `choosing an issue`. `lane_end`: `ending a delivery`. |
+| `reasons` | list of codes: those of `delivery.finished` `reason`, and `message_table`: `the commit messages fail the message table`, `verify_failed`: `the work could not be verified`, `already_started`: `another worker had started it` |
+| `engine` | the engine's name, as on `started` |
+| `requested_by` | `{"by": <who>, "pid": <n>, "command": <program>, "at": <UTC time>}`, or `null` when the request names no author. `by` is `operator`, `test` or the program's name. On the line `operator` reads `the operator`, `test` reads `a test`, and `null` reads `someone unknown` |
 
 The issue and the attempt number sit on the record itself, outside `payload`. A counted word follows its number: `1 attempt`, `2 attempts`. A list joins with `, ` and puts `and` before the last item, and one item takes the singular: `#13 waits: it shares files with #12`. The codes below are stable; their words are the text on the line. The codes of `delivery.refused` and `delivery.finished` are listed here, with their words; the delivery page says when each one applies. A code with no words here is printed as the code itself, and the catalogue test fails. BOARD-R21 writes `card repaired` for each card it repairs, with the card's issue in the issue column: `the card moved from Done to Checking: it was dragged by hand`. The board page says when `issue edited` is written: dev-org notices, at a look, that someone changed an issue whose delivery is in flight. Neither event carries an attempt number, so neither is a sign of life.
 
@@ -282,9 +314,12 @@ Every `payload` field has one type:
 
 **LOG-R4** `built` The log has one order, and it only grows. The store numbers each event as it arrives (`seq`), and every view shows the oldest first and the newest last, in `seq` order. A line whose time is earlier than the line above stays in that order, and the day line is repeated when its date differs. No event is ever changed or removed, and history is never cut to save space. A correction is a new event. Today: the database table refuses a delete, which `tests/test_pg_store.py::test_events_cannot_be_deleted` checks, but the file beside it can be rewritten. See LOG-E3. Proven by `tests/test_log.py::test_the_store_numbers_each_event_as_it_arrives_and_reads_oldest_first`.
 
+**LOG-R29** `target` The log store is backed up on a schedule, and each backup is kept for a stated time. A restore checks the backup before it removes anything. A test restores a backup into an empty store and finds every event, in `seq` order.
+Today: a backup and restore library exists and is tested, but no command or schedule runs it.
+
 ### Truth
 
-**LOG-R5** `built` Every start has an end, and the end says how it went. A start without an end is never shown as finished, and never as running for ever. An attempt's end also closes an open `QUIET`, and `loop stopped` closes an open `LOOP PAUSED`. The loop is stopped from the moment the operator asks, so `loop stopped` is written then, not when the process exits. An attempt already running runs on to its own end, and its lines follow `loop stopped` (LOG-E14). When the loop or the hub went down, the next start writes the missing ends, with the cause (DEL-E15). Today: an attempt's return is written as `loop.delivered`, and a crash as `loop.failed`, but no view reads either as an end. No event ends an engine session. The overview, `dev-org tmux`, listed 30 to 59 deliveries as running when one or none ran. See LOG-E1, LOG-E10 and LOG-E16. Proven by `tests/test_log.py::test_every_loop_start_gets_its_end_even_after_a_loss` and `tests/test_log.py::test_an_attempts_end_closes_its_open_quiet`.
+**LOG-R5** `target` Every start has an end, and the end says how it went. A start without an end is never shown as finished, and never as running for ever. An attempt's end also closes an open `QUIET`, and `loop stopped` closes an open `LOOP PAUSED`. The loop is stopped from the moment the operator asks, so `loop stopped` is written then, not when the process exits. An attempt already running runs on to its own end, and its lines follow `loop stopped` (LOG-E14). When the loop or the hub went down, the next start writes the missing ends, with the cause (DEL-E15). Today: an attempt's return is written as `loop.delivered`, and a crash as `loop.failed`, but no view reads either as an end. No event ends an engine session. The overview, `dev-org tmux`, listed 30 to 59 deliveries as running when one or none ran. A failure in the loop's own look ends the loop, and one after an attempt returns ends its lane, with no end written (#643). See LOG-E1, LOG-E10 and LOG-E16. Checked so far by `tests/test_log.py::test_every_loop_start_gets_its_end_even_after_a_loss` and `tests/test_log.py::test_an_attempts_end_closes_its_open_quiet`.
 
 | A start | Its end | Until the end exists |
 |---|---|---|
@@ -296,7 +331,13 @@ Every `payload` field has one type:
 | `NEEDS YOU` | `answered` | it needs you |
 | `LOG DOWN` | `log back` | the log is unreachable |
 
+**LOG-R26** `target` A `loop stopped` line names who asked for the stop: `the operator asked`, `a test asked`, or the program that wrote the request. The stop request holds its author, its process and its time, and the record keeps them in `requested_by`. A request whose author is unknown still stops the loop, and reads `asked by someone unknown`.
+Today: the stop request is an empty file. One night a test's stop looked like an engine death.
+
 **LOG-R6** `built` The log never says more than is known. A word is written only after dev-org checked the fact at its source. So `committed` comes after it read the commit from the branch, `merged` after GitHub's answer, and `closed` after it read the issue back as closed. What only the engine stated is named in the record's `claimed` field, and its line ends in `(claimed)`. A value dev-org does not have is `unknown` on the line and `null` in the record, never 0: `turn ended after unknown; 1 commit`. Today: `loop.delivered` is written whenever an attempt returns. One evening, all 20 written for real issues were failures or refusals, and each line looked like a success. See LOG-E1 and LOG-E7. Proven by `tests/test_log.py::test_a_checked_word_is_never_the_engines_claim`.
+
+**LOG-R28** `target` A `refused` line carries the `why:` and `next:` lines that `deliver` prints for the same refusal. So the log names the missing setting and the step that fixes it. `status` shows the newest of them when every pick was refused (CLI-R46).
+Today: the log keeps only the short error, and the cause and the fix go to the loop's own output.
 
 **LOG-R7** `built` Silence is an event. The loop writes `idle` with the reason at its first look that starts nothing, and whenever the words of the reason change. When the log has had no event for 10 minutes, a running loop writes `idle` again, so the newest event is never older than that. A pause is no change of reason: while paused, `idle` comes only as that repeat, and reads `paused: ` and the pause's words. An attempt is running from `started` until `PR opened` or its end; after `PR opened` it is checking. A running attempt with no sign of life for 10 minutes gets one `QUIET` line, from dev-org's own clock. A sign of life is what the vocabulary names one: any event of the attempt in the log, or any transcript entry of kind `says` or `does`. `QUIET` itself is not one. When `QUIET` and the repeated `idle` fall due together, only `QUIET` is written. The loop is `lost` when its lock names a process that is gone and nobody asked it to stop, as the vocabulary says. Then line 1 of a whole-log view carries `LOOP LOST:` (LOG-R12), until the next start writes `loop stopped` with the reason `lost`. Today: the idle event has no issue, and every view drops it. See LOG-E3, LOG-E9, LOG-E12 and LOG-E16. Proven by `tests/test_log.py::test_idle_is_written_at_the_first_silent_look_when_it_changes_and_every_ten_minutes`.
 
@@ -315,7 +356,7 @@ example/shop, read 09:31 CET
 no events for #17 yet
 ```
 
-**LOG-R9** `built` Tests never write to the operator's log. The place of the log, meaning the store and the folder for kept events, comes from one setting, and no message ever prints the store's address. A test sets a place of its own. The writer refuses to write while it runs under a test and either place is the operator's. It raises an error with the text of LOG-E6, for the test's author to read. After the whole test suite, the operator's store holds the same events and the kept file the same bytes (DEL-R38). Today: tests of the loop write into the live file. One evening, 124 of its first 399 lines came from test runs. See LOG-E6. Proven by `tests/test_log.py::test_a_writer_under_a_test_refuses_the_operators_place`.
+**LOG-R9** `target` Tests never write to the operator's log. The place of the log, meaning the store and the folder for kept events, comes from one setting, and no message ever prints the store's address. A test sets a place of its own. The writer refuses to write while it runs under a test and either place is the operator's. It raises an error with the text of LOG-E6, for the test's author to read. After the whole test suite, the operator's store holds the same events and the kept file the same bytes (DEL-R38). See LOG-E6. The writer's refusal is checked by `tests/test_log.py::test_a_writer_under_a_test_refuses_the_operators_place`. Today: the backlog regression suite still writes made-up `loop.picked` events into the live trace (#617). One evening, 124 of the first 399 lines came from test runs.
 
 **Example LOG-E6.** What a test sees when it points the writer at the operator's log; the test fails at once, 80 columns. Status: built.
 <!-- not run: proven by tests/test_log.py::test_a_writer_under_a_test_refuses_the_operators_place -->
@@ -324,6 +365,12 @@ error: a test may not write to the operator's log
   why:  the log setting names the operator's store and folder
   next: give the test a store and a state folder of its own
 ```
+
+**LOG-R30** `target` The log store's password is never in the source, in a test, on a command line or in the log. dev-org reads it from the environment, or from a file under `~/.config/dev-org/` that only the operator's user can read. A backup passes it the same way, never as an argument.
+Today: the password is in the source and in two test files, and has been in the history since 29 November.
+
+**LOG-R31** `target` No event record holds a secret. A password, token, key or connection string in any text dev-org writes to the log becomes `[REDACTED]` before it is stored, not only when it is shown.
+Today: a closed issue reports this as built, but no test names this rule.
 
 ### The line
 
@@ -389,7 +436,13 @@ How to read it: the count of criteria met is the engine's claim, so the `PARTIAL
 
 When the engine reported none of the three, the line reads `used: unknown`, without `(claimed)`. A sum over turns or attempts where some reported a part and others did not puts `at least` before that part: `at least 41k tokens`. The sum is made from the exact numbers, and rounded once.
 
+**LOG-R27** `target` After `PR opened`, a `work` line gives the size of the delivery's work as dev-org read it from GitHub: commits, files changed, and lines added and removed. The figures are checked, never the engine's claim. A figure GitHub did not give reads `unknown`. Reading them never fails, slows or retries the delivery. `flow` sums them for its period.
+Today: the log counts the loop's looks instead of work, and one delivery wrote over 100 lines for 2 commits.
+
 **LOG-R24** `built` One `session.usage` record per engine session carries the request's performance, so a slow or failing provider is visible and a model switch is a data decision, not a feeling (t-GH-528, serves epic #481). It carries the model and provider of `delivery.started`'s `<model>`, the provider's own token counts (`tokens_in`, `tokens_out`), the provider's request id when it sent one (`request_id`), and the performance dev-org itself measured on the call: `latency_ms` and `tokens_per_s` (whole seconds and whole tokens per second, rounded). Every field is measured or the provider's own figure, and never estimated: a part no call reported reads `unknown`, never 0, matching LOG-R23. The model, provider, token counts and request id are the provider's reply and read `(claimed)`; latency and tokens per second are dev-org's own clock, checked. Writing one record is best-effort (A28): a failure to journal it never fails, slows or delays the delivery and is never retried, and a call that reported nothing still records the session with the fields it does know. The speed of a session is the tokens it reported per second dev-org measured, so a delivery that reported no tokens has no speed and reads `unknown speed`. Proven by `tests/test_log.py::test_session_usage_is_journaled_and_measured_and_never_estimated`.
+
+**LOG-R25** `target` A model call that fails is written as one `engine error` record: model, provider, the kind of failure and the provider's own words. A retry that then succeeds is counted on the turn's `engine done` line, as `2 retries`. Only a call that gives up ends the attempt. Writing the record never fails, slows or retries the delivery, as for LOG-R24.
+Today: a refused model call leaves no event, and retries are not counted.
 
 **LOG-R17** `built` Repeats fold into one line, and the fold shows time, never a count of looks. Neighbours are lines next to each other in the view being printed. Neighbouring `edited` lines of one attempt become `<n> edits in <k> files, last at HH:MM:SS`, at the time of the first; one file reads `1 file`. Neighbouring `idle` lines with the same words become one, ending in `; again at HH:MM:SS`. Any other line between them ends the fold, and `--json` never folds. What an edit rests on is OD-LOG-5. See LOG-E1 and LOG-E9. Proven by `tests/test_log.py::test_neighbouring_repeats_fold_showing_time_never_a_count`.
 
@@ -397,7 +450,8 @@ When the engine reported none of the three, the line reads `used: unknown`, with
 
 **LOG-R18** `built` Without `--since`, `dev-org log` shows the newest 200 events that match the question, counted before folding, oldest first; `--since` lifts the limit, and `--json` has the same limit. `dev-org log 13` shows the events of #13 only, with #13 as line 1. The command reads the log and keeps no file of its own. `dev-org follow`, `--task t-GH-13` and `--watch <seconds>` stay as old names for one generation (CLI-R33). `--watch` means `--follow` and its number is ignored; `--cursor` is accepted with a warning and ignored. See LOG-E1 and LOG-E3. Proven by `tests/test_log.py::test_the_view_shows_the_newest_200_and_since_lifts_the_limit`.
 
-**LOG-R19** `built` `--follow` prints what the same command prints without it, then keeps reading until Ctrl-C. Line 1 is printed once. A new event adds its line within 2 seconds of reaching the store, and a fold that grows rewrites its own lines. The last line is the live line, `now HH:MM:SS, <n> need you`, rewritten at least every 5 seconds. Nothing else is added while nothing happens. The live line carries the alarm of `dev-org status` when there is one. For example: `now 09:34:00, LOOP PAUSED, 3 need you`, `now 09:25:00, LOOP LOST, 2 need you`, or `now 09:31:00, LOG DOWN, retrying`. Output that is not a terminal gets no live line and no colour. There a fold is printed once it has ended, so a pipe gets the same lines as a look back. Ctrl-C ends with exit code 0, or with 3 while the log cannot be read. The 0 is a first guess this page owns, because Ctrl-C is the normal end of a follow; 130, as most shells report, would serve as well. See LOG-E4. Proven by `tests/test_log.py::test_follow_prints_the_view_then_keeps_reading_until_ctrl_c`.
+**LOG-R19** `target` `--follow` prints what the same command prints without it, then keeps reading until Ctrl-C. Line 1 is printed once. A new event adds its line within 2 seconds of reaching the store, and a fold that grows rewrites its own lines. The last line is the live line, `now HH:MM:SS, <n> need you`, rewritten at least every 5 seconds. Nothing else is added while nothing happens. The live line carries the alarm of `dev-org status` when there is one. For example: `now 09:34:00, LOOP PAUSED, 3 need you`, `now 09:25:00, LOOP LOST, 2 need you`, or `now 09:31:00, LOG DOWN, retrying`. Output that is not a terminal gets no live line and no colour. There a fold is printed once it has ended, so a pipe gets the same lines as a look back. Ctrl-C ends with exit code 130, as every long-running command does (CLI-R42), or with 3 while the log cannot be read. See LOG-E4. The rest is checked by `tests/test_log.py::test_follow_prints_the_view_then_keeps_reading_until_ctrl_c`.
+Today: Ctrl-C ends a follow with exit code 0.
 
 **LOG-R20** `built` `--since` and `--until` take the forms below. `--since` includes its moment and `--until` leaves it out, so equal times give an empty view. A time that cannot be read is a usage error, with exit code 2 and nothing on stdout. So are `--until` before `--since`, and `--follow` with `--until`. See LOG-E8. Proven by `tests/test_log.py::test_times_are_read_in_the_forms_the_page_names`.
 
@@ -716,15 +770,16 @@ How to read it: 09:20:02 CET on screen is `08:20:02Z` in the record. `causation_
 
 Number 4104 is the loop's `idle` of 09:01:05, which belongs to no issue. The edit is one event here; LOG-E1 folds it with the three that follow.
 
-**LOG-R22** `built` Within `dev-org.event.v1` the field names, the event names, the required `payload` fields and their types, the codes and the exit codes change only by adding. A removal or a new meaning is `dev-org.event.v2`. A program must accept a field, an event or a code it does not know. `word`, `text`, `details` and every line for people may change, but only together with the examples on this page, in the same pull request. Today: one writer sets a schema version on the database rows. No line in the file has one, so a reader cannot tell an old shape from a new one. See LOG-E17 and LOG-E18. Proven by `tests/test_log.py::test_a_reader_accepts_unknown_fields_events_and_codes`.
+**LOG-R22** `built` Within `dev-org.event.v1` the field names, the event names, the required `payload` fields and their types, the codes and the exit codes change only by adding. A removal or a new meaning is `dev-org.event.v2`. A provisional event (LOG-R3) is outside this promise until it is listed. A program must accept a field, an event or a code it does not know. `word`, `text`, `details` and every line for people may change, but only together with the examples on this page, in the same pull request. Today: one writer sets a schema version on the database rows. No line in the file has one, so a reader cannot tell an old shape from a new one. See LOG-E17 and LOG-E18. Proven by `tests/test_log.py::test_a_reader_accepts_unknown_fields_events_and_codes`.
 
 | Exit code | When |
 |---|---|
-| 0 | events were printed; or the log was read and holds none for the question; or a follow ended with Ctrl-C |
+| 0 | events were printed; or the log was read and holds none for the question |
 | 1 | the issue is not on the board |
 | 2 | the command was typed wrongly, such as a time that cannot be read; the line is checked before the store is reached |
 | 3 | the log cannot be read, also when a follow ends while it is down |
 | 4 | this client may not read the log |
+| 130 | a follow ended with Ctrl-C (LOG-R19) |
 
 ## Today
 
@@ -735,7 +790,7 @@ Generation 1 has no `dev-org log`. Its nearest command is `dev-org follow`, and 
 | `dev-org log [<issue>]`, with `--follow` | `dev-org follow`, with `--task t-GH-13` and `--watch <seconds>` |
 | One record that every view reads | A database table, the file `~/.config/dev-org/follow.jsonl`, and a script's own text file; the views disagree |
 | One shape, with an id, a version and an arrival time | Three writers and three shapes; no line in the file has an id, a schema version or an arrival time |
-| A closed list of 29 events | No list; some names are built from a pattern; a line with no type is read as `task.progress` |
+| A list of events, open in this generation, with provisional events marked | A list of 29 events the writer checks; some names in the file are built from a pattern; a line with no type is read as `task.progress` |
 | An end for every start | `loop.delivered` or `loop.failed` after each pick and `loop.stopping` when the loop ends, but no view reads them as ends, and nothing ends a session; `dev-org tmux` listed 30 to 59 deliveries as running when one or none ran |
 | `merged` and `closed`; never "delivered" | `loop.delivered` after every attempt; one evening, all 20 written for real issues were failures or refusals |
 | Claimed told apart from checked | `agent_reported: true` on everything from the engine side, also the commit dev-org read itself |
@@ -773,7 +828,7 @@ Today's event names, and where each goes:
 
 ## Open decisions
 
-What dev-org does while the log store cannot be written is OD-DEL-1 on the delivery page; this page is written to its default (LOG-R2, LOG-R8, LOG-E15). Where the list of events lives (LOG-R3) and the exit code after Ctrl-C (LOG-R19) are first guesses this page owns, not decisions for the owner.
+What dev-org does while the log store cannot be written is OD-DEL-1 on the delivery page; this page is written to its default (LOG-R2, LOG-R8, LOG-E15). Where the list of events lives (LOG-R3) is a first guess this page owns, not a decision for the owner. The owner settled on 11 December that the list stays open in this generation (LOG-R3), and that Ctrl-C ends with 130 (LOG-R19).
 
 > **Open decision OD-LOG-3.** Whether supervision actions are events.
 > Default: yes. A merge is `merged`, with who merged and under which rule; a restart is `loop stopped` and `loop started`; a pause is `LOOP PAUSED`; a removal is `cleaned up`. Alternative: supervision stays a script outside the product, with its own text file, as today.
@@ -800,8 +855,9 @@ A fixture is a saved copy of the story's events. A seam is a place where a test 
 - **Streams are checked.** An `error:` line and the lines under it, and a `hint:` line, must arrive on stderr, and every other line on stdout.
 - **The live view is checked in a terminal.** LOG-E4 runs in a pseudo-terminal 40 columns wide. The events are fed one at a time, and the screen is compared after each. A repeated edit may change the lines of its own event and adds no event line. An empty minute changes only the live line.
 - **JSON examples are parsed** and compared as data. Every record of every fixture is checked against the field table, the catalogue and the types of its `payload`.
-- **The list is checked both ways.** The names the code can write must equal the catalogue under LOG-R3, and every name must have a writer.
+- **The list is checked both ways.** The names the code can write must equal the first table under LOG-R3, apart from events the code marks provisional. No event of the second table may be in the code yet, and every listed name must have a writer.
 - **The writer is checked on the path that runs.** A scripted delivery uses stand-ins for the engine, GitHub and the clock. It must write the fixture's records, apart from `seq`, `event_id` and `ids`.
 - **Properties hold over every variant.** Every start has its end, or is still open at the read time. No line is wider than its form, apart from a `next:` line. Line 1 of a whole-log view equals line 1 of `dev-org status`. `dev-org log 11 --since <t> --json` equals the lines of `dev-org log --since <t> --json` whose `issue` is 11. With the store stopped, every correctly typed form of the command exits with code 3, and a typing error exits with 2.
+- **Every reader skips what it does not know.** `status`, `tmux`, the voice tools and `follow` each get an event, a field and a code they do not know. Each must go on as if it were not there (LOG-R33).
 - **The operator's log is never touched.** The suite runs with a marker in the operator's place for the log, and fails if it changed (LOG-R9, DEL-R38).
 - **The gap is counted.** 3 of the 19 examples here are `built` (LOG-E6, LOG-E17 and LOG-E18, proven in `tests/test_log.py`); the other 16 are `target`.
