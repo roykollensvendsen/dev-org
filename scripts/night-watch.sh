@@ -40,6 +40,10 @@ LOOP_PATTERN="dev-org work --loop"
 REPO="roykollensvendsen/dev-org"
 DEV_ORG_HOME="/home/roy/dev-org"
 WORKTREE_BASE="/tmp/opencode"            # one clone per PR, rebased there
+#: The origin rebase_branch clones and pushes the PR branch to. Overridable so
+#: the regression tests run the exact rebase against a throwaway local repo
+#: instead of the live GitHub remote (issue #598).
+REBASE_ORIGIN="${REBASE_ORIGIN:-git@github.com:$REPO.git}"
 LOG_CAP_LINES=500
 #: PRs whose last rebase hit a conflict are quieted for this long, so the
 #: watch does not retry the same conflicted PR every round (it cannot resolve
@@ -90,6 +94,10 @@ MERGE_CALL_TIMEOUT_S="${MERGE_CALL_TIMEOUT_S:-60}"
 #: The bare watch invocation (no ``--health``) the self-restart matches, so a
 #: wedged merge pass restarts *this* script and never a delivery loop.
 NIGHT_WATCH_PATTERN="bash scripts/night-watch.sh$"
+#: The directory this script lives in, resolved so the CHANGELOG union-merge
+#: driver (scripts/night-changelog-merge.sh, issue #598) is found no matter
+#: the working directory the cron or operator launched the watch from.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 log() {
     printf '%s %s\n' "$(date '+%H:%M:%S')" "$*" >>"$LOG"
@@ -588,21 +596,45 @@ check_blockage() {
 
 # Rebase one PR's branch on origin/main in a throwaway clone. Never
 # force-resolves: on a conflict the clone is discarded and the PR stays as it
-# is (a documented blockage, matching dev-org's own rebase rule).
+# is (a documented blockage, matching dev-org's own rebase rule). The one
+# exception (issue #598): a conflict that touches only CHANGELOG.md is an
+# append-merge, not a real conflict — the watch resolves that one file itself
+# with a CHANGELOG-aware union driver and lets the rebase continue, so a
+# CHANGELOG-only conflict no longer blocks the night (Dec 2026: #581 and #592
+# both sat DIRTY on such a conflict). Protection is scoped to the throwaway
+# clone: the union driver is configured only inside ``$work``, so it never
+# applies to protected-class files (those skip this path entirely in the
+# merge pass) or to a manual rebase outside the watch. A conflict on any other
+# file still fails the rebase, which is the documented blockage with its quiet
+# window.
 rebase_branch() {
-    local branch="$1" sha="${2:-}"
+    local branch="$1" sha="${2:-}" pr="${3:-}"
     local work="$WORKTREE_BASE/night-rebase-$branch"
+    local driver="$SCRIPT_DIR/night-changelog-merge.sh"
+    local marker="$work/.changelog-merged" rc
     rm -rf "$work"
-    if ! git clone -q -b "$branch" "git@github.com:$REPO.git" "$work" 2>>"$LOG"; then
+    if ! git clone -q -b "$branch" "$REBASE_ORIGIN" "$work" 2>>"$LOG"; then
         return 1
     fi
+    # Point the throwaway clone's CHANGELOG.md at the union driver through an
+    # untracked .gitattributes (git reads it from the working tree), so a
+    # rebase conflict that touches only CHANGELOG.md resolves itself and the
+    # rebase continues. Everything else still fails the rebase below; the
+    # driver touches ``$marker`` when it runs so the watch can log it.
+    git -C "$work" config merge.changelog-union.driver "bash \"$driver\" %O %A %B"
     (cd "$work" \
         && git fetch -q origin main \
         && if [ -n "$sha" ]; then git reset -q --hard "$sha"; fi \
-        && git rebase -q origin/main 2>>"$LOG") \
+        && printf 'CHANGELOG.md merge=changelog-union\n' >.gitattributes \
+        && CHANGELOG_MERGE_MARKER="$marker" GIT_MERGE_VERBOSITY=0 git rebase -q origin/main 2>>"$LOG") \
         && (cd "$work" && git push -q --force-with-lease origin "$branch" 2>>"$LOG" \
             && log "rebased $branch on main")
     rc=$?
+    # The union driver resolving CHANGELOG.md is the whole point of #598: log
+    # it so the morning report can say the watch merged the CHANGELOG itself.
+    if [ "$rc" -eq 0 ] && [ -f "$marker" ]; then
+        log "merged CHANGELOG for PR #$pr"
+    fi
     rm -rf "$work"
     return $rc
 }
@@ -678,7 +710,7 @@ merge_green_prs() {
             branch=$(printf '%s' "$state" | sed -n 's/.*"b": *"\([^"]*\)".*/\1/p')
             case "$merge_state" in
                 BEHIND|DIRTY)
-                    if bounded_child "rebase" rebase_branch "$branch"; then
+                    if bounded_child "rebase" rebase_branch "${branch}" "" "${pr}"; then
                         sed -i "/^$pr /d" "$CONFLICT_LIST" 2>/dev/null  # the conflict cleared
                         log "rebased protected $pr on main (operator still merges)"
                     else
@@ -704,7 +736,7 @@ merge_green_prs() {
                     continue  # bound reached; leave the rest for the next call
                 fi
                 rebases_done=$((rebases_done + 1))
-                if bounded_child "rebase" rebase_branch "$branch"; then
+                if bounded_child "rebase" rebase_branch "${branch}" "" "${pr}"; then
                     sed -i "/^$pr /d" "$CONFLICT_LIST" 2>/dev/null  # the conflict cleared
                 else
                     # A PR whose issue was just delivered is a fresh, done

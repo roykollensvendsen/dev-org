@@ -589,3 +589,247 @@ def test_the_rescue_clears_the_notice_once_the_state_is_healthy(tmp_path) -> Non
     assert not blocked.exists()  # healthy state: no stale alert the morning quotes
     log = (tmp_path / "night-watch.log").read_text(encoding="utf-8")
     assert "blockage notice cleared" in log
+
+
+# ---------------------------------------------------------------------------
+# t-GH-598: the watch resolves a CHANGELOG-only rebase conflict itself
+# ---------------------------------------------------------------------------
+# A CHANGELOG conflict is an append-merge, not a real conflict: every delivery
+# appends its entry, so a rebase that pulls main in yields two streams of new
+# entries under "Unreleased" that can both be kept. The watch rebases each PR
+# in a throwaway clone with a CHANGELOG-aware union driver scoped to that clone
+# (scripts/night-changelog-merge.sh); a conflict that touches only CHANGELOG.md
+# resolves itself and the rebase continues. These tests drive the watch's own
+# `rebase_branch` against a throwaway local origin (REBASE_ORIGIN) so the exact
+# rebase runs without touching the live GitHub remote.
+
+GIT_IDENTITY = ["-c", "user.email=test@example.invalid", "-c", "user.name=Test Runner"]
+
+
+def git(repo: pathlib.Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    """Run git in a repo/working dir against throwaway state."""
+    return subprocess.run(
+        ["git", *GIT_IDENTITY, "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        check=check,
+    )
+
+
+def changelog_head(base_entry: str = "base entry") -> str:
+    """A plausible CHANGELOG.md head with one entry under Unreleased."""
+    return f"# Changelog\n\n## Unreleased\n\n### Added\n- {base_entry}\n"
+
+
+def changelog_added(entries: list[str], base_entry: str = "base entry") -> str:
+    """A CHANGELOG.md with the given new entries inserted before the base entry."""
+    bullets = "".join(f"- {e}\n" for e in entries)
+    return "# Changelog\n\n## Unreleased\n\n### Added\n" + bullets + f"- {base_entry}\n"
+
+
+def make_rebase_origin(
+    tmp_path: pathlib.Path,
+    *,
+    branch_entries: list[str],
+    main_entries: list[str],
+    branch_side_file: str = "",
+    main_side_file: str = "",
+) -> pathlib.Path:
+    """A local origin with main and one delivery branch that both edited CHANGELOG.
+
+    Both sides add their entries under the same "### Added" list, which is a
+    genuine CHANGELOG conflict (Dec 2026: #581, #592). An optional second file
+    can be edited on both sides to make the rebase conflict on a *different*
+    file too — the case that must stay a documented blockage.
+    """
+    work = tmp_path / "repo"
+    work.mkdir()
+    git(work, "init", "-q", "-b", "main")
+    (work / "CHANGELOG.md").write_text(changelog_head(), encoding="utf-8")
+    (work / "code.py").write_text("base code\n", encoding="utf-8")
+    git(work, "add", ".")
+    git(work, "commit", "-q", "-m", "base")
+
+    origin = tmp_path / "origin.git"
+    git(work, "clone", "--bare", str(work), str(origin))
+    git(work, "remote", "add", "origin", str(origin))
+    git(work, "push", "-q", "origin", "main")
+
+    # The delivery branch adds its CHANGELOG entry (and optional other-file edit).
+    git(work, "checkout", "-q", "-b", "devorg-t-GH-598-fix")
+    (work / "CHANGELOG.md").write_text(changelog_added(branch_entries), encoding="utf-8")
+    if branch_side_file:
+        (work / "code.py").write_text(branch_side_file, encoding="utf-8")
+    git(work, "add", ".")
+    git(work, "commit", "-q", "-m", "branch entry")
+    git(work, "push", "-q", "origin", "devorg-t-GH-598-fix")
+
+    # Main advances with its own CHANGELOG entry (and optional other-file edit),
+    # so a rebase of the branch onto main hits a genuine conflict.
+    git(work, "checkout", "-q", "main")
+    (work / "CHANGELOG.md").write_text(changelog_added(main_entries), encoding="utf-8")
+    if main_side_file:
+        (work / "code.py").write_text(main_side_file, encoding="utf-8")
+    git(work, "add", ".")
+    git(work, "commit", "-q", "-m", "main entry")
+    git(work, "push", "-q", "origin", "main")
+    return origin
+
+
+def run_rebase(
+    tmp_path: pathlib.Path,
+    origin: pathlib.Path,
+) -> subprocess.CompletedProcess[str]:
+    """Run the watch's own ``rebase_branch`` against a throwaway local origin.
+
+    The watch functions are sourced up to (but not including) the health/
+    dispatch body, which would start the real loop. ``REBASE_ORIGIN`` and
+    ``WORKTREE_BASE`` point at throwaway state, and ``SCRIPT_DIR`` is pinned to
+    this repo's scripts dir so the CHANGELOG union driver resolves; the rebase
+    runs the exact code the night watch runs, against a real local git origin.
+    """
+    funcs = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
+    harness = tmp_path / "rebase-harness.sh"
+    harness.write_text(
+        f"set -u\n{funcs}\n"
+        f'LOG="{tmp_path}/night-watch.log"\n'
+        f'WORKTREE_BASE="{tmp_path}/worktrees"\n'
+        f'REBASE_ORIGIN="{origin}"\n'
+        f'SCRIPT_DIR="{ROOT / "scripts"}"\n'
+        f'rebase_branch "devorg-t-GH-598-fix" "" "598"; rc=$?\n'
+        f'echo "rc=$rc"\n'
+        f"exit $rc\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "worktrees").mkdir(exist_ok=True)
+    return subprocess.run(["bash", str(harness)], capture_output=True, text=True, timeout=120, check=False)
+
+
+_REBASED_CHECK_COUNTER = [0]
+
+
+def rebased_changelog(origin: pathlib.Path, tmp_path: pathlib.Path) -> str:
+    """The CHANGELOG on the rebased delivery branch at the origin."""
+    check = tmp_path / f"rebased-check-{_REBASED_CHECK_COUNTER[0]}"
+    _REBASED_CHECK_COUNTER[0] += 1
+    git(origin, "clone", str(origin), str(check))
+    git(check, "checkout", "-q", "devorg-t-GH-598-fix")
+    return (check / "CHANGELOG.md").read_text(encoding="utf-8")
+
+
+def _branch_ahead_of_origin_main(checkout: pathlib.Path) -> bool:
+    """True when the rebased branch is ahead of main => the PR is CLEAN."""
+    git(checkout, "fetch", "-q", "origin")
+    git(checkout, "merge-base", "--is-ancestor", "origin/main", "origin/devorg-t-GH-598-fix")
+
+
+def test_rebase_resolves_a_changelog_only_conflict(tmp_path: pathlib.Path) -> None:
+    """t-GH-598 AC1: a CHANGELOG-only conflict resolves, the rebase continues, PR CLEAN.
+
+    Both sides append to the same "### Added" list. The watch's union driver
+    keeps both entries, the rebase pushes the branch, and the PR becomes CLEAN
+    (the rebased branch is ahead of main) — no hand merge, no blockage.
+    """
+    origin = make_rebase_origin(
+        tmp_path,
+        branch_entries=["branch entry"],
+        main_entries=["main entry"],
+    )
+    result = run_rebase(tmp_path, origin)
+
+    assert result.returncode == 0  # the rebase continued and pushed
+    changelog = rebased_changelog(origin, tmp_path)
+    assert "- main entry" in changelog  # the other side's entry was kept
+    assert "- branch entry" in changelog  # the rebased side's entry was kept
+    assert changelog.count("- main entry") == 1
+    assert changelog.count("- branch entry") == 1
+    assert "<<<<<<<" not in changelog  # no conflict residue
+    log = (tmp_path / "night-watch.log").read_text(encoding="utf-8")
+    assert "merged CHANGELOG for PR #598" in log  # AC3: the resolution is logged
+    _branch_ahead_of_origin_main(tmp_path / "repo")  # the PR is CLEAN
+
+
+def test_rebase_leaves_a_conflict_on_another_file_as_a_blockage(tmp_path: pathlib.Path) -> None:
+    """t-GH-598 AC1: a conflict on any other file stays a documented blockage.
+
+    Even though CHANGELOG.md resolves itself, a second file that conflicts on
+    both sides still fails the rebase, so the PR keeps its quiet window and is
+    never auto-pushed over a real conflict.
+    """
+    origin = make_rebase_origin(
+        tmp_path,
+        branch_entries=["branch entry"],
+        main_entries=["main entry"],
+        branch_side_file="branch code v2\n",
+        main_side_file="main code v2\n",
+    )
+    result = run_rebase(tmp_path, origin)
+
+    assert result.returncode != 0  # code.py conflict => the rebase still fails
+    log = (tmp_path / "night-watch.log").read_text(encoding="utf-8")
+    assert "merged CHANGELOG for PR #598" not in log  # no false auto-resolution claim
+
+
+def test_changelog_union_is_idempotent_across_two_rebases(tmp_path: pathlib.Path) -> None:
+    """t-GH-598 AC2: rebasing twice produces the same CHANGELOG; nothing lost or duped.
+
+    After the first union the branch carries both sides' entries. Main then
+    advances with another entry; the second rebase re-unions without losing the
+    earlier merge and without duplicating any entry.
+    """
+    origin = make_rebase_origin(
+        tmp_path,
+        branch_entries=["branch entry"],
+        main_entries=["main entry"],
+    )
+    first = run_rebase(tmp_path, origin)
+    assert first.returncode == 0
+    after_first = rebased_changelog(origin, tmp_path)
+
+    # Main advances again with one more entry; rebase the same branch once more.
+    work = tmp_path / "repo"
+    git(work, "checkout", "-q", "main")
+    (work / "CHANGELOG.md").write_text(
+        changelog_added(["main entry", "main entry two"]),
+        encoding="utf-8",
+    )
+    git(work, "add", "CHANGELOG.md")
+    git(work, "commit", "-q", "-m", "main entry two")
+    git(work, "push", "-q", "origin", "main")
+
+    second = run_rebase(tmp_path, origin)
+    assert second.returncode == 0
+    after_second = rebased_changelog(origin, tmp_path)
+
+    # Both entries already merged survive; the new entry is added; none duped.
+    lines = after_second.splitlines()
+    for entry in ("- main entry", "- main entry two", "- branch entry", "- base entry"):
+        assert lines.count(entry) == 1
+    # No conflict residue, and nothing from the first merge was lost in the second.
+    assert "<<<<<<<" not in after_second
+    for line in after_first.splitlines():
+        assert line in after_second
+    _branch_ahead_of_origin_main(work)  # the PR stays CLEAN across rebases
+
+
+def test_changelog_resolution_is_scoped_to_the_watchs_throwaway_clone() -> None:
+    """t-GH-598 AC3: the union resolves only inside the watch's rebase clone.
+
+    The merge driver and .gitattributes must be configured in the throwaway
+    clone alone, never globally: a manual rebase outside the watch, or a
+    protected-class PR (which the merge pass skips entirely), is never
+    silently union-merged. This asserts the scoping in the script — the
+    driver lives in its own file and the watch points git at it only with a
+    clone-local `git -C "$work" config` plus an untracked .gitattributes.
+    """
+    watch = (SCRIPT.parent / "night-watch.sh").read_text(encoding="utf-8")
+    driver = (SCRIPT.parent / "night-changelog-merge.sh").read_text(encoding="utf-8")
+    # The driver is its own file: rebasing without the watch cannot run it.
+    assert "night-changelog-merge.sh" in watch
+    assert "merge=changelog-union" in watch  # wired through .gitattributes
+    # It is scoped to the throwaway clone (clone-local config), not a global
+    # merge driver a manual rebase or another script would pick up.
+    assert 'git -C "$work" config merge.changelog-union.driver' in watch
+    # And it only ever handles CHANGELOG.md, never protected-class paths.
+    assert "CHANGELOG.md merge=changelog-union" in watch
+    assert "protected-class" in driver  # the doc comment says it never applies there
