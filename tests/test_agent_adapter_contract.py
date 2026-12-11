@@ -75,6 +75,18 @@ def test_each_adapter_is_a_runtime_checkable_agent_adapter(adapter):
     assert isinstance(adapter, AgentAdapter)
 
 
+def test_the_acp_adapter_s_brief_asks_for_a_newcomer_readable_intent() -> None:
+    """DEL-R40/DEL-E18: the ACP brief asks for an intent a newcomer can read.
+
+    The directive ACP engines receive names the report format and asks, word
+    for word as in DEL-E18, that the intent be written for someone who does
+    not know the code, explaining any word a newcomer would not know.
+    """
+    mandate = OpenCodeApcAdapter(command="opencode", version="2.0.29").delivery_directive()
+    assert "Write the intent for someone who does not know the code" in mandate
+    assert "explain any word a newcomer would not know" in mandate
+
+
 @pytest.mark.parametrize(
     "adapter",
     [
