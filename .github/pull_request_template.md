@@ -35,6 +35,9 @@
 - Made by: 
 
 <!-- Before you open it:
+     - Break a line only where a sentence or a list item ends. GitHub shows
+       every line break, so text wrapped at a fixed width reads as ragged
+       lines. (Commit messages are wrapped; this body is not.)
      - No body or commit message claims the checks passed; CI shows them here.
      - One commit is one change, and each passes alone after a rebase merge.
      - The type follows what changed, never who made it: tests only is test,

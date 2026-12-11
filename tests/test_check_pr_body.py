@@ -180,3 +180,22 @@ def test_the_warn_only_switch_never_refuses(tmp_path):
     path.write_text(LIKE_651)
     assert check_pr_body.main(["--file", str(path)]) == 1
     assert check_pr_body.main(["--warn-only", "--file", str(path)]) == 0
+
+
+def test_a_line_broken_inside_a_sentence_blocks():
+    body = GOOD.replace(
+        "The cart page tells a customer what they will pay.",
+        "The cart page tells a customer\nwhat they will pay.",
+    )
+    assert any("inside a sentence" in fault for fault in blocking(body))
+
+
+def test_a_sentence_per_line_and_list_continuations_pass():
+    assert not check_pr_body.broken_lines(GOOD)
+    listed = "- [x] 1. The total is right.\n      Checked: `test_total` passed.\n- a short item\n- another\n"
+    assert not check_pr_body.broken_lines(listed)
+
+
+def test_code_and_comments_may_wrap():
+    body = "```text\nfirst half\nsecond half\n```\n<!-- a hint that\n     wraps -->\n"
+    assert not check_pr_body.broken_lines(body)

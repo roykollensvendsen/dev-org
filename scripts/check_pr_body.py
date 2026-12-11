@@ -211,6 +211,39 @@ def _prose_warnings(body: str) -> list[str]:
     return warnings
 
 
+LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+\.)\s")
+SENTENCE_END = ".!?:"
+
+
+def broken_lines(body: str) -> list[str]:
+    """Lines that end inside a sentence while the paragraph goes on.
+
+    GitHub shows every line break in a pull request or issue body, so a
+    text wrapped at 72 or 80 characters reads as ragged lines, worst on a
+    phone. A line ends where a sentence or a list item ends, never before.
+    Code blocks, HTML comments, tables and headings are left alone.
+    """
+    found: list[str] = []
+    lines = body.split("\n")
+    in_code = in_comment = False
+    for at, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_code = not in_code
+            continue
+        if in_comment or stripped.startswith("<!--"):
+            in_comment = "-->" not in stripped
+            continue
+        if in_code or not stripped or stripped.startswith(("#", "|")):
+            continue
+        following = lines[at + 1].strip() if at + 1 < len(lines) else ""
+        if not following or following.startswith(("#", "|", "```", "<!--")) or LIST_ITEM.match(following):
+            continue
+        if stripped.rstrip(")\"'*_`]")[-1:] not in SENTENCE_END:
+            found.append(stripped)
+    return found
+
+
 def faults(body: str) -> tuple[list[str], list[str]]:
     """What blocks this body, and what only warns."""
     body = body.replace("\r\n", "\n")
@@ -221,6 +254,12 @@ def faults(body: str) -> tuple[list[str], list[str]]:
         blocking.append("no line 'Closes #N', 'Part of #N' or 'No issue: <reason>'")
     if not any(MADE_BY.match(line) for line in lines):
         blocking.append("no 'Made by: <engine>, <model>, session <id>' line in the details")
+    broken = broken_lines(body)
+    if broken:
+        blocking.append(
+            f"{len(broken)} line(s) end inside a sentence, which GitHub shows as a break; "
+            f"keep each sentence or list item on one line: {broken[0][:60]!r}"
+        )
     for pattern in SIGNATURES:
         match = pattern.search(body)
         if match:
