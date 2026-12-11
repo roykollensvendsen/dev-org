@@ -1398,6 +1398,45 @@ def test_the_status_head_is_doubled_and_cleaned_on_the_session() -> None:
     assert not any(command[1:] == ["bind-key"] for command in sent)
 
 
+def test_the_status_line_formats_are_tmux_format_strings() -> None:
+    """TMUX-R5/R8/R9: the formats tmux expands, staleness, colour and utf8 in them."""
+    formats = tmux_views.status_formats()
+    # The head is ``@devorg_head`` with a ``STALE:`` lead from window 0's drawn.
+    assert "#{@devorg_head}" in formats.status_left
+    assert "@devorg_status_drawn" in formats.status_left
+    assert "STALE: " in formats.status_left
+    # ``devorg`` stands at the right from 80 columns, decided from client_width.
+    assert "devorg" in formats.status_right
+    assert "client_width" in formats.status_right
+    # The windows' marks: staleness computed by tmux, colour and per-client utf8.
+    assert "#{t/d:@" in formats.window_status_format
+    assert "#{client_utf8}" in formats.window_status_format
+    assert "#{@devorg_mark_ascii}" in formats.window_status_format
+    assert "#[fg=#{@devorg_colour}]" in formats.window_status_format
+    # The current window is the same token in brackets (TMUX-R5).
+    assert formats.window_status_current_format.startswith("[")
+    assert formats.window_status_current_format.endswith("]")
+    assert formats.window_status_format in formats.window_status_current_format
+
+
+def test_the_status_line_formats_draw_no_colour_under_no_color() -> None:
+    """TMUX-R9: NO_COLOR installs formats with no colour directive at all."""
+    formats = tmux_views.status_formats(colour=False)
+    assert "#[fg=" not in formats.window_status_format
+    assert "#[fg=" not in formats.window_status_current_format
+    assert "#[fg=" not in formats.status_left
+    assert "#[fg=" not in formats.status_right
+
+
+def test_a_mark_takes_its_ascii_twin_for_a_client_without_utf8() -> None:
+    """TMUX-R9: each unicode mark has its ASCII twin, an ASCII mark keeps itself."""
+    assert tmux_views.ascii_twin("●") == "*"
+    assert tmux_views.ascii_twin("◷") == "~"
+    assert tmux_views.ascii_twin("?") == "?"
+    assert tmux_views.ascii_twin("✗") == "x"
+    assert tmux_views.ascii_twin("*") == "*"
+
+
 # The overview window (window 0, TMUX-R13; TMUX-E4)
 # ---------------------------------------------------------------------------
 

@@ -191,6 +191,137 @@ def opens_window(records: Sequence[LogRecord], issue: int) -> bool:
     return any(record.issue == issue and record.event_type == "delivery.started" for record in records)
 
 
+@dataclass(frozen=True)
+class StatusFormats:
+    """The tmux options dev-org writes to draw its own status line (TMUX-R5).
+
+    ``status_left`` and ``status_right`` are the session's status ends, and
+    ``window_status_format`` / ``window_status_current_format`` draw each
+    window's name and mark (the current one in brackets). tmux expands the
+    ``#{...}`` constructs in these at render time, so staleness, per-client
+    UTF-8 and colour are computed by tmux itself, never guessed by dev-org
+    (TMUX-R8, TMUX-R9).
+    """
+
+    status_left: str
+    status_right: str
+    window_status_format: str
+    window_status_current_format: str
+
+
+#: The tmux colour of the ``stale`` word, the colour of attention (TMUX-R8).
+_STALE_COLOUR = "amber"
+
+#: The ASCII twin of each UTF-8 mark, so the status line can draw the ASCII
+#: form on a client without UTF-8 (TMUX-R9).
+_ASCII_TWIN = {
+    "○": "o",
+    "●": "*",
+    "‖": "=",
+    "◷": "~",
+    "?": "?",
+    "◐": "%",
+    "✗": "x",
+    "✓": "v",
+    "…": ".",
+}
+
+#: The session-level option holding window 0's last drawing time, kept so the
+#: ``STALE:`` lead of the status line can check it from the session context
+#: (a window's own ``@devorg_drawn`` is reachable only inside its window).
+#: dev-org writes it whenever window 0 draws, on its own session only.
+STATUS_DRAWN_OPTION = "@devorg_status_drawn"
+
+
+def ascii_twin(mark: str) -> str:
+    """``mark``'s ASCII form, the UTF-8 form itself when it has no twin.
+
+    A mark in its ASCII form stays as it is; one the vocabulary draws only as
+    a unicode glyph (``●``, ``◷``, ...) has its ASCII twin for a client
+    without UTF-8 (TMUX-R9).
+    """
+    return _ASCII_TWIN.get(mark, mark)
+
+
+def _stale_flag(stale_after: int, option: str = "@devorg_drawn") -> str:
+    """A tmux ``1`` when the window has not drawn in ``stale_after`` seconds.
+
+    ``#{t/d:<option>}`` is the seconds between the window's last drawing and
+    tmux's own clock (TMUX-R8); more than ``stale_after`` behind reads as
+    stale. A window that has never drawn (the option unset) reads as stale
+    too, so a view that never wrote its drawing time is honest (TMUX-E9).
+    The result is a bare ``1``/``0`` expression, safe to nest inside a
+    ``#{? ... ,...}`` conditional without double-hash escapes.
+    """
+    stale_by_age = "#{e|>:#{t/d:%s},%d}" % (option, stale_after)  # noqa: UP031 - tmux #{...} braces
+    never_drew = "#{!:#{n:%s}}" % option  # noqa: UP031 - tmux #{...} braces
+    return "#{||:%s,%s}" % (stale_by_age, never_drew)  # noqa: UP031 - tmux #{...} braces
+
+
+def _utf8_mark(colour: bool) -> str:  # noqa: FBT001 - a private helper's own colour knob
+    """A window's mark drawn as tmux would: state colour, ASCII via UTF-8.
+
+    The mark takes the colour of its state (``#[fg=#{@devorg_colour}]``) and
+    nothing else is coloured; ``#{client_utf8}`` gives the ASCII form to a
+    client without UTF-8 (TMUX-R9). When ``colour`` is False (``NO_COLOR``
+    set) no colour directive is emitted at all (TMUX-R9).
+    """
+    choice = "#{?#{client_utf8},#{@devorg_mark},#{@devorg_mark_ascii}}"
+    if not colour:
+        return choice
+    return "#[fg=#{@devorg_colour}]" + choice + "#[default]"
+
+
+def _window_status_part(stale_after: int, colour: bool) -> str:  # noqa: FBT001 - private helper
+    """A window's mark-or-``stale`` token, as a tmux window-status format.
+
+    A window with a mark shows it coloured, or ``stale`` in its place when it
+    has not drawn for ``stale_after`` seconds; one with no mark (``status`` or
+    ``loop``) shows nothing beside its name (TMUX-R5, TMUX-R8). Under
+    ``NO_COLOR`` (``colour`` False) neither the mark nor the stale word is
+    coloured (TMUX-R9).
+    """
+    stale = ("#[fg=%s]stale#[default]" % _STALE_COLOUR) if colour else "stale"  # noqa: UP031 - tmux #{...}
+    marked = "#{?#%s,%s,%s}" % (_stale_flag(stale_after), stale, _utf8_mark(colour))  # noqa: UP031
+    return "#{?#{n:@devorg_mark},%s,}" % marked  # noqa: UP031 - tmux #{...} braces
+
+
+def status_formats(
+    *,
+    session: str = "devorg",
+    colour: bool = True,
+    right_from: int = STATUS_RIGHT_FROM,
+    stale_after: int = STATUS_STALE_AFTER_S,
+) -> StatusFormats:
+    """The tmux options that draw dev-org's status line on its own session.
+
+    ``status-left`` is line 1 of ``dev-org status`` (``@devorg_head``, never
+    cut) with a ``STALE:`` lead when window 0 has not drawn in time; tmux's
+    own ``window-status-*`` options draw the windows, the current one in
+    brackets, the stale word where a mark stood, ASCII marks on a client
+    without UTF-8, and the state colour on nothing but the mark. From
+    ``right_from`` columns ``devorg`` stands at the right (TMUX-R5). ``colour``
+    is False under ``NO_COLOR``, so the formats carry no colour directive then
+    (TMUX-R9). Only dev-org's own session is named; a global option is never
+    touched (TMUX-R7).
+    """
+    part = _window_status_part(stale_after, colour)
+    stale_flag = _stale_flag(stale_after, option=STATUS_DRAWN_OPTION)
+    status_left = "#{?%s,STALE: ,}#{@devorg_head}" % stale_flag  # noqa: UP031 - tmux #{...} braces
+    status_right = "#{?#{e|>=:#{client_width},%d}, %s,}" % (right_from, session)  # noqa: UP031
+    # Python's ``%`` composition of a ``#{?`` conditional with an embedded
+    # ``#{?...}`` argument produces a ``##`` pair (tmux's own ``#`` escape).
+    # That escape is only wanted when a single literal ``#`` must survive
+    # tmux's format scan; here it is an accident of nesting, so it is undone
+    # so tmux sees the real nested conditionals (``#{?#{...}``).
+    return StatusFormats(
+        status_left=status_left.replace("##", "#"),
+        status_right=status_right.replace("##", "#"),
+        window_status_format=part.replace("##", "#"),
+        window_status_current_format=("[" + part + "]").replace("##", "#"),
+    )
+
+
 def in_place_frame(lines: Sequence[str], *, clear: bool = False) -> str:
     """One drawing-in-place frame: cursor home, the rows, clear to the end.
 
@@ -1425,11 +1556,14 @@ __all__ = [
     "OVERVIEW_MORE",
     "OVERVIEW_SHRINK_ORDER",
     "REDRAW_INTERVAL_S",
+    "STATUS_DRAWN_OPTION",
     "STATUS_RIGHT_FROM",
     "STATUS_STALE_AFTER_S",
     "TRANSCRIPT_MIN_WIDTH",
     "DeliveryLayout",
+    "StatusFormats",
     "StatusWindow",
+    "ascii_twin",
     "clean_text",
     "delivery_layout",
     "display_width",
@@ -1441,6 +1575,7 @@ __all__ = [
     "render_delivery_window",
     "render_overview",
     "starting_line",
+    "status_formats",
     "status_line",
     "window_options",
 ]

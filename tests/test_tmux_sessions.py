@@ -657,3 +657,110 @@ def test_status_line_writes_never_touch_the_operators_session(isolated_tmux) -> 
     # The same keys are unset on the operator's session.
     assert _window_option(isolated_tmux, socket, "mine:0", "@devorg_state") == ""
     assert _window_option(isolated_tmux, socket, "mine:0", "@devorg_drawn") == ""
+
+
+def test_install_status_line_writes_the_status_formats_on_devorg_only(isolated_tmux) -> None:
+    """TMUX-R5/R7: the status-line options land on the devorg session, never global or mine.
+
+    The head, ``status-left``, ``status-right`` and the two ``window-status-``
+    formats are written against the devorg session; no global option is set and
+    the operator's ``mine`` session keeps none of them.
+    """
+    service, socket = _bound(isolated_tmux)
+    runner = isolated_tmux["runner"]
+    assert service.ensure_devorg_frame() == []
+    runner(["tmux", "-S", socket, "new-session", "-d", "-s", "mine", "-n", "x"])
+
+    assert service.install_status_line("2 need you") == []
+
+    # The head is doubled/cleaned and on the session.
+    assert _session_option(isolated_tmux, socket, "devorg", "@devorg_head") == "2 need you"
+    assert _session_option(isolated_tmux, socket, "mine", "@devorg_head") == ""
+    assert _session_option(isolated_tmux, socket, "", "@devorg_head") == ""
+
+    # The status ends and window-status formats are session/window options of devorg.
+    status_left = _session_option(isolated_tmux, socket, "devorg", "status-left")
+    assert "#{@devorg_head}" in status_left
+    assert "STALE: " in status_left
+    status_right = _session_option(isolated_tmux, socket, "devorg", "status-right")
+    assert "devorg" in status_right
+    assert _session_option(isolated_tmux, socket, "mine", "status-left") == "" or (
+        "@devorg_head" not in _session_option(isolated_tmux, socket, "mine", "status-left")
+    )
+
+    win_format = _window_option(isolated_tmux, socket, "devorg:0", "window-status-format")
+    assert "#{client_utf8}" in win_format
+    assert "@devorg_drawn" in win_format
+
+
+def test_staleness_is_computed_by_tmux_from_drawn(isolated_tmux) -> None:
+    """TMUX-R8: a window drawn long ago reads ``stale`` in the status format, decided by tmux.
+
+    ``#{t/d:@devorg_drawn}`` is the seconds between the window's last drawing
+    and tmux's own clock; the installed ``window-status-format`` shows ``stale``
+    when that bound is passed, and the mark when the view drew in time.
+    """
+    socket = isolated_tmux["socket"]
+    runner = isolated_tmux["runner"]
+    service = TmuxSessions(run=lambda command: runner(["tmux", "-S", socket, *command[1:]]))
+    assert service.ensure_devorg_frame() == []
+    window_id, diag = service.ensure_issue_window(13)
+    assert diag == []
+    target = f"devorg:{window_id}"
+    assert service.write_window_drawn(target, "running", "●", drawn_at=1796200260) == []
+    assert service.install_status_line("2 need you") == []
+
+    # 1796200260 is far in the past: tmux alone decides this window is stale.
+    code, out = runner(
+        ["tmux", "-S", socket, "display-message", "-p", "-t", target, "#{E:window-status-format}"]
+    )
+    assert code == 0
+    assert "stale" in out
+    assert "●" not in out
+
+    # Draw it now: the mark returns, coloured (the format carries the state colour).
+    # A detached client has no UTF-8, so the ASCII mark ``*`` is drawn (TMUX-R9).
+    assert service.write_window_drawn(target, "running", "●") == []
+    code, out = runner(
+        ["tmux", "-S", socket, "display-message", "-p", "-t", target, "#{E:window-status-format}"]
+    )
+    assert code == 0
+    assert "#[fg=blue]" in out
+    assert "*" in out
+    assert "stale" not in out
+
+
+def test_install_status_line_with_no_color_writes_no_colour_directive(isolated_tmux) -> None:
+    """TMUX-R9: under NO_COLOR the installed formats carry no colour directive."""
+    service, socket = _bound(isolated_tmux)
+    assert service.ensure_devorg_frame() == []
+    assert service.install_status_line("2 need you", colour=False) == []
+    win_format = _window_option(isolated_tmux, socket, "devorg:0", "window-status-format")
+    assert "#[fg=" not in win_format
+    status_right = _session_option(isolated_tmux, socket, "devorg", "status-right")
+    assert "#[fg=" not in status_right
+
+
+def test_write_window_drawn_also_writes_colour_and_ascii_mark(isolated_tmux) -> None:
+    """TMUX-R9: a view records the state colour and the mark's ASCII form for the status line."""
+    service, socket = _bound(isolated_tmux)
+    assert service.ensure_devorg_frame() == []
+    window_id, diag = service.ensure_issue_window(13)
+    assert diag == []
+    target = f"devorg:{window_id}"
+    assert service.write_window_drawn(target, "running", "●", drawn_at=1796200260) == []
+    assert _window_option(isolated_tmux, socket, target, "@devorg_colour") == "blue"
+    assert _window_option(isolated_tmux, socket, target, "@devorg_mark_ascii") == "*"
+    # A role window's state (not a vocab state) writes no colour.
+    assert service.write_window_drawn(f"devorg:{window_id}", "paused", "") == []
+    assert _window_option(isolated_tmux, socket, target, "@devorg_colour") == ""
+
+
+def test_write_status_drawn_keeps_window_zeros_drawing_on_the_session(isolated_tmux) -> None:
+    """TMUX-R8: window 0's drawing time is also on the session for the STALE lead."""
+    service, socket = _bound(isolated_tmux)
+    assert service.ensure_devorg_frame() == []
+    assert service.write_status_drawn(drawn_at=1796200260) == []
+    assert _session_option(isolated_tmux, socket, "devorg", "@devorg_status_drawn") == "1796200260"
+    # Only dev-org's session carries it, never a global option or the operator's.
+    assert _session_option(isolated_tmux, socket, "", "@devorg_status_drawn") == ""

@@ -20,6 +20,7 @@ import subprocess
 import time
 from typing import TYPE_CHECKING
 
+from dev_org import cli_view
 from dev_org.core import tmux_views
 
 if TYPE_CHECKING:
@@ -33,6 +34,22 @@ TmuxResult = tuple[int, str]
 
 #: The name of the one session the spec's tmux surface lives in (TMUX-R1).
 DEVORG = "devorg"
+
+
+def _state_colour(state: str) -> str | None:
+    """The tmux colour of a vocabulary state, or None when it has none.
+
+    A delivery window's state (``running``, ``quiet``, ``checking``,
+    ``needs you``, ``partial``, ``failed``, ``done``, ...) is one of the
+    vocabulary's; its mark takes that colour on the status line (TMUX-R9). A
+    role window's state (``ok``, ``stale``, ``paused``, ...) is not a coloured
+    mark, so it carries no colour here.
+    """
+    key = " ".join(state.replace("-", " ").replace("_", " ").lower().split())
+    for mark in cli_view.MARKS:
+        if mark.state == key:
+            return mark.colour
+    return None
 
 
 def _as_int(value: str | None) -> int | None:
@@ -181,7 +198,10 @@ class TmuxSessions:
         tell a stale view from the tmux clock (TMUX-R8). State and mark are
         cleaned for a tmux option (control characters and an escape drawn as
         ``?``); a mark is one of the vocabulary's own marks, which never holds
-        a ``#``. ``drawn_at`` is the time to
+        a ``#``. ``@devorg_mark_ascii`` is the same mark's ASCII form and
+        ``@devorg_colour`` the state's colour, both for the status line's
+        ``#{client_utf8}`` and colour (TMUX-R9); a state the vocabulary does
+        not colour writes no ``@devorg_colour``. ``drawn_at`` is the time to
         write, taken from the real clock when absent; a test passes its own to
         fix the moment, but the default is always real. Only the window is
         touched (``-w``, no global option), and the session it belongs to is
@@ -189,32 +209,93 @@ class TmuxSessions:
         """
         moment = drawn_at if drawn_at is not None else int(time.time())
         diagnostics: list[str] = []
+        clean_mark = tmux_views.clean_text(mark)
         values = {
             "@devorg_state": tmux_views.clean_text(state),
-            "@devorg_mark": tmux_views.clean_text(mark),
+            "@devorg_mark": clean_mark,
+            "@devorg_mark_ascii": tmux_views.clean_text(tmux_views.ascii_twin(clean_mark)),
             "@devorg_drawn": str(moment),
         }
+        colour = _state_colour(state)
+        if colour is not None:
+            values["@devorg_colour"] = colour
         for key, value in values.items():
             code, out = self.run(["tmux", "set-option", "-w", "-t", target, key, value])
             if code != 0:
                 diagnostics.append(f"{target}: cannot set {key}: {out.strip()}")
+        if colour is None:
+            # A role window's state is not one of the vocabulary's coloured marks;
+            # drop any colour a delivery drew earlier (TMUX-R9).
+            code, out = self.run(["tmux", "set-option", "-w", "-u", "-t", target, "@devorg_colour"])
+            if code != 0:
+                diagnostics.append(f"{target}: cannot unset @devorg_colour: {out.strip()}")
         return diagnostics
 
-    def install_status_line(self, head: str) -> list[str]:
-        """Write line 1 of ``dev-org status`` as the session's ``@devorg_head``.
+    def write_status_drawn(self, drawn_at: int | None = None) -> list[str]:
+        """Record window 0's drawing time on the session, for the ``STALE:`` lead.
 
-        The status line shows this head — word for word, never cut — followed
-        by the windows (TMUX-R5). The head is drawn with control characters as
-        ``?`` and every ``#`` doubled, because the session's own status format
-        will read it as a value and tmux must not treat it as a format escape
-        (TMUX-R7). dev-org writes only its own session's option, never a global
-        one and never the operator's. A failure is a diagnostic, never raised.
+        The status line's ``STALE:`` head is decided from the ``status`` window's
+        own last drawing; the status line is read from the session context, where
+        a window's per-window option is not in scope, so dev-org also keeps the
+        same moment in the session's ``@devorg_status_drawn`` (TMUX-R8). Real
+        seconds when ``drawn_at`` is absent; only dev-org's own session option is
+        set, never a global one. A failure is a diagnostic, never raised.
         """
+        moment = drawn_at if drawn_at is not None else int(time.time())
+        code, out = self.run(
+            ["tmux", "set-option", "-t", DEVORG, tmux_views.STATUS_DRAWN_OPTION, str(moment)]
+        )
+        if code != 0:
+            return [f"{DEVORG}: cannot set {tmux_views.STATUS_DRAWN_OPTION}: {out.strip()}"]
+        return []
+
+    def install_status_line(
+        self, head: str, *, colour: bool = True, right_from: int | None = None
+    ) -> list[str]:
+        """Write the status line of the devorg session from line 1 of ``dev-org status``.
+
+        The status line holds the head — line 1 of ``dev-org status``, word for
+        word, never cut — followed by each window as its name and mark, the
+        current one in brackets (TMUX-R5). tmux draws it from the options this
+        installs: the session's ``@devorg_head``, ``status-left`` and
+        ``status-right``, and the two ``window-status-*`` formats for the marks
+        (staleness, state colour and ``#{client_utf8}`` are tmux's own, TMUX-R7,
+        R8, R9). ``colour`` is False under ``NO_COLOR``, so no colour directive
+        is installed then. Outside text's ``#`` is doubled and control
+        characters are drawn as ``?`` before the head is stored (TMUX-R7).
+        Only dev-org's own session and windows are written — never a global
+        option and never the operator's. A failure is a diagnostic, never
+        raised.
+        """
+        diagnostics: list[str] = []
         value = tmux_views.doubled(tmux_views.clean_text(head))
         code, out = self.run(["tmux", "set-option", "-t", DEVORG, "@devorg_head", value])
         if code != 0:
-            return [f"{DEVORG}: cannot set @devorg_head: {out.strip()}"]
-        return []
+            diagnostics.append(f"{DEVORG}: cannot set @devorg_head: {out.strip()}")
+        formats = tmux_views.status_formats(
+            session=DEVORG,
+            colour=colour,
+            right_from=right_from if right_from is not None else tmux_views.STATUS_RIGHT_FROM,
+        )
+        installed = {
+            "status-left": formats.status_left,
+            "status-right": formats.status_right,
+        }
+        for key, value in installed.items():
+            code, out = self.run(["tmux", "set-option", "-t", DEVORG, key, value])
+            if code != 0:
+                diagnostics.append(f"{DEVORG}: cannot set {key}: {out.strip()}")
+        windows = {
+            # tmux pairs a window's name with this on the status line.
+            "window-status-format": formats.window_status_format,
+            "window-status-current-format": formats.window_status_current_format,
+            "window-status-separator": " ",
+        }
+        for key, value in windows.items():
+            code, out = self.run(["tmux", "set-window-option", "-t", DEVORG, key, value])
+            if code != 0:
+                diagnostics.append(f"{DEVORG}: cannot set {key}: {out.strip()}")
+        return diagnostics
 
     def apply_delivery_needs(
         self,

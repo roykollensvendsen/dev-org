@@ -2199,6 +2199,7 @@ def _ensure_tmux_frame(start: dict[str, object] | None) -> list[str]:
         }
     )
     diagnostics = service.ensure_devorg_frame()
+    diagnostics.extend(service.install_status_line("", colour=cli_view.colour_allowed()))
     external = str(start.get("external_id") or "")
     number = "".join(char for char in external if char.isdigit())
     if number:
@@ -2391,16 +2392,29 @@ def _overview_view_command() -> str:
     to their heading until the pane holds them (TMUX-E4, TMUX-R13). The loop
     captures the status lines and fits them with
     :func:`dev_org.core.tmux_views.render_overview` — the same policy the
-    tests check. A view that cannot be read draws nothing; the pane keeps
-    its last drawing until the next drawing succeeds.
+    tests check. As it draws, the view also writes the options its own status
+    line reads: the session's ``@devorg_head`` (line 1 of ``dev-org status``,
+    its ``#`` doubled and control characters as ``?``) and window 0's
+    ``@devorg_drawn`` plus the session's ``@devorg_status_drawn`` from the
+    real clock, so a fresh drawing is never called stale (TMUX-R7, TMUX-R8).
+    A view that cannot be read draws nothing; the pane keeps its last drawing
+    until the next drawing succeeds.
     """
     script = (
-        "import os, subprocess, sys, datetime; "
-        "from dev_org.core.tmux_views import render_overview; "
+        "import os, subprocess, sys, datetime, time; "
+        "from dev_org.core.tmux_views import render_overview, doubled, clean_text, STATUS_DRAWN_OPTION; "
         "size = os.get_terminal_size(sys.stdout.fileno()); "
         "out = subprocess.run(['dev-org', 'status'], capture_output=True, text=True, check=False); "
-        "now = datetime.datetime.now().astimezone(); "
-        "print('\\r\\n'.join(render_overview(out.stdout.splitlines(), height=size.lines, read_at=now)))"
+        "lines = out.stdout.splitlines(); now = datetime.datetime.now().astimezone(); "
+        "pane = os.environ.get('TMUX_PANE'); "
+        "if lines and pane: "
+        "  subprocess.run(['tmux', 'set-option', '-t', 'devorg', '@devorg_head', "
+        "doubled(clean_text(lines[0]))], capture_output=True); "
+        "  subprocess.run(['tmux', 'set-option', '-w', '-t', pane, '@devorg_drawn', "
+        "str(int(time.time()))], capture_output=True); "
+        "  subprocess.run(['tmux', 'set-option', '-t', 'devorg', STATUS_DRAWN_OPTION, "
+        "str(int(time.time()))], capture_output=True); "
+        "print('\\r\\n'.join(render_overview(lines, height=size.lines, read_at=now)))"
     )
     loop = f"while true; do clear; python3 -c {shlex.quote(script)} 2>/dev/null; sleep 5; done"
     return f"sh -c {shlex.quote(loop)}"
