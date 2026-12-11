@@ -220,9 +220,9 @@ a proposal, such as a split, are passed on. These are not: a request to
 approve a merge or a split, to merge, close or delete, or to stop one
 delivery. For them the assistant calls `devorg_needs_me` with that issue
 (VOICE-R21). See
-VOICE-E9 and VOICE-E14. Today: dev-org
-names no lead session. The operator has talked by voice to a session started
-by hand in dev-org's folder.
+VOICE-E9 and VOICE-E14. Today: the code names an OpenCode session as the
+lead and carries the words to it, but only tests reach it. No command starts
+a lead session.
 
 ### What a `say` is
 
@@ -525,8 +525,8 @@ devorg_loop(action="stop")                                             [nothing]
 hands the bridge one news item within 60 seconds. It starts "dev-org needs
 you:" and holds at most three sentences. It is said once, in the bridge's own
 time. Nothing else is pushed. How it reaches the bridge is OD-VOICE-7. See
-VOICE-E10 and VOICE-E19. Today: the bridge's news carries nothing from any
-plug-in.
+VOICE-E10 and VOICE-E19. Today: the plug-in's code makes the one news item,
+but only tests reach it. The bridge's news carries nothing from any plug-in.
 
 **VOICE-R24** `target` `devorg_whats_new` answers from a mark dev-org keeps
 for each voice client. The mark moves only after an `ok` or `nothing`; a call
@@ -543,9 +543,9 @@ passed as the operator said it, and dev-org keeps and forwards it unchanged
 
 **VOICE-R26** `target` The voice client holds a token from
 `dev-org login voice`, in a file only the operator's user can read. It is
-never spoken, never a tool input, never in an answer and never logged. See VOICE-E21. Today: `sessions
-register --client voice` writes a row and prints a session id, which only the
-tool server code checks, as a tool input.
+never spoken, never a tool input, never in an answer and never logged. See VOICE-E21.
+Today: `dev-org login voice` writes the token, and the plug-in in the
+repository checks it. The bridge does not run the plug-in yet.
 
 **VOICE-R27** `target` The voice client may look and steer, never decide
 (OD-VOICE-2). Who calls never comes from a tool input. With no valid token a
@@ -844,7 +844,7 @@ command-line page owns.
 
 | This page requires | Generation 1 does |
 |---|---|
-| A dev-org plug-in in the voice bridge, with nine tools | No plug-in. No command starts a tool server. The tool server code runs only in tests, with two tools whose names hold dots. |
+| A dev-org plug-in in the voice bridge, with nine tools | The repository holds the plug-in `devorg`, with its manifest and the nine tools. On 11 December the bridge's tool list held no `devorg_` tool. |
 | Every answer has a `say`, an `outcome` and the fields of `--json` | Only `flow` and `ready-check` have `--json`. None of the views a voice tool would read (`follow`, `tmux`, `session`, `work --dry-run`) has it. No text is worded for the ear. |
 | An unreadable log is said to be unreadable | Six read commands print "nothing to show", and `flow` prints "nothing to report yet", even with `--json`. All exit 0. |
 | Only live work is said to be running | On 3 December `dev-org tmux` listed 31 rows at 23:30 and 59 rows at 23:54, while tmux held one delivery view. |
@@ -852,9 +852,9 @@ command-line page owns.
 | News since this client last asked, each issue told once | `follow --cursor` keeps a reader's place. It has no groups and no voice client. |
 | "What is next" gives the reason | `work --dry-run` names the issue and gives no reason. `ready-check <issue>` says why one issue is not ready, but nothing says why one ready issue comes before another. |
 | A question answered, words sent, the loop started and stopped, each after a spoken yes | No `answer` command exists. `message --kind answer --reply-to <id>` answers a question kept on a thread, but needs the message id. Nothing lists the questions that wait. `steer`, `work --loop` and `interrupt` are typed on the hub. |
-| A voice client with a token from `dev-org login`; no token, no access; no input names the caller | `sessions register --client voice` writes a row for a human owner and prints a session id. Only the tool server code checks that id, as a tool input, and it runs only in tests. A process with no token is the hub to one code path and refused by another. |
-| What needs the operator reaches the bridge's news | The bridge's news carries nothing from any plug-in. |
-| A lead session the bridge can reach | dev-org names no lead session, and the bridge has no address for one. Deliveries run in OpenCode sessions, which the bridge cannot reach. |
+| A voice client with a token from `dev-org login`; no token, no access; no input names the caller | `dev-org login voice` writes the token, and the plug-in answers `not_allowed` without it. A process with no token is the hub to one code path and refused by another. |
+| What needs the operator reaches the bridge's news | The plug-in's code makes the one item, and only tests reach it. The bridge's news carries nothing from any plug-in. |
+| A lead session the bridge can reach | The code names an OpenCode session as the lead, reached over OpenCode's own HTTP surface, and only tests reach it. No command starts one, and the bridge has no address for one. |
 | Voice goes through the operator's bridge | No voice path exists. An earlier voice epic closed with only a session row type delivered. The old specification has the voice app connect straight to dev-org's tool server. |
 
 ## Decisions
@@ -892,7 +892,9 @@ command-line page owns.
 > assistant translates `text` into English.
 > Depends on it: VOICE-R25, VOICE-E16.
 
-> **Open decision OD-VOICE-5.** Which session leads dev-org for the words lane.
+> **Settled decision OD-VOICE-5.** Which session leads dev-org for the words lane.
+> Settled by the owner on 11 December 2026: the default, as the code already
+> builds it. The lead is an OpenCode session, reached over its own HTTP surface.
 > Default: one lead session that dev-org starts, of a kind the bridge can
 > reach, with an address the bridge knows. Alternative: no words lane in this
 > generation; such matters wait for a terminal.
@@ -914,7 +916,9 @@ command-line page owns.
 > VOICE-E13, VOICE-E15, VOICE-E20, VOICE-E23, VOICE-E25, the `not_voice`
 > row of the refusal table.
 
-> **Open decision OD-VOICE-7.** How news of a new need reaches the phone.
+> **Settled decision OD-VOICE-7.** How news of a new need reaches the phone.
+> Settled by the owner on 11 December 2026: the default, as the code already
+> builds it on dev-org's side. The bridge's side is still to be made.
 > Default: dev-org hands the bridge one news item, through a new way for a
 > plug-in to add to the bridge's news. That is a change to the bridge, the
 > owner's separate program. Alternative: no push; the instruction

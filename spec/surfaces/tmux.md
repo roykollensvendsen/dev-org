@@ -194,16 +194,18 @@ the delivery. That is the cost of OD-TMUX-2 and OD-TMUX-7.
 
 ## Rules
 
-Today: generation 1 has none of these views. Where a rule gives no "Today:"
-of its own, the table under "Today" says what it does instead.
+Today: generation 1 lays the session `devorg` beside its older sessions, one
+for each delivery. Where a rule gives no "Today:" of its own, the table under
+"Today" says what it does instead.
 
 ### One session, one window per delivery
 
 **TMUX-R1** `target` While the loop runs and a tmux server is up, one session
 named `devorg` must exist on it. Only `dev-org start`, `deliver` and `attach`
-may start a tmux server, and they create the session. Today: each delivery
-gets a session, `devorg-t-GH-13`, and the loop runs in no terminal. See
-TMUX-E1.
+may start a tmux server, and they create the session. See TMUX-E1.
+Today: `dev-org start` and `deliver` lay the session `devorg` and a window
+for the issue. Each delivery still gets a session of its own as well,
+`devorg-t-GH-13`.
 
 **TMUX-R2** `target` Window 0 is `status` and window 1 is `loop`, whatever
 `base-index` the operator has set. A delivery window is named by its issue
@@ -218,9 +220,16 @@ until it is merged and cleaned up, or has ended with nothing left for the
 operator. The operator may close it sooner. A closed window comes back when
 its state changes, or with `dev-org attach <issue>`. See TMUX-E1 and TMUX-E18.
 
+**TMUX-R31** `target` While dev-org runs a lead session (VOICE-R2), the
+session `devorg` has one window for it, named `lead`, at the first free index
+above 99. It shows the words the lead session received and its replies, drawn
+from the log. Closing the window stops nothing.
+Today: no command starts a lead session, so no window shows one.
+
 **TMUX-R4** `target` A window's name never changes and never carries state.
-State lives in tmux options and in the mark the status line draws. Today: the
-name reads `devorg-t-GH-13 [running] starting session`. It is written when the
+State lives in tmux options and in the mark the status line draws. Today: in
+`devorg` the name is the issue number alone, but the delivery's older session
+still reads `devorg-t-GH-13 [running] starting session`. It is written when the
 session is made, and again only by a new attempt or `dev-org tmux --apply`. It
 still said so after the delivery had ended without a result. See TMUX-E1.
 
@@ -804,12 +813,13 @@ colours, window ids, and the rhythm within the 5 seconds.
 
 ## Today
 
-Generation 1, as seen on the evening of 3 December 2026:
+Generation 1, as seen on the evening of 3 December 2026. The first two rows
+were corrected on 11 December 2026.
 
 | This page requires | Generation 1 does |
 |---|---|
-| One session `devorg`, with a window per delivery | One session per delivery, `devorg-t-GH-13`, made at 80 by 24 and always split in two side by side |
-| Windows for the overview and the log | The loop runs in no terminal. There is no overview window |
+| One session `devorg`, with a window per delivery | `dev-org start` and `deliver` lay `devorg` and a window for the issue, which opens a plain shell. Beside it, each delivery still gets a session of its own, `devorg-t-GH-13`, made at 80 by 24 and split in two side by side |
+| Windows for the overview and the log | Window 0 shows the overview and window 1 follows the log. The loop itself runs in no terminal |
 | The issue number as the name, state in options | The name is `devorg-t-GH-13 [running] starting session`, 41 characters, written when the session is made; it said so after the delivery had ended without a result |
 | A window shows its own delivery, under a header that never moves | The view pane follows every delivery. Its 7-line banner is printed once and scrolls away; while the log store could not be read, 367 lines of scrollback built up in about 40 seconds |
 | `seen` and `checked` from different events, kept current; `unknown` when unknown | `action` and `verified` both read the engine's own claim, fixed when the session is made. The model can read `default` |
