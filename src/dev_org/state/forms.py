@@ -17,6 +17,13 @@ session the single ``devorg`` session of TMUX-R1.
 The layout is moved by ``XDG_STATE_HOME`` and ``XDG_CONFIG_HOME`` (DEL-R28), so
 a test and a candidate under test get folders of their own and a candidate's
 temporary home is not in the way of the parent's lock (GEN-R31, GEN-R36).
+
+``DEVORG_STATE_DIR`` and ``DEVORG_CONFIG_DIR`` name the two folders themselves
+and win over both (issue #647). They move only dev-org's own folders: a
+delivery attempt gives its engine and its checks a throwaway dev-org home
+inside the attempt (:func:`attempt_sandbox`), so nothing they run can reach
+the operator's ``loop-stop``, ``follow.jsonl``, keys or log, while the
+engine keeps its own login under the untouched ``XDG_*`` folders.
 """
 
 from __future__ import annotations
@@ -34,13 +41,29 @@ TMUX_SESSION = "devorg"
 #: generation sees another's branch as owned.
 BRANCH_PREFIX = "devorg/"
 
+#: Names dev-org's state folder itself; wins over ``XDG_STATE_HOME`` (#647).
+STATE_DIR_ENV = "DEVORG_STATE_DIR"
+#: Names dev-org's config folder itself; wins over ``XDG_CONFIG_HOME`` (#647).
+CONFIG_DIR_ENV = "DEVORG_CONFIG_DIR"
+#: The log setting of LOG-R2 (the same name ``dev_org.core.log`` reads).
+LOG_DIR_ENV = "DEVORG_LOG_DIR"
+#: Where dev-org keeps the delivery worktrees (``dev_org.core.delivery``).
+WORKTREES_ROOT_ENV = "DEVORG_WORKTREES_ROOT"
+#: The folder inside an attempt's working tree that is the attempt's own
+#: dev-org home (#647). It ignores itself, so git never sees it.
+SANDBOX_DIRNAME = ".devorg-sandbox"
+
 
 def config_dir() -> Path:
     """The folder dev-org keeps what the operator gave it in (DEL-R28).
 
-    ``XDG_CONFIG_HOME`` moves it when set; otherwise it is
-    ``~/.config/dev-org``. Every installed generation uses this same folder.
+    ``DEVORG_CONFIG_DIR`` names it outright (#647); else ``XDG_CONFIG_HOME``
+    moves it when set; otherwise it is ``~/.config/dev-org``. Every installed
+    generation uses this same folder.
     """
+    named = os.environ.get(CONFIG_DIR_ENV, "").strip()
+    if named:
+        return Path(named).expanduser()
     xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
     if xdg:
         return Path(xdg) / "dev-org"
@@ -51,17 +74,56 @@ def config_dir() -> Path:
 def state_dir() -> Path:
     """The folder dev-org keeps what it made in (DEL-R28).
 
-    ``XDG_STATE_HOME`` moves it when set; otherwise it is
-    ``~/.local/state/dev-org``. Every installed generation uses this same
-    folder, so a generation's ``loop.lock`` is found by another generation and
-    a candidate under test, whose ``XDG_STATE_HOME`` points at a temporary
-    folder, never collides with the parent's lock.
+    ``DEVORG_STATE_DIR`` names it outright (#647); else ``XDG_STATE_HOME``
+    moves it when set; otherwise it is ``~/.local/state/dev-org``. Every
+    installed generation uses this same folder, so a generation's
+    ``loop.lock`` is found by another generation and a candidate under test,
+    whose ``XDG_STATE_HOME`` points at a temporary folder, never collides with
+    the parent's lock.
     """
+    named = os.environ.get(STATE_DIR_ENV, "").strip()
+    if named:
+        return Path(named).expanduser()
     xdg = os.environ.get("XDG_STATE_HOME", "").strip()
     if xdg:
         return Path(xdg) / "dev-org"
     home = os.environ.get("HOME", "").strip()
     return Path(home) / ".local" / "state" / "dev-org" if home else Path(".local") / "state" / "dev-org"
+
+
+def attempt_sandbox(workspace: Path | str) -> dict[str, str]:
+    """A delivery attempt's own dev-org home, made, as environment overrides (#647).
+
+    The folder is ``<workspace>/.devorg-sandbox/``: ``state/`` and ``config/``
+    stand in for the two DEL-R28 folders, with the log and the worktrees
+    under the state. The engine and every verification check of the attempt
+    run with these overrides, so a ``dev-org stop`` a check or a model runs,
+    a test writing ``follow.jsonl``, a keys lookup or a log write all land
+    inside the attempt and are removed with it, never in the operator's
+    folders. The folder holds a ``.gitignore`` of ``*``, so it never shows
+    in the attempt's ``git status`` and is never committed.
+
+    This is isolation by path, not by kernel: a process that names the
+    operator's folders outright still reaches them. If such a leak is ever
+    measured, the documented next step is a mount sandbox (``bwrap`` or
+    ``systemd-run --user`` with the operator's dev-org folders read-only);
+    it is not built, because it also has to carry the engine's login, the
+    uv caches and the worktree mounts.
+    """
+    sandbox = Path(workspace) / SANDBOX_DIRNAME
+    state = sandbox / "state"
+    config = sandbox / "config"
+    for folder in (state, config):
+        folder.mkdir(parents=True, exist_ok=True)
+    ignore = sandbox / ".gitignore"
+    if not ignore.exists():
+        ignore.write_text("*\n", encoding="utf-8")
+    return {
+        STATE_DIR_ENV: str(state),
+        CONFIG_DIR_ENV: str(config),
+        LOG_DIR_ENV: str(log_dir(state)),
+        WORKTREES_ROOT_ENV: str(state / "worktrees"),
+    }
 
 
 def _root(root: Path | str | None) -> Path:

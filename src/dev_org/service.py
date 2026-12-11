@@ -259,8 +259,12 @@ DISPATCH_NODES: tuple[str, ...] = ("local", "targon", "hippius")
 #: until the operator sets this to ``on``; any other value is off.
 REMOTE_DISPATCH_SWITCH = "DEVORG_REMOTE_DISPATCH"
 
-#: dev-org's own config, where the GitHub App id and the repo live.
-CONFIG_DIR = pathlib.Path.home() / ".config" / "dev-org"
+#: dev-org's own config, where the GitHub App id and the repo live. It is the
+#: one config folder of DEL-R28 (``forms.config_dir``), so ``XDG_CONFIG_HOME``
+#: and ``DEVORG_CONFIG_DIR`` move it in a subprocess exactly as they move
+#: everything else (#647): a delivery attempt's checks and engine resolve it
+#: to the attempt's own sandbox, never the operator's folder.
+CONFIG_DIR = forms.config_dir()
 KEYS_FILE = CONFIG_DIR / "keys.env"
 PEM_FILE = CONFIG_DIR / "dev-org-app.pem"
 #: The project settings (DEL-E16): ``[project]`` names the engine, model and
@@ -2912,10 +2916,8 @@ def _issue_records(store: FileLogStore, number: int | None) -> list[LogRecord]:
 
 
 def _seam_state_dir() -> pathlib.Path:
-    """The state folder of DEL-R28: ``XDG_STATE_HOME`` moves it."""
-    xdg = os.environ.get("XDG_STATE_HOME", "").strip()
-    base = pathlib.Path(xdg).expanduser() if xdg else pathlib.Path.home() / ".local" / "state"
-    return base / "dev-org"
+    """The state folder of DEL-R28 (``forms.state_dir``, the one form)."""
+    return forms.state_dir()
 
 
 def _utc_ts(moment: datetime) -> str:

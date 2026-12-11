@@ -484,21 +484,22 @@ def test_a_check_outgrowing_the_legacy_600_s_bound_still_completes(
     suite it gated. The runner must pass its derived budget (default >= 1800 s)
     -- never the legacy 600 -- as the check's timeout, so a check that outgrew
     the old figure still fits. The timeout is asserted against the actual
-    ``subprocess.run`` call, so this survives a future regression to an inline
-    literal. (A real 600 s sleep would slow the suite by minutes; the bound in
-    effect is what is under test.)
+    ``Popen.communicate`` call that waits on the check (the check runs in a
+    process group of its own since #647), so this survives a future
+    regression to an inline literal. (A real 600 s sleep would slow the suite
+    by minutes; the bound in effect is what is under test.)
     """
     seen: dict[str, object] = {}
 
-    real_run = subprocess.run
+    real_communicate = subprocess.Popen.communicate
 
-    def spy_run(*args: object, **kwargs: object) -> subprocess.CompletedProcess:
-        """Record the verify subprocess's timeout, then run it normally."""
-        if kwargs.get("shell") is True:  # only the verify subprocess runs with shell
-            seen["timeout"] = kwargs.get("timeout")
-        return real_run(*args, **kwargs)
+    def spy_communicate(self: subprocess.Popen, *args: object, **kwargs: object) -> object:
+        """Record the verify check's timeout, then wait on it normally."""
+        if self.args == "python -c 'print(7)'":  # only the verify check
+            seen.setdefault("timeout", kwargs.get("timeout"))
+        return real_communicate(self, *args, **kwargs)
 
-    monkeypatch.setattr(subprocess, "run", spy_run)
+    monkeypatch.setattr(subprocess.Popen, "communicate", spy_communicate)
     runner, git = _make_runner(workspace, verify_commands=("python -c 'print(7)'",))
 
     runner.deliver(external_id="GH-77")

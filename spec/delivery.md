@@ -465,7 +465,9 @@ or in the loop's memory when PostgreSQL is down. See DEL-E14 and DEL-E15.
 **DEL-R28** `target` dev-org's own files must lie in two folders only:
 `~/.config/dev-org/` for what the operator gave it, and
 `~/.local/state/dev-org/` for what it made. `XDG_CONFIG_HOME` and
-`XDG_STATE_HOME` move them when set. The installed dev-org of every
+`XDG_STATE_HOME` move them when set. `DEVORG_CONFIG_DIR` and
+`DEVORG_STATE_DIR` name the two folders outright and win over both. They move
+only dev-org's folders, never the engine's own. The installed dev-org of every
 generation uses these two folders, so `dev-org start` of any generation
 finds another's `loop.lock` (GEN-R36). A candidate under test gets folders
 of its own (GEN-R44). Today: they lie in three places and a database, as the
@@ -610,8 +612,12 @@ in the shared clone blocks every issue without a working copy. See DEL-E15.
 **DEL-R38** `target` Tests must never touch the operator's live state: the
 log, the two folders, processes, tmux, GitHub. Under a test dev-org's folders
 are temporary ones, and clean-up refuses anything outside them. Checked by
-the guard in "How this page is checked". Today: tests write into the
-operator's log and reach the start-up clean-up.
+the guard in "How this page is checked". A delivery attempt's engine and
+checks run with a dev-org home inside the attempt, `.devorg-sandbox/` in its
+working copy. Each check runs in a process group of its own, killed with it.
+This isolates by path, not by kernel. A mount sandbox (`bwrap`, or
+`systemd-run --user`) is the next step only if a further leak is measured.
+Today: tests write into the operator's log and reach the start-up clean-up.
 
 ### What dev-org says to the engine, and what it reads back
 

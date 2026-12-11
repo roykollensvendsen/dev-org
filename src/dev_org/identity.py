@@ -27,6 +27,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from dev_org.state import forms
+
 #: The identity kinds dev-org verifies (section 3.2). A model or subscription
 #: account is not one of them; it grants nothing by itself.
 ActorType = Literal["human", "agent", "integration"]
@@ -117,20 +119,12 @@ VOICE_CLIENT = "voice"
 
 def _config_dir() -> Path:
     """The folder dev-org keeps what the operator gave it in (DEL-R28)."""
-    xdg = os.environ.get("XDG_CONFIG_HOME")
-    if xdg:
-        return Path(xdg) / "dev-org"
-    home = os.environ.get("HOME")
-    return Path(home) / ".config" / "dev-org" if home else Path(".config") / "dev-org"
+    return forms.config_dir()
 
 
 def _state_dir() -> Path:
     """The folder dev-org keeps what it made in (DEL-R28)."""
-    xdg = os.environ.get("XDG_STATE_HOME")
-    if xdg:
-        return Path(xdg) / "dev-org"
-    home = os.environ.get("HOME")
-    return Path(home) / ".local" / "state" / "dev-org" if home else Path(".local") / "state" / "dev-org"
+    return forms.state_dir()
 
 
 def voice_token_path(path: str | Path | None = None) -> Path:
