@@ -19,6 +19,13 @@ if TYPE_CHECKING:
 #: run (t-GH-384, DEL-R38).
 _REAL_ENGINES_ENV = "DEVORG_REAL_ENGINES"
 
+#: Where the pytest gate writes each test's result as JUnit XML (GIT-R27),
+#: so a delivery's report can match each criterion's evidence line to the
+#: test that proves it. Kept in the repo, gitignored, never committed; the
+#: gate creates the directory before pytest writes so a fresh checkout (no
+#: `.devorg`) still passes.
+_JUNIT_XML = ".devorg/junit.xml"
+
 
 def check(args: argparse.Namespace) -> int:
     """Run the repository's fast checks: the same lines CI runs.
@@ -36,7 +43,12 @@ def check(args: argparse.Namespace) -> int:
     # it), running pytest again would recurse into the very test that called
     # us. So the pytest gate is added only outside a test run.
     if "PYTEST_CURRENT_TEST" not in os.environ:
-        gates.append("uv run pytest -q")
+        # The suite's per-test results are written as JUnit XML under
+        # .devorg/junit.xml (GIT-R27), so a delivery's report can match each
+        # criterion's evidence line to the test that proves it. The directory
+        # is gitignored and created on the spot; a missing directory would
+        # otherwise make pytest refuse the junitxml path.
+        gates.append(f"mkdir -p .devorg && uv run pytest -q --junitxml={_JUNIT_XML}")
     trace = service.CONFIG_DIR / "follow.jsonl"
     backup: pathlib.Path | None = None
     had_trace = trace.exists()
