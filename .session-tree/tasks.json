@@ -21,6 +21,15 @@
       {"id": "verify-pr", "subject": "gate, commit, open the PR and merge when green", "status": "in_progress", "metadata": {"ask": "PR #600 (issue #396) is protected (touches spec/**); checks are green — please merge with gh pr merge 600"}, "description": "ruff check+format, mypy, full pytest (1814 green), dev-org check; commit; open the PR; merge — protected because it touches spec/**, so the merge waits for Roy after checks are green.", "blocked_by": ["deliver-guard"]}
     ]
   },
+  "t-gh-664": {
+    "subject": "dev-org writes commits and pull requests by the rules",
+    "metadata": {"goal": "Deliver t-GH-664: dev-org's own commit trailers carry Issue/Attempt/Engine/Model/Session (Session the attempt identity) with no empty body; its PR body follows GIT-R13 (no Risk part, a Made by: line, the intent from the engine report, a pre-open pr-body gate) and the brief asks the engine for a newcomer-readable intent per DEL-E18"},
+    "nodes": [
+      {"id": "verify-attempt1", "subject": "Verify attempt 1's unfinished work: the five trailers, the GIT-R13 body, and the engine brief", "status": "completed", "description": "reviewed commit 6b621cd; the three affected test files pass on the worktree's own .venv (delivery 79, check_pr_body + agent_adapter_contract 63); ruff check clean."},
+      {"id": "close-gaps", "subject": "Close any remaining gap against the three acceptance criteria", "status": "in_progress", "blocked_by": ["verify-attempt1"], "description": "No code gap found beyond attempt 1's work: the three ACs map to the five-trailer + body message check, the GIT-R13 PR body + pre-open pr-body gate + 'faulty body never sent' tests, and the DEL-E18 intent wording in the ACP directive. Waiting on the full pytest regression net."},
+      {"id": "gate-deliver", "subject": "Run the project checks, write the delivery commits, open the PR and merge when green", "status": "pending", "blocked_by": ["close-gaps"]}
+    ]
+  },
   "t-gh-566": {
     "subject": "Validate issue bodies against the slice grammar before they enter the board",
     "metadata": {"goal": "Deliver GH-566: a write-path gate so a body is checked against the slice grammar before it enters the board, with a sweep over the historical tail"},
