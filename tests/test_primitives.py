@@ -132,7 +132,11 @@ def _stub_delivery(monkeypatch, tmp_path) -> dict:
     monkeypatch.setattr(cli, "GitHubAdapter", _Gateway)
     monkeypatch.setattr(cli, "OpenCodeApcAdapter", _Adapter)
     monkeypatch.setattr(cli, "DeliveryRunner", _Runner)
-    monkeypatch.setattr(cli, "_record_session_start", lambda start: _record_start(captured, start))
+    monkeypatch.setattr(
+        cli,
+        "_record_session_start",
+        lambda start, durable=None: _record_start(captured, start),  # noqa: ARG005 - the durable sink is the entry's concern, not the stub's
+    )
     monkeypatch.setattr(cli, "_apply_tmux_view", lambda **_: None)
     # A fresh durable lease per test, so a prior run's claim does not refuse
     # this one (the durable claim persists across tests in a shared database).
