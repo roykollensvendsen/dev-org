@@ -19,7 +19,7 @@ from dev_org.commands import attach as _attach_cmd
 from dev_org.commands.tmux import _tmux_state
 from dev_org.core import tmux_views
 from dev_org.core.log import make_record
-from dev_org.core.tmux_sessions import TmuxSessions
+from dev_org.core.tmux_sessions import DEVORG_TMUX_SERVER, TmuxSessions
 from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.store import InMemoryStore
@@ -36,6 +36,9 @@ class FakeTmux:
     def run(self, command: list[str]) -> tuple[int, str]:
         """Answer like tmux: has-session/new-session are the only state."""
         self.commands.append(command)
+        # Strip the dedicated-server prefix (``tmux -L <server>``, t-GH-688).
+        if command[0:2] == ["tmux", "-L"]:
+            command = ["tmux", *command[3:]]
         if command[0:2] == ["tmux", "has-session"]:
             return (0, "") if command[3] in self.sessions else (1, "no session")
         if command[0:2] == ["tmux", "new-session"]:
@@ -127,11 +130,18 @@ def test_reconcile_removes_sessions_whose_deliveries_ended(tmp_path, monkeypatch
 
             def record(command: list[str]) -> tuple[int, str]:
                 self.seen.append(command)
+                # Strip the dedicated-server prefix (t-GH-688) before matching.
+                if command[:2] == ["tmux", "-L"]:
+                    command = ["tmux", *command[3:]]
                 kind = command[:2]
                 if kind == ["tmux", "new-session"]:
                     self.sessions.add(command[4])
                     return (0, "")
                 if kind == ["tmux", "list-sessions"]:
+                    fmt = command[3] if len(command) > 3 else None
+                    if fmt == "#{session_name} #{@devorg_owned}":
+                        lines = ["devorg-t-GH-95 1\n"]  # created by apply, so owned
+                        return (0, "".join(lines))
                     return (0, "\n".join(sorted(self.sessions)) + ("\n" if self.sessions else ""))
                 if kind == ["tmux", "kill-session"]:
                     self.sessions.discard(command[3])
@@ -194,6 +204,9 @@ def test_reconcile_with_no_known_rows_does_not_kill_active_sessions(tmp_path, mo
 
             def record(command: list[str]) -> tuple[int, str]:
                 self.seen.append(command)
+                # Strip the dedicated-server prefix (t-GH-688) before matching.
+                if command[:2] == ["tmux", "-L"]:
+                    command = ["tmux", *command[3:]]
                 kind = command[:2]
                 if kind == ["tmux", "list-sessions"]:
                     return (0, "devorg-t-GH-95\n")
@@ -304,7 +317,11 @@ def test_one_reconciler_creates_a_seeded_session_on_cold_start(tmp_path, monkeyp
     assert names == ["devorg-t-GH-95"]
     assert "devorg-t-GH-95" in fake.sessions
     assert "devorg" in fake.sessions  # the single frame session, no devorg-<task> (TMUX-R1)
-    created = [c for c in fake.commands if c[0:2] == ["tmux", "new-session"]]
+    created = [
+        c
+        for c in fake.commands
+        if c[0:2] == ["tmux", "new-session"] or c[0:4] == ["tmux", "-L", DEVORG_TMUX_SERVER, "new-session"]
+    ]
     assert len(created) == 2  # the `devorg` frame and the seeded delivery session
     assert names[0] in str(fake.commands)
     assert "opencode" in str(fake.commands)

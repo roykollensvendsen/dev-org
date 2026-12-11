@@ -261,6 +261,14 @@ class AcpAdapter:
         if tree:
             env.update(forms.attempt_sandbox(tree))
         env.update(self.engine_env)
+        # t-GH-688: a delivery engine must never reach the operator's tmux
+        # server — on 2026-12-11 a delivery experimenting with tmux commands
+        # while the server died helped take the operator's whole session
+        # group down. Strip TMUX and give the engine its own throwaway
+        # TMUX_TMPDIR, so any ``tmux`` a model runs creates its own isolated
+        # server, structurally unable to touch the operator's sessions.
+        env.pop("TMUX", None)
+        env["TMUX_TMPDIR"] = tempfile.mkdtemp(prefix="dev-org-engine-tmux-")
         return env
 
     @asynccontextmanager

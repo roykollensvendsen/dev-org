@@ -72,18 +72,27 @@ def tmux_version(binary: str | None = None) -> tuple[int, int] | None:
         done = subprocess.run(  # noqa: S603 - a probe with our own argument
             [path, "-V"], capture_output=True, text=True, timeout=5, check=False
         )
+        stdout = done.stdout or ""
+        match = _VERSION_RE.search(stdout)
+        if match is None:
+            return None
+        return (int(match.group(1)), int(match.group(2)))
     except OSError:
         return None
-    match = _VERSION_RE.search(done.stdout or "")
-    if match is None:
-        return None
-    minor = int(match.group(2).split("a", 1)[0])  # ``3.2a`` counts as 3.2
-    return int(match.group(1)), minor
 
 
 def tmux_meets_requirements(version: tuple[int, int] | None) -> bool:
     """Whether ``version`` is 3.2 or newer (TMUX-R28)."""
     return version is not None and version >= (_MIN_TMUX_MAJOR, _MIN_TMUX_MINOR)
+
+
+#: The dedicated tmux server dev-org's views live on (t-GH-688). Every
+#: dev-org tmux command runs with ``tmux -L <this>``, so the operator's
+#: default-server sessions are structurally unreachable: a removal can never
+#: be the last session on the operator's server, and no operator-named
+#: session can ever be matched. The operator sees the dev-org views with
+#: ``tmux -L devorg-tmux attach -t devorg``.
+DEVORG_TMUX_SERVER = "devorg-tmux"
 
 
 def _as_int(value: str | None) -> int | None:
@@ -132,6 +141,7 @@ class TmuxSessions:
         view_command: str | Callable[[dict[str, object]], str] | None = None,
         history_command: str | Callable[[dict[str, object]], str] | None = None,
         window_commands: Mapping[str, str] | None = None,
+        server: str | None = None,
     ) -> None:
         """Bind the service to a tmux runner and the pane's live view command.
 
@@ -148,11 +158,32 @@ class TmuxSessions:
         log --follow``) in the one ``devorg`` session (TMUX-R13); a role with
         no entry runs a plain shell. The caller (the CLI/service) picks these,
         so the adapter never names a concrete command itself.
+
+        ``server`` names the dedicated tmux server the dev-org views live on
+        (t-GH-688). It is passed as ``tmux -L <server>`` on every command, so
+        the operator's own server is structurally unreachable: a removal here
+        can never be the last session on the operator's server, and an
+        operator-chosen session name (like the lost ``devorg-work`` and
+        ``claude-code-work`` sessions of 2026-12-11) can never be matched or
+        killed. When None the commands run on the default server (legacy
+        embedding/tests).
         """
-        self.run = run or self._run
         self.view_command = view_command
         self.history_command = history_command
         self.window_commands = dict(window_commands) if window_commands else {}
+        self._server = server
+        self.run = run or self._run
+        if server:
+            inner = self.run
+            base = ["tmux", "-L", server]
+
+            def run_on_server(command: list[str]) -> TmuxResult:
+                """Run one tmux command on the dedicated dev-org server."""
+                if command[:1] == ["tmux"]:
+                    command = base + command[1:]
+                return inner(command)
+
+            self.run = run_on_server
 
     def apply(self, rows: list[dict[str, object]]) -> tuple[list[str], list[str]]:
         """Reconcile one session per active row; return ``(names, diagnostics)``.
@@ -186,6 +217,12 @@ class TmuxSessions:
                     diagnostics.append(f"{name}: cannot create session: {out.strip()}")
                     names.append(name)
                     continue
+                # Mark the session dev-org-owned at creation (t-GH-688): removal
+                # ever happens only by this marker, never by name prefix, so an
+                # operator session that happens to start with ``devorg-`` can
+                # never be matched or killed. Best-effort: a failed mark keeps
+                # the session (it simply will not be auto-removed).
+                self.run(["tmux", "set-option", "-t", name, "@devorg_owned", "1"])
                 if self.history_command:
                     rendered = self._render_history(row)
                     code, out = self.run(["tmux", "split-window", "-t", f"{name}:0", "-h", rendered])
@@ -195,25 +232,39 @@ class TmuxSessions:
         return names, diagnostics
 
     def remove_stale(self, active_names: list[str]) -> list[str]:
-        """Kill devorg- sessions that are no longer active; return removed names.
+        """Kill dev-org-owned sessions that are no longer active; return removed names.
 
         A finished delivery leaves its tmux session behind, so the next
         reconcile would show it as "in flight" even though its delivery has
-        ended (issue #216). This lists the existing ``devorg-*`` sessions and
-        removes every one that is not among ``active_names``. Best-effort and
-        silent on failure, matching the reconciler's contract: a tmux problem
-        never fails the delivery.
+        ended (issue #216). This lists the existing sessions and removes every
+        one that carries the dev-org ownership marker (``@devorg_owned``, set
+        at creation) and is not among ``active_names`` — never by name prefix
+        (t-GH-688: on 2026-12-11 a prefix match killed an operator's
+        ``devorg-work`` session, and the server exit took every other session
+        with it). On the dedicated server this is also structurally safe: the
+        operator's server is a different socket. Best-effort and silent on
+        failure, matching the reconciler's contract: a tmux problem never
+        fails the delivery. After a removal the server is re-checked, so a
+        removal that took the whole (dev-org) server down is visible.
         """
         active = set(active_names)
         removed: list[str] = []
-        code, out = self.run(["tmux", "list-sessions", "-F", "#{session_name}"])
+        code, out = self.run(["tmux", "list-sessions", "-F", "#{session_name} #{@devorg_owned}"])
         if code != 0:
             return removed  # cannot list; leave sessions alone
         for line in out.splitlines():
-            name = line.strip()
-            if name.startswith("devorg-") and name not in active:
+            name, _, owned = line.partition(" ")
+            if owned == "1" and name not in active:
                 self.run(["tmux", "kill-session", "-t", name])
                 removed.append(name)
+        if removed:
+            # The server must survive a removal pass (AC t-GH-688): if the
+            # last dev-org session was the last on this server, the server
+            # exited — a later reconcile would recreate it, but the pass
+            # records it instead of pretending nothing happened.
+            code, _ = self.run(["tmux", "list-sessions", "-F", "#{session_name}"])
+            if code != 0:
+                removed.append("__server_exited__")
         return removed
 
     def write_window_drawn(

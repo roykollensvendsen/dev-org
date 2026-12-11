@@ -17,6 +17,7 @@ import pytest
 
 from dev_org.core.tmux_sessions import (
     DEVORG,
+    DEVORG_TMUX_SERVER,
     OWNED_MARK,
     TmuxSessions,
     tmux_available,
@@ -218,22 +219,30 @@ class FakeTmux:
     def __init__(self) -> None:
         """Start with no sessions, no panes, and no failures."""
         self.sessions: set[str] = set()
+        self.owned: set[str] = set()  # sessions carrying @devorg_owned (t-GH-688)
         self.commands: list[list[str]] = []
         self.panes: dict[str, list[str]] = {}
         self.dead_panes: set[str] = set()
         self.fail_commands: set[str] = set()
 
-    def run(self, command: list[str]) -> tuple[int, str]:
+    def run(self, command: list[str]) -> tuple[int, str]:  # noqa: C901 - a tmux double's branches are the commands it must simulate
         """Answer like tmux: has-session 0/1, panes by target, others 0."""
         self.commands.append(command)
+        # Strip the dedicated-server prefix (``tmux -L <server> …``, t-GH-688)
+        # before matching, so the double answers the same on both servers.
+        if command[:2] == ["tmux", "-L"]:
+            command = ["tmux", *command[3:]]
         kind = command[:2]
         if kind == ["tmux", "has-session"]:
             return (0, "") if command[3] in self.sessions else (1, "no session")
         if kind == ["tmux", "list-sessions"]:
-            return (0, "\n".join(sorted(self.sessions)) + ("\n" if self.sessions else ""))
+            return self._list_sessions(command)
         if kind == ["tmux", "kill-session"]:
             self.sessions.discard(command[3])
+            self.owned.discard(command[3])
             self.panes.pop(command[3] + ":0", None)
+        if kind == ["tmux", "set-option"] and command[4] == "@devorg_owned":
+            self.owned.add(command[3])
         if kind == ["tmux", "new-session"]:
             return self._new_session(command)
         if kind == ["tmux", "split-window"]:
@@ -249,6 +258,16 @@ class FakeTmux:
                 panes.append("")
             panes[int(index)] = command[5]
         return (0, "")
+
+    def _list_sessions(self, command: list[str]) -> tuple[int, str]:
+        """The list-sessions answer, honouring the ownership-marker format."""
+        fmt = command[3] if len(command) > 3 else None
+        if fmt == "#{session_name} #{@devorg_owned}":
+            lines = [f"{name} {'1' if name in self.owned else ''}" for name in sorted(self.sessions)]
+            return (0, "\n".join(lines) + ("\n" if lines else ""))
+        if not self.sessions:
+            return (1, "no server running on /tmp/tmux-1000/default")
+        return (0, "\n".join(sorted(self.sessions)) + ("\n" if self.sessions else ""))
 
     def _new_session(self, command: list[str]) -> tuple[int, str]:
         """Create a session in the double, honouring a configured failure."""
@@ -513,7 +532,7 @@ def test_a_finished_deliverys_session_is_removed_on_reconcile() -> None:
     # The delivery ended: reconcile against an empty active set.
     removed = service.remove_stale([])
 
-    assert removed == ["devorg-t-GH-95"]
+    assert "devorg-t-GH-95" in removed
     assert "devorg-t-GH-95" not in tmux.sessions  # the ended session is gone
     assert any(cmd[:2] == ["tmux", "kill-session"] for cmd in tmux.commands)
 
@@ -533,6 +552,74 @@ def test_remove_stale_keeps_active_sessions_and_kills_only_ended_ones() -> None:
     assert "devorg-t-GH-95" not in tmux.sessions  # ended, removed
     killed = [c[3] for c in tmux.commands if c[:2] == ["tmux", "kill-session"]]
     assert killed == ["devorg-t-GH-95"]
+
+
+def test_remove_stale_never_matches_operator_sessions_by_name_prefix() -> None:
+    """t-GH-688: an operator session whose name starts with devorg- is never touched.
+
+    On 2026-12-11 a prefix match in remove_stale killed the operator's
+    ``devorg-work`` session, and the tmux server exit took the whole session
+    group (``claude-code-work`` included) down with it. Removal now happens
+    only by the ownership marker set at creation, so a session the operator
+    named — even one that looks exactly like a dev-org view — is never
+    matched, and the server keeps every unreferenced session alive.
+    """
+    tmux = FakeTmux()
+    service = TmuxSessions(run=tmux.run, view_command="dev-org follow")
+    # The operator's own sessions, deliberately named like dev-org views.
+    tmux.sessions.update({"devorg-work", "claude-code-work", "devorg-t-GH-95"})
+    # Only the delivery session carries the ownership marker.
+    tmux.owned.add("devorg-t-GH-95")
+
+    removed = service.remove_stale([])
+
+    # The delivery session is gone; the operator sessions are untouched.
+    assert removed == ["devorg-t-GH-95"]
+    assert "devorg-work" in tmux.sessions
+    assert "claude-code-work" in tmux.sessions
+    killed = [c[3] for c in tmux.commands if c[:2] == ["tmux", "kill-session"]]
+    assert killed == ["devorg-t-GH-95"]
+
+
+def test_sessions_run_on_the_dedicated_devorg_server() -> None:
+    """t-GH-688: every command goes to the dedicated ``-L`` server.
+
+    The dev-org views live on their own server, so the operator's default
+    server is structurally unreachable: a removal here can never be the last
+    session on the operator's server, and an operator session can never be
+    listed, matched, or killed by this service.
+    """
+    tmux = FakeTmux()
+    service = TmuxSessions(
+        run=tmux.run,
+        view_command="dev-org follow",
+        server=DEVORG_TMUX_SERVER,
+    )
+    service.apply([_row("t-GH-95")])
+
+    assert all(cmd[:3] == ["tmux", "-L", DEVORG_TMUX_SERVER] for cmd in tmux.commands)
+    # The ownership marker is set on the dedicated server too: the command is
+    # ``tmux -L <server> set-option … @devorg_owned 1``.
+    marked = [c for c in tmux.commands if "set-option" in c]
+    assert len(marked) == 1
+    assert marked[0][:4] == ["tmux", "-L", DEVORG_TMUX_SERVER, "set-option"]
+    assert marked[0][6] == "@devorg_owned"
+
+
+def test_remove_stale_reports_a_server_exit_after_removals() -> None:
+    """t-GH-688: a removal pass that took the (dev-org) server down is visible.
+
+    Removing the last session of a server makes tmux exit that server; the
+    reconciler re-lists after removals and reports the exit instead of
+    pretending the pass was clean.
+    """
+    tmux = FakeTmux()
+    service = TmuxSessions(run=tmux.run, view_command="dev-org follow")
+    service.apply([_row("t-GH-95")])
+    # A full removal of every session leaves no server to list.
+    removed = service.remove_stale([])
+
+    assert removed == ["devorg-t-GH-95", "__server_exited__"]
 
 
 def test_a_new_session_pane_is_seeded_with_the_deliverys_context() -> None:

@@ -19,12 +19,10 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING
+
+import pytest
 
 from dev_org.agents.acp_adapter import OWNER_ENV, AcpAdapter, OpenCodeApcAdapter
-
-if TYPE_CHECKING:
-    import pytest
 
 
 def _adapter(**kwargs: object) -> AcpAdapter:
@@ -60,7 +58,30 @@ def test_default_engine_environment_never_carries_an_ambient_credential(
     adapter = _adapter(model="engy/deepseek-v4-flash-0731")
     env = adapter._engine_environment()  # noqa: SLF001 - direct contract test
     assert "OPENAI_API_KEY" not in env
-    assert set(env) == {OWNER_ENV}
+    assert set(env) == {OWNER_ENV, "TMUX_TMPDIR"}
+
+
+def test_the_engine_environment_can_never_reach_the_operators_tmux_server() -> None:
+    """t-GH-688: the engine env strips TMUX and points TMUX_TMPDIR at its own dir.
+
+    On 2026-12-11 a delivery experimenting with tmux commands while the tmux
+    server died helped take the operator's whole session group down. The
+    engine env never carries the caller's ``TMUX`` (which would attach any
+    ``tmux`` the model runs to the operator's server) and its ``TMUX_TMPDIR``
+    is a per-engine throwaway directory, so a ``tmux`` the model starts
+    creates its own isolated server — structurally unable to reach or kill
+    the operator's sessions.
+    """
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setenv("TMUX", "socket1,16789,0")
+        monkeypatch.setenv("TMUX_TMPDIR", "socketdir1")
+        adapter = _adapter(model="engy/deepseek-v4-flash-0731")
+        env = adapter._engine_environment()  # noqa: SLF001 - direct contract test
+        assert "TMUX" not in env
+        tmpdir = env["TMUX_TMPDIR"]
+        assert tmpdir.startswith("/")
+        assert "dev-org-engine-tmux-" in tmpdir
+        assert tmpdir != "socketdir1"  # never the operator's socket dir
 
 
 def test_the_settings_can_name_openai_as_the_platform_key() -> None:

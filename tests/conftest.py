@@ -264,3 +264,34 @@ def pg_test_dsn() -> str | None:
     yield dsn
     if dsn is not None:
         _pg.drop_disposable_dsn(dsn)
+
+
+#: t-GH-688: a test that runs tmux against the operator's server is refused.
+#: ``tmux kill-server`` / ``pkill tmux`` without a ``-L <server>`` or ``-S
+#: <socket>`` targeting a throwaway server would destroy the operator's
+#: session group (2026-12-11: one kill-session by name pattern took the whole
+#: server down). The audit hook refuses such process starts in-process; the
+#: subprocess guard in conftest covers child processes.
+def _refuse_shared_tmux_kills(event: str, args: tuple[object, ...]) -> None:
+    """Audit hook: refuse tmux/pkill server-kills without an isolated socket."""
+    if event != "subprocess.Popen":
+        return
+    argv = args[1] if len(args) > 1 else ()
+    if not isinstance(argv, (list, tuple)):
+        return
+    words = [str(w) for w in argv]
+    if not any("tmux" in w for w in words):
+        return
+    killer = any(w in words for w in ("kill-server", "killall"))
+    killer = killer or ("pkill" in words[0] if words else False)
+    if not killer:
+        return
+    isolated = any(w in words for w in ("-L", "-S")) and any(
+        w for w in words if w.startswith("/") or w == "devorg-tmux" or "test" in w
+    )
+    if not isolated:
+        message = "a test may not kill the shared tmux server; point -L/-S to a throwaway server"
+        raise PermissionError(message)
+
+
+sys.addaudithook(_refuse_shared_tmux_kills)
