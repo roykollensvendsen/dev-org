@@ -672,7 +672,7 @@ ends. Then it gives the issue's body word for word, as it stood when the
 attempt started. Last come the same five instructions every time. Commit
 as you go, change nothing on GitHub, and change a protected path only when
 the issue asks for it. Leave the report of GIT-R27, and ask when you cannot
-go on. The brief names the project's protected paths (DEL-R22), so a
+go on, with an intent a newcomer can read (GIT-R13). The brief names the project's protected paths (DEL-R22), so a
 delivery that needs no owner never waits for one. A later attempt's brief
 adds what the attempt before left: the kept work, at most three failing tests, the files that conflict
 (DEL-R25), and the operator's answer or review (GIT-R28). An edit to the
@@ -734,7 +734,9 @@ How to work:
   **/*.pem, **/*.env, .github/**, ops/**.
 - When you are done, write .devorg/report.json, of the shape
   dev-org.engine-report.v1: the intent, what changed, your weak points, and
-  for each acceptance criterion the test that shows it is met.
+  for each acceptance criterion the test that shows it is met. Write the
+  intent for someone who does not know the code, and explain any word a
+  newcomer would not know.
 - If you cannot go on without the operator, ask one question and stop.
 ```
 

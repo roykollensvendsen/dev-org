@@ -111,7 +111,7 @@ voice bridge, which is a program of its own.
 |---|---|---|---|
 | [OD-GIT-1](surfaces/commits-and-pull-requests.md) | Rebase or squash when a pull request is merged | Rebase, as today: every commit lands as written and must be good alone, and dev-org's own commit of GIT-R8 stays in the history | Squash: the title and body become one commit, and the trailers of each attempt are lost |
 | [OD-GIT-4](surfaces/commits-and-pull-requests.md) | Who ticks acceptance criteria, and where | dev-org alone: in the pull request when it saw the named test pass, and in the issue after the merge. Ticking boxes is one of the three exceptions, listed in BOARD-R38, to the rule that dev-org changes only text it wrote | dev-org ticks only its own pull request; or a person ticks at review |
-| [OD-GIT-5](surfaces/commits-and-pull-requests.md) | Machine facts in commit trailers | Four trailers written by dev-org, and no number in a subject | `Issue` only, with the rest in the log; git alone then cannot say which model wrote a line |
+| [OD-GIT-5](surfaces/commits-and-pull-requests.md) | Machine facts in commit trailers | Five trailers, the last naming the session, on every commit, and no number in a subject | `Issue` only, with the rest in the log; git alone then cannot say which model wrote a line |
 | [OD-GIT-6](surfaces/commits-and-pull-requests.md) | The changelog | No hand-kept file; the list is made from `feat` and `fix` subjects when a version is tagged | One line for each merged pull request, checked by CI; or today's hand-kept file |
 | [OD-GIT-7](surfaces/commits-and-pull-requests.md) | Whose commit rules a delivery follows in a project other than dev-org | The project's own rules where it has them, plus always `identifier_in_subject`, `closing_keyword` and `trailers`; the whole table where it has none | The whole table for every project |
 | [OD-GIT-9](surfaces/commits-and-pull-requests.md) | What dev-org does with a review on its pull request | A review by the operator's login that requests changes starts a new attempt on the same branch, with the review's text and its line comments; nobody else's review or comment reaches the engine | dev-org ignores reviews, and the operator uses `dev-org say` |
@@ -196,7 +196,7 @@ settled, and the open ones are written to agree with it.
 - **What generation 2 must have.** OD-GEN-8 and OD-GEN-10 decide which of today's commands and acceptance rows the candidate must keep. OD-CLI-2, settled, renames the daily ones.
 - **Commit history.** OD-GIT-1 and OD-GIT-5: a squash loses the trailers of each attempt that OD-GIT-5 puts in.
 - **Words that reach a delivery.** OD-GIT-9 passes the operator's review to a delivery as words, the way `dev-org say` does. Its alternative leaves `dev-org say` as the only way.
-- **Whose layout and rules.** OD-GIT-3, settled, keeps two layouts, one for a person's session and one for dev-org. OD-GIT-7, whose rules apply in another project, asks the same question: where dev-org's own rules stop.
+- **Whose layout and rules.** OD-GIT-3, settled again on 11 December, gives one layout to a person's session and to dev-org. OD-GIT-7, whose rules apply in another project, asks the same question: where dev-org's own rules stop.
 - **Clock and width everywhere.** OD-CLI-4 sets the clock and OD-CLI-3 the narrow form for every page, the log included. The log page has no decision of its own on either.
 - **One project or several.** OD-BOX-2 decides how many projects a hub serves, and OD-LOG-6 how the log shows more than one. The alternative of OD-LOG-6 matters only if a hub serves several.
 
@@ -217,7 +217,7 @@ pages are written to it.
 9. **A container for each delivery** ([OD-DEL-2](delivery.md)). Not in this generation. The engine runs as the operator's user, and `dev-org doctor` prints that risk.
 10. **The names of the daily commands** ([OD-CLI-2](surfaces/command-line.md)). Renamed now: `log` for `follow`, `say` for `steer`, `start` for `work --loop`. Each old name stays as an alias for one generation.
 11. **A plan before work, and review of each commit** ([OD-BOARD-12](surfaces/board-and-issues.md) and [OD-GIT-8](surfaces/commits-and-pull-requests.md)). Neither in this generation. The writer of a slice plans, in `## Why` and the criteria, and review is per pull request.
-12. **The layout of your own pull requests** ([OD-GIT-3](surfaces/commits-and-pull-requests.md)). Two layouts. The owner's sessions keep the project's own template; only dev-org's deliveries follow the commits page.
+12. **The layout of your own pull requests** ([OD-GIT-3](surfaces/commits-and-pull-requests.md)). One layout since 11 December. The owner's sessions follow the commits page as dev-org does, with the same trailers on every commit.
 
 13. **What generation 2 leaves out** ([OD-GEN-8](generations.md)). The seven things under GEN-R45 stay out; rented machines stay, and the nine commands outside the daily surface stay, named in the help (CLI-R34, CLI-E12). Settled with the original twelve on 4 December 2026.
 
