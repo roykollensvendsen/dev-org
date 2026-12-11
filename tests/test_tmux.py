@@ -1614,6 +1614,7 @@ def _attach_namespace(issue: str | None = None) -> argparse.Namespace:
 
 def test_attach_refuses_without_tmux(monkeypatch) -> None:
     """TMUX-E11/R28: no tmux (or an old one) is exit 3, reported once."""
+
     def no_tmux() -> bool:
         return False
 
@@ -1626,6 +1627,7 @@ def test_attach_refuses_without_tmux(monkeypatch) -> None:
 
 def test_attach_rejects_an_argument_that_is_not_an_issue_number(monkeypatch) -> None:
     """A non-numeric argument after attach is typed wrongly (exit 2)."""
+
     def has_tmux() -> bool:
         return True
 
@@ -1637,6 +1639,7 @@ def test_attach_rejects_an_argument_that_is_not_an_issue_number(monkeypatch) -> 
 
 def test_attach_refuses_the_operators_devorg_session(monkeypatch) -> None:
     """TMUX-E11/R25: a `devorg` without `@devorg` is exit 4, and nothing is moved."""
+
     def has_tmux() -> bool:
         return True
 
@@ -1653,6 +1656,7 @@ def test_attach_refuses_the_operators_devorg_session(monkeypatch) -> None:
 
 def test_attach_switches_into_devorg_and_reconciles(monkeypatch) -> None:
     """TMUX-R21: attach reconciles the frame, then switches the calling client."""
+
     def has_tmux() -> bool:
         return True
 

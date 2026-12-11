@@ -2298,7 +2298,7 @@ def _tmux_tick_issues() -> list[int]:
     store = log_store()
     try:
         records = store.read_all()
-    except (OSError, ValueError, RuntimeError):
+    except OSError, ValueError, RuntimeError:
         return []
     started: set[int] = set()
     cleaned: set[int] = set()
