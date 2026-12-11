@@ -513,3 +513,79 @@ def test_live_delivery_issue_detects_the_session_process() -> None:
         live.wait()
 
     assert "GH-777" in probe.stdout.split()  # the fake session is seen by the probe
+
+
+# ---------------------------------------------------------------------------
+# t-GH-580: the rescue command a blockage names reconciles before a fresh start
+# ---------------------------------------------------------------------------
+
+
+def run_rescue(tmp_path: pathlib.Path, *, healthy: bool) -> subprocess.CompletedProcess[str]:
+    """Run scripts/night-rescue.sh against throwaway state."""
+    rescue = ROOT / "scripts" / "night-rescue.sh"
+    env = {
+        "HOME": str(tmp_path),
+        "BLOCKED_FILE": str(tmp_path / "BLOCKED.md"),
+        "NIGHT_WATCH_LOG": str(tmp_path / "night-watch.log"),
+        "STOP_MARKER": str(tmp_path / "loop-stop"),
+        "RESCUE_DEV_ORG_HOME": str(ROOT),
+        "WORKTREES": str(tmp_path / "empty"),
+        "LOOP_EVENTS": str(tmp_path / "follow.jsonl"),
+        "BLOCKED_DISK_FREE_GB": "0",  # never a disk blockage here
+        "PATH": "/usr/bin:/bin",
+    }
+    if not healthy:
+        # A still-blocked state (an aborted worktree) the check keeps noticing.
+        worktrees = make_aborted_worktree(tmp_path)
+        env["WORKTREES"] = str(worktrees)
+    return subprocess.run(
+        ["bash", str(rescue)], env=env, capture_output=True, text=True, timeout=60, check=False
+    )
+
+
+def test_the_rescue_consumes_a_stale_stop_marker_without_touching_the_loop(tmp_path) -> None:
+    """The rescue reconciles a stale stop-marker; it never kills or starts a loop.
+
+    A `dev-org interrupt` that killed an old loop but was never consumed leaves
+    a stop-marker that stops a fresh loop at its first boundary. The rescue
+    consumes it (like the loop itself consumes an honored stop) before a fresh
+    start, and never starts or kills a loop of its own — starting the watch is
+    the operator's next step, as the blocked notice already shows.
+    """
+    stop = tmp_path / "loop-stop"
+    stop.write_text("requested\n", encoding="utf-8")
+    result = run_rescue(tmp_path, healthy=True)
+
+    assert result.returncode == 0
+    assert not stop.exists()  # the stale stop-marker was consumed
+    log = (tmp_path / "night-watch.log").read_text(encoding="utf-8")
+    assert "consumed a stale loop stop-marker" in log  # the reconcile is logged
+
+
+def test_the_rescue_keeps_the_blocked_notice_while_the_state_is_still_broken(tmp_path) -> None:
+    """The rescue does not clear a notice the night's own check still finds justified.
+
+    The BLOCKED notice is the authoritative state; the rescue clears it only
+    through the blockage check the watch itself runs, so an operator who has
+    not yet fixed the cause is not told the rig is resume-ready. Here the
+    state is still blocked (an aborted worktree), so the notice stays.
+    """
+    blocked = tmp_path / "BLOCKED.md"
+    blocked.write_text("DEV-ORG BLOCKED\n", encoding="utf-8")
+    run_rescue(tmp_path, healthy=False)
+
+    assert blocked.exists()  # the notice was kept while the state is broken
+    log = (tmp_path / "night-watch.log").read_text(encoding="utf-8")
+    assert "blockage notice kept" in log
+
+
+def test_the_rescue_clears_the_notice_once_the_state_is_healthy(tmp_path) -> None:
+    """After the operator fixes the cause, the same check clears the notice."""
+    blocked = tmp_path / "BLOCKED.md"
+    blocked.write_text("DEV-ORG BLOCKED\n", encoding="utf-8")
+    result = run_rescue(tmp_path, healthy=True)
+
+    assert result.returncode == 0
+    assert not blocked.exists()  # healthy state: no stale alert the morning quotes
+    log = (tmp_path / "night-watch.log").read_text(encoding="utf-8")
+    assert "blockage notice cleared" in log

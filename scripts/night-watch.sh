@@ -13,6 +13,16 @@
 #      with --rebase;
 #   3. logs each action with a timestamp to ~/.config/dev-org/night-watch.log.
 #
+# The merge pass heartbeats itself (issue #580): after every pass the watch
+# writes a timestamp (plus the longest bounded child call) into
+# ~/.config/dev-org/night-watch-heartbeat, and a pass silent for more than the
+# bound while not blocked with open non-draft PRs is a fault the watch
+# restarts on — logging it loudly to night-watch.log and the self-heal report
+# the morning scan reads. Every per-cycle child call (blockage check, PR
+# scans, rebases) runs under a bounded timeout so a hung child cannot stall
+# the cycle silently; the heartbeat names the longest call, and `dev-org
+# health` reads the same file to answer "when did the merge pass last run?"
+#
 # The watch is the operator step of the loop handover, done mechanically:
 # it uses the same `gh` and `dev-org` the operator uses, never force-merges,
 # never touches a draft or partial PR (the #251 draft labels), and never
@@ -57,6 +67,29 @@ GH_HOSTS_YML="${GH_HOSTS_YML:-$HOME/.config/gh/hosts.yml}"
 #: health screen read the same structured history (BL5). One JSON object per
 #: line: ``{"ts": ..., "class": ..., "action": ..., "detail": ...}``.
 SELF_HEAL_REPORT="${SELF_HEAL_REPORT:-$HOME/.config/dev-org/self-heal.jsonl}"
+
+#: The merge pass has its own heartbeat and stuck-kill tripwire, the mirror of
+#: the loop's (issue #580). Every round that completes a merge pass writes a
+#: timestamp plus the longest bounded child call into this one file (one field
+#: per line, like ``loop-code-state``), so a watch that is alive yet *silent*
+#: (its merge pass never runs — a PR sits behind with green checks and nobody
+#: notices) is always visible: the health view and the tilsyn read the same
+#: file for "when did the watch's merge pass last run?".
+MERGE_PASS_HEARTBEAT="${MERGE_PASS_HEARTBEAT:-$HOME/.config/dev-org/night-watch-heartbeat}"
+#: How long the merge pass may go without a heartbeat before it is a fault —
+#: but only while the org is not BLOCKED and there are open non-draft PRs to
+#: merge. The Dec 09 merge pass sat silent 15:42–19:52 with PR #577 behind;
+#: a quarter-hour later than that is well past a real pause.
+MERGE_SILENT_AFTER_S="${MERGE_SILENT_AFTER_S:-900}"
+#: The bound on each per-cycle child call (blockage check, PR scan, rebase) in
+#: the heartbeat state, so a hung child cannot stall the cycle silently (Dec
+#: 2026: a hung night-blockage.sh child stalled the watch's cycle for hours
+#: while the loop was dead). A call that hits the bound is logged, never
+#: absorbed wholesale; the next round retries it fresh.
+MERGE_CALL_TIMEOUT_S="${MERGE_CALL_TIMEOUT_S:-60}"
+#: The bare watch invocation (no ``--health``) the self-restart matches, so a
+#: wedged merge pass restarts *this* script and never a delivery loop.
+NIGHT_WATCH_PATTERN="bash scripts/night-watch.sh$"
 
 log() {
     printf '%s %s\n' "$(date '+%H:%M:%S')" "$*" >>"$LOG"
@@ -280,6 +313,139 @@ record_self_heal() {
     log "self-heal [$class] $action${detail:+: $detail}"
 }
 
+#: The moment now as a Unix epoch. Routed through a function so a regression
+#: test can pin the clock (a fake ``now_s``) and prove the silence bound
+#: without waiting the bound out in real time.
+now_s() {
+    date +%s
+}
+
+#: The longest bounded child call of the current round, as a shell value the
+#: heartbeat writes. Records how long a call actually ran even when it stayed
+#: under the bound, so a chronically slow call is visible in the health screen
+#: even if it never tripped.
+LONGEST_CALL_S=0
+LONGEST_CALL_NAME=""
+
+#: Run one per-cycle child call under the bound (``MERGE_CALL_TIMEOUT_S``),
+#: timed, and record the round's longest call. A hung child (the 2026-12-10
+#: night-blockage.sh) returns non-zero at the bound instead of stalling the
+#: cycle silently; the duration lands in the heartbeat so the health view can
+#: name the longest-running call (issue #580 AC4).
+bounded_child() {
+    local label="$1" start rc duration
+    shift
+    start=$(now_s)
+    timeout "$MERGE_CALL_TIMEOUT_S" "$@" 2>/dev/null
+    rc=$?
+    duration=$(( $(now_s) - start ))
+    if [ "$duration" -gt "$LONGEST_CALL_S" ]; then
+        LONGEST_CALL_S=$duration
+        LONGEST_CALL_NAME=$label
+    fi
+    return $rc
+}
+
+#: Write the merge-pass heartbeat: when the pass last completed, and the
+#: longest bounded child call it took. One field per line, like
+#: ``loop-code-state``, written atomically (temp + rename) so a crash never
+#: leaves a torn field the health view cannot parse. Called after every merge
+#: pass in the round loop and after the health call's own pass.
+merge_heartbeat() {
+    local tmp
+    tmp="$MERGE_PASS_HEARTBEAT.tmp"
+    {
+        printf 'last_pass_ts=%s\n' "$(now_s)"
+        printf 'silent_bound_s=%s\n' "$MERGE_SILENT_AFTER_S"
+        printf 'longest_call_s=%s\n' "$LONGEST_CALL_S"
+        printf 'longest_call=%s\n' "$LONGEST_CALL_NAME"
+    } >"$tmp"
+    mv "$tmp" "$MERGE_PASS_HEARTBEAT"
+}
+
+#: The heartbeat's ``last_pass_ts`` epoch, or 0 when none is readable. A
+#: freshly started watch has not written one yet; its first pass does.
+merge_last_pass_epoch() {
+    local last
+    last=$(sed -n 's/^last_pass_ts=//p' "$MERGE_PASS_HEARTBEAT" 2>/dev/null | tail -1)
+    [ -n "$last" ] && echo "$last" || echo 0
+}
+
+#: Whether there is merge work for the pass right now: at least one open,
+#: non-draft PR that is not partial. Bounded like every child call, so the
+#: silence check itself cannot hang the round; a gh that will not answer
+#: inside the bound reports no work (the gh-hang probe/block already reports
+#: a hung gh loudly).
+open_non_draft_prs_exist() {
+    local result
+    result=$(timeout "$MERGE_CALL_TIMEOUT_S" gh pr list -R "$REPO" --state open \
+        --json number,isDraft,labels \
+        --jq '[.[] | select(.isDraft|not) | select([.labels[].name] | index("partial") | not)] | length' 2>/dev/null)
+    [ "$result" -ge 1 ] 2>/dev/null
+}
+
+#: Whether the merge pass is fault-silent: it has not run for longer than the
+#: bound, the org is not BLOCKED (a blocked night is expected silence), and
+#: there are open non-draft PRs the pass should be merging. Only then is a
+#: silence a fault the watch must restart and surface loudly. Returns 0
+#: (fault) or 1 (not silent).
+merge_pass_silent() {
+    local last now
+    last=$(merge_last_pass_epoch)
+    [ "$last" -gt 0 ] || return 1         # a fresh start: not yet a fault
+    now=$(now_s)
+    [ $((now - last)) -gt "$MERGE_SILENT_AFTER_S" ] || return 1  # recent: fine
+    [ -f "$BLOCKED_FILE" ] && return 1    # blocked: silence is expected
+    open_non_draft_prs_exist || return 1  # nothing to merge: not a fault
+    return 0
+}
+
+#: Write a fresh merge heartbeat (no longest call yet), the "reconciled" state
+#: a fresh watch restarts from so a self-restart is not instantly re-judged
+#: silent. Written atomically like every state file it mirrors.
+heartbeat_reset() {
+    local tmp
+    tmp="$MERGE_PASS_HEARTBEAT.tmp"
+    {
+        printf 'last_pass_ts=%s\n' "$(now_s)"
+        printf 'silent_bound_s=%s\n' "$MERGE_SILENT_AFTER_S"
+        printf 'longest_call_s=0\n'
+        printf 'longest_call=\n'
+    } >"$tmp"
+    mv "$tmp" "$MERGE_PASS_HEARTBEAT"
+}
+
+#: Restart the watch itself on a fault-silent merge pass (issue #580 AC1/AC2),
+#: for the main-loop context: this process IS the bare watch it is replacing.
+#: The silence is logged loudly to night-watch.log and recorded on the
+#: self-heal report the morning scan reads, then a *fresh* watch reconciles the
+#: same state as today's start: its own heartbeat starts fresh and its first
+#: pass re-runs ``merge_green_prs`` one PR at a time, never over a draft or a
+#: protected PR (both gates live in the pass itself). ``exec`` replaces only
+#: this watch's process, so a live delivery loop is never touched (AC2).
+watch_restart_self() {
+    local why="$1"
+    log "!!! merge pass silent ($why); restarting the watch"
+    record_self_heal "merge-pass" "restarted the watch on a silent merge pass" "$why"
+    heartbeat_reset  # reconcile as today's start, so the fresh pass is not instantly re-judged
+    exec env -u OPENAI_API_KEY bash "$0" >>"$LOG" 2>&1
+}
+
+#: The health path's self-restart, which cannot re-exec its own one-shot cargo:
+#: it replaces the *running* bare watch (never the delivery loop), records the
+#: silence loudly, and reconciles a fresh heartbeat so a fresh instance resumes.
+restart_running_watch() {
+    local why="$1" pid
+    log "!!! merge pass silent ($why); restarting the running watch"
+    record_self_heal "merge-pass" "restarted the watch on a silent merge pass" "$why"
+    for pid in $(pgrep -f "$NIGHT_WATCH_PATTERN"); do
+        kill "$pid" 2>/dev/null
+    done
+    heartbeat_reset
+    (cd "$DEV_ORG_HOME" && env -u OPENAI_API_KEY nohup bash scripts/night-watch.sh >>"$LOG" 2>&1 &)
+    log "watch restarted on a silent merge pass"
+}
+
 #: Self-heal a hung ``gh`` by writing ``oauth_token`` into the gh hosts config
 #: from ``~/.git-credentials`` (mode 600), then retry once (BH2). A hang whose
 #: cause the configuration can fix — the token lives in a dead keyring while the
@@ -483,15 +649,18 @@ merge_green_prs() {
     local now quiet_until conflict_list retry_at
     local max_rebases="${1:-0}" rebases_done=0
     now=$(date +%s)
-    for pr in $(gh pr list -R "$REPO" --state open --json number,isDraft,labels \
+    # Every ``gh`` read and rebase runs under the bounded-timeout contract so
+    # one hung child cannot stall the whole pass or the cycle (issue #580 AC4);
+    # the longest call is reported on the heartbeat.
+    for pr in $(bounded_child "pr-list" gh pr list -R "$REPO" --state open --json number,isDraft,labels \
         --jq '.[] | select(.isDraft|not) | select([.labels[].name] | index("partial") | not) | .number'); do
         # Protected class is merged only by the operator: a PR that changes
         # the specification or the protected surface waits even when green.
         # Check the PR's files once per round; a protected PR is logged once
         # and skipped, never rebased or merged (Dec 2026: the watch merged a
         # spec PR because this check was missing after a rig update).
-        protected_files=$(gh pr view "$pr" -R "$REPO" --json files \
-            --jq '[.files[].path] | map(select(test("^(dev-org-specification\\.md$|spec/|suite/|generations/)"))) | join(",")' 2>/dev/null)
+        protected_files=$(bounded_child "pr-view-files" gh pr view "$pr" -R "$REPO" --json files \
+            --jq '[.files[].path] | map(select(test("^(dev-org-specification\\.md$|spec/|suite/|generations/)"))) | join(",")')
         if [ -n "$protected_files" ]; then
             if ! grep -q "^$pr protected" "$CONFLICT_LIST" 2>/dev/null; then
                 echo "$pr protected" >>"$CONFLICT_LIST"
@@ -504,12 +673,12 @@ merge_green_prs() {
             # rebase before the operator could merge). The operator's
             # exclusive merge right is untouched — only merge is skipped
             # here, never the rebase.
-            state=$(gh pr view "$pr" -R "$REPO" --json mergeStateStatus,headRefName --jq '{s:.mergeStateStatus,b:.headRefName}' 2>/dev/null)
+            state=$(bounded_child "pr-view-state" gh pr view "$pr" -R "$REPO" --json mergeStateStatus,headRefName --jq '{s:.mergeStateStatus,b:.headRefName}')
             merge_state=$(printf '%s' "$state" | sed -n 's/.*"s": *"\([^"]*\)".*/\1/p')
             branch=$(printf '%s' "$state" | sed -n 's/.*"b": *"\([^"]*\)".*/\1/p')
             case "$merge_state" in
                 BEHIND|DIRTY)
-                    if rebase_branch "$branch"; then
+                    if bounded_child "rebase" rebase_branch "$branch"; then
                         sed -i "/^$pr /d" "$CONFLICT_LIST" 2>/dev/null  # the conflict cleared
                         log "rebased protected $pr on main (operator still merges)"
                     else
@@ -526,7 +695,7 @@ merge_green_prs() {
         if [ -n "$retry_at" ] && [ "$now" -lt "$retry_at" ]; then
             continue
         fi
-        state=$(gh pr view "$pr" -R "$REPO" --json mergeStateStatus,headRefName --jq '{s:.mergeStateStatus,b:.headRefName}' 2>/dev/null)
+        state=$(bounded_child "pr-view-state" gh pr view "$pr" -R "$REPO" --json mergeStateStatus,headRefName --jq '{s:.mergeStateStatus,b:.headRefName}')
         merge_state=$(printf '%s' "$state" | sed -n 's/.*"s": *"\([^"]*\)".*/\1/p')
         branch=$(printf '%s' "$state" | sed -n 's/.*"b": *"\([^"]*\)".*/\1/p')
         case "$merge_state" in
@@ -535,7 +704,7 @@ merge_green_prs() {
                     continue  # bound reached; leave the rest for the next call
                 fi
                 rebases_done=$((rebases_done + 1))
-                if rebase_branch "$branch"; then
+                if bounded_child "rebase" rebase_branch "$branch"; then
                     sed -i "/^$pr /d" "$CONFLICT_LIST" 2>/dev/null  # the conflict cleared
                 else
                     # A PR whose issue was just delivered is a fresh, done
@@ -557,12 +726,13 @@ merge_green_prs() {
                 continue
                 ;;
         esac
-        if gh pr checks "$pr" -R "$REPO" >/dev/null 2>&1 \
+        if bounded_child "pr-checks" gh pr checks "$pr" -R "$REPO" >/dev/null 2>&1 \
             && [ "$merge_state" = "CLEAN" ]; then
-            gh pr merge "$pr" -R "$REPO" --rebase --delete-branch >>"$LOG" 2>&1 \
+            bounded_child "pr-merge" gh pr merge "$pr" -R "$REPO" --rebase --delete-branch >>"$LOG" 2>&1 \
                 && log "merged PR #$pr"
         fi
     done
+    merge_heartbeat  # the pass ran: write the heartbeat (issue #580 AC1)
 }
 
 log "night watch up (interval ${INTERVAL}s)"
@@ -588,37 +758,56 @@ if [ "${1:-}" = "--health" ]; then
     ensure_gh_healthy
     # Test hook: a health test never calls gh or merges (NIGHT_WATCH_NO_START=1).
     # A real health call whose watch died merges the open green PRs once, the
-    # loop-repair task of the watch's main round.
+    # loop-repair task of the watch's main round (and heartbeats the pass).
     if [ "$watch_alive" = false ] && [ "${NIGHT_WATCH_NO_START:-0}" != "1" ]; then
         merge_green_prs 2 >/dev/null 2>&1
+        merge_heartbeat
+    fi
+    # The operator's window into the rig must also catch a merge pass that went
+    # silent *while the watch is alive*: a wedged merge pass (a hung child, a
+    # stuck process) would otherwise look healthy to everyone (issue #580
+    # AC1/AC3). A silent pass with open PRs and no BLOCKED restarts the watch.
+    if merge_pass_silent; then
+        restart_running_watch "no merge pass in >${MERGE_SILENT_AFTER_S}s with open PRs"
     fi
     # A blockage (grinding, disk, aborted branches) must be visible to every
     # health call, not only the loop's own rounds — the health call is the
     # operator's 30-minute window into the rig.
-    check_blockage || blocked=true
+    bounded_child "blockage" check_blockage || blocked=true
 
     now=$(date '+%H:%M')
     loop_pid=$(pgrep -f "$LOOP_PATTERN" | head -1 || echo dead)
     last_epoch=$(last_event_epoch)
     last=$( [ "$last_epoch" -gt 0 ] && date -d @"$last_epoch" '+%H:%M:%S' || echo none)
+    merge_last=$(merge_last_pass_epoch)
+    merge_last_txt=$( [ "$merge_last" -gt 0 ] && date -d @"$merge_last" '+%H:%M:%S' || echo none)
     gh_status="gh-ok"
     if gh_hung; then gh_status="gh-hung"; fi
     if [ "${blocked:-false}" = true ]; then
-        printf '%s health: loop=%s last_event=%s %s BLOCKED (see %s)\n' "$now" "$loop_pid" "$last" "$gh_status" "$BLOCKED_FILE" >>"$LOG"
-        echo "night-watch health: loop=$loop_pid last_event=$last gh=$gh_status BLOCKED (see $BLOCKED_FILE)"
+        printf '%s health: loop=%s last_event=%s merge_pass=%s %s BLOCKED (see %s)\n' "$now" "$loop_pid" "$last" "$merge_last_txt" "$gh_status" "$BLOCKED_FILE" >>"$LOG"
+        echo "night-watch health: loop=$loop_pid last_event=$last merge_pass=$merge_last_txt gh=$gh_status BLOCKED (see $BLOCKED_FILE)"
     else
-        printf '%s health: loop=%s last_event=%s %s\n' "$now" "$loop_pid" "$last" "$gh_status" >>"$LOG"
-        echo "night-watch health: loop=$loop_pid last_event=$last gh=$gh_status"
+        printf '%s health: loop=%s last_event=%s merge_pass=%s %s\n' "$now" "$loop_pid" "$last" "$merge_last_txt" "$gh_status" >>"$LOG"
+        echo "night-watch health: loop=$loop_pid last_event=$last merge_pass=$merge_last_txt gh=$gh_status"
     fi
     exit 0
 fi
 while true; do
     ensure_loop_healthy
+    # A merge pass fault-silent past the bound (while not blocked, with open
+    # non-draft PRs) restarts the watch itself: silence is a fault the same
+    # intervention fixes once, never a human's job again (issue #580 AC1/AC2).
+    if merge_pass_silent; then
+        watch_restart_self "no merge pass in >${MERGE_SILENT_AFTER_S}s with open PRs"
+    fi
     # Keep gh reachable (probe, self-heal, or BLOCKED) before any board read
     # or merge this round (BC2).
     ensure_gh_healthy
-    merge_green_prs  # unlimited: the loop may rebase everything
-    check_blockage
+    merge_green_prs  # unlimited: the loop may rebase everything (heartbeats itself)
+    # The blockage check is one per-cycle child call under a bound, so a hung
+    # night-blockage.sh child cannot stall the cycle silently (issue #580 AC4);
+    # the longest call is on the heartbeat for the health screen.
+    bounded_child "blockage" check_blockage
     # Keep the log bounded: a long night writes a lot.
     if [ "$(wc -l <"$LOG" 2>/dev/null || echo 0)" -gt "$LOG_CAP_LINES" ]; then
         tail -n "$LOG_CAP_LINES" "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"

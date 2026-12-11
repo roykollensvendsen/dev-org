@@ -232,3 +232,176 @@ def test_e2e_smoke_loop_picks_watch_survives_gh_answers_no_blocked(tmp_path) -> 
     report = tmp_path / "self-heal.jsonl"
     if report.exists():
         assert report.read_text(encoding="utf-8").strip() == ""
+
+
+# ---------------------------------------------------------------------------
+# t-GH-580: the merge pass heartbeats, and a silent pass restarts and is logged
+# ---------------------------------------------------------------------------
+# The watch's merge pass had no tripwire: a pass that never ran looked healthy
+# to every liveness check (Dec 09: PR #577 behind with green checks, silent
+# 15:42-19:52). Each test pins the pass's new heartbeat and stuck-kill with a
+# fake clock (``now_s``), so the bound is proven without waiting it out.
+
+
+def _watch_harness(  # noqa: PLR0913 - one keyword per scenario knob
+    tmp_path,
+    *,
+    heartbeat: str = "",
+    clock: int = 2000,
+    has_prs: bool = True,
+    blocked: bool = False,
+    extra: tuple[str, ...] = (),
+) -> str:
+    """Splice the watch's functions with a fake clock, heartbeat and PR gate.
+
+    ``now_s`` (the clock seam) is pinned to ``clock`` and ``open_non_draft_prs_
+    exist`` reports whether there is merge work, exactly the two facts the
+    silence bound reads. Nothing touches the real rig: the heartbeat,
+    BLOCKED, log and self-heal report all live under ``tmp_path``.
+    """
+    funcs = watch_funcs()
+    hb = tmp_path / "night-watch-heartbeat"
+    if heartbeat:
+        hb.write_text(heartbeat, encoding="utf-8")
+    script = sourced(
+        funcs,
+        f'MERGE_PASS_HEARTBEAT="{hb}"',
+        f'BLOCKED_FILE="{tmp_path}/BLOCKED.md"',
+        f'LOG="{tmp_path}/night-watch.log"',
+        f'SELF_HEAL_REPORT="{tmp_path}/self-heal.jsonl"',
+        f"now_s() {{ echo {clock}; }}",
+        f"open_non_draft_prs_exist() {{ {'return 0;' if has_prs else 'return 1;'} }}",
+        'REPO="owner/repo"',
+        *extra,
+    )
+    if blocked:
+        (tmp_path / "BLOCKED.md").write_text("DEV-ORG BLOCKED\n", encoding="utf-8")
+    return script
+
+
+def test_a_recent_merge_pass_is_not_silent(tmp_path) -> None:
+    """Green: a pass that ran within the bound is not a fault."""
+    script = _watch_harness(tmp_path, heartbeat="last_pass_ts=1990\n", clock=2000, has_prs=True)  # 10s < 900s
+    result = run_bash(script + "\nmerge_pass_silent && echo SILENT || echo SAFE\n")
+    assert result.returncode == 0
+    assert "SAFE" in result.stdout  # recent: not a fault
+
+
+def test_a_merge_pass_silent_past_the_bound_with_open_prs_is_a_fault(tmp_path) -> None:
+    """Red: a pass silent past the bound (not blocked, with open PRs) is a fault."""
+    script = _watch_harness(
+        tmp_path,
+        heartbeat="last_pass_ts=1050\n",  # 950s > the 900s bound at clock 2000
+        clock=2000,
+        has_prs=True,
+    )
+    result = run_bash(script + "\nmerge_pass_silent && echo SILENT || echo SAFE\n")
+    assert result.returncode == 0
+    assert "SILENT" in result.stdout  # the Dec 09 silence is now a fault
+
+
+def test_a_silent_merge_pass_while_blocked_is_not_a_fault(tmp_path) -> None:
+    """A blocked night is expected silence: no restart, no false alarm."""
+    script = _watch_harness(tmp_path, heartbeat="last_pass_ts=1050\n", clock=2000, has_prs=True, blocked=True)
+    result = run_bash(script + "\nmerge_pass_silent && echo SILENT || echo BLOCKED-OK\n")
+    assert result.returncode == 0
+    assert "BLOCKED-OK" in result.stdout  # blocked: silence is expected
+
+
+def test_a_silent_merge_pass_with_no_merge_work_is_not_a_fault(tmp_path) -> None:
+    """No open non-draft PRs means a quiet pass is normal, not a fault."""
+    script = _watch_harness(tmp_path, heartbeat="last_pass_ts=1050\n", clock=2000, has_prs=False)
+    result = run_bash(script + "\nmerge_pass_silent && echo SILENT || echo NO-PRS-OK\n")
+    assert result.returncode == 0
+    assert "NO-PRS-OK" in result.stdout  # nothing to merge: not a fault
+
+
+def test_a_fresh_watch_with_no_heartbeat_is_not_immediately_silent(tmp_path) -> None:
+    """A fresh start has no heartbeat yet: it must not be re-judged silent."""
+    script = _watch_harness(tmp_path, heartbeat="", clock=2000, has_prs=True)
+    result = run_bash(script + "\nmerge_pass_silent && echo SILENT || echo FRESH-OK\n")
+    assert result.returncode == 0
+    assert "FRESH-OK" in result.stdout
+
+
+def test_a_silent_merge_pass_restarts_and_logs_loudly(tmp_path) -> None:
+    """A fault-silent pass restarts the watch, logs loudly and records the heal.
+
+    The fresh watch reconciles a fresh heartbeat (so its first pass is not
+    instantly re-judged), the silence lands on night-watch.log, and the
+    self-heal report the morning scan reads carries a ``merge-pass`` class.
+    """
+    hb = tmp_path / "night-watch-heartbeat"
+    hb.write_text("last_pass_ts=1050\nlongest_call_s=30\nlongest_call=rebase\n", encoding="utf-8")
+    script = _watch_harness(
+        tmp_path,
+        heartbeat="last_pass_ts=1050\n",
+        clock=2000,
+        has_prs=True,
+        extra=(
+            f'DEV_ORG_HOME="{tmp_path}"',
+            # The health path's restart replaces the running bare watch: a stub
+            # reports one pid, kill only records, nohup is a no-op here.
+            "pgrep() { echo 4242; }",
+            'kill() { echo "kill $*"; }',
+            "nohup() { :; }",
+        ),
+    )
+    script += (
+        '\nrestart_running_watch "no merge pass in >900s with open PRs"\n'
+        'echo "--- log:"\ncat "$LOG"\n'
+        'echo "--- heal:"\ncat "$SELF_HEAL_REPORT"\n'
+        'echo "--- heartbeat:"\ncat "$MERGE_PASS_HEARTBEAT"\n'
+    )
+    result = run_bash(script)
+
+    assert result.returncode == 0
+    # The silence is logged loudly on night-watch.log.
+    assert "merge pass silent" in result.stdout
+    # The morning report (self-heal report) carries the merge-pass class.
+    heal = (tmp_path / "self-heal.jsonl").read_text(encoding="utf-8")
+    entry = json.loads(heal.splitlines()[0])
+    assert entry["class"] == "merge-pass"
+    assert "restarted the watch on a silent merge pass" in entry["action"]
+    assert "no merge pass in >900s" in entry["detail"]
+    # The fresh watch reconciles fresh state: a fresh heartbeat now.
+    heartbeat = hb.read_text(encoding="utf-8")
+    assert "last_pass_ts=2000" in heartbeat
+    assert "longest_call_s=0" in heartbeat
+
+
+def test_the_heartbeat_names_the_longest_bounded_call(tmp_path) -> None:
+    """AC4: the heartbeat reports the longest running per-cycle child call.
+
+    A hung night-blockage.sh child stalled the cycle for hours while the loop
+    was dead. Each child call now runs under a bound and is timed; the longest
+    lands on the heartbeat so the health screen can name the hung call.
+    """
+    funcs = watch_funcs()
+    hb = tmp_path / "night-watch-heartbeat"
+    ck = tmp_path / "clock"
+    ck.write_text("2000\n", encoding="utf-8")
+    script = sourced(
+        funcs,
+        f'MERGE_PASS_HEARTBEAT="{hb}"',
+        f'LOG="{tmp_path}/night-watch.log"',
+        # An advancing fake clock, so each bounded call measures a real duration
+        # and the longest one wins. The counter lives on disk because ``now_s``
+        # runs in a subshell (command substitution); a shell variable would not
+        # persist.
+        f'now_s() {{ local v=$(( $(cat "{ck}") + 5 )); echo $v > "{ck}"; echo $v; }}',
+        # A no-op timeout so the bounded call runs and is timed through it.
+        'timeout() { shift; "$@"; }',
+    )
+    script += (
+        '\nbounded_child "blockage" true\n'
+        'bounded_child "pr-list" true\n'
+        "merge_heartbeat\n"
+        'cat "$MERGE_PASS_HEARTBEAT"\n'
+    )
+    result = run_bash(script)
+    assert result.returncode == 0
+    lines = {line.split("=", 1)[0]: line.split("=", 1)[1] for line in result.stdout.splitlines()}
+    assert lines["longest_call_s"].isdigit()
+    assert int(lines["longest_call_s"]) > 0  # a real duration was recorded
+    assert lines["longest_call"] in {"blockage", "pr-list"}

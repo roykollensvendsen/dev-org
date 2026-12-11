@@ -386,3 +386,152 @@ def test_blocked_notice_is_red_above_everything():
     )
     assert "BLOCKED:" in plain[0]
     assert "\033[" not in plain[0]  # a pipe still carries the word, never an escape
+
+
+# --------------------------------------------------------------------------
+# Row 4b (issue #580): when did the watch's merge pass last run?
+# --------------------------------------------------------------------------
+
+
+def _merge(
+    *,
+    last: int | None = None,
+    silent: bool = False,
+    call_s: int = 0,
+    call: str = "",
+) -> health.MergePass:
+    """One merge-pass heartbeat for the render, at the test clock."""
+    return health.MergePass(
+        last_ts=last,
+        silent_bound_s=900,
+        longest_call_s=call_s,
+        longest_call=call,
+        silent=silent,
+    )
+
+
+def test_render_names_when_the_merge_pass_last_ran():
+    """The tilsyn's answer: one health screen says when the merge pass last ran.
+
+    The silence used to be invisible — a merge pass that never ran looked
+    healthy. ``dev-org health`` now answers "when did the watch's merge pass
+    last run?" from the heartbeat the watch writes, in the report's own date
+    vocabulary (issue #580 AC3).
+    """
+    merge = _merge(last=NOW.timestamp(), silent=False)
+    out = health.render(
+        sessions=[],
+        issues=[],
+        live=set(),
+        loop_running=True,
+        board_ok=True,
+        blocked=None,
+        repo="roykollensvendsen/dev-org",
+        now=NOW,
+        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001
+        merge=merge,
+    )
+    text = "\n".join(out)
+    assert "merge  last pass" in text  # the row answers the tilsyn's question
+    assert "Dec 2026" in text  # the date, in the shared vocabulary
+
+
+def test_a_silent_merge_pass_turns_the_merge_row_red_and_alarms():
+    """A merge pass silent past its bound with work to merge opens MERGE SILENT.
+
+    The health view must name the fault the watch restarts on, red, and name
+    the longest bounded call so a hung child is visible (issue #580 AC3/AC4).
+    """
+    merge = _merge(last=(NOW.timestamp() - 3000), silent=True, call_s=55, call="blockage")
+    out = health.render(
+        sessions=[],
+        issues=[],
+        live=set(),
+        loop_running=True,
+        board_ok=True,
+        blocked=None,
+        repo="roykollensvendsen/dev-org",
+        now=NOW,
+        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001
+        merge=merge,
+    )
+    text = "\n".join(out)
+    assert "MERGE SILENT:" in out[0]  # the alarm names the fault
+    assert "no pass in >" in text
+    assert "with open PRs" in text
+    assert "longest call blockage" in text  # the hung child is named
+    coloured = health.render(
+        sessions=[],
+        issues=[],
+        live=set(),
+        loop_running=True,
+        board_ok=True,
+        blocked=None,
+        repo="roykollensvendsen/dev-org",
+        now=NOW,
+        style=style_colour(),
+        merge=merge,
+    )
+    assert "\033[31m" in coloured[0]  # the alarm is red
+
+
+def test_merge_silent_yields_to_blocked_and_loop_down_in_the_alarm_order():
+    """BLOCKED and LOOP DOWN come before MERGE SILENT in the closed alarm list."""
+    merge = _merge(last=0, silent=True, call_s=0, call="")
+    blocked = health.render(
+        sessions=[],
+        issues=[],
+        live=set(),
+        loop_running=True,
+        board_ok=True,
+        blocked="/home/roy/.config/dev-org/BLOCKED.md",
+        repo="roykollensvendsen/dev-org",
+        now=NOW,
+        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001
+        merge=merge,
+    )
+    assert "BLOCKED:" in blocked[0]  # blocked wins the alarm line
+    down = health.render(
+        sessions=[],
+        issues=[],
+        live=set(),
+        loop_running=False,
+        board_ok=True,
+        blocked=None,
+        repo="roykollensvendsen/dev-org",
+        now=NOW,
+        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001
+        merge=merge,
+    )
+    assert "LOOP DOWN:" in down[0]  # a dead loop outranks a silent merge pass
+
+
+def test_the_merge_pass_heartbeat_is_read_from_the_watchs_one_file(monkeypatch, tmp_path) -> None:
+    """The tilsyn's "when did the merge pass last run?" reads the watch's own file.
+
+    Health reads exactly the ``night-watch-heartbeat`` the watch writes after
+    every merge pass, so the answer comes from one command or one file (issue
+    #580 AC3) and never drifts from the watch's own record. An absent heartbeat
+    (a fresh watch) is not yet silent; a heartbeat older than the bound is.
+    """
+    hb = tmp_path / "night-watch-heartbeat"
+    monkeypatch.setattr(health, "MERGE_PASS_HEARTBEAT", hb)
+
+    # Absent file: no last time, never a fabricated silence (a fresh watch).
+    fresh = health._merge_pass_heartbeat(now=NOW)  # noqa: SLF001
+    assert fresh.last_ts is None
+    assert fresh.silent is False
+
+    # A recent pass within the bound: not silent.
+    body = f"last_pass_ts={NOW.timestamp()}\nlongest_call_s=12\nlongest_call=blockage\n"
+    hb.write_text(body, encoding="utf-8")
+    recent = health._merge_pass_heartbeat(now=NOW)  # noqa: SLF001
+    assert recent.last_ts == NOW.timestamp()
+    assert recent.silent is False
+    assert recent.longest_call == "blockage"
+    assert recent.longest_call_s == 12
+
+    # A pass silent past the bound: silent (the fault the watch restarts on).
+    hb.write_text(f"last_pass_ts={NOW.timestamp() - 3000}\n", encoding="utf-8")
+    silent = health._merge_pass_heartbeat(now=NOW)  # noqa: SLF001
+    assert silent.silent is True

@@ -39,6 +39,7 @@ advances when `dev-org reconstruct` runs (issue #619 makes the ingestion continu
 | Loop refuses everything, `loop.refused` (stale_checkout) | Rig checkout is behind origin/main | trace: `loop.refused stale_checkout` | Sync the rig (fetch FIRST, then ff), then the watch's code-advance restart fires at the boundary |
 | Watch "lives" but never starts the loop; corrupted ghost ids in its log | A long-running watch read a replaced night-watch.sh | watch says `restart waited for GH-` (empty id) | Restart the watch after any sync that changes the script (tilsyn step 0 rule); self-heal in #601 |
 | Startup works, death repeats hourly | The stale stop-marker from a `dev-org interrupt` that killed loops never consumed | loop stops at its first boundary | Consume/clear the marker; check `~/.local/state/dev-org/loop-stop` |
+| Watch is alive yet its merge pass never runs; a PR sits behind with green checks | A wedged merge pass (a hung child, a stuck process) that process liveness never catches | `last_pass_ts` in `~/.config/dev-org/night-watch-heartbeat` older than 15m while not BLOCKED with open PRs | Nothing: the watch self-restarts on the silent pass and logs it (`merge pass silent` in night-watch.log + a `merge-pass` self-heal line); `dev-org health` shows `MERGE SILENT:` and the longest bounded child call |
 | Every delivery bounces with the same error line | Missing engine key line in `keys.env` (ADR-DEV-025/#436) | `no engine key is set` + `why:` names the line | Add `NAME_API_KEY=<value>` to `~/.config/dev-org/keys.env` (600); preflight in #484 |
 | Postgres down, follow falls back with ghost sessions | Disk full ('no space left on device') | journalctl -u postgresql: "could not extend file" | Free disk (prune dead worktrees), `sudo systemctl start postgresql`; tilsyn 1b |
 
@@ -71,7 +72,11 @@ line. Then start; never start a second loop while one runs (the pick/deliver bou
 - **`code --wait` never closes headless** — any manual `git rebase --continue` must carry
   `GIT_EDITOR=true … -c core.hooksPath=/dev/null -c core.editor=true`.
 - **Hidden trap in state files** — the loop stop marker lives at `~/.local/state/dev-org/loop-stop`;
-  the code-advance state at `~/.config/dev-org/loop-code-state` (one field per line).
+  the code-advance state at `~/.config/dev-org/loop-code-state` (one field per line);
+  and the watch's merge-pass heartbeat at `~/.config/dev-org/night-watch-heartbeat`
+  (`last_pass_ts`, `longest_call_s`, `longest_call`, written after every merge pass).
+  "When did the watch's merge pass last run?" is answered by `dev-org health` (merge row)
+  or by reading that one file.
 - **The window between "loop died" and "watch restarts"** — the watch refuses to start over anything
   that looks like a live session; that liveness rule is process-based (issue #601 makes sessions
   live only while their loop process is alive).
