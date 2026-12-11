@@ -114,6 +114,10 @@ def _log(args: argparse.Namespace) -> int:
         # The page of an unreadable log is the error itself (LOG-R8): only
         # the error of CLI-R18, and the exit code 3.
         raise _unreadable(store, error) from None
+    # A torn tail — a final line a kill left with no trailing newline — is
+    # skipped by the reader, which warns once and reads the rest (LOG-R32).
+    if store.torn_tail_dropped:
+        cli_shell.warning("the log ends with a line that cannot be read; the events before it are shown")
     read_at = datetime.now(UTC).astimezone()
     narrow = bool(getattr(args, "narrow", False)) or _width() < log_view.STANDARD_WIDTH
     color = _terminal() and "NO_COLOR" not in os.environ
