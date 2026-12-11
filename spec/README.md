@@ -172,15 +172,15 @@ by hand.
 | Page | Rules built | Rules target | Examples built | Examples target | Open decisions | Settled decisions |
 |---|---|---|---|---|---|---|
 | [black-box.md](black-box.md) | 0 | 7 | 0 | 2 | 2 | 0 |
-| [delivery.md](delivery.md) | 4 | 44 | 0 | 20 | 11 | 2 |
-| [generations.md](generations.md) | 0 | 47 | 0 | 19 | 9 | 4 |
-| [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 2 | 41 | 0 | 16 | 7 | 5 |
-| [surfaces/command-line.md](surfaces/command-line.md) | 14 | 25 | 1 | 29 | 6 | 1 |
-| [surfaces/commits-and-pull-requests.md](surfaces/commits-and-pull-requests.md) | 1 | 29 | 0 | 20 | 6 | 3 |
-| [surfaces/log.md](surfaces/log.md) | 23 | 1 | 3 | 16 | 4 | 0 |
-| [surfaces/tmux.md](surfaces/tmux.md) | 1 | 29 | 0 | 22 | 6 | 1 |
-| [surfaces/voice.md](surfaces/voice.md) | 0 | 36 | 0 | 27 | 5 | 3 |
-| **All pages** | **45** | **259** | **4** | **171** | **56** | **19** |
+| [delivery.md](delivery.md) | 4 | 53 | 0 | 20 | 11 | 2 |
+| [generations.md](generations.md) | 0 | 55 | 0 | 19 | 9 | 5 |
+| [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 3 | 48 | 0 | 16 | 9 | 4 |
+| [surfaces/command-line.md](surfaces/command-line.md) | 14 | 35 | 1 | 29 | 6 | 1 |
+| [surfaces/commits-and-pull-requests.md](surfaces/commits-and-pull-requests.md) | 1 | 33 | 0 | 20 | 6 | 3 |
+| [surfaces/log.md](surfaces/log.md) | 19 | 14 | 3 | 16 | 4 | 0 |
+| [surfaces/tmux.md](surfaces/tmux.md) | 1 | 30 | 0 | 22 | 6 | 1 |
+| [surfaces/voice.md](surfaces/voice.md) | 0 | 36 | 0 | 27 | 3 | 5 |
+| **All pages** | **42** | **311** | **4** | **171** | **56** | **21** |
 <!-- counts:end -->
 
 ## The principles every page follows

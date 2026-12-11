@@ -338,7 +338,7 @@ one `code` value.
   stopped.
 - A guard that refuses, as when `dev-org deliver 14` waits for #12, exits 1
   with `code` `wrong_state` and the guard's `reason`. It is not exit code 4.
-- Ctrl-C at the end of a following view exits 0 (LOG-R19).
+- Ctrl-C ends any long-running command with exit 130, and no traceback (LOG-R19, CLI-R42).
 - A command with codes of its own lists them on its page, such as `attach`
   on the tmux page.
 

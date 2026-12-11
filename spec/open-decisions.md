@@ -90,8 +90,6 @@ voice bridge, which is a program of its own.
 | [OD-VOICE-1](surfaces/voice.md) | How the assistant reaches dev-org | A dev-org plug-in in the operator's voice bridge: one more process, no public address | The assistant connects to dev-org directly, with its own address, sign-in and tool server | Default: the bridge loads one more plug-in. Alternative: no |
 | [OD-VOICE-3](surfaces/voice.md) | Where the plug-in lives | In the dev-org repository, installed for the bridge from a clean copy dev-org owns, never from the checkout the loop runs from | A repository of its own, as the bridge's other plug-ins have | No |
 | [OD-VOICE-4](surfaces/voice.md) | The language of what is said and passed on | Every `say` is in English and the assistant speaks it in the operator's language; `text` is passed as spoken | `say` texts in the operator's language, kept outside the tracked files; or the assistant translates `text` into English | No |
-| [OD-VOICE-5](surfaces/voice.md) | Which session leads dev-org for the words lane | One lead session that dev-org starts, of a kind the bridge can reach, with an address the bridge knows | No words lane in this generation; such matters wait for a terminal | Default: the bridge is given the lead session's address. Alternative: no |
-| [OD-VOICE-7](surfaces/voice.md) | How news of a new need reaches the phone | dev-org hands the bridge one news item, through a new way for a plug-in to add to the bridge's news | No push: the assistant calls `devorg_whats_new` whenever it reads the news; or the lead session sends the item as a reply | Default: yes, a new way for a plug-in to add news. Alternatives: no |
 
 ### The board and issues
 
@@ -99,11 +97,13 @@ voice bridge, which is a program of its own.
 |---|---|---|---|
 | [OD-BOARD-2](surfaces/board-and-issues.md) | Lines in the body, or GitHub's own sub-issues and dependency links | Lines in the body (`Part of epic #10`, `## Depends on`) | GitHub's links are the source and the body lines go; whether dev-org's identity may set them is not verified |
 | [OD-BOARD-4](surfaces/board-and-issues.md) | Whether an iteration is a milestone | Yes, a milestone `Iteration <n>` that the operator sets; an epic is an outcome with a cap on its open children | One epic collects the slices of an iteration, with no cap |
+| [OD-BOARD-5](surfaces/board-and-issues.md) | How an issue chooses its engine, now that OpenCode and Claude Code are both engines | A label `engine:<name>`, or `--engine` for one delivery; otherwise the engine the settings name | The loop chooses by itself, for example by kind of work |
 | [OD-BOARD-6](surfaces/board-and-issues.md) | Whether the counts of a slice are a gate or a note | A note: an issue over a count is shown as large and may still be picked; a missing priority stays a fault | A gate, so such an issue cannot be ready; apart from that, a missing priority could sort last, as today |
 | [OD-BOARD-7](surfaces/board-and-issues.md) | Whether a reply on the issue is an answer | No; answer with `dev-org answer` or by voice, or reply and take `needs:human` off by hand | A reply from the operator's own login takes the label off by itself |
 | [OD-BOARD-8](surfaces/board-and-issues.md) | Whether an issue that waits rises in the order | No aging: priority, then issue number | Aging, as ADR-DEV-023 decided, with a step measured in days |
 | [OD-BOARD-9](surfaces/board-and-issues.md) | Which columns the project board has | Six: `Needs you`, `Running`, `Checking`, `Ready`, `Waiting`, `Done` | The five of the old specification, or today's three, kept true by dev-org |
 | [OD-BOARD-11](surfaces/board-and-issues.md) | Whether a policy label still holds an issue back | No: the label informs, and a protected change waits for the operator at the merge (DEL-R22) | As today, `area:policy` holds the issue before any engine runs |
+| [OD-BOARD-13](surfaces/board-and-issues.md) | Whether an issue takes the priority of the work that waits for it | No: its own priority, then its number | Inheritance, as an earlier delivery built |
 
 ### Commits and pull requests
 
@@ -137,7 +137,6 @@ voice bridge, which is a program of its own.
 | Decision | Question | Default | Alternative |
 |---|---|---|---|
 | [OD-GEN-2](generations.md) | What the builder may read | The frozen specification, the open part of the suite and the reference project; each request for the old source is a recorded defect | The builder reads the old source freely |
-| [OD-GEN-3](generations.md) | Who decides the switch | The owner, every time, at the command line | dev-org switches when the scorecard says qualified, and goes back by itself when its own check fails |
 | [OD-GEN-4](generations.md) | Whether part of the suite is held out | Yes, a small part on a second project, kept on a machine the hub's user cannot read | Nothing is held out |
 | [OD-GEN-6](generations.md) | A second engine as a cross-check | Not in the build of generation 2; a second model family answers the blind questions instead | A second engine builds five slices of every build, and each visible difference is a defect |
 | [OD-GEN-9](generations.md) | How a program version names its generation | The first number is the generation; generation 1 is tagged `1.0.0` before it builds anything | Versions count on as today, and only the record names the generation |
@@ -145,6 +144,7 @@ voice bridge, which is a program of its own.
 | [OD-GEN-11](generations.md) | How the switch is carried out | Four lines by hand; for some minutes no new work is picked | One command with a dry run that checks the record and does the four steps; or both generations run, as section 9.2 of the inside document says |
 | [OD-GEN-12](generations.md) | Whether anyone answers during a pass | Nobody; only the end state and its kind are compared | A scripted operator gives both generations the same answers, and step-ins become a second measure |
 | [OD-GEN-13](generations.md) | Who writes the slices of a build | A session of the parent that reads only the new repository, before the build starts; the owner reads them and marks them ready | The owner's own sessions write them, knowing the old code, and the record says who wrote them |
+| [OD-GEN-14](generations.md) | How the status page is kept true | Each report's pull request rewrites it and the README's status, with counts a program makes | Written by hand when the owner asks, as today |
 
 ## A choice that has no page of its own yet
 
@@ -210,7 +210,7 @@ pages are written to it.
 2. **Whether routine work waits for you** ([OD-BOARD-3 and OD-BOARD-10](surfaces/board-and-issues.md)). Only the operator marks an issue ready. dev-org adds `ready` only to the slices of a split the operator approved with `dev-org approve`, and a split waits for that yes.
 3. **What a delivery's tmux window shows** ([OD-TMUX-2](surfaces/tmux.md)). dev-org's view, drawn from the log. The operator speaks to a delivery with `dev-org say`, from any shell.
 4. **What you may change by voice** ([OD-VOICE-2, OD-VOICE-6 and OD-VOICE-8](surfaces/voice.md)). Look and steer: answer a question, say words to a running delivery, start and stop the loop, each after a read-back and a clear yes. The yes calls the same tool again with its code. Nothing that decides is done by voice. Steering waits until the voice bridge marks which calls come from the voice, a change to the bridge.
-5. **Which engine does which work** ([OD-BOARD-5](surfaces/board-and-issues.md)). An issue chooses neither its engine nor its model. Every issue is delivered by the engine and model of the project's settings, and only the operator names another model for one run, with `--model` (DEL-R41). The issue template has no `Size:`, `Parallel:` or `Executor:` line, and such a line means nothing.
+5. **Which engine does which work** ([OD-BOARD-5](surfaces/board-and-issues.md)). Reopened on 11 December: OpenCode and Claude Code are both engines in this generation, and how an issue chooses one is open again.
 6. **How often dev-org tries before it asks you** ([OD-DEL-5](delivery.md)). Three failed attempts on an issue, each with at most 30 minutes of engine time. Then the issue needs the operator, of kind `stopped`.
 7. **Labels or board columns** ([OD-BOARD-1](surfaces/board-and-issues.md)). Labels steer. The board is a display that dev-org keeps, and a card dragged by hand is put back.
 8. **How heavy a new generation is** ([OD-GEN-1, OD-GEN-5 and OD-GEN-7](generations.md)). A fresh build in a new repository with no code, which the owner creates, after a cheap trial that builds `status` and `log`. The budget is 200 attempts, 14 days and a money cap the owner names. A candidate still counts as at least as good when it does worse on at most one delivery in ten.
@@ -220,6 +220,12 @@ pages are written to it.
 12. **The layout of your own pull requests** ([OD-GIT-3](surfaces/commits-and-pull-requests.md)). One layout since 11 December. The owner's sessions follow the commits page as dev-org does, with the same trailers on every commit.
 
 13. **What generation 2 leaves out** ([OD-GEN-8](generations.md)). The seven things under GEN-R45 stay out; rented machines stay, and the nine commands outside the daily surface stay, named in the help (CLI-R34, CLI-E12). Settled with the original twelve on 4 December 2026.
+
+On 11 December 2026 the owner settled three more, and reopened OD-BOARD-5:
+
+14. **Who switches to a new generation** ([OD-GEN-3](generations.md)). The owner, every time. A new generation never switches itself.
+15. **Which session leads the words lane** ([OD-VOICE-5](surfaces/voice.md)). One OpenCode lead session, reached over its own HTTP surface, as the code builds it.
+16. **How news of a need reaches the phone** ([OD-VOICE-7](surfaces/voice.md)). dev-org hands the bridge one news item, as the code builds it on dev-org's side.
 
 Three of these ask something more of the owner later: the money cap of a
 generation's budget (OD-GEN-5), the new repository for a fresh build
