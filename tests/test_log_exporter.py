@@ -202,6 +202,7 @@ def test_the_gateway_reading_never_fails_the_delivery() -> None:
     measure returns an all-unknown work instead, which the loop records as a
     delivered event without a measured work figure.
     """
+
     def exploding(_: object) -> DeliveryWork:
         message = "gateway: connection refused"
         raise RuntimeError(message)
@@ -213,6 +214,7 @@ def test_the_gateway_reading_never_fails_the_delivery() -> None:
 
 def test_a_partial_gateway_reply_is_partial_not_a_guess() -> None:
     """Parts the gateway did not report stay unknown, never filled with a zero."""
+
     def partial(_: object) -> DeliveryWork:
         return DeliveryWork(commits=None, diff=DeliveryDiff(files=1, additions=None, deletions=None))
 
