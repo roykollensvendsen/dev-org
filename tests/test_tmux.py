@@ -8,10 +8,14 @@ comes from WorkView's own staleness/status data, never a separate guess.
 
 from __future__ import annotations
 
+import argparse
 from datetime import UTC, datetime, timedelta, timezone
 
-from dev_org import cli, cli_view
+import pytest
+
+from dev_org import cli, cli_shell, cli_view
 from dev_org.cli import _event_from_trace
+from dev_org.commands import attach as _attach_cmd
 from dev_org.commands.tmux import _tmux_state
 from dev_org.core import tmux_views
 from dev_org.core.log import make_record
@@ -1564,3 +1568,102 @@ def test_the_overview_pane_command_redraws_in_place() -> None:
     assert "'status'" in command
     assert "render_overview" in command  # the same shrink policy the tests check
     assert "sleep 5" in command
+
+
+# ---------------------------------------------------------------------------
+# dev-org attach (issue #412, TMUX-R21, R25, R28)
+# ---------------------------------------------------------------------------
+
+
+class _FakeAttachTmux:
+    """A TmuxSessions double that records commands and simulates a private server.
+
+    It answers has-session/show-options like a server with no ``devorg``
+    session by default, so attach's reconcile can lay its own frame without a
+    real terminal.
+    """
+
+    def __init__(self, *, devorg_present: bool = False, owned: bool = True) -> None:
+        self.devorg_present = devorg_present
+        self.owned = owned
+        self.commands: list[list[str]] = []
+        self.reconcile_calls: list[list[int]] = []
+
+    def devorg_session_present(self) -> bool:
+        return self.devorg_present
+
+    def devorg_owned(self) -> bool:
+        return self.owned
+
+    def delivery_window_id(self, issue: int) -> str | None:  # noqa: ARG002 - a stub that never finds one
+        return None
+
+    def reconcile(self, issues):
+        self.reconcile_calls.append(issues)
+        return [], []
+
+    def run(self, command):
+        self.commands.append(command)
+        return 0, ""
+
+
+def _attach_namespace(issue: str | None = None) -> argparse.Namespace:
+    """A parsed attach namespace, like the real parser builds."""
+    return argparse.Namespace(command="attach", version=False, issue=issue)
+
+
+def test_attach_refuses_without_tmux(monkeypatch) -> None:
+    """TMUX-E11/R28: no tmux (or an old one) is exit 3, reported once."""
+    def no_tmux() -> bool:
+        return False
+
+    monkeypatch.setattr(_attach_cmd, "tmux_available", no_tmux)
+    with pytest.raises(cli_shell.CliError) as err:
+        _attach_cmd.attach(_attach_namespace())
+    assert err.value.exit == int(cli_shell.Exit.UNREACHABLE)
+    assert "tmux is not installed" in err.value.message
+
+
+def test_attach_rejects_an_argument_that_is_not_an_issue_number(monkeypatch) -> None:
+    """A non-numeric argument after attach is typed wrongly (exit 2)."""
+    def has_tmux() -> bool:
+        return True
+
+    monkeypatch.setattr(_attach_cmd, "tmux_available", has_tmux)
+    with pytest.raises(cli_shell.CliError) as err:
+        _attach_cmd.attach(_attach_namespace("abc"))
+    assert err.value.exit == int(cli_shell.Exit.USAGE)
+
+
+def test_attach_refuses_the_operators_devorg_session(monkeypatch) -> None:
+    """TMUX-E11/R25: a `devorg` without `@devorg` is exit 4, and nothing is moved."""
+    def has_tmux() -> bool:
+        return True
+
+    monkeypatch.setattr(_attach_cmd, "tmux_available", has_tmux)
+    fake = _FakeAttachTmux(devorg_present=True, owned=False)
+    monkeypatch.setattr(_attach_cmd.TmuxSessions, "devorg_session_present", fake.devorg_session_present)
+    monkeypatch.setattr(_attach_cmd.TmuxSessions, "devorg_owned", fake.devorg_owned)
+
+    with pytest.raises(cli_shell.CliError) as err:
+        _attach_cmd.attach(_attach_namespace("13"))
+    assert err.value.exit == int(cli_shell.Exit.NOT_ALLOWED)
+    assert "did not make it" in err.value.message
+
+
+def test_attach_switches_into_devorg_and_reconciles(monkeypatch) -> None:
+    """TMUX-R21: attach reconciles the frame, then switches the calling client."""
+    def has_tmux() -> bool:
+        return True
+
+    monkeypatch.setattr(_attach_cmd, "tmux_available", has_tmux)
+    monkeypatch.setattr(_attach_cmd, "_in_tmux", lambda: True)
+    fake = _FakeAttachTmux()
+    # Let the real TmuxSessions reconcile against the private fake by binding
+    # the command to a single instance we can observe.
+    monkeypatch.setattr(_attach_cmd, "TmuxSessions", lambda: fake)
+
+    code = _attach_cmd.attach(_attach_namespace())
+    assert code == 0
+    assert fake.reconcile_calls == [[]]  # no issue argument: only the frame
+    assert any(c[:2] == ["tmux", "switch-client"] and "=devorg" in c for c in fake.commands)

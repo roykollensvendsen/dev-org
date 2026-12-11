@@ -131,4 +131,22 @@ operator's sessions. This crosses into the work protocol because it is a
 safety rule for the operator's environment, not just a test detail: it applies
 to every worker that ships dev-org work (issue #330).
 
+## Move into dev-org's tmux session
+
+`dev-org attach` puts the one `devorg` session in order (it creates what is
+missing and starts dead views) and then switches the calling client into it,
+or attaches from outside. With an issue it shows that delivery's window,
+opening one if none exists. It changes, moves and closes only what carries
+dev-org's `@devorg` mark, so a session named `devorg` the operator made is the
+operator's and is refused (exit 4); a machine without tmux 3.2 or newer is
+refused too (exit 3). From a pipe or a file — where tmux cannot attach — it
+says so:
+
+```console
+$ dev-org attach
+error: there is no terminal to attach
+  why:  attach needs a terminal tmux can attach
+  next: run dev-org attach in a real terminal
+```
+
 One rule from the registry applies here: a delivery that adds or removes an acceptance test must update the backlog pilot statement in the same PR (#217). This discipline is issue #219.

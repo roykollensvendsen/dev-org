@@ -15,7 +15,14 @@ import subprocess
 
 import pytest
 
-from dev_org.core.tmux_sessions import DEVORG, TmuxSessions
+from dev_org.core.tmux_sessions import (
+    DEVORG,
+    OWNED_MARK,
+    TmuxSessions,
+    tmux_available,
+    tmux_meets_requirements,
+    tmux_version,
+)
 
 
 @pytest.fixture
@@ -657,3 +664,87 @@ def test_status_line_writes_never_touch_the_operators_session(isolated_tmux) -> 
     # The same keys are unset on the operator's session.
     assert _window_option(isolated_tmux, socket, "mine:0", "@devorg_state") == ""
     assert _window_option(isolated_tmux, socket, "mine:0", "@devorg_drawn") == ""
+
+
+def test_devorg_and_its_windows_carry_the_ownership_mark(isolated_tmux) -> None:
+    """TMUX-R25: the session and every window dev-org makes carry `@devorg`."""
+    service, socket = _bound(isolated_tmux)
+    service.ensure_devorg_frame()
+    window_id, diag = service.ensure_issue_window(13)
+    assert diag == []
+    assert window_id is not None
+    assert _session_option(isolated_tmux, socket, DEVORG, "@devorg") == OWNED_MARK
+    assert _window_option(isolated_tmux, socket, f"devorg:{window_id}", "@devorg") == OWNED_MARK
+    assert service.devorg_owned() is True
+
+
+def test_an_operator_devorg_session_is_not_claimed(isolated_tmux) -> None:
+    """TMUX-R25: a `devorg` without `@devorg` is the operator's; dev-org leaves it.
+
+    ``devorg_owned`` is False for it, and a reconcile reports it without
+    creating windows inside it, so the loop runs without touching another
+    owner's session (TMUX-R23, TMUX-R25).
+    """
+    service, socket = _bound(isolated_tmux)
+    runner = isolated_tmux["runner"]
+    # A session named `devorg` dev-org did not make: no @devorg mark.
+    runner(["tmux", "-S", socket, "new-session", "-d", "-s", "devorg", "-n", "x"])
+    assert service.devorg_session_present() is True
+    assert service.devorg_owned() is False
+
+    windows, diagnostics = service.reconcile([13])
+
+    assert windows == []
+    assert any("did not make it" in d for d in diagnostics)
+    # The reconcile never added a window to the operator's session.
+    code, out = runner(["tmux", "-S", socket, "list-windows", "-t", "=devorg", "-F", "#{window_index}"])
+    assert code == 0
+    assert out.split() == ["0"]  # only the operator's one window
+
+
+def test_reconcile_opens_in_flight_windows_and_closes_cleaned_up_ones(isolated_tmux) -> None:
+    """TMUX-R22/R23: a delivery window opens with its issue and closes on clean-up.
+
+    ``reconcile`` lays the frame and one window per listed issue; a later
+    reconcile that drops the issue closes that one owned window, never a
+    session and never another issue's window (TMUX-R24, TMUX-R25).
+    """
+    service, socket = _bound(isolated_tmux)
+    runner = isolated_tmux["runner"]
+    # A second dev-org delivery in its own session must survive an end of #13.
+    runner(["tmux", "-S", socket, "new-session", "-d", "-s", "mine", "-n", "x"])
+
+    windows, diagnostics = service.reconcile([13, 14])
+    assert diagnostics == []
+    assert len(windows) == 2
+    assert ("13", "13", "13") in _windows(isolated_tmux, socket)
+    assert ("14", "14", "14") in _windows(isolated_tmux, socket)
+
+    # #13 is cleaned up; only its window closes.
+    windows, diagnostics = service.reconcile([14])
+    assert diagnostics == []
+    assert windows == [service.delivery_window_id(14)]
+
+    code, out = runner(["tmux", "-S", socket, "list-windows", "-t", "=devorg", "-F", "#{window_name}"])
+    assert code == 0
+    names = [line for line in out.splitlines() if line.strip()]
+    assert "13" not in names  # the closed delivery's window is gone
+    assert "14" in names  # the still-running one keeps its window
+    code, sessions = runner(["tmux", "-S", socket, "list-sessions", "-F", "#{session_name}"])
+    assert code == 0
+    assert "devorg" in sessions.split()  # no session was killed
+    assert "mine" in sessions.split()  # the operator's session is untouched
+
+
+def test_tmux_version_helpers() -> None:
+    """TMUX-R28: 3.2 or newer is required; an older one is treated as missing."""
+    assert tmux_meets_requirements((3, 2)) is True
+    assert tmux_meets_requirements((3, 8)) is True
+    assert tmux_meets_requirements((3, 1)) is False
+    assert tmux_meets_requirements((2, 9)) is False
+    assert tmux_meets_requirements(None) is False
+    # tmux_available reflects the installed binary; a 3.2a suffix counts as 3.2.
+    assert tmux_available() is (shutil.which("tmux") is not None)
+    installed = tmux_version()
+    if installed is not None:
+        assert tmux_meets_requirements(installed)

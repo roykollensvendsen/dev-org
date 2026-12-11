@@ -116,10 +116,9 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
     },
     "attach": {
         "purpose": "go to dev-org's tmux session, or to one delivery",
-        "examples": ("dev-org attach",),
-        "exit": "5 not built yet",
+        "examples": ("dev-org attach", "dev-org attach 13"),
+        "exit": "0 attached or switched; 1 no terminal; 3 tmux missing or old; 4 devorg is not ours",
         "see_also": ("dev-org status",),
-        "not_built": True,
     },
     "doctor": {
         "purpose": "is everything this program needs in place?",

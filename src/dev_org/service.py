@@ -2241,6 +2241,78 @@ def _reconcile_tmux(
     return names, diagnostics
 
 
+def _tmux_server_up() -> bool:
+    """Whether a tmux server is up, without ever starting one (TMUX-R23).
+
+    tmux starts a server for almost any command it is given, so the loop's
+    reconcile must not call tmux when none is running. ``TMUX`` in the
+    environment means this very process runs inside one; otherwise the default
+    socket file at least exists. This never runs ``tmux`` itself, so it cannot
+    start a server by accident.
+    """
+    if os.environ.get("TMUX"):
+        return True
+    tmp = os.environ.get("TMUX_TMPDIR") or os.environ.get("TMPDIR") or "/tmp"  # noqa: S108 - tmux's socket dir
+    try:
+        # tmux's default socket in a socket dir is the file named `default`;
+        # a `-L`/`-S` name is started only by a command allowed to. With no
+        # `default` socket there is no server, and scanning never starts one.
+        return any(entry.name == "default" for entry in os.scandir(tmp))
+    except OSError:
+        return False
+
+
+def _tmux_tick() -> None:
+    """Put the one ``devorg`` session in order while the loop runs (TMUX-R23).
+
+    Reads the follow trace, decides which issues should have a delivery window
+    (from their first ``delivery.started`` up to their ``cleanup.done``), and
+    reconciles the one ``devorg`` session — opening what is missing and
+    closing windows whose deliveries were cleaned up. It never starts a tmux
+    server itself (TMUX-R1, TMUX-R23): when none is up it leaves the session
+    alone, and a tmux refusal is a diagnostic, never an error.
+    """
+    if not _tmux_server_up():
+        return
+    issues = _tmux_tick_issues()
+    service_bound = TmuxSessions(
+        window_commands={
+            "status": _overview_view_command(),
+            "loop": _log_window_command(),
+        }
+    )
+    _windows, diagnostics = service_bound.reconcile(issues)
+    for diagnostic in diagnostics:
+        print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
+    del _windows
+
+
+def _tmux_tick_issues() -> list[int]:
+    """The issues that should carry a ``devorg`` delivery window right now.
+
+    Each issue keeps a window from its first ``delivery.started`` until its
+    ``cleanup.done`` (TMUX-R3, TMUX-R22), whatever else happened to it; a
+    window the operator closed comes back only because the issue is still in
+    this list (its state changed), never without a reason.
+    """
+    store = log_store()
+    try:
+        records = store.read_all()
+    except (OSError, ValueError, RuntimeError):
+        return []
+    started: set[int] = set()
+    cleaned: set[int] = set()
+    for record in records:
+        issue = record.issue
+        if issue is None:
+            continue
+        if record.event_type == "delivery.started":
+            started.add(issue)
+        elif record.event_type == "cleanup.done":
+            cleaned.add(issue)
+    return sorted(issue for issue in started if issue not in cleaned)
+
+
 def _rows_with_start(
     rows: list[dict[str, object]], start: dict[str, object] | None
 ) -> list[dict[str, object]]:
