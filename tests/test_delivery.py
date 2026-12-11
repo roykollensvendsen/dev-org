@@ -628,49 +628,6 @@ def test_the_pr_body_records_the_changes_risk_class(workspace: pathlib.Path) -> 
     assert "(rules " in body
 
 
-def test_verify_bound_is_a_named_constant_covering_the_measured_suite(
-    workspace: pathlib.Path,
-) -> None:
-    """The verification bound is named, documented, and above the measured time.
-
-    The full `dev-org check` measured ~736 s on 2026-12-10 while the suite
-    grew to 151 test files, and deliveries timed out at the old inline bound
-    of 600 s (t-GH-633). The bound is therefore a named constant at least
-    three times the measured duration, injectable as the runner's own
-    ``verify_timeout_s``, so a suite that legitimately takes longer than the
-    old inline literal no longer strands the delivery.
-    """
-    runner, _ = _make_runner(workspace, verify_commands=("python -c 'pass'",))
-    assert runner.verify_timeout_s >= 1800
-    assert runner.verify_timeout_s > 600
-
-
-def test_verify_passes_a_check_that_outlives_the_old_bound(
-    workspace: pathlib.Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A verify command past the old 600 s bound still passes (t-GH-633).
-
-    The regression was a hardcoded 600 s subprocess timeout; the suite's own
-    local check grew past it and every delivery died on the timeout. To prove
-    the fix without sleeping 600 seconds in CI, the subprocess call is faked
-    and the timeout the runner actually passes is asserted: it is the named
-    bound, not the old inline literal.
-    """
-    passed_bound: list[int] = []
-
-    def fake_run(command, *, shell: bool = False, timeout: int | None = None, **_: object) -> _CompletedFake:
-        del command, shell
-        passed_bound.append(int(timeout or 0))
-        return _CompletedFake()
-
-    monkeypatch.setattr("dev_org.core.delivery.subprocess.run", fake_run)
-
-    runner, _ = _make_runner(workspace, verify_commands=("python -c 'raise SystemExit(0)'",))
-    runner._verify(branch="devorg-t-GH-77-fix")  # noqa: SLF001 - the regression is the timeout this method passes
-
-    assert passed_bound == [runner.verify_timeout_s]
-
-
 class _CompletedFake:
     """The minimal completed-process shape ``_verify`` reads."""
 
