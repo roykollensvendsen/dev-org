@@ -39,7 +39,7 @@ are in the specification; this list points to them and copies nothing.
 - **Issue:** [the slice template](.github/ISSUE_TEMPLATE/slice.md), read by the grammar of BOARD-R4 on [the board page](spec/surfaces/board-and-issues.md). Only `## Depends on` orders issues, and it names issues, never pull requests.
 - **Words:** a word a newcomer would not know is explained at first use, or linked to its entry in [the word list](spec/vocabulary.md), as `spec/vocabulary.md#attempt`.
 - **No tool's signature:** no "Generated with" line, no co-author line for a tool, no link to a tool's session page. Who made a change is said once, in the trailers and the `Made by:` lines. This repository's `.claude/settings.json` turns the signature off for Claude Code.
-- **Checks:** the `commits` and `pr-body` jobs of CI check the form and only warn on the prose (GIT-R30), warning only while they are new; the `commit-msg` hook warns before you push.
+- **Checks:** the `commits` and `pr-body` jobs of CI check the form and only warn on the prose (GIT-R30), warning only while they are new; the `commit-msg` and `pre-push` hooks run the commit checks before anything leaves the machine, and `python scripts/check_pr_body.py --file body.md` checks a body before `gh pr create --body-file body.md`.
 
 ## Architecture: check before you build
 

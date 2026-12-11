@@ -1,0 +1,32 @@
+#!/bin/sh
+# Run the commit checks CI runs, on exactly what this push sends, before it
+# leaves the machine. The commit-msg hook already checks each message as it
+# is written; this catches what it never saw: a commit made with --no-verify,
+# or before the hooks were turned on in this clone.
+#
+# Same verdicts as the CI `commits` job: a subject not in the imperative or a
+# message not in English blocks; who made the commit (Engine, Model, Session)
+# and readability only warn while those checks are new. Like every local
+# hook it is a convenience, not the gate: --no-verify skips it.
+root="$(git rev-parse --show-toplevel)"
+zero=0000000000000000000000000000000000000000
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ "$local_sha" = "$zero" ] && continue          # deleting a branch
+    if [ "$remote_sha" = "$zero" ]; then
+        # A new branch: everything it holds that main does not.
+        git rev-parse --verify -q origin/main >/dev/null || continue
+        range="origin/main..$local_sha"
+    else
+        range="$remote_sha..$local_sha"
+    fi
+    [ -z "$(git rev-list --no-merges "$range" 2>/dev/null)" ] && continue
+    python3 "$root/scripts/imperative.py" "$range" >&2 || status=1
+    python3 "$root/scripts/english.py" "$range" >&2 || status=1
+    python3 "$root/scripts/check_commit_provenance.py" --warn-only "$range" >&2 || true
+    python3 "$root/scripts/readable.py" "$range" >&2 || true
+done
+if [ "$status" -ne 0 ]; then
+    echo "pre-push: fix the messages above (git rebase -i, reword) before pushing" >&2
+fi
+exit "$status"

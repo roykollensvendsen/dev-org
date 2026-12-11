@@ -121,6 +121,9 @@ def section(body: str, name: str) -> str:
     return "\n".join(out).strip()
 
 
+ANCHOR = re.compile(r'<a id="[^"]*"></a>')
+
+
 def vocabulary_terms(path: pathlib.Path = VOCABULARY) -> list[str]:
     """The terms in the first column of the vocabulary's tables, plain everyday words left out."""
     if not path.exists():
@@ -133,7 +136,8 @@ def vocabulary_terms(path: pathlib.Path = VOCABULARY) -> list[str]:
         # A row above the separator line is the table's own header.
         if len(cells) < MIN_CELLS or set(cells[1].strip()) <= {"-", " ", ":"} or SEPARATOR.match(following):
             continue
-        for term in cells[1].split(","):
+        # Each word carries its own link target, <a id="word"></a>, which is not prose.
+        for term in ANCHOR.sub("", cells[1]).split(","):
             word = term.strip()
             # A name in backticks is a field or a command, not a word of prose.
             if word.startswith("`"):
