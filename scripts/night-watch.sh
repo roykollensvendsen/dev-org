@@ -115,6 +115,17 @@ log() {
 #: survives watch restarts, so a pending restart is not lost when the cron
 #: relaunches this script.
 RESTART_MIN_PERIOD="${RESTART_MIN_PERIOD:-1800}"        # 30 minutes at most
+#: How long the code-advance restart waits for a running loop to honour the
+#: graceful interrupt before the loop is treated as refusing it (issue #597).
+#: A refusing loop does no delivery work, so killing it is safe — but only
+#: when no engine session is live: a live session always extends the wait
+#: (the bound is measured from the loop's own trace activity, never from a
+#: stale session). A loop that runs past this bound with no live session is
+#: killed and a fresh loop started on the new code, the kill logged.
+#: The 2026-12-09/10 loop that sat in stale_checkout refusal for fourteen
+#: hours, ignored the interrupt, and blocked the restart for two hours until
+#: a manual kill is exactly this case.
+RESTART_WAIT_BOUND_S="${RESTART_WAIT_BOUND_S:-1200}"    # 20 minutes suggested
 LOOP_CODE_STATE="${LOOP_CODE_STATE:-$HOME/.config/dev-org/loop-code-state}"
 
 loop_code_advanced() {
@@ -130,7 +141,21 @@ loop_code_advanced() {
     started=$(sed -n 's/^started=//p' "$LOOP_CODE_STATE" | tail -1)
     requested=$(sed -n 's/^requested=//p' "$LOOP_CODE_STATE" | tail -1)
     asked_at=$(sed -n 's/^asked_at=//p' "$LOOP_CODE_STATE" | tail -1)
-    [ -n "$requested" ] && return 1            # stop pending: wait for the exit
+    if [ -n "$requested" ]; then
+        # A graceful restart was requested. Give the loop the bound to honour
+        # the interrupt at its boundary; a loop that still runs past the bound
+        # with no live delivery work does no delivery at all, so the watch
+        # kills it and starts a fresh loop on the new code, logging the kill
+        # and its reason (issue #597 AC1).
+        if loop_restart_overdue; then
+            log "code advance: loop still running past ${RESTART_WAIT_BOUND_S}s of refused stop ($started -> $now_code); killing and starting fresh"
+            kill_loop_processes
+            sleep 2
+            start_loop_without_stepping_on_live_delivery
+            return 0
+        fi
+        return 1                             # within the bound, or a live session holds the wait
+    fi
     [ "$started" != "$now_code" ] || return 1  # no code advance
     [ -f "$BLOCKED_FILE" ] && { log "code advance: holding off while BLOCKED"; return 1; }
     now=$(date +%s)
@@ -139,6 +164,48 @@ loop_code_advanced() {
     log "code advanced ($started -> $now_code); graceful restart at the next cycle boundary"
     (cd "$DEV_ORG_HOME" && timeout 60 env -u OPENAI_API_KEY uv run dev-org interrupt >>"$LOG" 2>&1)
     return 0
+}
+
+#: Whether a pending code-advance restart has waited past the bound with no
+#: live delivery work, so the refusing loop must be killed and replaced.
+#: Returns 0 = force the restart now, 1 = keep waiting. The bound is measured
+#: from when the interrupt was requested (``asked_at``), so a request always
+#: expires; a loop that is mid-delivery never reaches this — a live engine
+#: session (the trace's authoritative signal, issue #529) or a live delivery
+#: process always extends the wait, so the bound is never counted against a
+#: session's stale predecessor (the "requested" marker that outlived the work
+#: it interrupted). A refusing loop journals no live session, so its window
+#: runs out and it is taken down (issue #597 AC1/AC2).
+loop_restart_overdue() {
+    local requested asked_at now session
+    requested=$(sed -n 's/^requested=//p' "$LOOP_CODE_STATE" | tail -1)
+    [ -n "$requested" ] || return 1        # no pending restart
+    asked_at=$(sed -n 's/^asked_at=//p' "$LOOP_CODE_STATE" | tail -1)
+    # A live engine session always extends the wait: the kill never touches
+    # a delivery that is mid-work. The trace is the authoritative liveness
+    # signal (issue #529), with the process guard as a second net.
+    session=$(live_trace_session)
+    if [ -n "$session" ]; then
+        log "code-advance restart still waiting (live session $session; trace activity renews the ${RESTART_WAIT_BOUND_S}s bound)"
+        return 1
+    fi
+    if live_delivery_running; then
+        log "code-advance restart still waiting (live delivery process)"
+        return 1
+    fi
+    [ "${asked_at:-0}" -gt 0 ] || return 1  # no request time to measure: keep waiting
+    now=$(now_s)
+    [ $((now - asked_at)) -ge "$RESTART_WAIT_BOUND_S" ] || return 1  # well within the bound
+    return 0
+}
+
+#: Kill only the loop's own processes, never the watch's shell: pkill -f
+#: would match the watch command itself when the pattern overlaps. Shared by
+#: the stuck-loop kill and the refusing code-advance kill so both take the
+#: same process down (issue #597).
+kill_loop_processes() {
+    for p in $(pgrep -f "python.*dev-org work --loop"); do kill -9 "$p" 2>/dev/null; done
+    for p in $(pgrep -f "uv run dev-org work --loop"); do kill -9 "$p" 2>/dev/null; done
 }
 
 loop_running() {
@@ -537,10 +604,7 @@ ensure_loop_healthy() {
     loop_code_advanced && return
     if loop_stuck; then
         log "loop stuck: no event for >${STUCK_AFTER_S}s; restarting"
-        # Kill only the loop's own processes, never the watch's shell: pkill
-        # -f would match the watch command itself when the pattern overlaps.
-        for p in $(pgrep -f "python.*dev-org work --loop"); do kill -9 "$p" 2>/dev/null; done
-        for p in $(pgrep -f "uv run dev-org work --loop"); do kill -9 "$p" 2>/dev/null; done
+        kill_loop_processes
         sleep 2
         start_loop_without_stepping_on_live_delivery
     fi

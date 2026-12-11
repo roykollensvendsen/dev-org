@@ -1,0 +1,35 @@
+Red run for the t-GH-597 tests, recorded 2026-12-11 (issue #597).
+
+Method: the decision under test is the watch's code-advance restart when the
+loop refuses the graceful interrupt. On the old code, once a restart had been
+requested (`requested=` in `~/.config/dev-org/loop-code-state`), the watch
+waited without bound for the running loop to honour the boundary-graceful stop
+(`loop_code_advanced` returned 1 unconditionally); a refusing loop -- 2026-12-09/10
+one sat in stale_checkout refusal for fourteen hours, the interrupt did not
+end it, and the requested marker blocked the restart for two hours until a
+manual kill -- froze the new code forever.
+
+The decisive test:
+  * `test_a_refusing_loop_past_the_bound_is_killed_and_replaced` (new,
+    tests/test_night_blockage.py) -- drives `loop_code_advanced` in isolation
+    via a real sourced copy of the watch, with a crafted `loop-code-state` whose
+    request is older than the 1200s bound and no live session; red on the old
+    code (which returned "wait forever") and green on the new (killed and a
+    fresh loop started, the kill logged).
+
+Red evidence against the old behavior: the pending-request branch was an
+unconditional wait. Replaying that branch for the crafted state yields
+`WAITED` with no kill, so the assertion `HANDLED` fails:
+
+    $ uv run pytest tests/test_night_blockage.py -k refusing_loop_past -q
+    1 failed, 19 deselected in 0.16s
+      E AssertionError: assert 'HANDLED' in ['WAITED']
+
+The bound-under-test is also green across the live-session guards, which hold
+the wait and skip the kill while a delivery is mid-work
+(`test_a_live_engine_session_extends_the_wait_past_the_bound`,
+`test_a_live_delivery_process_extends_the_wait_past_the_bound`). After the
+implementation the affected suites pass:
+
+    $ uv run pytest tests/test_night_blockage.py tests/test_self_heal.py -q
+    34 passed in 5.75s

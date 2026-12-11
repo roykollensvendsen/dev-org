@@ -846,3 +846,191 @@ def test_changelog_resolution_is_scoped_to_the_watchs_throwaway_clone() -> None:
     # And it only ever handles CHANGELOG.md, never protected-class paths.
     assert "CHANGELOG.md merge=changelog-union" in watch
     assert "protected-class" in driver  # the doc comment says it never applies there
+
+
+# t-GH-597: the code-advance restart is bounded — a refusing loop is killed
+# after the wait, never waited on forever
+# ---------------------------------------------------------------------------
+
+
+def run_code_advance_restart(  # noqa: PLR0913 - a hand-picked decision surface
+    tmp_path: pathlib.Path,
+    *,
+    requested: str,
+    asked_at: int,
+    now: int,
+    live_session: str = "",
+    live_delivery: bool = False,
+) -> tuple[str, str]:
+    """Drive ``loop_code_advanced`` in isolation against a crafted state file.
+
+    The night-watch script has no source-call guard, so its functions are
+    sourced up to (but not including) the health/dispatch body. ``now_s`` is
+    pinned to ``now`` so the bound is exercised without waiting it out in
+    real time; ``live_trace_session``/``live_delivery_running`` report the
+    caller's liveness (never whatever processes happen to run on this
+    machine); and ``kill_loop_processes``/``start_loop_without_stepping_on_live_delivery``
+    are stubbed to echo ``kill``/``start`` so the decision can be observed
+    without touching the real loop. Returns the harness stdout and stderr.
+    """
+    state = tmp_path / "loop-code-state"
+    lines = ["started=oldcode"]
+    if requested:
+        lines.append(f"requested={requested}")
+    if asked_at:
+        lines.append(f"asked_at={asked_at}")
+    state.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    funcs = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
+    harness = tmp_path / "code-advance-harness.sh"
+    harness.write_text(
+        f"set -u\n{funcs}\n"
+        f'LOG="{tmp_path}/night-watch.log"\n'
+        f"LOOP_CODE_STATE={state}\n"
+        f"DEV_ORG_HOME={ROOT}\n"  # a real git repo, so the HEAD read yields a code
+        f"now_s() {{ echo {now}; }}\n"
+        f"live_trace_session() {{ printf '%s\\n' '{live_session}'; }}\n"
+        f"live_delivery_running() {{ {'true' if live_delivery else 'false'}; }}\n"
+        f"kill_loop_processes() {{ echo 'KILL'; }}\n"
+        f"start_loop_without_stepping_on_live_delivery() {{ echo 'START'; }}\n"
+        f"if loop_code_advanced; then echo HANDLED; else echo WAITED; fi\n"
+        f'cat "$LOG" 2>/dev/null || true\n',
+        encoding="utf-8",
+    )
+    done = subprocess.run(
+        ["bash", str(harness)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    return done.stdout, done.stderr
+
+
+def test_a_refusing_loop_past_the_bound_is_killed_and_replaced(tmp_path: pathlib.Path) -> None:
+    """AC1: a loop that refuses the graceful stop is killed after the bound.
+
+    Red on the old code (a pending ``requested=`` made ``loop_code_advanced``
+    wait forever — the Dec 09/10 loop sat in stale_checkout refusal, the
+    interrupt did not end it, and the requested marker blocked the restart for
+    two hours). Green on the new: a restart requested more than
+    RESTART_WAIT_BOUND_S ago, with no live session and no live delivery, is
+    forced — the loop's own processes are killed and a fresh one started, the
+    kill and its reason logged.
+    """
+    asked_at = 1_000_000
+    past_bound = asked_at + 1200 + 10  # 1210 s after the request, past the 1200 s bound
+    stdout, _ = run_code_advance_restart(
+        tmp_path,
+        requested="newcode",
+        asked_at=asked_at,
+        now=past_bound,
+    )
+
+    lines = stdout.splitlines()
+    assert "HANDLED" in lines  # the refusing loop no longer blocks the restart forever
+    assert "KILL" in lines  # the loop's own processes were killed
+    assert "START" in lines  # a fresh loop was started on the new code
+    assert any("killing and starting fresh" in line for line in lines)  # the kill is logged
+
+
+def test_within_the_bound_the_restart_keeps_waiting(tmp_path: pathlib.Path) -> None:
+    """The bound is what limits the wait: within it, the loop is left alone.
+
+    A fresh request that has waited only a little time must not be forced
+    early — the loop is given its full bound to honour the graceful interrupt
+    at a boundary before any kill is considered.
+    """
+    asked_at = 1_000_000
+    well_within = asked_at + 60  # a minute in, far short of the 1200 s bound
+    stdout, _ = run_code_advance_restart(tmp_path, requested="newcode", asked_at=asked_at, now=well_within)
+
+    lines = stdout.splitlines()
+    assert "WAITED" in lines  # still waiting: the interrupt may yet be honoured
+    assert "KILL" not in lines  # nothing was killed
+    assert "START" not in lines  # nothing was started
+
+
+def test_a_live_engine_session_extends_the_wait_past_the_bound(tmp_path: pathlib.Path) -> None:
+    """AC2: a live engine session always extends the wait; the kill skips it.
+
+    The kill never touches a delivery that is mid-work. Even well past the
+    bound, a loop whose trace records a live engine session is busy and must
+    not be taken down — the wait continues and the reason is logged, never a
+    kill (the Dec 09/10 restart must not abort an active delivery).
+    """
+    asked_at = 1_000_000
+    far_past = asked_at + 1200 + 10_000  # hours past the bound
+    stdout, _ = run_code_advance_restart(
+        tmp_path,
+        requested="newcode",
+        asked_at=asked_at,
+        now=far_past,
+        live_session="GH-7",
+    )
+
+    lines = stdout.splitlines()
+    assert "WAITED" in lines  # the live session holds the wait
+    assert "KILL" not in lines  # no kill while a session is live
+    assert "START" not in lines  # no restart over a live delivery
+    assert any("still waiting" in line and "GH-7" in line for line in lines)  # the reason names the session
+
+
+def test_a_live_delivery_process_extends_the_wait_past_the_bound(tmp_path: pathlib.Path) -> None:
+    """A live delivery process is as loud as a trace session: still no kill.
+
+    The process guard is the second net behind the trace (issue #529): a
+    delivery process carrying the issue tag means the loop is mid-work, so a
+    restart past the bound waits for it rather than killing it.
+    """
+    asked_at = 1_000_000
+    far_past = asked_at + 1200 + 10_000
+    stdout, _ = run_code_advance_restart(
+        tmp_path,
+        requested="newcode",
+        asked_at=asked_at,
+        now=far_past,
+        live_delivery=True,
+    )
+
+    lines = stdout.splitlines()
+    assert "WAITED" in lines
+    assert "KILL" not in lines
+    assert "START" not in lines
+
+
+def test_ensure_loop_healthy_forces_the_refusing_restart_past_the_bound(tmp_path: pathlib.Path) -> None:
+    """The bound is wired through the watch's round, not just one helper.
+
+    ``ensure_loop_healthy`` is what every round calls; it must reach the
+    code-advance overdue decision and force the refusing restart. A pending
+    ``requested=`` past the bound, on a running loop with no live session,
+    is killed and a fresh loop started from the round itself.
+    """
+    state = tmp_path / "loop-code-state"
+    asked_at = 1_000_000
+    state.write_text(f"started=oldcode\nrequested=newcode\nasked_at={asked_at}\n", encoding="utf-8")
+    funcs = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
+    harness = tmp_path / "wheel-harness.sh"
+    harness.write_text(
+        f"set -u\n{funcs}\n"
+        f'LOG="{tmp_path}/night-watch.log"\n'
+        f"LOOP_CODE_STATE={state}\n"
+        f"DEV_ORG_HOME={ROOT}\n"  # a real git repo, so the HEAD read yields a code
+        f"now_s() {{ echo {asked_at + 1200 + 10}; }}\n"
+        f"live_trace_session() {{ printf '%s\\n' ''; }}\n"
+        f"live_delivery_running() {{ false; }}\n"
+        f"kill_loop_processes() {{ echo 'KILL'; }}\n"
+        f"start_loop_without_stepping_on_live_delivery() {{ echo 'START'; }}\n"
+        f"loop_running() {{ return 0; }}\n"  # a loop is alive: the code-advance path runs
+        f"ensure_loop_healthy\n"
+        f'echo "round-rc=$?"\n'
+        f'cat "$LOG" 2>/dev/null || true\n',
+        encoding="utf-8",
+    )
+    done = subprocess.run(["bash", str(harness)], capture_output=True, text=True, timeout=60, check=False)
+
+    lines = done.stdout.splitlines()
+    assert "KILL" in lines  # the refusing loop was killed by the round
+    assert "START" in lines  # and a fresh loop launched
+    assert any("killing and starting fresh" in line for line in lines)  # the reason was logged

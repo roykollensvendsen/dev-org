@@ -7,6 +7,24 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- The code-advance restart is bounded: a loop that refuses the graceful
+  interrupt is killed after a wait, never waited on forever (issue #597). The
+  restart requested by a code advance used to hold ``requested=`` in
+  ``loop-code-state`` and wait without bound for the running loop to honour
+  the boundary-graceful stop — a loop that refused to stop (the Dec 09/10
+  loop sat in stale_checkout refusal for fourteen hours, the interrupt did
+  not end it, and the requested marker blocked the restart for two hours
+  until a manual kill) blocked the new code forever. Now the watch gives the
+  loop a configurable bound (``RESTART_WAIT_BOUND_S``, 20 minutes by
+  default) to exit; when the loop still runs past the bound and the trace
+  records no live engine session, the watch kills the loop's own processes
+  and starts a fresh one on the new code, logging the kill and its reason. A
+  live engine session always extends the wait — the kill never touches a
+  delivery that is mid-work — so the bound is measured against the loop's own
+  trace activity, never a stale session. The kill is the same
+  ``kill_loop_processes`` the stuck-loop restart uses, so both take down only
+  the loop's own processes, never the watch.
+
 - The night watch resolves a CHANGELOG-only rebase conflict itself (issue
   #598). A conflict that touches only CHANGELOG.md is an append-merge, not a
   real conflict: every delivery appends its entry, so a rebase that pulls main
