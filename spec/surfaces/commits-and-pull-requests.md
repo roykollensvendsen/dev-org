@@ -552,13 +552,19 @@ become `- No split is proposed; split #16 by hand.`
 **GIT-R14** `target` Under each criterion stands one evidence line of this
 table, and a box is ticked only when the line starts `Checked`. The engine's
 report names a test for each criterion (GIT-R27); dev-org writes the tick and
-the line. The line shows the test's name, the part after `::`. Today: the
-"not done" list is read from boxes in the issue that nobody ticks. See GIT-E5
+the line. The line shows the test's name, the part after `::`. dev-org also
+runs each named test on the pull request's base. A test that passes there
+does not show the change, so its criterion is not ticked. A test that
+cannot run on the base, because it uses something the change adds, counts
+as failing there. Today: the
+"not done" list is read from boxes in the issue that nobody ticks, and no
+test is run on the base (#656). See GIT-E5
 and GIT-E12.
 
 | Evidence line | Ticked | What dev-org checked itself |
 |---|---|---|
-| ``Checked: `<test>` passed.`` | yes | the test is new or changed on the branch, and passed in local checks that passed as a whole |
+| ``Checked: `<test>` passed.`` | yes | the test is new or changed on the branch, failed or could not run on the base, and passed in local checks that passed as a whole |
+| ``Not met: `<test>` passes without the change.`` | no | the test passed on the pull request's base as well, so it does not show the change |
 | ``Claimed: `<test>` passed; the checks did not.`` | no | the test passed, but the local checks failed as a whole |
 | ``Not met: `<test>` failed.`` | no | the test failed in the local checks |
 | ``Not met: `<test>` was not found.`` | no | the branch has no such test, or did not change it |

@@ -278,6 +278,17 @@ attempt's number alone, and the failures against the limit apart from it:
 `attempt 2 follows, 1 of 3 failed`. Today: nothing counts attempts, and
 nothing asks the operator. See DEL-E12.
 
+**DEL-R46** `target` An engine that fails for every issue must pause the
+loop, not use up the attempts of each issue in turn. When attempts on two
+different issues in a row end `FAILED` with the reason `engine_died`, the
+loop writes `LOOP PAUSED` with the reason `engine_failing` and starts no
+third. Those two failures do not count against their issues (DEL-R14). The
+pause ends after 30 minutes, or when the operator resumes the loop; one
+more such failure pauses it again. The code `engine_failing` joins the log
+page's catalogue with the change that builds this rule. Today: each
+failure counts against its own issue, so an engine that is down spends the
+attempts of issue after issue (#646).
+
 **DEL-R15** `target` At most two deliveries may be `running` at once, and only
 when their expected files do not overlap. A delivery that is `checking` does
 not count. Overlap is tested when an issue is picked; a later attempt needs
@@ -298,6 +309,25 @@ shows the loop as `lost`: `dev-org status` opens with `LOOP LOST:` and names
 time of the old one's last event, then `loop started`. Today: the script starts a
 missing loop, but nothing restarts the script, which has died unnoticed for
 hours. See DEL-E15.
+
+**DEL-R47** `target` A fault in one look must never end the loop. When a
+step of a look fails in a way no other rule names, the loop writes `LOOP
+PAUSED` with the reason `look_failed` and the fault's words. It starts
+nothing new and tries again at the next look. After the first look that
+goes through, it writes `loop resumed`. A running attempt runs on (DEL-R19).
+Reading GitHub keeps its own reason, `github_unreachable` (BOARD-R39). The
+code `look_failed` joins the log page's catalogue with the change that
+builds this rule. Today: an error while reading the board or picking ends
+the loop process, and only the restart of DEL-R17 brings it back (#643).
+
+**DEL-R48** `target` A request to stop the loop must say who made it. The
+request records the command, the user and the time, and `loop stopped`
+names them: `the operator asked with dev-org stop at 09:26:10`. A test, a
+check or an engine runs with a dev-org home of its own (DEL-R38). Its
+`dev-org stop` therefore stops only that home's loop, never the operator's.
+Today: the stop request names no author. On 10 and 11 December, tests run
+by deliveries wrote the live stop request. The loop stopped for hours, and
+the log named no cause (#642, #645, #647).
 
 **DEL-R18** `target` After 10 minutes without a sign of life from a running
 attempt, dev-org must write `delivery.quiet` once and show it as `quiet`. At
@@ -639,14 +669,18 @@ the body since. See BOARD-R13 and DEL-E18.
 **DEL-R40** `target` Each attempt must start with one brief, in the form of
 DEL-E18. It names the issue, the attempt, the branch and when the engine time
 ends. Then it gives the issue's body word for word, as it stood when the
-attempt started. Last come the same four instructions every time: commit as
-you go, change nothing on GitHub, leave the report of GIT-R27, and ask when
-you cannot go on. A later attempt's brief adds what the attempt before left:
-the kept work, at most three failing tests, the files that conflict
+attempt started. Last come the same five instructions every time. Commit
+as you go, change nothing on GitHub, and change a protected path only when
+the issue asks for it. Leave the report of GIT-R27, and ask when you cannot
+go on. The brief names the project's protected paths (DEL-R22), so a
+delivery that needs no owner never waits for one. A later attempt's brief
+adds what the attempt before left: the kept work, at most three failing tests, the files that conflict
 (DEL-R25), and the operator's answer or review (GIT-R28). An edit to the
 issue during the attempt does not change its brief (BOARD-R42). Today: the
 first prompt is the issue's text, with no instruction to commit and none to
 leave a report; the instruction to commit is reached only by a test.
+Nothing names the protected paths: on 11 December a pull request waited
+for a merge by hand because it also changed the specification (#655).
 
 **Example DEL-E18.** The brief dev-org gives the engine at 09:21:02, when attempt 1 on #13 starts. Status: target.
 <!-- not run: target example; today the first prompt is the issue's text alone -->
@@ -695,6 +729,9 @@ How to work:
 - Commit as you go. When the message check refuses a commit, read its
   faults and write the message again.
 - Never push, merge, approve or close anything. dev-org does that.
+- Change these paths only when the issue asks for it, since a change
+  there waits for the operator: spec/**, docs/merging.md, policy/**,
+  **/*.pem, **/*.env, .github/**, ops/**.
 - When you are done, write .devorg/report.json, of the shape
   dev-org.engine-report.v1: the intent, what changed, your weak points, and
   for each acceptance criterion the test that shows it is met.
