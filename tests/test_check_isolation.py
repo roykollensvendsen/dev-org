@@ -13,6 +13,7 @@ import subprocess
 
 from dev_org import cli
 from dev_org.cli_shell import CliError
+from dev_org.commands.check import _JUNIT_XML
 
 
 def _ran(args: object) -> int:
@@ -100,6 +101,35 @@ def test_check_points_the_checkout_at_the_repository_hooks(tmp_path, monkeypatch
         ["git", "config", "--get", "core.hooksPath"], cwd=tmp_path, check=True, capture_output=True, text=True
     )
     assert again.stdout.strip() == ".githooks"
+
+
+def test_check_writes_the_local_check_results_as_junit(tmp_path, monkeypatch) -> None:
+    """The check's pytest gate writes each test's result under .devorg/junit.xml (GIT-R27).
+
+    The delivery's evidence lines are matched to the test that proves each
+    criterion, read from `.devorg/junit.xml` (GIT-R27). So `dev-org check`,
+    the host project's local checks, must hand that file to the delivery.
+    The pytest gate carries the junit output path and creates its directory
+    first, because a missing directory would make pytest refuse the path.
+    """
+    monkeypatch.chdir(tmp_path)
+    gates_run: list[str] = []
+
+    def fake_run(*args: object, **kwargs: object) -> subprocess.CompletedProcess[object]:
+        if kwargs.get("shell") and args:
+            gates_run.append(str(args[0]))
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr("dev_org.commands.check.subprocess.run", fake_run)
+    monkeypatch.setattr("dev_org.commands.check.os.environ", {})  # the run is never "inside pytest"
+
+    args = type("Args", (), {"command": "check"})()
+    assert cli.check(args) == 0
+
+    assert _JUNIT_XML == ".devorg/junit.xml"
+    pytest_gate = next(g for g in gates_run if "pytest" in g)
+    assert f"--junitxml={_JUNIT_XML}" in pytest_gate
+    assert "mkdir -p .devorg" in pytest_gate
 
 
 def test_check_never_clobbers_a_chosen_hooks_path(tmp_path, monkeypatch) -> None:
