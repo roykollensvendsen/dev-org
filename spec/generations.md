@@ -351,7 +351,7 @@ How to read it:
 specification version, its open decisions as the freeze left them, and its
 slices. Nothing else steers it. Iterations count up from 1 in each
 repository; generation 1's baseline is iteration 0. Shown in GEN-E1.
-Today: nothing defines an iteration.
+Today: code that defines an iteration exists, but no command uses it.
 
 **GEN-R2** `target` A specification version is a number and a commit,
 written `0.42 at 8c41e7a`. The number changes when a rule or an example
@@ -385,6 +385,12 @@ earlier report in the chain of generations, in either repository. For
 iteration 1 of a build, it is the parent's newest report.
 Today: no report exists. GEN-E2 was written by hand.
 
+**GEN-R55** `target` The pull request of a report also rewrites the status
+page and the status in the README from the product. A program makes their
+counts, and the owner approves them with the report (OD-GEN-14).
+Today: both are written by hand, and the README's status and stack lag
+behind the product.
+
 **GEN-R7** `target` A report or a record starts with a head within 40
 columns, down to the first blank line. Its first line names the file and
 counts its own `NEEDS YOU` items. A report then gives the generation, the
@@ -409,6 +415,14 @@ dev-org passes its text and line comments to a new attempt on the same
 branch, as the commits page says of the operator's review. This rule,
 GEN-R3, GEN-R18 and GEN-R43 rest on who merges, which the owner settled in
 OD-GIT-2.
+
+**GEN-R53** `target` A decision taken in an issue or a decision record binds
+the next generation only once a page states it. Each report lists the
+decisions taken since the freeze that no page states yet, and its proposals
+carry them (GEN-R9). A delivery that finds the specification to be the cause
+records a defect (GEN-R12). It changes a page only as GEN-R15 allows.
+Today: nothing lists such decisions. Several decision records and issues
+hold rules that no page states.
 
 ### Specification defects
 
@@ -461,7 +475,7 @@ shows the story's `1.0.0`. The runner puts the version under test in its
 place before it compares, as the command-line page says under "How this
 page is checked".
 Today: no tag exists. The program takes a development version from Git,
-`0.1.dev199` and a commit, and no command prints it.
+`0.1.dev199` and a commit, and `dev-org --version` prints it.
 
 **GEN-R14** `target` Generation N builds the candidate for generation N+1 in
 a new repository that holds no code, created by the owner (OD-GEN-1). It
@@ -624,13 +638,57 @@ held-out project lie outside the candidate's repository. Before a build
 starts, the parent enforces DEL-R22 on these paths, in its own repository
 and in the new one. The record line `Kept apart` says whether that
 holds by force or only by telling the engine (GEN-R16).
-Today: no product code checks a protected path (DEL-R22).
+Today: code that checks a protected path exists, but no command reaches it
+(DEL-R22).
 
 **GEN-R19** `target` A part of the suite is held out: the built examples,
 played on a second project with other names, numbers and times, kept as
 OD-GEN-4 says. It stays off the hub while the build runs. The parent copies
 it to the hub after the last slice merged, runs it before the task-set
 passes, and then removes it. Its row says how many passed, never which.
+
+### The checks of dev-org's own repositories
+
+**GEN-R48** `target` In every repository of dev-org itself, the rules on
+what may depend on what are checks that fail, inside the check that admits a
+change. The core reaches engines, the board, Git and rented machines only
+through their contracts. No vendor, chain, subnet or token word stands
+outside the adapter for that service. The two folders of DEL-R28 are worked
+out in one place, and a check fails on any other place that builds them. A
+convention that no check enforces binds no engine.
+Today: the layer test leaves out providers, runtime and vendor words, and
+several modules work out the folders on their own.
+
+**GEN-R49** `target` The check that lets a change into main runs every test
+of the repository, never only the tests the change seems to touch. Speed
+comes from running parts of the tests at once, never from choosing tests.
+When the tests are split into parts, the check is green only when every part
+ran and passed. Every test runs in exactly one part. Tool names, part counts
+and time targets stay in the workflow. GEN-R51 names the one exception, a
+change to text alone.
+Today: one job runs every test twice, one at a time: once on its own and
+once as the project's own check.
+
+**GEN-R50** `target` Tests do not depend on each other or on their order.
+They run in parallel and in a shuffled order, and the run prints its seed,
+so that a failure can be replayed. A test that fails only in parallel is
+fixed where the tests share something. It is never fixed by running it again
+or by fixing the order.
+Today: the tests run one at a time, always in the same order.
+
+**GEN-R51** `target` A change that touches only text, such as Markdown,
+skills or decision records, runs only the text checks, and they finish
+within a minute. Any other change runs every test, a change to the workflow
+itself included. Every change falls under exactly one of the two, and the
+required check keeps the same name under both.
+Today: a pull request that changes only text skips the tests inside the
+same job. Each push to main runs every test.
+
+**GEN-R52** `target` The tests and the check that admits a change start no
+real engine and make no call to a provider. A test that needs a real engine
+runs only when someone asks for it, and its reason for skipping names how to
+ask. Those tests run on a schedule on main, and a red run opens an issue.
+Today: they run only when asked, and no schedule runs them.
 
 ### At least as good
 
@@ -701,6 +759,12 @@ record counts them.
 Today: `dev-org steer` logs `steer.admitted` and `steer.consumed`, but
 cannot find the session of a real delivery, and nothing counts the events.
 A person's commit shows only as its author.
+
+**GEN-R54** `target` Every step-in and every repair by hand in an iteration
+appears in its report. Each is named with the slice, rule or proposal that
+makes it unnecessary. A kind of repair needed a second time is a defect by
+GEN-R12.
+Today: the repairs are listed by hand, in the supervisor's notes.
 
 **GEN-R26** `target` The tolerance is one delivery in ten, rounded up: 3 of
 21 fewer ended as expected. It is counted from the best result on record
@@ -851,8 +915,9 @@ the repository, is asked too, and its scores stand beside the first.
 `target`, open decisions, open specification defects, and answers settled
 by the text. The first three should fall, the last should rise. Each count
 the report before also had is followed by `was <n>`. Every report names the
-cause that stopped most attempts, and its first proposal answers it. Shown
-in GEN-E3.
+cause that stopped most attempts, and its first proposal answers it. Every
+report also counts the source modules that no command and no example
+reaches. That count is a warning and never fails a check. Shown in GEN-E3.
 
 **GEN-R43** `target` A built example stays built. Turning one back to
 `target`, or changing its text, waits for the owner.
@@ -868,8 +933,8 @@ then, and exits. The next call, with a later clock, goes on from the state
 it left. A test ends the loop by killing the process its lock names
 (DEL-R28). These names and layouts change only with a new version, as a
 schema does.
-Today: none of the list holds. A board kept as files exists in the source,
-but no command can choose it, a scripted engine or a clock.
+Today: `dev-org start --once` takes the seams of the board, the pull
+requests, the engine and the clock. The rest of the list does not hold.
 
 | Before a build, the parent can | For |
 |---|---|
@@ -1180,8 +1245,8 @@ The rules' own `Today:` sentences give the rest.
 
 | This page requires | Generation 1 does |
 |---|---|
-| An iteration has a frozen version, slices and a report (GEN-R1, GEN-R5) | Nothing defines an iteration. No report and no baseline exist. |
-| A generation is a tagged version with a record (GEN-R13, GEN-R39) | No tag exists. The version comes from Git as a development version, and no command prints it. |
+| An iteration has a frozen version, slices and a report (GEN-R1, GEN-R5) | Code that defines an iteration exists, and no command uses it. No report and no baseline exist. |
+| A generation is a tagged version with a record (GEN-R13, GEN-R39) | No tag exists. The version comes from Git as a development version, and `dev-org --version` prints it. |
 | The suite runs built examples from outside (GEN-R20, GEN-R21) | No example of this specification is built. 31 examples are run, all in `README.md`. The 41 acceptance tests of step 1 are only listed, and they call generation 1's own modules. |
 | A candidate cannot change what it is judged by (GEN-R18) | Tests change in the same pull requests as the code. One delivery removed another's tests with every check green. |
 | The report counts from the log (GEN-R6) | In one sample of 100 minutes, 25 of 25 failed attempts were logged as delivered. |
@@ -1210,7 +1275,9 @@ The rules' own `Today:` sentences give the rest.
 > and the gaps in the text stay hidden.
 > Depends on it: GEN-R10, GEN-R14, GEN-R16.
 
-> **Open decision OD-GEN-3.** Who decides the switch.
+> **Settled decision OD-GEN-3.** Who decides the switch.
+> Settled by the owner on 11 December 2026: the default. A new generation
+> never switches itself.
 > Default: the owner, every time, at the command line. Alternative: dev-org
 > switches when the scorecard says qualified, and goes back by itself when
 > its own check fails.
@@ -1306,6 +1373,12 @@ The rules' own `Today:` sentences give the rest.
 > That is quicker, but what they know never reaches the text, and the
 > record must say who wrote them.
 > Depends on it: GEN-R25, GEN-R47, GEN-E5, GEN-E15, GEN-E18.
+
+> **Open decision OD-GEN-14.** How the status page is kept true.
+> Default: the pull request of each report rewrites the status page and
+> the README's status, with counts a program makes from the product.
+> Alternative: both are written by hand when the owner asks, as today.
+> Depends on it: GEN-R55.
 
 ## How this page is checked
 
