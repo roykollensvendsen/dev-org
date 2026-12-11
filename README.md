@@ -424,10 +424,14 @@ row with a count, so the operator follows the distinct steps of a delivery
 rather than a flood of near-identical lines (issue #199). With `--task <id>`
 (or a `--since`/`--until` time range) it looks back: it reads that
 delivery's (or that window's) events and shows only their distinct steps, in
-order. When the durable log is unreachable it falls back to the temporary
-trace and says so. With neither available it is quiet and honest (here the
-durable log is made unreachable on purpose, so the example is the same on
-every machine):
+order. The delivery path feeds the durable store continuously — no
+periodic `reconstruct` is needed for freshness, and reconstruct remains the
+repair path for a torn or missing store (t-GH-619). When the durable log is
+unreachable, empty, or far behind the recovery trace, follow says so with a
+degradation banner and shows the recovery trace in the interim (the #614
+banner), never a silently stale timeline. With neither available it is quiet
+and honest (here the durable log is made unreachable on purpose, so the
+example is the same on every machine):
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org follow

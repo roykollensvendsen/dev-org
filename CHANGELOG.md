@@ -7,6 +7,20 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- The durable event log ingests continuously, not only when `dev-org reconstruct`
+  runs (t-GH-619). The delivery path used to feed the durable store only from the
+  engine's own events; the loop's picks/results, the delivery runner's
+  preserved-and-reused steps, and the recorded session start went only to the
+  JSONL trace, so a view reading the durable fell behind until a manual
+  reconstruct backfilled it (2026-12-10: `dev-org follow` stood still while the
+  live trace had the events). Every observation writer now appends to the
+  durable store — the authoritative event sink — as well as the recovery trace,
+  so freshness never waits for a reconstruct and reconstruct stays the repair
+  path for a torn or missing store. And when `dev-org follow` reads a durable
+  store that is unreachable, empty, or far behind the recovery trace, it says so
+  with the #614 degradation banner and shows the recovery trace in the interim,
+  never a silently stale timeline.
+
 - The night watch dedupes its own generations (issue #601), so exactly one
   process runs the supervisory cycle and a generation that only holds the
   delivery loop as a do_wait parent retires on its own. The cron relaunches

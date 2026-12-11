@@ -1,18 +1,22 @@
-"""LogExporter: the audit trail survives export failures, secrets never leak.
+"""The durable event log and what feeds it continuously (t-GH-619, issue #90).
 
-Implements issue #92 (A28): an export failure never stops the work it
-reports on; like failures are grouped; a known test secret appears in
-neither stored logs nor export; and a failed durable registration stops the
-affected new action. These are unit tests against the in-memory store — no
-database needed.
+These unit tests need no database: they hold a fake durable store in memory and
+prove the delivery path — the loop, the delivery runner, and the recorded
+session start — appends each event to it, so a fresh ``follow`` reads the
+event from the durable without a ``reconstruct``. On the old code the wires
+that fed the durable were missing, so a delivery's own events reached only the
+recovery trace and the durable stayed empty (a stale view) until a manual
+reconstruct; these are the red-before / green-after tests.
 """
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from dev_org import cli
 from dev_org.core.log import (
     DeliveryDiff,
     DeliveryWork,
@@ -22,6 +26,44 @@ from dev_org.core.log import (
 from dev_org.state.log_exporter import LogExporter
 from dev_org.state.models import Event, Task
 from dev_org.state.store import InMemoryStore
+
+
+class _FakeDurable:
+    """A stand-in for the durable event store, holding Events in memory.
+
+    It mirrors the two store faces a delivery uses: a write side (called by the
+    best-effort durable sink when an observation record reaches it) and a read
+    side (the faithful shape ``follow`` reads back). Keeping both in one object
+    is what lets a test prove that what a delivery writes is what a fresh
+    follow reads — the continuity property of t-GH-619, without a database.
+    """
+
+    def __init__(self) -> None:
+        self.events: list[Event] = []
+
+    def write(self, record: dict[str, object]) -> None:
+        """Append one trace-shaped record as an Event, like the durable sink."""
+        task_id = str(record.get("task_id") or "")
+        attempt_id = str(record.get("attempt_id") or "")
+        self.events.append(cli._event_from_trace(record, task_id=task_id, attempt_id=attempt_id))  # noqa: SLF001
+
+    def read_follow_batch(self, _cursor: int | None) -> tuple[list[Event], int, bool]:
+        """The whole log as ``follow`` sees it: events, new high-water, fresh."""
+        return list(self.events), len(self.events), True
+
+
+def _delivery_record(event_type: str = "attempt.preserved") -> dict[str, object]:
+    """A trace-shaped record a delivery writes: the runner's own event."""
+    return {
+        "event_type": event_type,
+        "task_id": "t-GH-77",
+        "attempt_id": "a-t-GH-77-run1",
+        "organization_id": "o-1",
+        "project_id": "p-1",
+        "source": "dev-org",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {"branch": "devorg/77-slug", "reason": "aborted mid-run"},
+    }
 
 
 def _event(task_id: str = "t-1", *, key: str = "e1", payload: dict[str, object] | None = None) -> Event:
@@ -224,3 +266,99 @@ def test_a_partial_gateway_reply_is_partial_not_a_guess() -> None:
     assert work.diff.files == 1
     assert work.diff.additions is None  # unknown, never 0
     assert delivery_work_line(work) == "1 file"
+
+
+def test_the_delivery_runner_feeds_the_durable_without_reconstruct(tmp_path, monkeypatch, capsys) -> None:
+    """A delivery's own events reach the durable store, so follow reads them.
+
+    Continuity (t-GH-619 acceptance): after ``_delivery_event_sink`` writes a
+    delivery event, a fresh follow reads it from the durable with no
+    ``reconstruct`` call. Red on the old code — the sink wrote only the recovery
+    trace, the durable stayed empty.
+    """
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    durable = _FakeDurable()
+    monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: durable.write))
+    monkeypatch.setattr(cli, "_durable_follow_batch", staticmethod(durable.read_follow_batch))
+    cursor_path = cli._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
+
+    cli._delivery_event_sink()(_delivery_record())  # noqa: SLF001 - the delivery writes one event
+
+    had, _identity = cli._follow_once(cursor_path)  # noqa: SLF001 - a fresh follow, no reconstruct
+    assert had is True  # the durable event was shown
+    out = capsys.readouterr().out
+    assert "attempt.preserved" in out
+    assert "t-GH-77" in out
+
+
+def test_the_loop_audit_sink_feeds_the_durable_store(tmp_path, monkeypatch) -> None:
+    """A loop pick appends to the durable store, not only the trace.
+
+    The BoardLoop's audit sink writes loop choices/results. It must feed the
+    authoritative durable store too, so ``follow`` observes the loop without a
+    ``reconstruct`` (t-GH-619).
+    """
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    durable = _FakeDurable()
+    monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: durable.write))
+
+    sink = cli._loop_event_sink()  # noqa: SLF001 - direct helper test
+    sink("loop.picked", {"external_id": "94", "title": "Tool registry"})
+
+    assert any(e.event_type == "loop.picked" and e.task_id == "t-GH-94" for e in durable.events)
+    # The recovery trace still holds the same record (the trace is the recovery copy).
+    trace = tmp_path / "follow.jsonl"
+    assert "loop.picked" in trace.read_text(encoding="utf-8")
+
+
+def test_a_recorded_session_start_feeds_the_durable_store(tmp_path, monkeypatch) -> None:
+    """A delivery's recorded start reaches the durable store (t-GH-619).
+
+    The session-start record drives reconciliation and the work view; it must
+    also land in the durable store so a fresh follow reads it from the durable
+    rather than waiting for a reconstruct.
+    """
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    durable = _FakeDurable()
+    monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: durable.write))
+
+    cli._record_session_start(  # noqa: SLF001 - direct helper test
+        {
+            "task_id": "t-GH-7",
+            "attempt_id": "a-t-GH-7-run1",
+            "external_id": "7",
+            "engine": "opencode",
+            "model": "acme/m1",
+            "node": "local",
+        }
+    )
+
+    assert any(e.event_type == "session.started" and e.task_id == "t-GH-7" for e in durable.events)
+
+
+def test_follow_shows_the_recovery_trace_when_the_durable_is_empty(tmp_path, monkeypatch, capsys) -> None:
+    """A reachable-but-empty durable falls back to the recovery trace, truthfully.
+
+    The #614 degradation banner (t-GH-619 acceptance): when the durable store
+    holds nothing while the recovery trace has events, ``follow`` says the store
+    is behind and shows the recovery trace in the interim, never a silently
+    empty (stale) timeline.
+    """
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(
+        json.dumps(_delivery_record()) + "\n",  # the recovery copy has a live event
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        cli,
+        "_durable_follow_batch",
+        staticmethod(lambda _c: ([], 0, True)),  # durable empty
+    )
+    cursor_path = cli._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
+
+    _had, _identity = cli._follow_once(cursor_path)  # noqa: SLF001
+    out = capsys.readouterr().out
+    assert "empty or behind the trace" in out  # the degradation banner
+    assert "recovery trace" in out
+    assert "t-GH-77" in out  # the recovery trace is shown in the interim
