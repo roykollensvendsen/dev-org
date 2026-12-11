@@ -502,6 +502,7 @@ def pick(
     running_files: collections.abc.Iterable[frozenset[str]] = (),
     age: collections.abc.Mapping[str, int] | None = None,
     on_skip: collections.abc.Callable[[BoardIssue, str], None] | None = None,
+    peers: collections.abc.Iterable[BoardIssue] | None = None,
 ) -> BoardIssue | None:
     """The next slice: lowest priority number, then lowest issue number.
 
@@ -510,9 +511,23 @@ def pick(
     every path under it. ``age`` is accepted for callers of the older
     selection and deliberately ignored: waiting never raises an issue's
     priority (BOARD-R15). Each hold is reported through ``on_skip``.
+
+    ``peers`` is the full open board the selection should see when judging
+    the one-way interference gate (t-GH-574). A candidate whose expected
+    files are held by another issue's open PR or branch is never started:
+    the hold is queue discipline, not a report. When such a holder exists it
+    does not simply move the walk on to the next candidate — it routes the
+    work to the holder, because the holder's own open PR is a draft the loop
+    can continue (t-GH-459), so advancing the holder clears the file the
+    candidate needs. Only when the holder has no live path (a bare branch,
+    no PR to merge) is the hold reported as a blockage and the walk goes on
+    (AC1, AC2). When no ``peers`` are given the issues themselves are the
+    peers, so a caller that passes only the candidate pool keeps the old
+    behaviour.
     """
     del age  # BOARD-R15: priority then number, never aging
     occupied = [frozenset(files) for files in running_files if files]
+    peers = list(issues) if peers is None else list(peers)
     candidates = [issue for issue in issues if not slice_reasons(issue, issues)]
     ordered = sorted(candidates, key=_pick_key)
     for issue in ordered:
@@ -521,8 +536,43 @@ def pick(
             if on_skip is not None:
                 on_skip(issue, "its expected files overlap a delivery in flight")
             continue
-        return issue
+        # The one-way gate against the open board (t-GH-574): a candidate
+        # whose files another issue's open PR or branch holds is not started.
+        holding = overlap_partners(issue, peers)
+        if not holding:
+            return issue
+        holder = _advanceable_holder(peers, holding)
+        if holder is not None:
+            if on_skip is not None:
+                on_skip(
+                    issue,
+                    f"its expected files are held by #{holder.external_id}'s open PR; advancing that holder",
+                )
+            return holder
+        if on_skip is not None:
+            joined = ", ".join(f"#{number}" for number in holding)
+            on_skip(issue, f"its expected files are held by {joined}, with no live path to advance")
+        continue
     return None
+
+
+def _advanceable_holder(
+    peers: collections.abc.Iterable[BoardIssue],
+    holding: collections.abc.Iterable[str],
+) -> BoardIssue | None:
+    """The holding peer whose open PR a loop can continue, or None when dead.
+
+    Of the peers that hold one of the candidate's files, the advanceable
+    holder is the one with an open PR — a draft the preserve-and-continue
+    flow can keep going toward merge (t-GH-459). A peer that holds only
+    through a bare branch has no PR to push to merge and so no live path the
+    loop can advance; such a hold is a blockage, not a continuation. Among
+    the advanceable holders the first by pick order wins, so the work routes
+    to the most important holder's draft (t-GH-574 AC2).
+    """
+    wanted = set(holding)
+    holders = [peer for peer in peers if peer.external_id in wanted and peer.has_open_pr]
+    return min(holders, key=_pick_key, default=None) if holders else None
 
 
 def _pick_key(issue: BoardIssue) -> tuple[int, int]:

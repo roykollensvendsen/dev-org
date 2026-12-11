@@ -220,8 +220,16 @@ def test_a_crash_or_restart_does_not_restart_an_issue_with_a_branch_or_pr():
 
 
 def test_the_loop_records_choices_and_results_as_events():
+    # #3 owns its file through an open PR; #4 works a disjoint file, so it is
+    # a genuine free pick (t-GH-574: an overlapping candidate is held, so the
+    # two must not share a file for #4 to be the clean-choice audit case).
     loop, recorded, sleeps = make_loop(
-        [issue("3", labels=("type:delivery",), has_open_pr=True), issue("4", labels=("type:delivery",))]
+        [
+            issue(
+                "3", labels=("type:delivery",), body="## Expected files\n- src/owned.py\n", has_open_pr=True
+            ),
+            issue("4", labels=("type:delivery",), body="## Expected files\n- src/free.py\n"),
+        ]
     )
 
     run_with(loop, sleeps, max_cycles=1)
@@ -754,8 +762,8 @@ def test_a_waited_issue_ages_one_round_per_selection():
     ]
     seen_ages: list[dict[str, int]] = []
 
-    def capturing_select(candidates, *, running_files=(), age=None, on_skip=None):
-        del candidates, running_files, on_skip
+    def capturing_select(candidates, *, running_files=(), age=None, on_skip=None, peers=None):
+        del candidates, running_files, on_skip, peers
         seen_ages.append(age or {})
 
     loop = BoardLoop(
@@ -954,6 +962,146 @@ def test_the_loop_reports_interference_skips_as_events():
     skipped = [e for e in recorded.events if e[0] == "loop.skipped"]
     assert any(p["external_id"] == "2" for _, p in skipped)
     assert any("overlap" in p["reason"] for _, p in skipped)
+
+
+def test_a_held_top_candidate_advances_the_holder_s_draft_never_a_conflict():
+    """t-GH-574 AC1/AC3: a held candidate advances the holder, never starts.
+
+    Dec 2026 storm: seven partial drafts held ``delivery.py`` while the loop
+    still picked new mechanism issues onto it, so 15 of 16 open PRs were
+    DIRTY. The one-way gate was only a report then; ``pick`` ignored other
+    issues' open PRs. Now the top candidate's file is held by #2's open PR (a
+    draft the preserve-and-continue flow continues, t-GH-459), so the loop
+    must advance #2's draft and must NOT start #1 — even though a free,
+    unrelated #3 sits lower-priority behind it. The held #1 is reported with
+    its holder.
+    """
+    holder = issue("2", labels=("prio:2",), body="## Expected files\n- src/board.py\n", has_open_pr=True)
+    top = issue("1", labels=("prio:1",), body="## Expected files\n- src/board.py\n")
+    unrelated = issue("3", labels=("prio:2",), body="## Expected files\n- src/unrelated.py\n")
+    recorded = Recorded()
+    sleeps: list[float] = []
+
+    loop = BoardLoop(
+        fetch=lambda: [holder, top, unrelated],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+    )
+
+    deliveries = run_with(loop, sleeps, max_cycles=1)
+
+    assert deliveries == 1
+    assert recorded.started == ["2"]  # the holder's draft advanced, not #1
+    skipped = [p for kind, p in recorded.events if kind == "loop.skipped"]
+    held_skip = next(p for p in skipped if p["external_id"] == "1")
+    assert "#2" in str(held_skip["reason"])  # the holder and its PR are named
+    assert "open PR" in str(held_skip["reason"])
+
+
+def test_a_hold_with_no_live_path_is_a_reported_blockage_not_an_idle():
+    """t-GH-574 AC2: a dead hold is reported as a blockage, not waited on.
+
+    A holder with only a bare branch has no PR a loop can push toward merge,
+    so advancing it is impossible; that hold must not silently freeze the
+    loop (or silently start the conflicting candidate). The top candidate #5
+    is reported as blocked with no live path, and the next free candidate #6
+    is picked instead — the loop idles on nothing that a live holder could
+    resolve.
+    """
+    branch_holder = issue(
+        "4", labels=("prio:2",), body="## Expected files\n- src/service.py\n", has_branch=True
+    )
+    top = issue("5", labels=("prio:1",), body="## Expected files\n- src/service.py\n")
+    unrelated = issue("6", labels=("prio:2",), body="## Expected files\n- src/other.py\n")
+    recorded = Recorded()
+    sleeps: list[float] = []
+
+    loop = BoardLoop(
+        fetch=lambda: [branch_holder, top, unrelated],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+    )
+
+    deliveries = run_with(loop, sleeps, max_cycles=1)
+
+    assert deliveries == 1
+    assert recorded.started == ["6"]  # #5 blocked; #6 is the free pick
+    skipped = [p for kind, p in recorded.events if kind == "loop.skipped"]
+    blocked = next(p for p in skipped if p["external_id"] == "5")
+    assert "no live path" in str(blocked["reason"])
+
+
+def test_a_waiting_peer_without_a_claim_never_blocks_the_top_pick():
+    """t-GH-574 AC3: the one-way gate stays unchanged for a waiting peer.
+
+    A peer that merely declares the same file but holds nothing (no PR, no
+    branch) must not block the pick — the whole point of ADR-DEV-022's one-way
+    gate (post-mortem #540). #7 waits and takes nothing, so #8 (prio:1) is
+    picked normally and no skip is reported for it.
+    """
+    waiting = issue("7", labels=("prio:2",), body="## Expected files\n- src/delivery.py\n")
+    top = issue("8", labels=("prio:1",), body="## Expected files\n- src/delivery.py\n")
+    recorded = Recorded()
+    sleeps: list[float] = []
+
+    loop = BoardLoop(
+        fetch=lambda: [waiting, top],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+    )
+
+    deliveries = run_with(loop, sleeps, max_cycles=1)
+
+    assert deliveries == 1
+    assert recorded.started == ["8"]  # the waiting peer took nothing, so #8 starts
+    skipped = [p for kind, p in recorded.events if kind == "loop.skipped"]
+    assert all(p["external_id"] != "8" for p in skipped)
+
+
+def test_pick_advances_the_holding_issue_and_reports_the_blockage():
+    """t-GH-574 at the selection level: the holder is advanced, never the held.
+
+    ``pick`` returns the holding issue's open PR (the draft it can continue)
+    instead of the candidate whose file it holds, and reports the held
+    candidate; a bare-branch holder is reported as a blockage with no live
+    path and the walk continues. When no ``peers`` are given the issues are
+    the peers, so a caller that passes only the candidate pool keeps the old
+    behaviour.
+    """
+    draft_holder = issue(
+        "41", labels=("prio:2",), body="## Expected files\n- src/pick.py\n", has_open_pr=True
+    )
+    held_candidate = issue("40", labels=("prio:1",), body="## Expected files\n- src/pick.py\n")
+    skips: list[tuple[str, str]] = []
+
+    chosen = pick(
+        [held_candidate, draft_holder],
+        peers=[held_candidate, draft_holder],
+        on_skip=lambda i, r: skips.append((i.external_id, r)),
+    )
+    assert chosen is not None
+    assert chosen.external_id == "41"  # the holder's draft advances
+    assert skips[0][0] == "40"
+    assert "#41" in skips[0][1]
+
+    # A bare branch has no PR to push to merge: a blockage, not a continuation.
+    branch_holder = issue(
+        "43", labels=("prio:2",), body="## Expected files\n- src/branch.py\n", has_branch=True
+    )
+    blocked = issue("42", labels=("prio:1",), body="## Expected files\n- src/branch.py\n")
+    skips2: list[tuple[str, str]] = []
+    chosen = pick(
+        [blocked, branch_holder],
+        peers=[blocked, branch_holder],
+        on_skip=lambda i, r: skips2.append((i.external_id, r)),
+    )
+    assert chosen is None  # nothing live to advance
+    assert skips2[0][0] == "42"
+    assert "no live path" in skips2[0][1]
+
+    # No peers: the candidate pool itself is the peer set (backward compatible).
+    solo = issue("44", labels=("prio:1",), body="## Expected files\n- src/solo.py\n")
+    assert pick([solo]) is not None
 
 
 def test_a_finished_delivery_releases_its_files_for_the_next_cycle():

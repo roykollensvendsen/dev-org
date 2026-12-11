@@ -76,3 +76,30 @@ declaration alone never blocks.**
   appears in readiness reports until the actual holder appears. That is the
   intended simplification — reports describe reality (claims), not
   predictions.
+
+## Follow-up: the hold becomes queue discipline (t-GH-574)
+
+The gate above was, until t-GH-574, only a report: ``wait_reasons`` /
+``ready_check`` named the holder, but the loop's ``pick`` did not enforce the
+static one-way layer, so it still started a delivery whose expected files a
+peer's open PR or branch held — the 2026-12-09 storm where seven partial
+drafts held ``delivery.py`` while the loop picked new mechanism issues onto
+it, leaving 15 of 16 open PRs DIRTY.
+
+The consequence of that observed failure is adopted in t-GH-574: the static
+one-way layer is enforced by ``pick`` (an enforced return of the selector,
+handed the full open board as its peers), and a real hold is queue discipline,
+not a notice to the operator:
+
+- A candidate whose expected files another issue's open PR or branch holds is
+  **never started**, exactly as the dynamic ``running_files`` gate keeps two of
+  the loop's own in-flight deliveries from touching one file.
+- When the held candidate is the top pick and the holder has an open PR — a
+  draft the preserve-and-continue flow can keep going (t-GH-459) — ``pick``
+  returns the **holder**, so the loop advances its draft toward merge instead
+  of starting a conflicting delivery or idling.
+- A holder with only a bare branch has no PR to push to merge and so **no live
+  path**; such a hold is reported as a blockage and the walk continues — it is
+  never silently waited on and never starts the conflicting candidate.
+- The one-way rule is unchanged: a waiting peer without a claim (no PR, no
+  branch) still holds nothing and never blocks (post-mortem #540).

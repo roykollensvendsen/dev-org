@@ -287,17 +287,15 @@ class BoardLoop:
             return None
         return dict(mapping) if mapping else {}
 
-    def _filter_held(self, candidates: list[BoardIssue]) -> list[BoardIssue] | None:
-        """Skip every candidate a live delivery session holds; None on unreadable.
+    def _filter_held(self, candidates: list[BoardIssue], held: Mapping[str, str]) -> list[BoardIssue]:
+        """Skip every candidate a live delivery session holds.
 
         A candidate held by a live session (issue #406) is skipped before the
         pick, with a ``loop.skipped`` event whose reason names its session so
-        the hold is visible in the flow. When the held-issue source cannot be
-        read, the look fails closed (None) rather than risk a second owner.
+        the hold is visible in the flow. ``held`` is the live-held mapping the
+        caller already read (an unreadable source fails the look closed in the
+        caller), so a look reads it exactly once instead of twice (t-GH-574).
         """
-        held = self._held()
-        if held is None:
-            return None
         if not held:
             return candidates
         for issue in candidates:
@@ -376,10 +374,23 @@ class BoardLoop:
         # is skipped with a reason naming its session. An unreadable held-issue
         # source fails the look closed, exactly like an unreadable board: both
         # come back as ``(None, None)`` so the caller leaves the look silent.
-        held_filtered = self._filter_held(candidates)
-        if held_filtered is None:
+        held = self._held()
+        if held is None:
             return None, None
+        held_filtered = self._filter_held(candidates, held)
         candidates = held_filtered
+        # The selection judges the one-way interference gate against the open
+        # board, not just the candidates (t-GH-574): a candidate blocked by
+        # another issue's open PR or branch must not start. Those holders are
+        # open-board issues the selector otherwise never sees as candidates, so
+        # the full board minus the live-held issues is handed to it as the peer
+        # set — a live session already advances its own issue, so that issue
+        # must never be picked as the holder to continue (issue #406).
+        peers = [
+            issue
+            for issue in issues
+            if issue.external_id not in self._started and issue.external_id not in held
+        ]
 
         def report_skip(issue: BoardIssue, reason: str) -> None:
             self._emit(
@@ -387,7 +398,13 @@ class BoardLoop:
                 {"external_id": issue.external_id, "title": issue.title, "reason": reason},
             )
 
-        chosen = self.select_fn(candidates, running_files=self._running_files, age=age, on_skip=report_skip)
+        chosen = self.select_fn(
+            candidates,
+            running_files=self._running_files,
+            age=age,
+            on_skip=report_skip,
+            peers=peers,
+        )
         return candidates, chosen
 
     def _record_pick(
