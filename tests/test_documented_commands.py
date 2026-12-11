@@ -123,7 +123,8 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 
     # Other commands (init, deliver, work) need the real configuration or
     # are config-free, so they keep it.
     isolated = any(
-        word in command for word in ("tmux", "session", "steer", "follow", "interrupt", "stop", "check")
+        word in command
+        for word in ("tmux", "session", "steer", "follow", "interrupt", "stop", "check", "restart", "update")
     )
     if isolated:
         with tempfile.TemporaryDirectory() as isolated_home:
@@ -141,6 +142,11 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 
             # Left in place it would send `tmux --apply` back to the shared
             # server, where it removes the sessions of deliveries in flight.
             env = {**os.environ, "HOME": isolated_home, "TMUX_TMPDIR": isolated_home}
+            # A delivery's own sandbox sets DEVORG_*_DIR outright (they win over
+            # XDG). The documented command under test must reach its own fresh
+            # state folder and never the operator's (issue #216), so drop them.
+            env.pop("DEVORG_STATE_DIR", None)
+            env.pop("DEVORG_CONFIG_DIR", None)
             # The gates `dev-org check` runs go through uv: keep its package
             # cache where it is, so the isolated HOME does not refetch it.
             env.setdefault("UV_CACHE_DIR", str(pathlib.Path("~/.cache/uv").expanduser()))
@@ -149,6 +155,17 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 
                 command, shell=True, capture_output=True, text=True, cwd=ROOT, env=env, check=False
             )
             got = (r.stdout + r.stderr).strip()
+            if command == "dev-org update":
+                # `update` refuses while a dev-org engine session is live, and
+                # once stopped reports the installed opencode version, which
+                # varies across machines. The shape is the contract: it names
+                # the refusal, or it names the version and what it would
+                # upgrade to.
+                first = got.splitlines()[0] if got.splitlines() else ""
+                assert first.startswith(("error: stop first:", "dev-org update: opencode is ")), (
+                    f"{page} says this prints:\n{expected}\nit prints:\n{got}"
+                )
+                return
             assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
         return
     r = subprocess.run(command, shell=True, capture_output=True, text=True, cwd=ROOT, check=False)  # noqa: S602

@@ -61,6 +61,7 @@ COMMAND_HELP: dict[str, str] = {
     "node": "list the dispatch nodes a delivery can run on, and how",
     "reconstruct": "re-append events from the temporary trace into the durable log",
     "ready-check": "report whether one issue is ready for the loop to pick",
+    "restart": "stop, then start the OpenCode services safely (--update between them)",
     "roles": "resolve a role address to its current live sessions",
     "sandbox": "run one job in a rented room and bring the result home",
     "session": "drill into one delivery's engine session and print its transcript",
@@ -74,6 +75,7 @@ COMMAND_HELP: dict[str, str] = {
     "thread": "list an inspectable message thread by id",
     "tmux": "render the ongoing deliveries as a colour-coded tmux group",
     "transcript": "what the engine said and did",
+    "update": "upgrade OpenCode while dev-org is stopped, then verify its version",
     "work": "pick the next clear issue from the board and deliver it",
     "workload": "show workload by role and by agent from the durable log",
 }
@@ -278,6 +280,13 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             action="store_true",
         ),
     ),
+    "restart": (
+        Option(
+            ("--update",),
+            "run an update in the stopped window, between stop and start",
+            action="store_true",
+        ),
+    ),
     "roles": (Option(("--role",), "the role address to resolve to its live sessions"),),
     "sandbox": (
         Option(("--provider",), "the rented-room provider to run on (no adapter yet; #350)"),
@@ -342,6 +351,18 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             ("--attempt",),
             "the attempt number to read; default: the newest",
             dest="attempt_number",
+        ),
+    ),
+    "update": (
+        Option(
+            ("--version",),
+            "the OpenCode version to upgrade to or roll back to (default: latest)",
+            dest="version",
+        ),
+        Option(
+            ("--apply",),
+            "actually run opencode upgrade; without it, only report what it would do",
+            action="store_true",
         ),
     ),
     "work": (

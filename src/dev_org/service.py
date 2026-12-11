@@ -70,6 +70,7 @@ from dev_org.core.delivery import (
     default_worktrees_root,
     delivery_branch,
     is_delivery_branch,
+    live_engine_session_from_trace,
     make_policy,
 )
 from dev_org.core.labels import ensure as ensure_labels
@@ -4115,6 +4116,183 @@ def _consume_loop_stop_request() -> None:
     """Remove the loop-stop marker, best-effort (DEL-R28)."""
     with contextlib.suppress(OSError):
         STOP_MARKER.unlink()
+
+
+#: The default OpenCode version ``dev-org update`` upgrades to, and the
+#: ``--version`` that pins or rolls back to a named version. The engine is
+#: upgraded only while dev-org is stopped, so an upgrade never lands under a
+#: running delivery (CLI-R47).
+_UPDATE_DEFAULT_TARGET = "latest"
+
+
+def live_session_count() -> int:
+    """How many engine sessions dev-org itself runs right now.
+
+    A session is live when dev-org owns an ``opencode acp`` process (one it
+    put its owner mark on), or the durable trace still records an open engine
+    session, or the shared attempts folder names a delivery that is not done.
+    Any one of the three means an engine is mid-delivery, so an upgrade must
+    wait. The operator's own interactive OpenCode session carries no owner
+    mark, so it is never counted (2026-12-08 decision).
+    """
+    count = 0
+    with contextlib.suppress(Exception):  # an unreadable process table is no session
+        count += len(_engine_processes())
+    with contextlib.suppress(Exception):  # an unreadable trace is no live session
+        session = live_engine_session_from_trace(CONFIG_DIR / "follow.jsonl")
+        if session is not None:
+            count += 1
+    with contextlib.suppress(Exception):  # an unreadable attempts folder is no session
+        running = _attempts_running_line()()
+        if running is not None:
+            count += 1
+    return count
+
+
+def _journal_restart_step(step: str, detail: str) -> None:
+    """Append one seen step of a stop/update/start to the follow trace.
+
+    Best-effort, like every trace write: a journal that cannot be written
+    never fails the phase it records (the phase already happened). The record
+    arrives on the same timeline ``dev-org follow`` reads, so a restarted
+    night is observable, and it is shaped like the delivery events so the
+    work view assigns it no task.
+    """
+    trace = CONFIG_DIR / "follow.jsonl"
+    try:
+        with trace.open("a", encoding="utf-8") as handle:
+            handle.write(
+                json.dumps(
+                    {
+                        "event_type": f"restart.{step}",
+                        "task_id": "",
+                        "source": "dev-org-restart",
+                        "occurred_at": datetime.now(UTC).isoformat(),
+                        "payload": {"detail": detail},
+                    }
+                )
+                + "\n"
+            )
+    except OSError:
+        return
+
+
+def update_engine(args: argparse.Namespace) -> int:
+    """``dev-org update``: show or apply an OpenCode upgrade, only while stopped.
+
+    Refuses with a clear message while any dev-org engine session is live
+    (``stop first: N sessions running``) and exits 1, changing nothing. Once
+    stopped it shows the current OpenCode version and what it would upgrade
+    to, and — with ``--apply`` — runs ``opencode upgrade <target>`` (the
+    default ``latest``, or the pinned ``--version``), then verifies the new
+    version with ``opencode --version``. Without ``--apply`` it only reports,
+    so a documented run and a careless invocation never actually upgrade the
+    engine (the same safety the ``--dry-run`` the administration table
+    mandates gives every other command). A failed upgrade exits 1 and changes
+    nothing else. It never touches, kills, or restarts the operator's own
+    interactive session.
+    """
+    target = str(getattr(args, "version", None) or _UPDATE_DEFAULT_TARGET).strip()
+    live = live_session_count()
+    if live > 0:
+        message = f"stop first: {live} session(s) running"
+        raise cli_shell.wrong_state(
+            message,
+            why="an upgrade cannot land under a live delivery engine",
+            next_step="dev-org stop && dev-org update",
+        )
+    engine = shutil.which("opencode")
+    if engine is None:
+        message = "opencode is not installed (nothing to upgrade)"
+        raise cli_shell.failed(
+            message,
+            next_step="install the opencode engine, then dev-org update",
+        )
+    before = _opencode_version(engine)
+    if not getattr(args, "apply", False):
+        print(f"dev-org update: opencode is {before}; would upgrade to {target} (--apply to do it)")  # noqa: T201
+        return 0
+    print(f"dev-org update: upgrading opencode to {target} (was {before})")  # noqa: T201
+    try:
+        done = subprocess.run(  # noqa: S603 - opencode with our own literal arguments
+            [engine, "upgrade", target], capture_output=True, text=True, check=False, timeout=600
+        )
+    except OSError as error:
+        message = f"opencode upgrade could not run: {error}"
+        raise cli_shell.failed(message) from None
+    except subprocess.TimeoutExpired as error:
+        message = f"opencode upgrade ran past its bound: {error}"
+        raise cli_shell.failed(message) from None
+    _journal_restart_step("update", f"upgraded opencode to {target}")
+    if done.returncode != 0:
+        detail = (done.stderr or done.stdout).strip().splitlines()
+        message = f"opencode upgrade failed (exit {done.returncode})"
+        raise cli_shell.failed(
+            message,
+            why=detail[-1] if detail else "the upgrade returned a non-zero exit",
+            next_step="dev-org doctor",
+        )
+    after = _opencode_version(engine)
+    print(f"dev-org update: verified opencode {after}")  # noqa: T201
+    return 0
+
+
+def _opencode_version(engine: str) -> str:
+    """The installed opencode version, or ``unknown`` when it cannot be read.
+
+    Best-effort: an engine whose version the program cannot read is reported
+    as ``unknown``, never a failure — the downgrade/upgrade decision needs the
+    upgrade's own exit, not a read the command already did.
+    """
+    try:
+        probe = subprocess.run(  # noqa: S603 - opencode with our own literal arguments
+            [engine, "--version"], capture_output=True, text=True, check=False, timeout=30
+        )
+    except OSError, subprocess.TimeoutExpired:
+        return "unknown"
+    if probe.returncode != 0 or not probe.stdout.strip():
+        return "unknown"
+    return probe.stdout.strip().splitlines()[0]
+
+
+def restart(args: argparse.Namespace) -> int:
+    """``dev-org restart``: stop, then start (``--update`` between them).
+
+    The convenience alias of the three-phase restart the dangerous procedure
+    made manual: ``stop`` (drain dev-org's engine sessions at a safe moment),
+    then ``start`` (bring the OpenCode services up in the now-safe window),
+    and with ``--update`` an ``update`` in the stopped window between them.
+    Each phase is journaled and printed, so a restart is inspectable.
+    """
+    steps: list[tuple[str, Callable[[], int]]] = [("stop", lambda: stop_loop(args))]
+    if getattr(args, "update", False):
+        # ``restart --update`` means a real upgrade in the stopped window, so
+        # the update phase carries ``--apply`` (plain ``dev-org update`` only
+        # reports, to keep a careless call from upgrading the live engine).
+        apply_args = _copy_namespace(args, apply=True)
+        steps.append(("update", lambda: update_engine(apply_args)))
+    steps.append(("start", lambda: start_loop(args)))
+    for name, phase in steps:
+        print(f"dev-org restart: {name} ...")  # noqa: T201
+        code = phase()
+        _journal_restart_step(name, "restart phase ran")
+        if code != 0:
+            return code
+    print("dev-org restart: stopped, restarted, and ready.")  # noqa: T201
+    return 0
+
+
+def _copy_namespace(source: argparse.Namespace, **overrides: object) -> argparse.Namespace:
+    """A copy of an argparse namespace with a few fields overridden.
+
+    ``restart`` composes phases that each read the shared args; a phase that
+    needs a different flag (an ``update`` that must ``--apply`` under
+    ``restart --update``, where a plain ``dev-org update`` only reports) gets
+    its own copy so the shared namespace is never mutated.
+    """
+    # argparse is a TYPE_CHECKING-only import here; a namespace copy is built
+    # from its own dict so no runtime import of argparse is needed.
+    return type(source)(**{**vars(source), **overrides})
 
 
 def stop_issue(args: argparse.Namespace, *, number: int) -> int:
