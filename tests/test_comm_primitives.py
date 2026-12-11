@@ -22,11 +22,14 @@ covered here:
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 
 from dev_org.core.comm import SessionComms, UnknownRoleError
+from dev_org.core.delivery import pr_merged_event
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
-from dev_org.state.models import ClientSession, Task
+from dev_org.state.models import ClientSession, Event, Task
 from dev_org.state.store import InMemoryStore
 
 
@@ -296,3 +299,44 @@ def test_composed_cross_node_cooperation_is_reproducible() -> None:
         authorized_projects=frozenset({"p-1"}),
     )
     assert any(r.problem == "ci blocks merge" for r in retrieval.project_records)
+
+
+def test_a_merge_writes_one_pr_merged_event_with_the_merge_facts() -> None:
+    """A merge's record on the durable log names who merged, the rule, approvals.
+
+    The one ``pr.merged`` event a finished merge leaves (GIT-R17/R23) arrives
+    on the same durable event log the channel reads, so the log carries the
+    merge's facts: who merged, under which rule, and who approved (here
+    ``status_only``: the checks alone, no required review). The payload is
+    the finisher's single emission, never a guess.
+    """
+    store = InMemoryStore()
+    task = _task("t-pr-merged")
+    store.save_task(task)
+    now = datetime.now(UTC)
+    payload = pr_merged_event(pr="GH-12", merged_by="dev-org", rule="green complete", status_only=True)
+    store.append_event(
+        Event(
+            id="ev-merge-1",
+            event_type="pr.merged",
+            organization_id="o-1",
+            project_id="p-1",
+            task_id=task.id,
+            source="dev-org-merge",
+            occurred_at=now,
+            recorded_at=now,
+            payload=payload,
+        )
+    )
+
+    merged = [e for e in store.events_for_task(task.id) if e.event_type == "pr.merged"]
+    assert len(merged) == 1
+    facts = merged[0].payload
+    assert facts["merged_by"] == "dev-org"
+    assert facts["rule"] == "green complete"
+    assert facts["approved_by"] == ["status_only"]
+    assert facts["pr"] == 12
+    # A reviewed merge names the approving login instead, never status_only.
+    reviewed = pr_merged_event(pr="GH-12", merged_by="dev-org", rule="reviewed", approved_by=("roy",))
+    assert reviewed["approved_by"] == ["roy"]
+    assert reviewed["status_only"] is False
