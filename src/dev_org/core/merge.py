@@ -94,6 +94,10 @@ class PullRequest:
     caller's risk classifier (or the label fallback below). ``needs_human``
     stands for the ``needs:human`` label — the operator's way to hold a
     pull request back (GIT-R29) — and holds whatever the labels say.
+    ``protected`` says the PR changes a protected class (DEL-R22), so it
+    waits for the operator's approval no matter how green the checks are.
+    ``behind`` says the PR's branch is behind the base branch (BEHIND or
+    DIRTY), so it is rebased before it may merge.
     """
 
     number: str
@@ -105,6 +109,8 @@ class PullRequest:
     partial: bool = False
     labels: frozenset[str] = frozenset()
     needs_human: bool = False
+    protected: bool = False
+    behind: bool = False
     risk: str = "low"
     review_present: bool = False
     review_required: bool = False
@@ -473,6 +479,8 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
         partial=bool(data.get("partial") or data.get("is_partial")),
         labels=frozenset(labels),
         needs_human=bool(data.get("needs_human") or data.get("is_held")),
+        protected=bool(data.get("protected") or data.get("is_protected")),
+        behind=bool(data.get("behind") or data.get("is_behind")),
         risk=str(data.get("risk") or data.get("risk_class") or "low"),
         review_present=bool(data.get("review_present") or data.get("review_exists") or data.get("review")),
         review_required=bool(data.get("review_required")),
@@ -525,7 +533,7 @@ class MergeService:
 
     # -- the decision -------------------------------------------------------
 
-    def evaluate(self, raw: PullRequest | Mapping[str, object]) -> MergeDecision:  # noqa: C901, PLR0911 - the gates are a flat checklist
+    def evaluate(self, raw: PullRequest | Mapping[str, object]) -> MergeDecision:  # noqa: C901, PLR0911, PLR0912 - the gates are a flat checklist
         """Decide one PR against every gate; never performs an action."""
         pr = _coerce_pr(raw)
         if not self.state.enabled:
@@ -555,6 +563,15 @@ class MergeService:
             return MergeDecision(
                 "skip",
                 "a PR on a branch dev-org did not open is never merged",
+                pr.number,
+            )
+        # DEL-R22: a PR that changes a protected class waits for the operator,
+        # no matter how green the checks are. dev-org asks once (carried by the
+        # ``needs:human`` hold), and merges only after ``dev-org approve``.
+        if pr.protected:
+            return MergeDecision(
+                "skip",
+                "a PR that changes a protected class waits for the operator; dev-org approve first",
                 pr.number,
             )
         if self.policy.require_branch_protection and not (pr.required_checks and pr.strict_up_to_date):
@@ -690,10 +707,15 @@ class MergeService:
             self._record("merge.would_merge", {"pr": pr.number, "reason": decision.reason}, message)
             return MergeDecision("would_arm", message, pr.number)
 
-        if merged_since:
+        if merged_since or pr.behind:
             rebased = self._rebase(pr)
             if not rebased:
-                message = f"PR #{pr.number} could not be rebased after the previous merge"
+                reason = (
+                    "after the previous merge"
+                    if merged_since
+                    else ("because its branch is behind the main branch")
+                )
+                message = f"PR #{pr.number} could not be rebased {reason}"
                 self.state.last_action = message
                 self._record("merge.rebase_blocked", {"pr": pr.number}, message)
                 return MergeDecision("skip", message, pr.number)
@@ -896,6 +918,8 @@ def _coerce_pr(raw: PullRequest | Mapping[str, object] | object) -> PullRequest:
         partial=bool(getattr(raw, "partial", getattr(raw, "is_partial", False))),
         labels=frozenset(str(label) for label in getattr(raw, "labels", ())),
         needs_human=bool(getattr(raw, "needs_human", getattr(raw, "is_held", False))),
+        protected=bool(getattr(raw, "protected", getattr(raw, "is_protected", False))),
+        behind=bool(getattr(raw, "behind", getattr(raw, "is_behind", False))),
         risk=str(getattr(raw, "risk", getattr(raw, "risk_class", "low"))),
         review_present=bool(getattr(raw, "review_present", getattr(raw, "review_exists", False))),
         review_required=bool(getattr(raw, "review_required", False)),

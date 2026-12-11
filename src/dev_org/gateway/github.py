@@ -759,6 +759,16 @@ mutation($project: ID!, $text: String!) {
         files = self._api_list("GET", f"/repos/{self.repo}/pulls/{pr}/files?per_page=100")
         return [str(item.get("filename") or "") for item in files]
 
+    def pr_merge_state(self, *, pr: str) -> str:
+        """The PR's merge-state status, or empty when it cannot be read.
+
+        ``BEHIND`` and ``DIRTY`` mean the branch is no longer up to date with
+        the base, so the caller rebases it before it may merge (DEL-R21);
+        ``CLEAN`` means the merge head is up to date.
+        """
+        data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
+        return str(data.get("mergeable_state") or data.get("mergeStateStatus") or "")
+
     def pr_reviews(self, *, pr: str) -> list[dict[str, object]]:
         """The PR's reviews, for the caller's review gate."""
         return self._api_list("GET", f"/repos/{self.repo}/pulls/{pr}/reviews?per_page=100")

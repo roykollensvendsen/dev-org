@@ -139,7 +139,91 @@ def test_a_persons_pr_is_rejected_before_a_review_question() -> None:
     assert "dev-org did not open" in decision.reason
 
 
-# -- BL5: a partial delivery's issue is released, not frozen (t-GH-488) -------
+def test_a_protected_class_pr_is_never_armed_even_when_green() -> None:
+    """DEL-R22: a PR that changes a protected class waits for the operator.
+
+    A protected PR is skipped no matter how green its checks and reviews are:
+    it never reaches the arm step, and the skip names the wait so the
+    operator knows ``dev-org approve`` is the only unlock (t-GH-462).
+    """
+    decision = _service().evaluate(_pr(protected=True, review_present=True, approvals=2))
+
+    assert decision.action == "skip"
+    assert "protected class" in decision.reason
+    assert "approve" in decision.reason
+
+
+def test_protected_is_read_from_the_mapping_and_the_bool() -> None:
+    """DEL-R22: the clipped bool and the adapter mapping agree.
+
+    A caller (the CLI snapshot, a test double) may pass ``protected`` as a
+    clipped bool or as the mapping the GitHub adapter produces. Both must
+    hold the pull request back, so dev-org never merges protected work.
+    """
+    as_bool = PullRequest(number="11", branch=OWN_BRANCH, protected=True)
+    as_mapping = pull_request_from_mapping(
+        {
+            "number": "11",
+            "branch": OWN_BRANCH,
+            "protected": True,
+            "required_checks": True,
+            "strict_up_to_date": True,
+        }
+    )
+
+    assert _service().evaluate(as_bool).action == "skip"
+    assert _service().evaluate(as_mapping).action == "skip"
+    assert as_mapping.protected
+
+
+def test_a_behind_pr_is_rebased_before_it_is_armed() -> None:
+    """DEL-R21: a PR whose branch is behind main is rebased before merge.
+
+    The loop's merge pass must rebase a BEHIND/DIRTY delivery PR before it
+    can merge, so its checks rerun against the latest main (t-GH-462). The
+    trailing state records the rebase happened before the arm.
+    """
+
+    class RecordingGateway:
+        """A merge gateway that records the order of rebase and arm."""
+
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def list_open_prs(self) -> list[dict[str, object]]:
+            return [
+                {
+                    "number": "11",
+                    "branch": OWN_BRANCH,
+                    "author": "dev-org-app[bot]",
+                    "draft": False,
+                    "behind": True,
+                }
+            ]
+
+        def rebase_pr(self, *, pr: str) -> bool:
+            del pr  # protocol signature; the order alone is what this records
+            self.calls.append("rebase")
+            return True
+
+        def arm_auto_merge(self, **kwargs: object) -> None:
+            del kwargs  # protocol signature; the order alone is what this records
+            self.calls.append("arm")
+
+        def main_head_sha(self) -> str:
+            return "abc123"
+
+    gateway = RecordingGateway()
+    service_instance = MergeService(
+        gateway=gateway,  # type: ignore[arg-type]
+        policy=MergePolicy(require_branch_protection=False),
+        shadow_rounds=0,
+    )
+
+    decision = service_instance.run_once()
+
+    assert decision.armed
+    assert gateway.calls == ["rebase", "arm"]  # rebased first, then arming that PR
 
 
 class _ReleasingGateway:

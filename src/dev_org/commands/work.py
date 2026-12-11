@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import subprocess
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, service
+from dev_org.cli_shell import CliError
+from dev_org.commands.merge import _merge_pass
 from dev_org.core.delivery import DeliveryError
 
 if TYPE_CHECKING:
     import argparse
+    import pathlib
 
 
 def work(args: argparse.Namespace) -> int:
@@ -59,6 +63,8 @@ def work(args: argparse.Namespace) -> int:
         check_checkout=service.checkout_staleness,
         max_concurrent=int(getattr(args, "max_concurrent", 2)),
         measure_delivery=service._delivery_work_measure(args.repo),
+        merge_pass=lambda: _loop_merge_pass(args),
+        check_blocked=_loop_check_blocked,
     )
     if getattr(args, "loop", False):
         return _run_loop(args, loop)
@@ -71,6 +77,43 @@ def work(args: argparse.Namespace) -> int:
             print(f"  {reason}")  # noqa: T201
         return 1
     return 0
+
+
+def _loop_merge_pass(args: argparse.Namespace) -> None:
+    """One merge pass each round: rebase, wait for green, merge one PR.
+
+    The loop is the operator step by itself (t-GH-462): the same gate
+    machinery as ``dev-org merge`` runs each round. A missing merge identity
+    or an unreadable board must never stop a delivery, so the pass runs
+    quietly and a refusal is logged, not fatal.
+    """
+    try:
+        _merge_pass(args, quiet=True)
+    except CliError as error:
+        print(f"dev-org work: merge skipped: {error}")  # noqa: T201
+
+
+def _loop_check_blocked() -> None:
+    """Run the blockage check so the BLOCKED notice stays written.
+
+    The loop inherits the night watch's blockage step (t-GH-462): the same
+    ``night-blockage.sh`` the health cron and morning report use, so
+    grinding, a full disk, or an aborted branch still page the operator even
+    with no watch process running.
+    """
+    root = service._checkout_root()
+    if root is None:
+        return
+    _run_blockage_script(root / "scripts" / "night-blockage.sh")
+
+
+def _run_blockage_script(script: pathlib.Path) -> None:
+    """Run one blockage-check script; a missing or failing script is ignored.
+
+    The path is a fixed repository-relative resource the loop's own checkout
+    provides, never caller input (S603/S607).
+    """
+    subprocess.run(["/bin/bash", str(script)], check=False)  # noqa: S603 - a fixed checkout script
 
 
 def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:

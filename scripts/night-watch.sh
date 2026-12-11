@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
-# Night watch for dev-org: keep the delivery loop alive and merge green PRs.
+# Night watch for dev-org: keep the delivery loop alive (compatibility stub).
+#
+# t-GH-462 retired the watch's operator work: the loop itself now runs the
+# merge pass (rebase BEHIND/DIRTY, wait for green, merge one PR per round)
+# and the blockage check (grinding, disk, aborted branches -> BLOCKED) as its
+# own steps every round. This script is therefore a thin compatibility stub
+# for the automation layer: it starts `dev-org work --loop` if it is not
+# already running, restarts a loop that has gone silent, and answers the
+# 30-minute health call. It no longer rebases or merges — the loop does.
 #
 # One process, started by `nohup scripts/night-watch.sh &`, that every
 # N seconds:
 #   1. starts `dev-org work --loop` if it is not already running (the loop
 #      dies on engine connection drops; a fresh start picks up where it left
 #      off, and the lease TTL (issue #253) lets a stale lock be taken over);
-#   2. keeps every open, non-draft delivery PR mergeable: a PR that is
-#      behind or dirty is rebased on origin/main (never force-resolving a
-#      conflict — a conflict is left as a documented blockage), then a PR
-#      whose checks are all green and whose merge state is CLEAN is merged
-#      with --rebase;
+#   2. keeps the loop healthy: a loop that journals nothing for
+#      STUCK_AFTER_S (and has no live delivery session or trace-session work)
+#      is restarted, never killing a live delivery (issue #529, t-GH-460);
 #   3. logs each action with a timestamp to ~/.config/dev-org/night-watch.log.
 #
 # The merge pass heartbeats itself (issue #580): after every pass the watch
@@ -31,6 +37,9 @@
 # automatically (t-GH-488, BH3), and the merge gate holds the release as the
 # backstop, so a stale partial never freezes its own issue. When dev-org
 # merges its own PRs behind gates (issue 15, band 2) this script is retired.
+# The loop is the operator step done mechanically: it uses the same `gh` and
+# `dev-org` the operator uses, never force-merges, never touches a draft or
+# partial PR, never pushes to main, and never merges a protected class.
 
 set -u
 
@@ -206,7 +215,6 @@ live_trace_session() {
 import sys
 from dev_org.core.delivery import live_engine_session_from_trace
 
-
 def main() -> None:
     try:
         session = live_engine_session_from_trace(sys.argv[1])
@@ -214,7 +222,6 @@ def main() -> None:
         return
     if session:
         print(session.get("task_id") or "")
-
 
 if __name__ == "__main__":
     main()
@@ -808,6 +815,11 @@ while true; do
     # night-blockage.sh child cannot stall the cycle silently (issue #580 AC4);
     # the longest call is on the heartbeat for the health screen.
     bounded_child "blockage" check_blockage
+    # Rebase/merge and the blockage check are now the loop's own steps
+    # (t-GH-462: the loop runs the merge pass and the blockage check each
+    # round), so a running watch does not duplicate them. This script is a
+    # compatibility stub that only keeps the loop alive and reports health
+    # for cron/automation; the operator step is the loop by itself.
     # Keep the log bounded: a long night writes a lot.
     if [ "$(wc -l <"$LOG" 2>/dev/null || echo 0)" -gt "$LOG_CAP_LINES" ]; then
         tail -n "$LOG_CAP_LINES" "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"

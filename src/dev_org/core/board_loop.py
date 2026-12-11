@@ -32,8 +32,9 @@ loop skips each held issue with a reason naming its session, so no second
 owner starts (issue #406).
 
 The loop knows only callables — ``fetch``, ``select``, ``deliver``,
-``held_issues`` — and never names an adapter or engine (ADR-DEV-012: the
-core depends on contracts, never on concrete adapters). Wiring the real
+``held_issues``, ``merge_pass``, ``check_blocked`` — and never names an
+adapter or engine (ADR-DEV-012: the core depends on contracts, never on
+concrete adapters). Wiring the real
 board read, the session source, and the delivery runner is the caller's job
 (the CLI). ``on_event`` carries every choice and result to the event log,
 so the loop's work is auditable (A28).
@@ -143,6 +144,8 @@ class BoardLoop:
         max_concurrent: int = 2,
         post_delivery: Callable[[object], object] | None = None,
         measure_delivery: Callable[[BoardIssue], object] | None = None,
+        merge_pass: Callable[[], None] | None = None,
+        check_blocked: Callable[[], None] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -213,6 +216,20 @@ class BoardLoop:
         callable exists (ADR-DEV-012). The measurement is best-effort: a
         raising measure is swallowed and the delivery still lands, with the
         work unknown rather than guessed.
+        ``merge_pass`` runs the merge step (t-GH-462) at the start of every
+        round: rebase what has fallen behind, wait for green checks, and merge
+        at most one PR. The caller (the CLI) wires the real ``dev-org merge``
+        pass here; the loop knows only the contract, never how a specific
+        repository merges (ADR-DEV-012). It is optional so an embedder that
+        does not merge keeps the old surface.
+
+        ``check_blocked`` runs the blockage check (t-GH-462) at the start of
+        every round: grinding deliveries, a near-full disk, or an aborted
+        delivery branch produce the operator's BLOCKED notice even when no
+        external watch is running. The caller wires the same
+        ``night-blockage.sh`` the health cron uses; the loop knows only the
+        contract. Optional, so an embedder that does not page the operator
+        keeps the old surface.
         """
         self.fetch = fetch
         self.deliver = deliver
@@ -226,6 +243,8 @@ class BoardLoop:
         self.max_concurrent = max_concurrent
         self.post_delivery = post_delivery
         self.measure_delivery = measure_delivery
+        self.merge_pass = merge_pass
+        self.check_blocked = check_blocked
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
         self._running_issues: list[int] = []
@@ -371,6 +390,7 @@ class BoardLoop:
         started this run is left for the selection to skip, so a delivery
         that left no branch or PR behind is not re-started in a tight loop.
         """
+        self._merge_round()
         issues = self.fetch()
         if not self._keep_board(issues):
             return None, None
@@ -492,6 +512,27 @@ class BoardLoop:
             # so its declared files stop holding the interference gate.
             self._release_running(number=number, files=files)
         return chosen
+
+    def _merge_round(self) -> None:
+        """Run each round's merge and blockage step before new work is chosen.
+
+        t-GH-462: the loop is the operator step by itself, so no external night
+        watch is needed. ``merge_pass`` merges green delivery PRs (one per
+        round) and ``check_blocked`` writes the BLOCKED notice when grinding,
+        the disk, or an aborted branch hold the rig up. Both are the caller's
+        wired contracts (ADR-DEV-012); a failure to merge must not stop a
+        delivery, so each is guarded and the round goes on.
+        """
+        if self.merge_pass is not None:
+            try:
+                self.merge_pass()
+            except Exception as error:  # noqa: BLE001 - a merge failure is reported, never fatal
+                self._emit("loop.merge_failed", {"error": str(error)})
+        if self.check_blocked is not None:
+            try:
+                self.check_blocked()
+            except Exception as error:  # noqa: BLE001 - a blocked check failure is reported, never fatal
+                self._emit("loop.blocked_check_failed", {"error": str(error)})
 
     def run_look(self, *, advance: Callable[[], None] | None = None) -> BoardIssue | None:
         """One look (GEN-R44, CLI-R39): advance what is in flight, then pick one.

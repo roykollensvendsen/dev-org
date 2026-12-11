@@ -1811,3 +1811,91 @@ def test_work_loop_says_so_when_the_marker_stopped_it(monkeypatch, capsys) -> No
     assert "graceful stop requested" in out
     assert not service.STOP_MARKER.exists()  # consumed: one request stops the loop once
     assert code == 0
+
+
+def test_the_loop_runs_the_merge_pass_each_round() -> None:
+    """t-GH-462: the merge step is one of the loop's own steps, every round.
+
+    The loop must merge green delivery PRs itself (no external night watch):
+    the ``merge_pass`` callable runs at the start of every round, once per
+    cycle, one merge per round. The board keeps holding an eligible issue, so
+    each cycle also starts a delivery; both happen each round.
+    """
+    merges: list[str] = []
+    blockers: list[str] = []
+
+    def merge_pass() -> None:
+        merges.append("merge")
+
+    def check_blocked() -> None:
+        blockers.append("blockage")
+
+    loop, recorded, sleeps = make_loop([issue("1", labels=("type:delivery",))])
+    loop.merge_pass = merge_pass
+    loop.check_blocked = check_blocked
+
+    run_with(loop, sleeps, max_cycles=2)
+
+    assert merges == ["merge", "merge"]  # once per round, two rounds
+    assert blockers == ["blockage", "blockage"]
+    assert recorded.started == ["1"]  # the delivery went on as usual
+
+
+def test_the_merge_and_blockage_steps_run_even_when_nothing_is_eligible() -> None:
+    """t-GH-462: merging and the BLOCKED notice do not wait for new work.
+
+    The night watch's value was that it kept merging and paging the operator
+    even when no issue was ready to deliver. The loop's merge and blockage
+    steps must follow: they run every round, including a round that picks
+    nothing.
+    """
+    merges: list[str] = []
+    blockers: list[str] = []
+    loop, recorded, sleeps = make_loop([issue("1", labels=("type:epic",))])  # never eligible
+    loop.merge_pass = lambda: merges.append("merge")
+    loop.check_blocked = lambda: blockers.append("blockage")
+
+    run_with(loop, sleeps, max_cycles=2)
+
+    assert merges == ["merge", "merge"]
+    assert blockers == ["blockage", "blockage"]
+    assert recorded.started == []
+
+
+def test_a_failed_merge_round_never_stops_a_delivery() -> None:
+    """t-GH-462: a merge failure is reported as an event, never fatal.
+
+    GitHub can be unreachable or a PR unreadable; the loop must not stop
+    delivering because the merge step failed. The guard records the failure
+    and the round goes on to pick and deliver.
+    """
+    loop, recorded, sleeps = make_loop([issue("1", labels=("type:delivery",))])
+
+    def merge_pass() -> None:
+        msg = "gh exploded"
+        raise RuntimeError(msg)
+
+    loop.merge_pass = merge_pass
+    loop.check_blocked = lambda: None
+
+    run_with(loop, sleeps, max_cycles=1)
+
+    assert recorded.started == ["1"]  # the delivery was not blocked
+    assert any(event[0] == "loop.merge_failed" for event in recorded.events)
+
+
+def test_a_failed_blockage_check_never_stops_a_delivery() -> None:
+    """t-GH-462: a blockage-check failure is reported, never fatal."""
+    loop, recorded, sleeps = make_loop([issue("1", labels=("type:delivery",))])
+    loop.merge_pass = lambda: None
+
+    def check_blocked() -> None:
+        msg = "night-blockage.sh missing"
+        raise RuntimeError(msg)
+
+    loop.check_blocked = check_blocked
+
+    run_with(loop, sleeps, max_cycles=1)
+
+    assert recorded.started == ["1"]
+    assert any(event[0] == "loop.blocked_check_failed" for event in recorded.events)
