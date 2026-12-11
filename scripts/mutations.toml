@@ -18,14 +18,14 @@
 [[rule]]
 name = "a self-delivered PR body always ends with its Closes line"
 file = "src/dev_org/core/delivery.py"
-find = 'Closes {external_id}'
+find = 'parts\.append\(f"Closes #\{number\}"\)'
 replace = 'parts.append("")'
 
 [[rule]]
 name = "a self-delivered PR body opens with its status line"
 file = "src/dev_org/core/delivery.py"
-find = 'f"Status: {status}"'
-replace = 'f"Dropped status"'
+find = '_state_line\(outcome\),'
+replace = '"_dropped_status",'
 
 [[rule]]
 name = "paths and labels decide a change risk class"
