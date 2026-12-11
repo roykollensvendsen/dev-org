@@ -14,6 +14,7 @@ drift between detection and the operator message).
 """
 
 import json
+import os
 import pathlib
 import subprocess
 
@@ -702,7 +703,19 @@ def run_rebase(
         encoding="utf-8",
     )
     (tmp_path / "worktrees").mkdir(exist_ok=True)
-    return subprocess.run(["bash", str(harness)], capture_output=True, text=True, timeout=120, check=False)
+    env = dict(os.environ)
+    env.setdefault("GIT_AUTHOR_NAME", "Test Runner")
+    env.setdefault("GIT_AUTHOR_EMAIL", "test@example.invalid")
+    env.setdefault("GIT_COMMITTER_NAME", "Test Runner")
+    env.setdefault("GIT_COMMITTER_EMAIL", "test@example.invalid")
+    return subprocess.run(
+        ["bash", str(harness)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+        env=env,
+    )
 
 
 _REBASED_CHECK_COUNTER = [0]
