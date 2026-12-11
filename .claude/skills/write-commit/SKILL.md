@@ -212,6 +212,10 @@ The parts, under exactly these headings and in this order (GIT-R13). The
 
 The body must end with a `Closes #N` line naming the issue this PR delivers,
 `Part of #N, which stays open.` when it delivers part, or `No issue: <reason>`.
+
+Write the body to a file and check it before you open the pull request:
+`python scripts/check_pr_body.py --file body.md`, then
+`gh pr create --body-file body.md`.
 GitHub reads closing keywords from the body or a commit message, never from
 the title; a title that says "closes #3" links nothing and leaves the issue
 open.

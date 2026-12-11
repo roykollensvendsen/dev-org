@@ -180,6 +180,20 @@ add `Attempt:`. A tool's own signature, such as a "Generated with" line or a
 co-author line naming a tool, is never added. CI checks the form of every
 body and message, and only warns on the prose; it starts by warning only.
 
+The same checks run on your machine first. The `commit-msg` hook checks each
+message as you write it, and the `pre-push` hook checks every commit a push
+sends, as CI's `commits` job does. Check a pull request body before you open
+the pull request:
+
+<!-- not run: needs a body file -->
+```
+python scripts/check_pr_body.py --file body.md
+```
+
+A Claude Code session in this repository does that by itself: a hook in
+`.claude/settings.json` refuses `gh pr create` or `gh pr edit` with a body of
+the wrong form, and asks for `--body-file` when it cannot read the body.
+
 ## Commit messages
 
 **Write them for somebody who has never seen this project.** They do not know
