@@ -25,8 +25,24 @@ import pytest
 
 from dev_org import cli
 from dev_org.cli import _delivery_lease
-from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
+from dev_org.core.delivery import DeliveryError, DeliveryRefusedError, DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
+
+
+def _run_delivery_exit(args: argparse.Namespace, *, external_id: str) -> int:
+    """Run the delivery entry the way the one-shot command does (t-GH-615).
+
+    The entry raises :class:`DeliveryRefusedError` for a refusal an operator can
+    act on, so the full diagnosis (error/why/next) travels to the caller; the
+    one-shot ``dev-org deliver`` command surfaces it by printing and journaling
+    and returning 1. This helper mirrors that boundary so the entry tests pin
+    the command's exit code and output without re-entering the whole CLI.
+    """
+    try:
+        return cli._run_delivery(args, external_id=external_id)  # noqa: SLF001 - direct entry test
+    except DeliveryRefusedError as refusal:
+        # The one-shot command surfaces the journaled refusal and returns 1.
+        return cli._refused_exit(refusal)  # noqa: SLF001 - direct entry test
 
 
 class FakeGit:
@@ -478,7 +494,7 @@ def test_a_delivery_with_no_model_is_refused_before_an_engine_starts(
     """No settings model and no --model: refuse, never use the engine default."""
     args, captured, _ = _entry(monkeypatch, tmp_path)
 
-    assert cli._run_delivery(args, external_id="GH-77") == 1  # noqa: SLF001 - direct entry test
+    assert _run_delivery_exit(args, external_id="GH-77") == 1  # the command's exit code
 
     assert "engine" not in captured  # no adapter was even constructed
     out = capsys.readouterr().out
@@ -589,7 +605,7 @@ def test_a_delivery_with_no_engine_key_is_refused_before_an_engine_starts(
         keys_content="GITHUB_APP_ID=1234",  # no ENGY_API_KEY line
     )
 
-    assert cli._run_delivery(args, external_id="GH-77") == 1  # noqa: SLF001 - direct entry test
+    assert _run_delivery_exit(args, external_id="GH-77") == 1  # the command's exit code
 
     assert "engine" not in captured  # no adapter was constructed
     out = capsys.readouterr().out
@@ -611,7 +627,7 @@ def test_a_delivery_with_a_provider_less_model_is_refused(
     """
     args, captured, _ = _entry(monkeypatch, tmp_path, settings_model="deepseek-v4-flash")
 
-    assert cli._run_delivery(args, external_id="GH-77") == 1  # noqa: SLF001 - direct entry test
+    assert _run_delivery_exit(args, external_id="GH-77") == 1  # the command's exit code
 
     assert "engine" not in captured
     out = capsys.readouterr().out

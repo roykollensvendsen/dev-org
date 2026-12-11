@@ -63,6 +63,7 @@ from dev_org.core.board import (
     pick,
 )
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
+from dev_org.core.delivery import DeliveryRefusedError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -445,6 +446,21 @@ class BoardLoop:
         if number is not None:
             self._running_issues = [n for n in self._running_issues if n != number]
 
+    @staticmethod
+    def _failure_payload(external_id: str, error: Exception) -> dict[str, object]:
+        """The ``loop.failed`` payload for one delivery failure (t-GH-615).
+
+        A refused delivery carries its full diagnosis: ``error`` (the short
+        line), ``why`` (the cause) and ``next`` (the exact step). A failure
+        that is not a refusal carries only its message. The payload is core
+        policy, so the trace always names the why and the next step a refused
+        delivery already formatted — never a bare ``loop.failed`` line.
+        """
+        payload: dict[str, object] = {"external_id": external_id, "error": str(error)}
+        if isinstance(error, DeliveryRefusedError):
+            payload.update(error.refusal.to_dict())
+        return payload
+
     def run_once(self) -> BoardIssue | None:
         """One synchronous pass: fetch, choose, deliver. Returns the chosen issue or None.
 
@@ -474,8 +490,11 @@ class BoardLoop:
             # The delivery failed (an engine connection drop included); journal
             # it and move on, exactly like the parallel lane worker (t-GH-623).
             # Never re-raise: the loop must keep running and let the board pick
-            # the issue again on a later try, not terminate on its behalf.
-            self._emit("loop.failed", {"external_id": chosen.external_id, "error": str(error)})
+            # the issue again on a later try, not terminate on its behalf. A
+            # refused delivery carries its full diagnosis (t-GH-615): the
+            # ``loop.failed`` event names the why and the next step, so the
+            # trace is never reduced to ``loop.failed: no engine key is set``.
+            self._emit("loop.failed", self._failure_payload(chosen.external_id, error))
         else:
             post = self.post_delivery(result) if self.post_delivery is not None else None
             payload: dict[str, object] = {
@@ -636,10 +655,9 @@ class BoardLoop:
             try:
                 result = self.deliver(chosen)
             except Exception as error:  # noqa: BLE001 - a failed delivery stays on the board for later
-                self._emit(
-                    "loop.failed",
-                    {"external_id": chosen.external_id, "lane": lane, "error": str(error)},
-                )
+                failure = self._failure_payload(chosen.external_id, error)
+                failure["lane"] = lane
+                self._emit("loop.failed", failure)
             else:
                 post = self.post_delivery(result) if self.post_delivery is not None else None
                 payload: dict[str, object] = {

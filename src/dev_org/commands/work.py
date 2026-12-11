@@ -39,10 +39,20 @@ def work(args: argparse.Namespace) -> int:
 
     def fetch() -> list[service.BoardIssue]:
         # BOARD-R39 / AC3: a command that needs the board exits 3 when GitHub
-        # cannot be read, and never picks from a copy it remembers.
+        # cannot be read, and never picks from a copy it remembers. An
+        # unreadable board is a refusal class of the delivery path (t-GH-615):
+        # its why and next step are journaled to the trace before the loop
+        # aborts, so a quiet night leaves the cause in the view, not only on
+        # the loop's stdout.
         try:
             return service._fetch_open_issues(args.repo)
         except DeliveryError as error:
+            refusal = service.DeliveryRefusedError(
+                error="the board cannot be read",
+                why=str(error),
+                next="dev-org status",
+            )
+            service._journal_loop_failed(refusal)
             raise cli_shell.unreachable(
                 "the board cannot be read", why=str(error), next_step="dev-org status"
             ) from error

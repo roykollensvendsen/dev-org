@@ -32,7 +32,7 @@ import tomllib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import psycopg
 
@@ -64,6 +64,7 @@ from dev_org.core.board_states import stamp as board_stamp
 from dev_org.core.comm import SessionComms, UnknownRoleError
 from dev_org.core.delivery import (
     DeliveryError,
+    DeliveryRefusedError,
     DeliveryRunner,
     EngineAdapter,
     branch_for_pick,
@@ -2721,6 +2722,75 @@ def _dispatched_engine(
     return dispatched
 
 
+def _refuse_delivery(
+    labels: tuple[str, ...], refusal: object
+) -> NoReturn:
+    """Raise a refused delivery so the caller carries its diagnosis onward.
+
+    The three refusal classes an operator can act on (project settings, the
+    model/provider, the engine key — t-GH-615) raise a
+    :class:`DeliveryRefusedError` instead of printing and returning a bare exit
+    code, so the diagnosis is carried as data to the caller: the loop journals
+    the error/why/next on ``loop.failed`` and a one-shot command prints and
+    journals them. ``labels`` is the tuple that names the refusal's fields
+    (for the writer); ``refusal`` is the :class:`DeliveryRefusedError` to raise.
+    This lets the caller own what a refusal means, while the delivery entry
+    never prints the diagnosis only to the loop's stdout log.
+    """
+    del labels  # the refusal's fields are its own dataclass, not a label list
+    if isinstance(refusal, DeliveryRefusedError):
+        raise refusal
+    raise DeliveryError(str(refusal)) from None
+
+
+def _journal_loop_failed(refusal: DeliveryRefusedError) -> None:
+    """Journal one refused delivery to the follow trace, best-effort (t-GH-615).
+
+    Writes the ``loop.failed`` record the view reads back with the refusal's
+    three fields (``error``, ``why``, ``next``), shaped exactly like the loop
+    writer's own record so it merges into one work-view row. Best-effort, like
+    every trace write (A28): a failure to journal never changes the refusal.
+    The one-shot ``dev-org deliver`` path journals here so a lone refusal is
+    observable in ``dev-org status``/``health`` after the fact.
+    """
+    trace = CONFIG_DIR / "follow.jsonl"
+    number = str(refusal.refusal.external_id or "").removeprefix("GH-")
+    task_id = f"t-GH-{number}" if number else ""
+    record = {
+        "event_type": "loop.failed",
+        "task_id": task_id,
+        "title": str(refusal.refusal.external_id or ""),
+        "source": "dev-org-loop",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {
+            "external_id": refusal.refusal.external_id,
+            **refusal.refusal.to_dict(),
+        },
+    }
+    try:
+        with trace.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record) + "\n")
+    except OSError:
+        return
+
+
+def _refused_exit(refusal: DeliveryRefusedError) -> int:
+    """Print and journal one refused delivery; return the refusal exit code (1).
+
+    The one-shot ``dev-org deliver`` path surfaces a refused delivery by
+    printing the three lines the entry always formatted (``error:``/``why:``/
+    ``next:``) to the operator's terminal, and journals the same three fields
+    to the follow trace (t-GH-615) so a later ``dev-org status``/``health``
+    sees the cause. Returns 1, the refusal exit code.
+    """
+    r = refusal.refusal
+    print(f"error: {r.error}")  # noqa: T201
+    print(f"  why:  {r.why}")  # noqa: T201
+    print(f"  next: {r.next}")  # noqa: T201
+    _journal_loop_failed(refusal)
+    return 1
+
+
 def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns every refusal before the run
     """Shared delivery setup and run; the exit code."""
     # The delivery/merge/publish surface is the operator's hub mandate (issue
@@ -2752,10 +2822,17 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         return 1
     if not chosen_model:
         number = external_id.removeprefix("GH-")
-        print(f"error: {external_id} was not delivered: no model is named")  # noqa: T201
-        print(f"  why:  [project] model is missing from {PROJECT_SETTINGS_FILE}")  # noqa: T201
-        print(f"  next: add it there, or run dev-org deliver {number} --model <model>")  # noqa: T201
-        return 1
+        # A missing [project] model is the "project settings" refusal class
+        # (t-GH-615): refuse with the diagnosis carried as a DeliveryRefusedError so
+        # the loop journals it and the operator sees the why and the next step,
+        # not a bare ``loop.failed`` line.
+        refusal = DeliveryRefusedError(
+            error=f"{external_id} was not delivered: no model is named",
+            why=f"[project] model is missing from {PROJECT_SETTINGS_FILE}",
+            next=f"add it there, or run dev-org deliver {number} --model <model>",
+            external_id=external_id,
+        )
+        return _refuse_delivery(("error", "why", "next"), refusal)
     # The engine's platform key is the settings' own, never the ambient
     # environment's (ADR-DEV-025, t-GH-436): a delivery whose model names no
     # platform, or whose key is missing, empty, or unreadable, is refused here
@@ -2766,23 +2843,33 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     engine_key = _resolve_engine_key(chosen_model)
     if engine_key is None or engine_key.value is None:
         if engine_key is None:
-            print(f"error: {external_id} was not delivered: the model names no engine platform")  # noqa: T201
-            print(  # noqa: T201
-                f"  why:  {chosen_model!r} has no provider, so dev-org cannot name an engine key"
-            )
-            print(  # noqa: T201
-                f"  next: use a provider/model model, or add a key line to {KEYS_FILE}"
+            # A provider-less model is the "model/provider" refusal class
+            # (t-GH-615): the diagnosis names the model and the missing
+            # provider, and is carried to the trace, not only to stdout.
+            refusal = DeliveryRefusedError(
+                error=f"{external_id} was not delivered: the model names no engine platform",
+                why=f"{chosen_model!r} has no provider, so dev-org cannot name an engine key",
+                next=(
+                    f"use a provider/model model, or add a key line to {KEYS_FILE}"
+                ),
+                external_id=external_id,
             )
         else:
-            print(  # noqa: T201
-                f"error: {external_id} was not delivered: no engine key is set"
+            # A missing, empty, or unreadable engine platform key is the
+            # "engine key" refusal class (t-GH-615): the ``why`` names the
+            # provider line/file, the ``next`` the exact key line to add. The
+            # reason is set whenever the key is unusable (the resolver's
+            # contract); the fallback keeps a refusal a full diagnosis.
+            refusal = DeliveryRefusedError(
+                error=f"{external_id} was not delivered: no engine key is set",
+                why=engine_key.reason or f"{engine_key.name} is not a usable key in {KEYS_FILE}",
+                next=(
+                    f"add {engine_key.name}=<sk-{engine_key.name.removesuffix('_API_KEY').lower()}-...> "
+                    f"to {KEYS_FILE}, or run dev-org doctor"
+                ),
+                external_id=external_id,
             )
-            print(f"  why:  {engine_key.reason}")  # noqa: T201
-            print(  # noqa: T201
-                f"  next: add {engine_key.name}=<sk-{engine_key.name.removesuffix('_API_KEY').lower()}-...> "
-                f"to {KEYS_FILE}, or run dev-org doctor"
-            )
-        return 1
+        return _refuse_delivery(("error", "why", "next"), refusal)
     app_id = _read_key("GITHUB_APP_ID")
     if not app_id or not PEM_FILE.exists():
         if not app_id:
@@ -2939,7 +3026,10 @@ def _run_delivery_followed(args: argparse.Namespace, *, external_id: str) -> int
     ran: list[int] = [0]
 
     def deliver() -> None:
-        ran[0] = _run_delivery(args, external_id=external_id)
+        try:
+            ran[0] = _run_delivery(args, external_id=external_id)
+        except DeliveryRefusedError as refusal:
+            ran[0] = _refused_exit(refusal)
 
     worker = threading.Thread(target=deliver, name=f"deliver-follow-{external_id}", daemon=True)
     worker.start()
@@ -4250,6 +4340,7 @@ __all__ = [
     "CheckoutStaleError",
     "CheckoutStatus",
     "DeliveryError",
+    "DeliveryRefusedError",
     "Entry",
     "EntryService",
     "InMemoryStore",

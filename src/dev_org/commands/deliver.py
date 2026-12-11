@@ -42,6 +42,13 @@ def deliver(args: argparse.Namespace) -> int:
     # session or writing, so a real refusal is the whole answer in a moment.
     service._guard_deliverable(issue, repo=args.repo)
     service._deliver_restart_stopped(issue)
-    if getattr(args, "wait", False):
-        return service._run_delivery_followed(args, external_id=f"GH-{issue}")
-    return service._run_delivery(args, external_id=f"GH-{issue}")
+    try:
+        if getattr(args, "wait", False):
+            return service._run_delivery_followed(args, external_id=f"GH-{issue}")
+        return service._run_delivery(args, external_id=f"GH-{issue}")
+    except service.DeliveryRefusedError as refusal:
+        # A refused delivery carries its full diagnosis (t-GH-615): print the
+        # error/why/next to the operator and journal them to the trace, so the
+        # one-shot answer and the later view agree instead of the cause living
+        # only on this terminal.
+        return service._refused_exit(refusal)
