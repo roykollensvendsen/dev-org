@@ -125,7 +125,12 @@ def test_every_engine_this_program_starts_carries_the_owner_mark(monkeypatch):
     asyncio.run(connect_once())
 
     assert started_with["command"] == "some-engine"
-    assert started_with["env"] == {OWNER_ENV: str(os.getpid())}
+    env = started_with["env"]
+    # The owner mark is the one non-isolation variable (t-GH-436); t-GH-688
+    # adds only the tmux isolation var and never carries the caller's TMUX.
+    assert set(env) == {OWNER_ENV, "TMUX_TMPDIR"}
+    assert env[OWNER_ENV] == str(os.getpid())
+    assert "TMUX" not in env
 
 
 def test_a_test_that_reaches_a_destructive_helper_fails_instead_of_doing_it(the_machine_is_left_alone):
