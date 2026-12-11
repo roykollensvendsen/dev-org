@@ -298,6 +298,25 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 
         )
         assert "no PR opened" in got
         return
+    # `dev-org audit` reads the live board, the trace and the open pull
+    # requests, so what it names is not deterministic; in CI a lost board is
+    # the shape it sees. The contract is the closed set of consistency-class
+    # rows, and (for a reachable board) each lasting line of findings.
+    if command == "dev-org audit":
+        allowed = (
+            "grammar",
+            "dead_hold",
+            "delivered_open",
+            "stale_pick",
+            "reopened_dep",
+            "divergence",
+            "dev-org audit:",
+            "error: the board cannot be read",
+        )
+        assert any(line.startswith(allowed) for line in got_lines), (
+            f"`audit` must name each consistency class or the lost board:\n{got}"
+        )
+        return
     assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
 
 

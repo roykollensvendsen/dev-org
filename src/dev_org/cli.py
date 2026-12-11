@@ -21,6 +21,7 @@ from dev_org import cli_shell
 from dev_org import service as _service
 from dev_org.commands import approve as _approve
 from dev_org.commands import attach as _attach
+from dev_org.commands import audit as _audit
 from dev_org.commands import check as _check
 from dev_org.commands import compare as _compare
 from dev_org.commands import completion as _completion
@@ -73,6 +74,7 @@ DEFAULT_COMMAND = "status"
 COMMANDS: tuple[str, ...] = (
     "approve",
     "attach",
+    "audit",
     "check",
     "compare",
     "completion",
@@ -118,6 +120,7 @@ COMMANDS: tuple[str, ...] = (
 _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "approve": _approve.approve,
     "attach": _attach.attach,
+    "audit": _audit.audit,
     "check": _check.check,
     "compare": _compare.compare,
     "completion": _completion.completion,
@@ -163,6 +166,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
 #: command module.
 approve = _approve.approve
 attach = _attach.attach
+audit = _audit.audit
 check = _check.check
 compare = _compare.compare
 completion = _completion.completion

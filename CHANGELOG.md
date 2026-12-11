@@ -117,6 +117,23 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   figure for a machine's cost was measured. `service.build_trajrl_sandbox`
   is the caller-side factory that wraps the adapter (ADR-DEV-012: the core
   knows only `SandboxIO`).
+
+- `dev-org audit` is the one always-on pass that audits the whole board against
+  itself and repairs what is mechanically fixable (issue #578). Read-only-first,
+  it runs once over the board, the open pull requests, the durable log and the
+  live process table and reports every consistency class machine-readably: bodies
+  that break the slice grammar (the same faults `issue-check` reads), dead holds
+  (an open pull request or branch on a closed issue), issues completed in the
+  trace but still open, issues the loop would pick yet showing no trace activity
+  past the bound, dependencies that delivered then re-opened, and a fresh-view/loop
+  divergence on eligibility. `dev-org audit` writes nothing; `--repair` applies
+  only the mechanically fixable classes — a body whose only fault is an empty
+  `## Depends on` the body declares nowhere gets that list appended exactly as a
+  split writes it, and a dead hold's pull request is closed and its branch
+  deleted — each journaled as an event, never touching a live delivery's work,
+  and leaving anything needing a decision as a comment, never guessed. The
+  `--json` report feeds the health screen (issue #542) and the 2-hourly
+  org-tilsyn.
 - `dev-org issue-check` is the write-path gate for the slice grammar (issue
   #566): it reports the grammar faults of one body with the loop's own words
   and exits non-zero when the body is not grammar-valid, so a malformed body
