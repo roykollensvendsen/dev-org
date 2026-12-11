@@ -15,6 +15,11 @@ read-only, in the visual language the other views share (CLI-R14-CLI-R20):
 5. **last** — the last real event per session, its age from the durable log,
    consolidated.
 
+Alongside the five, and read from the watch's own heartbeat file, the screen
+answers *when the watch's merge pass last ran* and whether it is silent past
+the bound (a silent pass is a fault the watch restarts on, issue #580) — the
+tilsyn's "when did the merge pass last run?" from one command or one file.
+
 Green = working as intended; amber = attention (a stale view, a waiting
 pick, a chain held); red = broken (a blocked loop, a failed session, a
 chain or hand that cannot move). Colour and the unicode marks appear only
@@ -183,9 +188,89 @@ def _blocked() -> str | None:
     return str(blocked) if blocked.exists() else None
 
 
+#: The watch's merge-pass heartbeat (scripts/night-watch.sh writes one field
+#: per line into ``night-watch-heartbeat`` after every merge pass, the twin of
+#: ``loop-code-state``). Health and the tilsyn read the same file, so "when did
+#: the watch's merge pass last run?" is one command or one file (issue #580 AC3).
+MERGE_PASS_HEARTBEAT = service.CONFIG_DIR / "night-watch-heartbeat"
+
+
 # --------------------------------------------------------------------------
 # The classification: one report field per function, each pure over its seams
 # --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MergePass:
+    """The watch's merge-pass heartbeat: when it last ran, and whether it is silent.
+
+    ``last_ts`` is the epoch the watch wrote after its most recent merge pass
+    (None when none is recorded); ``silent_bound_s`` is how long a pass may go
+    without a heartbeat before it is a fault while not blocked with open
+    non-draft PRs; ``longest_call`` names the longest bounded per-cycle child
+    call (issue #580 AC4), so a chronically slow or hung call is visible.
+    ``silent`` is true when the pass has not run for longer than the bound.
+    """
+
+    last_ts: float | None
+    silent_bound_s: int
+    longest_call_s: int
+    longest_call: str
+    silent: bool
+
+
+def _merge_pass_heartbeat(
+    *,
+    now: datetime,
+) -> MergePass:
+    """The watch's merge-pass state, read from its heartbeat file (one source of truth).
+
+    The watch writes ``night-watch-heartbeat`` (one field per line) after every
+    merge pass and reconciles it fresh on a self-restart; the tilsyn and the
+    health view read exactly that file, so "when did the merge pass last run?"
+    comes from one command or one file (issue #580 AC3). An absent or unreadable
+    heartbeat yields no last time and never fabricates a silence — a fresh watch
+    is not yet silent. ``silent`` is decided by the same bound the watch itself
+    uses.
+    """
+    path = MERGE_PASS_HEARTBEAT
+    last: float | None = None
+    longest_call_s = 0
+    longest_call = ""
+    silent_bound = 900  # the watch's MERGE_SILENT_AFTER_S default, until the pass names it
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        text = ""
+    for line in text.splitlines():
+        if line.startswith("last_pass_ts="):
+            raw = line.split("=", 1)[1].strip()
+            try:
+                last = float(raw)
+            except ValueError:
+                last = None
+        elif line.startswith("silent_bound_s="):
+            raw = line.split("=", 1)[1].strip()
+            try:
+                silent_bound = int(raw)
+            except ValueError:
+                silent_bound = 900
+        elif line.startswith("longest_call_s="):
+            raw = line.split("=", 1)[1].strip()
+            try:
+                longest_call_s = int(float(raw))
+            except ValueError:
+                longest_call_s = 0
+        elif line.startswith("longest_call="):
+            longest_call = line.split("=", 1)[1].strip()
+    silent = last is not None and (now.timestamp() - last) > silent_bound
+    return MergePass(
+        last_ts=last,
+        silent_bound_s=silent_bound,
+        longest_call_s=longest_call_s,
+        longest_call=longest_call,
+        silent=silent,
+    )
 
 
 @dataclass(frozen=True)
@@ -571,19 +656,48 @@ def _chain_line(chain: ChainStatus, style: _Style) -> list[str]:
     return lines
 
 
-def _alarm(*, loop_running: bool, blocked: bool, holds: int, broken: int) -> str:
+def _merge_lines(merge: MergePass | None, now: datetime, style: _Style) -> list[str]:
+    """The merge-pass row(s): when it last ran, and how long each child call took."""
+    if merge is None:
+        return []
+    if merge.last_ts is None:
+        return ["merge  no pass heartbeat yet"]
+    when = cli_view.date(datetime.fromtimestamp(merge.last_ts, tz=now.tzinfo))
+    face = "red" if merge.silent else "green"
+    lines = [f"merge  last pass {cli_view.paint(when, face, enabled=style.colour)}"]
+    if merge.silent:
+        bound = cli_view.duration(merge.silent_bound_s)
+        if merge.longest_call:
+            longest = f"{merge.longest_call} ({cli_view.duration(merge.longest_call_s)})"
+            lines.append(f"       no pass in >{bound} with open PRs; longest call {longest}")
+        else:
+            lines.append(f"       no pass in >{bound} with open PRs")
+    elif merge.longest_call:
+        longest = cli_view.paint(
+            f"{merge.longest_call} ({cli_view.duration(merge.longest_call_s)})",
+            "amber",
+            enabled=style.colour,
+        )
+        lines.append(f"       longest bounded call: {longest}")
+    return lines
+
+
+def _alarm(*, loop_running: bool, blocked: bool, holds: int, broken: int, merge_silent: bool) -> str:
     """Line 1: the first alarm that holds, then the count that needs you.
 
     The alarm list is closed (CLI-R9): ``BLOCKED:`` (the night blockage
-    script's notice) first, then ``LOOP DOWN:``, then a holding claim (work
-    that took files nobody can touch), then a broken (failed) session;
-    otherwise the count that needs the operator. An alarm is in capitals, the
-    count in small letters.
+    script's notice) first, then ``LOOP DOWN:``, then ``MERGE SILENT:`` (the
+    watch's merge pass has not run for its bound while there is work to merge),
+    then a holding claim (work that took files nobody can touch), then a broken
+    (failed) session; otherwise the count that needs the operator. An alarm is
+    in capitals, the count in small letters.
     """
     if blocked:
         return "BLOCKED:"
     if not loop_running:
         return "LOOP DOWN:"
+    if merge_silent:
+        return "MERGE SILENT:"
     if holds:
         return "HOLDING CLAIMS:"
     if broken:
@@ -602,6 +716,7 @@ def render(  # noqa: PLR0913 - one keyword per fact the one screen holds
     repo: str,
     now: datetime,
     style: _Style,
+    merge: MergePass | None = None,
 ) -> list[str]:
     """The whole one-screen report, in the five rows the tilsyn asks."""
     next_item = next_pick(issues, live)
@@ -612,7 +727,11 @@ def render(  # noqa: PLR0913 - one keyword per fact the one screen holds
     lines: list[str] = []
     # Line 1: the first alarm that holds, then the count that needs the operator.
     alarm = _alarm(
-        loop_running=loop_running, blocked=blocked is not None, holds=len(holds), broken=len(broken)
+        loop_running=loop_running,
+        blocked=blocked is not None,
+        holds=len(holds),
+        broken=len(broken),
+        merge_silent=bool(merge is not None and merge.silent),
     )
     lines.append(_styled(alarm, "red", style))
     lines.append(cli_view.read_line(repo, now))
@@ -662,6 +781,15 @@ def render(  # noqa: PLR0913 - one keyword per fact the one screen holds
     lines.extend(_chain_line(chain, style))
     lines.append("")
 
+    # 4b. The watch's merge pass: when it last ran, and whether it is silent.
+    # This is the answer to the tilsyn's "when did the watch's merge pass last
+    # run?" from one command (issue #580 AC3). A silent pass with work to merge
+    # is the fault the watch itself restarts on; the longest bounded child call
+    # names the hung call that would otherwise stall the cycle invisibly (AC4).
+    lines.extend(_merge_lines(merge, now, style))
+    if merge is not None:
+        lines.append("")
+
     # 5. Last real event, consolidated.
     lines.append("last   every session's newest real event:")
     for row in sessions:
@@ -699,6 +827,7 @@ def health(args: argparse.Namespace) -> int:
         colour=cli_view.colour_allowed(),
     )
     sessions = _session_rows(rows, issues, live, now=now)
+    merge = _merge_pass_heartbeat(now=now)
     report = render(
         sessions=sessions,
         issues=issues,
@@ -709,6 +838,7 @@ def health(args: argparse.Namespace) -> int:
         repo=REPO,
         now=now,
         style=style,
+        merge=merge,
     )
     for line in report:
         cli_shell.result(line)
@@ -718,6 +848,7 @@ def health(args: argparse.Namespace) -> int:
 __all__ = [
     "ChainStatus",
     "HoldingClaim",
+    "MergePass",
     "NextPick",
     "SessionRow",
     "chain_status",

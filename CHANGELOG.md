@@ -7,6 +7,32 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- The watch's merge pass heartbeats and self-restarts on silence (issue #580).
+  The merge pass — the step that keeps open non-draft delivery PRs behind on
+  main and merges the green ones — had no tripwire: on 2026-12-09 it ran
+  nothing from 15:42 to 19:52 while PR #577 sat behind with green checks, and
+  no check said so, because only process aliveness was probed. The watch now
+  writes a heartbeat (``night-watch-heartbeat``, one field per line like
+  ``loop-code-state``) after every merge pass into its own state; a health
+  check treats a pass silent for more than a bound (15 minutes by default)
+  while the watch is not blocked and open non-draft PRs exist as a fault —
+  the watch restarts itself and the silence is logged loudly to
+  night-watch.log and recorded on the self-heal report the morning scan reads.
+  The self-restart reconciles the same state as today's start (a fresh
+  heartbeat), never kills the delivery loop, and the fresh pass re-merges one
+  PR at a time, still never touching a draft or a protected PR (both gates
+  live in the pass itself). `dev-org health` answers "when did the watch's
+  merge pass last run?" from the same heartbeat file and flags a silent pass
+  red ("MERGE SILENT:"). The watch's per-cycle child calls — the blockage
+  check, the PR scans and the rebases — now all run under a bounded timeout in
+  the heartbeat state, so a hung child (the 2026-12-10 night-blockage.sh)
+  cannot stall the cycle silently, and the heartbeat names the longest running
+  call. The blockage notice's ``Resume`` first step, `scripts/night-rescue.sh`,
+  now exists: it reconciles the rig before a fresh watch (consuming a stale
+  stop-marker, clearing the blocked notice only once the night's own check
+  agrees the state is healthy), without ever killing the loop or removing
+  work.
+
 - `dev-org follow` and `dev-org status` name the delivery lane and where it
   runs (issue #607). The follow stream now carries the lane on every line of
   an active delivery — picks, progress and outcomes — with the engine, the
