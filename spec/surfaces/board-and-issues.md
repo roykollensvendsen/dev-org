@@ -10,7 +10,7 @@ The board is where the operator says what dev-org must do, and where dev-org sho
 - Six columns hold the nine states, with `Needs you` first. A card moves within 10 seconds of dev-org's own event.
 - A card says what every other surface says: number, title, and one line with a mark and a state word. A stamp says when the board was last made true.
 - dev-org comments only when something needs you, is answered, ends, or cannot start. The first paragraph is the whole message, and the last line is the way to answer.
-- Work that ran out of time is split after the operator's yes, never tried whole again. dev-org never closes an epic, changes a priority, marks an issue ready on its own, or deletes a label.
+- Work that ran out of time is kept under a tag, and its issue is picked again. A split waits for the operator's yes only when the operator asked for one. dev-org never closes an epic, changes a priority, marks an issue ready on its own, or deletes a label.
 
 ## What the operator sees
 
@@ -166,14 +166,14 @@ dev-org's board is the GitHub project its settings name. `dev-org init` is to se
 
 ### How an issue is written
 
-**BOARD-R4** `target` One parser must read every issue body, with the grammar below. Today: it takes any bullets after a mention of "expected files", and every number on a line that holds "blocked by". See BOARD-E2.
+**BOARD-R4** `target` One parser must read every issue body, with the grammar below. Today: one parser reads every body with this grammar, and the loop and `ready-check` both judge by it. See BOARD-E2.
 
 | Part | Exact form | Required | Read as |
 |---|---|---|---|
 | Epic line | the first line of the body, exactly `Part of epic #<number>` | no | the one epic of this issue |
 | Short-name line | `Short name: <words>`, the next line after the epic line, or the first line when there is none | no | the issue's short name, which voice says and the branch is made from (GIT-R1) |
 | `## Why` | free text | yes | for people: what is wrong or missing, in words a stranger can follow; a word a newcomer would not know is explained at its first use, or linked to its entry in [the vocabulary](../vocabulary.md) (GIT-R5) |
-| `## Source` | free text: where the need was seen, and the acceptance case it moves; a source outside the repository is quoted, never named by path | no | for people |
+| `## Source` | free text: where the need was seen, and the rule or rules it moves, by identifier; or a line that starts `No rule yet:`, with a short proposal (BOARD-R44). A source outside the repository is quoted, never named by path | no | for people; dev-org looks only for a rule identifier or `No rule yet:` |
 | `## Acceptance criteria` | items `- [ ] <text>` or `- [x] <text>`; a line indented by two spaces continues its item | yes | the criteria, numbered from 1 in body order |
 | `## Out of scope` | free text | no | for people |
 | `## Expected files` | items `- <path>`, the path plain or inside backticks | yes | the files the delivery may touch |
@@ -189,6 +189,8 @@ dev-org's board is the GitHub project its settings name. `dev-org init` is to se
 - The template is the body of BOARD-E2 with the words taken out. Once built, `dev-org init` proposes it in a pull request as `.github/ISSUE_TEMPLATE/slice.md`, so the GitHub app offers it; until then the operator adds that file by hand; the parser, not the form, is the rule.
 
 **BOARD-R5** `target` A slice is an issue that follows BOARD-R4. It should keep three counts: a title of at most 60 characters, counted in Unicode code points; two or three acceptance criteria; and one to eight expected files. The three numbers are a first guess, judged by BOARD-R26. An issue over a count is a large slice: it may still be picked, and `dev-org show` says so (OD-BOARD-6). The title states one outcome someone could check; that part is the writer's, and no program judges it. Today: nothing counts. See BOARD-E2 and BOARD-E8.
+
+**BOARD-R44** `target` An issue's `## Source` must name the rule or rules it moves, by identifier, such as `BOARD-R16`. When no rule says it yet, the section holds a line that starts `No rule yet:`, followed by a short proposal for one. When neither is there, the parser gives the note `no_rule` of BOARD-R6, never a fault. So a new idea reaches the specification instead of living only in an issue. Today: nothing reads `## Source`.
 
 **BOARD-R6** `target` The parser must report every fault it finds, once for each code, in the order of the table. An issue with no fault is a slice. Today: `ready-check` reports five of the loop's checks and leaves out `needs:human` and the policy labels; the newest main branch reports all of them, each in its own words. See BOARD-E5.
 
@@ -208,8 +210,9 @@ dev-org's board is the GitHub project its settings name. `dev-org init` is to se
 | `no_depends` | `no Depends on list` | the section is missing, holds no item, holds another line, or holds `- nothing` beside another item |
 | `bad_depends` | `#99 is not an issue here` | a number that is no issue of this repository; a pull request or an epic is no issue here |
 | `circle` | `a circle of dependencies` | following the dependencies leads back to the issue |
+| `no_rule` | `names no rule it moves` | a note: `## Source` names no rule and has no line that starts `No rule yet:` |
 
-Three codes are notes, not faults: `long_title`, `criteria_count` and `too_many_files`. A note is shown and never holds an issue back (OD-BOARD-6). When a code holds for several numbers, its words name the first in body order. One criterion reads `1 criterion, not 2 or 3`.
+Four codes are notes, not faults: `long_title`, `criteria_count`, `too_many_files` and `no_rule`. A note is shown and never holds an issue back (OD-BOARD-6). When a code holds for several numbers, its words name the first in body order. One criterion reads `1 criterion, not 2 or 3`.
 
 **Example BOARD-E5.** A body in the shape of the newest open issues today (12 of 50), titled `The confirmation e-mail shows the delivery date`, labelled `type:delivery`, `ready` and `area:policy`; it is no issue of the story. Status: target.
 <!-- not run: target example; today's parser accepts or rejects such a body for other reasons -->
@@ -238,6 +241,8 @@ How to read it: the body is shown indented by four spaces; the issue holds it wi
 
 **BOARD-R43** `target` When an issue is opened or edited, a check must run the parser of BOARD-R4 at once and comment each fault, in the form of BOARD-R24. An issue with a fault loses `ready`, since a wrong `## Depends on` puts a wrong edge in the graph. A note of BOARD-R6 never takes `ready` off. The check runs in the project's own CI, so an issue made through the API is checked as well as one made in the browser. Today: the parser runs only when the loop looks. On 11 December 42 of 100 open issues held a fault, 14 of them marked `ready`, and four pointed `## Depends on` at a pull request.
 
+**BOARD-R45** `target` The parser of BOARD-R4 must also read a body that is not yet an issue, given as a file, and every open issue in one run. Such a check writes nothing on GitHub. It exits with a non-zero code when it finds a fault, and a note alone counts as none. Today: `dev-org issue-check` does this for one issue, for a file with `--file`, and for every open issue with `--all`.
+
 ### Labels
 
 **BOARD-R9** `target` dev-org must know the labels of this table and no others. The loop as it starts, and `dev-org init` once it is built, create a missing one with the description shown. A label that exists keeps its colour and description, and no `area:` label is ever created. Today: of these, only the three priority labels have a description. See BOARD-E6.
@@ -251,9 +256,11 @@ How to read it: the body is shown indented by four spaces; the issue holds it wi
 | `prio:3` | Priority 3: when nothing above it is ready. | the same | picked last |
 | `ready` | The operator's go: the loop may pick this slice. | the operator; dev-org only on the slices of a split the operator approved | needed for a pick |
 | `needs:human` | Waits for the operator. dev-org's newest note says what is asked. | dev-org when it asks; the operator, to hold an issue back | never picked while set; card in `Needs you` |
-| `needs:split` | Ran out of time. Must be split before more work runs. | dev-org, on the issue and on its draft pull request | never picked while set; card in `Needs you` |
+| `needs:split` | Ran out of time. Must be split before more work runs. | dev-org, on its draft pull request; the operator, on an issue, to ask for a split (BOARD-R49) | never picked while set; card in `Needs you` |
 | `partial` | Unfinished work kept as a draft. Never merged as it is. | dev-org, on a pull request only | stops the merge (DEL-R21) |
 | `area:<name>` | the writer's own words | the writer | nothing; it only informs (OD-BOARD-11) |
+
+One more label is the default of OD-BOARD-5, and joins the table when that decision is settled. `engine:<name>`, set by the writer or the operator, runs the issue on that engine. An issue without one runs on the engine the settings name.
 
 **BOARD-R10** `target` An open issue must carry exactly one `type:` label, and a delivery exactly one `prio:` label. A missing or doubled label is never guessed: the issue waits, and `Now` gives the words of the fault. An issue with both `type:` labels is no epic: it has a card, and waits. Today: a missing priority sorts last, as if it were 9. See BOARD-E5.
 
@@ -267,9 +274,15 @@ How to read it: the body is shown indented by four spaces; the issue holds it wi
 
 **BOARD-R14** `built` The loop never picks an issue labelled `type:epic`, and never one that lacks the label `ready`. See BOARD-E6, for its selection, not its board. Proven by `tests/test_board.py::test_an_epic_is_not_eligible` and `tests/test_board.py::test_a_delivery_without_the_ready_label_is_not_eligible`.
 
-**BOARD-R15** `target` Among the issues it may pick, the loop takes the lowest priority number first, and then the lowest issue number (OD-BOARD-8). See BOARD-E6. Today: the loop does this, with a missing priority read as 9. On the newest main branch an issue rises one step for every look that passes it over, so a `prio:3` issue that waits two minutes counts as priority 1.
+**BOARD-R15** `target` Among the issues it may pick, the loop takes the lowest priority number first, and then the lowest issue number (OD-BOARD-8). See BOARD-E6. Today: the loop does this, with a missing priority read as 9. An older selection with aging and priority inheritance stays in the code, and the loop does not use it (OD-BOARD-13).
 
-**BOARD-R16** `target` A ready issue is held while a delivery that is running or quiet expects one of its files, or while as many run as the limit allows (DEL-R15). A delivery that is checking holds no place and no file. A held issue stays ready, its `Now` names what holds it, and the walk goes on down the order. Two lists overlap when both name one path, or one names a directory that holds a path of the other. A failed issue stands in the order like a ready one, and its next attempt needs only a free place (OD-DEL-6). Today: the loop runs one delivery at a time; only equal names count, against every issue the loop process ever picked, and nothing shows why. See BOARD-E6 and BOARD-E12.
+**BOARD-R16** `target` A ready issue is held while another issue holds one of its files, or while as many run as the limit allows (DEL-R15). A delivery that is running or quiet holds the files it expects. So does another issue's open pull request or pushed branch from dev-org, until it merges or closes, since work started beside it would conflict. A delivery that is checking holds no place, but its pull request still holds its files. A held issue stays ready, its `Now` names what holds it, and the walk goes on down the order. Two lists overlap when both name one path, or one names a directory that holds a path of the other. A failed issue stands in the order like a ready one, and its next attempt needs only a free place (OD-DEL-6). Today: deliveries run side by side when their files do not overlap, and a directory holds every path under it. Only deliveries in flight hold files at a pick: another issue's open pull request or branch holds none (#574). See BOARD-E6 and BOARD-E12.
+
+**BOARD-R46** `target` The top ready issue may be held only by another issue's open pull request, when that issue may run again. The loop must then start that issue's next attempt first, whatever its priority. So the work that holds the files moves, and the loop never waits on a hold it can resolve. The held issue's `Now` names that pull request. Today: only deliveries in flight hold files, and on 9 December 15 of 16 open pull requests conflicted.
+
+**BOARD-R47** `target` After each push, dev-org must write the files its branch changed into its own block on the issue. The block stands between the lines `<!-- devorg:actual-files -->` and `<!-- /devorg:actual-files -->`, and the parser reads nothing between them. Until the pull request merges or closes, overlap (BOARD-R16) counts those files as well as the expected ones. `## Expected files` stays the writer's, and dev-org never edits it. Today: overlap reads only `## Expected files`.
+
+**BOARD-R48** `built` A ready issue is also held while a live delivery session outside the loop has claimed it. The walk goes on, and the loop's `loop.skipped` event names that session. Proven by `tests/test_board_loop.py::test_the_loop_skips_an_issue_a_live_session_holds` and `tests/test_board_loop.py::test_the_loop_picks_an_issue_no_live_session_holds`.
 
 **Example BOARD-E6.** The columns `Ready` and `Waiting` at the first look of the day, 09:00:05, before it picks, 40 columns. Status: target.
 <!-- not run: target example; today the project board is not kept -->
@@ -350,7 +363,7 @@ A sign of life is as the vocabulary defines it (DEL-R18). An issue's pull reques
 
 - `<ask>`: the question's short form, at most 25 characters and given by whoever asks, or `a question` when there is none; `approve PR #22`; `3 of 3 attempts failed`; `stopped by you at <time>` after `dev-org stop <issue>`; `held by hand` when a person set `needs:human`.
 - `<cause>`, by the reason of the delivery page: `checks on PR #22`, `local checks`, `no change`, `engine died` or `conflict`.
-- `<hold>`: `shares files with #11`, `2 of 2 running`, `loop paused` or `loop stopped`. The first card of `Ready` that nothing holds adds `, next to be picked`.
+- `<hold>`: `shares files with #11`, `shares files with PR #22`, `held by session <name>`, `2 of 2 running`, `loop paused` or `loop stopped`. The first card of `Ready` that nothing holds adds `, next to be picked`.
 - `<what>`: `#12 to merge`, naming the lowest open number, or `the loop to start again`. `<why>`: `not marked ready`, `ready set by someone else`, `edited by someone else`, the words of the first fault, or `#16 closed, not done`.
 
 **BOARD-R20** `target` A card must move within 10 seconds of an event dev-org writes itself. After a change someone else makes, it moves at the next look, within 60 seconds. Today: the one write the product tries, a status "In review" when a pull request opens, is dropped before it reaches GitHub. See BOARD-E12.
@@ -371,7 +384,16 @@ A sign of life is as the vocabulary defines it (DEL-R18). An issue's pull reques
 
 **BOARD-R21** `target` dev-org writes `Status` and `Now`, and GitHub's built-in workflow that sets `Done` when an issue closes stays on. At every look dev-org compares each card with BOARD-R18. It repairs what differs: a missing, dragged or old card, or one of an issue closed without a merge. It records each repair in the log. It keeps the board so while the loop is paused or stopped, until its process exits; only picks and merges wait. Today: nothing compares the board with the issues. See BOARD-E12.
 
+**BOARD-R51** `target` At every look dev-org must also find the four things below, which the repair of BOARD-R21 misses, and list each finding in `dev-org status`. dev-org repairs only what this page lets it, and logs each repair; anything else waits for the operator. The command-line page owns `dev-org audit`, which runs the same pass on demand. Today: a check outside the product, run every two hours, finds these, and people repair them by hand.
+
+- an issue marked ready that has a fault (BOARD-R43);
+- an open pull request of dev-org's own whose issue is closed (GIT-R33);
+- a merged pull request whose issue stays open (GIT-R24);
+- an issue whose attempt shows no sign of life.
+
 **BOARD-R22** `target` `Ready` and `Waiting` must be in pick order, so the top card of `Ready` that nothing holds is the next pick. `Needs you` has the oldest ask on top, and `Running` and `Checking` the oldest start. `Done` has the newest on top, and a card leaves it seven days after the issue closed, a first guess. See BOARD-E1 and BOARD-E6.
+
+**BOARD-R50** `target` dev-org must show the open issues as a graph on demand. Each issue is one node, marked with its state (BOARD-R18), and each `## Depends on` item is one edge. Issues in a circle are marked red and named. A waiting issue shows the chain that holds it, down to the first issue that can move. The command-line page owns the command that shows it. Today: nothing draws the graph.
 
 ### What dev-org writes on an issue
 
@@ -381,7 +403,7 @@ A sign of life is as the vocabulary defines it (DEL-R18). An issue's pull reques
 |---|---|---|---|---|
 | `question` | a session stops to ask | `**Needs you: a question.**` | adds `needs:human` | yes |
 | `stopped` | three attempts have failed (DEL-R14), or the operator stopped the attempt with `dev-org stop <issue>`; and no pull request is open | `**Needs you: stopped.**` | adds `needs:human` | yes |
-| `split` | an attempt ran out of time (DEL-R12) | `**Needs you: a split.**` | adds `needs:split` | yes |
+| `split` | an attempt ran out of time (DEL-R12), or the operator asked for a split (BOARD-R49) | `**Needs you: a split.**` | none; the operator's own `needs:split` stays | only when the operator asked |
 | `not-a-slice` | the operator marked it ready, and the parser finds a fault | `**Not started.**` | none | no |
 | `answered` | the operator answered or approved through dev-org | `**Answered.**` | takes it off | no |
 | `done` | its pull request was merged | `**Done.**` | none | no |
@@ -417,13 +439,13 @@ How to read it: the first paragraph is the whole question. A reply alone is no a
 
 **BOARD-R27** `target` The first slice of a piece of work must be the thinnest whole that works from end to end, and later slices widen it. In the story #16 keeps "an export exists", and #23 adds "one row for each order line". See BOARD-E9.
 
-**BOARD-R28** `target` A delivery that runs out of time must reach new slices in these steps, and no further attempt starts before the operator's yes (OD-BOARD-10). Today: no issue has ever been split this way. See BOARD-E8.
+**BOARD-R28** `target` A delivery that runs out of time must keep its work and free its issue in these steps, without waiting for the operator (OD-BOARD-10). Today: steps 2 and 3 are done, with the tag of GIT-R31, and the next attempt starts from the main branch. Nothing asks the session or writes the note. See BOARD-E8.
 
 1. Three minutes before its engine time ends, dev-org asks the session where each criterion stands, and how it would split the rest.
 2. The time runs out. dev-org runs the local checks and opens the draft pull request, labelled `partial` and `needs:split` (DEL-R12).
-3. dev-org puts `needs:split` on the issue, moves the card to `Needs you`, and writes the `split` note.
-4. The operator reads the note and runs `dev-org approve 16`, with `--dry-run` first if wished.
-5. dev-org carries out the proposal (BOARD-R30). The issue keeps its own criteria, and its next attempt goes on from the draft's branch. The draft leaves draft when those criteria are checked (GIT-E12).
+3. dev-org tags the draft's head, closes the draft and deletes its branch (GIT-R31). The issue stays open and gets no label.
+4. dev-org writes the `split` note on the issue, with the proposal, as news.
+5. The loop picks the issue again like a failed one, and its next attempt starts from the tag. The operator may first carry out the proposal with `dev-org approve 16` (BOARD-R30).
 
 **BOARD-R29** `target` A proposal must be a split into slices. Every criterion of the issue stands in exactly one part, word for word. Each part keeps the counts of BOARD-R5 and takes the issue's priority, and no parts depend on each other in a circle. A part that builds on the issue depends on it. When the engine gives no such proposal, the note says `No split is proposed.` and asks the operator to split by hand. When every criterion is checked, the note proposes to finish instead. See BOARD-E8.
 
@@ -513,6 +535,8 @@ The next attempt on #16 goes on from the branch of draft pull request #19.
 <!-- devorg:answered -->
 ```
 
+**BOARD-R49** `target` The operator may ask for a split before any attempt, by adding `needs:split` to an issue. dev-org then has a session write the proposal of BOARD-R29 as a `split` note, and starts no delivery of that issue. `dev-org approve` carries it out as BOARD-R30 says. When no part keeps the issue, it loses `ready` and gets a `## Split into` list of its parts. Today: `dev-org approve` carries out such a split, but the proposal comes from a person's session, not from dev-org.
+
 ### Epics
 
 **BOARD-R32** `target` An epic is an issue labelled `type:epic` and nothing else. Its title names an outcome someone can check. Its body has `## Outcome`, one sentence, and `## Done when`, plain bullets that say how. It has no boxes, no file list, no priority, no `ready` and no card. Today: one open epic is named by 83 issues, 49 of them open, and its outcome cannot be checked. See BOARD-E3.
@@ -535,11 +559,11 @@ The next attempt on #16 goes on from the branch of draft pull request #19.
 
 - Close, reopen or deliver an epic, or change its title, labels or text outside the progress block.
 - Set, change or take off a `type:`, `prio:` or `area:` label or a milestone, except to copy them to the slices of an approved split.
-- Add `ready` on its own (OD-BOARD-3), or take `ready` off.
+- Add `ready` on its own (OD-BOARD-3), or take `ready` off. Two exceptions: an issue with a fault loses it (BOARD-R43), and so does an issue split into parts that do not keep it (BOARD-R49).
 - Delete an issue, a comment or a label; rename a label; or take off a label that is not its own (BOARD-R12).
 - Close an issue other than by merging its complete pull request (DEL-R4).
 - Read the project board to decide, or take a dragged card as an order.
-- Change a title, or text it did not write. There are three exceptions to the rule that dev-org changes only text it wrote, and no others: it ticks the box of a checked criterion, carries out a split the operator approved, and keeps its own block between its markers in an epic (BOARD-R33).
+- Change a title, or text it did not write. There are four exceptions to the rule that dev-org changes only text it wrote, and no others. It ticks the box of a checked criterion, and carries out a split the operator approved. It keeps its own block between its markers in an epic (BOARD-R33), and the block of changed files on an issue (BOARD-R47).
 
 ## When things go wrong
 
@@ -713,7 +737,7 @@ The numbers come from dev-org's own repository as saved on 3 December 2026 at 23
 |---|---|
 | One template and one strict parser, with files as a list of paths (BOARD-R4) | No template, and 39 sets of headings in 185 issues. All 14 "Expected files" sections are prose, which the parser refuses; it accepts two other issues by mistake. |
 | Ready: marked, a slice, dependencies done (BOARD-R13) | On the newest main branch 0 of 50 open issues can be picked: 50 lack `ready`, 48 lack a file list it can read, 10 wait for an open issue. A dependency is written in three ways. |
-| A split proposed by dev-org and approved by the operator (BOARD-R28) | `partial` and `needs:split` are on 2 pull requests, both closed unmerged. No issue was split. Of the 13 pull requests that ran out of time, 11 were merged anyway. |
+| Work out of time kept under a tag, and its issue picked again (BOARD-R28) | `partial` and `needs:split` are on 2 pull requests, both closed unmerged. No issue was split. Of the 13 pull requests that ran out of time, 11 were merged anyway. |
 
 ## Decisions
 
@@ -740,12 +764,12 @@ The numbers come from dev-org's own repository as saved on 3 December 2026 at 23
 > Alternative: one epic collects the slices of an iteration, with no cap.
 > Depends on it: BOARD-R34, BOARD-R37, GEN-R4, GEN-R6, GEN-E1, GEN-E3.
 
-> **Settled decision OD-BOARD-5.** Whether an executor line in an issue means anything.
-> Settled by the owner on 4 December 2026: the default.
-> Default: no. The template has no `Size:`, `Parallel:` or `Executor:` line. The counts of BOARD-R5 stand for size, the file list for parallel work, and `needs:human` for work a person must do.
-> Alternative: a label `engine:<name>` that the loop reads to choose the engine and the model for that issue, and `dev-org deliver <issue> --engine <name>` for one delivery. Claude Code would then take planning, review and the slices marked hard, and OpenCode with a cheap model the routine slices. Generation 2 must then keep a Claude Code engine beside OpenCode.
-> The owner's words on 2 December: "routing by difficulty and risk (DeepSeek routine slices; Claude Code planning, hard tasks, reviews, self-improvement)", and each issue carries "size, parallelisable yes/no, and an 'executor' tag". Cost of the default: every slice runs on one engine, and a hard one runs out of time where a stronger engine might not. Cost of the alternative: two engines to build, test and pay for, and a label someone must set right.
-> Depends on it: BOARD-R4, BOARD-R11, BOARD-E5, GEN-R45, and the options of `dev-org deliver` on the command-line page.
+> **Open decision OD-BOARD-5.** How an issue chooses its engine.
+> Reopened by the owner on 11 December 2026: both OpenCode and Claude Code are engines in this generation. On 4 December the owner had chosen one engine for every issue.
+> Default: a label `engine:<name>`, set by the writer or the operator, runs the issue on that engine, and `dev-org deliver <issue> --engine <name>` sets it for one delivery. An issue without the label runs on the engine the settings name. The template still has no `Size:`, `Parallel:` or `Executor:` line, and such lines are not read.
+> Alternative: the loop chooses by itself, for example Claude Code for planning, review and slices marked hard, and OpenCode with a cheap model for routine slices.
+> The owner's words on 2 December: "routing by difficulty and risk (DeepSeek routine slices; Claude Code planning, hard tasks, reviews, self-improvement)", and each issue carries "size, parallelisable yes/no, and an 'executor' tag". Cost of the default: a label someone must set right, and an issue without one never reaches the stronger engine. Cost of the alternative: a rule for choosing that must be measured before it is trusted.
+> Depends on it: BOARD-R4, BOARD-R9, BOARD-R11, BOARD-E5, GEN-R45, DEL-R41, and the options of `dev-org deliver` on the command-line page.
 
 > **Open decision OD-BOARD-6.** Whether the counts of a slice are a gate or a note.
 > Default: a note. An issue over a count is shown as large, and may still be picked; generation 1's data says the count of criteria foretells running out of time only weakly. A missing priority is still a fault.
@@ -769,7 +793,7 @@ The numbers come from dev-org's own repository as saved on 3 December 2026 at 23
 > Depends on it: BOARD-R2, BOARD-R17, BOARD-R18, BOARD-R22, BOARD-E1, BOARD-E6, BOARD-E11, BOARD-E12.
 
 > **Settled decision OD-BOARD-10.** Whether a split waits for the operator.
-> Settled by the owner on 4 December 2026: the default.
+> Settled by the owner on 4 December 2026: the default. Settled again by the owner on 11 December 2026, as the code does. A delivery out of time is tagged, its draft closed, and its issue picked again without waiting (BOARD-R28, GIT-R31). Only a split the operator asked for waits for the yes (BOARD-R49).
 > Default: yes. dev-org proposes, and `dev-org approve 16` carries it out.
 > Alternative: dev-org carries out a proposal that meets BOARD-R29 at once and writes the note as news; the operator undoes it by editing the issues. The owner has asked that only real decisions wait for a person: "only real decisions reach a human" (2 December).
 > Cost of the default: every delivery that runs out of time waits for a yes at a terminal, since a split is not taken by voice. Today that would be 13 of 37 pull requests, about one in three (BOARD-R26). Cost of the alternative: a poor split runs before the operator reads it, and the operator mends it by editing the issues. This is one question with OD-BOARD-3.
@@ -787,6 +811,11 @@ The numbers come from dev-org's own repository as saved on 3 December 2026 at 23
 > The owner asked for the alternative on 2 December: "Planning phase before an issue starts: explore alternatives, choose with reasons, break into slices with acceptance criteria; design up front instead of fixing after implementation." Cost of the default: no engine time before the attempt, and a poor design shows only in the attempt or its review. Cost of the alternative: one more engine session for each slice, at most one attempt's 30 minutes; how long a plan takes is not measured yet.
 > In a generation's build, the slices are written before the build starts (GEN-R47). Under the default the generations page names who writes them; a planning session would make that writer an engine, on the record.
 > Depends on it: BOARD-R4, BOARD-R23, BOARD-R29, GEN-R47.
+
+> **Open decision OD-BOARD-13.** Whether an issue takes the priority of the work that waits for it.
+> Default: no. The order is the issue's own priority, then its number (BOARD-R15).
+> Alternative: inheritance, as an earlier delivery built. An issue that higher-priority work depends on takes that priority, so a `prio:1` issue never waits behind every `prio:2` issue for its own `prio:3` dependency. `Now` then shows the raised priority.
+> Depends on it: BOARD-R15, BOARD-R19, BOARD-R22, BOARD-E6, OD-BOARD-8.
 
 ## How this page is checked
 

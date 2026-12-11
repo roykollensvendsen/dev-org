@@ -250,11 +250,13 @@ GIT-E8. The slug comes from the issue's short name, its line
 Lower-case the text, turn every run of characters outside `a-z` and `0-9`
 into one hyphen, and drop hyphens at both ends. Keep the longest run of whole
 words that fits in 30 characters; a first word that is longer is cut at 30.
-An empty result is `issue`. Today: every delivery branch is
-`devorg-t-GH-<n>-fix`, and the last word means nothing. See GIT-E8.
+An empty result is `issue`. Today: new delivery branches follow this
+pattern, and branches of the earlier form `devorg-t-GH-<n>-fix` are still
+read. See GIT-E8.
 
 **GIT-R2** `target` The name must be fixed when the branch is made, and every
-attempt uses it: one issue has one branch and one pull request. dev-org
+attempt uses it. One issue has one branch, and at most one open pull
+request at a time. dev-org
 pushes to, and deletes, only a branch that matches the pattern and that its
 own record says it made, never any other. Programs read only the number.
 Today: one exact name is looked for, and 12 pull requests from sessions
@@ -397,9 +399,8 @@ commit, dev-org must commit them with the fixed message of GIT-E10. Only the
 reason, numbers, slug and paths change: the reason is `ran out of its 30
 minutes` or `ended in time`. The commit holds only files the engine was seen
 to touch (DEL-R13). An attempt that ended in time is then judged like any
-other. Today: the subject is the cut one of GIT-E9, with no body, and an
-attempt that ends in time this way also gives a draft labelled `partial`.
-See GIT-E10.
+other. Today: dev-org writes this message, and an attempt that ended in
+time is judged like any other. See GIT-E10.
 
 **Example GIT-E10.** What dev-org writes instead, for #16 yesterday at 16:39:35. Status: target.
 <!-- not run: target example; a commit message, not a command -->
@@ -578,6 +579,13 @@ What changed` when partial. "What happens next" is the five lines of GIT-E12,
 with the numbers of the split (BOARD-R29). With no split, lines 2 to 4
 become `- No split is proposed; split #16 by hand.`
 
+**GIT-R34** `target` The details must say where the text and the change
+disagree. They list each changed file the issue does not expect, under
+`Outside the expected files:`, and each expected file left unchanged, under
+`Expected, not changed:`. When `## What changed` names a path the branch
+did not change, dev-org adds the line `The text names <path>, which this
+change does not touch.` Today: nothing compares them.
+
 **GIT-R14** `target` Under each criterion stands one evidence line of this
 table, and a box is ticked only when the line starts `Checked`. The engine's
 report names a test for each criterion (GIT-R27); dev-org writes the tick and
@@ -646,6 +654,8 @@ writes no comment. See GIT-E6, GIT-E14 and GIT-E15.
 | stopped | the last allowed attempt fails, or the operator stops the attempt with `dev-org stop <issue>` | `Attempt <a> failed at <time>; <max> of <max> have failed. No more attempts start.`, or `Attempt <a> stopped by you at <time>. No more attempts start.` |
 | out-of-draft | dev-org took this out of draft, after the split the operator approved | `Out of draft at <time>: every criterion is now checked.` |
 | merged | dev-org merged it, or read that the operator did | `Merged by <who> at <time>, <method>: <k> commits are now on main.` |
+| released | dev-org closed its own draft and kept the work under a tag (GIT-R31) | `Closed at <time>. The work is kept as tag <tag>, and #<n> stays open.` |
+| closed | the issue was closed without this pull request (GIT-R33) | `Closed at <time>: #<n> was closed without this.` |
 
 The mark is the last line, `<!-- devorg:<kind> -->`. A count reads
 `1 commit` or `2 commits`. `<who>` is `dev-org` or `the operator`.
@@ -672,13 +682,12 @@ request as a draft labelled `partial` and `needs:split`. Proof:
 
 **GIT-R19** `target` Every end of an attempt must leave GitHub in exactly one
 of the states below. A pull request that waits on the operator carries the
-same `needs:` label as its issue. Today: of 13 pull requests that ran out of
-time, 11 were merged as finished and closed their issue. A failed local
-check still pushes the branch and opens a draft labelled `partial`. See
-GIT-E7.
+same `needs:` label as its issue. Today: a draft out of time is tagged and
+closed as soon as it opens, and nothing comments. A failed local check
+still pushes the branch and opens a draft labelled `partial`. See GIT-E7.
 
 - **Complete.** Not a draft. Labelled `needs:human` while a protected change waits, and otherwise not at all. Last line `Closes #11`. dev-org merges it (GIT-R22). The issue closes at the merge; the board shows checking, then done.
-- **Partial: out of time.** A draft, labelled `partial` and `needs:split`. Last line `Part of #16, which stays open.` Nobody merges it while it is a draft. The issue stays open; the board shows partial, and needs you: split. Running out of time always ends here, even with every criterion `Checked`. An open pull request then turns back into a draft, gets both labels, and its body is written again.
+- **Partial: out of time.** A draft, labelled `partial` and `needs:split`. Last line `Part of #16, which stays open.` Then dev-org keeps its work under a tag and closes it (GIT-R31). The issue stays open with no new label, and is picked again like a failed one. Running out of time always ends here, even with every criterion `Checked`. An open pull request then turns back into a draft, gets both labels, has its body written again, and is released the same way.
 - **Failed, pull request open: its checks failed, or it conflicts.** It stays as it was, and the last attempt adds `needs:human`. The last line stays `Closes #12`. Nobody merges it while a check is red. The board shows failed, then running, and needs you after 3.
 - **Failed, work kept on the hub: local checks failed, a criterion is not `Checked`, or the engine died.** No pull request. The branch is pushed only when the last attempt has failed (OD-DEL-9). The board shows failed, then running, and needs you after 3.
 - **Failed with nothing: the engine changed nothing (DEL-R7).** No pull request and no push. The board shows the same.
@@ -689,6 +698,32 @@ and only when its own record calls it complete. In the same step it removes
 `partial` and `needs:split`, writes the body again, and comments with kind
 out-of-draft instead of attempt. A person who clears the draft changes nothing
 (GIT-R15). Today: nothing records that a draft was cleared. See GIT-E12.
+
+**GIT-R31** `target` A draft that dev-org opened must not hold its issue.
+dev-org releases it at once when its attempt ran out of time (GIT-R19).
+It releases any other draft of its own that nothing has advanced for 24
+hours, a first guess. Advanced means a new attempt, a push or the
+operator's answer. To release, dev-org tags the head
+`partial/<issue>/<UTC time>`, closes the draft, deletes its branch, and
+comments once with kind released, naming the tag. The issue stays open,
+and its next attempt starts from the tag. Today: a draft out of time is
+released as soon as it opens, and any other draft of dev-org's at the next
+merge pass, whatever its age. Nothing comments, and the next attempt starts
+from the main branch. The tag names the issue as `GH-16` or as `16`,
+depending on which part of the code released it.
+
+**GIT-R32** `target` dev-org must never close its own pull request, or
+delete its branch, until it has read back from GitHub a tag that holds the
+head commit. A tag write that fails is tried again at the next look, and
+the pull request stays open meanwhile. Today: the tag is written before
+the close, with three quick tries, but never read back. A release that
+fails is logged as `delivery.partial_release_failed`.
+
+**GIT-R33** `target` When an issue closes without a merge, dev-org must
+close its own open pull request for that issue at the next look, once the
+head is tagged (GIT-R32). It comments once with kind closed, and never
+reopens either. Today: such a pull request stays open until a person
+closes it.
 
 ### Merging
 
