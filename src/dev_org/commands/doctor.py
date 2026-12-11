@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service
 from dev_org.core import record
+from dev_org.core import tmux_sessions as tmux_core
 from dev_org.state import generations
 
 if TYPE_CHECKING:
@@ -407,10 +408,29 @@ def _check_log() -> Row:
 
 
 def _check_tmux() -> Row:
-    """tmux: installed, the view's home."""
-    if shutil.which("tmux"):
-        return Row("tmux", "ok", "installed")
-    return Row("tmux", "MISSING", "tmux is not installed", fix="install tmux")
+    """tmux: installed (and new enough), and whether the ``devorg`` session is ours.
+
+    ``TMUX-R28`` requires tmux 3.2 or newer; an older one is missing. A
+    session named ``devorg`` that runs without dev-org's ``@devorg`` mark is
+    the operator's, so ``dev-org attach`` would refuse it (TMUX-R25) — the row
+    says so without touching tmux.
+    """
+    if not tmux_core.tmux_available():
+        return Row("tmux", "MISSING", "tmux 3.2 or newer is not installed", fix="install tmux 3.2 or newer")
+    service_bound = tmux_core.TmuxSessions()
+    try:
+        present = service_bound.devorg_session_present()
+    except OSError:
+        present = False
+    if present and not service_bound.devorg_owned():
+        return Row(
+            "tmux",
+            "note",
+            "a session named devorg exists and dev-org did not make it; dev-org attach will refuse it",
+            fix="rename it and dev-org makes its own, then:",
+            command="tmux rename-session -t '=devorg' mine",
+        )
+    return Row("tmux", "ok", "installed")
 
 
 def _check_loop() -> Row:

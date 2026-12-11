@@ -20,6 +20,7 @@ from dev_org import _version as _ver
 from dev_org import cli_shell
 from dev_org import service as _service
 from dev_org.commands import approve as _approve
+from dev_org.commands import attach as _attach
 from dev_org.commands import check as _check
 from dev_org.commands import compare as _compare
 from dev_org.commands import completion as _completion
@@ -71,6 +72,7 @@ DEFAULT_COMMAND = "status"
 #: appear in a worked example, so a verb cannot be added without one.
 COMMANDS: tuple[str, ...] = (
     "approve",
+    "attach",
     "check",
     "compare",
     "completion",
@@ -115,6 +117,7 @@ COMMANDS: tuple[str, ...] = (
 #: per-command help descriptions build_parser attaches.
 _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "approve": _approve.approve,
+    "attach": _attach.attach,
     "check": _check.check,
     "compare": _compare.compare,
     "completion": _completion.completion,
@@ -159,6 +162,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
 #: callers and tests invoke them directly; each is now implemented by its own
 #: command module.
 approve = _approve.approve
+attach = _attach.attach
 check = _check.check
 compare = _compare.compare
 completion = _completion.completion
@@ -330,6 +334,7 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]]] = {
         },
     ),
     "approve": ("issue", {"nargs": "?", "help": "the issue number whose newest split proposal to carry out"}),
+    "attach": ("issue", {"nargs": "?", "help": "the issue number whose delivery window to show"}),
     "stop": ("issue", {"nargs": "?", "help": "the issue number whose running attempt to end"}),
 }
 
