@@ -100,6 +100,28 @@ chain  moving: #527 → #488 → #463
 last   #395 12s ago · #394 4h ago
 ```
 
+`dev-org audit` is the one always-on pass that audits the whole board against
+itself and repairs what is mechanically fixable: bodies that break the slice
+grammar, dead holds (an open pull request or branch on a closed issue),
+issues completed in the trace but still open, issues the loop would pick yet
+showing no trace activity past the bound, dependencies that reopened, and a
+fresh-view/loop divergence on eligibility. It is read-only-first — it writes
+nothing without `--repair` — and `--repair` journals each mechanical repair
+as an event while leaving anything needing a decision as a comment, never
+guessing:
+
+```console
+$ dev-org audit
+grammar        none
+dead_hold      none
+delivered_open 1
+  #581  issue #581 completed in the trace but still open
+stale_pick     none
+reopened_dep   none
+divergence     none
+dev-org audit: 1 inconsistency.
+```
+
 `dev-org show <issue>` shows one issue in full: its state, its attempts,
 its pull request and checks, what it waits for, and what is asked of you.
 A row with no answer yet says so in words:

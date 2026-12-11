@@ -39,6 +39,7 @@ class Option:
 COMMAND_HELP: dict[str, str] = {
     "approve": "carry out an issue's newest split proposal, exactly once",
     "attach": "go to dev-org's tmux session, or to one delivery",
+    "audit": "one always-on detect-and-repair pass over the board",
     "check": "run the repository's fast checks (the same lines CI runs)",
     "compare": "compare actors by workload measures, with the data basis stated",
     "completion": "print a shell completion script for bash or zsh",
@@ -123,6 +124,19 @@ _IDENTITY: tuple[Option, ...] = (
 COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "approve": (_REPO, _DRY_RUN),
     "attach": (),
+    "audit": (
+        _REPO,
+        Option(
+            ("--repair",),
+            "repair the mechanically fixable findings and journal each as an event",
+            action="store_true",
+        ),
+        Option(
+            ("--json",),
+            "print the audit report as JSON and exit non-zero when not valid",
+            action="store_true",
+        ),
+    ),
     "check": (),
     "compare": (
         Option(
