@@ -969,6 +969,18 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `dev-org deliver` and every report that says whether an issue is eligible
+  now apply the untrusted-text gate of DEL-R39 (issue #418, epic #198). The
+  loop's selection always refused an issue whose `ready` label was set by
+  anyone but the operator or dev-org, or whose body someone else edited since;
+  the explicit `dev-org deliver <issue>` command and the `eligible`/`wait`/
+  `ready-check` report forms read a different, looser gate list and did not,
+  so the two could disagree about whether the issue's text may reach the
+  engine. The `ready set by someone else` and `edited by someone else` reasons
+  now stand in the same list the deliver command's guard and the reports read,
+  next to the `ready` label they qualify, so a stranger's words hold the issue
+  everywhere at once instead of only where the loop picks.
+
 - The board's open-PR flag is read in one combined call instead of one
   subprocess per open issue (issue #527), which cut a cold `dev-org status`
   from ~52 s to a few seconds on a full board. The reader once ran a `gh pr

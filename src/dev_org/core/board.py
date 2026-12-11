@@ -203,14 +203,29 @@ def wait_reasons(issue: BoardIssue, *, peers: collections.abc.Iterable[BoardIssu
 
     Combines the categorical gates (epic, human decision, policy), the
     readiness gates (the ``ready`` label, open dependencies, expected
-    files), the work state (open PR, branch), and the interference gate:
-    an issue whose expected files overlap another open issue's cannot be
-    delivered safely while that peer is in flight, so the peer is named.
+    files), the untrusted-text gate (DEL-R39: ``ready`` by anyone but the
+    operator or dev-org, or a body edited by anyone else since), the work
+    state (open PR, branch), and the interference gate: an issue whose
+    expected files overlap another open issue's cannot be delivered safely
+    while that peer is in flight, so the peer is named.
     The reasons are ordered for a person reading them top-down; an empty
     list means the issue is clear to start. ``eligible`` is this list's
     first element, so the selection and the report cannot drift apart.
     """
     missing = ready_reasons(issue)
+    # DEL-R39: the text reaches the engine only when the go came from the
+    # operator (or dev-org for an approved split) and nobody else edited the
+    # body since. The selection's pick already holds this gate through
+    # ``slice_reasons``; the report forms (``eligible``, the deliver guard,
+    # ready-check, status) must not disagree, so the same two reasons stand
+    # here, next to the ``ready`` label they qualify. When provenance is
+    # populated (who set ``ready``, who edited the body), a ``ready`` by
+    # anyone else, or a body edited by anyone else since, refuses the
+    # delivery as ``untrusted_text`` (DEL-R39, DEL-R33).
+    if READY_LABEL in issue.labels and not issue.ready_by_operator:
+        missing.append("ready set by someone else")
+    if issue.edited_by_other:
+        missing.append("edited by someone else")
     if TYPE_EPIC_LABEL in issue.labels:
         missing.insert(0, "it is an epic, not a delivery")
     if NEEDS_SPLIT_LABEL in issue.labels:

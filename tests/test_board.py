@@ -279,6 +279,54 @@ def test_wait_reasons_names_every_gate_the_operator_cares_about():
     assert "#21" in joined
 
 
+def test_wait_reasons_refuses_untrusted_text_when_ready_came_from_someone_else():
+    """DEL-R39: ``ready`` by anyone but the operator refuses the delivery.
+
+    The gate lives in the same list the deliver command's guard reads
+    (``wait_reasons``), so ``dev-org deliver`` and its dry run refuse the
+    issue exactly when the loop's pick would pass it up, instead of the two
+    disagreeing about whether the text is trusted.
+    """
+    by_stranger = issue("40")
+    assert wait_reasons(by_stranger) == []
+    assert eligible(by_stranger) is None
+    untrusted = BoardIssue(
+        external_id="41",
+        title="x",
+        labels=frozenset({"ready"}),
+        body="## Expected files\n- src/x.py\n",
+        ready_by_operator=False,
+    )
+    joined = "\n".join(wait_reasons(untrusted))
+    assert "someone else" in joined
+    first = eligible(untrusted)
+    assert first is not None
+    assert "someone else" in first
+    assert "someone else" in "\n".join(slice_reasons(untrusted, [untrusted]))
+
+
+def test_wait_reasons_refuses_untrusted_text_when_a_body_was_edited_since():
+    """DEL-R39: a body edited by anyone else since ``ready`` refuses delivery.
+
+    The same two reasons the loop's selection already applies (through
+    ``slice_reasons``) now reach the report and the deliver guard through
+    ``wait_reasons``, so a later edit holds the issue everywhere at once.
+    """
+    edited = BoardIssue(
+        external_id="42",
+        title="x",
+        labels=frozenset({"ready"}),
+        body="## Expected files\n- src/x.py\n",
+        edited_by_other=True,
+    )
+    joined = "\n".join(wait_reasons(edited))
+    assert "edited by someone else" in joined
+    first = eligible(edited)
+    assert first is not None
+    assert "edited by someone else" in first
+    assert "edited by someone else" in "\n".join(slice_reasons(edited, [edited]))
+
+
 def test_overlap_partners_lists_peer_ids_and_ignores_self_and_disjoint_peers():
     mine = issue("30", body="## Expected files\n- src/board.py\n")
     holding = issue("31", body="## Expected files\n- src/board.py\n- tests/test_board.py\n", has_open_pr=True)
