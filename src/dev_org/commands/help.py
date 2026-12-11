@@ -53,6 +53,16 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
         "exit": "0 printed; 2 a time that cannot be read; 3 the log cannot be read",
         "see_also": ("dev-org transcript", "dev-org status"),
     },
+    "issue-check": {
+        "purpose": "check an issue body against the slice grammar, or sweep every open issue",
+        "examples": (
+            "dev-org issue-check 17",
+            "dev-org issue-check --file body.md",
+            "dev-org issue-check --all",
+        ),
+        "exit": "0 the body follows (or none breaks with --all); 1 a body breaks it; 3 board unreadable",
+        "see_also": ("dev-org ready-check", "dev-org show"),
+    },
     "show": {
         "purpose": "one issue: state, attempts, pull request, checks",
         "examples": ("dev-org show 13",),

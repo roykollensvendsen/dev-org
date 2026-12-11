@@ -32,6 +32,18 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   stop-marker, clearing the blocked notice only once the night's own check
   agrees the state is healthy), without ever killing the loop or removing
   work.
+- `dev-org issue-check` is the write-path gate for the slice grammar (issue
+  #566): it reports the grammar faults of one body with the loop's own words
+  and exits non-zero when the body is not grammar-valid, so a malformed body
+  stops at creation or edit instead of entering the board where it can never
+  be picked. `dev-org issue-check <n>` checks one open issue on the board,
+  `--file <path>` checks a body kept in a file (proving a new issue valid
+  before it is created), and `--all` sweeps every open issue and lists the
+  grammar-broken ones machine-readably, so the watch and the org-tilsyn can
+  clear the historical tail. Reading is read-only and changes nothing.
+  `core/slice_parser` gains `parse_body` for the body-only (file) check, which
+  reports only the faults a body's own sections can earn and never guesses the
+  type/priority (labels) or the epic/dependency facts (the board).
 
 - `dev-org follow` and `dev-org status` name the delivery lane and where it
   runs (issue #607). The follow stream now carries the lane on every line of
