@@ -24,6 +24,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -52,10 +53,11 @@ from dev_org.core.risk import RiskClass, RiskClassifier, risk_section
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
+from dev_org.state import forms
 from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
 #: The default durable root for per-delivery worktrees (ADR-DEV-020).
 #: Outside /tmp and outside any repository checkout, so a delivery survives a
@@ -248,6 +250,59 @@ def _string_lines(value: object) -> tuple[str, ...]:
     if not isinstance(value, list):
         return ()
     return tuple(line for item in value if isinstance(item, str) if (line := item.strip()))
+
+
+#: How long the reaping of a timed-out check may take once its group is
+#: killed; only a process that left the group could still hold its pipes.
+_REAP_GRACE_S = 30
+
+
+def _kill_group(group: int) -> None:
+    """Kill every process left in a check's process group; gone is fine."""
+    try:
+        os.killpg(group, signal.SIGKILL)
+    except ProcessLookupError, PermissionError:
+        return
+
+
+def run_check(
+    command: str, *, cwd: pathlib.Path, env: Mapping[str, str], timeout: float | None
+) -> subprocess.CompletedProcess[str]:
+    """Run one verification check in a process group of its own (#647).
+
+    The check is the caller's own documented project gate, so it runs
+    through the shell. It starts a new session (``start_new_session``), so
+    it and everything it starts (a test server, the ``uv`` children of a
+    ``uv run``) share one process group. When the check outruns ``timeout``
+    the whole group is killed before :class:`subprocess.TimeoutExpired` is
+    raised, and when it ends in time whatever it left running in the group is
+    killed too: nothing a check started outlives the delivery. Killing only
+    the shell, as ``subprocess.run`` does, left its children running and
+    holding the pipes the delivery waits on.
+    """
+    with subprocess.Popen(  # noqa: S602 - the caller's own documented project gate
+        command,
+        shell=True,
+        cwd=cwd,
+        env=dict(env),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_group(process.pid)
+            try:
+                process.communicate(timeout=_REAP_GRACE_S)
+            except subprocess.TimeoutExpired:
+                process.kill()
+            raise
+        # The shell is gone; its group id stays reserved while anything it
+        # left behind still runs, so this reaches exactly those leftovers.
+        _kill_group(process.pid)
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
 class DeliveryRunner:
@@ -1502,21 +1557,14 @@ class DeliveryRunner:
         check that comes near it is visible, not silent.
         """
         results: list[dict[str, object]] = []
+        # Every check runs with the attempt's own dev-org home (#647): a test
+        # that runs ``dev-org stop`` or writes ``follow.jsonl`` reaches the
+        # attempt's sandbox, never the live loop's marker or trace.
+        env = {**os.environ, **forms.attempt_sandbox(self._active_dir())}
         for command in self.verify_commands:
-            # The commands are the caller's own documented project gates
-            # (verify_commands is injected by the CLI); running them is the
-            # point, so shell=True is the caller's explicit choice.
             started = time.monotonic()
             try:
-                done = subprocess.run(  # noqa: S602 - the caller's own documented project gate
-                    command,
-                    shell=True,
-                    cwd=self._active_dir(),
-                    capture_output=True,
-                    text=True,
-                    timeout=self.verify_budget_s,
-                    check=False,
-                )
+                done = run_check(command, cwd=self._active_dir(), env=env, timeout=self.verify_budget_s)
             except subprocess.TimeoutExpired as timeout:
                 # A check that outran its budget is a failed check, not a crash:
                 # the delivery keeps moving and the PR reports the timeout, so

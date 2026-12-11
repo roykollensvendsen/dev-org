@@ -19,7 +19,6 @@ or a candidate under test gets folders of its own.
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 from dataclasses import dataclass, field
@@ -29,6 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.core import record as record_core
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -40,12 +40,8 @@ CURRENT_LINK = "current"
 
 
 def state_dir() -> Path:
-    """The folder dev-org keeps what it made in (DEL-R28), moved by XDG_STATE_HOME."""
-    xdg = os.environ.get("XDG_STATE_HOME")
-    if xdg:
-        return Path(xdg) / "dev-org"
-    home = os.environ.get("HOME")
-    return Path(home) / ".local" / "state" / "dev-org" if home else Path(".local") / "state" / "dev-org"
+    """The folder dev-org keeps what it made in (DEL-R28), the one form of ``forms``."""
+    return forms.state_dir()
 
 
 def generations_root() -> Path:

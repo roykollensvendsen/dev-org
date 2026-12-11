@@ -50,6 +50,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
 
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -80,7 +81,7 @@ RISK_ORDER: dict[str, int] = {"low": 0, "medium": 1, "high": 2}
 HIGH_RISK_LABELS = ("identity", "secret", "policy", "migration", "ci", "activation")
 
 #: Where the durable on/off and shadow state lives.
-DEFAULT_STATE_PATH = Path.home() / ".config" / "dev-org" / "merge-state.json"
+DEFAULT_STATE_PATH = forms.config_dir() / "merge-state.json"
 
 
 @dataclass(frozen=True)

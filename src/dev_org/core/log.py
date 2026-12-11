@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, TypeGuard, cast
 
 from dev_org.core.log_catalogue import EVENT_CATALOGUE
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1022,8 +1023,18 @@ def journal_session_usage(  # noqa: PLR0913 - one argument per measured field th
 
 
 def operator_place(env: Mapping[str, str] | None = None) -> Path:
-    """The operator's log folder: the default when no setting names a place."""
+    """The operator's log folder: the default when no setting names a place.
+
+    It is fixed by the home folder, not by the log setting or by
+    ``XDG_STATE_HOME`` (a test moves those, and the refusal of LOG-R9 must
+    keep naming the real place). Only ``DEVORG_STATE_DIR`` moves it (#647):
+    a delivery attempt's checks run with their own dev-org home, and there
+    the attempt's sandbox is the whole of dev-org's world.
+    """
     del env  # the operator's place is fixed by the home folder, not the setting
+    named = os.environ.get(forms.STATE_DIR_ENV, "").strip()
+    if named:
+        return forms.log_dir(Path(named).expanduser())
     return Path.home() / ".local" / "state" / "dev-org" / "log"
 
 

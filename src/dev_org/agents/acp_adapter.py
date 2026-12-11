@@ -39,6 +39,7 @@ from dev_org.agents.protocol import (
     ModelUnknownError,
 )
 from dev_org.agents.session_steer import SessionSteer
+from dev_org.state import forms
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
@@ -203,6 +204,10 @@ class AcpAdapter:
         self.event_sink = event_sink
         self.model = model
         self.engine_env = dict(engine_env or {})
+        #: The working tree of the attempt this adapter last started (#647):
+        #: every engine process spawned for it, a steering prompt included,
+        #: runs with that attempt's own dev-org home.
+        self._workspace: str | None = None
         #: Observed working-tree progress per task id, recorded while the
         #: adapter waits. follow_run reads this journal; it never fabricates.
         self._progress: dict[str, list[dict[str, object]]] = {}  #: task_id -> snapshots
@@ -233,7 +238,7 @@ class AcpAdapter:
             transcript="supported",  # the reader opens this engine's store read-only
         )
 
-    def _engine_environment(self) -> dict[str, str]:
+    def _engine_environment(self, workspace: str | None = None) -> dict[str, str]:
         """The spawned engine's environment: the owner mark plus the settings' key.
 
         Only what the settings named enters the child's environment. The ACP
@@ -242,14 +247,29 @@ class AcpAdapter:
         ``OPENAI_API_KEY``, so a foreign credential in the caller's
         environment cannot leak into the delivery session (ADR-DEV-025,
         t-GH-436).
+
+        With an attempt's working tree (``workspace``, or the one this
+        adapter last started), the engine also gets that attempt's own
+        dev-org home (#647, ``forms.attempt_sandbox``): a ``dev-org stop``
+        or ``dev-org interrupt`` the model runs, or a test it starts, lands
+        in the attempt, never in the operator's ``loop-stop`` or
+        ``follow.jsonl``. Only dev-org's folders move; the engine's own
+        ``XDG_*`` folders, where it keeps its login, are left alone.
         """
         env = {OWNER_ENV: str(os.getpid())}
+        tree = workspace or self._workspace
+        if tree:
+            env.update(forms.attempt_sandbox(tree))
         env.update(self.engine_env)
         return env
 
     @asynccontextmanager
     async def _connection(self) -> AsyncIterator[ClientSideConnection]:
-        """A connected, initialized ACP session with the agent subprocess."""
+        """A connected, initialized ACP session with the agent subprocess.
+
+        The engine process runs with the own dev-org home of the attempt
+        this adapter last started (#647).
+        """
         async with spawn_agent_process(
             _Client(),
             self.command,
@@ -320,6 +340,7 @@ class AcpAdapter:
         """Start one attempt; a repeated start must not create a second owner."""
 
         async def _start() -> None:
+            self._workspace = workspace  # the engine runs in this attempt's dev-org home (#647)
             async with self._connection() as conn:
                 # The attempt's own run identity, so every event this session
                 # journals is attributed to this attempt (issue #193).
@@ -361,6 +382,7 @@ class AcpAdapter:
         """
 
         async def _deliver() -> str:
+            self._workspace = workspace  # the engine runs in this attempt's dev-org home (#647)
             async with self._connection() as conn:
                 # The attempt's own run identity: every event journaled by
                 # this delivery is attributed to this attempt (issue #193).
