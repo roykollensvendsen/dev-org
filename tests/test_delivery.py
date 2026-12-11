@@ -334,12 +334,12 @@ def test_an_unfinished_edit_on_an_existing_branch_is_preserved_not_erased(
 
 
 def test_the_pr_body_is_built_from_the_deliverys_own_commits(workspace: pathlib.Path) -> None:
-    """The PR body says what the delivery did, from the branch's commits.
+    """The PR body says what the delivery did, from the engine's report and git.
 
-    dev-org's own standard is an intent-first PR body; the engine writes one
-    intent-first commit per step, so the honest body is the commit list, not
-    a boilerplate line. The issue is still closed even when there is nothing
-    to say.
+    Without an engine report the body opens with the three lines of GIT-R12
+    and falls back to the issue's title for the intent, lists the branch's
+    own commits under the details, and ends with a ``Closes`` line. The
+    issue is still closed even when there is nothing to say.
     """
     runner, git = _make_runner(workspace)
 
@@ -347,12 +347,13 @@ def test_the_pr_body_is_built_from_the_deliverys_own_commits(workspace: pathlib.
 
     branch = next(iter(git.bodies))
     body = git.bodies[branch]
-    assert "Closes GH-77" in body
-    assert "## Why" in body
-    assert "Improve the docs." in body  # the issue's own mandate is the why
+    assert "Closes #77" in body
+    assert "## Intent" in body
+    assert 'The engine left no report. The issue says: "Improve the docs".' in body
     assert "## What changed" in body
     assert "docs: Prove the end-to-end delivery" in body  # the engine's commit
-    assert "## How verified" in body
+    assert "## How it was checked" in body
+    assert "## The details, for whoever maintains this" in body
     assert "boilerplate" not in body  # no "real engine, real commit" filler
 
 
@@ -384,7 +385,7 @@ def test_pr_intent_note_written_by_the_engine_becomes_the_why(workspace: pathlib
 
     branch = next(iter(git.bodies))
     body = git.bodies[branch]
-    assert "## Why" in body
+    assert "## Intent" in body
     assert "not repeat the issue metadata" in body  # the engine's own words
     assert "Improve the docs." not in body  # the issue's text is not used
 
@@ -401,8 +402,8 @@ def test_pr_intent_note_missing_falls_back_to_the_issue_mandate(workspace: pathl
 
     branch = next(iter(git.bodies))
     body = git.bodies[branch]
-    assert "## Why" in body
-    assert "Improve the docs." in body  # the issue's own mandate is the fallback
+    assert "## Intent" in body
+    assert "Improve the docs" in body  # the issue's own title is the fallback
 
 
 def test_a_self_delivered_pr_body_always_ends_with_its_closes_line(workspace: pathlib.Path) -> None:
@@ -433,7 +434,7 @@ def test_a_self_delivered_pr_body_always_ends_with_its_closes_line(workspace: pa
     body = git.bodies[next(iter(git.bodies))]
     # The Closes reference is the final line, naming exactly this delivery's
     # issue, so the merged PR closes it rather than leaving it for an operator.
-    assert body.rstrip().endswith("Closes GH-208")
+    assert body.rstrip().endswith("Closes #208")
 
 
 def test_the_pr_body_reports_measured_verification(workspace: pathlib.Path) -> None:
@@ -553,7 +554,7 @@ def test_a_high_risk_issue_label_is_reflected_in_the_pr_body(
 
     body = git.bodies[next(iter(git.bodies))]
     assert "Risk class: **HIGH**" in body
-    assert body.endswith("Closes GH-78")  # the Risk section never drops the Closes line
+    assert body.endswith("Closes #78")  # the Risk section never drops the Closes line
 
 
 def test_the_pr_body_why_skips_bootstrap_comments() -> None:
@@ -999,7 +1000,7 @@ def test_a_budget_reached_delivery_opens_a_draft_pr_that_does_not_close(workspac
     assert git.labels[branch] == [LABEL_PARTIAL, LABEL_NEEDS_SPLIT]
     body = git.bodies[branch]
     assert "Closes GH-77" not in body  # a partial delivery must not close the issue
-    assert "Split request" in body  # the oversized issue is sent for splitting
+    assert "## What happens next" in body  # the oversized issue is sent for splitting
     assert "split" in body
 
 
@@ -1489,7 +1490,7 @@ def test_a_partial_pr_body_opened_as_a_draft_states_partial_status_and_budget(
 
     body = git.bodies[next(iter(git.bodies))]
     assert body.startswith("Status: partial")
-    assert "ran out of time" in body.splitlines()[0]
+    assert "Out of time" in body.splitlines()[0]
     assert "Delivery budget: 30s." in body
 
 
@@ -1580,7 +1581,7 @@ def test_a_checked_criterion_is_ticked_and_the_delivery_is_complete(workspace: p
     assert "- [x] 1. the evidence test passes" in body
     assert "Checked: `test_evidence_passes` passed." in body
     assert body.startswith("Status: complete")
-    assert body.rstrip().endswith("Closes GH-77")
+    assert body.rstrip().endswith("Closes #77")
     assert not (workspace / ".devorg" / "report.json").exists()
 
 
@@ -1610,7 +1611,7 @@ def test_a_claimed_criterion_stays_unticked_when_the_checks_fail_as_a_whole(
     assert git.labels[branch] == [LABEL_PARTIAL]
     assert "- [ ] 1. the evidence test passes" in body
     assert "Claimed: `test_evidence_passes` passed; the checks did not." in body
-    assert body.splitlines()[0] == "Status: checks failed"
+    assert body.splitlines()[0] == "Status: checks failed."
     assert body.rstrip().endswith("Part of #77, which stays open.")
     assert "Closes GH-77" not in body
 
@@ -1640,7 +1641,7 @@ def test_a_delivery_is_not_complete_while_a_criterion_is_not_checked(workspace: 
     assert git.drafts[branch] is True
     assert "- [ ] 1. the evidence test passes" in body
     assert "Not met: `test_evidence_passes` failed." in body
-    assert body.splitlines()[0] == "Status: criteria not checked"
+    assert body.splitlines()[0] == "Status: criteria not checked."
     assert body.rstrip().endswith("Part of #77, which stays open.")
 
 
@@ -1915,9 +1916,10 @@ def test_an_ordinary_low_risk_delivery_has_no_risk_section(workspace: pathlib.Pa
 def test_a_complete_pr_body_follows_the_template_shape(workspace: pathlib.Path) -> None:
     """The template test: a self-delivered PR body has the required sections.
 
-    The body opens with a status line, then Why, What changed, How verified,
-    the budget, and ends with a Closes line for the delivered issue — in that
-    shape, last line last (issues #232/#244/#268). Nothing else is invented.
+    The body opens with the three lines of GIT-R12, then Intent, What
+    changed, How it was checked, The details, and ends with a Closes line
+    for the delivered issue — in that shape, last line last (issues
+    #232/#244/#268). Nothing else is invented.
     """
     runner, git = _make_runner(workspace)
 
@@ -1925,10 +1927,11 @@ def test_a_complete_pr_body_follows_the_template_shape(workspace: pathlib.Path) 
 
     body = git.bodies[next(iter(git.bodies))]
     assert body.startswith("Status: complete")
-    assert body.index("## Why") < body.index("## What changed")
-    assert body.index("## What changed") < body.index("## How verified")
-    assert body.index("## How verified") < body.index("Delivery budget:")
-    assert body.rstrip().endswith("Closes GH-77")
+    assert body.index("## Intent") < body.index("## What changed")
+    assert body.index("## What changed") < body.index("## How it was checked")
+    assert body.index("## How it was checked") < body.index("## The details")
+    assert body.index("Delivery budget:") > body.index("## The details")
+    assert body.rstrip().endswith("Closes #77")
     assert "## Risk" not in body
 
 

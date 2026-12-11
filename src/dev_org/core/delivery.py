@@ -30,8 +30,10 @@ import tempfile
 import uuid
 import xml.etree.ElementTree as ET
 from contextlib import suppress
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from zoneinfo import ZoneInfo
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
@@ -65,6 +67,17 @@ def default_worktrees_root() -> pathlib.Path:
     """The worktrees root to use when the caller does not supply one."""
     overridden = os.environ.get("DEVORG_WORKTREES_ROOT")
     return pathlib.Path(overridden) if overridden else _DEFAULT_HOME_ROOT
+
+
+#: dev-org's own identity, the actor under which dev-org opens every pull
+#: request it makes (GIT-R10). The GitHub App's bot account is the author on
+#: the platform; this is the identity dev-org records and the title and body
+#: never name a maker's mark on top of it.
+DEV_ORG_ACTOR = "dev-org"
+
+#: The operator's zone, in which the body's written-when line reads a time
+#: (GIT-R12): a time reads HH:MM and the zone, CET or CEST.
+_OSLO_TZ = ZoneInfo("Europe/Oslo")
 
 
 #: How long the engine may work before the runner gives up. Measured
@@ -187,6 +200,35 @@ class DeliveryError(RuntimeError):
     """The delivery did not complete; the message says where it stopped."""
 
 
+@dataclass(frozen=True)
+class EngineReport:
+    """The engine's report, read from ``.devorg/report.json`` (GIT-R27).
+
+    The report is the engine's own words for the PR body: ``intent`` is what
+    the change is for and where it stood, ``changed`` is what is different
+    now (each string becomes one line of its part), ``weak_points`` are the
+    weakest parts for the reviewer to push on, and ``criteria`` names one
+    test per criterion of the issue (GIT-E18). Dev-org reads the file and
+    removes it, so the report is never committed.
+    """
+
+    intent: tuple[str, ...] = ()
+    changed: tuple[str, ...] = ()
+    weak_points: tuple[str, ...] = ()
+    criteria: dict[str, str] = field(default_factory=dict)
+
+
+def _string_lines(value: object) -> tuple[str, ...]:
+    """The report's sentence lists as non-empty lines (GIT-E18).
+
+    Each string becomes one line of its part; a value that is not a list of
+    strings (or is missing) is no lines at all, so the part falls back.
+    """
+    if not isinstance(value, list):
+        return ()
+    return tuple(line for item in value if isinstance(item, str) if (line := item.strip()))
+
+
 class DeliveryRunner:
     """Run one issue through a real engine to a real PR."""
 
@@ -210,6 +252,7 @@ class DeliveryRunner:
         event_sink: Callable[[dict[str, object]], None] | None = None,
         engine_name: str | None = None,
         model: str | None = None,
+        now: Callable[[], datetime] | None = None,
     ) -> None:
         """Bind the runner to the workspace, gateway, and engine.
 
@@ -242,6 +285,10 @@ class DeliveryRunner:
         ``attempt.reused`` when the next attempt applies that stash back), so
         preservation and reuse stay observable in the follow trace. The sink
         is best-effort: it, or its absence, never changes the delivery.
+
+        ``now`` is the program's one time source for the body's written-when
+        line (GIT-R12): a test injects a fixed clock so the written line is
+        deterministic, and the default is the real clock.
         """
         self.workspace = workspace
         self.worktrees_root = worktrees_root
@@ -255,6 +302,7 @@ class DeliveryRunner:
         self.verify_timeout_s = verify_timeout_s
         self.risk_classifier = risk_classifier or RiskClassifier()
         self.event_sink = event_sink
+        self._now = now if now is not None else lambda: datetime.now(UTC)
 
     def _emit(self, record: dict[str, object]) -> None:
         """Send one trace record to the event sink, best-effort.
@@ -403,9 +451,10 @@ class DeliveryRunner:
         # engine finished — the file is never committed, and a missing note
         # falls back to the issue-derived _why in the PR body.
         pr_intent = self._read_pr_intent()
-        # The engine's report (GIT-R27): dev-org reads its criteria map for
-        # the evidence lines and removes the file, so it is never committed.
-        report_criteria = self._read_engine_report()
+        # The engine's report (GIT-R27): dev-org reads its criteria map and
+        # its own words for the PR body, then removes the file so it is never
+        # committed.
+        report = self._read_engine_report()
         # Main may have moved while the engine worked; dev-org rebases its own
         # branch before opening the PR, so the delivery is never left BEHIND.
         # A conflict is documented, not force-resolved. After the rebase the
@@ -439,7 +488,7 @@ class DeliveryRunner:
         # failed check, or a budget expiry -- leaves a draft, never a
         # finished-looking pull request.
         evidence = self._criterion_evidence(
-            issue, branch=branch, report_criteria=report_criteria, verification=verification
+            issue, branch=branch, report=report, verification=verification
         )
         outcome = attempt_outcome(
             evidence=evidence,
@@ -456,15 +505,16 @@ class DeliveryRunner:
             labels=_issue_labels(issue),
         )
         pr_number = self.gateway.open_pr(
-            actor="worker-1",
+            actor=DEV_ORG_ACTOR,
             task_id=task.id,
             branch=branch,
-            title=self._pr_title(title, draft=draft),
+            title=self._pr_title(branch, fallback=title),
             body=self._pr_body(
                 external_id=external_id,
                 branch=branch,
                 title=title,
                 issue=issue,
+                report=report,
                 verification=verification,
                 verified_head=verified_head,
                 risk=risk,
@@ -744,15 +794,18 @@ class DeliveryRunner:
             return ""
         return text[:400]
 
-    def _read_engine_report(self) -> dict[str, str] | None:
-        """The engine report's criteria map (GIT-R27), or None for no report.
+    def _read_engine_report(self) -> EngineReport | None:
+        """The engine's report (GIT-R27), or None for no report.
 
-        The engine leaves ``.devorg/report.json`` at the end of its turn,
-        naming one test per criterion. Dev-org reads it and removes it, so
-        the report is never committed; a file that is missing, does not
-        parse, or is not the ``dev-org.engine-report.v1`` shape is "no
-        report". A report that parses but names nothing returns an empty
-        map, which is different: its criteria read ``Not met``.
+        The engine leaves ``.devorg/report.json`` of the shape
+        ``dev-org.engine-report.v1`` at the end of its turn: the intent and
+        what changed as sentences, the weakest points for the reviewer, and
+        one test per criterion. Dev-org reads it and removes it, so the
+        report is never committed; a file that is missing, does not parse,
+        or is not the ``dev-org.engine-report.v1`` shape is "no report". A
+        report that parses but names no criteria is an ``EngineReport`` with
+        an empty criteria map, which is different from no report: its
+        criteria read ``Not met`` (GIT-R13).
         """
         note = self._active_dir() / ".devorg" / "report.json"
         try:
@@ -767,10 +820,18 @@ class DeliveryRunner:
             return None
         if not isinstance(data, dict) or data.get("schema") != "dev-org.engine-report.v1":
             return None
-        criteria = data.get("criteria")
-        if not isinstance(criteria, dict):
-            return {}
-        return {str(key): value for key, value in criteria.items() if isinstance(value, str)}
+        criteria_raw = data.get("criteria")
+        if not isinstance(criteria_raw, dict):
+            criteria_raw = {}
+        criteria = {
+            str(key): value for key, value in criteria_raw.items() if isinstance(value, str)
+        }
+        return EngineReport(
+            intent=_string_lines(data.get("intent")),
+            changed=_string_lines(data.get("changed")),
+            weak_points=_string_lines(data.get("weak_points")),
+            criteria=criteria,
+        )
 
     def _read_junit_results(self) -> dict[str, str] | None:
         """Each test's result from the local checks' JUnit file, or None.
@@ -801,7 +862,7 @@ class DeliveryRunner:
         issue: dict[str, object],
         *,
         branch: str,
-        report_criteria: dict[str, str] | None,
+        report: EngineReport | None,
         verification: dict[str, object],
     ) -> tuple[CriterionEvidence, ...]:
         """One evidence line per criterion of the issue (GIT-R14).
@@ -824,7 +885,7 @@ class DeliveryRunner:
         junit = self._read_junit_results()
         evidence: list[CriterionEvidence] = []
         for criterion in criteria:
-            named = (report_criteria or {}).get(str(criterion.n)) or None
+            named = (report.criteria if report is not None else {}).get(str(criterion.n)) or None
             result: str | None = None
             changed = False
             if named is not None:
@@ -835,7 +896,7 @@ class DeliveryRunner:
                 criterion_evidence(
                     criterion.n,
                     criterion.text,
-                    report_present=report_criteria is not None,
+                    report_present=report is not None,
                     named_test=named,
                     junit_present=junit is not None,
                     test_result=result,
@@ -1445,11 +1506,24 @@ class DeliveryRunner:
             "ran_any": bool(self.verify_commands),
         }
 
-    def _pr_title(self, title: str, *, draft: bool) -> str:
-        """The pull request title; a draft (partial) PR says so in the title."""
-        if draft:
-            return f"{title} (partial delivery, opened by dev-org)"
-        return f"{title} (delivered by dev-org)"
+    def _pr_title(self, branch: str, *, fallback: str) -> str:
+        """The pull request title: the subject of the oldest change commit.
+
+        The title is the subject of the oldest ``feat`` or ``fix`` commit on
+        the branch, or else of the oldest commit, dev-org's own GIT-R8 commit
+        included (GIT-R11). It is worked out again at every push, so a later
+        attempt that adds an older-seeming fix never rewrites it. It never
+        says who made the change, how it ended, or which issue it serves: no
+        maker's mark, no ``(partial)`` note. A branch whose subjects cannot
+        be read falls back to the issue's title (``fallback``), never to an
+        invented phrase.
+        """
+        subjects = self._commit_subjects(branch)  # newest first
+        oldest_first = list(reversed(subjects))
+        for subject in oldest_first:
+            if subject.startswith(("feat:", "fix:")):
+                return subject
+        return oldest_first[0] if oldest_first else fallback
 
     def _pr_body(  # noqa: PLR0913 - the evidence fields plus the outcome record and budget
         self,
@@ -1458,6 +1532,7 @@ class DeliveryRunner:
         branch: str,
         title: str,
         issue: dict[str, object],
+        report: EngineReport | None,
         verification: dict[str, object],
         verified_head: str,
         risk: RiskClass,
@@ -1465,63 +1540,121 @@ class DeliveryRunner:
         budget_s: int,
         pr_intent: str = "",
     ) -> str:
-        """The pull request body says what happened, honestly.
+        """The pull request body says what happened, honestly (GIT-R12/R13/R16).
 
-        A PR body that only lists commits explains nothing; this one opens
-        with a plain status line, then states the intent, the change (the
-        branch's own intent-first commits), each criterion with its evidence
-        line, and the measured verification (the project's documented checks
-        run on the branch, plus the delivery budget). When the issue declares
-        high risk there is a Risk section. The verified ``head`` is the
-        post-rebase commit actually published, so the PR's record names the
-        exact head that was verified (issue #168). Every part is sourced:
-        nothing here is invented. The status line, the ticked boxes and the
-        last line all come from the one ``outcome`` record (GIT-R15).
-        A complete delivery's body always ends with a ``Closes`` line,
+        The body opens with the three lines of GIT-R12 -- the state, what it
+        needs from the operator, and when it was written -- because a phone
+        shows the top first and each reads aloud as it stands. Then the parts
+        follow in the order of GIT-R13 under exactly those headings: Intent
+        and What changed and the reviewer's points are the engine's words
+        from its report, the criteria are the issue's words with dev-org's
+        one evidence line under each, How it was checked is dev-org's own
+        record of the local checks, and The details names the git facts. A
+        high-risk change carries a Risk section. The status line, the ticked
+        boxes and the last line all come from the one ``outcome`` record
+        (GIT-R15), so they cannot disagree.
+
+        A complete delivery's body always ends with ``Closes #<issue>``,
         appended last and unconditionally, so a template or a long title can
         never drop it and a merged PR always closes the issue it delivered
-        (issue #244). Any other delivery is a draft: it ends with a
-        ``Part of`` line and deliberately carries *no* ``Closes`` line, so
-        merging it never closes the issue it did not finish.
+        (issue #244). Any other delivery is a draft: it ends with
+        ``Part of #<issue>, which stays open.`` and deliberately carries no
+        ``Closes`` line, so merging it never closes the issue it did not
+        finish (GIT-R16).
         """
-        status = _status_line(outcome)
-        # RULE: a self-delivered PR body opens with its status line
-        parts = [f"Status: {status}", f"{title} — delivered end to end by dev-org.", ""]
-        # The intent is the engine's own plain-language summary when it left
-        # one (PR-INTENT.md in the workspace); the issue-derived fallback is
-        # only used when the engine wrote nothing (spec, progress
-        # requirements).
-        parts.extend(["## Why", pr_intent.strip() or _why(issue), ""])
-        subjects = self._commit_subjects(branch)
-        if subjects:
-            parts.extend(["## What changed", *[f"- {s}" for s in subjects], ""])
-        if outcome.evidence:
-            # Each criterion stands with its one evidence line under it, and
-            # its box is ticked only when that line starts Checked (GIT-R14).
-            # The ticked state comes from the evidence, never from a box a
-            # person ticked in the issue.
-            parts.extend(["## Acceptance criteria", ""])
-            for item in outcome.evidence:
-                box = "x" if item.ticked else " "
-                parts.append(f"- [{box}] {item.n}. {item.text}")
-                parts.append(f"      {item.evidence}")
-            parts.append("")
-        parts.extend(["## How verified", _verification_text(verification), ""])
+        number = external_id.removeprefix("GH-").removeprefix("#")
+        ran_any = bool(verification.get("ran_any"))
+        checks_passed = _checks_passed(verification)
+        parts = [
+            _state_line(outcome),
+            _needs_line(outcome, number),
+            _written_line(self._now(), checks_passed=checks_passed, checks_ran=ran_any),
+            "",
+        ]
+        parts.extend(self._intent_part(report=report, pr_intent=pr_intent, title=title))
+        parts.extend(self._changed_part(report=report))
+        parts.extend(self._criteria_part(outcome))
+        parts.extend(self._reviewer_part(report=report, outcome=outcome, external_id=external_id))
         if risk == "high":
             parts.extend(["## Risk", risk_section(risk, self.risk_classifier.rules.version), ""])
-        parts.append(f"Verified head: `{verified_head}` (post-rebase, on `{branch}`).")
-        parts.append(f"Delivery budget: {budget_s}s.")
         if _risk_class(issue) == "high":
             parts.extend(["## Risk", _risk_text(issue), ""])
-        if outcome.kind == OUTCOME_PARTIAL:
-            parts.extend(["", "## Split request", _split_request(external_id)])
-        parts.append("")
+        parts.extend(["## How it was checked", _checked_text(verification, verified_head), ""])
+        parts.extend(
+            self._details_part(number=number, branch=branch, verified_head=verified_head, budget_s=budget_s)
+        )
         if outcome.complete:
             # RULE: a self-delivered PR body always ends with its Closes line
-            parts.append(f"Closes {external_id}")
+            parts.append(f"Closes #{number}")
         else:
             parts.append(_part_of_line(external_id))
         return "\n".join(parts).rstrip()
+
+    def _intent_part(self, *, report: EngineReport | None, pr_intent: str, title: str) -> list[str]:
+        """The ``## Intent`` part: the engine's report words, its note, or the title.
+
+        The engine's own intent from its report wins; the older PR-INTENT
+        note (or its absence) and the issue's title are the fallbacks, so
+        the part is never empty (GIT-R13).
+        """
+        intent = list(report.intent) if report is not None else []
+        if not intent and pr_intent.strip():
+            intent = [pr_intent.strip()]
+        if not intent:
+            intent = [_intent_fallback(title)]
+        return ["## Intent", *intent, ""]
+
+    def _changed_part(self, *, report: EngineReport | None) -> list[str]:
+        """The ``## What changed`` part: the report's sentences, or a fallback line."""
+        changed = list(report.changed) if report is not None else []
+        if changed:
+            return ["## What changed", *changed, ""]
+        return [
+            "## What changed",
+            "The engine left no report. The commits are listed under the details.",
+            "",
+        ]
+
+    def _criteria_part(self, outcome: AttemptOutcome) -> list[str]:
+        """The ``## Acceptance criteria`` part: each criterion with its evidence line."""
+        if not outcome.evidence:
+            return ["## Acceptance criteria", "The issue names no acceptance criteria.", ""]
+        parts = ["## Acceptance criteria", ""]
+        for item in outcome.evidence:
+            box = "x" if item.ticked else " "
+            parts.append(f"- [{box}] {item.n}. {item.text}")
+            parts.append(f"      {item.evidence}")
+        parts.append("")
+        return parts
+
+    def _reviewer_part(
+        self, *, report: EngineReport | None, outcome: AttemptOutcome, external_id: str
+    ) -> list[str]:
+        """The reviewer's part, or ``## What happens next`` when the delivery is partial."""
+        if outcome.complete:
+            weak = list(report.weak_points) if report is not None else []
+            if weak:
+                return ["## What a reviewer should push on", "", *[f"- {point}" for point in weak], ""]
+            return ["## What a reviewer should push on", "The engine named no weak point.", ""]
+        return ["## What happens next", "", _split_request(external_id), ""]
+
+    def _details_part(
+        self, *, number: str, branch: str, verified_head: str, budget_s: int
+    ) -> list[str]:
+        """The ``## The details`` part: git facts and who wrote which words."""
+        subjects = self._commit_subjects(branch)
+        paths = self._changed_paths(branch)
+        return [
+            "## The details, for whoever maintains this",
+            "",
+            f"- Issue #{number}; branch {branch}, head {verified_head}.",
+            f"- Commits: {', '.join(subjects) if subjects else 'none read'}.",
+            f"- Files: {', '.join(paths) if paths else 'none read'}.",
+            f"- Delivery budget: {budget_s}s.",
+            "- Intent, What changed and the reviewer's points are the engine's words.",
+            "- The criteria are the issue's words. The rest is dev-org's own record.",
+            "",
+        ]
 
     def _commit_subjects(self, branch: str) -> list[str]:
         """The PR's own new commit subjects, newest first.
@@ -2250,26 +2383,116 @@ def _strip_comments(paragraph: str) -> str:
     return cleaned
 
 
-def _status_line(outcome: AttemptOutcome) -> str:
-    """A plain one-line status read off the outcome record (GIT-R15).
+def _state_line(outcome: AttemptOutcome) -> str:
+    """The first of the three opening lines: the state (GIT-R12).
 
-    The first line of a self-delivered PR body must say what happened in one
-    glance (delivery-process-review F9), and it is derived from the same
-    record as the ticks and the last line, so it cannot claim complete for
-    a delivery whose evidence says otherwise. A delivery whose own
-    documented check failed is reported as such, so a reader never mistakes
-    unverified work for done work.
+    A complete status counts the criteria it checked, with ``<m>`` equal to
+    ``<n>``; a partial one counts ``Checked`` and ``Claimed`` together, with
+    ``(claimed)`` when one is claimed. The line ends with a full stop and
+    reads aloud as it stands. It is derived from the same ``outcome`` record
+    as the ticks and the last line, so it cannot disagree with them
+    (GIT-R15).
     """
     if outcome.complete:
-        return "complete"
+        checked = sum(1 for item in outcome.evidence if item.ticked)
+        total = len(outcome.evidence)
+        if total:
+            return f"Status: complete. {checked} of {total} criteria met, all checked. Local checks passed."
+        return "Status: complete. Local checks passed."
     if outcome.kind == OUTCOME_PARTIAL:
-        reason = f" ({outcome.partial_reason})" if outcome.partial_reason else ""
-        return f"partial{reason}"
+        return _partial_state_line(outcome)
     if outcome.kind == OUTCOME_STOPPED:
-        return "stopped"
+        return "Status: stopped."
     if outcome.checks_failed:
-        return "checks failed"
-    return "criteria not checked"
+        return "Status: checks failed."
+    return "Status: criteria not checked."
+
+
+def _partial_state_line(outcome: AttemptOutcome) -> str:
+    """The state line of a partial delivery: out of time, with its count."""
+    met = sum(1 for item in outcome.evidence if item.ticked or item.evidence.startswith("Claimed:"))
+    total = len(outcome.evidence)
+    if total:
+        claimed = any(item.evidence.startswith("Claimed:") for item in outcome.evidence)
+        note = " (claimed)" if claimed else ", all checked"
+        return f"Status: partial. Out of time; {met} of {total} criteria met{note}."
+    return "Status: partial. Out of time; criteria met: unknown."
+
+
+def _needs_line(outcome: AttemptOutcome, number: str) -> str:
+    """The second opening line: what the body needs from the operator.
+
+    When it asks for something, the line ends with the exact command that
+    answers it, so a reader knows what to do from the line alone (GIT-R12).
+    """
+    if outcome.complete:
+        return "Needs you: nothing. dev-org merges this when the checks here are green."
+    if outcome.kind == OUTCOME_PARTIAL:
+        return f"Needs you: a split. Read the proposal on #{number}, then: dev-org approve {number}"
+    if outcome.kind == OUTCOME_STOPPED:
+        return f"Needs you: stopped. Fix it, then: dev-org deliver {number}"
+    return "Needs you: nothing. The checks here failed; the change is not ready."
+
+
+def _written_line(now: datetime, *, checks_passed: bool, checks_ran: bool) -> str:
+    """The third opening line: when the body was written (GIT-R12).
+
+    The line gives the day and the minute in the operator's zone, and what
+    had happened by then, so a stale body says its own age. When no check
+    has run yet the line says so (``before the checks here ran``), and the
+    checks' own result writes the line again.
+    """
+    local = now.astimezone(_OSLO_TZ)
+    zone = "CEST" if local.dst() else "CET"
+    day = f"{local.day} {local.strftime('%b')}"
+    minute = local.strftime("%H:%M")
+    if not checks_ran:
+        when = "before the checks here ran"
+    elif checks_passed:
+        when = "after the local checks passed"
+    else:
+        when = "after the local checks failed"
+    return f"Written by dev-org on {day} at {minute} {zone}, {when}."
+
+
+def _intent_fallback(title: str) -> str:
+    """The Intent part when the engine left no report (GIT-R13).
+
+    The issue's title stands in the engine's place, cut with ``…`` so the
+    line fits a phone, and the part says plainly that the engine left no
+    report rather than inventing an intent.
+    """
+    limit = 74  # the title length that still fits the 80-column line, leaving room for the sentence
+    shown = title if len(title) <= limit else f"{title[: limit - 1]}…"
+    return f'The engine left no report. The issue says: "{shown}".'
+
+
+def _checks_passed(verification: dict[str, object]) -> bool:
+    """Whether the local checks that ran all passed (GIT-R13)."""
+    raw = verification.get("results")
+    return bool(raw) and isinstance(raw, list) and all(
+        isinstance(item, dict) and item.get("passed") for item in raw
+    )
+
+
+def _checked_text(verification: dict[str, object], verified_head: str) -> str:
+    """The ``How it was checked`` part: dev-org's own record, never the engine's word.
+
+    Each documented command that ran is listed with its result; a project
+    with no documented checks is reported as such -- dev-org invents no
+    local pass (GIT-R13).
+    """
+    raw = verification.get("results")
+    if not isinstance(raw, list) or not raw:
+        return "Local checks: not run."
+    lines: list[str] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        command = str(item.get("command") or "")
+        status = "passed" if item.get("passed") else "FAILED"
+        lines.append(f"- Local checks at {verified_head[:7]}: `{command}`: {status}.")
+    return "\n".join(lines)
 
 
 def _part_of_line(external_id: str) -> str:
@@ -2360,36 +2583,6 @@ def _risk_text(issue: dict[str, object]) -> str:
         "a non-routine change: it needs closer review before it may be "
         "merged, not automatic promotion."
     )
-
-
-def _verification_text(verification: dict[str, object]) -> str:
-    """The measured verification, honestly reported.
-
-    Each documented command that ran is listed with its result; a failure is
-    shown as failed, and a project with no documented checks is reported as
-    such — verification is never invented.
-    """
-    raw_results = verification.get("results", [])
-    if not isinstance(raw_results, list) or not raw_results:
-        # The project's own checks run in CI on this branch; dev-org's
-        # delivery does not invent a local pass.
-        return (
-            "The project's own checks run in CI on this branch "
-            "(dev-org's delivery does not invent a local pass)."
-        )
-    lines: list[str] = []
-    for raw in raw_results:
-        if not isinstance(raw, dict):
-            continue
-        command = str(raw.get("command") or "")
-        tail_raw = raw.get("tail")
-        tail_lines = tail_raw if isinstance(tail_raw, list) else []
-        tail = "\n".join(str(line) for line in tail_lines)
-        status = "passed" if raw.get("passed") else "FAILED"
-        lines.append(f"- `{command}`: {status}")
-        if tail:
-            lines.append(f"  ```\n{tail}\n  ```")
-    return "\n".join(lines)
 
 
 __all__ = [
