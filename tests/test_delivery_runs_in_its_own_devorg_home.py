@@ -224,3 +224,66 @@ def test_a_check_leaves_nothing_running_when_it_ends(tmp_path: pathlib.Path) -> 
 
     assert done.returncode == 0
     assert _gone(int(pidfile.read_text()))
+
+
+#: What a branch from before #647 runs: its dev-org knows only the XDG folders
+#: and ``HOME``, not the dev-org overrides (``forms.config_dir`` at 10.12).
+OLD_CODE = (
+    "import os, pathlib; "
+    "c = os.environ.get('XDG_CONFIG_HOME') or os.path.join(os.environ['HOME'], '.config'); "
+    "s = os.environ.get('XDG_STATE_HOME') or os.path.join(os.environ['HOME'], '.local', 'state'); "
+    "pathlib.Path(c, 'dev-org').mkdir(parents=True, exist_ok=True); "
+    "pathlib.Path(s, 'dev-org').mkdir(parents=True, exist_ok=True); "
+    "pathlib.Path(c, 'dev-org', 'follow.jsonl').write_text('{}\\n'); "
+    "pathlib.Path(s, 'dev-org', 'loop-stop').write_text('')"
+)
+
+
+def test_the_checks_of_an_old_branch_stay_in_the_sandbox_too(
+    workspace: pathlib.Path, operator: pathlib.Path
+) -> None:
+    """Code that knows no dev-org override still writes only inside the attempt.
+
+    On 11.12 the attempts of #418 ran on a branch from the day before, and its
+    tests wrote ``issue 1`` and ``issue 2`` rows into the operator's
+    ``follow.jsonl`` and touched the live ``loop-stop``.
+    """
+    old = f'{sys.executable} -c "{OLD_CODE}"'
+    runner, git = _make_runner(workspace, verify_commands=(old,))
+
+    runner.deliver(external_id="GH-78")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert "FAILED" not in body, body
+    assert _files_under(operator) == []
+    sandbox = next(path for path in workspace.parent.rglob(forms.SANDBOX_DIRNAME) if path.is_dir())
+    assert (sandbox / "xdg" / "config" / "dev-org" / "follow.jsonl").is_file()
+    assert (sandbox / "xdg" / "state" / "dev-org" / "loop-stop").is_file()
+
+
+def test_an_old_delivery_branch_catches_up_with_main_before_the_engine(
+    workspace: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    """A branch left by an earlier attempt is rebased onto main before the engine runs.
+
+    Otherwise the engine and its tests run the old code, safety fixes missing.
+    """
+    origin = tmp_path / "origin-old.git"
+    _git(workspace, "clone", "--bare", str(workspace), str(origin))
+    _git(workspace, "remote", "add", "origin", str(origin))
+    _git(workspace, "checkout", "-b", "devorg-t-GH-418-fix")
+    (workspace / "docs" / "work.md").write_text("Earlier attempt.\n")
+    _git(workspace, "add", ".")
+    _git(workspace, "commit", "-m", "docs: Keep the earlier attempt's work")
+    _git(workspace, "checkout", "main")
+    (workspace / "fix.txt").write_text("A later safety fix on main.\n")
+    _git(workspace, "add", ".")
+    _git(workspace, "commit", "-m", "fix: A later safety fix")
+    _git(workspace, "push", "origin", "main")
+
+    runner, _ = _make_runner(workspace)
+    runner._ensure_clean_workspace("devorg-t-GH-418-fix")  # noqa: SLF001 - the prep step the engine runs after
+
+    assert (workspace / "fix.txt").is_file()
+    assert (workspace / "docs" / "work.md").is_file()
+    assert _git(workspace, "merge-base", "--is-ancestor", "origin/main", "HEAD") == ""
