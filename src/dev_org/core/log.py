@@ -16,6 +16,12 @@ the contract every writer and every view shares:
   be written, the event is kept in the same shape in ``kept.jsonl``,
   with ``seq`` and ``recorded_at`` null, and :meth:`FileLogStore.flush_kept`
   writes the kept events in order before anything new (LOG-R2).
+- The store survives a torn write (LOG-R32): :meth:`FileLogStore.append`
+  writes each event in one atomic ``write`` and, before appending, heals
+  a torn tail a previous kill left (a partial line with no trailing
+  newline), so the trace always ends with a whole line. A reader that
+  meets a torn tail skips it once, warns, and reads the rest; the loop
+  round never stops on it.
 
 Readers are the tolerant side (LOG-R22): :meth:`LogRecord.from_dict`
 accepts a field, an event or a code it does not know, preserves it, and
@@ -1150,6 +1156,26 @@ def operator_place(env: Mapping[str, str] | None = None) -> Path:
     return Path.home() / ".local" / "state" / "dev-org" / "log"
 
 
+def _torn_tail_decode(data: bytes) -> str:
+    """One trace's text with a torn tail decoded leniently (LOG-R32).
+
+    A kill mid-append can split one multibyte character across the tail. The
+    good prefix — every complete line, up to the last newline — decodes
+    strictly, and only the final fragment without a trailing newline is
+    decoded with replacement, so a torn tail never reads as a corrupt
+    mid-file line. When the good prefix itself does not decode, the text is
+    genuinely corrupt and the underlying :class:`UnicodeDecodeError` stands.
+    """
+    if data.endswith(b"\n"):
+        return data.decode("utf-8", errors="strict")
+    newline_at = data.rfind(b"\n")
+    if newline_at == -1:
+        return data.decode("utf-8", errors="replace")
+    head = data[: newline_at + 1].decode("utf-8", errors="strict")
+    tail = data[newline_at + 1 :].decode("utf-8", errors="replace")
+    return head + tail
+
+
 class FileLogStore:
     """The log store on disk: one file, numbered as events arrive (LOG-R4).
 
@@ -1158,6 +1184,14 @@ class FileLogStore:
     stamps ``recorded_at``; reads come back oldest first. When the store
     file cannot be written, the event is kept in ``kept.jsonl`` in the
     same shape instead (LOG-R2).
+
+    The store survives a torn write (LOG-R32, t-GH-440). ``append`` writes
+    the whole line in one ``write``, so a kill either leaves the record or
+    leaves at most a partial line with no trailing newline at the tail;
+    and before writing it first heals any such torn tail a previous kill
+    left, so the trace always ends with a whole, parseable line. A reader
+    that meets a torn tail in a file it reads skips it once (reading only,
+    never removing it), fills :attr:`torn_tail_dropped`, and goes on.
     """
 
     def __init__(
@@ -1181,6 +1215,8 @@ class FileLogStore:
         self.place = Path(configured).expanduser() if configured else operator_place()
         self._under_test = ("PYTEST_CURRENT_TEST" in env_map) if under_test is None else under_test
         self._clock = clock
+        #: Whether the most recent read of a trace file skipped a torn tail.
+        self.torn_tail_dropped = False
 
     @property
     def store_path(self) -> Path:
@@ -1212,7 +1248,12 @@ class FileLogStore:
             return kept
 
     def read_all(self) -> list[LogRecord]:
-        """Every stored record, oldest first and newest last, in ``seq`` order."""
+        """Every stored record, oldest first and newest last, in ``seq`` order.
+
+        ``torn_tail_dropped`` is reset to False before the read and set True
+        when the read skipped a torn tail (LOG-R32), so the caller warns once.
+        """
+        self.torn_tail_dropped = False
         records = self._read_records(self.store_path)
         records.sort(key=lambda record: (record.seq is None, record.seq or 0))
         return records
@@ -1267,20 +1308,52 @@ class FileLogStore:
         return _format_ts(datetime.now(UTC))
 
     def _write_to_store(self, record: LogRecord) -> LogRecord:
-        """Append one record to the store file, numbered as it arrives."""
+        """Append one record to the store file, numbered as it arrives (LOG-R32).
+
+        The whole line is written in one ``write`` syscall while holding the
+        exclusive lock, so a kill either leaves the record whole or leaves at
+        most a torn tail — a partial line with no trailing newline. Before
+        writing, that torn tail (the fragment a previous kill left) is healed
+        off, so the trace always ends with a whole, parseable line: the next
+        reader never meets the fragment as a corrupt line in the middle.
+        """
         self.place.mkdir(parents=True, exist_ok=True)
-        with self.store_path.open("a+", encoding="utf-8") as handle:
+        with self.store_path.open("a+b") as handle:
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
             handle.seek(0)
+            existing = handle.read()
+            # The valid prefix ends at the last complete line. A final fragment
+            # with no trailing newline is a torn tail and is dropped before the
+            # next write, so it never becomes a corrupt interior line (LOG-R32).
+            trimmed = self._torn_tail_prefix(existing)
+            if len(trimmed) != len(existing):
+                handle.truncate(len(trimmed))
+            data, _torn = self._parse_trace(trimmed.decode("utf-8", errors="strict"))
             seq = 1
-            for line in handle:
-                if line.strip():
-                    seq = max(seq, self._seq_of_line(line) + 1)
+            for item in data:
+                value = item.get("seq")
+                if _is_int(value) and value >= 1:
+                    seq = max(seq, value + 1)
             stored = dataclasses.replace(record, seq=seq, recorded_at=self._stamp())
-            handle.seek(0, os.SEEK_END)
-            handle.write(f"{stored.to_json_line()}\n")
+            line = f"{stored.to_json_line()}\n".encode()
+            # One write syscall: a kill either completes the line or leaves a
+            # torn tail that the next writer heals and a reader skips (LOG-R32).
+            os.write(handle.fileno(), line)
             handle.flush()
             return stored
+
+    @staticmethod
+    def _torn_tail_prefix(data: bytes) -> bytes:
+        """The bytes of a trace up to and including its last complete line.
+
+        A file written by appends ends in a newline; a final fragment without
+        one is a torn tail a kill left (LOG-R32) and is cut away. The good
+        prefix ends in a newline (or is empty), so it holds only whole lines.
+        """
+        if not data or data.endswith(b"\n"):
+            return data
+        newline_at = data.rfind(b"\n")
+        return data[: newline_at + 1] if newline_at != -1 else b""
 
     def _append_line(self, path: Path, record: LogRecord) -> None:
         """Append one record to a kept-events file."""
@@ -1290,37 +1363,61 @@ class FileLogStore:
             handle.write(f"{record.to_json_line()}\n")
 
     def _read_records(self, path: Path) -> list[LogRecord]:
-        """Every record in one log file; an unreadable line is an error, not a gap."""
+        """Every record in one log file; a torn tail is skipped, not a gap (LOG-R32).
+
+        A line in the middle that cannot be read is a corrupt store (LOG-R8)
+        and is an error, not a gap. Only a torn tail — a final line with no
+        trailing newline that cannot be read — is skipped, and the store fills
+        :attr:`torn_tail_dropped` so the reader can warn once and go on.
+        """
         if not path.exists():
             return []
         try:
-            lines = path.read_text(encoding="utf-8").splitlines()
+            raw = path.read_bytes()
         except OSError:
             _log_fail("the log store cannot be read")
-        records: list[LogRecord] = []
-        for line in lines:
+        try:
+            text = _torn_tail_decode(raw)
+        except UnicodeDecodeError:
+            _log_fail("the log store holds a line that cannot be read")
+        data, torn = self._parse_trace(text)
+        if torn:
+            self.torn_tail_dropped = True
+        return [LogRecord.from_dict(item) for item in data]
+
+    def _parse_trace(self, raw: str) -> tuple[list[dict[str, object]], bool]:
+        """Split one trace's text into its record data dicts, tolerating a torn tail.
+
+        A torn tail — a final line that cannot be read where the text does not
+        end in a newline — is dropped and reported as the second item. Any
+        other line that cannot be read is a corrupt store and raises
+        :class:`LogError` (LOG-R8). Blank lines are skipped.
+        """
+        ends_clean = raw.endswith("\n")
+        lines = raw.splitlines()
+        last_nonblank = next(
+            (index for index in range(len(lines) - 1, -1, -1) if lines[index].strip()),
+            -1,
+        )
+        records: list[dict[str, object]] = []
+        torn = False
+        for index, line in enumerate(lines):
             if not line.strip():
                 continue
             try:
                 data = json.loads(line)
             except ValueError:
-                _log_fail("the log store holds a line that cannot be read")
+                if index != last_nonblank or ends_clean:
+                    _log_fail("the log store holds a line that cannot be read")
+                torn = True
+                continue
             if not isinstance(data, dict):
-                _log_fail("the log store holds a line that cannot be read")
-            records.append(LogRecord.from_dict(cast("dict[str, object]", data)))
-        return records
-
-    @staticmethod
-    def _seq_of_line(line: str) -> int:
-        """The ``seq`` one stored line carries, 0 when it carries none yet."""
-        try:
-            data = json.loads(line)
-        except ValueError:
-            _log_fail("the log store holds a line that cannot be read")
-        if not isinstance(data, dict):
-            _log_fail("the log store holds a line that cannot be read")
-        seq = data.get("seq")
-        return seq if _is_int(seq) and seq >= 1 else 0
+                if index != last_nonblank or ends_clean:
+                    _log_fail("the log store holds a line that cannot be read")
+                torn = True
+                continue
+            records.append(data)
+        return records, torn
 
 
 class LoopLog:

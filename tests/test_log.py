@@ -538,6 +538,113 @@ def test_the_service_factory_reads_the_one_setting(tmp_path, monkeypatch) -> Non
     assert service.log_store(tmp_path / "elsewhere").place == tmp_path / "elsewhere"
 
 
+# -- the log survives a torn write: atomic append, a torn tail is skipped (LOG-R32)
+
+
+def test_a_writer_appends_each_line_in_one_write(tmp_path, monkeypatch) -> None:
+    """A record lands as one whole write, so a kill cannot tear a line (LOG-R32, AC1)."""
+    writes: list[bytes] = []
+    original_write = log_core.os.write
+
+    def _spy(fd, chunk) -> int:  # type: ignore[no-untyped-def]
+        writes.append(bytes(chunk))
+        return original_write(fd, chunk)
+
+    monkeypatch.setattr(log_core.os, "write", _spy)
+    store = FileLogStore(tmp_path)
+    store.append(_picked())
+    store.append(_merged())
+    # One whole line per append; a kill between two calls never tears a line.
+    assert len(writes) == 2
+    assert all(chunk.endswith(b"\n") for chunk in writes)
+    for chunk in writes:
+        json.loads(chunk.decode("utf-8"))
+
+
+def test_a_reader_skips_a_torn_tail_and_reads_the_rest(tmp_path) -> None:
+    """A final line a kill tore (no trailing newline) is skipped, the rest read (LOG-R32, AC2)."""
+    store = FileLogStore(tmp_path)
+    store.append(_picked())
+    store.append(_merged())
+    store_path = tmp_path / "events.jsonl"
+    # A kill left a torn last line: a partial record with no trailing newline.
+    store_path.write_bytes(store_path.read_bytes() + b'{"seq": 3, "event_ty')
+    fresh = FileLogStore(tmp_path)
+    records = fresh.read_all()
+    assert [record.event_type for record in records] == ["delivery.picked", "pr.merged"]
+    assert fresh.torn_tail_dropped is True
+    # The reader only skips it, never removes it (LOG-R4: history is not cut).
+    assert store_path.read_bytes().endswith(b'{"seq": 3, "event_ty')
+
+
+def test_a_corrupt_line_in_the_middle_is_still_an_error(tmp_path) -> None:
+    """Only a torn tail is skipped; a finished line that is corrupt stays an error (LOG-R8)."""
+    store_path = tmp_path / "events.jsonl"
+    store_path.write_text(f"{_picked().to_json_line()}\ngarbage{{\n", encoding="utf-8")
+    with pytest.raises(LogError):
+        FileLogStore(tmp_path).read_all()
+
+
+def test_a_writer_heals_a_torn_tail_so_the_trace_ends_with_a_whole_line(tmp_path) -> None:
+    """The next append drops the fragment a kill left; the trace ends whole (LOG-R32, AC1)."""
+    store = FileLogStore(tmp_path)
+    store.append(_picked())
+    store_path = tmp_path / "events.jsonl"
+    store_path.write_bytes(store_path.read_bytes() + b'{"seq": 2, "event_ty')
+    reader = FileLogStore(tmp_path)
+    assert [record.event_type for record in reader.read_all()] == ["delivery.picked"]
+    assert reader.torn_tail_dropped is True
+
+    merged = store.append(_merged())
+    assert merged.seq == 2  # numbered after the last good line
+    lines = store_path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+    for line in lines:
+        json.loads(line)  # every line reads: the torn fragment is gone
+    assert [record.event_type for record in store.read_all()] == ["delivery.picked", "pr.merged"]
+
+
+def test_log_warns_once_when_the_trace_ends_in_a_torn_line(tmp_path, monkeypatch, capsys) -> None:
+    """``dev-org log`` warns once and still renders the page (LOG-R32, AC2)."""
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path))
+    store = FileLogStore(tmp_path)
+    store.append(_picked())
+    store_path = tmp_path / "events.jsonl"
+    store_path.write_bytes(store_path.read_bytes() + b'{"seq": 2, "event_ty')
+
+    assert cli.main(["log"]) == 0
+    captured = capsys.readouterr()
+    assert "0 need you" in captured.out  # the page still renders
+    assert captured.err.count("warning:") == 1
+    assert "the log ends with a line that cannot be read" in captured.err
+
+
+def test_a_loop_starts_and_journals_on_a_trace_with_a_torn_tail(tmp_path) -> None:
+    """A dead loop's torn tail does not stop the next round; the loop journals (LOG-R32, AC3)."""
+    log, clock = _loop_log(tmp_path)
+    log.started(interval_s=60, running_at_once=1)
+    store_path = tmp_path / "events.jsonl"
+    # The 2026-12-05 symptom: the kill left a torn last line after the start.
+    store_path.write_bytes(store_path.read_bytes() + b'{"seq": 2, "event_t')
+    clock.advance(15 * 60)
+
+    next_log = LoopLog(FileLogStore(tmp_path), "example/shop", clock=clock)
+    recovered = next_log.recover()
+    assert [record.event_type for record in recovered] == ["loop.stopped"]
+    assert recovered[0].payload["reason"] == "lost"
+
+    unready = BoardIssue(external_id="5", title="waiting", body="## Expected files\n- src/x.py\n")
+    loop = BoardLoop(fetch=lambda: [unready], deliver=lambda _issue: None, log=next_log)
+    assert loop.run(max_cycles=1, sleep=lambda _seconds: None, interval_s=60) == 0
+
+    events = [record.event_type for record in next_log.store.read_all()]
+    assert events == ["loop.started", "loop.stopped", "loop.started", "loop.idle", "loop.stopped"]
+    # The trace is whole again: every line reads, and no torn tail is left.
+    assert next_log.store.torn_tail_dropped is False
+    for line in store_path.read_text(encoding="utf-8").splitlines():
+        json.loads(line)
+
+
 # -- the loop's writer: starts end, silence is an event, only what is known --
 
 
