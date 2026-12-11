@@ -608,6 +608,30 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   `@devorg_need` and `@waiting` until the answer clears both, a failed
   attempt shows why it failed, and one ended by a cause outside the work
   waits instead.
+- `dev-org attach` moves the operator into the live session, and the loop
+  keeps it in order while it runs (issue #412, epic #198; TMUX-R21, TMUX-R22,
+  TMUX-R23, TMUX-R25, TMUX-R28 and TMUX-R30 in the outside-in
+  specification). `dev-org attach [<issue>]` first puts the one `devorg`
+  session in order — it creates what is missing and starts dead views — then
+  switches the calling client inside or attaches from outside, and with an
+  issue shows that delivery's window, opening one if none exists; no other
+  client is ever moved (TMUX-R21). Exit codes follow CLI-R6: 0 attached or
+  switched, 1 no terminal to attach, 2 the argument is not an issue number, 3
+  tmux is missing or older than 3.2, 4 a session named `devorg` runs without
+  dev-org's `@devorg` mark. While `dev-org work --loop` runs and a tmux
+  server is up, the loop keeps the session in order at least every 5 seconds
+  on its own tick cadence, independent of the 60-second selection cycle: an
+  issue gets a window from its `delivery.started` and it closes at
+  `cleanup.done`, a window the operator closed comes back only for a state
+  change or `dev-org attach`, a whole closed session returns at once as a new
+  one, and the loop never starts a tmux server by itself (TMUX-R22, TMUX-R23,
+  TMUX-R1). dev-org changes, moves and closes only what carries `@devorg`,
+  closes only single windows it owns, and never stops the tmux server or a
+  session; a session named `devorg` without the mark is the operator's, which
+  `dev-org attach` refuses (exit 4) and `dev-org doctor` names on its `tmux`
+  row (TMUX-R25). A delivery runs the same with tmux and without, a missing
+  tmux is reported once and never stops anything, and a tmux refusal is a
+  diagnostic on `stderr`, never an error (TMUX-R28, TMUX-R30).
 - `dev-org status` and `dev-org next` answer what waits and why
   (t-GH-394, epic #198; CLI-R9 to CLI-R13 and CLI-R21 in the
   outside-in specification). The overview counts what needs the
