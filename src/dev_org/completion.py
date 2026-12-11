@@ -50,6 +50,7 @@ COMMAND_HELP: dict[str, str] = {
     "init": "map the repo, CI, board, and resources; establish project links",
     "inbox": "a session reads its own durable message inbox",
     "interrupt": "ask a running work --loop to stop gracefully at its next boundary",
+    "issue-check": "check an issue body against the slice grammar, or sweep every open issue",
     "knowledge": "share or query a durable knowledge item (experience memory)",
     "log": "the log page: what happened, one event per line, at any width",
     "login": "give the voice client its token, or take it back",
@@ -234,6 +235,25 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "interrupt": (),
+    "issue-check": (
+        _REPO,
+        Option(
+            ("--file",),
+            "check the body kept in this file against the slice grammar",
+            dest="path",
+        ),
+        Option(
+            ("--all",),
+            "scan every open issue and list the grammar-broken ones",
+            dest="scan_all",
+            action="store_true",
+        ),
+        Option(
+            ("--json",),
+            "print the grammar report as JSON and exit non-zero when not valid",
+            action="store_true",
+        ),
+    ),
     "login": (Option(("--revoke",), "take the voice client's token back", action="store_true"),),
     "message": (
         _TASK,

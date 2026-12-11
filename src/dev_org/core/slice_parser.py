@@ -584,8 +584,43 @@ def _leads_back(
     return False
 
 
+#: The faults a body's own sections can earn (BOARD-R6), judged with neither
+#: labels nor the board. The type and priority are labels, not body text, and
+#: the epic and dependency checks need the board, so a body checked alone
+#: never guesses them. ``issue-check --file`` keeps exactly this set (GH-566).
+BODY_FAULT_CODES = frozenset({"twice", "no_why", "no_criteria", "no_files", "bad_file", "no_depends"})
+
+
+def parse_body(body: str) -> ParsedSlice:
+    """Read one issue body by its section grammar alone, with no labels or board.
+
+    This is the write-path check (GH-566): the faults a body's own six
+    sections can earn, in the order BOARD-R6 reports them — a section standing
+    twice, no ``## Why``, no acceptance criteria, no expected-files list (or a
+    line that is not a path), and no ``## Depends on`` list. The ``no_type``
+    and ``no_priority`` faults are left out because the type and priority are
+    labels, never body text, and ``bad_epic``/``bad_depends``/``circle`` are
+    left out because they need the board's facts; a body checked alone
+    reports neither, so a well-formed body passes the grammar. The notes a
+    body can earn (an over-large criteria count, too many expected files) are
+    kept.
+    """
+    parsed = parse_issue(body)
+    return ParsedSlice(
+        epic=parsed.epic,
+        short_name=parsed.short_name,
+        why=parsed.why,
+        criteria=parsed.criteria,
+        expected_files=parsed.expected_files,
+        depends_on=parsed.depends_on,
+        faults=tuple(fault for fault in parsed.faults if fault.code in BODY_FAULT_CODES),
+        notes=parsed.notes,
+    )
+
+
 __all__ = [
     "ACCEPTANCE_HEADING",
+    "BODY_FAULT_CODES",
     "FAULT_ORDER",
     "FAULT_WORDS",
     "NOTE_CODES",
@@ -599,6 +634,7 @@ __all__ = [
     "SliceForm",
     "criteria_numbers_text",
     "moved_line",
+    "parse_body",
     "parse_issue",
     "parse_slice",
     "rewrite_after_split",

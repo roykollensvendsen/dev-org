@@ -206,6 +206,19 @@ $ dev-org ready-check 999999 --json
 {"ready": false, "missing": ["no such issue"]}
 ```
 
+`dev-org issue-check` is the write-path gate that keeps a grammar-broken body
+from entering the board at all (GH-566). It reports the same grammar faults
+the loop's pick refuses, so a body is proven valid before it is created.
+`dev-org issue-check <n>` checks one open issue on the board, `--file <path>`
+checks a body kept in a file, and `--all` sweeps every open issue and lists
+the grammar-broken ones machine-readably. Reading is read-only and exits
+non-zero when the checked body breaks the grammar:
+
+```console
+$ dev-org issue-check --file example/issue-body.md
+dev-org issue-check: issue-body.md follows the grammar
+```
+
 `dev-org show <n>` shows one issue as the board holds it: its type,
 labels, priority, epic, milestone, closed state, form, board card, the
 newest split proposal and, on an epic, its children and progress.

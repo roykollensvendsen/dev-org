@@ -33,6 +33,7 @@ from dev_org.commands import help as _help
 from dev_org.commands import inbox as _inbox
 from dev_org.commands import init as _init
 from dev_org.commands import interrupt as _interrupt
+from dev_org.commands import issue_check as _issue_check
 from dev_org.commands import knowledge as _knowledge
 from dev_org.commands import log as _log
 from dev_org.commands import login as _login
@@ -82,6 +83,7 @@ COMMANDS: tuple[str, ...] = (
     "init",
     "inbox",
     "interrupt",
+    "issue-check",
     "knowledge",
     "log",
     "login",
@@ -125,6 +127,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "init": _init.init,
     "inbox": _inbox.inbox,
     "interrupt": _interrupt.interrupt,
+    "issue-check": _issue_check.issue_check,
     "knowledge": _knowledge.knowledge,
     "log": _log.log,
     "login": _login.login,
@@ -168,6 +171,7 @@ health = _health.health
 init = _init.init
 inbox = _inbox.inbox
 interrupt = _interrupt.interrupt
+issue_check = _issue_check.issue_check
 ready_check = _ready_check.ready_check
 knowledge = _knowledge.knowledge
 log = _log.log
@@ -277,62 +281,66 @@ def _subcommand_help(name: str) -> tuple[str, str | None]:
     return help_text, _help.command_help(name)
 
 
+#: The one positional each command takes, as ``(dest, argparse kwargs)``.
+#: A command not listed takes no positional; ``show`` and ``transcript`` share
+#: the issue number positional (CLI-R1).
+_POSITIONALS: dict[str, tuple[str, dict[str, Any]]] = {
+    "completion": (
+        "shell",
+        {
+            "nargs": "?",
+            "choices": ("bash", "zsh"),
+            "default": "bash",
+            "help": "the shell to print a completion script for (default bash)",
+        },
+    ),
+    "knowledge": (
+        "action",
+        {
+            "nargs": "?",
+            "choices": ("share", "query"),
+            "default": "query",
+            "help": "share a record or query the memory (default query)",
+        },
+    ),
+    "sandbox": (
+        "action",
+        {
+            "nargs": "?",
+            "choices": ("run",),
+            "default": "run",
+            "help": "run: one job in a rented room, with its result brought home (default run)",
+        },
+    ),
+    "ready-check": ("issue", {"nargs": "?", "help": "the issue number whose readiness to report"}),
+    "issue-check": ("issue", {"nargs": "?", "help": "the issue number whose grammar to check"}),
+    "show": ("issue", {"nargs": "?", "help": "the issue number to show or read"}),
+    "transcript": ("issue", {"nargs": "?", "help": "the issue number to show or read"}),
+    "log": (
+        "issue",
+        {"nargs": "?", "help": "the issue number whose events to show (the whole log when absent)"},
+    ),
+    "login": (
+        "client",
+        {
+            "nargs": "?",
+            "choices": ("voice",),
+            "default": "voice",
+            "help": "the client to sign in (only voice is built)",
+        },
+    ),
+    "approve": ("issue", {"nargs": "?", "help": "the issue number whose newest split proposal to carry out"}),
+    "stop": ("issue", {"nargs": "?", "help": "the issue number whose running attempt to end"}),
+}
+
+
 def _positionals(parser: argparse.ArgumentParser, name: str) -> None:
     """Add the one positional argument each command takes, where it takes one."""
-    if name == "completion":
-        parser.add_argument(
-            "shell",
-            nargs="?",
-            choices=("bash", "zsh"),
-            default="bash",
-            help="the shell to print a completion script for (default bash)",
-        )
-    elif name == "knowledge":
-        parser.add_argument(
-            "action",
-            nargs="?",
-            choices=("share", "query"),
-            default="query",
-            help="share a record or query the memory (default query)",
-        )
-    elif name == "sandbox":
-        parser.add_argument(
-            "action",
-            nargs="?",
-            choices=("run",),
-            default="run",
-            help="run: one job in a rented room, with its result brought home (default run)",
-        )
-    elif name == "ready-check":
-        parser.add_argument("issue", nargs="?", help="the issue number whose readiness to report")
-    elif name in ("show", "transcript"):
-        parser.add_argument("issue", nargs="?", help="the issue number to show or read")
-    elif name == "log":
-        parser.add_argument(
-            "issue",
-            nargs="?",
-            help="the issue number whose events to show (the whole log when absent)",
-        )
-    elif name == "login":
-        parser.add_argument(
-            "client",
-            nargs="?",
-            choices=("voice",),
-            default="voice",
-            help="the client to sign in (only voice is built)",
-        )
-    elif name == "approve":
-        parser.add_argument(
-            "issue",
-            nargs="?",
-            help="the issue number whose newest split proposal to carry out",
-        )
-    elif name == "stop":
-        parser.add_argument(
-            "issue",
-            nargs="?",
-            help="the issue number whose running attempt to end",
-        )
+    entry = _POSITIONALS.get(name)
+    if entry is None:
+        return
+    dest, kwargs = entry
+    parser.add_argument(dest, **kwargs)
 
 
 def _add_option(parser: argparse.ArgumentParser, option: Option) -> None:

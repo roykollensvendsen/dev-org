@@ -20,5 +20,15 @@
       {"id": "deliver-guard", "subject": "dev-org deliver refuses a not-clear issue within five seconds (CLI-R27)", "status": "completed", "description": "_guard_deliverable runs DEL-R33 first, refusing with wrong_state/no_such_issue; --wait follows the issue log via _run_delivery_followed; --dry-run stays deterministic.", "blocked_by": ["stop-issue"]},
       {"id": "verify-pr", "subject": "gate, commit, open the PR and merge when green", "status": "in_progress", "metadata": {"ask": "PR #600 (issue #396) is protected (touches spec/**); checks are green — please merge with gh pr merge 600"}, "description": "ruff check+format, mypy, full pytest (1814 green), dev-org check; commit; open the PR; merge — protected because it touches spec/**, so the merge waits for Roy after checks are green.", "blocked_by": ["deliver-guard"]}
     ]
+  },
+  "t-gh-566": {
+    "subject": "Validate issue bodies against the slice grammar before they enter the board",
+    "metadata": {"goal": "Deliver GH-566: a write-path gate so a body is checked against the slice grammar before it enters the board, with a sweep over the historical tail"},
+    "nodes": [
+      {"id": "core", "subject": "Body-grammar parser: report exactly the faults a body's own sections earn", "status": "completed", "description": "core/slice_parser.py gains parse_body + BODY_FAULT_CODES for issue-check --file, so a body is validated without labels/board facts and never guesses.", "blocked_by": []},
+      {"id": "command", "subject": "dev-org issue-check command: <n>, --file and --all, grammar faults in slice_reasons words", "status": "completed", "description": "commands/issue_check.py — read-only, reports grammar faults, exits non-zero when not valid, --all scans every open issue machine-readably, registered in cli.py + completion.py + help.py + README example + CHANGELOG.", "blocked_by": ["core"]},
+      {"id": "tests", "subject": "Regression tests: one body passes, every required section breaks; selection unchanged", "status": "completed", "description": "tests/test_issue_check.py — 21 tests: parse_body, --file, <n>, --all, usage/registration; ruff+format+mypy green; cli/board/spec suites unchanged. The _positionals refactor keeps cli.py under the complexity limit.", "blocked_by": ["command"]},
+      {"id": "delivery", "subject": "Gate, commit, open the PR and merge when green", "status": "in_progress", "description": "Taken over by a fresh agent after attempt 1 hit its time budget. Worktree venv rebuilt; ruff check, ruff format --check, mypy green; documented-commands 52 passed (the README issue-check example runs); issue_check 21 passed; full pytest suite running. Then dev-org check, fetch+rebase, push, open the non-protected PR, merge when green, and close issue #566.", "blocked_by": ["tests"]}
+    ]
   }
 }
