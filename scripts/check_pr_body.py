@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Say whether a pull request body opens on its intent and follows the one layout.
+
+Most pull requests here opened on how the change was made, on rule numbers or
+on file names. A reader then had to start a session to learn what a change
+was for. Of the 40 pull requests merged before 11 December 2026, 11 opened on
+an intent. The layout every body follows, by people and by dev-org alike, is
+the one in the pull request template and the commits page of the
+specification:
+
+    Status / Needs you / Written by     (dev-org's own three lines; optional)
+    ## Intent
+    ## What changed
+    ## Acceptance criteria              (optional)
+    ## What a reviewer should push on   (optional; or What happens next)
+    ## How it was checked
+    ## The details, for whoever maintains this
+    Closes #N   |   Part of #N   |   No issue: <reason>
+
+The form is checked and blocks: what can be measured without judgement. The
+prose only warns, since how plain a sentence is stays a judgement:
+
+    python scripts/check_pr_body.py --file body.md
+    PR_BODY="$(cat body.md)" python scripts/check_pr_body.py
+    python scripts/check_pr_body.py --warn-only --file body.md
+"""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import re
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+
+import readable
+
+INTENT = "## Intent"
+REQUIRED = (
+    "## Intent",
+    "## What changed",
+    "## How it was checked",
+    "## The details, for whoever maintains this",
+)
+#: Each optional heading and the required heading it must come after.
+OPTIONAL_AFTER = {
+    "## Acceptance criteria": "## What changed",
+    "## What a reviewer should push on": "## What changed",
+    "## What happens next": "## What changed",
+}
+STATUS_LINES = ("Status:", "Needs you:", "Written by dev-org")
+ISSUE_LINE = re.compile(r"^(?:(?:Closes|Part of) #\d+|No issue: \S.*)$")
+MADE_BY = re.compile(r"^(?:- ?)?Made by: \S.*$")
+INTENT_MAX_WORDS = 120
+
+#: The marks a tool leaves when it signs its own work. The provenance of a
+#: change is the dev-org form (Engine, Model, Session), never a tool's footer.
+SIGNATURES = (
+    re.compile(r"Generated with \[?Claude Code", re.IGNORECASE),
+    re.compile(r"\N{ROBOT FACE}\s*Generated"),
+    re.compile(r"Co-authored-by:.*\b(?:claude|copilot|codex|opencode|anthropic)\b", re.IGNORECASE),
+    re.compile(r"^Claude-Session:", re.IGNORECASE | re.MULTILINE),
+    re.compile(r"claude\.ai/code/session_"),
+)
+
+PATH = re.compile(r"(?<![\w.])(?:[\w.-]+/)+[\w.-]+|\b[\w-]+\.(?:py|md|toml|ya?ml|json|sh|txt|cfg|ini)\b")
+#: A table row has a cell between two bars; a term shorter than this is noise.
+MIN_CELLS = 3
+SEPARATOR = re.compile(r"^\|[\s:|-]+\|$")
+MIN_TERM = 3
+
+#: Jargon in the intent, by its shape: code, a path, an issue number, a rule number.
+JARGON = (
+    (re.compile(r"`"), "code in backticks"),
+    (
+        re.compile(r"(?<![\w.])(?:[\w.-]+/)+[\w.-]+|\b[\w-]+\.(?:py|md|toml|ya?ml|json|sh|txt|cfg|ini)\b"),
+        "a path",
+    ),
+    (re.compile(r"(?<![\w&])#\d+\b"), "an issue or pull request number"),
+    (re.compile(r"\b(?:OD-[A-Z]+-\d+|[A-Z]{2,}-[RE]\d+)\b"), "a rule or example number"),
+)
+
+#: Words of the vocabulary that are plain English to any reader; the warning
+#: about an unexplained term leaves them alone.
+EVERYDAY = frozenset(
+    {
+        "operator",
+        "owner",
+        "organization",
+        "project",
+        "board",
+        "card",
+        "column",
+        "issue",
+        "children",
+        "ready",
+        "checks",
+    }
+)
+VOCABULARY = pathlib.Path(__file__).parent.parent / "spec" / "vocabulary.md"
+
+
+def headings(body: str) -> list[str]:
+    """The level-two headings, in order."""
+    return [line.rstrip() for line in body.splitlines() if line.startswith("## ")]
+
+
+def section(body: str, name: str) -> str:
+    """The text under one heading, up to the next level-two heading."""
+    lines = body.splitlines()
+    try:
+        start = [line.rstrip() for line in lines].index(name)
+    except ValueError:
+        return ""
+    out = []
+    for line in lines[start + 1 :]:
+        if line.startswith("## "):
+            break
+        out.append(line)
+    return "\n".join(out).strip()
+
+
+def vocabulary_terms(path: pathlib.Path = VOCABULARY) -> list[str]:
+    """The terms in the first column of the vocabulary's tables, plain everyday words left out."""
+    if not path.exists():
+        return []
+    terms: list[str] = []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for at, line in enumerate(lines):
+        cells = line.split("|")
+        following = lines[at + 1] if at + 1 < len(lines) else ""
+        # A row above the separator line is the table's own header.
+        if len(cells) < MIN_CELLS or set(cells[1].strip()) <= {"-", " ", ":"} or SEPARATOR.match(following):
+            continue
+        for term in cells[1].split(","):
+            word = term.strip()
+            # A name in backticks is a field or a command, not a word of prose.
+            if word.startswith("`"):
+                continue
+            if word and word.lower() not in EVERYDAY and len(word) >= MIN_TERM:
+                terms.append(word)
+    return terms
+
+
+def _order_faults(found: list[str]) -> list[str]:
+    """Missing or misplaced headings of the layout."""
+    faults = [f"the heading {name!r} is missing" for name in REQUIRED if name not in found]
+    present = [h for h in found if h in REQUIRED]
+    if present != [h for h in REQUIRED if h in present]:
+        faults.append("the headings stand out of order: " + ", ".join(present))
+    for name, after in OPTIONAL_AFTER.items():
+        if name in found and after in found and found.index(name) < found.index(after):
+            faults.append(f"{name!r} stands before {after!r}")
+    return faults
+
+
+def _intent_faults(body: str, found: list[str]) -> list[str]:
+    """The intent comes first, says something, and carries no jargon by its shape."""
+    faults: list[str] = []
+    if not found or found[0] != INTENT:
+        first = found[0] if found else "no heading at all"
+        faults.append(f"the body must open with {INTENT!r}; it opens with {first!r}")
+    before = body.split("## ", 1)[0] if found else body
+    stray = [
+        line.strip()
+        for line in before.splitlines()
+        if line.strip() and not line.strip().startswith(STATUS_LINES) and not line.strip().startswith("<!--")
+    ]
+    if stray:
+        faults.append(f"text stands before {INTENT!r}: {stray[0][:60]!r}")
+    intent = section(body, INTENT)
+    if INTENT in found and not intent:
+        faults.append("the intent is empty")
+    for pattern, what in JARGON:
+        match = pattern.search(intent)
+        if match:
+            faults.append(f"the intent holds {what} ({match.group(0)!r}); keep those for the details")
+    return faults
+
+
+def _prose_warnings(body: str) -> list[str]:
+    """Readability of the intent and what changed, and terms left unexplained."""
+    warnings: list[str] = []
+    intent = section(body, INTENT)
+    prose = intent + "\n\n" + section(body, "## What changed")
+    message = "subject\n\n" + prose
+    # The word target is for a commit body; a pull request has its own cap on the intent.
+    warnings.extend(x for x in readable.findings(message) if "about" not in x or "is the aim" not in x)
+    words = len(intent.split())
+    if words > INTENT_MAX_WORDS:
+        warnings.append(f"the intent has {words} words; at most {INTENT_MAX_WORDS} keeps it a glance")
+    named = []
+    for term in vocabulary_terms():
+        word = re.escape(term)
+        used = re.search(rf"\b{word}\b", intent, re.IGNORECASE)
+        # Explained once, in parentheses right after it or as a link, is enough.
+        explained = re.search(rf"\b{word}\b\s*\(|\[[^\]]*\b{word}\b[^\]]*\]\(", intent, re.IGNORECASE)
+        if used and not explained:
+            named.append(term)
+    if named:
+        warnings.append(
+            "the intent uses terms a newcomer may not know, unexplained: "
+            + ", ".join(named[:5])
+            + "; add a short explanation in parentheses or link spec/vocabulary.md"
+        )
+    return warnings
+
+
+def faults(body: str) -> tuple[list[str], list[str]]:
+    """What blocks this body, and what only warns."""
+    body = body.replace("\r\n", "\n")
+    found = headings(body)
+    blocking = _intent_faults(body, found) + _order_faults(found)
+    lines = [line.strip() for line in body.splitlines()]
+    if not any(ISSUE_LINE.match(line) for line in lines):
+        blocking.append("no line 'Closes #N', 'Part of #N' or 'No issue: <reason>'")
+    if not any(MADE_BY.match(line) for line in lines):
+        blocking.append("no 'Made by: <engine>, <model>, session <id>' line in the details")
+    for pattern in SIGNATURES:
+        match = pattern.search(body)
+        if match:
+            blocking.append(f"a tool's own signature: {match.group(0)!r}; the provenance is the Made by line")
+    return blocking, _prose_warnings(body)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Print what blocks and what warns; exit 1 on a block unless --warn-only."""
+    args = sys.argv[1:] if argv is None else argv
+    warn_only = "--warn-only" in args
+    if "--file" in args:
+        body = pathlib.Path(args[args.index("--file") + 1]).read_text(encoding="utf-8")
+    else:
+        body = os.environ.get("PR_BODY", "")
+    blocking, warnings = faults(body)
+    for fault in blocking:
+        print(f"fault: {fault}")  # noqa: T201
+    for warning in warnings:
+        print(f"warning: {warning}")  # noqa: T201
+    if not blocking and not warnings:
+        print("The body follows the layout.")  # noqa: T201
+    return 1 if blocking and not warn_only else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

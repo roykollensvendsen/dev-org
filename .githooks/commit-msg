@@ -33,3 +33,7 @@ python3 "$root/scripts/english.py" --file "$1" >/dev/null || {
 # judgement, and a gate that refuses a message nobody can shorten teaches
 # people to pass --no-verify.
 python3 "$root/scripts/readable.py" --file "$1" >&2 || true
+
+# Every commit ends with Engine, Model and Session trailers and no tool's own
+# signature. Warn-only for now, like the CI step, until the guides ask for it.
+python3 "$root/scripts/check_commit_provenance.py" --warn-only --file "$1" >&2 || true
