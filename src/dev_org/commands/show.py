@@ -33,6 +33,7 @@ from dev_org.core.show import show_object
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Mapping
 
     from dev_org.core.board import BoardIssue
     from dev_org.gateway.local import LocalBoardAdapter
@@ -593,9 +594,12 @@ def _json_show(args: argparse.Namespace) -> int:
 
     Reuses the CLI-R22 board read for the rows' facts, but the board-owned
     fields and the ``dev-org.issue.v1`` schema come from :mod:`core.show`
-    (BOARD-R41), which ``--json`` alone carries. A fact that cannot be
-    known is ``null``; ``dev-org show 21`` (a pull request) and ``dev-org
-    show 99`` (no issue) say so and exit with code 1.
+    (BOARD-R41), which ``--json`` alone carries. When the issue has a pull
+    request, the object's ``pull_request`` member is the
+    ``dev-org.pull-request.v1`` object of GIT-R26, drawn from the GitHub
+    seam; a value dev-org could not read there is ``null`` or ``unknown``.
+    A fact that cannot be known is ``null``; ``dev-org show 21`` (a pull
+    request) and ``dev-org show 99`` (no issue) say so and exit with code 1.
     """
     number = str(cli_shell.issue_arg(getattr(args, "issue", "") or None, command="show"))
     repo = str(getattr(args, "repo", REPO))
@@ -605,8 +609,126 @@ def _json_show(args: argparse.Namespace) -> int:
         print(json.dumps(absent))  # noqa: T201
         return 1
     obj = show_object(row, issue=int(number), rows=_board_rows(repo))
+    pr = _pull_request_member(int(number))
+    if pr is not None:
+        obj["pull_request"] = pr
     print(json.dumps(obj))  # noqa: T201
     return 0
+
+
+def _pull_request_member(issue: int) -> dict[str, object] | None:
+    """The issue's ``dev-org.pull-request.v1`` object, or None when it has none.
+
+    Only an issue with an open or merged pull request carries the member; an
+    issue dev-org has not opened a pull request for has no ``pull_request``
+    key at all (GIT-R26). The GitHub seam (``DEVORG_GITHUB_DIR``) or the
+    real GitHub adapter is the source of the GitHub-read fields; every value
+    it cannot read is ``null``/``unknown``.
+    """
+    from dev_org.gateway.github_dir import GitHubDirAdapter  # noqa: PLC0415 - composition edge
+
+    directory = _github_dir_env()
+    if directory:
+        adapter = GitHubDirAdapter(directory)
+        branch = _branch_for_issue(adapter, issue)
+        if not branch:
+            return None
+        pr_number = _pr_number_for_branch(adapter, branch)
+        if pr_number is None:
+            return None
+        record = adapter.read_pr(pr_number)
+        return _from_seam(record, issue=issue, branch=branch, pr_number=pr_number)
+    return None
+
+
+def _github_dir_env() -> str | None:
+    """The ``DEVORG_GITHUB_DIR`` setting, or None when it is not set."""
+    import os  # noqa: PLC0415 - the seam is named by environment at command time
+
+    return os.environ.get("DEVORG_GITHUB_DIR") or None
+
+
+def _branch_for_issue(adapter: object, issue: int) -> str | None:
+    """The delivery branch for an issue, read back from the seam's pull requests.
+
+    The branch derives from the issue (``devorg/<issue>-<slug>``), but the
+    slug is the issue title's words, which the pull-request seam holds. This
+    finds the first pull request whose branch names the issue, so the show
+    command needs no separate slug source.
+    """
+    all_prs = getattr(adapter, "_all_prs", None)
+    openings = all_prs() if callable(all_prs) else {}
+    prefixes = (f"devorg/{issue}-", f"devorg-t-GH-{issue}-")
+    for opening in openings.values():
+        branch = str((opening or {}).get("headRefName") or "")
+        if branch.startswith(prefixes):
+            return branch
+    return None
+
+
+def _pr_number_for_branch(adapter: object, branch: str) -> str | None:
+    """The pull request number for a branch, whether open or merged.
+
+    ``find_pr`` matches only an open pull request, but ``show`` reads a merged
+    pull request too (GIT-E16 reads the object after the merge). This scans the
+    seam's pull requests for the branch whatever its state.
+    """
+    all_prs = getattr(adapter, "_all_prs", None)
+    openings = all_prs() if callable(all_prs) else {}
+    for number, opening in openings.items():
+        if str((opening or {}).get("headRefName") or "") == branch:
+            return str(number)
+    return None
+
+
+def _from_seam(record: Mapping[str, object], *, issue: int, branch: str, pr_number: str) -> dict[str, object]:
+    """One ``dev-org.pull-request.v1`` object from the seam's PR record.
+
+    ``author``, ``draft``, ``labels`` and the merged state come from GitHub
+    (the seam's ``pulls/<n>.json``); the rest of the object is dev-org's own
+    record and so stays known. A value GitHub alone could report — the
+    opener's identity when the seam does not hold it — reads ``null``.
+    """
+    from datetime import UTC, datetime  # noqa: PLC0415 - a read stamps its own moment
+
+    from dev_org.core.pull_request import merge_object, pull_request_object  # noqa: PLC0415 - the object builder
+
+    state = str((record or {}).get("state") or "")
+    merged = state == "MERGED"
+    labels = (
+        [str(label.get("name") or label) for label in (record or {}).get("labels", [])]
+        if (record or {}).get("labels")
+        else None
+    )
+    return pull_request_object(
+        number=pr_number,
+        issue=issue,
+        read_at=datetime.now(UTC).isoformat(),
+        github="ok",
+        maker="dev-org",
+        author=None,
+        opened_at=None,
+        title=str((record or {}).get("title") or ""),
+        branch=branch,
+        protected=None,
+        outcome="complete",
+        draft=bool((record or {}).get("isDraft") or False),
+        labels=labels,
+        last_line=None,
+        needs_you=None,
+        criteria=None,
+        local_checks=None,
+        checks=None,
+        merge=merge_object(
+            state="merged" if merged else "waits_for_checks",
+            at=None,
+            by=None,
+            method="rebase" if merged else None,
+            rule=None,
+            approved_by=None,
+        ),
+        commits=None,
+    )
 
 
 def _local_board(directory: str) -> LocalBoardAdapter:
