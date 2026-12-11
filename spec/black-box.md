@@ -56,8 +56,9 @@ and the phone, and dev-org asks only when a decision is the operator's.
 |    | starts, says, ends   ^ edits, commits,      |        +----------------+ |
 |    v                      | a report, a question |                           |
 | +------------------------------------+           |                           |
-| | THE ENGINE: OpenCode, in a working |           |                           |
-| | copy of its own for each delivery  |           |                           |
+| | THE ENGINE: OpenCode or Claude     |           |                           |
+| | Code, in a working copy of its own |           |                           |
+| | for each delivery                  |           |                           |
 | +------------------------------------+           |                           |
 +----|---------------------------------------------|---------------------------+
      | its requests                                | dev-org's own identity:
@@ -97,7 +98,7 @@ How to read it:
 | Reviews | the operator to dev-org, on GitHub | A review by the operator that requests changes on dev-org's pull request. It goes as words to a new attempt on the same branch. Reviews and comments by anyone else never reach the engine (GIT-R28, GIT-E19) | [commits and pull requests](surfaces/commits-and-pull-requests.md) |
 | The engine | dev-org to the engine, and back | The operator's words go in. The issue's text goes in only when `ready` came from the operator, or from dev-org for an approved split, and only they have edited the body since. Otherwise the delivery is refused with the reason `untrusted_text` (DEL-R39). Out come edits, commits, a report, questions, and the time, tokens and money the engine says it used, marked `(claimed)` | [delivery](delivery.md) |
 | The model provider | the engine to the provider | the engine's requests; a refusal pauses the loop | [delivery](delivery.md) |
-| Settings | the operator to dev-org, on the hub | the project, engine, model, limits and protected paths; dev-org's GitHub identity | [delivery](delivery.md) |
+| Settings | the operator to dev-org, on the hub | the project, engine, model, limits and protected paths; dev-org's GitHub identity; the model provider's key, which dev-org hands to the engine alone (DEL-R52) | [delivery](delivery.md) |
 | Report and record | dev-org to the owner | how an iteration went; whether a new generation is at least as good | [generations](generations.md) |
 
 ### When something fails
@@ -155,9 +156,10 @@ and its comments. [The vocabulary](vocabulary.md) lists the mark each one
 carries. It removes a thing only when its record proves it made it, and it
 says what it left alone (DEL-R36). Three changes to text it did not write are
 allowed, and the board page lists them (BOARD-R38). See LOG-E16, TMUX-E11 and
-GIT-E8. Today: the loop's start stops engine processes it never started
-(fault 6 on the [status page](status.md)). A script outside the product merges
-pull requests that a person opened (DEL-R10).
+GIT-E8. Today: the loop's start stops only engine processes that carry
+dev-org's mark (#371), but working copies and branches carry no record. A
+script outside the product merges pull requests that a person opened
+(DEL-R10).
 
 **BOX-R2** `target` dev-org acts on GitHub under its own identity: the bot
 account of its GitHub App, `dev-org-app[bot]` in the story. It reads, pushes,
@@ -243,8 +245,8 @@ gives dev-org stand-ins for the board, the pull requests, the engine and the
 clock, and a state folder of its own (GEN-R44). The log's writer refuses the
 operator's store under a test (LOG-E6). A tmux call without the test's own
 server fails before it is sent (TMUX-R27). After the suite, the operator's
-state is as it was (DEL-R38). Today: tests write into the operator's live
-log, and the loop's tests reach the clean-up that stops engine processes.
+state is as it was (DEL-R38). Today: some tests still write into the
+operator's live log (#617).
 
 ## What the operator still does
 
