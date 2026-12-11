@@ -79,6 +79,23 @@ jobs:
           fi
           echo "No epic is closed while it has open children."
 
+  # A pull request opens on its intent, in plain words, and follows the one
+  # layout of the template: intent, what changed, how it was checked, the
+  # details with who made it, and the issue line. The form blocks and the
+  # prose only warns. Warn-only for now: it blocks once the template and the
+  # guides that ask for this layout are in.
+  pr-body:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The body opens on its intent and follows the layout
+        env:
+          # Through env, not interpolated into the script, as in epic-close.
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python scripts/check_pr_body.py --warn-only
+
   # Conventional Commits, over the commits this pull request adds.
   commits:
     runs-on: ubuntu-latest
@@ -130,6 +147,15 @@ jobs:
       # tests/test_english_only.py cannot see it; this covers the message.
       - name: Messages in English
         run: python scripts/english.py ${{ steps.range.outputs.range }}
+      # Every commit names who made it in dev-org's one form (Engine, Model,
+      # Session trailers) and carries no tool's own signature, so the owner
+      # can look back at which engine and model made each change. Warn-only
+      # for now: it blocks once the guides that ask for the trailers are in.
+      - name: Who made each commit
+        run: python scripts/check_commit_provenance.py --warn-only ${{ steps.range.outputs.range }}
+      # Readability only ever warns; here it at least shows on the page.
+      - name: How readable the messages are
+        run: python scripts/readable.py ${{ steps.range.outputs.range }}
 
   # A docs-only PR still must not smuggle in a letter English never uses,
   # and the few tests that read documents (README, AGENTS.md, the spec,
