@@ -18,7 +18,9 @@ is run, so a verb cannot be added without a worked example.
 import os
 import pathlib
 import re
+import select
 import shutil
+import signal
 import subprocess
 import tempfile
 
@@ -263,3 +265,59 @@ def test_every_verb_the_command_has_appears_in_a_worked_example():
     documented = " ".join(command for _, command, _ in CASES)
     missing = [v for v in COMMANDS if f"dev-org {v}" not in documented and f" {v} " not in documented]
     assert not missing, f"no run example uses: {', '.join(missing)}"
+
+
+def _launch_watch(env: dict) -> subprocess.Popen[str]:
+    """Start the documented live view in a process the test can interrupt."""
+    return subprocess.Popen(
+        ["dev-org", "follow", "--watch", "60"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+    )
+
+
+def test_ctrl_c_in_a_watch_command_exits_130_with_no_traceback() -> None:
+    """CLI-R42: Ctrl-C in ``follow --watch`` stops at 130, quietly, no traceback.
+
+    Red before the shell caught the interrupt (a traceback on stderr when the
+    ^C lands during a blocking wait, issue #609); green after, when the
+    interrupt is caught at the shell boundary and the command ends silently.
+    The watch runs under an isolated HOME so the documented command never
+    touches the operator's cursor or trace, exactly as the other follow tests
+    do (issue #216).
+    """
+    with tempfile.TemporaryDirectory() as isolated_home:
+        env = {
+            **os.environ,
+            "HOME": isolated_home,
+            "XDG_STATE_HOME": str(pathlib.Path(isolated_home) / "state"),
+            # Unbuffer the child so its first follow line reaches the pipe the
+            # moment it is up: a pipe normally holds the stream until the
+            # buffer fills or the process exits, which would hide readiness.
+            "PYTHONUNBUFFERED": "1",
+        }
+        proc = _launch_watch(env)
+        assert proc.stdout is not None
+        err = ""
+        try:
+            # Wait for the live view's first line so the ^C lands while it
+            # sleeps on the interval (the concrete bug), never during the
+            # interpreter's start-up. stdout carrying data is the moment the
+            # follow is up: it prints its summary the instant its first
+            # refresh finishes, then sleeps. A bounded wait keeps the test
+            # fast; if the command exits early the assert below names it.
+            select.select([proc.stdout], [], [], 20.0)
+            if proc.poll() is None:
+                proc.send_signal(signal.SIGINT)
+                _out, err = proc.communicate(timeout=20)
+            else:
+                proc.communicate()
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+    assert proc.returncode == 130, f"an interrupted follow must exit 130:\nstderr:\n{err}"
+    assert "Traceback" not in err, f"an interrupted follow printed a traceback:\n{err}"
+    assert "KeyboardInterrupt" not in err

@@ -67,13 +67,7 @@ def follow(args: argparse.Namespace) -> int:
                 # Clear any spinner line before showing new events, so a result
                 # line starts on a clean line, never on the spinner's tail.
                 spin.clear()
-                try:
-                    had_events, _identity = service._follow_once(cursor_path, watch=True, state=watch_state)
-                except KeyboardInterrupt:
-                    spin.clear()
-                    sys.stdout.write("\n")
-                    sys.stdout.flush()
-                    return 0
+                had_events, _identity = service._follow_once(cursor_path, watch=True, state=watch_state)
                 if not had_events:
                     # Nothing new this refresh: pulse the shared spinner so the
                     # stream is visibly alive, and clear it again before the
