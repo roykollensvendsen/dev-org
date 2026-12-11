@@ -7,6 +7,19 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- The night watch resolves a CHANGELOG-only rebase conflict itself (issue
+  #598). A conflict that touches only CHANGELOG.md is an append-merge, not a
+  real conflict: every delivery appends its entry, so a rebase that pulls main
+  in yields two streams of new entries that can both be kept. The watch's
+  rebase now runs a CHANGELOG-aware union driver (scripts/night-changelog-merge.sh,
+  scoped to its throwaway clone) that keeps both sides' entries, collapses the
+  duplicate an identical appended entry produces, and lets the rebase continue
+  so the PR becomes CLEAN — ending the repeated hand-merges that #581 and #592
+  needed on 2026-12-10. The resolution is idempotent across repeated rebases,
+  is logged ("merged CHANGELOG for PR #N"), and never applies to protected
+  class files or to a manual rebase outside the watch; a conflict on any other
+  file stays a documented blockage with its quiet window.
+
 - The watch's merge pass heartbeats and self-restarts on silence (issue #580).
   The merge pass — the step that keeps open non-draft delivery PRs behind on
   main and merges the green ones — had no tripwire: on 2026-12-09 it ran
