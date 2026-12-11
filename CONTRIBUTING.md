@@ -180,6 +180,10 @@ add `Attempt:`. A tool's own signature, such as a "Generated with" line or a
 co-author line naming a tool, is never added. CI checks the form of every
 body and message, and only warns on the prose; it starts by warning only.
 
+In a pull request or an issue, break a line only where a sentence or a list
+item ends. GitHub shows every line break, so text wrapped at a fixed width,
+as a commit message is, reads as ragged lines there.
+
 The same checks run on your machine first. The `commit-msg` hook checks each
 message as you write it, and the `pre-push` hook checks every commit a push
 sends, as CI's `commits` job does. Check a pull request body before you open

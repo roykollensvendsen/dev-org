@@ -517,11 +517,13 @@ no path, code, rule or issue number. A word a newcomer would not know is
 explained at its first use, in a few words in parentheses, or linked to its
 entry in [the vocabulary](../vocabulary.md). The details hold one `Made by:`
 line for each session that made a commit, from the trailers of GIT-R7.
-A line ends where a sentence or a list item ends, and
-is at most 80 characters. A longer item is broken at the last space that
-fits and goes on, indented as its item; a word longer than the line stands
-alone. Today: "Why" is copied from the issue in 21 of 35 generated bodies,
-none has a part for the reviewer, and 12 listed commits of other issues. A
+A line ends where a sentence or a list item ends, never inside one: GitHub
+shows every line break, so a text wrapped at a fixed width reads as ragged
+lines, worst on a phone. A long sentence stays on one line, and the screen
+wraps it. A commit message is the exception, since git shows it as written.
+Today: "Why" is copied from the issue in 21 of 35 generated bodies, none
+has a part for the reviewer, and 12 listed commits of other issues. On 11
+December three of four bodies written by hand broke lines inside sentences. A
 "Risk" part is dropped here for the protected classes (GIT-E15). See GIT-E5
 and GIT-E12.
 
@@ -620,8 +622,8 @@ body and every commit message, from dev-org and from people alike. They
 refuse what can be measured. That is a body whose first part is not
 `## Intent`, or whose Intent is empty or names a path, code, rule or issue
 number. Also refused: missing or misplaced parts, no last line of GIT-R16,
-no `Made by:` line, a commit without the trailers of GIT-R7, and a tool's
-signature (GIT-R9). They only warn on the prose. That is a sentence over 30
+no `Made by:` line, a line broken inside a sentence (GIT-R13), a commit
+without the trailers of GIT-R7, and a tool's signature (GIT-R9). They only warn on the prose. That is a sentence over 30
 words, an Intent over 120 words, or a vocabulary word in the Intent with no
 link or explanation. A gate on prose checks how a text looks,
 not whether it is true, so the prose is left to the reader. The checks

@@ -184,6 +184,7 @@ dev-org's board is the GitHub project its settings name. `dev-org init` is to se
 - A criterion's text is its item without `- [ ] ` or `- [x] `; `- [X] ` is ticked too. A continuation line loses its two spaces and joins the text after one space. An item with no text is another line.
 - A path is relative to the repository root, with `/` between its parts. It has no space, no `\`, no `.` or `..` part, no leading `/`, and none of `*`, `?` and `[`. A path that ends in `/` means everything under that directory.
 - Words after `- #<number>` start with a space and a letter, so `- #16, #17` is another line. A number in those words is not read. Lines such as `Blocked by #12`, `Size: S`, `Parallel: yes` or `Executor: deepseek` are not read anywhere.
+- As in a pull request, a line of free text ends where a sentence or an item ends, never inside one, since GitHub shows every line break (GIT-R13).
 - An issue an engine wrote ends with one hidden line, `<!-- devorg:made-by engine=<engine> model=<model> session=<session> -->`, the issue's form of the trailers of GIT-R7. Being a comment, the parser ignores it; the record of GEN-R47 reads it.
 - The template is the body of BOARD-E2 with the words taken out. Once built, `dev-org init` proposes it in a pull request as `.github/ISSUE_TEMPLATE/slice.md`, so the GitHub app offers it; until then the operator adds that file by hand; the parser, not the form, is the rule.
 

@@ -213,6 +213,11 @@ The parts, under exactly these headings and in this order (GIT-R13). The
 The body must end with a `Closes #N` line naming the issue this PR delivers,
 `Part of #N, which stays open.` when it delivers part, or `No issue: <reason>`.
 
+Unlike a commit message, a pull request body is not wrapped at a fixed
+width: GitHub shows every line break, so a line ends only where a sentence
+or a list item ends, and the screen wraps the rest. The same holds for an
+issue.
+
 Write the body to a file and check it before you open the pull request:
 `python scripts/check_pr_body.py --file body.md`, then
 `gh pr create --body-file body.md`.
