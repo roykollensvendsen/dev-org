@@ -120,6 +120,24 @@ _LEGACY_VERIFY_BOUND_S = 600
 #: Provider-neutral: the adapter maps it to the board's own "closed" word.
 ISSUE_CLOSED_STATE = "closed"
 
+#: How many attempts the partial release makes against the gateway before it
+#: reports ``delivery.partial_release_failed`` (t-GH-606). A draft PR makes the
+#: issue unpickable until it is released, so a single transient gateway/network
+#: slip must not strand it (the 2026-12-10 incident: a flaky ``gh`` JSON answer
+#: logged a failed release and no partial tag, though the work was preserved on
+#: the branch). The gateway adapter may itself retry a transient answer, so
+#: these attempts are the core's own last line before it reports: each one calls
+#: the ``release_partial_pr`` contract, and the adapter only closes the draft
+#: after the work is preserved, so an exhausted retry leaves the draft open and
+#: the head on its branch.
+PARTIAL_RELEASE_ATTEMPTS = 3
+
+#: How long the core sleeps between partial-release attempts (t-GH-606). A short
+#: bounded pause lets a flaky network or API answer clear before the next try,
+#: while the small bound keeps a persistent outage from holding the delivery
+#: open for long: three attempts at one second each.
+PARTIAL_RELEASE_BACKOFF_S = 1
+
 
 @runtime_checkable
 class DeliveryGateway(Protocol):
@@ -692,6 +710,16 @@ class DeliveryRunner:
         Without the operation the partial is left for the merge gate, which is
         the release backstop; a failed release is reported, never silent.
         Returns the tag name, or "" when nothing was released.
+
+        The release is retried a bounded number of times with a short backoff
+        (t-GH-606): a single transient gateway or network slip must not strand
+        the issue, so ``delivery.partial_release_failed`` is only reported once
+        ``PARTIAL_RELEASE_ATTEMPTS`` attempts have all failed. The event then
+        names the branch as the fallback retrieval point, because the
+        ``release_partial_pr`` contract closes the draft only after the work is
+        preserved -- by the tag, or by the branch that still holds the head -- so
+        an exhausted retry leaves the draft open and the head reachable on its
+        branch, the durable fallback the morning report can point at.
         """
         if not isinstance(self.gateway, PartialReleaseGateway):
             self._emit(
@@ -706,26 +734,51 @@ class DeliveryRunner:
                 }
             )
             return ""
+        # The tag holds the work; the branch is the fallback that must never be
+        # prematurely dropped. The attempt carries unchanged facts -- the branch
+        # and the pushed head -- so the failure event can name the fallback.
         release = self.gateway.release_partial_pr
-        try:
-            tag = release(pr=pr, branch=branch, head_sha=head_sha, issue=external_id)
-        except Exception as error:  # noqa: BLE001 - a failed release is recorded, the delivery still returned
+        tag = ""
+        error_message = ""
+        attempts = 0
+        for _ in range(PARTIAL_RELEASE_ATTEMPTS):
+            attempts += 1
+            try:
+                tag = str(release(pr=pr, branch=branch, head_sha=head_sha, issue=external_id) or "")
+            except Exception as error:  # noqa: BLE001 - a failed release is recorded, the delivery still returned
+                error_message = str(error)
+                if attempts < PARTIAL_RELEASE_ATTEMPTS:
+                    time.sleep(PARTIAL_RELEASE_BACKOFF_S)
+                continue
+            break
+        if tag:
             self._emit(
                 {
-                    "event_type": "delivery.partial_release_failed",
+                    "event_type": "delivery.partial_released",
                     "task_id": task.id,
                     "attempt_id": attempt.id,
                     "external_id": external_id,
                     "source": "dev-org",
                     "occurred_at": datetime.now(UTC).isoformat(),
-                    "payload": {"branch": branch, "pr": pr, "error": str(error)},
+                    "payload": {
+                        "branch": branch,
+                        "pr": pr,
+                        "issue": external_id,
+                        "tag": tag,
+                        "closure": "closed",
+                    },
                 }
             )
-            return ""
-        tag_name = str(tag or "")
+            return tag
+        # The release never produced a tag, so the work is preserved only by the
+        # branch: ``release_partial_pr`` closes the draft only after the work is
+        # preserved, so an exhausted retry leaves the draft open and the head
+        # commit reachable on origin under ``branch``. Name that branch as the
+        # fallback retrieval point (t-GH-606): it is where a person -- or the
+        # morning report -- finds the work without the tag.
         self._emit(
             {
-                "event_type": "delivery.partial_released",
+                "event_type": "delivery.partial_release_failed",
                 "task_id": task.id,
                 "attempt_id": attempt.id,
                 "external_id": external_id,
@@ -734,13 +787,15 @@ class DeliveryRunner:
                 "payload": {
                     "branch": branch,
                     "pr": pr,
-                    "issue": external_id,
-                    "tag": tag_name,
-                    "closure": "closed",
+                    "error": error_message,
+                    "attempts": attempts,
+                    "head_sha": head_sha,
+                    "fallback": {"kind": "branch", "ref": branch, "commit": head_sha},
+                    "draft_closed": False,
                 },
             }
         )
-        return tag_name
+        return ""
 
     def promote_if_green(self, *, pr: str, outcome: AttemptOutcome, checks_passed: bool) -> bool:
         """Take dev-org's draft PR out of draft when every check passes (GIT-R20).
