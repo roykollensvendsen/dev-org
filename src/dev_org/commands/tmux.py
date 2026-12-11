@@ -56,7 +56,9 @@ def tmux(args: argparse.Namespace) -> int:
             # Even with no trace, leftover devorg- sessions from finished
             # deliveries must be removed, or they would look "in flight"
             # forever (issue #216).
-            removed = service.TmuxSessions(view_command=service._tmux_view_command).remove_stale([])
+            removed = service.TmuxSessions(
+                view_command=service._tmux_view_command, server=service.DEVORG_TMUX_SERVER
+            ).remove_stale([])
             if removed:
                 print(f"dev-org tmux: removed {len(removed)} ended delivery session(s).")  # noqa: T201
             else:

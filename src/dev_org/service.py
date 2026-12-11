@@ -86,7 +86,7 @@ from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.slice_parser import parse_issue
-from dev_org.core.tmux_sessions import TmuxSessions
+from dev_org.core.tmux_sessions import DEVORG_TMUX_SERVER, TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.core.work_view import _describe as _describe_payload
 from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirError
@@ -2196,7 +2196,8 @@ def _ensure_tmux_frame(start: dict[str, object] | None) -> list[str]:
         window_commands={
             "status": _overview_view_command(),
             "loop": _log_window_command(),
-        }
+        },
+        server=DEVORG_TMUX_SERVER,
     )
     diagnostics = service.ensure_devorg_frame()
     external = str(start.get("external_id") or "")
@@ -2225,18 +2226,26 @@ def _reconcile_tmux(
     rows = _enrich_rows_with_models(rows)
     view = _tmux_view_command
     history = "while true; do clear; dev-org session --task {task_id} 2>/dev/null; sleep 5; done"
-    service = TmuxSessions(view_command=view, history_command=history)
+    service = TmuxSessions(view_command=view, history_command=history, server=DEVORG_TMUX_SERVER)
     names, diagnostics = service.apply(rows)
     # Sessions whose deliveries ended must not linger and look "in flight"
-    # (issue #216): remove every devorg- session that is not an active row.
-    # Only do this when we actually know the active set: with no rows at all
-    # (an empty trace — e.g. an operator cleared it, or check reset it) the
-    # list is "unknown", not "empty", and killing everything would drop an
-    # active delivery's session (observed live on #217). So the guard is
-    # `rows` truthy, not the reconciled names.
+    # (issue #216): remove every dev-org-owned session that is not an active
+    # row. Remove only by the ownership marker, never by name prefix
+    # (t-GH-688): an operator session that merely starts with ``devorg-`` is
+    # never matched. Only do this when we actually know the active set: with
+    # no rows at all (an empty trace — e.g. an operator cleared it, or check
+    # reset it) the list is "unknown", not "empty", and killing everything
+    # would drop an active delivery's session (observed live on #217). So the
+    # guard is `rows` truthy, not the reconciled names.
     if rows:
         stale = service.remove_stale(names)
         for name in stale:
+            if name == "__server_exited__":
+                diagnostics.append(
+                    "the dev-org tmux server exited after the removal pass; "
+                    "it will be recreated on the next attach (t-GH-688)"
+                )
+                continue
             diagnostics.append(f"{name}: delivery ended; session removed")
     return names, diagnostics
 
@@ -4316,6 +4325,7 @@ def _guard_deliverable(number: int, *, repo: str) -> None:
 
 __all__ = [
     "DEFAULT_HUB_DSN",
+    "DEVORG_TMUX_SERVER",
     "BoardIssue",
     "BoardKeeper",
     "BoardLoop",
