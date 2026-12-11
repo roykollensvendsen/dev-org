@@ -1194,6 +1194,113 @@ class ReleasingGateway(FakeGateway):
         return self.git.release_partial_pr(pr=pr, branch=branch, head_sha=head_sha, issue=issue)
 
 
+def test_a_transient_release_failure_is_retried_before_failure_is_reported(
+    workspace: pathlib.Path,
+) -> None:
+    """t-GH-606 / AC1: the partial release retries before reporting a failure.
+
+    The 2026-12-10 incident: one flaky ``gh`` JSON answer logged
+    ``delivery.partial_release_failed`` and no partial tag, although the work
+    sat safe on its branch. A single transient gateway slip must not strand the
+    issue, so the runner retries the ``release_partial_pr`` contract a bounded
+    number of times; a release that succeeds on a later attempt turns into a
+    ``delivery.partial_released`` event, not a failed one.
+    """
+
+    class FlakyReleasingGateway(ReleasingGateway):
+        """A releasing gateway that fails the first release and then succeeds."""
+
+        def __init__(self) -> None:
+            """Start with one pending transient failure."""
+            super().__init__(board=FakeBoard(title="Improve the docs"), git=ReleasingFakeGit())
+            self.calls = 0
+
+        def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+            """Fail once (a transient network answer), then release normally."""
+            self.calls += 1
+            if self.calls == 1:
+                msg = "transient network answer"
+                raise TimeoutError(msg)
+            return super().release_partial_pr(pr=pr, branch=branch, head_sha=head_sha, issue=issue)
+
+    gateway = FlakyReleasingGateway()
+    events: list[dict[str, object]] = []
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=BudgetReachedEngine(),
+        engine_budget_s=30,
+        event_sink=events.append,
+    )
+
+    result = runner.deliver(external_id="GH-77")
+
+    assert result["draft"] is True
+    assert gateway.calls >= 2  # the transient failure was retried, not reported
+    types = [e.get("event_type") for e in events]
+    assert "delivery.partial_release_failed" not in types
+    released = [e for e in events if e.get("event_type") == "delivery.partial_released"]
+    assert released
+    assert released[-1]["payload"]["closure"] == "closed"
+    assert released[-1]["payload"]["tag"] == gateway.git.tags[0][0]
+
+
+def test_an_exhausted_release_keeps_the_draft_and_names_the_branch_as_fallback(
+    workspace: pathlib.Path,
+) -> None:
+    """t-GH-606 / AC2: a release that never succeeds never loses the work.
+
+    When the tag still cannot be written, the delivery must not close the draft
+    PR before the work is preserved: the branch holds the head commit, so it is
+    the fallback retrieval point. The runner makes its bounded attempts and then
+    emits ``delivery.partial_release_failed`` naming the branch as the fallback
+    and recording that the draft was left open -- so the morning report can
+    point the operator at exactly where the work still lives.
+    """
+
+    class PersistentlyFailingGateway(ReleasingGateway):
+        """A releasing gateway whose release always fails."""
+
+        def __init__(self) -> None:
+            """Start with a run counter but no released tag."""
+            super().__init__(board=FakeBoard(title="Improve the docs"), git=ReleasingFakeGit())
+            self.calls = 0
+
+        def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+            """Always fail, like an API the delivery cannot reach."""
+            del pr, branch, head_sha, issue  # no release ever succeeds
+            self.calls += 1
+            msg = "cannot reach GitHub"
+            raise RuntimeError(msg)
+
+    gateway = PersistentlyFailingGateway()
+    events: list[dict[str, object]] = []
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=BudgetReachedEngine(),
+        engine_budget_s=30,
+        event_sink=events.append,
+    )
+
+    result = runner.deliver(external_id="GH-77")
+
+    assert result["draft"] is True
+    assert gateway.calls == 3  # bounded: no unbounded retry loop
+    assert gateway.git.closed == []  # the draft was never closed before preservation
+    failed = [e for e in events if e.get("event_type") == "delivery.partial_release_failed"]
+    assert len(failed) == 1
+    payload = failed[-1]["payload"]
+    assert payload["error"] == "cannot reach GitHub"
+    assert payload["branch"] == result["branch"]
+    assert payload["attempts"] == 3
+    assert payload["draft_closed"] is False
+    # The branch is named as the durable fallback retrieval point, with the
+    # head commit (a real git sha) still reachable on it.
+    assert re.fullmatch(r"[0-9a-f]{40}", str(payload["head_sha"]))
+    assert payload["fallback"] == {"kind": "branch", "ref": result["branch"], "commit": payload["head_sha"]}
+
+
 def test_an_engine_commit_with_uncommitted_work_left_behind_is_kept_not_partial(
     workspace: pathlib.Path,
 ) -> None:
