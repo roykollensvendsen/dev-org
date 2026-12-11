@@ -1092,12 +1092,14 @@ class DeliveryRunner:
         """
         if self.worktrees_root is not None:
             self._ensure_worktree(branch)
+            self._catch_up_with_main(branch=branch)
             if task is not None and attempt is not None and external_id is not None:
                 self._reapply_preserved_work(
                     branch=branch, task=task, attempt=attempt, external_id=external_id
                 )
         else:
             self._ensure_shared_workspace(branch)
+            self._catch_up_with_main(branch=branch)
 
     def _ensure_shared_workspace(self, branch: str) -> None:
         """Legacy single-workspace prep: check ``workspace`` out onto ``branch``."""
@@ -1426,8 +1428,29 @@ class DeliveryRunner:
         documented blockage, never force-resolved: the engine's work must
         not be silently rewritten.
         """
+        detail = self._try_rebase_onto_main()
+        if detail:
+            message = f"rebase of {branch} onto main conflicted; documented, not force-resolved: {detail}"
+            raise DeliveryError(message)
+
+    def _catch_up_with_main(self, *, branch: str) -> None:
+        """Bring an existing delivery branch up to main before the engine starts.
+
+        A branch from an earlier attempt can be days old. The engine and its
+        tests would then run that old code, which may lack later safety
+        fixes: on 11.12 an attempt on a branch from the day before wrote
+        test rows into the operator's log. A clean rebase is done now; a
+        conflict is left for the rebase after the engine, which reports it,
+        so the engine still gets its chance to finish the work.
+        """
+        detail = self._try_rebase_onto_main()
+        if detail:
+            print(f"{branch} could not catch up with main before the engine: {detail}", file=sys.stderr)  # noqa: T201
+
+    def _try_rebase_onto_main(self) -> str:
+        """Rebase the active branch onto origin/main when behind; the conflict, or ``""``."""
         if not self._git("remote").strip():
-            return  # a local working copy (a test) has no main to move under it
+            return ""  # a local working copy (a test) has no main to move under it
         self._git("fetch", "origin")
         # merge-base --is-ancestor exits 0 when already up to date (no rebase
         # needed) and 1 when the branch is behind main.
@@ -1440,7 +1463,7 @@ class DeliveryRunner:
             check=False,
         )
         if ancestor.returncode == 0:
-            return  # already up to date; nothing to rebase
+            return ""  # already up to date; nothing to rebase
         done = subprocess.run(  # noqa: S603 - git with our own arguments
             [self._git_bin(), "rebase", "origin/main"],
             cwd=self._active_dir(),
@@ -1451,9 +1474,8 @@ class DeliveryRunner:
         )
         if done.returncode != 0:
             self._git("rebase", "--abort")
-            detail = done.stderr.strip()[-200:]
-            message = f"rebase of {branch} onto main conflicted; documented, not force-resolved: {detail}"
-            raise DeliveryError(message)
+            return done.stderr.strip()[-200:] or "conflict"
+        return ""
 
     def _push(self, *, branch: str) -> None:
         """Push the branch to origin so the PR has a head.
@@ -1614,8 +1636,10 @@ class DeliveryRunner:
         results: list[dict[str, object]] = []
         # Every check runs with the attempt's own dev-org home (#647): a test
         # that runs ``dev-org stop`` or writes ``follow.jsonl`` reaches the
-        # attempt's sandbox, never the live loop's marker or trace.
-        env = {**os.environ, **forms.attempt_sandbox(self._active_dir())}
+        # attempt's sandbox, never the live loop's marker or trace. The XDG
+        # folders move too, so the code of an old branch, which knows no
+        # dev-org override, stays in the sandbox as well.
+        env = {**os.environ, **forms.check_sandbox(self._active_dir())}
         for command in self.verify_commands:
             started = time.monotonic()
             try:

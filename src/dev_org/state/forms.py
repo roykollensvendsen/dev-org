@@ -126,6 +126,27 @@ def attempt_sandbox(workspace: Path | str) -> dict[str, str]:
     }
 
 
+def check_sandbox(workspace: Path | str) -> dict[str, str]:
+    """The attempt's own dev-org home for its checks, for old code too.
+
+    :func:`attempt_sandbox` moves dev-org's folders with the two dev-org
+    overrides, but a branch older than those overrides runs code that knows
+    only ``XDG_CONFIG_HOME`` and ``XDG_STATE_HOME``. On 11.12 the checks of
+    such a branch wrote test rows into the operator's ``follow.jsonl`` and
+    touched the live ``loop-stop``. The checks therefore also get both XDG
+    folders inside the sandbox, so every version of dev-org resolves its
+    folders there. Only the checks get them: the engine keeps its login
+    under its own XDG folders, and the attempt starts from current main
+    instead.
+    """
+    env = attempt_sandbox(workspace)
+    sandbox = Path(workspace) / SANDBOX_DIRNAME / "xdg"
+    for name, folder in (("XDG_CONFIG_HOME", sandbox / "config"), ("XDG_STATE_HOME", sandbox / "state")):
+        folder.mkdir(parents=True, exist_ok=True)
+        env[name] = str(folder)
+    return env
+
+
 def _root(root: Path | str | None) -> Path:
     """A caller-named folder as a path, or the state folder of DEL-R28.
 
