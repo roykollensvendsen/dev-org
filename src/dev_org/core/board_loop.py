@@ -264,6 +264,10 @@ class BoardLoop:
         """Whether the loop should stop at the next boundary."""
         return self.requested_stop
 
+    def _stop_source(self) -> str:
+        """Who asked the loop to stop: a signal or caller in this process, or the shared marker."""
+        return "this process" if self._stop_requested else "the loop-stop marker"
+
     def _held(self) -> Mapping[str, str] | None:
         """The issues a live delivery session holds, or None when unreadable.
 
@@ -535,11 +539,20 @@ class BoardLoop:
                 # it ran is recorded here as a request, not as a termination
                 # of that delivery (issue #225).
                 if self._stopping():
-                    self._emit("loop.stopping", {"deliveries": deliveries, "cycles": cycles})
                     break
                 # Pace the periodic re-fetch, except after the last bounded cycle.
                 if max_cycles is None or cycles < max_cycles:
                     sleep(interval_s)
+            # A stop is always written down, whenever it was seen: after a
+            # cycle, or at the top of the next one when the request arrived
+            # during the pause. A stop seen only at the top used to end the
+            # loop with no event at all, so a night loop vanished with a clean
+            # exit and nothing in the trace said who asked (10-11 Dec).
+            if self._stopping():
+                self._emit(
+                    "loop.stopping",
+                    {"deliveries": deliveries, "cycles": cycles, "requested_by": self._stop_source()},
+                )
         finally:
             # Let every in-flight lane finish before the loop returns, so a
             # one-cycle run still shows the delivery it started as delivered.

@@ -115,9 +115,14 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 
     # one: run them with an isolated HOME so the documented output is
     # deterministic (issue #216). `dev-org interrupt` writes the loop-stop
     # marker, and a marker left in the real HOME would stop the next test's
-    # board loop at its first boundary. Other commands (check, init, deliver,
-    # work) need the real configuration or are config-free, so they keep it.
-    isolated = any(word in command for word in ("tmux", "session", "steer", "follow", "interrupt", "stop"))
+    # board loop at its first boundary. `dev-org check` copies the trace in
+    # the config folder aside and merges it back; run against the real HOME
+    # it rewrote the live loop's follow.jsonl while the loop appended to it.
+    # Other commands (init, deliver, work) need the real configuration or
+    # are config-free, so they keep it.
+    isolated = any(
+        word in command for word in ("tmux", "session", "steer", "follow", "interrupt", "stop", "check")
+    )
     if isolated:
         with tempfile.TemporaryDirectory() as isolated_home:
             # `dev-org tmux` talks to the tmux server on the default socket
@@ -134,6 +139,9 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 
             # Left in place it would send `tmux --apply` back to the shared
             # server, where it removes the sessions of deliveries in flight.
             env = {**os.environ, "HOME": isolated_home, "TMUX_TMPDIR": isolated_home}
+            # The gates `dev-org check` runs go through uv: keep its package
+            # cache where it is, so the isolated HOME does not refetch it.
+            env.setdefault("UV_CACHE_DIR", str(pathlib.Path("~/.cache/uv").expanduser()))
             env.pop("TMUX", None)
             r = subprocess.run(  # noqa: S602 - the documented command under test
                 command, shell=True, capture_output=True, text=True, cwd=ROOT, env=env, check=False

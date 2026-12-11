@@ -23,6 +23,8 @@ engine and makes no provider call (t-GH-384).
 from __future__ import annotations
 
 import os
+import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import _pg
@@ -30,10 +32,10 @@ import pytest
 
 from dev_org import service
 from dev_org.core.log import KEPT_FILENAME, LOG_DIR_ENV, STORE_FILENAME, operator_place
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
 #: The helpers that change the machine for real. The loop's start-up clean-up
 #: is their only caller, and a test reaches them by running the ``work``
@@ -104,6 +106,105 @@ def the_machine_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     yield reached
     if reached:
         pytest.fail(f"this test reached {', '.join(reached)}, which change the machine for real")
+
+
+#: The operator's own dev-org folders, fixed before any test can move them:
+#: the state folder that holds the live loop's ``loop-stop`` marker and lock,
+#: and the config folder that holds its ``follow.jsonl`` trace and keys.
+OPERATOR_FOLDERS = tuple(
+    {
+        os.path.realpath(forms.state_dir()),
+        os.path.realpath(service.CONFIG_DIR),
+        os.path.realpath(Path("~/.local/state/dev-org").expanduser()),
+        os.path.realpath(Path("~/.config/dev-org").expanduser()),
+    }
+)
+
+#: What a test tried to change in the operator's folders, filled by the audit
+#: hook below and emptied by the fixture that fails the test.
+OPERATOR_WRITES: list[str] = []
+
+#: The audit events that change a file or folder (``open`` is checked for a
+#: write mode separately).
+_CHANGING_EVENTS = frozenset(
+    {"os.remove", "os.rename", "os.mkdir", "os.rmdir", "os.truncate", "shutil.rmtree"}
+)
+
+_WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+
+
+def in_operator_folder(path: object) -> bool:
+    """Whether a path an audit event names lies in one of the operator's folders."""
+    if not isinstance(path, (str, bytes, os.PathLike)):
+        return False
+    try:
+        resolved = os.path.realpath(os.fsdecode(path))
+    except TypeError, ValueError:
+        return False
+    return any(resolved == folder or resolved.startswith(folder + os.sep) for folder in OPERATOR_FOLDERS)
+
+
+def _refuse_operator_writes(event: str, args: tuple[object, ...]) -> None:
+    """Audit hook: block and record any change a test makes in the operator's folders.
+
+    The live loop polls ``loop-stop`` in the state folder at every boundary.
+    A test that wrote that marker for real stopped the operator's running
+    loop, which then exited cleanly after its deliveries (the silent
+    ``EXIT=0`` night deaths). A suite that runs inside a delivery must
+    never write there, so the write is refused on the spot and recorded,
+    because the code under test may swallow the ``OSError``.
+    """
+    if event == "open":
+        path, mode, flags = args
+        writes = bool(mode and any(c in str(mode) for c in "wax+")) or bool(
+            isinstance(flags, int) and flags & _WRITE_FLAGS
+        )
+        targets: tuple[object, ...] = (path,) if writes else ()
+    elif event in _CHANGING_EVENTS:
+        targets = args[:2]
+    else:
+        return
+    for target in targets:
+        if in_operator_folder(target):
+            OPERATOR_WRITES.append(f"{event} {os.fsdecode(target)}")  # type: ignore[arg-type]
+            message = f"a test may not change the operator's dev-org folders: {target}"
+            raise PermissionError(message)
+
+
+sys.addaudithook(_refuse_operator_writes)
+
+
+@pytest.fixture(autouse=True)
+def the_operators_loop_is_left_alone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[Path]:
+    """Give every test its own dev-org folders, and fail one that writes the operator's.
+
+    The suite runs inside a delivery, next to the live ``work --loop``. Its
+    stop marker, its trace and its state folder are module constants fixed
+    at import, so a test that drives ``dev-org stop`` or ``work --loop``
+    without replacing them wrote the live loop's ``loop-stop`` and
+    ``follow.jsonl`` and stopped the loop. Each test now gets a state and a
+    config folder of its own (``XDG_STATE_HOME`` too, so a subprocess moves
+    with it); the audit hook refuses and the fixture fails any write that
+    still reaches the operator's folders. The value is the test's own root.
+    """
+    root = tmp_path_factory.mktemp("dev-org-home")
+    state = root / "state"
+    config = root / "config" / "dev-org"
+    config.mkdir(parents=True)
+    monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    monkeypatch.setattr(service, "STOP_MARKER", forms.loop_stop_path(state / "dev-org"))
+    monkeypatch.setattr(service, "CONFIG_DIR", config)
+    OPERATOR_WRITES.clear()
+    yield root
+    reached = list(OPERATOR_WRITES)
+    OPERATOR_WRITES.clear()
+    if reached:
+        pytest.fail(
+            "this test changed the operator's dev-org folders, where the live loop reads its "
+            "stop marker and writes its trace: " + "; ".join(reached)
+        )
 
 
 def _operator_log_bytes(place: Path, name: str) -> bytes | None:
