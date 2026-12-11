@@ -270,6 +270,112 @@ def _string_lines(value: object) -> tuple[str, ...]:
     return tuple(line for item in value if isinstance(item, str) if (line := item.strip()))
 
 
+#: The characters a file path is made of, read out of prose (GIT-R34).
+_PATH_TOKEN_RE = re.compile(r"[\w.\-/]+")
+#: The file extensions that make a prose word read as a file even without a
+#: directory separator (a repository-root file like ``pyproject.toml``).
+_PATH_EXTENSIONS = frozenset(
+    {
+        ".c",
+        ".cfg",
+        ".cpp",
+        ".css",
+        ".go",
+        ".h",
+        ".hpp",
+        ".html",
+        ".ini",
+        ".js",
+        ".json",
+        ".md",
+        ".py",
+        ".rs",
+        ".sh",
+        ".toml",
+        ".ts",
+        ".txt",
+        ".yaml",
+        ".yml",
+    }
+)
+#: Root-level names that are file names even though they carry no extension.
+_PATH_NAMES = frozenset({"CHANGELOG", "Dockerfile", "LICENSE", "Makefile", "README"})
+
+
+def _looks_like_path(word: str) -> bool:
+    """Whether a word from prose reads as a relative file path.
+
+    A word is read as a file when it carries a directory separator (the
+    normal shape of a project path) or a source/document extension (a
+    repository-root file named without a folder), or is a known root-level
+    name. A plain English word, a number like ``50.00``, or a HTML tag is
+    not a file, so ordinary prose is never mistaken for a changed path. A
+    leading or trailing hyphen (an ``-er`` or ``x-`` of prose) also rules a
+    word out, so lists and adjectives do not become phantom files.
+    """
+    if word.endswith(("-", "/", ".")) or word.startswith(("-", "/")):
+        return False
+    if "/" in word:
+        return word.rstrip("/") != ""
+    dot = word.rfind(".")
+    if dot > 0:
+        return word[dot:] in _PATH_EXTENSIONS
+    return word in _PATH_NAMES
+
+
+def _text_paths(lines: tuple[str, ...]) -> tuple[str, ...]:
+    """The distinct path-like words the report's ``changed`` sentences name.
+
+    The ``## What changed`` part is the engine's own prose (GIT-R27), which
+    may name files. Each word that reads as a file path is kept, in first
+    appearance order, so the comparison of GIT-R34 can say when the text
+    names a file the branch did not change. Words that do not read as paths
+    are left aside, because only a file name can disagree with a change.
+    """
+    named: list[str] = []
+    for line in lines:
+        for word in _PATH_TOKEN_RE.findall(line):
+            stripped = word.strip("`\"'.,:;()!?[]{}")
+            if not stripped:
+                continue
+            if stripped in named:
+                continue
+            if _looks_like_path(stripped):
+                named.append(stripped)
+    return tuple(named)
+
+
+def _disagreement_lines(
+    *, paths: list[str], expected: tuple[str, ...], report: EngineReport | None
+) -> list[str]:
+    """The GIT-R34 lines that say where the details' facts disagree.
+
+    ``paths`` are the files the branch actually changed, ``expected`` the
+    files the issue expected the change to touch. The lines name each changed
+    file the issue does not expect, each expected file the change did not
+    touch, and one fixed line per path the engine's ``What changed`` names
+    that the change does not touch. The expected-file comparisons only run
+    when the issue declared expected files at all -- an issue that names none
+    has nothing to agree or disagree with, and every changed file would
+    otherwise read as "outside the expected files", which is noise, not
+    signal. These lines are reporting only: they never change the outcome.
+    """
+    lines: list[str] = []
+    if expected:
+        outside = [path for path in paths if path not in expected]
+        if outside:
+            lines.append(f"- Outside the expected files: {', '.join(outside)}.")
+        untouched = [path for path in expected if path not in paths]
+        if untouched:
+            lines.append(f"- Expected, not changed: {', '.join(untouched)}.")
+    changed_lines = tuple(report.changed) if report is not None else ()
+    for path in _text_paths(changed_lines):
+        if path in paths:
+            continue  # the change really touched it; there is no disagreement
+        lines.append(f"- The text names `{path}`, which this change does not touch.")
+    return lines
+
+
 #: How long the reaping of a timed-out check may take once its group is
 #: killed; only a process that left the group could still hold its pipes.
 _REAP_GRACE_S = 30
@@ -1729,7 +1835,17 @@ class DeliveryRunner:
             parts.extend(["## Risk", _risk_text(issue), ""])
         parts.extend(["## How it was checked", _checked_text(verification, verified_head), ""])
         parts.extend(
-            self._details_part(number=number, branch=branch, verified_head=verified_head, budget_s=budget_s)
+            self._details_part(
+                number=number,
+                branch=branch,
+                verified_head=verified_head,
+                budget_s=budget_s,
+                disagreement=_disagreement_lines(
+                    paths=self._changed_paths(branch),
+                    expected=parse_slice(str(issue.get("body") or "")).expected_files,
+                    report=report,
+                ),
+            )
         )
         if outcome.complete:
             # RULE: a self-delivered PR body always ends with its Closes line
@@ -1786,8 +1902,30 @@ class DeliveryRunner:
             return ["## What a reviewer should push on", "The engine named no weak point.", ""]
         return ["## What happens next", "", _split_request(external_id), ""]
 
-    def _details_part(self, *, number: str, branch: str, verified_head: str, budget_s: int) -> list[str]:
-        """The ``## The details`` part: git facts and who wrote which words."""
+    def _details_part(
+        self,
+        *,
+        number: str,
+        branch: str,
+        verified_head: str,
+        budget_s: int,
+        disagreement: list[str] | None = None,
+    ) -> list[str]:
+        """The ``## The details`` part: git facts, and where text and change disagree.
+
+        The details carry the git facts of GIT-R12/R13, then the
+        text-versus-change comparisons of GIT-R34 (passed in as
+        ``disagreement``, computed from the issue's expected files, the
+        branch's real changes and the engine's report): each changed file the
+        issue does not expect, each expected file the change did not touch,
+        and one fixed line for every path ``## What changed`` names that the
+        change does not actually touch. These lines make the body say where
+        its own prose and its changes disagree, so a reader is never misled
+        into trusting the engine's memory over the diff. They are reporting,
+        never a verdict: the outcome is decided by the evidence and the
+        checks alone, exactly as before (GIT-R15), so a disagreement line
+        never completes or fails a delivery by itself.
+        """
         subjects = self._commit_subjects(branch)
         paths = self._changed_paths(branch)
         return [
@@ -1800,6 +1938,7 @@ class DeliveryRunner:
             "- Intent, What changed and the reviewer's points are the engine's words.",
             "- The criteria are the issue's words. The rest is dev-org's own record.",
             "",
+            *(disagreement or ()),
         ]
 
     def _commit_subjects(self, branch: str) -> list[str]:

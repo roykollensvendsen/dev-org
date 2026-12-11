@@ -2149,6 +2149,119 @@ def test_a_complete_pr_body_follows_the_template_shape(workspace: pathlib.Path) 
     assert "## Risk" not in body
 
 
+class BodyBoard(FakeBoard):
+    """A board double whose issue body is exactly what the test hands it."""
+
+    def __init__(self, *, title: str, body: str) -> None:
+        """Start with one issue carrying ``body`` verbatim."""
+        super().__init__(title=title)
+        self.body = body
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Return the issue's fields with the given body."""
+        fields = super().read_issue(external_id)
+        fields["body"] = self.body
+        return fields
+
+
+_AGREEING_BODY = (
+    "## Why\n\nNeeded.\n\n## Expected files\n\n- src/app.py\n- src/tests.py\n\n## Depends on\n\n- nothing"
+)
+
+
+class DisagreeingEngine:
+    """An engine whose change and prose disagree on purpose (GIT-R34).
+
+    It commits the expected ``src/app.py`` and, outside the issue's expected
+    files, ``src/extra.py``, and leaves the expected ``src/tests.py``
+    untouched. Its report's ``## What changed`` additionally names
+    ``src/ghost.py`` -- a file the change does not touch. The runner must
+    say where each of these stands in the details, without changing the
+    outcome.
+    """
+
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        """Commit two files and leave a report that names a ghost file."""
+        del task, attempt, mandate, budget
+        where = pathlib.Path(workspace)
+        (where / "src").mkdir(exist_ok=True)
+        (where / "src" / "app.py").write_text("def app() -> None:\n    pass\n", encoding="utf-8")
+        (where / "src" / "extra.py").write_text("# extra helper\n", encoding="utf-8")
+        _git(where, "add", "src/app.py", "src/extra.py")
+        _git(where, "commit", "-m", "feat: Add the app and its extra")
+        devorg = where / ".devorg"
+        devorg.mkdir(exist_ok=True)
+        payload = {
+            "schema": "dev-org.engine-report.v1",
+            "criteria": {},
+            "intent": ["The app loses nothing the issue asked for."],
+            "changed": [
+                "The change adds src/app.py.",
+                "It names src/ghost.py, but no such file is changed.",
+            ],
+        }
+        (devorg / "report.json").write_text(json.dumps(payload), encoding="utf-8")
+        return _git_out(where, "rev-parse", "HEAD").strip()
+
+
+def test_the_details_say_where_the_files_and_the_change_disagree(workspace: pathlib.Path) -> None:
+    """AC1 (GIT-R34): details list changed files the issue does not expect, and untouched expected files.
+
+    The PR body's details must not pretend the change fits the issue's
+    declared expected files exactly. A changed file outside ``Expected
+    files`` is named under ``Outside the expected files:``, and an expected
+    file the change left alone under ``Expected, not changed:``, so a reader
+    sees the gap between the plan and the work on the page.
+    """
+    board = BodyBoard(title="Add the app", body=_AGREEING_BODY)
+    git = FakeGit()
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=board, git=git),
+        engine=DisagreeingEngine(),
+        engine_budget_s=30,
+    )
+
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert "- Outside the expected files: src/extra.py." in body
+    assert "- Expected, not changed: src/tests.py." in body
+
+
+def test_what_changed_naming_an_untouched_file_is_reported_and_does_not_complete(
+    workspace: pathlib.Path,
+) -> None:
+    """AC2 (GIT-R34): a ghost file named by What changed gets one fixed line, never a verdict.
+
+    When the engine's ``## What changed`` names a path the change does not
+    touch, the details say so in the one fixed line ``The text names
+    <path>, which this change does not touch.`` That is reporting, not a
+    verdict: a delivery is complete when its evidence and checks say so, and
+    this disagreement alone neither completes nor fails it -- the PR is not a
+    draft and still ends with its ``Closes`` line.
+    """
+    board = BodyBoard(title="Add the app", body=_AGREEING_BODY)
+    git = FakeGit()
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=board, git=git),
+        engine=DisagreeingEngine(),
+        engine_budget_s=30,
+    )
+
+    result = runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert "- The text names `src/ghost.py`, which this change does not touch." in body
+    # The disagreement is on the page, and it did not complete the delivery by
+    # itself: the delivery is a normal, complete one, not a draft on this
+    # ground, and it still closes its issue.
+    assert result["complete"] is True
+    assert result["draft"] is False
+    assert body.rstrip().endswith("Closes #77")
+
+
 def test_the_engine_report_dir_is_ignored_by_the_repository_itself() -> None:
     """The guard runs where the report is written: the repo must ignore .devorg/.
 
