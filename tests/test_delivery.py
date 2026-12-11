@@ -584,7 +584,7 @@ def test_the_verification_bound_is_reported_in_the_deliver_outcome(
     assert "Verification bound" in body
     # The bound is measured text alongside the command's own tail, not a separate
     # unconnected claim.
-    assert body.index("Verification bound") > body.index("How verified")
+    assert body.index("Verification bound") > body.index("How it was checked")
 
 
 def test_the_verification_bound_covers_the_suites_recorded_duration() -> None:
