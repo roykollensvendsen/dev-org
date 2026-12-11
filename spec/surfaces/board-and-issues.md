@@ -172,18 +172,19 @@ dev-org's board is the GitHub project its settings name. `dev-org init` is to se
 |---|---|---|---|
 | Epic line | the first line of the body, exactly `Part of epic #<number>` | no | the one epic of this issue |
 | Short-name line | `Short name: <words>`, the next line after the epic line, or the first line when there is none | no | the issue's short name, which voice says and the branch is made from (GIT-R1) |
-| `## Why` | free text | yes | for people: what is wrong or missing, in words a stranger can follow |
+| `## Why` | free text | yes | for people: what is wrong or missing, in words a stranger can follow; a word a newcomer would not know is explained at its first use, or linked to its entry in [the vocabulary](../vocabulary.md) (GIT-R5) |
 | `## Source` | free text: where the need was seen, and the acceptance case it moves; a source outside the repository is quoted, never named by path | no | for people |
 | `## Acceptance criteria` | items `- [ ] <text>` or `- [x] <text>`; a line indented by two spaces continues its item | yes | the criteria, numbered from 1 in body order |
 | `## Out of scope` | free text | no | for people |
 | `## Expected files` | items `- <path>`, the path plain or inside backticks | yes | the files the delivery may touch |
-| `## Depends on` | items `- #<number>`, then words for people if wished; or the single item `- nothing` | yes | the issues that must be closed as completed first |
+| `## Depends on` | items `- #<number>`, then words for people if wished; or the single item `- nothing` | yes | the issues that must be closed as completed first; the only edges of the dependency graph, each to an issue, never to a pull request |
 
 - The parser first turns `\r\n` into `\n` and drops spaces at the end of each line. Blank lines, and lines that are an HTML comment, are ignored everywhere. The first line is the first one left.
 - A section starts at a line that is exactly `## <Name>`, and runs to the next line that starts with `## `. Names match exactly, capitals included. Other `##` headings, and text before the first one other than the epic line and the short-name line, are for people. In the three sections with items, any other line is a fault.
 - A criterion's text is its item without `- [ ] ` or `- [x] `; `- [X] ` is ticked too. A continuation line loses its two spaces and joins the text after one space. An item with no text is another line.
 - A path is relative to the repository root, with `/` between its parts. It has no space, no `\`, no `.` or `..` part, no leading `/`, and none of `*`, `?` and `[`. A path that ends in `/` means everything under that directory.
 - Words after `- #<number>` start with a space and a letter, so `- #16, #17` is another line. A number in those words is not read. Lines such as `Blocked by #12`, `Size: S`, `Parallel: yes` or `Executor: deepseek` are not read anywhere.
+- An issue an engine wrote ends with one hidden line, `<!-- devorg:made-by engine=<engine> model=<model> session=<session> -->`, the issue's form of the trailers of GIT-R7. Being a comment, the parser ignores it; the record of GEN-R47 reads it.
 - The template is the body of BOARD-E2 with the words taken out. Once built, `dev-org init` proposes it in a pull request as `.github/ISSUE_TEMPLATE/slice.md`, so the GitHub app offers it; until then the operator adds that file by hand; the parser, not the form, is the rule.
 
 **BOARD-R5** `target` A slice is an issue that follows BOARD-R4. It should keep three counts: a title of at most 60 characters, counted in Unicode code points; two or three acceptance criteria; and one to eight expected files. The three numbers are a first guess, judged by BOARD-R26. An issue over a count is a large slice: it may still be picked, and `dev-org show` says so (OD-BOARD-6). The title states one outcome someone could check; that part is the writer's, and no program judges it. Today: nothing counts. See BOARD-E2 and BOARD-E8.
@@ -233,6 +234,8 @@ How to read it: the body is shown indented by four spaces; the issue holds it wi
 **BOARD-R7** `target` Text that dev-org or an agent writes on GitHub must hold at most 80 characters on a line. A line ends where a sentence or an item ends, or after a colon. Where that leaves a line over 80 characters, it breaks at the last space before column 81, and the next line is indented to the item's text. GitHub shows every line break, so a phone then breaks a line only where its screen ends. Times in such text are absolute, as in `2 Dec at 09:20 CET`, never "today" or an age. See BOARD-E2 and BOARD-E7.
 
 **BOARD-R8** `target` A change to the grammar is a change to a contract. The parser, the template and the examples on this page change in one pull request. Before it merges, every open issue is rewritten to the new grammar, and the pull request lists them. Today: the gate was changed alone, and on the newest main branch it selects none of the 50 open issues. See BOARD-E5.
+
+**BOARD-R43** `target` When an issue is opened or edited, a check must run the parser of BOARD-R4 at once and comment each fault, in the form of BOARD-R24. An issue with a fault loses `ready`, since a wrong `## Depends on` puts a wrong edge in the graph. A note of BOARD-R6 never takes `ready` off. The check runs in the project's own CI, so an issue made through the API is checked as well as one made in the browser. Today: the parser runs only when the loop looks. On 11 December 42 of 100 open issues held a fault, 14 of them marked `ready`, and four pointed `## Depends on` at a pull request.
 
 ### Labels
 

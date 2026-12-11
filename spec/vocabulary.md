@@ -11,74 +11,79 @@ every example are on [the reference story](story.md).
 
 ## Words
 
+Each word has its own anchor, its name in lower case with a hyphen for each
+space: a page or a pull request links `operator` as
+`spec/vocabulary.md#operator`. A word added here gets its anchor in the same
+change.
+
 | Word | Meaning |
 |---|---|
-| operator | The person at the surfaces: runs dev-org, follows it, answers it. |
-| owner | The person with the authority to decide: approves the specification and the rules. In a one-person organization the owner is the operator. |
-| organization | One running dev-org with its projects, workers and rules. |
-| project | One repository with its board, rules and limits. A hub serves one project in this generation. |
-| board | Where issues live and are ordered: GitHub Issues with labels, shown on a GitHub project board. The labels steer. The project board only shows, and dev-org keeps it true. The authority for what is to be done. |
-| card, column, `Now` | On the project board, each open issue that is not an epic is one card. It stands in one of six columns: `Needs you`, `Running`, `Checking`, `Ready`, `Waiting`, `Done`. Its field `Now` holds the mark, the state word and what matters, in at most 38 characters. |
-| stamp | The project board's short description: line 1 of `dev-org status`, then ` · ` and the time dev-org last made the board true, as `2 need you · 09:30 CET`. |
-| issue | One piece of wanted change, stated as an outcome someone could check. |
-| epic | An issue that only collects other issues. Never delivered by itself. |
-| children | The issues of an epic: those whose body starts with `Part of epic #<n>`, less those closed as not planned. |
-| slice | An issue small enough to deliver in one go: one change, a list of the files it expects to touch, and two or three acceptance criteria. Only a slice can be ready. A slice over one of the board page's counts is a large slice, which may still be picked, with a note. |
-| acceptance criterion | One line under `## Acceptance criteria` that says how to tell the work is done. Criteria are numbered from 1 in body order. |
-| short name | A few words that name an issue: its line `Short name: <words>`, or else its title. Voice says it, and the delivery branch is made from it. |
-| ready | An issue the loop may pick: a slice, marked `ready` by the operator, with nothing it depends on still open. |
-| loop | The long-running process that picks ready issues and delivers them. |
-| look | One cycle of the loop. It reads GitHub, merges what may merge, starts the next attempt of a failed delivery, then picks. |
-| place | One of the deliveries that may run at once. `running 1 of 2` means one place is used. A delivery that is checking holds no place. |
-| held | Said of a ready issue the loop passes over for now: it shares files with a running delivery, or every place is used. It stays ready. |
-| delivery | The whole course of one issue through dev-org, from picked to merged or stopped. |
-| in flight | A delivery is in flight from `picked` until it is merged, ends as partial, uses up its attempts, or is refused. Running, quiet and checking deliveries are in flight. |
-| attempt | One try at a delivery. A delivery can have several attempts. An attempt ends as merged, partial, failed or stopped. |
-| session | What one engine process does during an attempt, from its start to its end. It can be watched and steered. |
-| lead session | The session that leads dev-org. Voice passes it the operator's words when an answer needs thought. |
-| engine | The coding agent program that does the work (OpenCode today). |
-| model | The language model the engine uses. |
-| node | A machine where sessions run. `local` is the operator's own machine. |
-| hub | The machine that runs the loop and owns the state. |
-| checks | The automatic tests and linters. "Local checks" run on the hub before a push; "checks" on a pull request are CI. |
-| complete | Said of a pull request that is not a draft and not labelled `partial`. Only a complete pull request can close its issue. |
-| partial | A delivery that ran out of its budget with work unfinished. It becomes a draft pull request and the issue stays open. |
-| split | A proposal to cut a partial issue into slices. dev-org carries it out only after the operator's yes. |
-| protected class | A kind of change the operator must approve before it merges. Six classes, each with a key: `specification`, `merging`, `permissions`, `secrets`, `ci` and `supervision`. The one exception is a change that only moves a rule or example from `target` to `built` together with the test that proves it (DEL-R22, GEN-R18). |
-| kept | Work an attempt left that dev-org keeps: commits, and files not committed. The next attempt continues from it. |
-| the log | The ordered record of everything the organization did. |
-| log store | The database that holds the log. While it cannot be written, dev-org keeps the events on the hub and writes them later, in order. |
-| event | One recorded fact in the log: what happened, to which issue, when. |
-| sign of life | Anything done for a running attempt: a transcript entry of kind `says` or `does`, or an event of the attempt in the log. `delivery.quiet` and the `operator.*` events, `operator.said` among them, are not, because they come from the clock or the operator, not from the work. `seen` and `QUIET` both count from the newest one. |
-| seen | The time of the newest sign of life, as in `seen 20s ago`. What the engine reported in it, dev-org has not verified. |
-| checked | A fact dev-org verified at its source: a commit on the branch, a check result, a merge. |
-| claimed | A fact only the engine reported. A line marks it with `(claimed)`. |
-| needs you | Something that waits for the operator: a question, an approval, a split, or a stop. Each item says what is asked and how to answer. |
-| alarm | A word in capitals in front of a count, such as `LOOP PAUSED:`. Something holds back that the operator did not choose. |
-| iteration | One round: a specification version, the slices that follow from it, their deliveries, and a report. |
-| generation | A dev-org built from one version of the specification by the generation before it. Today's hand-directed build is generation 1. |
-| reference story | The invented project and morning that every example uses. Kept as a fixture, it is the reference project. |
+| <a id="operator"></a>operator | The person at the surfaces: runs dev-org, follows it, answers it. |
+| <a id="owner"></a>owner | The person with the authority to decide: approves the specification and the rules. In a one-person organization the owner is the operator. |
+| <a id="organization"></a>organization | One running dev-org with its projects, workers and rules. |
+| <a id="project"></a>project | One repository with its board, rules and limits. A hub serves one project in this generation. |
+| <a id="board"></a>board | Where issues live and are ordered: GitHub Issues with labels, shown on a GitHub project board. The labels steer. The project board only shows, and dev-org keeps it true. The authority for what is to be done. |
+| <a id="now"></a><a id="column"></a><a id="card"></a>card, column, `Now` | On the project board, each open issue that is not an epic is one card. It stands in one of six columns: `Needs you`, `Running`, `Checking`, `Ready`, `Waiting`, `Done`. Its field `Now` holds the mark, the state word and what matters, in at most 38 characters. |
+| <a id="stamp"></a>stamp | The project board's short description: line 1 of `dev-org status`, then ` · ` and the time dev-org last made the board true, as `2 need you · 09:30 CET`. |
+| <a id="issue"></a>issue | One piece of wanted change, stated as an outcome someone could check. |
+| <a id="epic"></a>epic | An issue that only collects other issues. Never delivered by itself. |
+| <a id="children"></a>children | The issues of an epic: those whose body starts with `Part of epic #<n>`, less those closed as not planned. |
+| <a id="slice"></a>slice | An issue small enough to deliver in one go: one change, a list of the files it expects to touch, and two or three acceptance criteria. Only a slice can be ready. A slice over one of the board page's counts is a large slice, which may still be picked, with a note. |
+| <a id="acceptance-criterion"></a>acceptance criterion | One line under `## Acceptance criteria` that says how to tell the work is done. Criteria are numbered from 1 in body order. |
+| <a id="short-name"></a>short name | A few words that name an issue: its line `Short name: <words>`, or else its title. Voice says it, and the delivery branch is made from it. |
+| <a id="ready"></a>ready | An issue the loop may pick: a slice, marked `ready` by the operator, with nothing it depends on still open. |
+| <a id="loop"></a>loop | The long-running process that picks ready issues and delivers them. |
+| <a id="look"></a>look | One cycle of the loop. It reads GitHub, merges what may merge, starts the next attempt of a failed delivery, then picks. |
+| <a id="place"></a>place | One of the deliveries that may run at once. `running 1 of 2` means one place is used. A delivery that is checking holds no place. |
+| <a id="held"></a>held | Said of a ready issue the loop passes over for now: it shares files with a running delivery, or every place is used. It stays ready. |
+| <a id="delivery"></a>delivery | The whole course of one issue through dev-org, from picked to merged or stopped. |
+| <a id="in-flight"></a>in flight | A delivery is in flight from `picked` until it is merged, ends as partial, uses up its attempts, or is refused. Running, quiet and checking deliveries are in flight. |
+| <a id="attempt"></a>attempt | One try at a delivery. A delivery can have several attempts. An attempt ends as merged, partial, failed or stopped. |
+| <a id="session"></a>session | What one engine process does during an attempt, from its start to its end. It can be watched and steered. |
+| <a id="lead-session"></a>lead session | The session that leads dev-org. Voice passes it the operator's words when an answer needs thought. |
+| <a id="engine"></a>engine | The coding agent program that does the work (OpenCode today). |
+| <a id="model"></a>model | The language model the engine uses. |
+| <a id="node"></a>node | A machine where sessions run. `local` is the operator's own machine. |
+| <a id="hub"></a>hub | The machine that runs the loop and owns the state. |
+| <a id="checks"></a>checks | The automatic tests and linters. "Local checks" run on the hub before a push; "checks" on a pull request are CI. |
+| <a id="complete"></a>complete | Said of a pull request that is not a draft and not labelled `partial`. Only a complete pull request can close its issue. |
+| <a id="partial"></a>partial | A delivery that ran out of its budget with work unfinished. It becomes a draft pull request and the issue stays open. |
+| <a id="split"></a>split | A proposal to cut a partial issue into slices. dev-org carries it out only after the operator's yes. |
+| <a id="protected-class"></a>protected class | A kind of change the operator must approve before it merges. Six classes, each with a key: `specification`, `merging`, `permissions`, `secrets`, `ci` and `supervision`. The one exception is a change that only moves a rule or example from `target` to `built` together with the test that proves it (DEL-R22, GEN-R18). |
+| <a id="kept"></a>kept | Work an attempt left that dev-org keeps: commits, and files not committed. The next attempt continues from it. |
+| <a id="the-log"></a>the log | The ordered record of everything the organization did. |
+| <a id="log-store"></a>log store | The database that holds the log. While it cannot be written, dev-org keeps the events on the hub and writes them later, in order. |
+| <a id="event"></a>event | One recorded fact in the log: what happened, to which issue, when. |
+| <a id="sign-of-life"></a>sign of life | Anything done for a running attempt: a transcript entry of kind `says` or `does`, or an event of the attempt in the log. `delivery.quiet` and the `operator.*` events, `operator.said` among them, are not, because they come from the clock or the operator, not from the work. `seen` and `QUIET` both count from the newest one. |
+| <a id="seen"></a>seen | The time of the newest sign of life, as in `seen 20s ago`. What the engine reported in it, dev-org has not verified. |
+| <a id="checked"></a>checked | A fact dev-org verified at its source: a commit on the branch, a check result, a merge. |
+| <a id="claimed"></a>claimed | A fact only the engine reported. A line marks it with `(claimed)`. |
+| <a id="needs-you"></a>needs you | Something that waits for the operator: a question, an approval, a split, or a stop. Each item says what is asked and how to answer. |
+| <a id="alarm"></a>alarm | A word in capitals in front of a count, such as `LOOP PAUSED:`. Something holds back that the operator did not choose. |
+| <a id="iteration"></a>iteration | One round: a specification version, the slices that follow from it, their deliveries, and a report. |
+| <a id="generation"></a>generation | A dev-org built from one version of the specification by the generation before it. Today's hand-directed build is generation 1. |
+| <a id="reference-story"></a>reference story | The invented project and morning that every example uses. Kept as a fixture, it is the reference project. |
 
 The verdict on one acceptance criterion is one of four words. GitHub text
 writes them with a capital and a colon, as in `Checked:`.
 
-| Verdict | Meaning |
+| <a id="verdict"></a>Verdict | Meaning |
 |---|---|
 | checked | The engine named a test for the criterion, and dev-org saw it pass in local checks that passed as a whole. Only a checked criterion gets its box ticked. |
 | claimed | Only the engine says it is met. |
-| not met | Its test failed, or the engine says it is not met. |
-| unknown | Nothing tells either way. |
+| <a id="not-met"></a>not met | Its test failed, or the engine says it is not met. |
+| <a id="unknown"></a>unknown | Nothing tells either way. |
 
 A transcript entry, in `dev-org transcript`, in a tmux delivery window and in
 a voice recap, has one of five kinds.
 
-| Kind | What it is |
+| <a id="kind"></a>Kind | What it is |
 |---|---|
-| `says` | The engine's own words. |
-| `does` | A tool call by the engine, cut to one line. |
-| `asked` | What dev-org asked of the engine. |
-| `you` | The operator's words. |
-| `thinks` | The engine's private reasoning, shown only with `--all`. |
+| <a id="says"></a>`says` | The engine's own words. |
+| <a id="does"></a>`does` | A tool call by the engine, cut to one line. |
+| <a id="asked"></a>`asked` | What dev-org asked of the engine. |
+| <a id="you"></a>`you` | The operator's words. |
+| <a id="thinks"></a>`thinks` | The engine's private reasoning, shown only with `--all`. |
 
 A secret in a transcript or a log line is never shown: `[REDACTED]` stands
 in its place, on every surface.

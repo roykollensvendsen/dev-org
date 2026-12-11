@@ -70,12 +70,13 @@ Issue: #11
 Attempt: 1
 Engine: opencode
 Model: deepseek-v4-flash
+Session: ses-51c9e0a7d3f2
 ```
 
 How to read it:
 
 - The first paragraph needs no knowledge of the code: what this part is for, and where it stood. Then what is different now, then what it costs.
-- File names stand only under the details line. The engine wrote the message; dev-org wrote the four trailers.
+- File names stand only under the details line. The engine wrote the message; dev-org wrote the five trailers.
 
 **Example GIT-E3.** The second commit of #11, written at 09:10:15 (1 file). Status: target.
 <!-- not run: target example; a commit message, not a command -->
@@ -95,6 +96,7 @@ Issue: #11
 Attempt: 1
 Engine: opencode
 Model: deepseek-v4-flash
+Session: ses-51c9e0a7d3f2
 ```
 
 How to read it: a `test` commit still says why. It never says that the test
@@ -125,6 +127,7 @@ Issue: #13
 Attempt: 1
 Engine: opencode
 Model: deepseek-v4-flash
+Session: ses-d81f3b6a0c47
 ```
 
 How to read it: "49.5 on one page and 49.50 on the next" is the fault in
@@ -173,6 +176,7 @@ The cost is worked out in one place, which the cart and the checkout both ask.
 ## The details, for whoever maintains this
 
 - Issue #11, attempt 1, 0 of 3 failed: opencode, deepseek-v4-flash, local.
+- Made by: opencode, deepseek-v4-flash, session ses-51c9e0a7d3f2.
 - Used: 10m 43s, 41k tokens, USD 0.12 (claimed).
 - Commits: 2, in shop/cart.py, shop/templates/cart.html and tests/test_cart.py.
 - Branch: devorg/11-cart-total-shipping, from main at 2f6a1c9.
@@ -348,7 +352,10 @@ How to read it:
 **GIT-R5** `target` A body must say first what the changed part is for and
 where it stood, in everyday words, then what is different now. File names,
 settings and flags stand last, under "The details, for whoever maintains
-this:". No body says that checks passed. Today: the commit skill,
+this:". No body says that checks passed. A `feat` or `fix` commit always has
+a body. A word a newcomer would not know is explained at its first use: a
+few words in parentheses, or a link to its entry in
+[the vocabulary](../vocabulary.md). Today: the commit skill,
 `AGENTS.md` and the pull request template say so, and nothing checks it.
 About 72 of 171 bodies open on jargon, by a rough count. See GIT-E2.
 
@@ -365,13 +372,17 @@ GIT-E4.
 
 ### Trailers, and the one message dev-org writes
 
-**GIT-R7** `target` Every commit made in a delivery must end with these four
-trailers, in this order, each once. dev-org writes them from its own record
-before the message check, and replaces any line with these keys in the
-engine's text. A commit from a person's session follows the project's own
-rules (OD-GIT-3). Today:
-no commit has a trailer; 63 carry a "Serves" line no document defines, and 44
-name no issue. See GIT-E13.
+**GIT-R7** `target` Every commit must end with these trailers, in this
+order: who made it, for which issue and in which session. They are the one
+record of which engine and model did which work, so their choice can be
+tuned later. In a delivery dev-org writes them from its own record before
+the message check, and replaces any line with these keys in the engine's
+text. A commit from a person's session carries the same block, written by
+the session. It has `Issue:` when the change serves one and no `Attempt:`.
+It has one `Session:` line for each session that worked on it. A commit a person writes
+with no engine says `Engine: none` and has no `Model:` or `Session:` line.
+Today: delivery commits carry the first four, no commit names its session,
+and commits from sessions carry a tool's own footer instead. See GIT-E13.
 
 | Trailer | Value | Source | When the source is unknown |
 |---|---|---|---|
@@ -379,6 +390,7 @@ name no issue. See GIT-E13.
 | `Attempt:` | the attempt that made the commit | dev-org's count for the issue | never |
 | `Engine:` | the engine's name, as in the log's `started` line | dev-org's settings | never |
 | `Model:` | the model the engine says it used | the engine's own word, not the setting | the word `unknown` |
+| `Session:` | the session's identity: dev-org's own `ses-` form in a delivery, the engine's own identity otherwise | dev-org's record, or the engine | the word `unknown` |
 
 **GIT-R8** `target` When an attempt ends with changes the engine did not
 commit, dev-org must commit them with the fixed message of GIT-E10. Only the
@@ -409,6 +421,7 @@ Issue: #16
 Attempt: 1
 Engine: opencode
 Model: deepseek-v4-flash
+Session: ses-0f6a3d8e5b21
 ```
 
 How to read it: the subject ends with the branch's slug, spaced, so no two
@@ -423,14 +436,18 @@ delivery must be dev-org's own GitHub identity. That is the bot account of
 the GitHub App it runs as: `<app-slug>[bot]`, with the e-mail form
 `<app-user-id>+<app-slug>[bot]@users.noreply.github.com`. Today and in the
 story the App is `dev-org-app`. On the main branch the committer is whoever
-merged. Engine and model are trailers, never authors, and no commit has a
-`Co-Authored-By` line. Today: no product code sets the author; 48 commits
+merged. Engine and model are trailers, never authors. No commit, pull
+request or issue carries a tool's own signature: no `Co-Authored-By` line,
+no "Generated with" line or mark, and no link to a tool's session page. Who
+made a change is said once, in the trailers of GIT-R7 and the `Made by:`
+lines of GIT-R13. Today: no product code sets the author; 48 commits
 carry `dev-org` and one `dev-org delivery`, from their clones' settings. The
 operator committed all 199 commits on the main branch. See GIT-E1.
 
 **GIT-R10** `target` Who made a pull request must be read from its author and
 from dev-org's own record. Every pull request dev-org opens has dev-org's own
-identity as its author. No label, title or body carries a maker's mark.
+identity as its author. No label or title carries a maker's mark; the body
+says it once, in the `Made by:` lines of its details (GIT-R13).
 Today: five pull requests titled "(delivered by dev-org)" were opened with
 the operator's account. See GIT-E7.
 
@@ -491,7 +508,16 @@ and their result writes the line again. A time reads `HH:MM` and the zone,
 vocabulary writes a time on GitHub: `2 Dec at 09:11 CET`.
 
 **GIT-R13** `target` The parts must follow in the order of this table, under
-exactly those headings. A line ends where a sentence or a list item ends, and
+exactly those headings. This holds for every pull request, from dev-org and
+from a person's session alike (OD-GIT-3). A session's pull request has no
+lines of GIT-R12, writes its own parts, and leaves out `## Acceptance
+criteria` when no issue lists any. `## Intent` comes first: two to five
+sentences on what the change is for and how things stood before. It names
+no path, code, rule or issue number. A word a newcomer would not know is
+explained at its first use, in a few words in parentheses, or linked to its
+entry in [the vocabulary](../vocabulary.md). The details hold one `Made by:`
+line for each session that made a commit, from the trailers of GIT-R7.
+A line ends where a sentence or a list item ends, and
 is at most 80 characters. A longer item is broken at the last space that
 fits and goes on, indented as its item; a word longer than the line stands
 alone. Today: "Why" is copied from the issue in 21 of 35 generated bodies,
@@ -522,6 +548,7 @@ dev-org writes the parts that are its own in these fixed lines:
 
 ## The details, for whoever maintains this
 - Issue #<n>, attempt <a>, <f> of <max> failed: <engine>, <model>, <node>.
+- Made by: <engine>, <model>, session <session>.   (one line per session)
 - Used: <engine time>, <tokens>, <money> (claimed).
 - Commits: <k>[, the newest by dev-org], in <files>.
 - Branch: <branch>, from main at <sha>.
@@ -585,6 +612,21 @@ table, and no body says "delivered". Engine words that would match lose
 their `#` (`fixes 12`), the one change dev-org makes to them. Today: a draft
 ends "This PR is a draft; it does not close GH-16." GitHub ignores the
 "not", so merging the draft would close the issue. See GIT-E12.
+A session's pull request that serves no issue ends `No issue: ` and the
+reason instead.
+
+**GIT-R30** `target` The project's own checks must read every pull request
+body and every commit message, from dev-org and from people alike. They
+refuse what can be measured. That is a body whose first part is not
+`## Intent`, or whose Intent is empty or names a path, code, rule or issue
+number. Also refused: missing or misplaced parts, no last line of GIT-R16,
+no `Made by:` line, a commit without the trailers of GIT-R7, and a tool's
+signature (GIT-R9). They only warn on the prose. That is a sentence over 30
+words, an Intent over 120 words, or a vocabulary word in the Intent with no
+link or explanation. A gate on prose checks how a text looks,
+not whether it is true, so the prose is left to the reader. The checks
+are the `pr-body` and `commits` jobs of the project's CI. Today: CI reads a
+body only for a closing line, and the sentence rule only warns, locally.
 
 ### Comments
 
@@ -821,6 +863,7 @@ Rows for each order line were begun, and their tests do not pass yet.
 ## The details, for whoever maintains this
 
 - Issue #16, attempt 1, 0 of 3 failed: opencode, deepseek-v4-flash, local.
+- Made by: opencode, deepseek-v4-flash, session ses-0f6a3d8e5b21.
 - Used: 30m 00s, 96k tokens, USD 0.27 (claimed).
 - Commits: 3, the newest by dev-org, in shop/export.py,
   shop/templates/orders.html and tests/test_export.py.
@@ -849,6 +892,7 @@ Issue: #12
 Attempt: 2
 Engine: opencode
 Model: deepseek-v4-flash
+Session: ses-7e4b2c9d1a63
 ```
 
 **Example GIT-E14.** Variant `checks-red`: the comment attempt 2 adds to pull request #22 with that push. Status: target.
@@ -1110,7 +1154,9 @@ gh pr list --state all --limit 500 --author 'app/dev-org-app' \
 > GEN-R3, GEN-R9, GEN-R18, GEN-R43.
 
 > **Settled decision OD-GIT-3.** One pull-request layout for a person's session and for dev-org.
-> Settled by the owner on 4 December 2026: the default.
+> Settled by the owner on 4 December 2026: the default. Settled again by the
+> owner on 11 December 2026: the alternative, one layout for both, with the
+> provenance trailers of GIT-R7 on every commit.
 > Default: two. A person's session keeps the project's own template and
 > commit rules. In dev-org's own repository that is the owner's template,
 > with its check boxes and its "Testing done": each new test seen red before
@@ -1129,7 +1175,8 @@ gh pr list --state all --limit 500 --author 'app/dev-org-app' \
 > Depends on it: GIT-R14, GIT-R15, GIT-R24, GIT-E5, GIT-E6, GIT-E12.
 
 > **Open decision OD-GIT-5.** Machine facts in commit trailers.
-> Default: four trailers written by dev-org, and no number in a subject.
+> Default: five trailers written by dev-org, the last naming the session, and
+> no number in a subject. The owner chose it for every commit on 11 December.
 > Alternative: `Issue` only, with the rest in the log; then git alone cannot
 > say which model wrote a line.
 > Depends on it: GIT-R7, GIT-E2, GIT-E13.
@@ -1176,4 +1223,5 @@ gh pr list --state all --limit 500 --author 'app/dev-org-app' \
 - **Bodies and comments** (GIT-E5, GIT-E6, GIT-E12, GIT-E14, GIT-E15, GIT-E19, GIT-E20). The text the stand-in received is compared character for character. The three opening lines are measured too: 80 characters, no commit identifier, no path.
 - **The list and the names** (GIT-E7, GIT-E8). For each open pull request, title, author, draft flag, ticked count and labels are compared, not the layout. Every branch name gets the verdict shown.
 - **The objects** (GIT-E16, GIT-E17, GIT-E18). Parsed and compared field by field; every value must be in the field table. GIT-E5 must follow from GIT-E18 and the stand-in's test results.
+- **The written form, for everyone** (GIT-R30). The `pr-body` and `commits` jobs run on every pull request. A test gives the checker GIT-E5, which passes, and one body or message for each refused case and each warning.
 - **Tables and properties, over every variant.** One test for each row of the evidence, title, comment and rule tables, and for each state of GIT-R19. No pull request that is not a draft has an unticked criterion. No closing word stands before an issue number except in a complete body's last line. Every merge has one comment and one `pr.merged` with the same rule. The stand-in sees no merge, label or push on anything dev-org did not open.
