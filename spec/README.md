@@ -180,7 +180,7 @@ by hand.
 | [surfaces/log.md](surfaces/log.md) | 20 | 13 | 3 | 16 | 4 | 0 |
 | [surfaces/tmux.md](surfaces/tmux.md) | 1 | 30 | 0 | 22 | 6 | 1 |
 | [surfaces/voice.md](surfaces/voice.md) | 0 | 36 | 0 | 27 | 3 | 5 |
-| **All pages** | **43** | **310** | **4** | **171** | **56** | **21** |
+| **All pages** | **44** | **309** | **4** | **171** | **56** | **21** |
 <!-- counts:end -->
 
 ## The principles every page follows
