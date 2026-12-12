@@ -69,9 +69,10 @@ The numbers section maps them to the new names.
 6. It creates a tmux session for the delivery, `devorg-t-GH-<n>`, and
    removes the sessions of other deliveries. Nothing removes a session when
    its own delivery ends.
-7. It makes a git worktree under `~/.local/share/dev-org/worktrees/`, from
+7. It makes a git worktree under `~/.local/state/dev-org/work/`, from
    one shared clone, with a new branch `devorg-t-GH-<n>-fix` cut from the
-   newest `main`. DEL-R28 on the [delivery page](delivery.md) moves it.
+   newest `main`. A working copy a past generation left under
+   `~/.local/share/dev-org/worktrees/` is named by `dev-org doctor` (DEL-R28).
 8. It starts the one engine that delivers, OpenCode, as a plain process
    under the operator's user. It sends one prompt: the issue text and a time
    budget.

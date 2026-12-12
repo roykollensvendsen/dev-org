@@ -25,7 +25,7 @@ set -u
 LOG="${NIGHT_WATCH_LOG:-$HOME/.config/dev-org/night-watch.log}"
 BLOCKED_FILE="${BLOCKED_FILE:-$HOME/.config/dev-org/BLOCKED.md}"
 LOOP_EVENTS="${LOOP_EVENTS:-$HOME/.config/dev-org/follow.jsonl}"
-WORKTREES="${WORKTREES:-${DEVORG_WORKTREES_ROOT:-$HOME/.local/share/dev-org/worktrees}}"
+WORKTREES="${WORKTREES:-${DEVORG_WORKTREES_ROOT:-$HOME/.local/state/dev-org/work}}"
 DEV_ORG_HOME="${BLOCKED_DEV_ORG_HOME:-/home/roy/dev-org-natt}"
 DISK_DIR="${BLOCKED_DISK_DIR:-/home}"
 DISK_FREE_GB="${BLOCKED_DISK_FREE_GB:-5}"

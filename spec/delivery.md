@@ -545,8 +545,10 @@ only dev-org's folders, never the engine's own. The installed dev-org of every
 generation uses these two folders, so `dev-org start` of any generation
 finds another's `loop.lock` (GEN-R36). A candidate under test gets folders
 of its own (GEN-R44). The model provider's key lies in `keys.env`, and is
-never logged or committed (DEL-R52). Today: they lie in three places and a
-database, as the table shows. See DEL-E2.
+never logged or committed (DEL-R52). Today: the working copies lie in the
+state folder, but the remaining files still sit where the table shows, some in
+the second of the two folders and some in a database, as the table says. See
+DEL-E2.
 
 | Path | What it holds | Today |
 |---|---|---|
@@ -558,7 +560,7 @@ database, as the table shows. See DEL-E2.
 | `~/.local/state/dev-org/created.jsonl` | One line of JSON for each thing dev-org created or removed: its kind, its issue, and what identifies it. The proof of ownership. | does not exist |
 | `~/.local/state/dev-org/log/` | The log's own files; the log page says which | `~/.config/dev-org/follow.jsonl`, one cursor file per reader, and a PostgreSQL database when it is up |
 | `~/.local/state/dev-org/repos/example-shop/` | dev-org's own clone of the project | a hand-made clone in a temporary folder |
-| `~/.local/state/dev-org/work/example-shop/13-two-decimal-prices/` | The working copy of one delivery, made from that clone | `~/.local/share/dev-org/worktrees/devorg-t-GH-13-fix/` |
+| `~/.local/state/dev-org/work/example-shop/13-two-decimal-prices/` | The working copy of one delivery, made from that clone | `~/.local/state/dev-org/work/devorg/13-two-decimal-prices/` (a git worktree) |
 | `~/.local/state/dev-org/logins.jsonl` | One line for each client given a login by `dev-org login`: its name, a hash of its token, when it was given and when taken back. Never the token itself. | `dev-org sessions` keeps a row in the PostgreSQL database |
 | `~/.config/dev-org/token`, on a client that is not the hub | The token `dev-org login` gave that client; readable by its user only | does not exist; a caller types who it is |
 

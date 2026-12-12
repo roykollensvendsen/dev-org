@@ -49,6 +49,13 @@ CONFIG_DIR_ENV = "DEVORG_CONFIG_DIR"
 LOG_DIR_ENV = "DEVORG_LOG_DIR"
 #: Where dev-org keeps the delivery worktrees (``dev_org.core.delivery``).
 WORKTREES_ROOT_ENV = "DEVORG_WORKTREES_ROOT"
+
+#: The one old place dev-org kept its delivery worktrees before the two folders
+#: (DEL-R28, t-GH-698): ``~/.local/share/dev-org/worktrees``. Nothing new is
+#: written here; ``dev-org doctor`` names what the past left so an operator can
+#: move it into the state folder by hand. It is a fixed legacy path, not moved
+#: by ``XDG_*``: it names the folder the old program used, wherever that was.
+LEGACY_WORKTREES_DIR = Path.home() / ".local" / "share" / "dev-org" / "worktrees"
 #: The folder inside an attempt's working tree that is the attempt's own
 #: dev-org home (#647). It ignores itself, so git never sees it.
 SANDBOX_DIRNAME = ".devorg-sandbox"
@@ -190,6 +197,19 @@ def repos_dir(root: Path | str | None = None) -> Path:
     return _root(root) / "repos"
 
 
+def legacy_worktrees_dir() -> Path:
+    """The old third folder dev-org used for its delivery worktrees (t-GH-698).
+
+    Before the two folders of DEL-R28 carried the working copies, a delivery
+    ran in a git worktree under ``~/.local/share/dev-org/worktrees`` — a third
+    place an operator backing up, moving or cleaning dev-org's files had to
+    know. No new file is written there (``default_worktrees_root`` uses the
+    state folder); doctor names any working copy the past left behind so it can
+    be moved, never deleted.
+    """
+    return LEGACY_WORKTREES_DIR
+
+
 def branch(number: int | str, slug: str) -> str:
     """One issue's one branch (GIT-R1/GIT-R2): ``devorg/<n>-<slug>``.
 
@@ -211,6 +231,7 @@ __all__ = [
     "TMUX_SESSION",
     "branch",
     "config_dir",
+    "legacy_worktrees_dir",
     "log_dir",
     "loop_lock_path",
     "loop_stop_path",

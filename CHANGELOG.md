@@ -1078,6 +1078,15 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Delivery working copies now live in the two folders of DEL-R28 only
+  (t-GH-698, epic #198): a delivery runs in a git worktree under
+  `~/.local/state/dev-org/work/` (the state folder), not under the old
+  `~/.local/share/dev-org/worktrees/` third place. An operator who backs up,
+  moves or cleans dev-org's files now knows all of them sit in the two folders
+  the specification names. Anything a past generation left in the old place is
+  named by `dev-org doctor`'s `leftovers` row so it can be moved into the
+  state folder — never deleted, and a working copy of a delivery in flight is
+  left until it ends.
 - `dev-org deliver` and every report that says whether an issue is eligible
   now apply the untrusted-text gate of DEL-R39 (issue #418, epic #198). The
   loop's selection always refused an issue whose `ready` label was set by

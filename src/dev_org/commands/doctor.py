@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, cli_view, service
 from dev_org.core import record
 from dev_org.core import tmux_sessions as tmux_core
-from dev_org.state import generations
+from dev_org.state import forms, generations
 
 if TYPE_CHECKING:
     import argparse
@@ -444,7 +444,12 @@ def _check_leftovers() -> Row:
     """The leftovers: nothing dev-org made is left without a delivery.
 
     One ``gh`` call names every pull request's head branch, so the check
-    costs one network round whatever the number of delivery branches.
+    costs one network round whatever the number of delivery branches. It also
+    names any delivery working copy the past left outside the two folders of
+    DEL-R28 (t-GH-698) — the old ``~/.local/share/dev-org/worktrees``. Those
+    are named for the operator to move, never deleted: one may be a delivery in
+    flight, whose copy is left until it ends, so they make a note, never
+    MISSING.
     """
     git = shutil.which("git")
     workspace = pathlib.Path(DEFAULT_WORKSPACE)
@@ -453,31 +458,72 @@ def _check_leftovers() -> Row:
         probe = _run([git, "-C", str(workspace), "branch", "--list", "devorg-*"])
         lines = probe.stdout.splitlines() if probe is not None else []
         branches = [line.strip().removeprefix("* ") for line in lines if line.strip()]
+    legacy = _legacy_working_copy_note()
     if not branches:
-        return Row("leftovers", "ok", "nothing dev-org made is left without a delivery")
+        return (
+            Row("leftovers", "note", legacy)
+            if legacy
+            else Row("leftovers", "ok", "nothing dev-org made is left without a delivery")
+        )
     gh = shutil.which("gh")
     if gh is None:
-        return Row("leftovers", "note", "the leftovers could not be checked: gh is not installed")
+        found = "the leftovers could not be checked: gh is not installed"
+        return Row("leftovers", "note", _merge_legacy(found, legacy))
     pulls = _run(
         [gh, "pr", "list", "-R", REPO, "--state", "all", "--limit", "300", "--json", "headRefName"],
         timeout=30,
     )
     if pulls is None or pulls.returncode != 0:
-        return Row("leftovers", "note", "the leftovers could not be checked: GitHub did not answer")
+        found = "the leftovers could not be checked: GitHub did not answer"
+        return Row("leftovers", "note", _merge_legacy(found, legacy))
     try:
         named = {str(item.get("headRefName")) for item in json.loads(pulls.stdout)}
     except ValueError:
-        return Row("leftovers", "note", "the leftovers could not be checked: the answer is not JSON")
+        found = "the leftovers could not be checked: the answer is not JSON"
+        return Row("leftovers", "note", _merge_legacy(found, legacy))
     stray = [branch for branch in branches if branch not in named]
     if stray:
         shown = ", ".join(stray[:MAX_STRAY_SHOWN]) + ("…" if len(stray) > MAX_STRAY_SHOWN else "")
         return Row(
             "leftovers",
             "MISSING",
-            f"{len(stray)} delivery branches have no pull request: {shown}",
+            _merge_legacy(f"{len(stray)} delivery branches have no pull request: {shown}", legacy),
             fix="deliver them or remove the branches",
         )
-    return Row("leftovers", "ok", "nothing dev-org made is left without a delivery")
+    return (
+        Row("leftovers", "note", legacy)
+        if legacy
+        else Row("leftovers", "ok", "nothing dev-org made is left without a delivery")
+    )
+
+
+def _legacy_working_copy_note() -> str | None:
+    """A note naming delivery working copies in the old third folder, or None.
+
+    The old place of DEL-R28 (t-GH-698) is ``~/.local/share/dev-org/worktrees``;
+    every subfolder it holds is a dev-org delivery working copy the past left
+    behind. They are named for the operator to move into the state folder,
+    never deleted: one may be a delivery in flight, whose copy is left until it
+    ends. None when the old place holds nothing, so the leftover row reads as
+    before.
+    """
+    root = forms.legacy_worktrees_dir()
+    if not root.is_dir():
+        return None
+    copies = [p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")]
+    if not copies:
+        return None
+    word = "working copy" if len(copies) == 1 else "working copies"
+    return (
+        f"{len(copies)} delivery {word} still lie outside the two folders at "
+        f"{_home_path(root)}; move them into the state folder, never delete "
+        "(a copy of a delivery in flight is left until it ends)"
+    )
+
+
+def _merge_legacy(found: str, note: str | None) -> str:
+    """Append the old-place finding to a leftover row's found text, when present."""
+    return f"{found}; {note}" if note else found
 
 
 # --------------------------------------------------------------------------
