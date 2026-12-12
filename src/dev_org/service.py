@@ -1194,21 +1194,29 @@ def _follow_recovery(trace: pathlib.Path, *, behind: bool) -> tuple[bool, None]:
         )
         print(message)  # noqa: T201
         return False, None
-    message = (
-        "dev-org follow: the durable event log is empty or behind the trace; "
-        "showing the recovery trace in the interim."
-        if behind
-        else "dev-org follow: durable log unreachable; showing the temporary trace (partial history)."
-    )
-    print(message)  # noqa: T201
+    if behind:
+        print(  # noqa: T201
+            "dev-org follow: the durable event log is empty or behind the trace; "
+            "showing the recovery trace in the interim."
+        )
+    else:
+        # Unreachable: announce it loudly. The banner names the failed
+        # component, the cause and the check command (t-GH-614).
+        for line in cli_view.degraded_log_banner(
+            note="showing the temporary trace: partial history, not the live event stream"
+        ):
+            print(line)  # noqa: T201
     rows = WorkView(store=store).snapshot()
     if not rows:
         print(f"dev-org follow: read {loaded} trace events but no work rows; nothing to show")  # noqa: T201
         return False, None
     for row in rows:
-        print(  # noqa: T201
-            f"  {row['task_id']} [{row['status']}] {row['last_verified_progress'] or 'no progress'}"
+        # A trace session is never presented as a running one: it is labelled
+        # partial, whatever its own recorded status (t-GH-614).
+        progress = (
+            str(row["last_verified_progress"]) if row["last_verified_progress"] else "no progress recorded"
         )
+        print(f"  partial  {row['task_id']}: {progress}")  # noqa: T201
     return False, None
 
 
@@ -1310,7 +1318,10 @@ def _follow_lookback(*, task: str | None, since: str | None, until: str | None) 
     """
     store = _durable_store(read_only=True)
     if store is None:
-        print("dev-org follow: durable log unreachable; nothing to show.")  # noqa: T201
+        for line in cli_view.degraded_log_banner(
+            note="a backward look needs the durable log; nothing to show"
+        ):
+            print(line)  # noqa: T201
         return 0
     events = store.events_for_task(task) if task else store.all_events()
     if since or until:

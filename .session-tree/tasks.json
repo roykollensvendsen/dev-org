@@ -1,4 +1,18 @@
 {
+  "t-gh-614": {
+    "subject": "Degraded command output says what is wrong, loudly and never in normal form",
+    "status": "completed",
+    "attempt": "a-t-GH-614-cde7bc717c2a",
+    "pr": 704,
+    "metadata": {"goal": "Deliver t-GH-614: a degraded command (follow, log, status, flow) opens with a prominent problem line naming the failed component, the cause and the check command, shows fallback rows as partial/stale and never as running, and the banner is pinned by a documented-command regression test"},
+    "nodes": [
+      {"id": "design", "subject": "Decide the degraded-announcement contract and where it lives", "status": "completed", "description": "Shared banner shape in cli_view (the vocabulary every view shares): degraded_log_banner/degraded_announcement name the failed component, cause and check command (pg_isready; restart postgresql). follow and status open with it; log and flow already refuse loudly via CLI-R18 and never degrade into normal form.", "blocked_by": []},
+      {"id": "follow", "subject": "follow's temporary-trace fallback opens with the banner and never shows a ghost session as running", "status": "completed", "description": "service._follow_once and _follow_lookback open with the banner and mark trace rows `partial` instead of the old `[status]` table that could read running; a temporary-trace session is never presented as running.", "blocked_by": ["design"]},
+      {"id": "others", "subject": "status announces the log-down banner in the same place and shape", "status": "completed", "description": "status keeps the documented LOG DOWN alarm on line 1 and adds the same degraded_log_banner after the header when the log is unreachable; flow and log already refuse loudly via CLI-R18 (never a silent normal-form fallback).", "blocked_by": ["design"]},
+      {"id": "tests", "subject": "Regression suite: broken durable log prints the banner and no ghost running row; reachable log prints none", "status": "completed", "description": "tests/test_degraded_output.py (6 tests) covers the follow fallback banner, partial rows never running, reachable-log no banner, look-back banner, status banner, and the shared banner shape; a documented-command regression test in test_documented_commands.py proves a broken durable log still exercises the banner text.", "blocked_by": ["follow", "others"]},
+      {"id": "delivery", "status": "completed", "subject": "Gate, commit, open the PR", "description": "ruff/format/mypy green; follow/status/flow/cli_view + degraded tests green; documented-commands suite 55 green including the banner regression. One commit with issue trailer; PR #704 opened. spec CLI-R18 and BOX-R6 'Today:' notes updated to the new banner behaviour (protected class, this PR therefore waits for Roy).", "blocked_by": ["tests"]}
+    ]
+  },
   "gen-one-loop": {
     "subject": "One loop per generation, one loop lock, shared forms",
     "metadata": {"goal": "Deliver t-GH-431: the one loop lock and shared forms so generations never share a board and carry each other's state"},
