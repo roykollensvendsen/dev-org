@@ -303,10 +303,12 @@ jobs:
         # which doubled the wait for every pull request (11 minutes each,
         # measured 12.12). Coverage is measured and printed through the same
         # run, with no threshold yet: a number picked before there is data
-        # is a guess with a gate on it.
+        # is a guess with a gate on it. The tests run in parallel, one worker
+        # per core of the runner (#653): a run of one test at a time took
+        # about 11 minutes, and every pull request waits for it.
         if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
         env:
-          PYTEST_ADDOPTS: -p no:cacheprovider --strict-markers --cov
+          PYTEST_ADDOPTS: -p no:cacheprovider --strict-markers --cov -n auto
         run: uv run dev-org check
       # A docs-only change still must not smuggle in a letter English never
       # uses, and the few tests that read documents (README, AGENTS.md, the
