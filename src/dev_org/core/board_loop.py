@@ -61,6 +61,7 @@ from dev_org.core.board import (
     files_overlap,
     held_reason,
     pick,
+    slice_reasons,
 )
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.delivery import DeliveryRefusedError
@@ -455,7 +456,43 @@ class BoardLoop:
             on_skip=report_skip,
             peers=peers,
         )
+        self._report_waiting_reasons(issues, chosen=chosen, held=held)
         return candidates, chosen
+
+    def _report_waiting_reasons(
+        self, issues: list[BoardIssue], *, chosen: BoardIssue | None, held: Mapping[str, str]
+    ) -> None:
+        """Name why every open issue the selection left unstarted is not a slice.
+
+        The readiness gates — a missing ``ready`` label, an open dependency, an
+        epic, an open PR or branch, a ``needs:`` label — sit in ``slice_reasons``
+        and were silent: ``pick``'s ``on_skip`` names only interference and
+        live-session holds, so an issue that waits on ``ready`` or a dependency
+        produced no ``loop.skipped`` and the loop looked idle for no named
+        reason (the 2026-12-05 night, when a stale checkout picked non-ready
+        issues and a torn trace line preceded a silent loop). Each such issue is
+        now named on the trail with its most fundamental reason, so the full
+        event trail (``loop.skipped`` with reasons) shows why each open issue
+        waits. A live-held issue was already reported by :meth:`_filter_held`,
+        and an interference-hold by ``pick``'s ``on_skip``; those stay theirs.
+        """
+        chosen_id = None if chosen is None else chosen.external_id
+        for issue in issues:
+            if issue.external_id in self._started or issue.external_id in held:
+                continue
+            if issue.external_id == chosen_id:
+                continue
+            reasons = slice_reasons(issue, issues)
+            if not reasons:
+                continue
+            self._emit(
+                "loop.skipped",
+                {
+                    "external_id": issue.external_id,
+                    "title": issue.title,
+                    "reason": reasons[0],
+                },
+            )
 
     def _record_pick(
         self, chosen: BoardIssue, *, lane: str | None = None
