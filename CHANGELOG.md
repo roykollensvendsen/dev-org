@@ -73,6 +73,24 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   class files or to a manual rebase outside the watch; a conflict on any other
   file stays a documented blockage with its quiet window.
 
+- dev-org can drive a TrajRL machine through its own pinned copy of the
+  vendor program (issue #348, epic #198). The TrajRL shebang is not a Python
+  dependency (it only wraps the same CLI and has no licence yet); dev-org
+  keeps and pins its own copy, outside PATH, at version 0.6.1 with the
+  SHA-256 measured in the hand trial (issue #342). A new pinned-program
+  module refuses, by name, a copy whose SHA-256 differs from the pin, a
+  sign-in that has expired, and a machine with no measured launch policy —
+  before anything is sent to a rented machine (specification 7.2: no silent
+  weakening). A new `TrajrlAdapter` (in `agents/`, a concrete `SandboxIO`)
+  drives that pinned program with JSON through the caller, the way the Codex
+  adapter calls its own program: the sign-in token reaches it by
+  environment, the disk-key passphrase and the SSH key by files it reads
+  itself, so no argument list the adapter builds ever holds a secret (A68).
+  `set_network` and `cost` are reported missing and never imitated: TrajRL
+  does not switch a running machine's network from outside, and no usage
+  figure for a machine's cost was measured. `service.build_trajrl_sandbox`
+  is the caller-side factory that wraps the adapter (ADR-DEV-012: the core
+  knows only `SandboxIO`).
 - The watch's merge pass heartbeats and self-restarts on silence (issue #580).
   The merge pass — the step that keeps open non-draft delivery PRs behind on
   main and merges the green ones — had no tripwire: on 2026-12-09 it ran
