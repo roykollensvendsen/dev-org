@@ -132,6 +132,22 @@ def is_protected(path: str, classes: Mapping[str, object] | None = None) -> bool
     return bool(class_of(path, classes))
 
 
+def protected_classes_for(paths: Sequence[str], classes: Mapping[str, object] | None = None) -> list[str]:
+    """The protected class names a set of changed paths lands in, class order.
+
+    DEL-R22 names the class in its refusal; the merge gate needs the name to
+    decide whether the operator granted that class autonomous merging
+    (2026-12-12, DEV_ORG_AUTONOMOUS_MERGE). Deduplicated, in the order the
+    first matching path of each class appears in ``paths``.
+    """
+    seen: list[str] = []
+    for path in paths:
+        for name in class_of(path, classes):
+            if name not in seen:
+                seen.append(name)
+    return seen
+
+
 def any_protected(paths: Sequence[str], classes: Mapping[str, object] | None = None) -> list[str]:
     """The paths of ``paths`` that land in a protected class, in the given order.
 
