@@ -137,8 +137,9 @@ def _cause_of(issue: BoardIssue, running: dict[str, BoardIssue]) -> tuple[str, s
         return "in flight", f"#{number}"
     if any(label in issue.labels for label in NEEDS_YOU_LABELS):
         return "need you", f"#{number}"
-    if issue.blocked_by:
-        return "waiting", f"#{number} for #{min(issue.blocked_by, key=int)}"
+    blockers = board_core.open_dependencies(issue)
+    if blockers:
+        return "waiting", f"#{number} for #{min(blockers, key=int)}"
     if board_core.READY_LABEL not in issue.labels or not board_core.has_expected_files(issue.body):
         return "waiting", f"#{number}"
     return "need you", f"#{number}"
@@ -180,11 +181,15 @@ def _soonest(issues: list[BoardIssue]) -> str:
     issues and, among those, the lowest-numbered: the oldest wait, which
     the loop reaches first when its blocker clears.
     """
-    blocked = [issue for issue in issues if issue.blocked_by and "type:epic" not in issue.labels]
+    blocked = [
+        issue for issue in issues if board_core.open_dependencies(issue) and "type:epic" not in issue.labels
+    ]
     if not blocked:
         return "none"
-    chosen = min(blocked, key=lambda issue: (len(issue.blocked_by), int(issue.external_id)))
-    return f"#{chosen.external_id} when #{min(chosen.blocked_by, key=int)} is delivered"
+    chosen = min(
+        blocked, key=lambda issue: (len(board_core.open_dependencies(issue)), int(issue.external_id))
+    )
+    return f"#{chosen.external_id} when #{min(board_core.open_dependencies(chosen), key=int)} is delivered"
 
 
 def next_cmd(args: argparse.Namespace) -> int:

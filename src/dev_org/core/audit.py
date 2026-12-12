@@ -55,7 +55,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.board import declared_files, eligible, slice_reasons
+from dev_org.core.board import declared_files, eligible, open_dependencies, slice_reasons
 from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,
@@ -361,7 +361,7 @@ def _reopened_dep_findings(
     closed_numbers = set(closed)
     findings: list[AuditFinding] = []
     for issue in issues:
-        for dep in sorted(issue.blocked_by, key=int):
+        for dep in sorted(open_dependencies(issue), key=int):
             if dep not in delivered:
                 continue
             if dep in closed_numbers:

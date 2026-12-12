@@ -12,7 +12,7 @@ from dev_org.core.board import (
     BoardIssue,
     eligible,
     has_expected_files,
-    parse_blocked_by,
+    open_dependencies,
     ready_reasons,
     select,
 )
@@ -238,7 +238,7 @@ __all__ = [
     "make_merge_policy",
     "make_record",
     "needs_you_item",
-    "parse_blocked_by",
+    "open_dependencies",
     "qualified_record",
     "ready_reasons",
     "refused_record",

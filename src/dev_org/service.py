@@ -54,7 +54,6 @@ from dev_org.core.board import (
     BoardIssue,
     dependency_states,
     eligible,
-    parse_blocked_by,
     pick,
     slice_reasons,
     wait_reasons,
@@ -2289,11 +2288,6 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
         number = str(issue["number"])
         labels = frozenset(str(label["name"]) for label in (issue.get("labels") or []))
         body = str(issue.get("body") or "")
-        # A "Blocked by" reference counts only while the referenced issue is
-        # itself still open: a dependency that has been delivered must not
-        # keep its dependents waiting. The open set is the very board we just
-        # read, so this resolution costs no extra calls.
-        blocked_by = frozenset(n for n in parse_blocked_by(body) if n in open_numbers)
         dependencies = dependency_states(
             body,
             open_numbers=open_numbers,
@@ -2306,7 +2300,6 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
                 labels=labels,
                 has_open_pr=any(_branch_issue_number(branch) == number for branch in open_pr_branches),
                 body=body,
-                blocked_by=blocked_by,
                 dependencies=dependencies,
             )
         )
@@ -2399,9 +2392,9 @@ def _fetch_local_issues(directory: str) -> list[BoardIssue]:
     Reads every issue file the ``LocalBoard`` stores (one JSON file per
     issue, skip the ``Done`` ones), in the same shape the GitHub path
     produces: labels, body, open PR and resolved dependencies. A local
-    board has no PR state, so ``has_open_pr`` stays false and a blocked_by
-    reference counts only while the referenced issue is also on the board —
-    matching the open-set resolution of the GitHub path.
+    board has no PR state, so ``has_open_pr`` stays false and a ``## Depends
+    on`` reference counts only while the referenced issue is also on the
+    board — matching the open-set resolution of the GitHub path.
     """
     board = LocalBoardAdapter(board=_local_board(directory))
     open_issues = board.fetch_changes()
@@ -2423,7 +2416,6 @@ def _fetch_local_issues(directory: str) -> list[BoardIssue]:
                 title=str(raw.get("title") or external_id),
                 labels=labels,
                 body=body,
-                blocked_by=frozenset(n for n in parse_blocked_by(body) if n in open_numbers),
                 dependencies=dependencies,
             )
         )
@@ -3761,7 +3753,6 @@ def _seamed_issues(
         labels: frozenset[str] = frozenset()
         if isinstance(labels_values, list):
             labels = frozenset(str(label) for label in labels_values)
-        blocked_by = frozenset(n for n in parse_blocked_by(body) if n in open_numbers)
         # The board folder resolves "## Depends on" the way the real board
         # does: a dependency still open holds the issue, a dependency the
         # folder does not hold open is closed and counts as done.
@@ -3778,7 +3769,6 @@ def _seamed_issues(
                 has_open_pr=github.find_pr(branch=branch) is not None,
                 has_branch=workspace is not None and _workspace_has_branch(workspace, number),
                 body=body,
-                blocked_by=blocked_by,
                 dependencies=dependencies,
             )
         )

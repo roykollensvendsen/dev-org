@@ -27,6 +27,7 @@ from dev_org.core.board import (
     BoardIssue,
     dependency_states,
     eligible,
+    open_dependencies,
     pick,
     select,
     slice_reasons,
@@ -69,7 +70,6 @@ def issue(number: str, **kwargs: object) -> BoardIssue:
         has_open_pr=bool(kwargs.get("has_open_pr", False)),
         has_branch=bool(kwargs.get("has_branch", False)),
         body=body,
-        blocked_by=frozenset(kwargs.get("blocked_by", ())),  # type: ignore[arg-type]
         dependencies=kwargs.get("dependencies", {}),  # type: ignore[arg-type]
     )
 
@@ -688,17 +688,23 @@ def test_fetch_open_issues_reads_more_than_thirty(monkeypatch) -> None:
     assert "500" in issue_list
 
 
-def test_fetch_open_issues_resolves_blocked_by_against_open_issues(monkeypatch) -> None:
-    """A body's "Blocked by" blocks only while the dependency is still open.
+def test_fetch_open_issues_never_reads_a_prose_blocked_by_line(monkeypatch) -> None:
+    """Only ``## Depends on`` is an edge; a "Blocked by" line is read nowhere.
 
-    The reader fetches the body and resolves each referenced number against
-    the set of open issues it just read: a dependency that is still open
-    blocks its dependent, one that has been delivered does not. Resolution
-    uses the board already fetched, so it costs no extra calls.
+    The reader resolves each ``## Depends on`` number against the set of open
+    issues it just read: a dependency that is still open holds its dependent,
+    one that has been delivered does not. A ``Blocked by #N`` line elsewhere
+    in the body produces no dependency, so the issue carries none (t-GH-665).
     """
     open_payload = [
         {"number": 4, "title": "dep", "labels": [], "body": ""},
-        {"number": 7, "title": "dependent", "labels": [], "body": "Blocked by #4 and #81."},
+        {
+            "number": 7,
+            "title": "dependent",
+            "labels": [],
+            "body": "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
+            "## Expected files\n\n- src/a.py\n\n## Depends on\n\n- #4\n\n#81 mentioned here in prose.",
+        },
     ]
     calls: list[str] = []
 
@@ -721,24 +727,25 @@ def test_fetch_open_issues_resolves_blocked_by_against_open_issues(monkeypatch) 
 
     issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
     by_number = {issue.external_id: issue for issue in issues}
-    # #4 is open and blocks; #81 is not on the open board, so it is gone.
-    assert by_number["7"].blocked_by == frozenset({"4"})
-    assert by_number["4"].blocked_by == frozenset()
+    # #4 is on the open board, so it stands in ## Depends on and holds #7;
+    # #81 appears only in prose and is no edge at all.
+    assert open_dependencies(by_number["7"]) == frozenset({"4"})
+    assert open_dependencies(by_number["4"]) == frozenset()
 
 
 def test_a_delivered_dependency_no_longer_blocks_its_dependent() -> None:
     """A dependency that is no longer open releases its dependent.
 
     The selection answers for the board view the reader produces: once the
-    dependency's issue is off the open board, the dependent's blocked_by is
-    empty and the issue is eligible.
+    dependency's issue is off the open board, the dependent has no open
+    dependency and the issue is eligible.
     """
     ready = BoardIssue(
         external_id="7",
         title="dependent",
         labels=frozenset({"ready", "type:delivery"}),
         body="## Expected files\n- src/a.py",
-        blocked_by=frozenset(),  # #4 and #81 are no longer open
+        dependencies={},  # #4 and #81 are no longer open
     )
     assert eligible(ready) is None
 
@@ -935,7 +942,10 @@ def test_local_board_drives_the_selection_end_to_end():
                 "title": "high, blocked",
                 "state": "Open",
                 "labels": ["ready", "type:delivery", "prio:1"],
-                "body": "## Expected files\n- src/a.py\nBlocked by #62",
+                "body": (
+                    "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
+                    "## Expected files\n\n- src/a.py\n\n## Depends on\n\n- #62\n"
+                ),
             },
         )
         board.save_issue(
@@ -964,10 +974,10 @@ def test_local_board_drives_the_selection_end_to_end():
         issues = cli._fetch_open_issues(f"local:{directory}")  # noqa: SLF001
         by_number = {issue.external_id: issue for issue in issues}
 
-        # The local path resolves dependencies against its own open set and
+        # The local path resolves "## Depends on" against its own open set and
         # carries the body, so the readiness gate and inheritance work: #62
         # inherits prio:1 and wins over the unrelated prio:3.
-        assert by_number["61"].blocked_by == frozenset({"62"})
+        assert open_dependencies(by_number["61"]) == frozenset({"62"})
         assert select(issues).external_id == "62"
 
 

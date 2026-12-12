@@ -17,7 +17,6 @@ does not use priority labels still works.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -55,12 +54,11 @@ class BoardIssue:
     has_open_pr: bool = False
     has_branch: bool = False
     body: str = ""
-    #: Dependency issue numbers (declared in the body) that are still open,
-    #: resolved by the caller so the selector stays pure. Non-empty means the
-    #: issue must wait.
-    blocked_by: frozenset[str] = frozenset()
     #: Issue number -> ``open``, ``completed`` or ``not_planned``, for the
     #: numbers under ``## Depends on`` that the caller resolved (BOARD-R13).
+    #: This is the only graph the selector reads: waiting, readiness and the
+    #: loop's choice take their edges from ``## Depends on``, never from a
+    #: "Blocked by #N" line elsewhere in the body (BOARD-R4).
     dependencies: collections.abc.Mapping[str, str] = field(default_factory=dict)
     #: Whether the ``ready`` label was set by someone other than the operator
     #: (or dev-org on an approved split); such an issue waits (BOARD-R13).
@@ -68,24 +66,6 @@ class BoardIssue:
     #: Whether the body or labels changed after the attempt started
     #: (BOARD-R42). The attempt keeps the text it started with.
     edited_by_other: bool = False
-
-
-def parse_blocked_by(body: str) -> frozenset[str]:
-    """Dependency issue numbers a "Blocked by" line names in the body.
-
-    A GitHub issue body may declare what an issue waits on with lines like
-    ``Blocked by #12`` or ``Blocked by: #12, #13``. Those referenced numbers
-    are the issue's declared dependencies. The caller still has to decide
-    which of them are open; this only extracts the declarations, pure and
-    testable.
-    """
-    numbers: set[str] = set()
-    for line in body.splitlines():
-        if "blocked by" not in line.casefold():
-            continue
-        for match in re.finditer(r"#(\d+)", line):
-            numbers.add(match.group(1))
-    return frozenset(numbers)
 
 
 def dependency_states(
@@ -112,6 +92,17 @@ def dependency_states(
         str(number): "open" if str(number) in open_numbers else closed.get(str(number), "completed")
         for number in parse_issue(body).depends_on
     }
+
+
+def open_dependencies(issue: BoardIssue) -> frozenset[str]:
+    """The ``## Depends on`` numbers of one issue that are still open.
+
+    The one graph the selector reads (BOARD-R4): a number under ``## Depends
+    on`` that resolved to ``open``. Waiting, readiness and the loop's choice
+    all take their edges from here, never from a "Blocked by #N" line
+    elsewhere in the body, which the parser does not read at all.
+    """
+    return frozenset(str(number) for number, state in issue.dependencies.items() if state == "open")
 
 
 def has_expected_files(body: str) -> bool:
@@ -171,7 +162,7 @@ def ready_reasons(issue: BoardIssue) -> list[str]:
     """Every reason an issue is not ready to deliver now, in order, or empty.
 
     The selector's readiness rules: the issue must be marked ``ready``, must
-    not wait on an open ``Blocked by`` dependency, and must carry an
+    not wait on an open ``## Depends on`` dependency, and must carry an
     "Expected files" list in its body. The reasons are ordered so the most
     fundamental gate (the ``ready`` label) is reported first; an empty list
     means the issue is clear for delivery. ``eligible`` is this list's first
@@ -180,8 +171,9 @@ def ready_reasons(issue: BoardIssue) -> list[str]:
     reasons: list[str] = []
     if READY_LABEL not in issue.labels:
         reasons.append(f"it is not labelled {READY_LABEL}")
-    if issue.blocked_by:
-        ordered = ", ".join(f"#{number}" for number in sorted(issue.blocked_by))
+    blocked = open_dependencies(issue)
+    if blocked:
+        ordered = ", ".join(f"#{number}" for number in sorted(blocked, key=int))
         reasons.append(f"it is blocked by open dependencies {ordered}")
     if not has_expected_files(issue.body):
         reasons.append("it does not list expected files in its body")
@@ -407,7 +399,7 @@ def inherited_priorities(
     effective = {issue.external_id: effective_priority(issue, age) for issue in issues}
     dependents: dict[str, list[str]] = {}
     for issue in issues:
-        for blocked_by in issue.blocked_by:
+        for blocked_by in open_dependencies(issue):
             dependents.setdefault(blocked_by, []).append(issue.external_id)
     changed = True
     while changed:
@@ -495,11 +487,6 @@ def slice_reasons(  # noqa: C901 - one list of independent gates
         reasons.append("it must be split first")
     for number in parsed.depends_on:
         state = issue.dependencies.get(str(number))
-        if state is None and str(number) in issue.blocked_by:
-            # The caller resolved a still-open dependency from the old
-            # ``Blocked by`` line before ``dependencies`` was filled in.
-            # Treating it as open keeps the pick safe, never optimistic.
-            state = "open"
         if state == "open":
             reasons.append(f"waits for #{number} to merge")
         elif state == "not_planned":
@@ -641,8 +628,8 @@ __all__ = [
     "has_expected_files",
     "held_reason",
     "inherited_priorities",
+    "open_dependencies",
     "overlap_partners",
-    "parse_blocked_by",
     "pick",
     "priority_of",
     "read_slice",

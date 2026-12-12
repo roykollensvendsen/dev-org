@@ -2783,7 +2783,6 @@ def _refused_issue() -> BoardIssue:
             "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"
             "## Expected files\n\n- src/x.py\n\n## Depends on\n\n- nothing\n"
         ),
-        blocked_by=frozenset(),
     )
 
 
