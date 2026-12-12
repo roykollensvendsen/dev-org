@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 from dev_org import _version as _ver
 from dev_org import cli_shell
 from dev_org import service as _service
+from dev_org.commands import answer as _answer
 from dev_org.commands import approve as _approve
 from dev_org.commands import attach as _attach
 from dev_org.commands import check as _check
@@ -71,6 +72,7 @@ DEFAULT_COMMAND = "status"
 #: Every verb this command has. The documentation test requires each one to
 #: appear in a worked example, so a verb cannot be added without one.
 COMMANDS: tuple[str, ...] = (
+    "answer",
     "approve",
     "attach",
     "check",
@@ -116,6 +118,7 @@ COMMANDS: tuple[str, ...] = (
 #: command name -> the handler that runs it; shared by dispatch and by the
 #: per-command help descriptions build_parser attaches.
 _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
+    "answer": _answer.answer,
     "approve": _approve.approve,
     "attach": _attach.attach,
     "check": _check.check,
@@ -161,6 +164,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
 #: Historical command entry points. They remain on ``dev_org.cli`` because
 #: callers and tests invoke them directly; each is now implemented by its own
 #: command module.
+answer = _answer.answer
 approve = _approve.approve
 attach = _attach.attach
 check = _check.check
@@ -285,10 +289,12 @@ def _subcommand_help(name: str) -> tuple[str, str | None]:
     return help_text, _help.command_help(name)
 
 
-#: The one positional each command takes, as ``(dest, argparse kwargs)``.
-#: A command not listed takes no positional; ``show`` and ``transcript`` share
-#: the issue number positional (CLI-R1).
-_POSITIONALS: dict[str, tuple[str, dict[str, Any]]] = {
+#: The positionals each command takes, as ``(dest, argparse kwargs)`` — one
+#: tuple per command, or a list of them for a command that takes more than one
+#: (``answer`` takes the issue number and then the text, CLI-R1). A command not
+#: listed takes no positional; ``show`` and ``transcript`` share the issue
+#: number positional (CLI-R1).
+_POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, Any]]]] = {
     "completion": (
         "shell",
         {
@@ -335,17 +341,24 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]]] = {
     ),
     "approve": ("issue", {"nargs": "?", "help": "the issue number whose newest split proposal to carry out"}),
     "attach": ("issue", {"nargs": "?", "help": "the issue number whose delivery window to show"}),
+    # ``answer`` takes the issue number and then the answer text (CLI-R1): the
+    # words after the issue, joined with one space.
+    "answer": [
+        ("issue", {"nargs": "?", "help": "the issue number whose question to answer"}),
+        ("words", {"nargs": "*", "help": "your answer (CLI-R1)"}),
+    ],
     "stop": ("issue", {"nargs": "?", "help": "the issue number whose running attempt to end"}),
 }
 
 
 def _positionals(parser: argparse.ArgumentParser, name: str) -> None:
-    """Add the one positional argument each command takes, where it takes one."""
+    """Add the positional arguments each command takes, where it takes any."""
     entry = _POSITIONALS.get(name)
     if entry is None:
         return
-    dest, kwargs = entry
-    parser.add_argument(dest, **kwargs)
+    entries = entry if isinstance(entry, list) else [entry]
+    for dest, kwargs in entries:
+        parser.add_argument(dest, **kwargs)
 
 
 def _add_option(parser: argparse.ArgumentParser, option: Option) -> None:

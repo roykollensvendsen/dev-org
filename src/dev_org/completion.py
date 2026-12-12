@@ -37,6 +37,7 @@ class Option:
 #: Short descriptions shown for each command in ``dev-org --help`` and reused
 #: as the *words* a completion offers. Order is the command list order.
 COMMAND_HELP: dict[str, str] = {
+    "answer": "answer a question that waits on you",
     "approve": "carry out an issue's newest split proposal, exactly once",
     "attach": "go to dev-org's tmux session, or to one delivery",
     "check": "run the repository's fast checks (the same lines CI runs)",
@@ -121,6 +122,11 @@ _IDENTITY: tuple[Option, ...] = (
 #: Every option each command accepts, keyed by command name. ``-h/--help`` is
 #: added by argparse itself and is always in the completion lists too.
 COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
+    "answer": (
+        _REPO,
+        _DRY_RUN,
+        Option(("--json",), "print the result as one dev-org.result.v1 object", action="store_true"),
+    ),
     "approve": (_REPO, _DRY_RUN),
     "attach": (),
     "check": (),

@@ -578,4 +578,19 @@ def status(args: argparse.Namespace) -> int:
     return 0
 
 
-__all__ = ["status"]
+def needs_you_count() -> int:
+    """How many items still need the operator (CLI-R25), as the overview counts them.
+
+    The count the ``answer`` command ends with. When the board cannot be read
+    the count cannot be known: the overview would open with an alarm, so this
+    returns 0 and the caller reads that as "cannot count".
+    """
+    try:
+        issues = _board("roykollensvendsen/dev-org")
+    except Exception:  # noqa: BLE001 - a lost board is "cannot count", never a crash
+        return 0
+    blocks = _classify(issues, _store(), now=_now())
+    return len(blocks["needs_you"])
+
+
+__all__ = ["needs_you_count", "status"]

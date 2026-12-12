@@ -772,6 +772,14 @@ _dev-org() {
     local cur sub i
 ```
 
+**Example CLI-E31.** `answer` is a command: the suggestion a `status` NEEDS YOU item prints, run as it stands. The placeholder is refused with exit 2 (a copied suggestion sends nothing), and the command's own parser — not an "unknown command" — is what says so, so a renamed or removed `answer` breaks this block. Status: built.
+```console
+$ dev-org answer 15 "<your answer>"
+error: "<your answer>" is a placeholder, not an answer
+  why:  the command was copied as it stands
+  next: put your own words between the quotes
+```
+
 **CLI-R32** `target` A command the specification names and the product lacks prints an error and exits 5, and help marks it `(not built yet)`. See CLI-E12 and CLI-E13.
 Today: `init` prints "not implemented yet" and exits 0.
 
