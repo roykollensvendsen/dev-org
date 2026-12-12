@@ -893,14 +893,23 @@ def test_the_runner_adds_the_architecture_procedure_to_every_delivery_mandate(
     seen: dict[str, str] = {}
 
     class RecordingEngine:
-        """An engine that records the mandate it was handed."""
+        """An engine that records the mandate it was handed and commits a change."""
 
         def deliver_issue(
             self, task: object, attempt: object, mandate: str, budget: str, workspace: str
         ) -> str:
-            del task, attempt, budget, workspace
+            del task, attempt, budget
+            where = pathlib.Path(workspace)
             seen["mandate"] = mandate
-            return "deadbeef"
+            marker = where / "docs" / "architecture-proof.md"
+            if not marker.exists():
+                # DEL-R6: a branch with no commit of its own ends FAILED
+                # no_change and opens no PR. The engine must leave a real
+                # change so the mandate reaches the engine that is recorded.
+                marker.write_text("Proof the mandate reached the engine.\n")
+                _git(where, "add", "docs/architecture-proof.md")
+                _git(where, "commit", "-m", "docs: Prove the architecture directive")
+            return _git_out(where, "rev-parse", "HEAD").strip()
 
     runner = DeliveryRunner(
         workspace=workspace,
