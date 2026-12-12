@@ -23,6 +23,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import time
 
 import pytest
 
@@ -49,6 +50,67 @@ NEEDS_TOOL = (("dev-org ready-check", "gh"), ("dev-org tmux --apply", "tmux"))
 
 #: The repository the live commands read, as the commands themselves name it.
 REPO_LIVE = "roykollensvendsen/dev-org"
+
+#: How long one documented command may take before its own test fails (issue
+#: #511). The commands that read GitHub (`next`, `status`, `show`) can be slow
+#: on a loaded machine, so this is generous; but it is bounded, so a command
+#: that genuinely stalls fails its own test and lets the rest of the suite run
+#: instead of holding it past its wall-clock limit.
+COMMAND_TIMEOUT_S = 180.0
+
+
+def _kill_process_group(pid: int) -> None:
+    """Kill `pid`'s whole process group, ignoring a group that is already gone.
+
+    The documented command runs through the shell, and a shell that itself
+    starts a child (a `uv run` of a `dev-org check`, a curl) leaves that child
+    behind when only the shell is killed. Killing the group the command owns
+    (issue #511) takes every one of its children with it, so nothing a
+    documented command started outlives the test to hold the suite open.
+    """
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except ProcessLookupError, PermissionError:
+        return
+
+
+def _run(
+    command: str, *, env: dict[str, str] | None = None, timeout: float = COMMAND_TIMEOUT_S
+) -> subprocess.CompletedProcess[str]:
+    """Run one documented command, failing its own test if it runs past `timeout`.
+
+    The command runs in a process group of its own (`start_new_session`), the
+    way the project's own gate verification does. When it outruns the timeout
+    the whole group is killed before the test fails with the command named, so
+    a stalled command turns this test red within `timeout` seconds instead of
+    hanging the suite (issue #511).
+    """
+    with subprocess.Popen(  # noqa: S602 - the documented command under test
+        command,
+        shell=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=ROOT,
+        env=env,
+        start_new_session=True,
+    ) as proc:
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_process_group(proc.pid)
+            try:
+                proc.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            pytest.fail(
+                f"the documented command `{command}` did not finish within {timeout:g}s "
+                "and stalled its test (issue #511)"
+            )
+        # The command is done; take any child it left running in its group
+        # with it, so nothing outlives the test.
+        _kill_process_group(proc.pid)
+    return subprocess.CompletedProcess(command, proc.returncode, out, err)
 
 
 def pages() -> list[pathlib.Path]:
@@ -146,13 +208,11 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 
             # cache where it is, so the isolated HOME does not refetch it.
             env.setdefault("UV_CACHE_DIR", str(pathlib.Path("~/.cache/uv").expanduser()))
             env.pop("TMUX", None)
-            r = subprocess.run(  # noqa: S602 - the documented command under test
-                command, shell=True, capture_output=True, text=True, cwd=ROOT, env=env, check=False
-            )
+            r = _run(command, env=env)
             got = (r.stdout + r.stderr).strip()
             assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
         return
-    r = subprocess.run(command, shell=True, capture_output=True, text=True, cwd=ROOT, check=False)  # noqa: S602
+    r = _run(command)
     got = (r.stdout + r.stderr).strip()
     got_lines = got.splitlines()
     # `dev-org status` and `dev-org next` read the live board, so the issues
@@ -322,3 +382,22 @@ def test_ctrl_c_in_a_watch_command_exits_130_with_no_traceback() -> None:
     assert proc.returncode == 130, f"an interrupted follow must exit 130:\nstderr:\n{err}"
     assert "Traceback" not in err, f"an interrupted follow printed a traceback:\n{err}"
     assert "KeyboardInterrupt" not in err
+
+
+def test_a_documented_command_past_its_timeout_fails_its_own_test_without_hanging() -> None:
+    """#511 AC: a command that runs past the timeout turns its test red early.
+
+    The concrete bug was a documented command spending over ten minutes on a
+    GitHub call, none of the subprocess calls carrying a timeout, and the suite
+    hitting its wall-clock limit without finishing. This pins the behaviour the
+    acceptance asks for: a command that outruns the timeout fails within the
+    timeout, names the command, and does not hold the suite. A short timeout on
+    a command that sleeps far past it is the cheapest command that would have
+    hung before.
+    """
+    started = time.monotonic()
+    with pytest.raises(pytest.fail.Exception, match=r"`sleep 30` did not finish within 1"):
+        _run("sleep 30", timeout=1)
+    elapsed = time.monotonic() - started
+    # It must fail within the timeout, not after the command finishes.
+    assert elapsed < 10, f"a timed-out command must fail promptly, took {elapsed:.1f}s"
