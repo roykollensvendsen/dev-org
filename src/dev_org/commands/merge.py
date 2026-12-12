@@ -19,6 +19,7 @@ from dev_org.core.merge import (
     risk_from_declaration,
     risk_from_labels,
 )
+from dev_org.core.protected_paths import any_protected
 from dev_org.core.risk import RiskClassifier
 
 if TYPE_CHECKING:
@@ -173,6 +174,7 @@ def _merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
             {
                 **raw,
                 "risk": _decided_risk(paths, labels, str(raw.get("body") or "")),
+                "protected": bool(any_protected(paths)),
                 "review_present": review_present,
                 "approvals": approvals,
                 "blocking_findings": blocking,

@@ -60,6 +60,8 @@ def work(args: argparse.Namespace) -> int:
         max_concurrent=int(getattr(args, "max_concurrent", 2)),
         measure_delivery=service._delivery_work_measure(args.repo),
         tmux_tick=service._tmux_tick,
+        merge_pass=service._loop_merge_pass(args.repo),
+        blockage_check=service._loop_blockage_check(args.repo),
     )
     if getattr(args, "loop", False):
         return _run_loop(args, loop)

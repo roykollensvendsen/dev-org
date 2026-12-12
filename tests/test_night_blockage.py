@@ -1116,16 +1116,20 @@ def test_dedup_runs_in_the_cycle_before_the_merge_and_loop_checks() -> None:
     """t-GH-601 AC3: only the cycler reaches the merge pass and the loop check.
 
     The dedup opens every cycle and the script's startup, and the merge pass runs
-    only after it, so a restarted watch is never a second processor of a PR. The
-    regression probes the ordering in the main loop: ``dedupe_watch`` precedes
-    ``ensure_loop_healthy`` and ``merge_green_prs``, and appears once at startup
-    before the loop.
+    only after it, so a restarted watch is never a second processor of a PR. With
+    t-GH-462 the watch no longer merges — the loop owns the merge pass — so the
+    step the dedup must precede in the cycle is the watch's heartbeat keep-alive
+    (``merge_owned_by_loop``), which refreshes the merge-pass heartbeat for the
+    health screen; ``merge_green_prs`` no longer exists here. The regression
+    probes the ordering in the main loop: ``dedupe_watch`` precedes
+    ``ensure_loop_healthy`` and ``merge_owned_by_loop``, and appears once at
+    startup before the loop.
     """
     watch = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8")
     loop = watch.split("while true; do", 1)[1].split("\ndone", 1)[0]
     assert "dedupe_watch" in loop
     assert loop.index("dedupe_watch") < loop.index("ensure_loop_healthy")
-    assert loop.index("dedupe_watch") < loop.index("merge_green_prs")
+    assert loop.index("dedupe_watch") < loop.index("merge_owned_by_loop")
     # Startup dedup also runs before the cycle begins.
     startup = watch.split("--health", 1)[1] if "--health" in watch else watch
     assert "dedupe_watch" in startup

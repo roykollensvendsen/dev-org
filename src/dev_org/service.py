@@ -82,7 +82,9 @@ from dev_org.core.log import (
     make_record,
     measure_delivery_work,
 )
+from dev_org.core.merge import MergeService, MergeStateStore, make_merge_policy
 from dev_org.core.message_channel import MessageChannel
+from dev_org.core.protected_paths import any_protected
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.session_registry import SessionRegistry
@@ -485,6 +487,183 @@ def _loop_event_sink(
                 return
 
     return sink
+
+
+def _loop_merge_pass(repo: str) -> Callable[[], str]:
+    """The loop's own merge pass, wired to run one at-a-time merge per cycle.
+
+    t-GH-462: the loop runs its own merge step each round instead of a
+    separate night-watch process. Returns a callable that runs one
+    ``MergeService.run_once`` pass — the same gate machinery as the
+    ``dev-org merge`` command (#387) — against the live repository, and
+    returns a one-line human reason for what it did (or did not) merge. The
+    pass merges at most one PR per round, rebases a BEHIND candidate before
+    arming, and never arms a protected-class, needs:human, or person's PR:
+    the guards from ``core/merge.py`` are exactly the ones used here.
+
+    The loop has already passed its shadow/canary period (issue 462 is its
+    deploy), so this service runs armed, not in shadow. Wiring the concrete
+    adapter is this seam's job (ADR-DEV-012); the ``BoardLoop`` only knows
+    the callable it is handed.
+    """
+
+    def _pass() -> str:
+        app_id = _read_key("GITHUB_APP_ID")
+        if not app_id or not PEM_FILE.exists():
+            return "merge skipped: the GitHub App id or key is missing"
+        adapter = GitHubAdapter(app_id=int(app_id), private_key_path=PEM_FILE, repo=repo)
+        gateway = GatewayService(
+            board=adapter,
+            git=adapter,
+            merge=adapter,
+            policy=make_merge_policy(),
+            ownership=lambda: True,
+        )
+        service = MergeService(gateway=gateway, store=MergeStateStore(), on_event=_merge_event_sink())
+        try:
+            snapshots = _loop_merge_snapshots(adapter)
+        except Exception as error:  # noqa: BLE001 - a read failure must not arm anything or stop the loop
+            return f"merge skipped: the pull requests cannot be read: {error}"
+        decision = service.run_once(snapshots)
+        return decision.reason
+
+    return _pass
+
+
+def _loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
+    """Read the open PRs and shape them with the merge gates' facts.
+
+    Mirrors the ``dev-org merge`` command's snapshot builder, so the loop
+    sees exactly the gates ``core/merge.py`` decides on: risk, reviews, the
+    protected class, required checks, and strict up-to-date. A protected PR
+    is never handed to the arming gate as armable — its ``protected`` fact is
+    set from the changed paths (DEL-R22).
+    """
+    protection = adapter.branch_protection()
+    snapshots: list[dict[str, object]] = []
+    for raw in adapter.list_open_prs():
+        number = str(raw.get("number") or "")
+        try:
+            reviews = adapter.pr_reviews(pr=number)
+        except Exception:  # noqa: BLE001 - no review evidence means no review
+            reviews = []
+        try:
+            paths = adapter.pr_files(pr=number)
+        except Exception:  # noqa: BLE001 - an unreadable diff cannot raise the class
+            paths = []
+        # ``**raw`` carries the labels into the merge decision's mapping so
+        # its own label gates (risk fallback, needs:human) see them; this
+        # snapshot only adds the enriched review and protection facts.
+        review_present = False
+        approvals = 0
+        blocking = 0
+        for review in reviews:
+            state = str(review.get("state") or "").upper()
+            if state in {"APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"}:
+                review_present = True
+            if state == "APPROVED":
+                approvals += 1
+            if state == "CHANGES_REQUESTED" or bool(review.get("blocking")):
+                blocking += 1
+        snapshots.append(
+            {
+                **raw,
+                "protected": bool(any_protected(paths)),
+                "review_present": review_present,
+                "approvals": approvals,
+                "blocking_findings": blocking,
+                "required_checks": bool(protection.get("required_checks")),
+                "strict_up_to_date": bool(protection.get("strict")),
+            }
+        )
+    return snapshots
+
+
+def _merge_event_sink() -> Callable[[str, dict[str, object]], None]:
+    """Append merge decisions to the same trace ``dev-org follow`` reads."""
+    trace = CONFIG_DIR / "follow.jsonl"
+
+    def sink(event_type: str, payload: dict[str, object]) -> None:
+        try:
+            trace.parent.mkdir(parents=True, exist_ok=True)
+            with trace.open("a", encoding="utf-8") as handle:
+                handle.write(
+                    json.dumps(
+                        {
+                            "event_type": event_type,
+                            "task_id": "",
+                            "source": "dev-org-merge",
+                            "occurred_at": datetime.now(UTC).isoformat(),
+                            "payload": payload,
+                        }
+                    )
+                    + "\n"
+                )
+        except OSError:
+            return
+
+    return sink
+
+
+def _loop_blockage_check(repo: str) -> Callable[[], bool]:
+    """The loop's own blockage check: writes the operator's BLOCKED notice.
+
+    t-GH-462: the loop detects a grind itself — an aborted delivery, a full
+    disk, a run of failed deliveries — each round instead of relying on the
+    night watch. Runs the same ``scripts/night-blockage.sh`` the watch and
+    the 30-minute health cron use, so the detection and the operator's
+    message cannot drift. Returns whether a blockage is now active (the
+    script's exit code: 0 = clear, 1 = BLOCKED written). Best-effort: a
+    failure to run the check is reported as ``no blockage`` rather than
+    stopping the loop.
+    """
+    del repo  # the blockage script reads the rig, not this repository's name
+    scripts = _repo_scripts()
+    script = scripts / "night-blockage.sh" if scripts else None
+
+    def _check() -> bool:
+        if script is None or not script.exists():
+            return False
+        bash = shutil.which("bash")
+        if bash is None:
+            return False
+        try:
+            result = subprocess.run(  # noqa: S603 - our own literal script path and arguments
+                [bash, str(script)],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=60,
+            )
+        except Exception:  # noqa: BLE001 - a failed check is not a blockage to act on
+            return False
+        return result.returncode != 0
+
+    return _check
+
+
+def _repo_scripts() -> pathlib.Path | None:
+    """The checkout's ``scripts`` directory, or None when it cannot be found.
+
+    ``night-blockage.sh`` lives in the repository, not the installed package,
+    so the loop locates it from the git root that contains this module (the
+    same source the ``checkout_staleness`` guard resolves). None when the dir
+    is not a git checkout.
+    """
+    git = shutil.which("git")
+    if git is None:
+        return None
+    here = pathlib.Path(__file__).resolve().parent
+    done = subprocess.run(  # noqa: S603 - git with our own arguments
+        [git, "-C", str(here), "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if done.returncode != 0 or not done.stdout.strip():
+        return None
+    return pathlib.Path(done.stdout.strip()) / "scripts"
 
 
 def _delivery_work_measure(

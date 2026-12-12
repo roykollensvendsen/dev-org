@@ -73,6 +73,32 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   class files or to a manual rebase outside the watch; a conflict on any other
   file stays a documented blockage with its quiet window.
 
+- The loop runs its own merge pass and blockage check each round, so the
+  night watch is retired as the merger (issue #462, epic #198). The
+  `BoardLoop` now takes an optional `merge_pass` and `blockage_check`
+  contract, both anonymous to the core (ADR-DEV-012): the CLI wires the first
+  to one `MergeService.run_once` pass — the same gate machinery as
+  `dev-org merge` (#387) — and the second to `scripts/night-blockage.sh`. Each
+  cycle the loop rebases a BEHIND own delivery, merges at most one green PR
+  per round, never arms a protected-class, `needs:human`, or person's PR, and
+  writes the operator's BLOCKED notice on a grind, without a separate watch
+  process. A protected-class change is now a first-class hold in
+  `core/merge.py` (DEL-R22): `PullRequest` carries `protected`, and the pass
+  skips (never arms) it, so the operator's `dev-org approve` is the only
+  auto-merge release. The watch keeps the loop-health and gh-self-heal it
+  does not cover, but no longer merges.
+
+- The night watch's merge pass heartbeats and self-restarts on silence (issue
+  #580): a merge pass that goes quiet past a bound, while the rig is not
+  blocked and open non-draft PRs exist, is a fault the watch restarts itself
+  on, so a silent merge step can no longer sit unnoticed behind a live
+  process. `dev-org health` reads the same heartbeat file to answer "when did
+  the merge pass last run?" and flags a silent pass red, and every per-cycle
+  child call (the blockage check, the PR scans and the rebases) runs under a
+  bounded timeout so a hung child cannot stall the cycle silently. With the
+  loop now owning the merge pass (issue #462), the heartbeat is written by
+  the loop's own pass and the self-restart reconciles the watch around it.
+
 - dev-org can drive a TrajRL machine through its own pinned copy of the
   vendor program (issue #348, epic #198). The TrajRL shebang is not a Python
   dependency (it only wraps the same CLI and has no licence yet); dev-org
@@ -91,31 +117,6 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   figure for a machine's cost was measured. `service.build_trajrl_sandbox`
   is the caller-side factory that wraps the adapter (ADR-DEV-012: the core
   knows only `SandboxIO`).
-- The watch's merge pass heartbeats and self-restarts on silence (issue #580).
-  The merge pass — the step that keeps open non-draft delivery PRs behind on
-  main and merges the green ones — had no tripwire: on 2026-12-09 it ran
-  nothing from 15:42 to 19:52 while PR #577 sat behind with green checks, and
-  no check said so, because only process aliveness was probed. The watch now
-  writes a heartbeat (``night-watch-heartbeat``, one field per line like
-  ``loop-code-state``) after every merge pass into its own state; a health
-  check treats a pass silent for more than a bound (15 minutes by default)
-  while the watch is not blocked and open non-draft PRs exist as a fault —
-  the watch restarts itself and the silence is logged loudly to
-  night-watch.log and recorded on the self-heal report the morning scan reads.
-  The self-restart reconciles the same state as today's start (a fresh
-  heartbeat), never kills the delivery loop, and the fresh pass re-merges one
-  PR at a time, still never touching a draft or a protected PR (both gates
-  live in the pass itself). `dev-org health` answers "when did the watch's
-  merge pass last run?" from the same heartbeat file and flags a silent pass
-  red ("MERGE SILENT:"). The watch's per-cycle child calls — the blockage
-  check, the PR scans and the rebases — now all run under a bounded timeout in
-  the heartbeat state, so a hung child (the 2026-12-10 night-blockage.sh)
-  cannot stall the cycle silently, and the heartbeat names the longest running
-  call. The blockage notice's ``Resume`` first step, `scripts/night-rescue.sh`,
-  now exists: it reconciles the rig before a fresh watch (consuming a stale
-  stop-marker, clearing the blocked notice only once the night's own check
-  agrees the state is healthy), without ever killing the loop or removing
-  work.
 - `dev-org issue-check` is the write-path gate for the slice grammar (issue
   #566): it reports the grammar faults of one body with the loop's own words
   and exits non-zero when the body is not grammar-valid, so a malformed body

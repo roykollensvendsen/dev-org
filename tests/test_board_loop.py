@@ -118,6 +118,95 @@ def test_the_loop_picks_and_delivers_the_one_clear_issue():
     assert recorded.started == ["1"]
 
 
+def test_the_loop_runs_its_merge_pass_once_per_cycle():
+    """t-GH-462 AC1: the loop's merge pass is one of its own steps per round.
+
+    The loop runs a merge pass every cycle — before it picks new work — so it
+    merges its own green deliveries (rebasing a BEHIND one, one PR at a time)
+    without a separate night-watch process. Each cycle runs the pass exactly
+    once; the events name the pass for the audit trail.
+    """
+    merges: list[object] = []
+    recorded = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("1")],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        merge_pass=lambda: merges.append("ran") or "ok",
+        blockage_check=lambda: True,
+    )
+
+    run_with(loop, [], max_cycles=2)
+
+    assert len(merges) == 2  # once per cycle
+    types = [event_type for event_type, _ in recorded.events]
+    assert types.count("loop.merge") == 2
+    assert types.count("loop.blockage") == 2
+
+
+def test_the_loop_runs_no_merge_pass_when_none_is_wired():
+    """The merge pass is an optional contract: a loop without it works as before.
+
+    ``merge_pass`` being None means the loop does no merging at all — nothing
+    runs and no merge events are emitted — so embedders that do not drive a
+    promotion surface keep the old behaviour (ADR-DEV-012, an optional hook).
+    """
+    loop, recorded, sleeps = make_loop([issue("1")])
+
+    deliveries = run_with(loop, sleeps, max_cycles=1)
+
+    assert deliveries == 1
+    assert not any(event_type == "loop.merge" for event_type, _ in recorded.events)
+
+
+def test_a_raising_merge_pass_never_stops_the_loop():
+    """t-GH-462 AC4: a failed merge pass is journaled, the cycle carries on.
+
+    Merging is a promotion step, never a reason the loop cannot pick or
+    deliver: a pass that raises is recorded as ``loop.merge_failed`` and the
+    selection still runs, so a gh hiccup does not silently stop the night.
+    """
+    recorded = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("1")],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        merge_pass=lambda: (_ for _ in ()).throw(RuntimeError("gh is unreachable")),
+    )
+
+    deliveries = run_with(loop, [], max_cycles=1)
+
+    assert deliveries == 1
+    assert recorded.started == ["1"]
+    assert any(event_type == "loop.merge_failed" for event_type, _ in recorded.events)
+
+
+def test_the_loop_notices_a_blockage_each_round():
+    """t-GH-462 AC3: the blockage check still runs every round in the loop.
+
+    The loop writes the operator's BLOCKED notice itself, so grinding, disk,
+    and aborted branches surface as a BLOCKED notice even without the night
+    watch. Each cycle reports whether a blockage is active; a true one is
+    named on the ``loop.blockage`` event.
+    """
+    recorded = Recorded()
+    blocked_sat = {"active": False}
+    loop = BoardLoop(
+        fetch=lambda: [issue("1")],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        blockage_check=lambda: blocked_sat["active"],
+    )
+
+    run_with(loop, [], max_cycles=1)
+    blocked_sat["active"] = True
+    run_with(loop, [], max_cycles=1)
+
+    events = [payload for event_type, payload in recorded.events if event_type == "loop.blockage"]
+    assert events[0] == {"blocked": False}
+    assert events[1] == {"blocked": True}
+
+
 def test_a_newly_unblocked_high_priority_issue_wins_the_next_cycle():
     """A blocked high band never hides other work; once it clears it wins.
 

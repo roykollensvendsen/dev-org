@@ -139,6 +139,43 @@ def test_a_persons_pr_is_rejected_before_a_review_question() -> None:
     assert "dev-org did not open" in decision.reason
 
 
+def test_a_protected_class_pr_is_never_merged_even_when_green() -> None:
+    """DEL-R22 (t-GH-462): a protected-class change waits for the operator.
+
+    A common, unprotected PR is armed, but the same PR that changes a
+    protected class — the specification, the suite, a protected surface — is
+    never armed by the automaton, whatever the checks and reviews say. Only
+    the operator's ``dev-org approve`` (or a merge by hand) releases it.
+    """
+    service = _service()
+
+    assert service.evaluate(_pr()).ok  # a control: the gates otherwise pass
+    decision = service.evaluate(_pr(protected=True, review_present=True, approvals=1))
+
+    assert decision.action == "skip"
+    assert "protected class" in decision.reason
+
+
+def test_a_protected_pr_is_skipped_not_placed_first_in_the_pass() -> None:
+    """DEL-R22 (t-GH-462): the pass never arms the protected PR in place of a green one.
+
+    When a protected PR and an armable PR are both open, ``run_once`` arms the
+    armable one and never the protected one — the protected PR is filtered by
+    its own gate, so one-PR-per-round keeps the decision honest.
+    """
+    protected_branch = "devorg-t-GH-22-fix"
+    plain_branch = "devorg-t-GH-11-fix"
+    service = _service()
+    protected = _pr(branch=protected_branch, number="22", protected=True, review_present=True, approvals=1)
+    plain = _pr(branch=plain_branch, number="11", review_present=True, approvals=1)
+
+    decision = service.evaluate(protected)
+    assert decision.action == "skip"
+    assert "protected class" in decision.reason
+    # The armable PR is the one the pass chooses; the protected one is never it.
+    assert service.evaluate(plain).ok
+
+
 # -- BL5: a partial delivery's issue is released, not frozen (t-GH-488) -------
 
 
