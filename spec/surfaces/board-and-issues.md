@@ -537,6 +537,8 @@ The next attempt on #16 goes on from the branch of draft pull request #19.
 
 **BOARD-R49** `target` The operator may ask for a split before any attempt, by adding `needs:split` to an issue. dev-org then has a session write the proposal of BOARD-R29 as a `split` note, and starts no delivery of that issue. `dev-org approve` carries it out as BOARD-R30 says. When no part keeps the issue, it loses `ready` and gets a `## Split into` list of its parts. Today: `dev-org approve` carries out such a split, but the proposal comes from a person's session, not from dev-org.
 
+**BOARD-R52** `target` dev-org proposes a split by itself when an issue is too large for one delivery, before any attempt. An open delivery that breaks a count of BOARD-R5, or that is marked `ready` with more than three acceptance criteria, gets `needs:split` from dev-org, and BOARD-R49 then runs as if the operator had asked: a session writes the proposal of BOARD-R29 as a `split` note, and no delivery of the issue starts. The split is carried out only by the operator's `dev-org approve` (OD-BOARD-10), so the yes stays the operator's. dev-org proposes once per issue, and an operator who takes `needs:split` off keeps the issue whole. Today: nothing proposes a split; on 13 December the operator asked an outside session to split #646, which had five criteria (#755).
+
 ### Epics
 
 **BOARD-R32** `target` An epic is an issue labelled `type:epic` and nothing else. Its title names an outcome someone can check. Its body has `## Outcome`, one sentence, and `## Done when`, plain bullets that say how. It has no boxes, no file list, no priority, no `ready` and no card. Today: one open epic is named by 83 issues, 49 of them open, and its outcome cannot be checked. See BOARD-E3.
