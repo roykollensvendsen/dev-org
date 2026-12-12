@@ -821,6 +821,18 @@ mutation($project: ID!, $text: String!) {
         data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
         return bool(data.get("merged") or data.get("merged_at"))
 
+    def merged_pull_request(self, *, pr: str) -> dict[str, object] | None:
+        """The merge commit of a merged PR, or None when it has not merged.
+
+        GitHub's PR object names ``merge_commit_sha`` only once the PR has
+        been merged, so the caller can tell a merge (and its commit) from a
+        closure without merging itself.
+        """
+        data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
+        if not (data.get("merged") or data.get("merged_at")):
+            return None
+        return {"merged": True, "merge_commit": str(data.get("merge_commit_sha") or "")}
+
     def pr_merge_status(self, *, pr: str) -> dict[str, object]:
         """Whether one PR can still merge, as GitHub sees it.
 

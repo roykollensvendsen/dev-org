@@ -85,6 +85,21 @@ DEFAULT_STATE_PATH = forms.config_dir() / "merge-state.json"
 
 
 @dataclass(frozen=True)
+class MergedPullRequest:
+    """Whether a PR the service armed has merged, and its merge commit.
+
+    Read at the adapter edge when a previously armed PR has left the open
+    list, so the pass can tell a merge from a closure. ``merged`` is what the
+    gateway positively confirms: only that is written down as ``pr.merged``.
+    ``merge_commit`` is the merge commit's SHA, for the event the catalogue
+    names.
+    """
+
+    merged: bool = False
+    merge_commit: str = ""
+
+
+@dataclass(frozen=True)
 class MergeStatus:
     """Whether GitHub can still merge one PR, read at the adapter edge.
 
@@ -311,6 +326,7 @@ class MergeState:
     shadow_rounds: int = DEFAULT_SHADOW_ROUNDS
     rounds_completed: int = 0
     armed_pr: str | None = None
+    armed_rule: str = ""
     last_main_sha: str = ""
     last_action: str = ""
     updated_at: str = ""
@@ -331,6 +347,7 @@ class MergeState:
             "shadow_rounds": self.shadow_rounds,
             "rounds_completed": self.rounds_completed,
             "armed_pr": self.armed_pr,
+            "armed_rule": self.armed_rule,
             "last_main_sha": self.last_main_sha,
             "last_action": self.last_action,
             "updated_at": self.updated_at,
@@ -344,6 +361,7 @@ class MergeState:
             shadow_rounds=_as_int(data.get("shadow_rounds"), DEFAULT_SHADOW_ROUNDS),
             rounds_completed=_as_int(data.get("rounds_completed"), 0),
             armed_pr=str(data["armed_pr"]) if data.get("armed_pr") else None,
+            armed_rule=str(data.get("armed_rule") or ""),
             last_main_sha=str(data.get("last_main_sha") or ""),
             last_action=str(data.get("last_action") or ""),
             updated_at=str(data.get("updated_at") or ""),
@@ -427,6 +445,16 @@ class MergeGateway(Protocol):
 
     def pr_merged(self, *, pr: str) -> bool:
         """Whether a PR has merged."""
+        ...
+
+    def merged_pull_request(self, *, pr: str) -> Mapping[str, object] | MergedPullRequest | None:
+        """The merge facts of a previously armed PR, or None when it is not merged.
+
+        Called when a PR the service armed has left the open list, so the pass
+        can write one ``pr.merged`` event for a merge -- never for a closure.
+        Returns None (or ``merged=False``) when the PR is not known to be
+        merged, and the ``merge_commit`` otherwise.
+        """
         ...
 
     def main_head_sha(self) -> str:
@@ -779,6 +807,7 @@ class MergeService:
         }
         self._arm(pr, context)
         self.state.armed_pr = pr.number
+        self.state.armed_rule = self._merge_rule(pr)
         self.state.last_main_sha = main_sha or self.state.last_main_sha
         message = f"armed auto-merge for PR #{pr.number}: {decision.reason}"
         self.state.last_action = message
@@ -864,7 +893,7 @@ class MergeService:
         if self.state.armed_pr:
             previous = next((pr for pr in open_prs if pr.number == self.state.armed_pr), None)
             if previous is None:
-                merged_since = self._pr_merged(self.state.armed_pr)
+                merged_since = self._tend_ended(self.state.armed_pr)
             elif previous.auto_merge_armed:
                 waiting = self._tend_armed(previous)
                 if waiting is not None:
@@ -969,6 +998,79 @@ class MergeService:
             if callable(method):
                 return bool(method(pr=pr))
         return True
+
+    def _tend_ended(self, pr: str) -> bool:
+        """Clear a gone armed PR and, when it merged, write the one ``pr.merged``.
+
+        A previously armed PR that has left the open list ended in one of two
+        ways: it merged, or it was closed without merging. Only a positively
+        confirmed merge is written down -- as exactly one ``pr.merged`` event
+        carrying the merge commit, the actor and the rule the catalogue names.
+        Returns whether the PR merged (so the caller knows the next candidate
+        must be rebased on the new main). The armed PR is cleared either way,
+        so the next pass never rewrites the same merge.
+        """
+        merged = self._merged_facts(pr).merged
+        if merged:
+            self._record_self_merged(pr)
+        return merged
+
+    def _merged_facts(self, pr: str) -> MergedPullRequest:
+        """The adapter's word on a gone armed PR; unmerged unless confirmed."""
+        method = getattr(self.gateway, "merged_pull_request", None)
+        if not callable(method):
+            return MergedPullRequest(merged=self._pr_merged(pr))
+        try:
+            raw = method(pr=pr)
+        except Exception as error:  # noqa: BLE001 - an unreadable PR must not stop the pass
+            _LOG.warning("merge facts of PR #%s unreadable: %s", pr, error)
+            return MergedPullRequest(merged=self._pr_merged(pr))
+        if isinstance(raw, MergedPullRequest):
+            return raw
+        if isinstance(raw, Mapping):
+            return MergedPullRequest(
+                merged=bool(raw.get("merged")),
+                merge_commit=str(raw.get("merge_commit") or ""),
+            )
+        return MergedPullRequest(merged=self._pr_merged(pr))
+
+    def _record_self_merged(self, pr: str) -> None:
+        """Write the one ``pr.merged`` event for a PR the service armed.
+
+        The payload carries the four facts the catalogue names for a merge:
+        the pull request, the merge commit, who merged it (dev-org, since the
+        loop armed the auto-merge) and the rule that armed it. ``rule`` falls
+        back to the standing green rule when a pass ended without recording
+        one.
+        """
+        merge_commit = self._merge_commit(pr)
+        rule = self.state.armed_rule or "green_complete_unprotected"
+        message = f"PR #{pr} merged by dev-org"
+        self.state.last_action = message
+        self._record(
+            "pr.merged",
+            {"pr": pr, "merge_commit": merge_commit, "by": "dev-org", "rule": rule},
+            message,
+        )
+
+    def _merge_commit(self, pr: str) -> str:
+        """The merge commit SHA of a merged PR the service had armed."""
+        facts = self._merged_facts(pr)
+        if facts.merged:
+            return facts.merge_commit
+        return ""
+
+    def _merge_rule(self, pr: PullRequest) -> str:
+        """The ``pr.merged`` rule that a PR armed by this pass will carry.
+
+        A loop-armed PR is dev-org's own merge of a green, complete change:
+        the ``green_complete_unprotected`` rule. A protected class that the
+        operator granted autonomous merging is treated as approved by the
+        operator and carries the ``operator_approved`` rule.
+        """
+        if pr.protected:
+            return "operator_approved"
+        return "green_complete_unprotected"
 
     def _main_sha(self, prs: Sequence[PullRequest]) -> str:
         """The base head, from a PR snapshot or the gateway when available."""
@@ -1184,6 +1286,7 @@ __all__ = [
     "MergeService",
     "MergeState",
     "MergeStateStore",
+    "MergedPullRequest",
     "PullRequest",
     "RiskClass",
     "higher_risk",

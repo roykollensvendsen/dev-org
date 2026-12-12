@@ -203,6 +203,16 @@ class GatewayService:
         """Whether one PR has merged."""
         return bool(self._merge_adapter().pr_merged(pr=pr))
 
+    def merged_pull_request(self, *, pr: str) -> dict[str, object] | None:
+        """The merge facts of a merged PR, or None when it has not merged."""
+        method = getattr(self._merge_adapter(), "merged_pull_request", None)
+        if not callable(method):
+            return {"merge_commit": ""} if self.pr_merged(pr=pr) else None
+        raw = method(pr=pr)
+        if raw is None:
+            return None
+        return dict(raw)
+
     def pr_merge_status(self, *, pr: str) -> dict[str, object]:
         """Whether one PR can still merge: its merge state and failed required checks."""
         return dict(self._merge_adapter().pr_merge_status(pr=pr))

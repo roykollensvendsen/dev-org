@@ -149,6 +149,13 @@ class GitHubDirAdapter:
         """Whether the pull request has merged."""
         return self.read_pr(number).get("state") == STATE_MERGED
 
+    def merged_pull_request(self, *, pr: str) -> dict[str, object] | None:
+        """The merge commit of a merged pull request, or None when it has not merged."""
+        record = self.read_pr(pr)
+        if record.get("state") != STATE_MERGED:
+            return None
+        return {"merged": True, "merge_commit": str(record.get("merge_commit") or "")}
+
     def pr_files(self, number: str) -> list[str]:
         """The paths the pull request's branch changes over the remote's main."""
         record = self.read_pr(number)
@@ -221,6 +228,7 @@ class GitHubDirAdapter:
             head = _git(["rev-parse", "HEAD"], cwd=clone)
         merge_commit = head.stdout.strip()
         record["state"] = STATE_MERGED
+        record["merge_commit"] = merge_commit
         self._dump_json(self.pulls_dir / f"{number}.json", record)
         self._append_write("pr_merge", int(number), {"branch": branch, "merge_commit": merge_commit})
         return merge_commit

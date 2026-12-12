@@ -23,6 +23,7 @@ from __future__ import annotations
 import dataclasses
 
 from dev_org.core.merge import (
+    MergeGateway,
     MergePolicy,
     MergeService,
     MergeState,
@@ -580,3 +581,95 @@ def test_a_partial_pr_with_no_release_gateway_is_skipped_not_released() -> None:
 
     assert decision.action == "skip"
     assert "never armed" in decision.reason
+
+
+# -- a pulled-through merge writes exactly one pr.merged (t-GH-733) -----------
+
+
+class _MergingGateway(_PassGateway):
+    """A gateway whose gone armed PR merged, carrying back its merge commit."""
+
+    def __init__(self, merge_commit: str) -> None:
+        super().__init__()
+        self.merge_commit = merge_commit
+
+    def pr_merged(self, *, pr: str) -> bool:  # noqa: ARG002 - the armed PR is gone and merged
+        return True
+
+    def merged_pull_request(self, *, pr: str) -> dict[str, object]:  # noqa: ARG002
+        return {"merged": True, "merge_commit": self.merge_commit}
+
+
+def _recording_service(
+    gateway: MergeGateway,
+    state: MergeState | None = None,
+) -> tuple[MergeService, list[tuple[str, dict[str, object]]]]:
+    """A merge pass on ``gateway`` that records every emitted event."""
+    events: list[tuple[str, dict[str, object]]] = []
+    service = MergeService(
+        gateway=gateway,  # type: ignore[arg-type]
+        policy=MergePolicy(require_branch_protection=False),
+        shadow_rounds=0,
+        state=state,
+        on_event=lambda event_type, payload: events.append((event_type, payload)),
+    )
+    return service, events
+
+
+def _merge_commit() -> str:
+    """A commit SHA shape the catalogue's type table accepts."""
+    return "a" * 40
+
+
+def test_a_pr_the_service_armed_is_written_down_as_exactly_one_pr_merged() -> None:
+    """t-GH-733 AC1: a gone, merged armed PR gives one ``pr.merged``, once.
+
+    The loop armed the PR in a previous pass and GitHub merged it once its
+    checks passed; this pass watches that PR leave the open list and writes the
+    single ``pr.merged`` event the log page names, with the pull request, the
+    merge commit, who merged it and the rule the catalogue gives.
+    """
+    gateway = _MergingGateway(_merge_commit())
+    service, events = _recording_service(
+        gateway,
+        MergeState(armed_pr="11", armed_rule="green_complete_unprotected"),
+    )
+
+    decision = service.run_once([])
+
+    assert decision.action == "skip"  # nothing new to arm, the merge is settled
+    merged = [payload for kind, payload in events if kind == "pr.merged"]
+    assert len(merged) == 1
+    assert merged[0] == {
+        "pr": "11",
+        "merge_commit": _merge_commit(),
+        "by": "dev-org",
+        "rule": "green_complete_unprotected",
+    }
+    assert service.state.armed_pr is None  # the merge is cleared, never rewritten
+
+    # The next pass over the same settled facts writes nothing new.
+    events.clear()
+    service.run_once([])
+    assert [kind for kind, _ in events] == []
+
+
+def test_a_wait_on_the_same_pr_writes_no_new_rows() -> None:
+    """t-GH-733 AC2: a waiting pass adds no event while PR and state stay.
+
+    Each pass while the armed PR is still merging (present, armed, cleanly
+    mergeable) merely waits, and writes nothing new -- so the live log is not
+    filled with a fresh row on every pass when nothing changed.
+    """
+    gateway = _StatusGateway({"11": {"state": "clean", "failed_checks": []}})
+    service, events = _recording_service(
+        gateway,
+        MergeState(armed_pr="11", armed_rule="green_complete_unprotected"),
+    )
+    pr = _pr(auto_merge_armed=True)
+
+    for _ in range(3):
+        decision = service.run_once([pr])
+        assert decision.action == "wait"
+        assert events == []  # nothing recorded, and the pass waits each time
+        assert service.state.armed_pr == "11"
