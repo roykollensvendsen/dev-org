@@ -14,6 +14,7 @@ the story's events for #11 — all through ``dev-org start --once``
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
     import pathlib
 
 from dev_org import cli, service
+from dev_org.commands import show as show_module
 from dev_org.core.log import FileLogStore
 from dev_org.gateway.board_dir import BOARD_DIR_ENV
 from dev_org.gateway.clock import CLOCK_ENV, Clock
@@ -484,6 +486,53 @@ def test_the_story_engine_script_gives_the_story_log_for_11(seam: types.SimpleNa
     assert kinds_removed == {"local_branch", "remote_branch"}
 
 
+def test_the_fixture_merge_history_is_linear_and_dev_org_is_its_committer(
+    seam: types.SimpleNamespace,
+) -> None:
+    """GIT-R9/GIT-R21: the merge is a rebase and every commit is dev-org's.
+
+    After the delivery merges, main on the fixture's bare remote reads as a
+    linear history: no merge commit is present (GIT-R21 is a rebase), and the
+    delivery commits were authored and committed by dev-org's GitHub identity,
+    never by whatever git identity the host or the fixture configured
+    (GIT-R9). The fixture here configures a ``dev-org test`` identity for its
+    own initial commit on main; the rebase must still land the two delivery
+    commits under dev-org, and main must stay strictly linear.
+    """
+    assert look(seam, cet(9, 0, 5)) == 0
+    assert look(seam, cet(9, 12, 5)) == 0
+    write_pr_checks(seam, 21, 6)
+    assert look(seam, cet(9, 20, 2)) == 0
+
+    # No merge commit anywhere on main: every commit has exactly one parent.
+    merge_commits = _git(None, "--git-dir", str(seam.remote), "log", "--merges", "--oneline", "main").strip()
+    assert merge_commits == ""
+    # The two delivery subjects landed on main, oldest first, in order.
+    subjects = _git(
+        None, "--git-dir", str(seam.remote), "log", "--reverse", "--format=%s", "main"
+    ).splitlines()
+    assert subjects[-2:] == [
+        "feat: Add shipping to the cart total",
+        "test: Cover a cart that qualifies for free shipping",
+    ]
+    # Every commit is authored and committed by dev-org (GIT-R9). The
+    # fixture's own initial commit ("dev-org test" <test@example.com>) is the
+    # only one that may differ, so the two delivery commits carry dev-org.
+    identities = _git(
+        None,
+        "--git-dir",
+        str(seam.remote),
+        "log",
+        "--reverse",
+        "--format=%an <%ae>|%cn <%ce>",
+        "main~2..main",
+    )
+    for line in identities.splitlines():
+        author, committer = line.split("|", 1)
+        assert author == "dev-org <dev-org@users.noreply.github.com>"
+        assert committer == author  # the rebase merge kept dev-org as committer
+
+
 # -- the created-record of DEL-R36 and the merge gate of DEL-R21 ---------------
 
 
@@ -633,6 +682,76 @@ def test_pushes_and_merges_land_in_the_bare_remote(seam: types.SimpleNamespace) 
         if line.strip()
     ]
     assert {line["write"] for line in writes} == {"pr_open", "pr_merge"}
+
+
+def test_show_json_carries_the_merged_pull_request(tmp_path, capsys) -> None:
+    """GIT-R26: ``show --json`` carries the issue's ``pull_request`` object.
+
+    The issue's ``dev-org.issue.v1`` object carries a ``pull_request`` member
+    of the shape ``dev-org.pull-request.v1``, drawn from the GitHub folder
+    seam: the merged state and the branch come from GitHub, and a value the
+    seam does not hold (the opener's identity) reads ``null`` (GIT-E17). No
+    git is needed: ``show`` reads the board issue and the seam's PR file.
+    """
+    issues_root = tmp_path / "board" / "issues"
+    issues_root.mkdir(parents=True)
+    (issues_root / "11.json").write_text(
+        json.dumps(
+            {
+                "external_id": "11",
+                "title": "The cart total includes shipping",
+                "state": "closed",
+                "labels": ["type:delivery"],
+                "body": "## Acceptance criteria\n\n- [ ] the cart total includes shipping\n",
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    github_dir = tmp_path / "github"
+    (github_dir / "pulls").mkdir(parents=True)
+    # PR #21 for issue #11's branch, already merged.
+    (github_dir / "pulls" / "21.json").write_text(
+        json.dumps(
+            {
+                "number": 21,
+                "title": "feat: Add shipping to the cart total",
+                "body": "",
+                "headRefName": "devorg/11-cart-total-shipping",
+                "isDraft": False,
+                "labels": [],
+                "state": "MERGED",
+                "comments": [],
+                "statusCheckRollup": [],
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    prev_dir = os.environ.get("DEVORG_GITHUB_DIR")
+    os.environ["DEVORG_GITHUB_DIR"] = str(github_dir)
+    try:
+        args = argparse.Namespace(issue="11", repo=f"local:{issues_root}", json=True, narrow=False)
+        assert show_module.show(args) == 0
+        body = json.loads(capsys.readouterr().out)
+        assert body["schema"] == "dev-org.issue.v1"
+        assert body["issue"] == 11
+        pr = body.get("pull_request")
+        assert pr is not None
+        assert pr["schema"] == "dev-org.pull-request.v1"
+        assert pr["number"] == 21
+        assert pr["issue"] == 11
+        assert pr["branch"] == "devorg/11-cart-total-shipping"
+        assert pr["merge"]["state"] == "merged"
+        # The seam does not hold the opener's identity: it reads null, never a guess.
+        assert pr["author"] is None
+    finally:
+        if prev_dir is None:
+            os.environ.pop("DEVORG_GITHUB_DIR", None)
+        else:
+            os.environ["DEVORG_GITHUB_DIR"] = prev_dir
 
 
 # -- the two folders of DEL-R28 ------------------------------------------------

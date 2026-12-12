@@ -13,6 +13,7 @@ BOARD-R41's table with a board double, in the pattern of ``test_approve.py``.
 from __future__ import annotations
 
 from dev_org.core.epic import CAP
+from dev_org.core.pull_request import check_object, merge_object, pull_request_object
 from dev_org.core.show import SCHEMA, show_object
 
 
@@ -197,3 +198,84 @@ def test_proposed_is_null_without_a_split_comment():
         proposed={"kind": "split", "read_first": "dev-org show 16", "answer_with": "dev-org approve 16"},
     )
     assert with_proposal["proposed"]["kind"] == "split"
+
+
+# -- the pull request object that show --json carries (GIT-R26) ---------------
+
+
+def test_pull_request_object_git_ok_carries_github_and_own_fields():
+    """GIT-E16: a read pull request names who opened and how it merged.
+
+    The GitHub-read fields (``author``, ``draft``, ``labels``, ``checks``,
+    ``merge``) and dev-org's own record (``number``, ``issue``, ``maker``,
+    ``commits``) land on one ``dev-org.pull-request.v1`` object.
+    """
+    obj = pull_request_object(
+        number=21,
+        issue=11,
+        read_at="2026-12-02T08:31:00Z",
+        github="ok",
+        maker="dev-org",
+        author="dev-org-app[bot]",
+        title="feat: Add shipping to the cart total",
+        branch="devorg/11-cart-total-shipping",
+        protected=[],
+        outcome="complete",
+        draft=False,
+        labels=[],
+        last_line="closes",
+        checks=check_object(state="passed", passed=6, total=6, duration_s=462, failed=[]),
+        merge=merge_object(
+            state="merged",
+            at="2026-12-02T08:20:02Z",
+            by="dev-org",
+            method="rebase",
+            rule="green_complete_unprotected",
+            approved_by=None,
+        ),
+    )
+
+    assert obj["schema"] == "dev-org.pull-request.v1"
+    assert obj["number"] == 21
+    assert obj["issue"] == 11
+    assert obj["maker"] == "dev-org"
+    assert obj["author"] == "dev-org-app[bot]"
+    assert obj["merge"]["state"] == "merged"
+    assert obj["merge"]["method"] == "rebase"
+    assert obj["merge"]["rule"] == "green_complete_unprotected"
+    assert obj["merge"]["approved_by"] is None
+    assert obj["checks"]["state"] == "passed"
+    assert obj["checks"]["total"] == 6
+
+
+def test_pull_request_object_git_unreachable_reads_null_or_unknown():
+    """GIT-E17: unreadable GitHub facts are null/unknown, never 0/false/[].
+
+    When GitHub has not answered, ``author``, ``draft``, ``labels`` and
+    ``checks``/``merge`` read ``null`` or ``unknown`` — never its defaults —
+    so a program can tell "not known" from "no" (GIT-R26).
+    """
+    obj = pull_request_object(
+        number=22,
+        issue=12,
+        read_at="2026-12-02T08:31:00Z",
+        github="unreachable",
+        author=None,
+        draft=None,
+        labels=None,
+        checks=None,
+        merge=None,
+    )
+
+    assert obj["github"] == "unreachable"
+    assert obj["author"] is None
+    assert obj["draft"] is None
+    assert obj["labels"] is None
+    assert obj["checks"]["state"] == "unknown"
+    assert obj["checks"]["passed"] is None
+    assert obj["merge"]["state"] == "unknown"
+    assert obj["merge"]["at"] is None
+    # A fact dev-org itself does not hold is never an empty placeholder either.
+    assert obj["protected"] is None
+    assert obj["outcome"] is None
+    assert obj["maker"] == "other"  # dev-org did not say it opened this one

@@ -9,6 +9,7 @@ already covered by test_gateway_service.py with contract doubles.
 from __future__ import annotations
 
 import json as _json
+import shutil
 import time
 
 import jwt
@@ -206,3 +207,147 @@ def test_release_partial_pr_retries_a_transient_api_error(monkeypatch):
     tag = adapter.release_partial_pr(pr="1", branch="devorg-t-GH-1-fix", head_sha="abc123", issue="1")
     assert tag == _TAG
     assert len(calls) >= 4  # tag-create retried once, then close and branch-delete went through
+
+
+# -- the merge surface of the adapter (t-GH-407) -----------------------------
+
+
+def _gh_adapter() -> tuple[GitHubAdapter, list[list[str]]]:
+    """An adapter whose gh runner records each command and answers success."""
+    commands: list[list[str]] = []
+
+    def runner(args, env):
+        del env
+        commands.append(list(args))
+        return 0, "", ""
+
+    adapter = make_adapter()
+    adapter._gh_runner = runner  # noqa: SLF001 - the test seam the adapter exposes
+    return adapter, commands
+
+
+def _wire_gh(monkeypatch) -> None:
+    """Give the adapter a gh binary and a token so it never opens the key file."""
+    monkeypatch.setenv("GH_TOKEN", "test-token")
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/gh" if name == "gh" else None)
+
+
+def test_merge_pr_merges_by_rebase_with_no_merge_commit_and_deletes_the_branch(monkeypatch):
+    """A merge is a rebase with no merge commit, cleaning its branch up.
+
+    ``gh pr merge --rebase --delete-branch`` is the exact command: the
+    branch is rebased onto main and the base fast-forwarded (linear history,
+    no merge commit), and the merged branch is removed in the same step
+    (GIT-R21/R25). The base head afterwards is reported as the merge head.
+    """
+    _wire_gh(monkeypatch)
+    adapter, commands = _gh_adapter()
+    monkeypatch.setattr(adapter, "_base_sha", lambda base: f"sha-{base}")
+    head = adapter.merge_pr(pr="12", actor="dev-org")
+    assert head == "sha-main"
+    (command,) = commands
+    assert command[0] == "/usr/bin/gh"  # the executable, patched for the test
+    assert command[1:7] == ["pr", "merge", "--rebase", "--delete-branch", "12", "--repo"]
+
+
+def test_delete_remote_branch_calls_the_refs_endpoint(monkeypatch):
+    """The merged branch is deleted through gh's DELETE, and a 404 is fine."""
+    _wire_gh(monkeypatch)
+    adapter, commands = _gh_adapter()
+    adapter.delete_remote_branch("devorg-t-GH-77-fix")
+    (command,) = commands
+    assert command[1:6] == [
+        "api",
+        "--method",
+        "DELETE",
+        "/repos/owner/repo/git/refs/heads/devorg-t-GH-77-fix",
+    ]
+
+
+def test_pr_reviews_shape_status_only_and_line_comments(monkeypatch):
+    """A review reads as status_only when it neither approves nor objects.
+
+    A commented review is a look, not a decision, so it is marked
+    ``status_only`` and never counts as an approval; its line comments (the
+    review's own text on the diff) ride with it, so the caller can read what
+    a review asked for.
+    """
+    adapter = make_adapter()
+    pr = "9"
+
+    def fake_list(method, path, **kwargs):
+        del method, kwargs
+        if "/reviews" in path:
+            return [
+                {"user": {"login": "roy"}, "state": "COMMENTED", "body": "looks odd", "submitted_at": "t1"},
+                {"user": {"login": "bot"}, "state": "APPROVED", "body": "ok", "submitted_at": "t2"},
+            ]
+        return [
+            {"user": {"login": "roy"}, "path": "src/a.py", "line": 4, "body": "this line"},
+        ]
+
+    monkeypatch.setattr(adapter, "_api_list", fake_list)
+    reviews = adapter.pr_reviews(pr=pr)
+    roy = next(r for r in reviews if r["user"] == "roy")
+    bot = next(r for r in reviews if r["user"] == "bot")
+    assert roy["status_only"] is True
+    assert roy["blocking"] is False
+    assert roy["line_comments"] == [{"path": "src/a.py", "line": 4, "body": "this line"}]
+    assert bot["status_only"] is False
+    assert bot["state"] == "APPROVED"
+
+
+def test_approving_reviews_lists_only_approvers(monkeypatch):
+    """The merge record names only the logins whose review approved."""
+    adapter = make_adapter()
+
+    def fake_list(method, path, **kwargs):
+        del method, path, kwargs
+        return [
+            {"user": {"login": "roy"}, "state": "COMMENTED"},
+            {"user": {"login": "dev-org"}, "state": "APPROVED"},
+            {"user": {"login": "bot"}, "state": "APPROVED"},
+        ]
+
+    monkeypatch.setattr(adapter, "_api_list", fake_list)
+    assert adapter.approving_reviews(pr="9") == ("dev-org", "bot")
+
+
+def test_pull_request_v1_reads_the_issues_merged_delivery_pr(monkeypatch):
+    """Show --json reads the delivery PR by branch, merged or not (GIT-R26)."""
+    adapter = make_adapter()
+    prs = [
+        {
+            "number": 51,
+            "title": "A delivery",
+            "state": "closed",
+            "merged_at": "2026-12-08T10:00:00Z",
+            "draft": False,
+            "head": {"ref": "devorg-t-GH-77-fix", "sha": "abc123"},
+            "user": {"login": "worker-1"},
+            "merged_by": {"login": "dev-org"},
+        },
+        {
+            "number": 52,
+            "title": "Someone else",
+            "state": "open",
+            "head": {"ref": "feature/roy-thing", "sha": "def456"},
+            "user": {"login": "roy"},
+        },
+    ]
+
+    def fake_list(method, path, **kwargs):
+        del method, path
+        del kwargs
+        return prs
+
+    monkeypatch.setattr(adapter, "_api_list", fake_list)
+    obj = adapter.pull_request_v1("GH-77")
+    assert obj is not None
+    assert obj["schema"] == "dev-org.pull-request.v1"
+    assert obj["number"] == 51
+    assert obj["state"] == "merged"
+    assert obj["merged_by"] == "dev-org"
+    assert obj["branch"] == "devorg-t-GH-77-fix"
+    # An issue with no delivery branch yields None, never a guess.
+    assert adapter.pull_request_v1("GH-999") is None

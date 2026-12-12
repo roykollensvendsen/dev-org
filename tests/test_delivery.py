@@ -36,6 +36,7 @@ from dev_org.core.delivery import (
     issue_slug,
     live_engine_session_from_trace,
     message_faults,
+    review_mandate_amendment,
 )
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
 from dev_org.state.models import Task
@@ -2753,3 +2754,241 @@ def test_the_message_table_refuses_the_same_past_tenses_as_the_imperative_hook(p
     silently cleared by the delivery on the way out.
     """
     assert any(fault.startswith("not_imperative:") for fault in message_faults(f"docs: {past} the change"))
+
+
+# -- the merge: identity, cleanup and the merged record (t-GH-407) ----------
+
+
+def test_a_delivery_commits_under_dev_orgs_identity(workspace: pathlib.Path) -> None:
+    """The author and committer of a delivery commit are dev-org (GIT-R9).
+
+    Whatever the host machine has configured (the fixture sets a test
+    identity), the delivery's own git identity is dev-org's GitHub identity
+    before the engine runs, so the engine's commit -- and a later rebase
+    merge -- is authored and committed by dev-org, never by the operator's
+    login.
+    """
+    runner, _git = _make_runner(workspace)
+
+    runner.deliver(external_id="GH-77")
+
+    line = subprocess.run(
+        ["git", "-C", str(workspace), "log", "-1", "--format=%an <%ae>%n%cn <%ce>"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    author_line, committer_line = line.splitlines()
+    assert author_line == "dev-org <dev-org@users.noreply.github.com>"
+    assert committer_line == "dev-org <dev-org@users.noreply.github.com>"
+
+
+def test_a_delivery_that_touches_a_changelog_opens_no_pr(workspace: pathlib.Path) -> None:
+    """No delivery edits a changelog file (GIT-R25): the work is not merged.
+
+    Even a delivery that would otherwise close cleanly is refused when its
+    branch changes a changelog file, and no pull request is opened, so the
+    shared ``CHANGELOG.md`` that converges on main by the operator's hand is
+    never claimed by a delivery.
+    """
+
+    class _ChangelogEngine:
+        def deliver_issue(self, task, attempt, mandate, budget, workspace) -> str:
+            del task, attempt, mandate, budget
+            where = pathlib.Path(workspace)
+            (where / "docs" / "note.md").write_text("a change that is not a changelog\n")
+            (where / "CHANGELOG.md").write_text("note\n")
+            _git(where, "add", "-A")
+            _git(where, "commit", "-m", "docs: Record the change")
+            return _git_out(where, "rev-parse", "HEAD").strip()
+
+    git = FakeGit()
+    gateway = FakeGateway(board=FakeBoard(title="Improve the docs"), git=git)
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=_ChangelogEngine(),
+        engine_budget_s=30,
+    )
+
+    with pytest.raises(DeliveryError):
+        runner.deliver(external_id="GH-77")
+
+    assert git.bodies == {}  # no pull request was opened
+
+
+class _FinishGateway:
+    """A gateway double that records the merged-finish steps (GIT-R23 to 25)."""
+
+    def __init__(self, *, body: str) -> None:
+        """Record a fixed issue body plus the empty finish journal."""
+        self.body = body
+        self.closed: list[str] = []
+        self.ticked: list[str] = []
+        self.moved: list[tuple[str, str]] = []
+        self.comments: list[str] = []
+        self.deleted: list[str] = []
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """The issue with its current body."""
+        return {"external_id": external_id, "title": "x", "body": self.body}
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Record a close or a body rewrite."""
+        if str(fields.get("state") or "") == "closed":
+            self.closed.append(external_id)
+        if "body" in fields:
+            self.ticked.append(str(fields["body"]))
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Record the one merged comment."""
+        del external_id
+        self.comments.append(body)
+
+    def move_card(self, issue: str, column: str) -> None:
+        """Record where the issue's card moved."""
+        self.moved.append((issue, column))
+
+    def delete_remote_branch(self, branch: str) -> None:
+        """Record the cleaned-up branch."""
+        self.deleted.append(branch)
+
+
+def test_finish_merged_emits_once_and_closes_ticks_moves_comments_and_cleans(
+    workspace: pathlib.Path,
+) -> None:
+    """A merge leaves one pr.merged event and the ordered finish (GIT-R17/R23-25).
+
+    Finish names who merged, the rule and who approved (including
+    ``status_only``), then closes the issue, ticks each checked criterion,
+    moves the board, posts one done-kind comment and deletes the branch.
+    """
+    body = "## Acceptance criteria\n- [ ] 1. the change works\n"
+    finish = _FinishGateway(body=body)
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=finish,  # type: ignore[arg-type]
+        engine=FakeEngine(),
+        engine_budget_s=30,
+    )
+    outcome = _complete_outcome()
+    events: list[tuple[str, dict[str, object]]] = []
+
+    result = runner.finish_merged(
+        external_id="GH-77",
+        pr="PR-1",
+        branch="devorg-t-GH-77-fix",
+        outcome=outcome,  # type: ignore[arg-type]
+        rule="green complete not protected",
+        status_only=True,
+        emit=lambda kind, payload: events.append((kind, payload)),
+    )
+
+    assert [kind for kind, _ in events] == ["pr.merged"]
+    payload = events[0][1]
+    assert payload["merged_by"] == "dev-org"
+    assert payload["rule"] == "green complete not protected"
+    assert payload["approved_by"] == ["status_only"]
+    assert finish.closed == ["GH-77"]
+    assert finish.ticked
+    assert finish.ticked[0].startswith("## Acceptance criteria")
+    assert "- [x] 1. the change works" in finish.ticked[0]
+    assert "- [ ] 1. the change works" in body  # the source was unticked
+    assert finish.moved == [("GH-77", "Done")]
+    assert len(finish.comments) == 1
+    assert "merged" in finish.comments[0].lower()
+    assert finish.deleted == ["devorg-t-GH-77-fix"]
+    assert result["event"] == "pr.merged"
+    assert result["comment"] == "done"
+    assert result["approved_by"] == "status_only"
+
+
+def test_finish_merged_names_the_reviewer_who_approved(workspace: pathlib.Path) -> None:
+    """The merged record names the approving reviewer when one approved."""
+    finish = _FinishGateway(body="## Acceptance criteria\n- [ ] 1. the change works\n")
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=finish,  # type: ignore[arg-type]
+        engine=FakeEngine(),
+        engine_budget_s=30,
+    )
+    events: list[tuple[str, dict[str, object]]] = []
+    runner.finish_merged(
+        external_id="GH-77",
+        pr="PR-1",
+        branch="devorg-t-GH-77-fix",
+        outcome=_complete_outcome(),  # type: ignore[arg-type]
+        rule="risk low",
+        approved_by=("roy",),
+        emit=lambda kind, payload: events.append((kind, payload)),
+    )
+    assert events[0][1]["approved_by"] == ["roy"]
+    assert events[0][1]["status_only"] is False
+
+
+def test_finish_merged_refuses_a_persons_branch(workspace: pathlib.Path) -> None:
+    """Dev-org never finishes a pull request it did not open (GIT-R22)."""
+    finish = _FinishGateway(body="## Acceptance criteria\n- [ ] 1. the change works\n")
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=finish,  # type: ignore[arg-type]
+        engine=FakeEngine(),
+        engine_budget_s=30,
+    )
+    with pytest.raises(DeliveryError, match="did not open"):
+        runner.finish_merged(
+            external_id="GH-77",
+            pr="PR-1",
+            branch="feature/roy-thing",
+            outcome=_complete_outcome(),  # type: ignore[arg-type]
+        )
+    assert finish.closed == []
+
+
+def test_a_changes_requested_review_by_the_operator_amends_the_next_attempt() -> None:
+    """A request for changes restarts the attempt with the review's words.
+
+    GIT-R28: a review by the operator's login that requests changes starts a
+    new attempt on the same branch, carrying the review's text and its line
+    comments, so the engine answers what the review asked. A review by
+    anyone else, or one that did not request changes, amends nothing.
+    """
+    reviews = [
+        {"user": "bot", "state": "COMMENTED", "body": "nits", "line_comments": []},
+        {
+            "user": "roy",
+            "state": "CHANGES_REQUESTED",
+            "body": "make the table sort stable",
+            "line_comments": [
+                {"path": "src/dev_org/core/show.py", "line": 41, "body": "sort by number first"},
+            ],
+        },
+        {"user": "roy", "state": "CHANGES_REQUESTED", "body": "second round: still not stable"},
+    ]
+
+    amendment = review_mandate_amendment(reviews, operator_login="roy")
+
+    assert "second round: still not stable" in amendment  # the newest review wins
+    assert "sort by number first" not in amendment  # its line comments are the newest's too
+    assert review_mandate_amendment(reviews, operator_login="dev-org") == ""  # someone else's
+    assert review_mandate_amendment(reviews[:1], operator_login="roy") == ""  # not requested
+
+
+def test_finish_merged_refuses_a_not_complete_record(workspace: pathlib.Path) -> None:
+    """An unfinished record closes nothing (GIT-R17: only a real merge)."""
+    finish = _FinishGateway(body="## Acceptance criteria\n- [ ] 1. the change works\n")
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=finish,  # type: ignore[arg-type]
+        engine=FakeEngine(),
+        engine_budget_s=30,
+    )
+    outcome = attempt_outcome(partial_reason="the delivery ran out of time")
+    with pytest.raises(DeliveryError, match="complete"):
+        runner.finish_merged(
+            external_id="GH-77",
+            pr="PR-1",
+            branch="devorg-t-GH-77-fix",
+            outcome=outcome,
+        )
+    assert finish.closed == []
