@@ -72,6 +72,7 @@ def work(args: argparse.Namespace) -> int:
         tmux_tick=service._tmux_tick,
         merge_pass=service._loop_merge_pass(args.repo),
         blockage_check=service._loop_blockage_check(args.repo),
+        log=service._work_loop_log(args.repo),
     )
     if getattr(args, "loop", False):
         return _run_loop(args, loop)

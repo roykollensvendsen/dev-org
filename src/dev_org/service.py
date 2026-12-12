@@ -79,6 +79,7 @@ from dev_org.core.log import (
     DeliveryWork,
     FileLogStore,
     LogRecord,
+    LoopLog,
     delivery_work_line,
     make_record,
     measure_delivery_work,
@@ -445,6 +446,81 @@ def log_store(place: str | pathlib.Path | None = None) -> FileLogStore:
     refused at the operator's place by the store itself.
     """
     return FileLogStore(place)
+
+
+class _BestEffortWorkLog(LoopLog):
+    """The loop's log-store writer, guarded so a log failure never stops the loop.
+
+    ``dev-org work --loop`` wires this in place of a bare :class:`LoopLog` so
+    the loop's ``loop started``/``idle``/``loop stopped`` reach the same log
+    store ``dev-org log`` reads (t-GH-726, LOG-R1), while every write stays
+    best-effort exactly like the trace and durable sinks (A28): a store that
+    cannot be read or written must never crash the loop or its deliveries and
+    never raise up through :class:`BoardLoop`. A failed ``started`` or
+    ``stopped`` leaves no internal state, so a recoverable store does not
+    corrupt the next start.
+    """
+
+    def recover(self) -> list[LogRecord]:
+        """Write the ends a lost loop left, best-effort."""
+        try:
+            return super().recover()
+        except Exception:  # noqa: BLE001 - a log failure never stops the loop
+            return []
+
+    def started(self, **kwargs: object) -> LogRecord | None:  # type: ignore[override]
+        """Write ``loop started`` and keep it open, best-effort."""
+        try:
+            return super().started(**kwargs)
+        except Exception:  # noqa: BLE001 - a log failure never stops the loop
+            return None
+
+    def idle(self, **kwargs: object) -> LogRecord | None:  # type: ignore[override]
+        """Write one ``idle`` line, best-effort."""
+        try:
+            return super().idle(**kwargs)
+        except Exception:  # noqa: BLE001 - a log failure never stops the loop
+            return None
+
+    def stopped(self, **kwargs: object) -> None:  # type: ignore[override]
+        """Write ``loop stopped``, best-effort."""
+        try:
+            super().stopped(**kwargs)
+        except Exception:  # noqa: BLE001 - a log failure never stops the loop
+            return
+
+    def edited(self, **kwargs: object) -> None:  # type: ignore[override]
+        """Write one ``issue.edited`` line, best-effort."""
+        try:
+            super().edited(**kwargs)
+        except Exception:  # noqa: BLE001 - a log failure never stops the loop
+            return
+
+    @property
+    def running_issues(self) -> list[int]:
+        """The issues of the attempts still running, or [] when they cannot be read."""
+        try:
+            return super().running_issues
+        except Exception:  # noqa: BLE001 - an unreadable log is empty to the loop
+            return []
+
+
+def _work_loop_log(repo: str) -> _BestEffortWorkLog | None:
+    """The log-store writer for ``dev-org work --loop``, best-effort (t-GH-726).
+
+    Binds a :class:`LoopLog` to the same log store ``dev-org log`` reads so the
+    loop's own lines reach the log while it runs, then guards every write so a
+    log-store failure never stops the loop. ``repo`` names the project the
+    records are attributed to. Returns ``None`` when the store cannot be built
+    (a caller that must not touch the log at all), so the loop still runs
+    without one.
+    """
+    try:
+        store = log_store()
+        project = repo or "roykollensvendsen/dev-org"
+        return _BestEffortWorkLog(store, project)
+    except Exception:  # noqa: BLE001 - a loop without a log is a running loop
+        return None
 
 
 def _loop_event_sink(
