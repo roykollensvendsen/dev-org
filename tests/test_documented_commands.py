@@ -185,13 +185,18 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
             if command == "dev-org update":
                 # `update` refuses while a dev-org engine session is live, and
                 # once stopped reports the installed opencode version, which
-                # varies across machines. The shape is the contract: it names
-                # the refusal, or it names the version and what it would
-                # upgrade to.
+                # varies across machines. On a machine with no opencode it
+                # refuses to upgrade nothing. The shape is the contract: it
+                # names the refusal (a live session, or opencode absent), or it
+                # names the version and what it would upgrade to.
                 first = got.splitlines()[0] if got.splitlines() else ""
-                assert first.startswith(("error: stop first:", "dev-org update: opencode is ")), (
-                    f"{page} says this prints:\n{expected}\nit prints:\n{got}"
-                )
+                assert first.startswith(
+                    (
+                        "error: stop first:",
+                        "error: opencode is not installed",
+                        "dev-org update: opencode is ",
+                    )
+                ), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
                 return
             if restart and ("stopped, restarted, and ready." in got or "giving up" in got):
                 assert "dev-org restart: stop ..." in got, (
