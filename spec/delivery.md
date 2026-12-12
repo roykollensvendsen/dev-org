@@ -803,11 +803,12 @@ How to read it: the body is that of BOARD-E2, byte for byte. `main` stood at
 attempt's first entry, of kind `asked`. A later attempt's brief has the same
 parts, and adds what the attempt before left just above `How to work:`.
 
-**DEL-R41** `target` Every attempt runs with the engine, model and node of
-`[project]` (DEL-E16). This generation has two engines, `opencode` and
+**DEL-R41** `target` Every attempt runs on the engine the loop chose for
+its task (OD-BOARD-5), with the model and node of `[project]` (DEL-E16). This generation has two engines, `opencode` and
 `claude-code`; the table below says what each gives. `deliver` and `start`
-take `--model` for another model and `--node` for another node. Whether one
-delivery may choose the other engine is OD-BOARD-5. An absent `node` line
+take `--model` for another model and `--node` for another node. The loop
+chooses the engine for each task, and `--engine` names another for one
+delivery (OD-BOARD-5). An absent `node` line
 means `local`. An absent `engine` or `model` line starts nothing: `dev-org doctor` shows it as `MISSING`, and a
 delivery is refused with `not_set_up`. dev-org hands the model to the engine
 as the engine's own session setting, and never lets the engine fall back to

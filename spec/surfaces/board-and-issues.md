@@ -260,7 +260,7 @@ How to read it: the body is shown indented by four spaces; the issue holds it wi
 | `partial` | Unfinished work kept as a draft. Never merged as it is. | dev-org, on a pull request only | stops the merge (DEL-R21) |
 | `area:<name>` | the writer's own words | the writer | nothing; it only informs (OD-BOARD-11) |
 
-One more label is the default of OD-BOARD-5, and joins the table when that decision is settled. `engine:<name>`, set by the writer or the operator, runs the issue on that engine. An issue without one runs on the engine the settings name.
+No label chooses the engine. The loop chooses it for each task (OD-BOARD-5), and the operator can name another one for a single delivery with `dev-org deliver <issue> --engine <name>`.
 
 **BOARD-R10** `target` An open issue must carry exactly one `type:` label, and a delivery exactly one `prio:` label. A missing or doubled label is never guessed: the issue waits, and `Now` gives the words of the fault. An issue with both `type:` labels is no epic: it has a card, and waits. Today: a missing priority sorts last, as if it were 9. See BOARD-E5.
 
@@ -764,11 +764,11 @@ The numbers come from dev-org's own repository as saved on 3 December 2026 at 23
 > Alternative: one epic collects the slices of an iteration, with no cap.
 > Depends on it: BOARD-R34, BOARD-R37, GEN-R4, GEN-R6, GEN-E1, GEN-E3.
 
-> **Open decision OD-BOARD-5.** How an issue chooses its engine.
-> Reopened by the owner on 11 December 2026: both OpenCode and Claude Code are engines in this generation. On 4 December the owner had chosen one engine for every issue.
+> **Settled decision OD-BOARD-5.** How an issue chooses its engine.
+> Settled by the owner on 12 December 2026: the alternative. The owner's words: "The choice of engine should be made dynamically, by task." With them, the owner split the work: OpenCode with an inexpensive model implements most issues, and dev-org calls Claude Code to diagnose and fix when it is stuck. The aim behind it: engines live side by side, talk to each other, and talk to sessions outside dev-org when they need to, through dev-org's own messages (#334).
 > Default: a label `engine:<name>`, set by the writer or the operator, runs the issue on that engine, and `dev-org deliver <issue> --engine <name>` sets it for one delivery. An issue without the label runs on the engine the settings name. The template still has no `Size:`, `Parallel:` or `Executor:` line, and such lines are not read.
-> Alternative: the loop chooses by itself, for example Claude Code for planning, review and slices marked hard, and OpenCode with a cheap model for routine slices.
-> The owner's words on 2 December: "routing by difficulty and risk (DeepSeek routine slices; Claude Code planning, hard tasks, reviews, self-improvement)", and each issue carries "size, parallelisable yes/no, and an 'executor' tag". Cost of the default: a label someone must set right, and an issue without one never reaches the stronger engine. Cost of the alternative: a rule for choosing that must be measured before it is trusted.
+> Alternative: the loop chooses by itself, for example Claude Code for planning, review, slices marked hard and finding why dev-org is stuck, and OpenCode with a cheap model for routine slices.
+> The owner's words on 2 December: "routing by difficulty and risk (DeepSeek routine slices; Claude Code planning, hard tasks, reviews, self-improvement)", and each issue carries "size, parallelisable yes/no, and an 'executor' tag". Cost of the alternative, now taken: a rule for choosing that must be measured before it is trusted. The operator can still name the engine for one delivery with `--engine`. Today: every attempt runs on the engine the settings name; #284 lets Claude Code deliver, and #729 calls it when dev-org is stuck.
 > Depends on it: BOARD-R4, BOARD-R9, BOARD-R11, BOARD-E5, GEN-R45, DEL-R41, and the options of `dev-org deliver` on the command-line page.
 
 > **Open decision OD-BOARD-6.** Whether the counts of a slice are a gate or a note.
