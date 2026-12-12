@@ -73,6 +73,9 @@ ignore = ["D203", "D213", "COM812", "ISC001", "CPY001", "D401"]
 # A test's name is its docstring, its fixtures need no annotations, and a bare
 # assert is the point of pytest.
 "tests/*" = ["S101", "ANN", "D1", "PLR2004", "INP001", "S603", "S607"]
+# The scenario modules under tests/backlog/ are test support code written by
+# the same rules as the tests they back, so they share the test ignores.
+"tests/backlog/*" = ["S101", "ANN", "D1", "PLR2004", "INP001", "S603", "S607"]
 # The ACP client overrides the SDK's interface, which declares `Any` in its
 # own signatures and methods with more than five arguments; those rules fight
 # the SDK, not our code.
