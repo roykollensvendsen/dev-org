@@ -156,6 +156,21 @@ jobs:
       # Readability only ever warns; here it at least shows on the page.
       - name: How readable the messages are
         run: python scripts/readable.py ${{ steps.range.outputs.range }}
+      # Almost every pull request edits the same top of the changelog, and any
+      # two open at once conflict there (on 11 and 12 December 2026 this was
+      # the most common reason a finished pull request could not merge: 13
+      # parked on the 11th, four hand-merged on the 12th). GIT-R25 refuses a
+      # delivery that edits a changelog, but other pull requests still edit
+      # the file. The list for a version is made from the feat and fix
+      # subjects when the version is tagged (OD-GIT-6), so instead of editing
+      # the file a pull request that changes it is refused, with a message that
+      # says how the list is made. The range reaches the script through env and
+      # standard input rather than interpolation into the shell, as the
+      # epic-close job passes the body.
+      - name: No pull request edits the changelog
+        env:
+          RANGE: ${{ steps.range.outputs.range }}
+        run: python scripts/changelog.py --check - <<< "$RANGE"
 
   # A docs-only PR still must not smuggle in a letter English never uses,
   # and the few tests that read documents (README, AGENTS.md, the spec,
