@@ -101,7 +101,7 @@ def test_the_documentation_shows_at_least_one_command():
 
 @pytest.mark.skipif(shutil.which("dev-org") is None, reason="the command is not installed")
 @pytest.mark.parametrize(("page", "command", "expected"), CASES, ids=[c[1][:40] for c in CASES])
-def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 - one branch per command family whose live output is not deterministic
+def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911, PLR0912, PLR0915 - one branch per command family whose live output is not deterministic
     page: str, command: str, expected: str
 ):
     for prefix, tool in NEEDS_TOOL:
@@ -124,7 +124,18 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 
     # are config-free, so they keep it.
     isolated = any(
         word in command
-        for word in ("attach", "tmux", "session", "steer", "follow", "interrupt", "stop", "check")
+        for word in (
+            "attach",
+            "tmux",
+            "session",
+            "steer",
+            "follow",
+            "interrupt",
+            "stop",
+            "check",
+            "restart",
+            "update",
+        )
     )
     if isolated:
         with tempfile.TemporaryDirectory() as isolated_home:
@@ -142,14 +153,56 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0912 
             # Left in place it would send `tmux --apply` back to the shared
             # server, where it removes the sessions of deliveries in flight.
             env = {**os.environ, "HOME": isolated_home, "TMUX_TMPDIR": isolated_home}
+            # A delivery's own sandbox sets DEVORG_*_DIR outright (they win over
+            # XDG). The documented command under test must reach its own fresh
+            # state folder and never the operator's (issue #216), so drop them.
+            env.pop("DEVORG_STATE_DIR", None)
+            env.pop("DEVORG_CONFIG_DIR", None)
             # The gates `dev-org check` runs go through uv: keep its package
             # cache where it is, so the isolated HOME does not refetch it.
             env.setdefault("UV_CACHE_DIR", str(pathlib.Path("~/.cache/uv").expanduser()))
             env.pop("TMUX", None)
+            # ``restart`` never cuts a delivery: after ``stop`` it waits --
+            # bounded -- for the engine sessions to drain, so on a live machine
+            # its documented happy path would wait for hours and hang the suite.
+            # Drive it with a small bounded timeout so it either restarts (clean
+            # machine) or gives up (a delivery still running); both endings are
+            # real and the page shows both. Its shape is checked below.
+            restart = command.startswith("dev-org restart")
+            if restart and "--timeout" not in command:
+                command += " --timeout 3"
             r = subprocess.run(  # noqa: S602 - the documented command under test
-                command, shell=True, capture_output=True, text=True, cwd=ROOT, env=env, check=False
+                command,
+                shell=True,
+                capture_output=True,
+                text=True,
+                cwd=ROOT,
+                env=env,
+                check=False,
+                timeout=(60 if restart else None),
             )
             got = (r.stdout + r.stderr).strip()
+            if command == "dev-org update":
+                # `update` refuses while a dev-org engine session is live, and
+                # once stopped reports the installed opencode version, which
+                # varies across machines. On a machine with no opencode it
+                # refuses to upgrade nothing. The shape is the contract: it
+                # names the refusal (a live session, or opencode absent), or it
+                # names the version and what it would upgrade to.
+                first = got.splitlines()[0] if got.splitlines() else ""
+                assert first.startswith(
+                    (
+                        "error: stop first:",
+                        "error: opencode is not installed",
+                        "dev-org update: opencode is ",
+                    )
+                ), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
+                return
+            if restart and ("stopped, restarted, and ready." in got or "giving up" in got):
+                assert "dev-org restart: stop ..." in got, (
+                    f"{page} says this prints:\n{expected}\nit prints:\n{got}"
+                )
+                return
             assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
         return
     r = subprocess.run(command, shell=True, capture_output=True, text=True, cwd=ROOT, check=False)  # noqa: S602

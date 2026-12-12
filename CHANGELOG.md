@@ -7,6 +7,21 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- `dev-org update` and `dev-org restart` make the manual stop/upgrade/start
+  procedure a proven command (issue #531, CLI-R47). `update` refuses while a
+  dev-org engine session is live ("stop first: N sessions running") and once
+  stopped reports the installed OpenCode version and the target; only
+  `--apply` runs `opencode upgrade <target>` and then verifies `opencode
+  --version` — a failed upgrade exits non-zero and changes nothing else.
+  `restart` composes stop + start and waits in between — bounded (default
+  2 h, `--timeout` to change it) — for every live engine session and delivery
+  to drain, printing and journaling each `not yet — <delivery> is running`
+  reason; with `--update` it runs the upgrade in the stopped window between
+  the drain and start, and a restart that waits out its bound gives up and
+  touches nothing. The standalone `stop` (CLI-R26) keeps returning at once
+  and never cuts a delivery; none of the commands builds a kill/pkill command
+  line, and none touches the operator's own interactive OpenCode session.
+
 - The durable event log ingests continuously, not only when `dev-org reconstruct`
   runs (t-GH-619). The delivery path used to feed the durable store only from the
   engine's own events; the loop's picks/results, the delivery runner's
