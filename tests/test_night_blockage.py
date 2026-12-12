@@ -1321,6 +1321,52 @@ def test_the_watch_never_elects_its_own_subshell_as_cycler(tmp_path: pathlib.Pat
     assert out == "CYCLER=[]\n", out
 
 
+def test_ghost_delivery_processes_do_not_block_a_restart_when_the_loop_is_down(
+    tmp_path: pathlib.Path,
+) -> None:
+    """t-GH-601: leftover t-GH processes never count as live deliveries while the loop is down.
+
+    2026-12-11 and 2026-12-12: a hung ``tmux new-session`` client and a
+    leftover tmux view carried the ``DEV-ORG t-GH-<n>`` tag after their
+    delivery had died. The code-advance restart then waited on a "live
+    delivery process" that could not exist, and no fresh loop was started
+    until the ghost was killed by hand. The tag scan is now scoped to a
+    running loop: a dead loop restarts regardless of leftover tagged
+    processes, while a live loop still recognises real deliveries by tag.
+    The real function runs in a real bash; a fake tagged process is started,
+    and the loop-liveness check is stubbed both ways.
+    """
+    ghost = subprocess.Popen(
+        ["bash", "-c", 'exec -a "DEV-ORG t-GH-999" sleep 15'],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        funcs = (
+            (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
+        )
+        out = tmp_path / "issues.txt"
+        harness = tmp_path / "ghost-harness.sh"
+        harness.write_text(
+            f"set -u\n{funcs}\n"
+            f'LOG="{tmp_path / "g.log"}"\n'
+            "loop_running() { return 1; }\n"  # loop down: ghosts must not count
+            f'echo "DOWN=[$(live_delivery_issue)]" > "{out}"\n'
+            "loop_running() { return 0; }\n"  # loop up: real tags still count
+            f'echo "UP=[$(live_delivery_issue)]" >> "{out}"\n',
+            encoding="utf-8",
+        )
+        done = subprocess.run(["bash", str(harness)], capture_output=True, text=True, check=False, timeout=60)
+        assert done.returncode == 0, done.stderr
+        lines = out.read_text(encoding="utf-8").splitlines()
+        assert lines[0] == "DOWN=[]", lines  # dead loop: ghost tags are ignored
+        joined_up = "\n".join(lines[1:])
+        assert "GH-999" in joined_up, lines  # live loop: tags still matter
+    finally:
+        ghost.terminate()
+        ghost.wait()
+
+
 def test_the_watch_never_kills_the_loop_in_generation_dedup() -> None:
     """t-GH-601 AC3: both dedup paths scope their kills to bare watch processes.
 
