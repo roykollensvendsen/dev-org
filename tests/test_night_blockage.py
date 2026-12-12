@@ -1421,3 +1421,192 @@ def test_the_rig_path_follows_the_watch_env_file(tmp_path: pathlib.Path) -> None
         f"{tmp_path}/rebases",
         "child=specification",  # a loop the watch starts inherits the switch
     ], done.stderr
+
+
+# ---------------------------------------------------------------------------
+# t-GH-731: the loop restarts only when a merged change needs it (DEL-R58)
+# ---------------------------------------------------------------------------
+# The watch used to restart the loop on every new commit, whatever changed.
+# DEL-R58 narrows that to the merges that matter: the commits since the loop
+# started touching the program's source (src/), its dependencies
+# (pyproject.toml, uv.lock) or the scripts the loop calls (scripts/) — or a
+# merged pull request asking for a restart in its body. A change to only the
+# specification, documentation, tests or CI leaves the loop running and the
+# watch logs why in one line. These tests drive the watch's own
+# `loop_code_advanced` against a throwaway rig repository whose HEAD advances
+# with the change type under test, so the exact detection runs on real git.
+
+
+def make_rig_repo(tmp_path: pathlib.Path) -> pathlib.Path:
+    """A stand-in rig checkout with one tracked source file, on main."""
+    work = tmp_path / "rig"
+    work.mkdir()
+    git(work, "init", "-q", "-b", "main")
+    (work / "src").mkdir()
+    (work / "src" / "app.py").write_text("BASE\n", encoding="utf-8")
+    git(work, "add", ".")
+    git(work, "commit", "-q", "-m", "base")
+    return work
+
+
+def add_commit(work: pathlib.Path, body: str, files: dict[str, str]) -> str:
+    """Commit ``files`` (path -> content) on the rig's HEAD with the given body.
+
+    Returns the new HEAD SHA. A caller writes new files by first creating them,
+    so this helper only stages and commits what ``files`` names after creation.
+    """
+    for rel, content in files.items():
+        target = work / rel
+        # A path with a subdirectory must exist before writing into it.
+        if rel.count("/"):
+            target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        git(work, "add", rel)
+    git(work, "commit", "-q", "-m", "change", "-m", body)
+    return git(work, "rev-parse", "HEAD").stdout.strip()
+
+
+def advance_sha(work: pathlib.Path) -> str:
+    """The rig's current HEAD SHA."""
+    return git(work, "rev-parse", "HEAD").stdout.strip()
+
+
+def run_advance_detection(
+    tmp_path: pathlib.Path,
+    work: pathlib.Path,
+    base: str,
+    *,
+    preserve_state: bool = False,
+) -> subprocess.CompletedProcess[str]:
+    """Drive ``loop_code_advanced`` with the rig's HEAD and the loop started at ``base``.
+
+    The night-watch functions are sourced up to (but not including) the
+    health/dispatch body, exactly like the other harnesses; ``DEV_ORG_HOME``
+    points at the throwaway rig so the restart decision reads the real git
+    range ``base..HEAD``, and liveness/kill/start are stubbed so the decision
+    under test is the watch's own detection, never a real loop or delivery.
+    ``preserve_state`` keeps whatever ``last_seen`` the previous invocation
+    wrote, modelling a later round of the same live watch rather than a fresh
+    process.
+    """
+    state = tmp_path / "loop-code-state"
+    if not preserve_state:
+        state.write_text(f"started={base}\n", encoding="utf-8")
+    funcs = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
+    harness = tmp_path / "advance-harness.sh"
+    harness.write_text(
+        f"set -u\n{funcs}\n"
+        f'LOG="{tmp_path}/night-watch.log"\n'
+        f"LOOP_CODE_STATE={state}\n"
+        f"DEV_ORG_HOME={work}\n"
+        f"live_trace_session() {{ printf '%s\\n' ''; }}\n"
+        f"live_delivery_running() {{ false; }}\n"
+        f"kill_loop_processes() {{ echo 'KILL'; }}\n"
+        f"start_loop_without_stepping_on_live_delivery() {{ echo 'START'; }}\n"
+        f"if loop_code_advanced; then echo HANDLED; else echo WAITED; fi\n"
+        f'echo "STATE:"; cat {state}\n',
+        encoding="utf-8",
+    )
+    return subprocess.run(["bash", str(harness)], capture_output=True, text=True, timeout=60, check=False)
+
+
+def test_a_merge_touching_source_restarts_the_loop(tmp_path: pathlib.Path) -> None:
+    """AC1: a change to the program's source (src/) earns a graceful restart.
+
+    The rig advances from ``base`` to ``head`` by changing src/app.py. The
+    watch must decide a restart is needed and request the graceful interrupt,
+    exactly as it did before — this is the case today's aborted fix would have
+    missed had it been applied to every commit.
+    """
+    work = make_rig_repo(tmp_path)
+    base = advance_sha(work)
+    add_commit(work, "a real source change", {"scripts/app.sh": "", "src/app.py": "NEW\n"})
+    head = advance_sha(work)
+
+    done = run_advance_detection(tmp_path, work, base)
+
+    lines = done.stdout.splitlines()
+    assert "HANDLED" in lines  # the loop is asked to restart
+    assert "graceful restart at the next cycle boundary" in (tmp_path / "night-watch.log").read_text(
+        encoding="utf-8", errors="ignore"
+    )
+    assert f"requested={head}" in done.stdout  # the restart is recorded in state
+    assert "only spec, documentation, tests or CI changed" not in done.stdout
+
+
+def test_a_spec_docs_test_or_ci_merge_leaves_the_loop_running(tmp_path: pathlib.Path) -> None:
+    """AC2: change to only spec/documentation/tests/CI => loop keeps running.
+
+    12 December: most merges were exactly this. The watch must not restart; it
+    logs one line saying why, and the log line appears once, not on every round
+    (the judged head is remembered).
+    """
+    work = make_rig_repo(tmp_path)
+    base = advance_sha(work)
+    add_commit(
+        work,
+        "document the lookup contract",
+        {"spec/delivery.md": "# spec\n", ".github/workflows/ci.yml": "test\n"},
+    )
+
+    done = run_advance_detection(tmp_path, work, base)
+
+    lines = done.stdout.splitlines()
+    assert "WAITED" in lines  # no restart
+    assert "HANDLED" not in lines
+    assert "requested=" not in done.stdout  # nothing pending in state
+    log = (tmp_path / "night-watch.log").read_text(encoding="utf-8", errors="ignore")
+    assert "only spec, documentation, tests or CI changed" in log  # the why, in one line
+
+    # Driving the same advance again (the same head) must not re-log the reason:
+    # the live watch remembers the judged head in ``last_seen`` and logs once.
+    log_before = (tmp_path / "night-watch.log").read_text(encoding="utf-8", errors="ignore")
+    run_advance_detection(tmp_path, work, base, preserve_state=True)
+    log_after = (tmp_path / "night-watch.log").read_text(encoding="utf-8", errors="ignore")
+    assert log_after.count("only spec, documentation, tests or CI changed") == log_before.count(
+        "only spec, documentation, tests or CI changed"
+    )  # the judged head is remembered, so the reason is not re-logged
+
+
+def test_a_merged_pr_body_that_asks_for_a_restart_restarts_the_loop(
+    tmp_path: pathlib.Path,
+) -> None:
+    """AC1/AC3: a merged PR asking for a restart restarts, even over no source.
+
+    The body's ``Restart: yes`` trailer is the explicit ask DEL-R58 lets a
+    pull request state; a docs-only change carrying it must still restart the
+    loaded loop (a config semantic the loop's loaded session has to pick up).
+    """
+    work = make_rig_repo(tmp_path)
+    base = advance_sha(work)
+    add_commit(
+        work,
+        "Flip a config semantic.\n\nRestart: yes",
+        {"spec/black-box.md": "x\n"},
+    )
+    head = advance_sha(work)
+
+    done = run_advance_detection(tmp_path, work, base)
+
+    lines = done.stdout.splitlines()
+    assert "HANDLED" in lines  # the body's request answers yes
+    assert f"requested={head}" in done.stdout
+    assert "only spec, documentation, tests or CI changed" not in done.stdout
+
+
+def test_a_merged_pr_body_that_does_not_ask_leaves_the_loop_running(tmp_path: pathlib.Path) -> None:
+    """AC1/AC3 control: a docs merge not asking for a restart does not restart.
+
+    The two bodies differ only in the restart request; the change (a docs-only
+    edit) is identical, so the test proves the *body* is what tips the decision,
+    not the files touched.
+    """
+    work = make_rig_repo(tmp_path)
+    base = advance_sha(work)
+    add_commit(work, "Document only, no restart needed", {"spec/black-box.md": "x\n"})
+
+    done = run_advance_detection(tmp_path, work, base)
+
+    lines = done.stdout.splitlines()
+    assert "WAITED" in lines  # no restart without the body's request
+    assert "requested=" not in done.stdout
