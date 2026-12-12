@@ -241,6 +241,16 @@ class DeliveryError(RuntimeError):
     """The delivery did not complete; the message says where it stopped."""
 
 
+class RebaseConflictError(DeliveryError):
+    """A delivery branch's rebase onto main conflicted (DEL-R25).
+
+    Deliberately a subclass of ``DeliveryError`` so an existing handler (the
+    abort-path and callers that treat any delivery failure alike) still works;
+    the ``_run_attempt`` that rebases its own branch catches it by its own
+    type to end the attempt ``FAILED conflict`` rather than as a plain abort.
+    """
+
+
 @dataclass(frozen=True)
 class EngineReport:
     """The engine's report, read from ``.devorg/report.json`` (GIT-R27).
@@ -411,6 +421,42 @@ class DeliveryRunner:
         except Exception:  # noqa: BLE001 - a trace write never fails the delivery
             return
 
+    def _end_failed(  # noqa: PLR0913 - the attempt end's five facts plus the failure detail
+        self, *, external_id: str, task: Task, attempt: Attempt, branch: str, reason: str, detail: str = ""
+    ) -> None:
+        """End an attempt FAILED with a reason, journaled and raised (DEL-R14).
+
+        A delivery that cannot finish -- here one that changed nothing, or one
+        whose rebase conflicted -- ends FAILED rather than opening a pull
+        request, and the end is written as a ``delivery.finished`` event naming
+        the outcome and the reason, so the reason is counted under DEL-R14 and
+        the loop may pick the issue again. ``detail`` names what went wrong
+        (the conflict's files), which the next attempt's brief can read. The
+        method always raises ``DeliveryError`` (the runner's failure signal),
+        so a caller never falls through past the end.
+        """
+        self._emit(
+            {
+                "event_type": "delivery.finished",
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {
+                    "outcome": "failed",
+                    "reason": reason,
+                    "branch": branch,
+                    "detail": detail,
+                },
+            }
+        )
+        text = f"the delivery for {external_id} was not finished: {reason}" + (
+            f": {detail}" if detail else ""
+        )
+        message = f"{text}; no pull request was opened"
+        raise DeliveryError(message)
+
     # -- the delivery ------------------------------------------------------
 
     def deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
@@ -554,7 +600,35 @@ class DeliveryRunner:
         # branch's head is the verified, published head: the engine's commit
         # may have been rewritten, so the PR records the actual head, not the
         # pre-rebase sha the engine reported (issue #168).
-        self._rebase_onto_main(branch=branch)
+        try:
+            self._rebase_onto_main(branch=branch)
+        except RebaseConflictError as error:
+            # A conflict is never resolved by dev-org: the rebase was undone
+            # (``_try_rebase_onto_main`` aborts it), the attempt ends FAILED
+            # conflict, and the next one is told which files conflict.
+            self._end_failed(
+                external_id=external_id,
+                task=task,
+                attempt=attempt,
+                branch=branch,
+                reason="conflict",
+                detail=str(error),
+            )
+        # A branch that still carries no commit of its own once the engine has
+        # run is a delivery that changed nothing: there is nothing to review or
+        # merge, so it ends FAILED no_change instead of opening an empty pull
+        # request (DEL-R6). The end is written as delivery.finished with that
+        # outcome and reason (DEL-R14), and the loop may pick the issue again.
+        # A budget-reached partial is never this: it ran out of time, whatever
+        # it committed, so it is carried as a draft (the partial path below).
+        if not partial_reason and not self._commit_subjects(branch):
+            self._end_failed(
+                external_id=external_id,
+                task=task,
+                attempt=attempt,
+                branch=branch,
+                reason="no_change",
+            )
         # GIT-R7/GIT-R3: dev-org writes the four delivery trailers (Issue,
         # Attempt, Engine, Model) from its own record onto every delivery
         # commit before the message check, then the whole machine-checked
@@ -1431,7 +1505,7 @@ class DeliveryRunner:
         detail = self._try_rebase_onto_main()
         if detail:
             message = f"rebase of {branch} onto main conflicted; documented, not force-resolved: {detail}"
-            raise DeliveryError(message)
+            raise RebaseConflictError(message)
 
     def _catch_up_with_main(self, *, branch: str) -> None:
         """Bring an existing delivery branch up to main before the engine starts.
@@ -1747,9 +1821,7 @@ class DeliveryRunner:
         parts.extend(self._changed_part(report=report))
         parts.extend(self._criteria_part(outcome))
         parts.extend(
-            self._reviewer_part(
-                report=report, outcome=outcome, external_id=external_id, checks_ran=ran_any
-            )
+            self._reviewer_part(report=report, outcome=outcome, external_id=external_id, checks_ran=ran_any)
         )
         if risk == "high":
             parts.extend(["## Risk", risk_section(risk, self.risk_classifier.rules.version), ""])
@@ -2664,10 +2736,7 @@ def _needs_line(outcome: AttemptOutcome, number: str, *, checks_ran: bool = True
         return "Needs you: nothing. dev-org merges this when the checks here are green."
     if outcome.kind == OUTCOME_PARTIAL:
         check = _checks_words(outcome, checks_ran=checks_ran)
-        return (
-            f"Needs you: a split; {check}. Read the proposal on "
-            f"#{number}, then: dev-org approve {number}"
-        )
+        return f"Needs you: a split; {check}. Read the proposal on #{number}, then: dev-org approve {number}"
     if outcome.kind == OUTCOME_STOPPED:
         return f"Needs you: stopped. Fix it, then: dev-org deliver {number}"
     return "Needs you: nothing. The checks here failed; the change is not ready."

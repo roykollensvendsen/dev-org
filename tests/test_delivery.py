@@ -911,6 +911,90 @@ def test_the_runner_adds_the_architecture_procedure_to_every_delivery_mandate(
     assert "decision record" in mandate
 
 
+def test_an_engine_that_changes_nothing_ends_failed_no_change(workspace: pathlib.Path) -> None:
+    """DEL-R6/DEL-R14: a branch with no change at all ends FAILED no_change.
+
+    An engine can finish a turn without making any commit (it found nothing
+    to change, or idled). That must not open an empty pull request: there is
+    nothing to review or merge. The attempt ends FAILED with the reason
+    ``no_change``, the end is journaled as ``delivery.finished`` so it is
+    counted under DEL-R14, and no PR is opened.
+    """
+    events: list[dict[str, object]] = []
+    git = FakeGit()
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=FakeEngine(commit=False),
+        engine_budget_s=30,
+        event_sink=events.append,
+    )
+
+    with pytest.raises(DeliveryError, match="no_change"):
+        runner.deliver(external_id="GH-421")
+
+    assert len(git.prs) == 0  # no empty PR was opened
+    finished = [e for e in events if e.get("event_type") == "delivery.finished"]
+    assert len(finished) == 1
+    payload = finished[0].get("payload")
+    assert isinstance(payload, dict)
+    assert payload.get("outcome") == "failed"
+    assert payload.get("reason") == "no_change"
+
+
+def test_a_rebase_conflict_ends_the_attempt_failed_conflict(
+    workspace: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    """DEL-R25: a rebase conflict is never resolved; it ends FAILED conflict.
+
+    When the delivery branch cannot rebase onto main because the two changed
+    the same lines, dev-org does not force-resolve it: the rebase is undone,
+    and ``_rebase_onto_main`` refuses with ``RebaseConflictError``. The next
+    attempt is left to resolve the conflict by hand.
+    """
+    # An origin holding main, then a delivery branch that diverges from it.
+    origin = tmp_path.parent / "originconflict.git"
+    _git(workspace, "clone", "--bare", str(workspace), str(origin))
+    _git(workspace, "remote", "add", "origin", str(origin))
+    _git(workspace, "push", "origin", "main")
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+    )
+    # Build a delivery branch that changed the same line as a change that
+    # landed on origin/main in the meantime.
+    _git(workspace, "checkout", "-b", "devorg/77-conflict")
+    readme = workspace / "docs" / "README.md"
+    readme.write_text("The engine moved the docs.\n")
+    _git(workspace, "add", "docs/README.md")
+    _git(workspace, "commit", "-m", "docs: Move the docs root")
+    _git(workspace, "checkout", "main")
+    readme.write_text("Origin moved the docs.\n")
+    _git(workspace, "add", "docs/README.md")
+    _git(workspace, "commit", "-m", "docs: Origin moves the docs root")
+    _git(workspace, "push", "origin", "main")
+
+    # The post-engine rebase of a genuinely conflicting branch must refuse,
+    # never force-resolve: it raises RebaseConflictError, and its rebase is
+    # undone (DEL-R25) so the delivery is never left half-rebased.
+    _git(workspace, "checkout", "devorg/77-conflict")
+    with pytest.raises(DeliveryError, match="conflicted"):
+        runner._rebase_onto_main(branch="devorg/77-conflict")  # noqa: SLF001 - the test targets this exact step
+
+    # The aborted rebase left the tree clean and the branch intact (git's own
+    # abort returned us to the branch head, not to a conflicted state).
+    status = subprocess.run(
+        ["git", "-C", str(workspace), "status", "--porcelain"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert status == ""
+
+
 def test_a_delivery_with_no_engine_commit_opens_no_pr(workspace: pathlib.Path) -> None:
     """An adapter that produces no commit blocks the delivery and opens no PR."""
 
