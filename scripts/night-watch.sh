@@ -42,12 +42,20 @@
 
 set -u
 
+#: Rig-local overrides (the rig's checkout, where PRs are cloned) live outside
+#: the repository, so updating the rig never drops them: each variable in this
+#: file wins over the defaults below, exactly like an environment variable.
+[ -f "${NIGHT_WATCH_ENV:-$HOME/.config/dev-org/night-watch.env}" ] && . "${NIGHT_WATCH_ENV:-$HOME/.config/dev-org/night-watch.env}"
+
 LOG="${NIGHT_WATCH_LOG:-$HOME/.config/dev-org/night-watch.log}"
 INTERVAL="${NIGHT_WATCH_INTERVAL:-20}"   # seconds between rounds
 LOOP_PATTERN="dev-org work --loop"
 REPO="roykollensvendsen/dev-org"
-DEV_ORG_HOME="/home/roy/dev-org"
-WORKTREE_BASE="/tmp/opencode"            # one clone per PR, rebased there
+#: Where the rig runs from, and where each PR is cloned for a rebase. Both
+#: follow night-watch.env (read above) so a rig in its own checkout never
+#: measures or restarts the loop from the operator's working copy.
+DEV_ORG_HOME="${DEV_ORG_HOME:-/home/roy/dev-org}"
+WORKTREE_BASE="${WORKTREE_BASE:-/tmp/opencode}"   # one clone per PR, rebased there
 #: The origin rebase_branch clones and pushes the PR branch to. Overridable so
 #: the regression tests run the exact rebase against a throwaway local repo
 #: instead of the live GitHub remote (issue #598).
