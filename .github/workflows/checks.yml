@@ -294,17 +294,19 @@ jobs:
             exit 1
           fi
           echo "DEVORG_PG_CONTAINER=$name" >> "$GITHUB_ENV"
-      - name: The rules that guard the rules
-        # Coverage is measured and printed, with no threshold yet: a number
-        # picked before there is data is a guess with a gate on it.
-        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
-        run: uv run pytest -q -p no:cacheprovider --strict-markers --cov
       - name: The project's own check
         # dev-org check runs the same fast gates (ruff, format, mypy, pytest)
-        # the individual steps above run, plus the database tests once more
-        # against the postgres service. It is the check a delivery runner
-        # invokes, so CI proves that command itself stays green.
+        # the individual steps above run, with the database tests against
+        # the postgres service. It is the check a delivery runner invokes,
+        # so CI proves that command itself stays green. The suite runs once,
+        # here: a separate pytest step used to run all of it a second time,
+        # which doubled the wait for every pull request (11 minutes each,
+        # measured 12.12). Coverage is measured and printed through the same
+        # run, with no threshold yet: a number picked before there is data
+        # is a guess with a gate on it.
         if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
+        env:
+          PYTEST_ADDOPTS: -p no:cacheprovider --strict-markers --cov
         run: uv run dev-org check
       # A docs-only change still must not smuggle in a letter English never
       # uses, and the few tests that read documents (README, AGENTS.md, the
