@@ -99,8 +99,108 @@ NIGHT_WATCH_PATTERN="bash scripts/night-watch.sh$"
 #: the working directory the cron or operator launched the watch from.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+#: This process's own pid as the dedup sees it. `$$` wrapped so a regression
+#: test can pin which generation's point of view it is simulating (issue #601).
+WATCH_PID="${WATCH_PID:-$$}"
+
+#: The absolute path of this running script (resolved once at start) and the
+#: inode it had when it loaded, so the watch can tell when a rig sync or deploy
+#: replaced its own file under it (issue #601). The inode is captured once at
+#: start; ``re_exec_if_replaced`` compares each cycle and ``exec``s a fresh copy
+#: when it changed. A test overrides both directly.
+WATCH_SCRIPT_PATH="${WATCH_SCRIPT_PATH:-$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")}"
+WATCH_FILE_INODE="${WATCH_FILE_INODE:-$(stat -c %i "$WATCH_SCRIPT_PATH" 2>/dev/null || echo 0)}"
+
 log() {
     printf '%s %s\n' "$(date '+%H:%M:%S')" "$*" >>"$LOG"
+}
+
+# ---------------------------------------------------------------------------
+# Generation dedup (issue #601): one cycler, no do_wait parents
+# ---------------------------------------------------------------------------
+# The cron relaunches this watch every half hour, but an older generation that
+# started the loop and now sits in do_wait holding it as a parent never dies on
+# its own — observed as three watch processes at once (2026-12-10, 07:47),
+# duplicate merge passes and racing stuck-kills. The fix makes exactly one
+# *cycler* run the supervisory cycle; a generation that is not the cycler — the
+# do_wait parents — recognises it is retired and exits. The cycler is the
+# youngest generation: the one the cron or rescue most recently launched is the
+# one that actually runs the cycle, while the older ones only hold the loop. The
+# rescue (scripts/night-rescue.sh) keeps the same invariant, so the two cannot
+# drift, and the regression test drives both through the same fake generation
+# set. Only the cycler ever reaches the cycle's loop check and merge pass, so a
+# restart never kills the loop (it is a separate process, never matched here)
+# and a PR is never processed by two watches at once.
+live_watch_pids() {
+    # The main supervisory loop only: ``--health`` one-shot calls never count
+    # themselves or are counted as a generation.
+    pgrep -f "$NIGHT_WATCH_PATTERN" 2>/dev/null
+}
+
+#: The cycler among a set of watch pids: the newest generation (highest pid,
+#: which the cron/rescue starts last). Newline- or space-separated input; prints
+#: one pid, empty when given none. Pure so a test can pin a fake generation set.
+select_cycler() {
+    printf '%s\n' "$@" | sort -n | tail -1
+}
+
+#: The pid of the current cycler, empty when no bare watch is running.
+the_cycler_pid() {
+    select_cycler $(live_watch_pids)
+}
+
+#: Whether this process is the cycler (issue #601). `$$` behind WATCH_PID so the
+#: dedup that runs in tests can simulate a non-cycler (do_wait) generation.
+i_am_cycler() {
+    [ "$(the_cycler_pid)" = "$WATCH_PID" ]
+}
+
+#: Dedupe the watch's own generations (issue #601): exactly one process runs the
+#: supervisory cycle. If this process is not the cycler it is a duplicate — a
+#: generation that only holds the loop as a do_wait parent — so it recognises it
+#: is retired and exits cleanly (the loop is a separate process and is never
+#: touched). If this process IS the cycler, the other live generations are
+#: retired with SIGTERM, so a wedged do_wait parent that never returns to its own
+#: loop cannot leave a second process behind. Called at startup and at the top of
+#: every cycle before the loop check or merge pass, so only the cycler ever
+#: rebases or merges and a restart never double-processes a PR.
+dedupe_watch() {
+    local cyl p
+    cyl=$(the_cycler_pid)
+    [ -n "$cyl" ] || return 0            # no other watch: this one is on its own
+    if [ "$cyl" != "$WATCH_PID" ]; then
+        log "not the cycler (cycler is pid $cyl); retiring this duplicate generation"
+        exit 0                           # a do_wait parent: retire cleanly
+    fi
+    for p in $(live_watch_pids); do
+        [ "$p" = "$WATCH_PID" ] && continue
+        kill "$p" 2>/dev/null            # retire an older generation; never the loop
+        log "retired duplicate watch generation pid $p"
+    done
+}
+
+#: Re-exec this script when its own file changed on disk (issue #601): a rig
+#: sync or deploy replaces night-watch.sh under a running watch, and bash reads
+#: the script line-by-line, so a running watch would silently start reading the
+#: *new* file's body mid-cycle (2026-12-10: a watch alive since 10:18 read a
+#: replaced night-watch.sh and stopped starting loops while logging corrupted
+#: ghost ids). `exec` reloads the whole script fresh from disk, so a running
+#: watch never keeps reading a changed file line-by-line; a fresh `bash` reads
+#: the new content end to end. WATCH_FILE_INODE is captured once at start; an
+#: empty value (a test) baselines on first call instead.
+re_exec_if_replaced() {
+    local inode resolved
+    resolved=$(readlink -f "${WATCH_SCRIPT_PATH:-$0}" 2>/dev/null || printf '%s' "$0")
+    [ -n "$resolved" ] && [ -f "$resolved" ] || return 0
+    inode=$(stat -c %i "$resolved" 2>/dev/null) || return 0
+    if [ -z "${WATCH_FILE_INODE:-}" ]; then
+        WATCH_FILE_INODE=$inode          # no baseline yet: the fresh copy we read
+        return 0
+    fi
+    [ "$inode" = "$WATCH_FILE_INODE" ] && return 0   # unchanged: keep running
+    log "script file $resolved replaced on disk; re-execing a fresh copy"
+    WATCH_FILE_INODE=$inode
+    exec env -u OPENAI_API_KEY bash "$resolved" >>"$LOG" 2>&1
 }
 
 #: Graceful restart on code advance (operator decision 2026-12-09): the loop
@@ -888,7 +988,18 @@ if [ "${1:-}" = "--health" ]; then
     fi
     exit 0
 fi
+# At startup: retire this generation if a newer cycler is already running (the
+# cron can relaunch this watch while an older generation still holds the loop in
+# do_wait; issue #601). Only the surviving cycler then reaches the cycle.
+dedupe_watch
 while true; do
+    # Every cycle the generation dedup runs first (issue #601): a duplicate
+    # generation is retired before it can touch the loop or the board, and once
+    # the cycler has retired every other live generation exactly one process runs
+    # the supervisory cycle. A script file replaced on disk re-execs cleanly so a
+    # running watch never reads a changed file line-by-line.
+    dedupe_watch
+    re_exec_if_replaced
     ensure_loop_healthy
     # A merge pass fault-silent past the bound (while not blocked, with open
     # non-draft PRs) restarts the watch itself: silence is a fault the same

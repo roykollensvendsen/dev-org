@@ -1034,3 +1034,262 @@ def test_ensure_loop_healthy_forces_the_refusing_restart_past_the_bound(tmp_path
     assert "KILL" in lines  # the refusing loop was killed by the round
     assert "START" in lines  # and a fresh loop launched
     assert any("killing and starting fresh" in line for line in lines)  # the reason was logged
+
+
+# ---------------------------------------------------------------------------
+# t-GH-601: the watch dedupes its generations; one cycler, no do_wait parents
+# ---------------------------------------------------------------------------
+
+
+def run_watch_dedupe(
+    tmp_path: pathlib.Path, *, watch_pid: int, live_pids: list[int]
+) -> subprocess.CompletedProcess[str]:
+    """Run the watch's ``dedupe_watch`` in isolation from one generation's view.
+
+    The night-watch script has no source-call guard, so its preamble is sourced
+    up to (but not including) the health/dispatch body. ``live_watch_pids`` is
+    stubbed to the fake generation set and ``kill`` is a recorder, so a test can
+    prove, for a given point of view (``watch_pid``), which generations are
+    retired and which survives, without ever signalling a real process. When the
+    generation is not the cycler, ``dedupe_watch`` ``exit``s, so the "KEPT"
+    marker is only printed when the cycler survives the call.
+    """
+    funcs = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
+    harness = tmp_path / "dedupe-harness.sh"
+    harness.write_text(
+        f"set -u\n{funcs}\n"
+        f'LOG="{tmp_path}/night-watch.log"\n'
+        f"WATCH_PID={watch_pid}\n"
+        f"live_watch_pids() {{ printf '%s\\n' {' '.join(str(p) for p in live_pids)}; }}\n"
+        f'killed=""\n'
+        f'kill() {{ killed="$killed $1"; }}\n'
+        f"dedupe_watch\n"
+        f'echo "KEPT killed=$killed"\n',
+        encoding="utf-8",
+    )
+    return subprocess.run(
+        ["bash", str(harness)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+def test_three_watch_generations_collapse_to_one_cycler(tmp_path: pathlib.Path) -> None:
+    """t-GH-601: the cycler (newest generation) lives; the older generations retire.
+
+    The Dec 2026 night ran two to three watch processes at once because older
+    generations sat as do_wait parents holding the loop. From the cycler's own
+    point of view (the youngest, pid 2002) ``dedupe_watch`` retires the other two
+    and survives to run the cycle. Only bare watch pids are targeted — the loop is
+    a separate process and is never named.
+    """
+    result = run_watch_dedupe(tmp_path, watch_pid=2002, live_pids=[2000, 2001, 2002])
+
+    assert "KEPT" in result.stdout  # the cycler survives the dedup
+    assert "killed= 2000 2001" in result.stdout  # the do_wait parents are retired
+    log = (tmp_path / "night-watch.log").read_text(encoding="utf-8")
+    assert "retired duplicate watch generation pid 2000" in log
+    assert "retired duplicate watch generation pid 2001" in log
+    assert "pid 2002" not in log  # the cycler is never itself retired
+
+
+def test_a_do_wait_parent_generation_retires_itself(tmp_path: pathlib.Path) -> None:
+    """t-GH-601: a generation that is not the cycler recognises it is retired.
+
+    The do_wait parent (an older generation, pid 2000) that only holds the loop
+    while a newer cycler runs the cycle must exit cleanly on its own, never
+    killing anything else (the loop in particular). ``dedupe_watch`` ``exit``s, so
+    the KEPT marker is absent and the log names the surviving cycler.
+    """
+    result = run_watch_dedupe(tmp_path, watch_pid=2000, live_pids=[2000, 2001, 2002])
+
+    assert "KEPT" not in result.stdout  # it retired instead of surviving
+    log = (tmp_path / "night-watch.log").read_text(encoding="utf-8")
+    assert "not the cycler (cycler is pid 2002)" in log
+    assert "retiring this duplicate generation" in log
+
+
+def test_dedup_runs_in_the_cycle_before_the_merge_and_loop_checks() -> None:
+    """t-GH-601 AC3: only the cycler reaches the merge pass and the loop check.
+
+    The dedup opens every cycle and the script's startup, and the merge pass runs
+    only after it, so a restarted watch is never a second processor of a PR. The
+    regression probes the ordering in the main loop: ``dedupe_watch`` precedes
+    ``ensure_loop_healthy`` and ``merge_green_prs``, and appears once at startup
+    before the loop.
+    """
+    watch = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8")
+    loop = watch.split("while true; do", 1)[1].split("\ndone", 1)[0]
+    assert "dedupe_watch" in loop
+    assert loop.index("dedupe_watch") < loop.index("ensure_loop_healthy")
+    assert loop.index("dedupe_watch") < loop.index("merge_green_prs")
+    # Startup dedup also runs before the cycle begins.
+    startup = watch.split("--health", 1)[1] if "--health" in watch else watch
+    assert "dedupe_watch" in startup
+
+
+def run_rescue_one_watch(
+    tmp_path: pathlib.Path, *, pids: list[int], kill: bool
+) -> subprocess.CompletedProcess[str]:
+    """Run the rescue's one-watch rule with a fake generation set, recording its log."""
+    env = {
+        "HOME": str(tmp_path),
+        "BLOCKED_FILE": str(tmp_path / "BLOCKED.md"),
+        "NIGHT_WATCH_LOG": str(tmp_path / "night-watch.log"),
+        "STOP_MARKER": str(tmp_path / "loop-stop"),
+        "RESCUE_DEV_ORG_HOME": str(ROOT),
+        "WORKTREES": str(tmp_path / "empty"),
+        "LOOP_EVENTS": str(tmp_path / "follow.jsonl"),
+        "BLOCKED_DISK_FREE_GB": "0",
+        "TEST_WATCH_PIDS": " ".join(str(p) for p in pids),
+        "NIGHT_KILL": "1" if kill else "0",
+        "PATH": "/usr/bin:/bin",
+    }
+    return subprocess.run(
+        ["bash", str(ROOT / "scripts" / "night-rescue.sh")],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+def test_the_rescue_keeps_one_cycler_and_retires_do_wait_parents(tmp_path: pathlib.Path) -> None:
+    """t-GH-601 AC2: three generations become one cycler; the loop is untouched.
+
+    The rescue's one-watch rule keeps the youngest generation (the cycler that
+    owns the cycle, pid 2002) and retires the older do_wait parents, without ever
+    touching the delivery loop. The regression proves the *selection* is the
+    cycler rather than the oldest — the do_wait parent the rescue previously
+    would have kept.
+    """
+    result = run_rescue_one_watch(tmp_path, pids=[2000, 2001, 2002], kill=False)
+
+    assert result.returncode == 0
+    log = (tmp_path / "night-watch.log").read_text(encoding="utf-8")
+    assert "keeping the cycler pid 2002" in log  # the newest owns the cycle
+    assert "would retire duplicate watch generation pid 2000" in log
+    assert "would retire duplicate watch generation pid 2001" in log
+    # Nothing that would touch the delivery loop: only bare watch pids are named.
+    assert "work --loop" not in log
+
+
+def test_the_rescue_one_watch_rule_signals_only_watch_generations(tmp_path: pathlib.Path) -> None:
+    """t-GH-601 AC2/AC3: with real signalling, only the older watch generations die.
+
+    With NIGHT_KILL on, the rescue actually retires the two do_wait parents and
+    leaves the cycler alive. The pids are high, non-existent numbers, so nothing
+    real is harmed, but the log proves the kill path excludes the cycler and never
+    names the loop.
+    """
+    result = run_rescue_one_watch(tmp_path, pids=[1000000, 1000001, 1000002], kill=True)
+
+    assert result.returncode == 0
+    log = (tmp_path / "night-watch.log").read_text(encoding="utf-8")
+    assert "keeping the cycler pid 1000002" in log
+    assert "retired duplicate watch generation pid 1000000" in log
+    assert "retired duplicate watch generation pid 1000001" in log
+    assert "1000002 retired" not in log  # the cycler is never retired
+    assert "work --loop" not in log  # the loop is never a kill target
+
+
+def test_the_rescue_and_the_watch_share_the_same_cycler_rule() -> None:
+    """t-GH-601: watch and rescue elect the same cycler, so the two cannot drift.
+
+    The mandate asks both scripts to keep the same invariant. Both define the
+    identical ``select_cycler``: the highest pid (newest generation) wins, for the
+    same fake generation set. This pins the shared invariant in one test.
+    """
+    watch = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8")
+    rescue = (ROOT / "scripts" / "night-rescue.sh").read_text(encoding="utf-8")
+    # The election rule is byte-identical in both scripts.
+    rule = "printf '%s\\n' \"$@\" | sort -n | tail -1"
+    assert rule in watch
+    assert rule in rescue
+    # And both gather generations from the identical bare-watch pattern, so a
+    # ``--health`` cron call is never counted as a generation in either.
+    assert 'NIGHT_WATCH_PATTERN="bash scripts/night-watch.sh$"' in watch
+    assert 'NIGHT_WATCH_PATTERN="${NIGHT_WATCH_PATTERN:-bash scripts/night-watch.sh$}"' in rescue
+
+
+def test_a_replaced_script_file_reexecs_rather_than_read_on(tmp_path: pathlib.Path) -> None:
+    """t-GH-601 AC4: a watch whose script file is replaced on disk re-execs itself.
+
+    bash reads a script line-by-line; a rig sync that replaces night-watch.sh
+    under a running watch would otherwise make a live watch start reading the new
+    file's body mid-cycle (2026-12-10: a watch alive since 10:18 read a replaced
+    night-watch.sh and stopped starting loops). ``re_exec_if_replaced`` detects
+    the inode change and ``exec``s a fresh copy from disk, so a running watch
+    never keeps reading a changed file line-by-line.
+    """
+    funcs = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
+    fake = tmp_path / "fake-watch.sh"
+    fake.write_text('echo "OLD"\n', encoding="utf-8")
+    old_inode = fake.stat().st_ino
+    # Rewrite the file through a fresh inode (rename a sibling over it), like a
+    # rig sync that replaces the file rather than editing it in place: the path
+    # then points at a new file with a new inode, which the running bash has not
+    # opened.
+    fake_new = tmp_path / "fake-watch.sh.new"
+    fake_new.write_text('echo "REEXEC_OK"\n', encoding="utf-8")
+    fake_new.replace(fake)
+
+    log_file = tmp_path / "r.log"
+    harness = tmp_path / "reexec-harness.sh"
+    harness.write_text(
+        f"set -u\n{funcs}\n"
+        f'LOG="{log_file}"\n'
+        f'WATCH_SCRIPT_PATH="{fake}"\n'
+        f"WATCH_FILE_INODE={old_inode}\n"
+        f"re_exec_if_replaced\n"
+        f'echo "KEPT"\n',
+        encoding="utf-8",
+    )
+    # Run once against the *old* inode while the on-disk file already changed:
+    # this is the "replaced under a running watch" condition. The function must
+    # re-exec the fresh file, so the KEPT marker is replaced by REEXEC_OK.
+    subprocess.run(["bash", str(harness)], check=False, timeout=60)
+    log_entry = log_file.read_text(encoding="utf-8", errors="ignore")
+    assert "re-execing a fresh copy" in log_entry
+    assert "REEXEC_OK" in log_entry  # the fresh copy actually ran
+
+    # And when the file is unchanged, the watch keeps running (no re-exec). The
+    # baseline is the inode the file has *now* (post-sync), so the function sees
+    # an untouched file and stays.
+    log_file2 = tmp_path / "r2.log"
+    harness2 = tmp_path / "reexec-harness2.sh"
+    harness2.write_text(
+        f"set -u\n{funcs}\n"
+        f'LOG="{log_file2}"\n'
+        f'WATCH_SCRIPT_PATH="{fake}"\n'
+        f"WATCH_FILE_INODE={fake.stat().st_ino}\n"
+        f"re_exec_if_replaced\n"
+        f'echo "KEPT"\n',
+        encoding="utf-8",
+    )
+    done = subprocess.run(["bash", str(harness2)], capture_output=True, text=True, check=False, timeout=60)
+    assert "KEPT" in done.stdout  # unchanged file: keep running, no re-exec
+
+
+def test_the_watch_never_kills_the_loop_in_generation_dedup() -> None:
+    """t-GH-601 AC3: both dedup paths scope their kills to bare watch processes.
+
+    A restart of the watch must never kill the loop it supervises. The
+    generations ``dedupe_watch`` (watch) and ``keep_one_watch`` (rescue) gather
+    candidates only through the bare-watch pattern and never name ``work --loop``
+    as a kill target; the loop's own kill logic is separate and matches only the
+    loop pattern.
+    """
+    watch = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8")
+    rescue = (ROOT / "scripts" / "night-rescue.sh").read_text(encoding="utf-8")
+    dedupe_watch_body = watch.split("dedupe_watch()", 1)[1].split("\n}", 1)[0]
+    keep_one_watch_body = rescue.split("keep_one_watch()", 1)[1].split("\n}", 1)[0]
+    # The only process symbols the dedup can kill are `$WATCH_PID` / `$p` from the
+    # bare-watch list; neither body names the loop's own pattern.
+    assert "work --loop" not in dedupe_watch_body
+    assert "work --loop" not in keep_one_watch_body
+    assert "kill" in dedupe_watch_body
+    assert "kill" in keep_one_watch_body
