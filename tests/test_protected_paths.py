@@ -100,3 +100,22 @@ def test_kept_apart_words_are_the_two_of_gen_r16():
     assert pp.kept_apart_word(enforced=True) == "enforced"
     assert pp.kept_apart_word(enforced=False) == "told_only"
     assert set(pp.KEPT_APART_WORDS) == {"enforced", "told_only"}
+
+
+# ---------------------------------------------------------------------------
+# DEL-R22: protected_classes_for names the classes a change lands in
+# ---------------------------------------------------------------------------
+
+
+def test_protected_classes_for_names_the_matching_classes():
+    # dev-org's own classes: specification covers the GEN-R46 paths.
+    assert pp.protected_classes_for(["src/dev_org/cli.py"]) == []
+    assert pp.protected_classes_for(["spec/surfaces/log.md"]) == ["specification"]
+    # One class listed once, whatever the number of matching paths.
+    assert pp.protected_classes_for(["spec/a.md", "generations/b.md"]) == ["specification"]
+    # A custom settings mapping (DEL-E16) is honoured the same way.
+    custom = {"blueprints": ("blueprints/**",), "suite": ("suite/**",)}
+    assert pp.protected_classes_for(["blueprints/x.md", "suite/x.md"], classes=custom) == [
+        "blueprints",
+        "suite",
+    ]

@@ -22,7 +22,15 @@ from __future__ import annotations
 
 import dataclasses
 
-from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest, pull_request_from_mapping
+from dev_org.core.merge import (
+    MergePolicy,
+    MergeService,
+    MergeState,
+    PullRequest,
+    autonomous_classes_from_env,
+    default_merge_policy,
+    pull_request_from_mapping,
+)
 
 #: A branch only dev-org's own record opens (delivery_branch's pattern).
 OWN_BRANCH = "devorg-t-GH-11-fix"
@@ -156,6 +164,74 @@ def test_a_protected_class_pr_is_never_merged_even_when_green() -> None:
 
     assert decision.action == "skip"
     assert "protected class" in decision.reason
+
+
+def test_an_autonomous_protected_class_is_armed_like_a_common_pr() -> None:
+    """DEL-R22 exemption (2026-12-12): a granted class is merged on its own.
+
+    The operator grants a protected class autonomous merging through
+    DEV_ORG_AUTONOMOUS_MERGE; a PR whose class is granted passes the
+    protected gate and is armed when every other gate is green, while the
+    same PR stays skipped under the default policy. This is the first
+    generation's fast spec loop, switchable per class by the variable.
+    """
+    autonomous = MergeService(
+        gateway=object(),  # type: ignore[arg-type]
+        policy=MergePolicy(
+            require_branch_protection=False,
+            autonomous_classes=frozenset({"specification"}),
+        ),
+    )
+
+    assert (
+        _service()
+        .evaluate(_pr(protected=True, protected_class="specification", review_present=True, approvals=1))
+        .action
+        == "skip"
+    )  # default: DEL-R22 still holds
+    decision = autonomous.evaluate(
+        _pr(protected=True, protected_class="specification", review_present=True, approvals=1)
+    )
+    assert decision.action == "arm"
+    # A class that is not granted stays manual under the same policy.
+    other = autonomous.evaluate(
+        _pr(protected=True, protected_class="suite", review_present=True, approvals=1)
+    )
+    assert other.action == "skip"
+    assert "protected class" in other.reason
+
+
+def test_a_protected_pr_without_a_class_name_uses_the_generic_class() -> None:
+    """A protected PR without a class name falls back to the generic ``protected`` class.
+
+    Gateways or snapshots that only know ``protected`` (not the class name)
+    still honour an operator grant written as ``protected`` in
+    DEV_ORG_AUTONOMOUS_MERGE.
+    """
+    service = MergeService(
+        gateway=object(),  # type: ignore[arg-type]
+        policy=MergePolicy(require_branch_protection=False, autonomous_classes=frozenset({"protected"})),
+    )
+    decision = service.evaluate(_pr(protected=True, protected_class=None, review_present=True, approvals=1))
+    assert decision.action == "arm"
+
+
+def test_autonomous_classes_come_from_the_environment(monkeypatch) -> None:
+    """DEV_ORG_AUTONOMOUS_MERGE names the classes the automaton may merge.
+
+    Comma-separated and case-insensitive; empty or unset keeps DEL-R22's
+    default of full manual merging for protected classes.
+    """
+    monkeypatch.setenv("DEV_ORG_AUTONOMOUS_MERGE", "specification, suite")
+    assert autonomous_classes_from_env() == frozenset({"specification", "suite"})
+    assert default_merge_policy().autonomous_classes == frozenset({"specification", "suite"})
+
+    monkeypatch.setenv("DEV_ORG_AUTONOMOUS_MERGE", "Specification")
+    assert autonomous_classes_from_env() == frozenset({"specification"})
+
+    monkeypatch.delenv("DEV_ORG_AUTONOMOUS_MERGE", raising=False)
+    assert autonomous_classes_from_env() == frozenset()
+    assert default_merge_policy().autonomous_classes == frozenset()
 
 
 def test_a_protected_pr_is_skipped_not_placed_first_in_the_pass() -> None:

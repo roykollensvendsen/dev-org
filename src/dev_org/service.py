@@ -84,7 +84,7 @@ from dev_org.core.log import (
 )
 from dev_org.core.merge import MergeService, MergeStateStore, make_merge_policy
 from dev_org.core.message_channel import MessageChannel
-from dev_org.core.protected_paths import any_protected
+from dev_org.core.protected_paths import protected_classes_for
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.session_registry import SessionRegistry
@@ -565,10 +565,12 @@ def _loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
                 approvals += 1
             if state == "CHANGES_REQUESTED" or bool(review.get("blocking")):
                 blocking += 1
+        protected_classes = protected_classes_for(paths)
         snapshots.append(
             {
                 **raw,
-                "protected": bool(any_protected(paths)),
+                "protected": bool(protected_classes),
+                "protected_class": protected_classes[0] if protected_classes else None,
                 "review_present": review_present,
                 "approvals": approvals,
                 "blocking_findings": blocking,

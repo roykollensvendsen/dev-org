@@ -136,6 +136,12 @@ class PullRequest:
     draft: bool = False
     partial: bool = False
     protected: bool = False
+
+    #: The protected class name the change lands in (DEL-R22), e.g.
+    #: ``specification``; ``None`` when the change is not protected. The
+    #: operator grants a class autonomous merging through
+    #: DEV_ORG_AUTONOMOUS_MERGE, and the gate needs the name to honour it.
+    protected_class: str | None = None
     labels: frozenset[str] = frozenset()
     needs_human: bool = False
     risk: str = "low"
@@ -235,6 +241,12 @@ class MergePolicy:
 
     required_reviews: Mapping[str, int] = field(default_factory=lambda: {"low": 0, "medium": 0, "high": 1})
     merge_identity: str = MERGE_IDENTITY
+
+    #: Protected class names the automaton may merge on its own (DEL-R22
+    #: exemption, 2026-12-12): a protected PR whose class is listed here is
+    #: armed like a common PR when every other gate passes. Empty default
+    #: keeps the rule's force; DEV_ORG_AUTONOMOUS_MERGE fills it.
+    autonomous_classes: frozenset[str] = frozenset()
     implementers: frozenset[str] = IMPLEMENTER_IDENTITIES
     shadow_rounds: int = DEFAULT_SHADOW_ROUNDS
     require_branch_protection: bool = True
@@ -246,6 +258,25 @@ class MergePolicy:
     def identity_is_separate(self) -> bool:
         """Whether the merge identity is distinct from every implementer."""
         return self.merge_identity not in self.implementers
+
+
+def autonomous_classes_from_env() -> frozenset[str]:
+    """The protected-class names the operator grants autonomous merging.
+
+    Read from the comma-separated ``DEV_ORG_AUTONOMOUS_MERGE`` variable; empty
+    or unset keeps DEL-R22's default (every protected class waits for the
+    operator). One rig or container can turn a class on and off by changing
+    the variable, so the experimental first generation of dev-org can let the
+    loop merge specification changes itself and still flip back to manual
+    merging of a class at any time (2026-12-12).
+    """
+    raw = os.environ.get("DEV_ORG_AUTONOMOUS_MERGE", "")
+    return frozenset(name.strip().lower() for name in raw.split(",") if name.strip())
+
+
+def default_merge_policy() -> MergePolicy:
+    """The policy a merge service builds when the caller hands none in."""
+    return MergePolicy(autonomous_classes=autonomous_classes_from_env())
 
 
 @dataclass(frozen=True)
@@ -505,6 +536,7 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
         draft=bool(data.get("draft") or data.get("isDraft") or data.get("is_draft")),
         partial=bool(data.get("partial") or data.get("is_partial")),
         protected=bool(data.get("protected") or data.get("is_protected")),
+        protected_class=cast("str | None", data.get("protected_class") or data.get("protected_class_name")),
         labels=frozenset(labels),
         needs_human=bool(data.get("needs_human") or data.get("is_held")),
         risk=str(data.get("risk") or data.get("risk_class") or "low"),
@@ -544,7 +576,7 @@ class MergeService:
         service, which is how a caller starts a measured shadow period.
         """
         self.gateway = gateway
-        self.policy = policy or MergePolicy()
+        self.policy = policy or default_merge_policy()
         if not self.policy.identity_is_separate():
             msg = (
                 f"merge identity {self.policy.merge_identity!r} is also an implementer; "
@@ -594,14 +626,20 @@ class MergeService:
         # DEL-R22: a change that touches a protected class waits for the
         # operator. It is never armed automatically; only the operator's
         # ``dev-org approve`` (or a merge by hand) releases it. This is the
-        # loop's own-protected rule (t-GH-462): the loop must never merge a
-        # specification, suite, or protected-surface PR.
+        # loop's own-protected rule (t-GH-462). The operator may grant a
+        # class autonomous merging through DEV_ORG_AUTONOMOUS_MERGE, so the
+        # first-generation dev-org can merge specification changes itself
+        # and flip back to manual per class at will (2026-12-12); a
+        # protected PR without a class name falls back to the generic
+        # ``protected`` class, which is granted as ``protected``.
         if pr.protected:
-            return MergeDecision(
-                "skip",
-                "a PR that changes a protected class waits for the operator and is never armed",
-                pr.number,
-            )
+            protected_class = pr.protected_class or "protected"
+            if protected_class not in self.policy.autonomous_classes:
+                return MergeDecision(
+                    "skip",
+                    "a PR that changes a protected class waits for the operator and is never armed",
+                    pr.number,
+                )
         if self.policy.require_branch_protection and not (pr.required_checks and pr.strict_up_to_date):
             return MergeDecision(
                 "skip",
