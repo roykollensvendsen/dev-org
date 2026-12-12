@@ -131,6 +131,9 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   `## Depends on` the body declares nowhere gets that list appended exactly as a
   split writes it, and a dead hold's pull request is closed and its branch
   deleted — each journaled as an event, never touching a live delivery's work,
+  never touching an operator-owned or protected-class issue without flagging
+  (an epic, a `needs:human` or `needs:split` plate, or a delivery whose
+  expected files land in a protected class is skipped and left for a person),
   and leaving anything needing a decision as a comment, never guessed. The
   `--json` report feeds the health screen (issue #542) and the 2-hourly
   org-tilsyn.

@@ -352,6 +352,83 @@ class TestRepairSafety:
         assert findings == []
 
 
+class TestRepairOwnedGuard:
+    """Repair never touches an operator-owned or protected-class issue (AC3)."""
+
+    def test_an_epic_is_flagged_and_left_for_a_person(self) -> None:
+        # An epic carries the operator's vision; a broken body on it must not
+        # be machine-edited. The audit still reports it read-only, but --repair
+        # skips it and journals the skip.
+        epic = BoardIssue(
+            external_id="3",
+            title="the vision",
+            labels=frozenset({"type:epic"}),
+            body=_no_depends_body(),
+        )
+        finding = broken_finding(epic)
+        assert finding.plan  # read-only it does propose the fix
+        source = FakeSource(issues=[epic])
+        repairer = FakeRepairer()
+        events: list[str] = []
+
+        left = audit.repair([finding], source, repairer, on_event=lambda t, _p: events.append(t))
+
+        assert repairer.depends == []  # never appended over Roy's body
+        assert any("skipped_owned" in e for e in events)
+        assert finding in left  # reported for a person, not silently dropped
+
+    def test_a_needs_human_issue_is_flagged_and_left(self) -> None:
+        human = BoardIssue(
+            external_id="8",
+            title="a decision",
+            labels=frozenset({"ready", "type:delivery", "needs:human"}),
+            body=_no_depends_body(),
+        )
+        source = FakeSource(issues=[human])
+        repairer = FakeRepairer()
+        events: list[str] = []
+
+        audit.repair([broken_finding(human)], source, repairer, on_event=lambda t, _p: events.append(t))
+
+        assert repairer.depends == []
+        assert repairer.comments == []  # the plate is not even commented on
+        assert any("skipped_owned" in e for e in events)
+
+    def test_a_delivery_whose_files_land_in_a_protected_class_is_left(self) -> None:
+        # DAL-R22: a pull request touching the specification waits for the
+        # operator; the audit must not auto-close its hold or edit its body.
+        protected_body = (
+            _body().split("## Expected files", maxsplit=1)[0]
+            + "## Expected files\n\n- spec/vocabulary.md\n\n## Depends on\n\n- nothing\n"
+        )
+        issue = BoardIssue(
+            external_id="32",
+            title="spec fix",
+            labels=frozenset({"ready", "type:delivery", "prio:1"}),
+            body=protected_body,
+        )
+        source = FakeSource(issues=[issue])
+        repairer = FakeRepairer()
+        events: list[str] = []
+
+        audit.repair([broken_finding(issue)], source, repairer, on_event=lambda t, _p: events.append(t))
+
+        assert repairer.depends == []
+        assert any("skipped_owned" in e for e in events)
+
+    def test_an_ordinary_delivery_is_still_repaired(self) -> None:
+        # The guard does not over-apply: a normal ready delivery missing only
+        # its empty Depends-on is still mechanically repaired.
+        delivery = _issue("13", body=_no_depends_body())
+        source = FakeSource(issues=[delivery])
+        repairer = FakeRepairer()
+
+        audit.repair([broken_finding(delivery)], source, repairer)
+
+        assert repairer.depends == ["13"]
+        assert repairer.comments == []
+
+
 def broken_finding(issue: BoardIssue) -> audit.AuditFinding:
     """The grammar finding the detector produces for one broken body."""
     parsed = parse_body(issue.body)
