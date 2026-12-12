@@ -673,3 +673,41 @@ def test_a_wait_on_the_same_pr_writes_no_new_rows() -> None:
         assert decision.action == "wait"
         assert events == []  # nothing recorded, and the pass waits each time
         assert service.state.armed_pr == "11"
+
+
+class _RefusingRebaseGateway(_StatusGateway):
+    """A status gateway whose branch update is refused for some PRs.
+
+    GitHub refuses the app's update of a branch that changes a workflow file
+    when the app may not write workflows (12.12, PR #735).
+    """
+
+    def __init__(self, statuses: dict[str, dict[str, object]], refused: set[str]) -> None:
+        super().__init__(statuses)
+        self.refused = refused
+
+    def rebase_pr(self, *, pr: str) -> bool:
+        self.calls.append(("rebase", pr))
+        return pr not in self.refused
+
+
+def test_a_pr_that_cannot_be_updated_is_passed_over_and_the_next_armed() -> None:
+    """One PR whose update is refused must not hold every merge behind it.
+
+    On 12.12 the pass picked PR #735, could not update it, and ended the pass,
+    every two minutes for over an hour, while other green PRs waited.
+    """
+    behind = {"state": "behind", "failed_checks": []}
+    gateway = _RefusingRebaseGateway({"735": behind, "718": behind}, refused={"735"})
+    service = MergeService(
+        gateway=gateway,  # type: ignore[arg-type]
+        policy=MergePolicy(require_branch_protection=False),
+        shadow_rounds=0,
+    )
+
+    decision = service.run_once([_pr(number="735"), _pr(number="718")])
+
+    assert decision.action == "arm", decision
+    assert decision.pr == "718"
+    assert gateway.calls == [("rebase", "735"), ("rebase", "718"), ("arm", "718")]
+    assert "#735" in service.state.last_action
