@@ -420,3 +420,42 @@ def test_a_documented_command_past_its_timeout_fails_its_own_test_without_hangin
     elapsed = time.monotonic() - started
     # It must fail within the timeout, not after the command finishes.
     assert elapsed < 10, f"a timed-out command must fail promptly, took {elapsed:.1f}s"
+
+
+def test_a_broken_durable_log_still_exercises_the_degraded_banner():
+    """A degraded follow must be pinned by the documented-commands suite (t-GH-614).
+
+    With the durable log unreachable and a temporary trace holding a delivery,
+    ``dev-org follow`` opens with the banner, names the failed component, the
+    cause and the check command, and marks its rows partial — it never shows a
+    ghost session as running. This runs in the regression suite so a broken
+    durable log on a test run still exercises the banner text.
+    """
+    with tempfile.TemporaryDirectory() as isolated:
+        home = pathlib.Path(isolated)
+        (home / ".config" / "dev-org").mkdir(parents=True)
+        trace = home / ".config" / "dev-org" / "follow.jsonl"
+        trace.write_text(
+            '{"event_type":"loop.picked","task_id":"t-GH-94","title":"Ghost delivery",'
+            '"occurred_at":"2026-12-10T09:00:00Z"}\n'
+            '{"event_type":"task.progress","task_id":"t-GH-94","attempt_id":"a-94",'
+            '"occurred_at":"2026-12-10T09:01:00Z","payload":{"progress":"mid-edit"}}\n',
+            encoding="utf-8",
+        )
+        env = {
+            **os.environ,
+            "HOME": str(home),
+            "DEVORG_CONFIG_DIR": str(home / ".config" / "dev-org"),
+            "DEVORG_PG_DSN": "host=localhost port=1 dbname=x user=x password=x",
+        }
+        env.pop("TMUX", None)
+        r = subprocess.run(  # noqa: S602 - the documented command under test
+            "dev-org follow", shell=True, capture_output=True, text=True, cwd=ROOT, env=env, check=False
+        )
+        out = (r.stdout + r.stderr).strip()
+        assert out.startswith(("degraded:", "  ")), f"follow must open with the banner:\n{out}"
+        assert "durable log (PostgreSQL)" in out
+        assert "pg_isready" in out
+        assert "restart postgresql" in out
+        assert "partial" in out
+        assert "[running]" not in out, f"a temporary trace row must never read as running:\n{out}"
