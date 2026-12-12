@@ -70,6 +70,7 @@ from dev_org.core.delivery import (
     branch_for_pick,
     default_worktrees_root,
     delivery_branch,
+    delivery_identity,
     is_delivery_branch,
     make_policy,
 )
@@ -3942,6 +3943,23 @@ def _start_attempt(  # noqa: PLR0913 - the delivery bindings plus the log writer
     # DEL-R36: record the branch before it is used, so a clean-up may remove
     # it later only when the record proves dev-org created it.
     created.record("local-branch", number, branch)
+    # GIT-R9: every commit the engine makes in this tree is authored and
+    # committed by dev-org's GitHub identity, whatever the host or the repo
+    # has configured. Configured repo-locally on the workspace before the
+    # engine runs, so a delivery never publishes a commit under the operator's
+    # login or a fixture's test identity.
+    name, email = delivery_identity()
+    for setting, value in (("user.name", name), ("user.email", email)):
+        made = subprocess.run(  # noqa: S603 - git with our own arguments
+            [_git_bin(), "-C", str(workspace), "config", setting, value],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        if made.returncode != 0:
+            msg = f"the delivery identity cannot be set: {made.stderr.strip()[-200:]}"
+            raise DeliveryError(msg)
     attempt_id = f"a-t-GH-{number}-{uuid.uuid4().hex[:12]}"
     priority = 9
     for label in issue.labels:

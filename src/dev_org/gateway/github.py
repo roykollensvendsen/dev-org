@@ -720,6 +720,58 @@ mutation($project: ID!, $text: String!) {
         prs = self._api_list("GET", f"/repos/{self.repo}/pulls?state=open&head={self._head_ref(branch)}")
         return str(prs[0]["number"]) if prs else None
 
+    def pull_request_v1(self, external_id: str) -> dict[str, object] | None:
+        """One issue's pull request as ``dev-org.pull-request.v1``, or None.
+
+        A delivery branch names its issue -- ``devorg-t-GH-<n>-fix`` today,
+        ``devorg/<n>-...`` in the board grammar -- so the PR is found by
+        branch across every state (open, merged, closed). An issue with no
+        delivery PR returns None; a field GitHub cannot answer reads null,
+        never a guess (GIT-R26), and a state that cannot be read says
+        ``unknown``.
+        """
+        number = external_id.removeprefix("GH-")
+        branches = {f"devorg-t-GH-{number}-fix", f"devorg/{number}-fix", f"devorg/{number}-"}
+        prs = self._api_list("GET", f"/repos/{self.repo}/pulls?state=all&per_page=100")
+        for raw in prs:
+            head = raw.get("head") or {}
+            if str(head.get("ref") or "") not in branches:
+                continue
+            return self._shape_pull_request_v1(raw)
+        return None
+
+    def _shape_pull_request_v1(self, raw: JSON) -> dict[str, object]:
+        """Shape one pull request API row into the show's pull_request object.
+
+        Every field is read with a fallback, so a value GitHub does not give
+        -- a missing login, a merge without a time -- is null in the object,
+        never invented. ``state`` reports ``merged`` when the PR has a merge
+        time, and ``unknown`` when neither a state nor a merge time is
+        readable.
+        """
+        head = raw.get("head") or {}
+        user = raw.get("user") or {}
+        merged_by = raw.get("merged_by") or {}
+        state = str(raw.get("state") or "")
+        if not state and not raw.get("merged_at"):
+            reported: object = "unknown"
+        elif raw.get("merged_at"):
+            reported = "merged"
+        else:
+            reported = state
+        return {
+            "schema": "dev-org.pull-request.v1",
+            "number": raw.get("number") or None,
+            "title": raw.get("title") or None,
+            "branch": head.get("ref") or None,
+            "author": user.get("login") or None,
+            "state": reported,
+            "draft": raw.get("draft") if raw.get("draft") is not None else None,
+            "head_sha": head.get("sha") or None,
+            "merged_at": raw.get("merged_at") or None,
+            "merged_by": merged_by.get("login") or None,
+        }
+
     # -- MergeAdapter contract (t-GH-266) ------------------------------------
 
     def list_open_prs(self) -> list[dict[str, object]]:
@@ -760,8 +812,61 @@ mutation($project: ID!, $text: String!) {
         return [str(item.get("filename") or "") for item in files]
 
     def pr_reviews(self, *, pr: str) -> list[dict[str, object]]:
-        """The PR's reviews, for the caller's review gate."""
-        return self._api_list("GET", f"/repos/{self.repo}/pulls/{pr}/reviews?per_page=100")
+        """The PR's reviews, shaped, with their line comments (GIT-R28).
+
+        Each review carries its author's login, its state (``APPROVED``,
+        ``CHANGES_REQUESTED``, ``COMMENTED``, ...), its text and the line
+        comments that review made, so the caller can read what a review
+        asked for and who approved. ``status_only`` marks a review that is
+        present but neither approves nor requests changes -- evidence of a
+        look, not a decision, which is why it never counts as an approval.
+        The ``state`` and ``blocking`` keys keep the shape the merge gate's
+        ``review_summary`` already reads, so a gated caller is unchanged.
+        """
+        reviews = self._api_list("GET", f"/repos/{self.repo}/pulls/{pr}/reviews?per_page=100")
+        comments = self._api_list("GET", f"/repos/{self.repo}/pulls/{pr}/comments?per_page=100")
+        shaped: list[dict[str, object]] = []
+        for review in reviews:
+            state = str(review.get("state") or "").upper()
+            author = (review.get("user") or {}).get("login")
+            shaped.append(
+                {
+                    "user": str(author) if author is not None else None,
+                    "state": state,
+                    "body": str(review.get("body") or ""),
+                    "submitted_at": review.get("submitted_at") or None,
+                    "blocking": state == "CHANGES_REQUESTED" or bool(review.get("blocking")),
+                    "status_only": state in {"COMMENTED", "PENDING", ""},
+                    "line_comments": [
+                        {
+                            "path": str(comment.get("path") or ""),
+                            "line": comment.get("line") or comment.get("original_line"),
+                            "body": str(comment.get("body") or ""),
+                        }
+                        for comment in comments
+                        if (comment.get("user") or {}).get("login") == author
+                    ],
+                }
+            )
+        return shaped
+
+    def approving_reviews(self, *, pr: str) -> tuple[str, ...]:
+        """The logins whose review approved the PR, newest first (GIT-R23).
+
+        An approval names a person who looked and said yes; a ``status_only``
+        review never does. The merge record uses this to say who approved the
+        merge, or reports the merge rested on the checks alone.
+        """
+        logins: list[str] = []
+        seen: set[str] = set()
+        for review in self.pr_reviews(pr=pr):
+            if str(review.get("state") or "") != "APPROVED":
+                continue
+            login = review.get("user")
+            if login and str(login) not in seen:
+                seen.add(str(login))
+                logins.append(str(login))
+        return tuple(logins)
 
     def branch_protection(self) -> dict[str, object]:
         """Whether the base branch requires checks and strict up-to-date.
@@ -845,6 +950,38 @@ mutation($project: ID!, $text: String!) {
                 if isinstance(value, int) and not isinstance(value, bool)
             },
         }
+
+    def merge_pr(self, *, pr: str, actor: str = "dev-org") -> str:
+        """Merge one pull request by rebase, with no merge commit (GIT-R21).
+
+        The command is exactly ``gh pr merge <pr> --rebase --delete-branch``:
+        the branch is rebased onto main and the base fast-forwarded, so the
+        history stays linear and the merged branch is cleaned up in the same
+        step (GIT-R25). The installation token performs the merge, so it is
+        dev-org's identity on the record, never a person's login. The
+        rebase re-creates the delivery commits, which keeps their author
+        (dev-org, GIT-R9) and sets the committer to the merging identity too.
+        ``actor`` is the gateway's evidence; the command itself is the same
+        whichever service identity runs it. Returns the base head afterwards.
+        """
+        del actor  # the token is the identity; dev-org merges as itself
+        self._run_gh(["pr", "merge", "--rebase", "--delete-branch", pr, "--repo", self.repo])
+        return self._base_sha("main")
+
+    def delete_remote_branch(self, branch: str) -> None:
+        """Delete one branch on the remote (best effort after a merge).
+
+        The rebase merge already deletes its branch when the repository is
+        set up for it; this is the explicit fallback for a branch a merge or
+        a person left behind, so a finished delivery never leaves dead weight
+        on the remote (GIT-R25). A branch that is already gone is left alone.
+        """
+        try:
+            self._run_gh(["api", "--method", "DELETE", f"/repos/{self.repo}/git/refs/heads/{branch}"])
+        except RuntimeError as error:
+            if "404" not in str(error) and "not found" not in str(error).lower():
+                raise
+            # the branch is already gone; nothing to clean up
 
     def main_head_sha(self) -> str:
         """The current head of main."""
