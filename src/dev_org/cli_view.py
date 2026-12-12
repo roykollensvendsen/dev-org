@@ -555,6 +555,44 @@ def alarm(
     return lead + needed_count(needs, complete=complete)
 
 
+#: The check a stuck durable log gives the operator (t-GH-614).
+_LOG_CHECK_COMMAND = "pg_isready; if the server is down, restart postgresql"
+
+
+def degraded_announcement(*, component: str, why: str, check: str, note: str) -> list[str]:
+    """The prominent banner a degraded view opens with, one shape for every command.
+
+    A command that falls back (its durable log unreachable, a partial history,
+    a missing source) announces it here, before its rows: the problem line
+    names the failed component and the cause, the next line gives the check
+    command, and the note says the rows below are partial or stale so a reader
+    never mistakes a degraded mode for the normal form (t-GH-614). The banner
+    is a surface fact — it names what the source could not say, never how an
+    adapter reads it — so it lives with the vocabulary every view shares.
+    """
+    return [
+        f"degraded: {component} — {why}.",
+        "  " + f"check: {check}",
+        "  " + note,
+    ]
+
+
+def degraded_log_banner(*, note: str) -> list[str]:
+    """The banner a view opens with when the durable log cannot be read.
+
+    Every read view with a log fallback announces the same banner here, in the
+    same place and shape, so a broken durable log (here a crashed PostgreSQL,
+    the `pg_isready` reach health check) is named loudly and never dressed as a
+    healthy view (t-GH-614).
+    """
+    return degraded_announcement(
+        component="the durable log (PostgreSQL)",
+        why="it cannot be read",
+        check=_LOG_CHECK_COMMAND,
+        note=note,
+    )
+
+
 def needed_count(count: int, *, complete: bool = True) -> str:
     """``2 need you``, ``1 needs you``, or ``at least 2 need you`` when unsure."""
     number = str(count) if complete else f"at least {count}"
@@ -618,6 +656,8 @@ __all__ = [
     "cut",
     "date",
     "day",
+    "degraded_announcement",
+    "degraded_log_banner",
     "display_width",
     "duration",
     "header",

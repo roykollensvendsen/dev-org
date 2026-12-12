@@ -687,7 +687,7 @@ Today: `status`, `show` and `next` exist, but no test checks this header, its or
 Today: `status` answers in seconds, where it once took 52 seconds; no test holds it to 5.
 
 **CLI-R18** `target` When a source cannot be read, `status`, `show` and `next` give the alarm of CLI-R9 and the header of CLI-R17, and print what the other sources give. A fact only the lost source knows, by the table below, reads `unknown since 09:28`, and a count that may be too low reads `at least 2`. Every other command prints only the error, whose `why:` names the cause. The exit code is 3. See CLI-E18.
-Today: `follow --task` and `follow --since` print "durable log unreachable; nothing to show." and exit 0. Plain `follow` says the log is unreachable and shows a temporary trace instead, also with exit code 0.
+Today: `follow --task` and `follow --since` print the degraded-source banner (t-GH-614) instead of "durable log unreachable; nothing to show.", and exit 0. Plain `follow` opens with the same banner and shows the temporary trace's rows marked `partial`, also with exit code 0. `status` opens with the same banner when the log is down; `log` and `flow` still print only the error and exit 3.
 
 | Source | What only it knows |
 |---|---|

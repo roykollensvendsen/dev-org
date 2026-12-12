@@ -236,8 +236,8 @@ the next step. A fact only that source knows reads `unknown`. A count that
 may be too low reads `at least`, and a command exits with code 3. A true
 nothing is said in words, and exits with code 0. See CLI-E18, LOG-E15,
 TMUX-E16, VOICE-E18, GIT-E17 and GEN-E11. Today: with the log store down, a
-look back prints "durable log unreachable; nothing to show." and exits with
-code 0.
+look back opens with the degraded-source banner (t-GH-614), and a plain
+`follow` opens with the same banner and marks its fallback rows `partial`.
 
 **BOX-R7** `target` Tests never touch the operator's live state: the log
 store, dev-org's two folders, processes, the tmux server and GitHub. A test
