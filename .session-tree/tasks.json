@@ -46,6 +46,17 @@
       {"id": "delivery", "subject": "Gate, commit, open the PR and merge when green", "status": "in_progress", "description": "Fresh agent took over after attempt 1 hit its time budget. All gates green: ruff check, ruff format --check, mypy, documented-commands 52 passed, issue_check 21 passed, full pytest 1963 passed 12 skipped. Squashed the 4 preserved commits into one clean feat commit and pushed. PR #652 (issue #566) open, non-protected; the checks (3.14) CI run is in flight, then merge when green and close issue #566.", "blocked_by": ["tests"]}
     ]
   },
+  "t-gh-610": {
+    "subject": "The needs-you view's suggested answer command always works",
+    "metadata": {"goal": "Deliver t-GH-610: make `dev-org answer <issue> \"<answer>\"` — the command the status NEEDS YOU view suggests for a needs:human question — actually work, with the documented-commands suite running the suggestion so it cannot drift"},
+    "nodes": [
+      {"id": "command", "subject": "The answer command exists and works end to end for a needs:human question", "status": "completed", "description": "src/dev_org/commands/answer.py reads the newest unanswered task.question on the issue's task, records the operator's reply as a task.answer message event on the timeline, and delivers it to the worker's session through the channel's sink (A53, ADR-DEV-012).", "blocked_by": []},
+      {"id": "wire", "subject": "The command is registered and the status view's suggestion is the real command", "status": "completed", "description": "answer registered in cli.py COMMANDS/_HANDLER/_POSITIONALS, completion.py and help.py; status.py's needs-you question suggestion prints `dev-org answer <n> \"<your answer>\"` — the genuine surface.", "blocked_by": ["command"]},
+      {"id": "docs", "subject": "The documented-commands suite runs the suggested command so a rename breaks the test", "status": "completed", "description": "CLI-E31 in spec/surfaces/command-line.md is a runnable console block: `dev-org answer 15 \"<your answer>\"` is refused as a placeholder with exit 2. test_documented_commands runs it verbatim.", "blocked_by": ["wire"]},
+      {"id": "tests", "subject": "Answering works end to end: recorded on the timeline, reaches the session, operator sees it ran", "status": "completed", "description": "tests/test_cli_answer.py (7 tests): first answer threads to the newest open question, a second answer skips answered ones, no-question says so, --dry-run writes nothing, placeholder refused with exit 2, --json shape, no-task refusal.", "blocked_by": ["docs"]},
+      {"id": "delivery", "subject": "Gate, commit, open the PR, merge when green", "status": "in_progress", "description": "ruff check+format, mypy, documented-commands (answer case), full pytest, then one tidy commit, open the PR from an isolated worktree, merge when green, close issue #610.", "blocked_by": ["tests"]}
+    ]
+  },
   "t-gh-348": {
     "subject": "Drive a TrajRL machine through a pinned copy of its vendor program",
     "metadata": {"goal": "Deliver t-GH-348 (epic #198): a TrajRL SandboxIO adapter that drives dev-org's own pinned copy of the trajrl CLI with JSON, refuses a program whose checksum changed, blocks a machine with no measured launch policy or an expired sign-in, and never puts a secret in an argument list"},
