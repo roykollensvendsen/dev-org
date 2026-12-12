@@ -34,6 +34,9 @@ if TYPE_CHECKING:
 #: as Any and shape it into the contract's dict[str, object] at the edge.
 JSON = dict[str, Any]
 
+#: Check-run conclusions that mean the run failed and the PR cannot merge on it.
+_FAILED_CONCLUSIONS = frozenset({"failure", "timed_out", "cancelled", "action_required", "startup_failure"})
+
 
 def export_work_v1(raw_issues: list[dict[str, Any]]) -> dict[str, Any]:
     """Shape GitHub API issue rows into the dev-org.work.v1 export format.
@@ -817,6 +820,52 @@ mutation($project: ID!, $text: String!) {
         """Whether one PR has merged."""
         data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
         return bool(data.get("merged") or data.get("merged_at"))
+
+    def pr_merge_status(self, *, pr: str) -> dict[str, object]:
+        """Whether one PR can still merge, as GitHub sees it.
+
+        ``state`` is the PR's ``mergeable_state`` (``behind``, ``dirty``,
+        ``clean``, ``blocked``, ``unstable``, ``unknown``). ``failed_checks``
+        names the required checks (from branch protection) whose latest run
+        on the head failed; with no protection readable, any failed run counts.
+        """
+        data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
+        state = str(data.get("mergeable_state") or "unknown").lower()
+        head = data.get("head")
+        sha = str(head.get("sha") or "") if isinstance(head, dict) else ""
+        failed: list[str] = []
+        if sha:
+            runs = self._api("GET", f"/repos/{self.repo}/commits/{sha}/check-runs?per_page=100")
+            required = self._required_check_names()
+            latest: dict[str, dict[str, object]] = {}
+            for run in runs.get("check_runs") or []:
+                if not isinstance(run, dict):
+                    continue
+                name = str(run.get("name") or "")
+                seen = latest.get(name)
+                if seen is None or str(run.get("started_at") or "") > str(seen.get("started_at") or ""):
+                    latest[name] = run
+            for name, run in sorted(latest.items()):
+                if required and name not in required:
+                    continue
+                if str(run.get("conclusion") or "") in _FAILED_CONCLUSIONS:
+                    failed.append(name)
+        return {"state": state, "failed_checks": failed}
+
+    def _required_check_names(self) -> frozenset[str]:
+        """The required check names on the base branch; empty when unreadable."""
+        try:
+            data = self._api("GET", f"/repos/{self.repo}/branches/main/protection")
+        except RuntimeError:
+            return frozenset()
+        checks = data.get("required_status_checks")
+        if not isinstance(checks, dict):
+            return frozenset()
+        names = {str(name) for name in checks.get("contexts") or []}
+        names |= {
+            str(item.get("context") or "") for item in checks.get("checks") or [] if isinstance(item, dict)
+        }
+        return frozenset(name for name in names if name)
 
     def pr_work(self, *, pr: str) -> dict[str, object]:
         """The measured work of one pull request: commits and the diff size.
