@@ -501,6 +501,32 @@ def test_an_unreadable_status_keeps_the_old_wait() -> None:
     assert gateway.calls == []
 
 
+def test_a_review_that_requests_changes_holds_the_merge() -> None:
+    """GIT-R28: dev-org does not merge while a review asks for changes.
+
+    A ``CHANGES_REQUESTED`` review is a blocking finding, so the merge stays
+    held until the new attempt has pushed and the checks here are green again
+    — the gate reads the blocking finding the same way the delivery loop's
+    re-attempt does, so nothing merges while the review is unanswered.
+    """
+    decision = _service().evaluate(_pr(review_present=True, approvals=1, blocking_findings=1))
+
+    assert decision.action == "skip"
+    assert "blocking" in decision.reason
+
+
+def test_status_only_review_is_not_a_blocking_finding() -> None:
+    """GIT-R23: a status-only look never blocks a merge it did not object to.
+
+    A review that only comments, or one absent, is evidence of a look, not a
+    decision — it neither approves nor requests changes, so it neither counts
+    as an approval nor holds the merge back (DEL-R22/GIT-R23).
+    """
+    decision = _service().evaluate(_pr(review_present=False, approvals=0, blocking_findings=0))
+
+    assert decision.armed  # the merge is not held back
+
+
 # -- BL5: a partial delivery's issue is released, not frozen (t-GH-488) -------
 
 
