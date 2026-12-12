@@ -23,9 +23,39 @@ import pytest
 from dev_org import cli, service
 from dev_org.cli_shell import CliError, Code
 from dev_org.core.board import BoardIssue
+from dev_org.core.hub_checks import HubFinding
 
 if TYPE_CHECKING:
     import pathlib
+
+
+def _healthy_hub() -> dict[str, object]:
+    """A probe map whose every required check is in place (DEL-R33).
+
+    ``dev-org start`` and the loop's per-attempt gate run the hub's checks
+    before they start anything, and this test is about the loop's switches,
+    not the hub: a probe map whose every probe reports its check in place keeps
+    the start/stop/deliver tests focused on the switches. Each probe returns a
+    verdict with the check's own name so a failure names the thing missing.
+    """
+    from dev_org.core import hub_checks
+
+    def make(name: str):
+        return lambda: hub_checks.HubFinding(name, True, "ok")
+
+    return {name: make(name) for name in hub_checks.REQUIRED_DELIVERY}
+
+
+@pytest.fixture(autouse=True)
+def a_healthy_hub(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Default every loop-switch test to a hub whose required checks are in place.
+
+    The loop-switch tests drive ``start``/``stop``/``deliver`` against a
+    throwaway state folder; whether the real hub has the clone, gh and a key
+    is not what they pin, so the hub is held healthy unless a test says
+    otherwise.
+    """
+    monkeypatch.setattr(service, "_hub_probes", _healthy_hub)
 
 
 def _clear_repo_state(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Path:
@@ -109,6 +139,40 @@ def test_start_after_stop_takes_the_stop_back(
     capsys.readouterr()
     assert cli.main(["start"]) == 0
     assert "the loop is running" in capsys.readouterr().out
+
+
+# -- AC: dev-org start refuses on a failed hub check (DEL-R33, t-GH-697) -------
+
+
+def test_start_refuses_when_a_required_hub_check_is_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``dev-org start`` starts no loop and names the missing thing (DEL-R33).
+
+    A required hub check that fails exits 1 and prints what is missing and how
+    to fix it, before the loop is taken to running.
+    """
+    _clear_repo_state(monkeypatch, tmp_path)
+
+    def failing_hub() -> dict[str, object]:
+        probes = _healthy_hub()
+        probes["clone"] = lambda: HubFinding(  # noqa: E731 - the probe's verdict
+            "clone", False, "no clone of the repository", fix="clone the repository"
+        )
+        return probes
+
+    monkeypatch.setattr(service, "_hub_probes", failing_hub)
+    assert cli.main(["start"]) == 1
+    out = capsys.readouterr().out
+    assert "the loop will not start" in out
+    assert "clone" in out
+    assert "no clone of the repository" in out
+    assert "clone the repository" in out
+    # The loop was not taken to running: the refused start wrote no run-state.
+    from dev_org.state import forms
+
+    run_file = forms.state_dir() / "loop-state.json"
+    assert not run_file.exists()
 
 
 # -- AC2: stop <issue> ends a running attempt; deliver clears the stopped hold ----

@@ -29,7 +29,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service
-from dev_org.core import record
+from dev_org.core import hub_checks, record
 from dev_org.core import tmux_sessions as tmux_core
 from dev_org.state import forms, generations
 
@@ -347,6 +347,10 @@ def _check_model() -> Row:
     ``[project] model`` names one. Whether it answers is the provider's
     answer, which the loop's own look reads before it spends money on it.
 
+    The words are the core's, shared with the loop's refusal (t-GH-697): a
+    missing engine platform key is refused by the loop and named by this row
+    with the same words, so the two cannot disagree (DEL-R33).
+
     A model that names a provider must also name the engine platform key that
     provider authenticates with (ADR-DEV-025, t-GH-436): the part of the
     model before the first ``/`` is the provider, and its key is a line such
@@ -359,25 +363,26 @@ def _check_model() -> Row:
     names no key; whether it can run is the delivery's refusal, not a matter
     doctor can rule on here.
     """
-    model = service._engine_model()
-    if not model:
-        return Row(
-            "model",
-            "MISSING",
-            "no model is set",
-            fix=f"set [project] model in {service.PROJECT_SETTINGS_FILE}",
-        )
-    key = service._resolve_engine_key(model)
-    if key is not None and key.reason is not None:
-        # The model's provider does not name a usable key; the row is the
-        # enough-in-advance answer (ADR-DEV-025, t-GH-436).
-        return Row(
-            "model",
-            "MISSING",
-            f"{model}: {key.reason}",
-            fix=f"add {key.name}=<sk-{key.name.removesuffix('_API_KEY').lower()}-...> to it",
-        )
-    return Row("model", "ok", f"{model} is set, and the engine uses it")
+    finding = hub_checks.model_finding(service._engine_model(), _engine_key_state())
+    return Row(
+        "model",
+        "MISSING" if not finding.ok else "ok",
+        finding.found,
+        fix=finding.fix,
+        command=finding.command,
+    )
+
+
+def _engine_key_state() -> hub_checks.EngineKeyState | None:
+    """The settings' engine platform key as the shared model check needs it.
+
+    Maps the resolver's key to the core's provider-neutral state, so the
+    model row's words are exactly the loop's refusal's (t-GH-697).
+    """
+    key = service._resolve_engine_key(service._engine_model())
+    if key is None:
+        return None
+    return hub_checks.EngineKeyState(name=key.name, reason=key.reason)
 
 
 def _check_checks() -> Row:

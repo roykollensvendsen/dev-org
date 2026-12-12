@@ -17,6 +17,7 @@ import contextlib
 import contextvars
 import dataclasses
 import hashlib
+import importlib.metadata
 import json
 import os
 import pathlib
@@ -81,6 +82,14 @@ from dev_org.core.log import (
     delivery_work_line,
     make_record,
     measure_delivery_work,
+)
+from dev_org.core.hub_checks import (
+    EngineKeyState,
+    HubFinding,
+    first_missing,
+    missing_names,
+    model_finding,
+    run_required,
 )
 from dev_org.core.merge import MergeService, MergeStateStore, make_merge_policy
 from dev_org.core.message_channel import MessageChannel
@@ -3115,6 +3124,287 @@ def _dispatched_engine(
     return dispatched
 
 
+#: The repository the hub is checked against (DEL-E2's ``github`` and ``main``
+#: rows). dev-org checks the hub it delivers itself from.
+_HUB_REPO = "roykollensvendsen/dev-org"
+
+#: The shared main working copy of which ``clone`` asks (the delivery entry's
+#: own default workspace).
+_HUB_WORKSPACE = "/tmp/opencode/dev-org-delivery"  # noqa: S108 - the delivery entry's own default
+
+
+def _hub_probe_run(args: list[str], *, timeout: float = 15.0) -> subprocess.CompletedProcess[str] | None:
+    """One short hub probe; None when it could not run at all."""
+    try:
+        return subprocess.run(  # noqa: S603 - a probe with our own arguments
+            args, capture_output=True, text=True, check=False, timeout=timeout
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def _hub_probes() -> dict[str, Any]:
+    """The one probe map for the required hub checks, shared by doctor and the loop.
+
+    DEL-R33: the loop makes the hub's checks (those of ``dev-org doctor``,
+    without calling the model) before every attempt, and ``dev-org doctor``
+    prints the same checks as its rows (DEL-R32), so the two must never
+    disagree. This is the single source: each required check -> a probe that
+    returns its verdict (:class:`HubFinding`), read from the caller's real
+    sources. The loop's gate and ``doctor`` both run
+    :func:`dev_org.core.hub_checks.run_required` over this one map, so one
+    missing thing is refused by the loop and named by doctor with the same
+    words. Building the probes here (the composition root) keeps the core
+    free of concrete config, gateway, and engine reads (ADR-DEV-012).
+    """
+
+    def program() -> HubFinding:
+        version = _program_version()
+        checkout = any(part == "src" for part in pathlib.Path(__file__).resolve().parts)
+        if not checkout:
+            return HubFinding("program", True, f"version {version}, installed, not a development checkout")
+        status = checkout_staleness()
+        if status is not None and status.behind:
+            return HubFinding(
+                "program",
+                False,
+                f"this checkout is behind origin/main: it has {status.head}, needs {status.needed}",
+                fix="bring this checkout up to date",
+                command="git pull",
+            )
+        return HubFinding("program", True, f"version {version}, a development checkout")
+
+    def folders() -> HubFinding:
+        state = forms.state_dir()
+        missing: list[str] = []
+        for folder in (CONFIG_DIR, state):
+            if not folder.exists():
+                missing.append(_home_repr(folder))
+            elif folder.stat().st_uid != os.getuid() or not os.access(folder, os.W_OK):
+                missing.append(f"{_home_repr(folder)} (not yours)")
+        if missing:
+            joined = "; ".join(missing)
+            return HubFinding(
+                "folders",
+                False,
+                joined + (" is missing or not yours" if len(missing) == 1 else " are missing or not yours"),
+                fix="make them and give them to your user, then:",
+                command=f"mkdir -p {CONFIG_DIR} {state}",
+            )
+        return HubFinding("folders", True, f"{_home_repr(CONFIG_DIR)} and {_home_repr(state)}, yours only")
+
+    def git() -> HubFinding:
+        if shutil.which("git"):
+            return HubFinding("git", True, "installed")
+        return HubFinding("git", False, "git is not installed", fix="install git for your system")
+
+    def identity() -> HubFinding:
+        app_id = _read_key("GITHUB_APP_ID")
+        pem = PEM_FILE.exists()
+        if app_id and pem:
+            return HubFinding("identity", True, "dev-org's own GitHub identity: id and key in place")
+        missing: list[str] = []
+        if not app_id:
+            missing.append(f"GITHUB_APP_ID is missing from {KEYS_FILE}")
+        if not pem:
+            missing.append(f"the key file is missing: {PEM_FILE}")
+        return HubFinding(
+            "identity",
+            False,
+            "; ".join(missing),
+            fix="give dev-org its id and key in the config folder",
+        )
+
+    def github() -> HubFinding:
+        gh = shutil.which("gh")
+        if gh is None:
+            return HubFinding("github", False, "gh is not installed", fix="install the GitHub CLI")
+        probe = _hub_probe_run([gh, "api", f"repos/{_HUB_REPO}", "--jq", ".permissions.push"])
+        if probe is None or probe.returncode != 0:
+            return HubFinding(
+                "github", False, f"{_HUB_REPO} cannot be reached", fix="check the connection and the gh login"
+            )
+        if probe.stdout.strip() == "true":
+            return HubFinding("github", True, f"{_HUB_REPO}: may read issues, push, open and merge PRs")
+        return HubFinding(
+            "github",
+            False,
+            f"your account may read {_HUB_REPO} but not write to it",
+            fix="give your account write access to the repository",
+        )
+
+    def main() -> HubFinding:
+        gh = shutil.which("gh")
+        if gh is None:
+            return HubFinding(
+                "main", False, "the protection of main could not be read: gh is not installed"
+            )
+        probe = _hub_probe_run([gh, "api", f"repos/{_HUB_REPO}/branches/main/protection"])
+        if probe is None:
+            return HubFinding(
+                "main", False, "the protection of main could not be read: GitHub cannot be reached",
+                fix="check the connection",
+            )
+        if probe.returncode == 0:
+            return HubFinding("main", True, "protected: it changes only through a pull request")
+        return HubFinding(
+            "main",
+            False,
+            "main is not protected: it changes without a pull request",
+            fix="protect main on GitHub: require a pull request before merging",
+        )
+
+    def clone() -> HubFinding:
+        git_bin = shutil.which("git")
+        workspace = pathlib.Path(_HUB_WORKSPACE)
+        if git_bin is None or not workspace.exists():
+            return HubFinding(
+                "clone", False, f"dev-org has no clone of {_HUB_REPO}", fix="clone the repository for dev-org to deliver from"
+            )
+        probe = _hub_probe_run([git_bin, "-C", str(workspace), "rev-parse", "--git-dir"])
+        if probe is None or probe.returncode != 0:
+            return HubFinding(
+                "clone", False, f"{workspace} is not a git repository", fix="clone the repository for dev-org to deliver from"
+            )
+        behind = _hub_probe_run([git_bin, "-C", str(workspace), "rev-list", "--count", "HEAD..@{u}"])
+        count = behind.stdout.strip() if behind is not None and behind.returncode == 0 else ""
+        if count.isdigit() and int(count) > 0:
+            return HubFinding(
+                "clone",
+                False,
+                f"the clone is {count} commits behind",
+                fix="bring the clone up to date, then:",
+                command=f"git -C {workspace} pull",
+            )
+        return HubFinding("clone", True, f"dev-org's own clone of {_HUB_REPO}, up to date")
+
+    def engine() -> HubFinding:
+        opencode = shutil.which("opencode")
+        if opencode is None:
+            return HubFinding("engine", False, "opencode is not installed", fix="install the opencode engine")
+        return HubFinding("engine", True, "opencode is installed")
+
+    def model() -> HubFinding:
+        return model_finding(_engine_model(), _engine_key_state())
+
+    def checks() -> HubFinding:
+        settings = _project_settings()
+        command = settings.get("checks") or settings.get("check_command")
+        if isinstance(command, str) and command.strip():
+            return HubFinding("checks", True, "the project's check command is set")
+        return HubFinding(
+            "checks", False, "the project's check command is not set", fix=f"set it in {PROJECT_SETTINGS_FILE}"
+        )
+
+    def loop() -> HubFinding:
+        if STOP_MARKER.exists():
+            return HubFinding("loop", True, "stopped by the operator")
+        return HubFinding("loop", True, "not running; no other loop on this hub")
+
+    return {
+        "program": program,
+        "folders": folders,
+        "git": git,
+        "identity": identity,
+        "github": github,
+        "main": main,
+        "clone": clone,
+        "engine": engine,
+        "model": model,
+        "checks": checks,
+        "loop": loop,
+    }
+
+
+def _program_version() -> str:
+    """The program's version, as its distribution names it."""
+    try:
+        return importlib.metadata.version("dev-org")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
+
+
+def _home_repr(folder: pathlib.Path) -> str:
+    """A folder written as ``~/.config/dev-org`` when it lies under the home."""
+    try:
+        return "~/" + str(folder.relative_to(pathlib.Path.home()))
+    except ValueError:
+        return str(folder)
+
+
+def _engine_key_state() -> EngineKeyState | None:
+    """The settings' engine platform key as the shared model check needs it.
+
+    Maps the resolver's :class:`EngineKey` to the core's provider-neutral
+    :class:`EngineKeyState`, so the model check's words live in the core and
+    are refused by the loop and named by doctor identically (t-GH-697).
+    """
+    key = _resolve_engine_key(_engine_model())
+    if key is None:
+        return None
+    return EngineKeyState(name=key.name, reason=key.reason)
+
+
+def _hub_refusal(external_id: str = "") -> DeliveryRefusedError | None:
+    """The required hub check missing for an attempt, or None when all are in place.
+
+    DEL-R33: the loop makes the hub's checks before every attempt and refuses
+    the attempt, with :class:`DeliveryRefusedError`, when one is missing — no
+    engine session starts. This runs the same probe map ``doctor`` prints, so a
+    thing doctor names MISSING is the exact thing the attempt is refused for,
+    with the same words (t-GH-697). ``external_id`` is the issue refused, empty
+    for the whole-hub ``dev-org start`` gate.
+    """
+    finding = first_missing(run_required(_hub_probes()))
+    if finding is None:
+        return None
+    return _refusal_from_finding(finding, external_id=external_id)
+
+
+def _refusal_from_finding(finding: HubFinding, *, external_id: str = "") -> DeliveryRefusedError:
+    """One refused attempt's diagnosis from a finding, in the finding's words.
+
+    ``error`` is the short line, ``why`` the missing thing exactly as
+    ``dev-org doctor`` names it, and ``next`` the finding's fix — so a doctor
+    row and the loop's ``delivery.refused`` agree (DEL-R33, t-GH-697).
+    """
+    subject = str(external_id or "the attempt")
+    return DeliveryRefusedError(
+        error=f"{subject} was refused: {finding.name} is missing",
+        why=finding.found,
+        next=finding.fix or f"run dev-org doctor to see how to fix {finding.name}",
+        external_id=external_id,
+    )
+
+
+def _journal_hub_refused(finding: HubFinding, *, external_id: str = "") -> None:
+    """Write one ``delivery.refused`` to the follow trace, best-effort (LOG-R domain).
+
+    The catalogue's ``delivery.refused`` names the missing thing in ``reason``
+    and the finding's words in ``detail``, best-effort like every trace write:
+    a failure to journal never changes the refusal.
+    """
+    number = str(external_id or "").removeprefix("GH-")
+    record = {
+        "event_type": "delivery.refused",
+        "task_id": f"t-GH-{number}" if number else "",
+        "title": str(external_id or ""),
+        "source": "dev-org",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {
+            "reason": finding.name,
+            "detail": finding.found,
+            "external_id": external_id,
+        },
+    }
+    try:
+        trace = CONFIG_DIR / "follow.jsonl"
+        with trace.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record) + "\n")
+    except OSError:
+        return
+
+
 def _refuse_delivery(labels: tuple[str, ...], refusal: object) -> NoReturn:
     """Raise a refused delivery so the caller carries its diagnosis onward.
 
@@ -3184,6 +3474,23 @@ def _refused_exit(refusal: DeliveryRefusedError) -> int:
 
 def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns every refusal before the run
     """Shared delivery setup and run; the exit code."""
+    # DEL-R33: the hub's checks come before every attempt, so an attempt never
+    # starts an engine session on a hub that lacks a key, a model or disk. The
+    # model and identity checks are the delivery entry's own refusals below
+    # (they carry their exact, tested words); the other required checks of
+    # ``dev-org doctor`` are gated here through the same probe map ``doctor``
+    # prints, so a thing doctor names MISSING is the exact thing refused, with
+    # the same words (t-GH-697). A refused hub check writes ``delivery.refused``
+    # and returns without touching the lease or the engine.
+    for hub_name in ("program", "folders", "git", "github", "main", "clone", "engine", "checks", "loop"):
+        finding = _hub_probes().get(hub_name)
+        if finding is None:
+            continue
+        verdict = finding()
+        if not verdict.ok:
+            _journal_hub_refused(verdict, external_id=external_id)
+            refusal = _refusal_from_finding(verdict, external_id=external_id)
+            raise refusal
     # The delivery/merge/publish surface is the operator's hub mandate (issue
     # #211): a session or node context that attempts it is refused before any
     # writing starts, with the mandate reason naming the command and profile.
@@ -3217,9 +3524,11 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         # (t-GH-615): refuse with the diagnosis carried as a DeliveryRefusedError so
         # the loop journals it and the operator sees the why and the next step,
         # not a bare ``loop.failed`` line.
+        finding = model_finding(None, None)
+        _journal_hub_refused(finding, external_id=external_id)
         refusal = DeliveryRefusedError(
             error=f"{external_id} was not delivered: no model is named",
-            why=f"[project] model is missing from {PROJECT_SETTINGS_FILE}",
+            why=finding.found,
             next=f"add it there, or run dev-org deliver {number} --model <model>",
             external_id=external_id,
         )
@@ -3248,10 +3557,14 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
             # "engine key" refusal class (t-GH-615): the ``why`` names the
             # provider line/file, the ``next`` the exact key line to add. The
             # reason is set whenever the key is unusable (the resolver's
-            # contract); the fallback keeps a refusal a full diagnosis.
+            # contract); the ``why`` is the core model check's words, exactly
+            # what ``dev-org doctor`` names, so the gate and the page cannot
+            # disagree (DEL-R33, t-GH-697).
+            finding = model_finding(chosen_model, _engine_key_state())
+            _journal_hub_refused(finding, external_id=external_id)
             refusal = DeliveryRefusedError(
                 error=f"{external_id} was not delivered: no engine key is set",
-                why=engine_key.reason or f"{engine_key.name} is not a usable key in {KEYS_FILE}",
+                why=finding.found,
                 next=(
                     f"add {engine_key.name}=<sk-{engine_key.name.removesuffix('_API_KEY').lower()}-...> "
                     f"to {KEYS_FILE}, or run dev-org doctor"
@@ -4554,8 +4867,18 @@ def start_loop(args: argparse.Namespace) -> int:
     that already holds changes nothing (the durable state is already running)
     and exits 0 (DEL-R9). The durable run-state lives in the same state folder
     the looks use, so a later look honors it through the seams of GEN-R44.
+
+    DEL-R33: a hub check that fails starts no loop. ``dev-org start`` runs the
+    required checks of ``dev-org doctor`` first and, when one is missing,
+    names what is missing and how to fix it and exits 1, so a loop never runs
+    on a hub that lacks a key, a model or disk (t-GH-697).
     """
     del args
+    findings = run_required(_hub_probes())
+    missing = [finding for finding in findings if not finding.ok]
+    if missing:
+        _print_hub_missing(missing)
+        return int(cli_shell.Exit.FAILED)
     state, since = _loop_run_state()
     if state == "running" and since is not None:
         print("dev-org start: the loop is already running")  # noqa: T201
@@ -4563,6 +4886,21 @@ def start_loop(args: argparse.Namespace) -> int:
     _set_loop_run_state("running")
     print("dev-org start: the loop is running")  # noqa: T201
     return 0
+
+
+def _print_hub_missing(missing: list[HubFinding]) -> None:
+    """Print what ``dev-org start`` will not start on, and how to fix it.
+
+    Named as ``dev-org doctor`` names the rows (DEL-R33): each missing
+    required check, what was found, and the way to fix it, so the operator can
+    act before starting the loop.
+    """
+    print("dev-org start: the loop will not start; the hub is missing something")  # noqa: T201
+    for finding in missing:
+        print(f"  {finding.name} MISSING  {finding.found}")  # noqa: T201
+        if finding.fix:
+            print(f"      {finding.fix}")  # noqa: T201
+    print("  fix these, then run dev-org doctor")  # noqa: T201
 
 
 def stop_loop(args: argparse.Namespace) -> int:
