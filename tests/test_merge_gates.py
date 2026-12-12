@@ -20,7 +20,9 @@ whether the caller is the CLI, a scheduled watch, or a test double.
 
 from __future__ import annotations
 
-from dev_org.core.merge import MergePolicy, MergeService, PullRequest, pull_request_from_mapping
+import dataclasses
+
+from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest, pull_request_from_mapping
 
 #: A branch only dev-org's own record opens (delivery_branch's pattern).
 OWN_BRANCH = "devorg-t-GH-11-fix"
@@ -174,6 +176,99 @@ def test_a_protected_pr_is_skipped_not_placed_first_in_the_pass() -> None:
     assert "protected class" in decision.reason
     # The armable PR is the one the pass chooses; the protected one is never it.
     assert service.evaluate(plain).ok
+
+
+# -- The pass: one PR per round, a BEHIND PR rebased before arming (t-GH-462) --
+
+
+class _PassGateway:
+    """A gateway that lets one ``run_once`` pass prove its ordering.
+
+    Records each rebase and auto-merge arm in call order, so a regression can
+    assert that at most one PR is armed per round and that a candidate whose
+    base moved is rebased before it is armed (t-GH-462 AC5).
+    """
+
+    def __init__(self) -> None:
+        #: One ordered timeline of the pass's operations, so a regression can
+        #: prove the order of rebase-then-arm, not just that both happened.
+        self.calls: list[tuple[str, str]] = []
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        return []
+
+    def rebase_pr(self, *, pr: str) -> bool:
+        self.calls.append(("rebase", pr))
+        return True
+
+    def arm_auto_merge(self, *, pr: str, actor: str, context: object) -> None:
+        del actor, context  # the ordering is all this gateway records
+        self.calls.append(("arm", pr))
+
+    def pr_merged(self, *, pr: str) -> bool:  # noqa: ARG002 - the service calls it by name
+        return False
+
+    def read_calls(self, kind: str) -> list[str]:
+        """The PRs passed to one operation kind, in call order."""
+        return [pr for operation, pr in self.calls if operation == kind]
+
+    def main_head_sha(self) -> str:
+        return "new"
+
+
+def _pass_service(gateway: _PassGateway) -> MergeService:
+    """A merge pass on the recording gateway, never in shadow."""
+    return MergeService(
+        gateway=gateway,  # type: ignore[arg-type] - records the pass calls under test
+        policy=MergePolicy(require_branch_protection=False),
+        shadow_rounds=0,
+        state=MergeState(),
+    )
+
+
+def test_the_pass_arms_at_most_one_pr_per_round() -> None:
+    """t-GH-462 AC5: one PR merged per round, never two at once.
+
+    When two green, own, unprotected PRs are open, one ``run_once`` pass arms
+    only the first and leaves the second for a later round, so the one-at-a-
+    time rhythm the night watch kept survives the loop owning the pass.
+    """
+    gateway = _PassGateway()
+    service = _pass_service(gateway)
+    first = _pr()
+    second = dataclasses.replace(_pr(), number="22", branch="devorg-t-GH-22-fix")
+
+    decision = service.run_once([first, second])
+
+    assert decision.action == "arm"
+    assert gateway.read_calls("arm") == ["11"]  # only the first candidate is armed per round
+    assert service.state.armed_pr == "11"
+
+
+def test_a_behind_pr_is_rebased_before_it_is_armed() -> None:
+    """t-GH-462 AC5: a BEHIND candidate is rebased on main before it merges.
+
+    A PR whose base moved since the previous pass must be rebased before its
+    auto-merge is armed, so the merge gate sees the current head — the behind-
+    then-rebase order the night watch kept. Under the loop this is the same
+    ``run_once`` path: ``merged_since`` triggers the rebase before the arm.
+    """
+    gateway = _PassGateway()
+    state = MergeState(last_main_sha="old")
+    service = MergeService(
+        gateway=gateway,  # type: ignore[arg-type]
+        policy=MergePolicy(require_branch_protection=False),
+        shadow_rounds=0,
+        state=state,
+    )
+    behind = dataclasses.replace(_pr(), main_sha="new")
+
+    decision = service.run_once([behind])
+
+    assert decision.ok
+    # The rebase happens before the arming, never after: the merge gate must
+    # see the current head.
+    assert gateway.calls == [("rebase", "11"), ("arm", "11")]
 
 
 # -- BL5: a partial delivery's issue is released, not frozen (t-GH-488) -------
