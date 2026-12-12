@@ -104,9 +104,8 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
     "answer": {
         "purpose": "answer a question that waits on you",
         "examples": ('dev-org answer 15 "Use the card provider."',),
-        "exit": "0 answered; 2 typed wrongly; 5 not built yet",
+        "exit": "0 answered; 1 no such issue; 2 typed wrongly",
         "see_also": ("dev-org say",),
-        "not_built": True,
     },
     "approve": {
         "purpose": "say yes to what is proposed (a merge, a split)",
