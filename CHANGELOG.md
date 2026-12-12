@@ -7,6 +7,27 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 ## Unreleased
 
 ### Added
+- The night watch dedupes its own generations (issue #601), so exactly one
+  process runs the supervisory cycle and a generation that only holds the
+  delivery loop as a do_wait parent retires on its own. The cron relaunches
+  the watch every half hour, but an older generation that started the loop
+  and now sits in do_wait holding it as a parent never died on its own —
+  observed as three watch processes at once on 2026-12-10, with duplicate
+  merge passes and racing stuck-kills a plausible cause of the night's loop
+  deaths. The watch now elects the youngest generation as the *cycler* (the
+  one that actually runs the cycle) and retires every older generation at
+  startup and at the top of each cycle, so a restarted watch never runs a
+  second merge pass over the same PR and never kills the loop it supervises
+  (the loop is a separate process, never matched or signalled). The rescue
+  script keeps the same invariant: its one-watch rule keeps the cycler, never
+  the do_wait parent, so a fresh start after a blockage carries no dead
+  duplicate and no manual kill is needed. A watch whose own script file is
+  replaced on disk (a rig sync or deploy) now re-execs itself — it detects
+  the inode change once a cycle and `exec`s a fresh copy — so a running watch
+  never keeps reading a changed file line-by-line (2026-12-10: a watch alive
+  since 10:18 read a replaced night-watch.sh and stopped starting loops while
+  logging corrupted ghost ids).
+
 - The code-advance restart is bounded: a loop that refuses the graceful
   interrupt is killed after a wait, never waited on forever (issue #597). The
   restart requested by a code advance used to hold ``requested=`` in
