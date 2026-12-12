@@ -87,6 +87,56 @@ def test_the_acp_adapter_s_brief_asks_for_a_newcomer_readable_intent() -> None:
     assert "explain any word a newcomer would not know" in mandate
 
 
+def test_the_delivery_brief_the_adapter_sends_carries_the_newcomer_intent(monkeypatch) -> None:
+    """The DEL-R40 brief that actually reaches the engine asks for the intent.
+
+    The directive is more than a defined method: the text the adapter sends to
+    the engine in ``deliver_issue`` must contain the DEL-E18 intent sentence,
+    so a real delivery's engine is asked, word for word, to write the intent
+    for someone who does not know the code. A directive that exists only on the
+    class would leave the real brief silent.
+    """
+    delivered: list[str] = []
+
+    class FakeConn:
+        """A connection double that records the brief text sent to the engine."""
+
+        async def new_session(self, *, cwd: str, config_options: list[object] | None = None) -> object:
+            del cwd, config_options
+            return type("NewSession", (), {"session_id": "sid-1"})()
+
+        async def prompt(self, *, session_id: str, prompt: list[object]) -> None:
+            del session_id
+            delivered.extend(str(block.text) for block in prompt if hasattr(block, "text"))
+
+    class FakeCtx:
+        """An async context manager yielding the recording connection."""
+
+        async def __aenter__(self) -> FakeConn:
+            return FakeConn()
+
+        async def __aexit__(self, *exc: object) -> None:
+            del exc
+
+    adapter = AcpAdapter(command="fake-acp", version="test")
+    monkeypatch.setattr(adapter, "_connection", FakeCtx)
+
+    async def fake_wait(**kwargs: object) -> str:
+        del kwargs
+        return "deadbeef"
+
+    monkeypatch.setattr(adapter, "_wait_and_commit", fake_wait)
+    monkeypatch.setattr(adapter, "_normalize_engine_subjects", lambda _workspace: "deadbeef")
+    attempt = Attempt(id="a-1", task_id="t-1")
+    task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
+
+    adapter.deliver_issue(task=task, attempt=attempt, mandate="m", budget="1s", workspace="/tmp/opencode")  # noqa: S108 - the harness-approved scratch dir
+
+    text = "".join(delivered)
+    assert "Write the intent for someone who does not know the code" in text
+    assert "explain any word a newcomer would not know" in text
+
+
 @pytest.mark.parametrize(
     "adapter",
     [
