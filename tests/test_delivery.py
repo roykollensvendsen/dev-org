@@ -2236,6 +2236,11 @@ def test_the_details_say_where_the_files_and_the_change_disagree(workspace: path
     body = git.bodies[next(iter(git.bodies))]
     assert "- Outside the expected files: src/extra.py." in body
     assert "- Expected, not changed: src/tests.py." in body
+    # The report's ``What changed`` also names ``src/app.py``, which the change
+    # really does touch; that is no disagreement, so it must not read as one.
+    # The fixed text-versus-change line fires only for a path the change does
+    # not actually touch (GIT-R34), never for a file the change did touch.
+    assert "- The text names `src/app.py`, which this change does not touch." not in body
 
 
 def test_what_changed_naming_an_untouched_file_is_reported_and_does_not_complete(
