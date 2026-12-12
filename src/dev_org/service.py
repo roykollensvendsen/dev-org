@@ -48,6 +48,7 @@ from dev_org.agents.session_history import (
     transcript_supported,
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
+from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.board import (
     BoardIssue,
@@ -106,6 +107,7 @@ from dev_org.profile import (
     mandate_reason,
     resolve_profile,
 )
+from dev_org.providers.trajrl import PinnedProgram
 from dev_org.reconcilers import (
     BranchWithoutPrReconciler,
     EngineWithoutOwnerReconciler,
@@ -124,6 +126,7 @@ if TYPE_CHECKING:
 
     from dev_org.identity import PrincipalContext
     from dev_org.policy.engine import PolicyEngine
+    from dev_org.providers.trajrl import PinnedProgram
     from dev_org.state.store import Store
 
 
@@ -2867,6 +2870,33 @@ def _remote_dispatch_enabled() -> bool:
     explicit ``DEVORG_REMOTE_DISPATCH=on`` in the environment of the command.
     """
     return os.environ.get(REMOTE_DISPATCH_SWITCH, "") == "on"
+
+
+def build_trajrl_sandbox(
+    *,
+    program: PinnedProgram,
+    token: str = "",
+    key_file: pathlib.Path | None = None,
+    passphrase_file: pathlib.Path | None = None,
+) -> TrajrlAdapter:
+    """A TrajRL ``SandboxIO`` for the pinned program (issue #348).
+
+    The caller (here, the hub's service layer) supplies the pinned copy and
+    the secret-carrying paths; the adapter never invents them. ``program`` is
+    dev-org's own copy of the vendor CLI; ``token`` is the sign-in token that
+    reaches the program by environment only; ``key_file`` and
+    ``passphrase_file`` are paths the program reads itself. Choosing the
+    adapter is the caller's job (ADR-DEV-012): the core knows only
+    ``SandboxIO``.
+    """
+    return TrajrlAdapter(
+        TrajrlRun(
+            program=program,
+            token=token,
+            key_file=key_file,
+            passphrase_file=passphrase_file,
+        )
+    )
 
 
 def _remote_engine(*, delegate: EngineAdapter, node_id: str) -> EngineAdapter | None:

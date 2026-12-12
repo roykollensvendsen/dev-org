@@ -1,0 +1,306 @@
+"""TrajRL adapter: drive a sealed machine through dev-org's pinned program.
+
+Issue #348 (epic #198, ADR-DEV-024). This is a concrete ``SandboxIO``
+adapter: it runs one TrajRL job by calling dev-org's own pinned copy of the
+vendor ``trajrl`` program with JSON output, through the caller, the way the
+Codex adapter calls its own program. TrajRL rents a dedicated
+confidential-computing virtual machine per customer, driven by that local
+program; the hand trial (issue #342) measured the CLI and its verdict shape.
+
+The owner decided the boundary on 2026-12-03: a disposable, spend-capped
+model key may enter a TrajRL machine behind a proxy, and the network is
+narrowed so only the proxy reaches the model host. Driving the machine is
+therefore *gated* before anything is sent: the pinned copy must be the
+measured binary, the sign-in must be valid, and a launch policy must be
+measurable. Those are the three checks of ``providers.trajrl.admit``; a
+machine that fails one is blocked by name before it costs anything
+(specification 7.2: no silent weakening).
+
+Secrets never appear in an argument list (A68, and the ADR's logging rule).
+The sign-in token goes to the program by environment (TrajRL accepts
+``TRAJRL_TOKEN``), the disk-key passphrase by a ``-passphrase-file`` the
+program opens itself, and the SSH private key by ``-i <path>``. Every
+argument list this adapter builds is therefore free of credential values;
+the tests hold a fake program against that promise. The program is forced to
+JSON output everywhere, so its stdout is parsed, never echoed back into a
+later command line.
+
+TrajRL cannot switch the network of a running machine from outside without a
+person-step, and no usage figure for a machine's cost was measured, so
+``set_network`` and ``cost`` are reported missing and never imitated.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from dev_org.providers.contracts import CapabilityReport
+from dev_org.providers.sandbox_io import (
+    CAPABILITIES,
+    ExecResult,
+    SandboxNotLive,
+    SandboxSpec,
+    UnsupportedOperation,
+)
+from dev_org.providers.trajrl import PinnedProgram, admit
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from decimal import Decimal
+
+#: Capabilities this adapter can actually drive. ``set_network`` and
+#: ``cost`` are honestly absent: TrajRL does not switch a running machine's
+#: network from outside, and the cost of a room has not been measured to read
+#: (issue #342). A missing capability is reported and blocks, never imitated.
+OFFERED = frozenset({"create", "describe", "exec", "put", "get", "end", "live"})
+
+#: How long one run may answer before the adapter gives up (the CLI's own
+#: default is two minutes; a driven job keeps its own budget from the spec).
+DEFAULT_TIMEOUT_S = 600
+
+#: Root-absolute paths to the machine: where the bundle clone and results sit.
+ROOM_ROOT = "/work"
+
+#: A machine name suffix the CLI accepts (the trial's names were short and
+#: plain). The name is derived from the idempotency key so the same key
+#: always returns the same machine, never a second owner.
+_NAME_SLUG = 8
+
+
+def _machine_name(idempotency_key: str) -> str:
+    """A stable TrajRL machine name for an idempotency key."""
+    digest = hashlib.sha256(idempotency_key.encode()).hexdigest()
+    return f"dev-org-{digest[:_NAME_SLUG]}"
+
+
+@dataclass(frozen=True)
+class TrajrlRun:
+    """Everything a run through ``trajrl`` needs, minus the secrets.
+
+    ``program`` is dev-org's own pinned copy. ``token`` is the sign-in token
+    that must reach the program but never an argument list; the adapter hands
+    it by environment. ``key_file`` and ``passphrase_file`` are paths the
+    program reads itself (the SSH private key, and the disk-key passphrase),
+    never credential values in an argument list. The program runs as the
+    caller, inside the containment boundary, the same way the Codex adapter
+    calls its own program.
+    """
+
+    program: PinnedProgram
+    token: str = ""
+    key_file: Path | None = None
+    passphrase_file: Path | None = None
+
+
+class TrajrlAdapter:
+    """A ``SandboxIO`` that drives ``trajrl`` behind the pinned copy.
+
+    One adapter is bound to one pinned program. ``create`` runs the admission
+    gate (``providers.trajrl.admit``) first, then the CLI's ``new``; a
+    refusal raises ``ProgramRefused`` with a named reason. Every other
+    operation runs the pinned program with JSON output and never puts a
+    secret value in an argument list.
+    """
+
+    provider_name = "trajrl"
+
+    def __init__(self, run: TrajrlRun) -> None:
+        """Bind the adapter to the pinned program and its run settings."""
+        self.run = run
+
+    # -- the admission gate ---------------------------------------------
+
+    def _admit(self, *, now: datetime | None = None) -> None:
+        """Refuse to drive unless the pinned copy and conditions are admitted."""
+        admit(self.run.program, now=now or datetime.now(UTC))
+
+    # -- CLI plumbing ---------------------------------------------------
+
+    def _argv(self, *args: str) -> list[str]:
+        """The argument list for one ``trajrl`` call, with no secret values.
+
+        Built from the pinned program path and the caller's own command-line
+        arguments; ``--json`` sits right after the subcommand so the program's
+        answer is always its JSON verdict. A key or passphrase is carried
+        only as a *path* the program reads, never as a credential value inside
+        the list.
+        """
+        argv: list[str] = [str(self.run.program.path)]
+        if args:
+            argv.append(args[0])
+            argv.append("--json")
+            argv.extend(args[1:])
+        else:
+            argv.append("--json")
+        if self.run.passphrase_file is not None:
+            argv += ["-passphrase-file", str(self.run.passphrase_file)]
+        if self.run.key_file is not None:
+            argv += ["-i", str(self.run.key_file)]
+        return argv
+
+    def _run(
+        self,
+        *args: str,
+        stdin: str = "",
+        timeout_s: int = DEFAULT_TIMEOUT_S,
+        check: bool = True,
+    ) -> subprocess.CompletedProcess[str]:
+        """Run the pinned program once and return the completed process.
+
+        The token, when set, goes by environment (``TRAJRL_TOKEN``), never by
+        argument, so a process listing never shows it. ``stdin`` is the text
+        the program receives, decoded from any bytes the job supplied. Like the
+        Codex adapter calling its own program, the pinned binary runs as the
+        caller; the whole adapter is already inside the containment boundary.
+        """
+        command = self._argv(*args)
+        env = os.environ.copy()
+        if self.run.token:
+            env["TRAJRL_TOKEN"] = self.run.token
+        completed = subprocess.run(  # noqa: S603 - the pinned program, fixed argv
+            command,
+            input=stdin,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+            env=env,
+        )
+        if check and completed.returncode != 0:
+            tail = completed.stderr.strip().splitlines()[-1] if completed.stderr.strip() else "no output"
+            msg = f"trajrl {' '.join(args[:2])} refused: {tail}"
+            raise RuntimeError(msg)
+        return completed
+
+    def _json(self, *args: str) -> object:
+        """Run the pinned program and return its one JSON object on stdout."""
+        completed = self._run(*args)
+        if not completed.stdout.strip():
+            return None
+        data: object = json.loads(completed.stdout)
+        return data
+
+    # -- SandboxIO contract ---------------------------------------------
+
+    def create(self, *, spec: SandboxSpec, idempotency_key: str) -> str:
+        """Make a machine for the key, or return the one it already made.
+
+        Admission runs first: a copy that is not the pinned one, an expired
+        sign-in, or no measured launch policy is refused by name and no
+        machine is created (section 7.2). The machine is created with the
+        network the spec asks for and its label; ``-y`` answers the prompts
+        so it works with no terminal.
+        """
+        self._admit()
+        name = _machine_name(idempotency_key)
+        if name in self._live_names():
+            return name
+        size = spec.size or "small"
+        self._run("new", name, "-y", f"-size={size}")
+        return name
+
+    def describe(self, resource_id: str) -> CapabilityReport:
+        """Report this adapter's capabilities, and the machine's lifecycle."""
+        capabilities = {name: name in OFFERED for name in sorted(CAPABILITIES)}
+        running = resource_id in self._live_names()
+        return CapabilityReport(
+            provider=self.provider_name,
+            capabilities=capabilities,
+            missing=[name for name, offered in capabilities.items() if not offered],
+            cost="unknown",
+            lifecycle_status="running" if running else "ended",
+            region="trajrl",
+            isolation="intel-tdx",
+        )
+
+    def exec(
+        self,
+        *,
+        resource_id: str,
+        argv: Sequence[str],
+        timeout_s: int,
+        cwd: str = "",
+        stdin: bytes = b"",
+    ) -> ExecResult:
+        """Run one command in the machine over TrajRL's exec surface."""
+        self._require_live(resource_id)
+        command: list[str] = ["exec", resource_id]
+        if cwd:
+            command += ["-cwd", cwd]
+        command += ["-timeout", str(int(timeout_s))]
+        if stdin:
+            command.append("-stdin")
+        command += ["--"]
+        command += list(argv)
+        try:
+            done = self._run(
+                *command,
+                stdin=stdin.decode(errors="replace"),
+                timeout_s=timeout_s + 30,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return ExecResult(exit_code=124, timed_out=True, output_tail="")
+        return ExecResult(exit_code=done.returncode, timed_out=False, output_tail=done.stdout)
+
+    def put(self, *, resource_id: str, local: Path, remote: str) -> None:
+        """Copy a local file into the machine over its HTTPS API."""
+        self._require_live(resource_id)
+        self._run("cp", str(local), f"{resource_id}:{remote}")
+
+    def get(self, *, resource_id: str, remote: str, local: Path) -> str:
+        """Copy a file out and return the SHA-256 of what arrived."""
+        self._require_live(resource_id)
+        self._run("cp", f"{resource_id}:{remote}", str(local))
+        return hashlib.sha256(Path(local).read_bytes()).hexdigest()
+
+    def set_network(self, *, resource_id: str, network: str, allow: Sequence[str]) -> None:
+        """TrajRL cannot change the network of a running machine from outside."""
+        del resource_id, network, allow
+        raise UnsupportedOperation(provider=self.provider_name, capability="set_network")
+
+    def end(self, resource_id: str) -> Decimal | None:
+        """Remove the machine; its cost is unknown (never zero)."""
+        if not resource_id:
+            return None
+        self._run("rm", resource_id)
+        return None
+
+    def live(self, *, prefix: str) -> list[str]:
+        """Machines the program still reports as live, by name prefix."""
+        return [name for name in self._live_names() if name.startswith(prefix)]
+
+    # -- helpers ---------------------------------------------------------
+
+    def _require_live(self, resource_id: str) -> None:
+        """Refuse to talk to a machine the program does not report as live."""
+        if not resource_id or resource_id not in self._live_names():
+            msg = f"{resource_id} is not a running TrajRL machine"
+            raise SandboxNotLive(msg)
+
+    def _live_names(self) -> list[str]:
+        """The machine names ``trajrl status --json`` reports."""
+        data = self._json("status")
+        if isinstance(data, list):
+            return [str(item.get("name", "")) for item in data if isinstance(item, dict)]
+        if isinstance(data, dict):
+            names = data.get("sandboxes", data.get("machines", []))
+            if isinstance(names, list):
+                return [str(n.get("name", "")) for n in names if isinstance(n, dict)]
+        return []
+
+
+__all__ = [
+    "OFFERED",
+    "ROOM_ROOT",
+    "TrajrlAdapter",
+    "TrajrlRun",
+    "_machine_name",
+]

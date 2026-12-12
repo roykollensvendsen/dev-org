@@ -20,6 +20,7 @@ from dev_org.agents.claude_code import CLAUDE_CODE_VERSION, ClaudeCodeAdapter
 from dev_org.agents.codex_adapter import CODEX_VERSION, CodexAdapter
 from dev_org.agents.http_adapter import OpenCodeHttpAdapter
 from dev_org.agents.protocol import AgentAdapter, Capabilities
+from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
 
 __all__ = [
     "CLAUDE_CODE_VERSION",
@@ -34,4 +35,6 @@ __all__ = [
     "HermesApcAdapter",
     "OpenCodeApcAdapter",
     "OpenCodeHttpAdapter",
+    "TrajrlAdapter",
+    "TrajrlRun",
 ]
