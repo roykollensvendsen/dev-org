@@ -427,11 +427,15 @@ delivery's (or that window's) events and shows only their distinct steps, in
 order. The delivery path feeds the durable store continuously — no
 periodic `reconstruct` is needed for freshness, and reconstruct remains the
 repair path for a torn or missing store (t-GH-619). When the durable log is
-unreachable, empty, or far behind the recovery trace, follow says so with a
-degradation banner and shows the recovery trace in the interim (the #614
-banner), never a silently stale timeline. With neither available it is quiet
-and honest (here the durable log is made unreachable on purpose, so the
-example is the same on every machine):
+empty or far behind the recovery trace, follow says so and shows the recovery
+trace in the interim, never a silently stale timeline. When the durable log is
+unreachable it falls back to the temporary trace and says so loudly: the view
+opens with a `degraded:` banner that names the failed component (the durable
+log), the cause and the check command (`pg_isready`; restart postgresql), and
+every trace row is marked `partial` — never presented as a running session
+(issue #614). With neither available it is quiet and honest (here the durable
+log is made unreachable on purpose, so the example is the same on every
+machine):
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org follow

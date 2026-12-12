@@ -556,6 +556,16 @@ def status(args: argparse.Namespace) -> int:
     lines = [cli_view.alarm(needs, loop=loop, sources=sources, complete=board_ok and log_ok, now=now)]
     lines.append(cli_view.read_line(repo, now))
     lines.extend(cli_view.header(loop, sources, now=now))
+    if not log_ok:
+        # The durable log cannot be read, so the delivery facts below are from
+        # the sources that could answer, never the live log. The alarm on line
+        # 1 already names it loudly; this banner names the cause and the check
+        # command, in the same shape every degraded view uses (t-GH-614).
+        lines.extend(
+            cli_view.degraded_log_banner(
+                note="the delivery rows below are what the other sources could say, not the live log"
+            )
+        )
     lines.append("")
     lines.extend(_block("RUNNING", f"{len(blocks['running'])} of {AT_ONCE}", blocks["running"], view))
     lines.extend(_block("CHECKING", str(len(blocks["checking"])), blocks["checking"], view))
