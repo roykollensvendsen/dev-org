@@ -65,7 +65,7 @@ def _issue(  # noqa: PLR0913 - the story names every fact of an issue
         labels=frozenset(labels),
         has_open_pr=pr,
         body=body,
-        blocked_by=frozenset(blocked),
+        dependencies={str(dep): "open" for dep in blocked},
     )
 
 

@@ -50,7 +50,6 @@ def _issue(n: str, body: str | None = None, blocked_by: frozenset[str] = frozens
         title=f"issue {n}",
         labels=frozenset({"type:delivery", "prio:2", "ready"}),
         body=_body() if body is None else body,
-        blocked_by=blocked_by,
         dependencies=dict.fromkeys(blocked_by, "open") if blocked_by else {},
     )
 

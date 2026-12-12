@@ -8,6 +8,7 @@ loop cannot be silently widened.
 
 from __future__ import annotations
 
+import dev_org.core.board as board_module
 from dev_org.core.board import (
     AttemptText,
     BoardIssue,
@@ -20,7 +21,6 @@ from dev_org.core.board import (
     has_expected_files,
     inherited_priorities,
     overlap_partners,
-    parse_blocked_by,
     pick,
     priority_of,
     select,
@@ -35,9 +35,16 @@ def issue(number: str, **kwargs: object) -> BoardIssue:
     The ``ready`` label and an expected-files body are always present, so a
     run-of-the-mill delivery is eligible and a test that pins another gate
     (an epic, an open PR) still reaches that gate. A test that wants to show
-    the ``ready`` gate builds a ``BoardIssue`` without it directly.
+    the ``ready`` gate builds a ``BoardIssue`` without it directly. A
+    ``blocked_by`` kwarg (an open dependency) is carried as the resolved
+    ``## Depends on`` state ``open``, matching how the caller feeds the
+    selector the resolved board states.
     """
     labels = frozenset(kwargs.get("labels", ())) | {"ready"}  # type: ignore[arg-type]
+    dependencies = kwargs.get("dependencies", {})  # type: ignore[arg-type]
+    merged = dict(dependencies) if isinstance(dependencies, dict) else {}
+    for number_str in kwargs.get("blocked_by", ()):  # type: ignore[arg-type]
+        merged[str(number_str)] = "open"
     return BoardIssue(
         external_id=number,
         title=f"issue {number}",
@@ -45,7 +52,7 @@ def issue(number: str, **kwargs: object) -> BoardIssue:
         has_open_pr=bool(kwargs.get("has_open_pr", False)),
         has_branch=bool(kwargs.get("has_branch", False)),
         body=str(kwargs.get("body", "## Expected files\n- src/x.py\n")),
-        blocked_by=frozenset(kwargs.get("blocked_by", ())),  # type: ignore[arg-type]
+        dependencies=merged,
     )
 
 
@@ -80,7 +87,7 @@ def test_a_delivery_without_the_ready_label_is_not_eligible():
 
 
 def test_an_issue_blocked_by_an_open_dependency_is_not_eligible():
-    """An open "Blocked by" dependency holds the issue back (t-GH-259)."""
+    """An open ``## Depends on`` dependency holds the issue back (t-GH-259)."""
     result = eligible(issue("6", blocked_by=("12", "4")))
     assert result is not None
     assert "blocked" in result
@@ -100,10 +107,25 @@ def test_a_ready_issue_with_an_empty_expected_files_list_is_not_eligible():
     assert "expected files" in result
 
 
-def test_parse_blocked_by_reads_declared_dependencies_from_the_body():
-    assert parse_blocked_by("Blocked by #12, #4") == frozenset({"12", "4"})
-    assert parse_blocked_by("Blocked by #77\nMore text\nBlocked by: #2") == frozenset({"77", "2"})
-    assert parse_blocked_by("No blockers here") == frozenset()
+def test_a_blocked_by_line_in_prose_changes_nothing():
+    """Only the ``## Depends on`` list is an edge; a prose line is not read.
+
+    The board's only dependency edges come from an issue's ``## Depends on``
+    list (BOARD-R4). A ``Blocked by #N`` line elsewhere in the body is a
+    fault when it stands in a section, and never an edge: the issue still
+    waits when its ``## Depends on`` names an open issue, and does not when
+    the sentence merely mentions a number.
+    """
+    held = issue("6", blocked_by=("12",))
+    assert eligible(held) is not None  # the resolved ## Depends on holds it
+
+    prose_only = issue("7", body="## Expected files\n- src/x.py\nBlocked by #12 here.\n")
+    assert eligible(prose_only) is None  # the prose line changes nothing
+
+
+def test_parse_blocked_by_is_gone():
+    """The legacy ``parse_blocked_by`` reader no longer exists (t-GH-665)."""
+    assert not hasattr(board_module, "parse_blocked_by")
 
 
 def test_has_expected_files_requires_at_least_one_bullet():
@@ -569,6 +591,20 @@ def test_a_dependency_closed_as_not_planned_waits_with_its_words():
     reasons = slice_reasons(issue, [issue])
     assert "#12 closed, not done" in reasons
     assert pick([issue]) is None
+
+
+def test_a_depends_on_item_naming_a_pull_request_is_bad_depends_and_not_picked():
+    """An item naming a PR or no issue here is the fault ``bad_depends``.
+
+    A ``## Depends on`` edge may point only at an issue of this repository
+    (BOARD-R4, BOARD-R6). A number that is no open issue on the board — a
+    pull request, or nothing at all — earns ``bad_depends``, so the issue is
+    not a slice and the loop never picks it (t-GH-665).
+    """
+    pr_number = slice_issue("23", prio=1, depends=("900",))
+    reasons = slice_reasons(pr_number, [pr_number])
+    assert "is not an issue here" in " ".join(reasons)
+    assert pick([pr_number]) is None
 
 
 def test_a_label_outside_the_table_never_changes_the_pick():

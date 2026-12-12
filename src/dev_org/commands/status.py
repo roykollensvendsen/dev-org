@@ -407,8 +407,9 @@ def _gate_line(issue: BoardIssue, state: str, *, picked: str | None) -> str:
         if picked == issue.external_id:
             return f"ready{band}, next to be picked"
         return f"ready{band}"
-    if issue.blocked_by:
-        return f"waiting for #{min(issue.blocked_by, key=int)}"
+    blockers = board_core.open_dependencies(issue)
+    if blockers:
+        return f"waiting for #{min(blockers, key=int)}"
     if board_core.READY_LABEL not in issue.labels:
         return "waiting to be marked ready"
     return "waiting for its list of files"

@@ -573,8 +573,9 @@ def _hold_why(issue: BoardIssue, reason: str | None, live: set[str]) -> str:
         return f"held by its own open PR #{issue.external_id}"
     if issue.has_branch:
         return f"held by its own branch (#{issue.external_id})"
-    if issue.blocked_by:
-        return f"blocks on #{min(issue.blocked_by, key=int)}, still open"
+    blockers = board_core.open_dependencies(issue)
+    if blockers:
+        return f"blocks on #{min(blockers, key=int)}, still open"
     return reason or "not marked ready"
 
 
@@ -593,10 +594,10 @@ def _chain_links(issues: list[BoardIssue]) -> list[str]:
     """The open prio:1 dependency chain, dependency-first (no issue numbers hard-coded).
 
     Starts from every open ``prio:1`` delivery and walks each one's open
-    ``Blocked by`` dependencies back to its root, so the chain is the board's
-    own graph, and a link the operator merged drops out on its own. The chain
-    is the union of the priority-one walks, ordered so a dependency precedes
-    everything that waits on it.
+    ``## Depends on`` dependencies back to its root, so the chain is the
+    board's own graph, and a link the operator merged drops out on its own.
+    The chain is the union of the priority-one walks, ordered so a dependency
+    precedes everything that waits on it.
     """
     prio1 = [
         issue
@@ -615,7 +616,7 @@ def _chain_links(issues: list[BoardIssue]) -> list[str]:
         issue = by_number.get(number)
         if issue is None:
             return
-        for dep in sorted(issue.blocked_by):
+        for dep in sorted(board_core.open_dependencies(issue), key=int):
             if dep in open_numbers:
                 walk(dep)
         if number not in ordered:

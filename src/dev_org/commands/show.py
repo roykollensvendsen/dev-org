@@ -440,8 +440,9 @@ def _gate_state_line(issue: BoardIssue, facts: Facts, state: str, page: _Page) -
     if state == "ready":
         band = f", priority {board_core.priority_of(issue)}" if _status._has_priority(issue) else ""
         return f"ready{band}"
-    if issue.blocked_by:
-        return f"waiting for #{min(issue.blocked_by, key=int)} to merge"
+    blockers = board_core.open_dependencies(issue)
+    if blockers:
+        return f"waiting for #{min(blockers, key=int)} to merge"
     if board_core.READY_LABEL not in issue.labels:
         return "waiting to be marked ready"
     return "waiting for its list of files"
@@ -482,10 +483,11 @@ def _title_lines(issue: BoardIssue, state: str, page: _Page) -> list[str]:
 
 def _ready_line(issue: BoardIssue) -> str:
     """The ``ready`` row: how many of the three gates hold, and which miss."""
+    blockers = board_core.open_dependencies(issue)
     gates = (
         ("marked ready", board_core.READY_LABEL in issue.labels, "it is not marked ready"),
         ("lists its files", board_core.has_expected_files(issue.body), "it does not list its files"),
-        ("depends on nothing open", not issue.blocked_by, ""),
+        ("depends on nothing open", not blockers, ""),
     )
     held = [name for name, ok, _ in gates if ok]
     missing: list[str] = []
@@ -493,7 +495,7 @@ def _ready_line(issue: BoardIssue) -> str:
         if ok:
             continue
         if name == "depends on nothing open":
-            missing.append(f"#{min(issue.blocked_by, key=int)} is still open")
+            missing.append(f"#{min(blockers, key=int)} is still open")
         else:
             missing.append(word)
     text = f"{len(held)} of {len(gates)}: {', '.join(held)}"
@@ -526,7 +528,8 @@ def _used_line(facts: Facts) -> str:
 
 def _waits_rows(issue: BoardIssue, page: _Page) -> list[str]:
     """The ``waits`` row: what it waits for, the issue shown as its own two lines."""
-    blocker_number = min(issue.blocked_by, key=int)
+    blockers = board_core.open_dependencies(issue)
+    blocker_number = min(blockers, key=int)
     blocker = _issue(page.repo, blocker_number)
     if blocker is None:
         return _row("waits", f"#{blocker_number}", page.width)
@@ -565,7 +568,7 @@ def _rows(issue: BoardIssue, facts: Facts, page: _Page) -> list[str]:
     """Every row in the order the page fixes, each in the page's words."""
     state = _state_of(issue, facts, page)
     lines = _row("state", _state_line(issue, facts, state, page), page.width)
-    if state == "waiting" and issue.blocked_by:
+    if state == "waiting" and board_core.open_dependencies(issue):
         lines.extend(_waits_rows(issue, page))
     if not facts.attempts:
         lines.extend(_row("ready", _ready_line(issue), page.width))

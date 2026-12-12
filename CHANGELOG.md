@@ -1118,7 +1118,14 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   now stand in the same list the deliver command's guard and the reports read,
   next to the `ready` label they qualify, so a stranger's words hold the issue
   everywhere at once instead of only where the loop picks.
-
+- The board's dependency graph is read from the `## Depends on` list alone
+  (issue #665, BOARD-R4): waiting, readiness and the loop's choice take
+  their edges only from that list, and a `Blocked by #N` line elsewhere in
+  the body changes nothing. The legacy `parse_blocked_by` reader is gone, so
+  no code reads "blocked by" from a body; an item in `## Depends on` that
+  names a pull request or no issue here is still the `bad_depends` fault and
+  the issue is never picked. `status`, `show`, `health`, `next` and the
+  loop all read the same resolved `open` states a dependency carries.
 - The board's open-PR flag is read in one combined call instead of one
   subprocess per open issue (issue #527), which cut a cold `dev-org status`
   from ~52 s to a few seconds on a full board. The reader once ran a `gh pr

@@ -11,7 +11,6 @@ from dev_org.cli_shell import issue_arg, no_such_issue, unreachable
 from dev_org.core.board import (
     BoardIssue,
     dependency_states,
-    parse_blocked_by,
     priority_of,
     slice_reasons,
 )
@@ -52,10 +51,9 @@ def _read_one_issue(repo: str, number: str) -> BoardIssue | None:
     """One issue as the selector sees it (open or not), or None when unknown.
 
     Reads a single issue's labels, body, and state and resolves its declared
-    ``## Depends on`` (and the legacy ``Blocked by`` line) against the board,
-    so ``ready-check`` and the loop judge readiness by exactly the same
-    facts. None when the issue does not exist, so the caller can report that
-    plainly.
+    ``## Depends on`` against the board, so ``ready-check`` and the loop judge
+    readiness by exactly the same facts. None when the issue does not exist,
+    so the caller can report that plainly.
     """
     gh = _gh()
     probe = subprocess.run(  # noqa: S603 - gh with our own arguments
@@ -95,7 +93,6 @@ def _read_one_issue(repo: str, number: str) -> BoardIssue | None:
             ).stdout.strip()
         ),
         body=body,
-        blocked_by=parse_blocked_by(body) & open_numbers,
         # The same resolved ``## Depends on`` states the loop feeds its own
         # ``pick``, so an open dependency holds ready-check exactly when it
         # holds the loop (2026-12-09: only ``Blocked by`` was resolved, and
@@ -247,7 +244,6 @@ def _read_peers(repo: str, number: str) -> list[BoardIssue]:
     )
     if probe.returncode != 0:
         return []
-    open_numbers = frozenset(str(item["number"]) for item in _open_numbers(gh, repo))
     peers: list[BoardIssue] = []
     try:
         raw_issues = json.loads(probe.stdout)
@@ -264,7 +260,6 @@ def _read_peers(repo: str, number: str) -> list[BoardIssue]:
                 title=str(raw.get("title") or ""),
                 labels=labels,
                 body=body,
-                blocked_by=parse_blocked_by(body) & open_numbers,
             )
         )
     return peers

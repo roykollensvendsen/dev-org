@@ -31,7 +31,11 @@ def issue(  # noqa: PLR0913 - one keyword per board field the tool reads
     body: str = "",
     blocked_by: frozenset[str] = frozenset(),
 ) -> BoardIssue:
-    """One open board issue, with its health-relevant fields."""
+    """One open board issue, with its health-relevant fields.
+
+    ``blocked_by`` names the open ``## Depends on`` dependencies, carried as
+    the resolved ``open`` states the selector reads.
+    """
     return BoardIssue(
         external_id=number,
         title=title,
@@ -39,7 +43,7 @@ def issue(  # noqa: PLR0913 - one keyword per board field the tool reads
         has_open_pr=has_open_pr,
         has_branch=has_branch,
         body=body,
-        blocked_by=blocked_by,
+        dependencies=dict.fromkeys(blocked_by, "open"),
     )
 
 
