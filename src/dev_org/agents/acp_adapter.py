@@ -365,7 +365,16 @@ class AcpAdapter:
                 # box (#118). The engine session id travels with the event so
                 # the durable log owns the task -> session mapping (#155).
                 self._record_session(task, workspace, session_id=new.session_id)
-                prompt = f"Start task {task.id}: {task.title}\nMandate: {mandate}\nBudget: {budget}"
+                # The brief (DEL-R40/DEL-E18): the task, the core's mandate and
+                # budget, then the adapter's own directive — the project's commit
+                # convention and the report instruction, which asks for an intent
+                # a newcomer can read. The adapter owns how its engine is told to
+                # work (section 4.1), so its directive belongs in the engine's
+                # text, never in the core's mandate.
+                prompt = (
+                    f"Start task {task.id}: {task.title}\n"
+                    f"Mandate: {mandate}\nBudget: {budget}\n{self.delivery_directive()}"
+                )
                 await conn.prompt(
                     session_id=new.session_id, prompt=[TextContentBlock(type="text", text=prompt)]
                 )
@@ -401,7 +410,16 @@ class AcpAdapter:
                 new = await self._new_session(conn, workspace)
                 attempt.engine_session_id = new.session_id
                 self._record_session(task, workspace)
-                text = f"Start task {task.id}: {task.title}\nMandate: {mandate}\nBudget: {budget}"
+                # The delivery brief (DEL-R40/DEL-E18): the task, the core's
+                # mandate and budget, then the adapter's own directive — the
+                # project's commit convention and the report instruction, which
+                # asks for an intent a newcomer can read. The adapter owns how
+                # its engine is told to work (section 4.1), so its directive
+                # becomes part of the engine's text, never the core's mandate.
+                text = (
+                    f"Start task {task.id}: {task.title}\n"
+                    f"Mandate: {mandate}\nBudget: {budget}\n{self.delivery_directive()}"
+                )
                 prompt_task = asyncio.create_task(
                     conn.prompt(
                         session_id=new.session_id,
