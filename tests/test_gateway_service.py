@@ -158,3 +158,79 @@ def test_revocation_before_submission_blocks_the_call():
     with pytest.raises(PermissionError, match="no longer owns"):
         gateway.open_pr(actor="worker-1", task_id="GH-1", branch="feat/x", title="T", body="B")
     assert git.prs == {}
+
+
+def test_pull_request_reviews_reads_the_branchs_open_pr_reviews() -> None:
+    """GIT-R28: the gateway resolves the delivery branch's PR and reads reviews.
+
+    The delivery feeds an operator's request-for-changes into the next attempt
+    on the same branch, so the gateway must be able to answer "what reviews
+    does this delivery's pull request carry". A branch with no open PR, or an
+    adapter that cannot read reviews, answers empty -- no evidence, no
+    amendment -- never an error.
+    """
+    git = MergeGit(
+        reviews=[{"user": "roy", "state": "CHANGES_REQUESTED", "body": "make it stable", "line_comments": []}]
+    )
+    git.prs["devorg/78-improve-the-docs"] = "PR-7"
+    gateway, _, _ = make_gateway(git=git)
+
+    reviews = gateway.pull_request_reviews(branch="devorg/78-improve-the-docs")
+
+    assert reviews == [
+        {"user": "roy", "state": "CHANGES_REQUESTED", "body": "make it stable", "line_comments": []}
+    ]
+
+    # A branch dev-org has not opened a PR for has no reviews to amend with.
+    gateway2, _, _ = make_gateway(git=_NoPrGit())
+    assert gateway2.pull_request_reviews(branch="devorg/nope") == []
+
+
+class MergeGit(FakeGit):
+    """A Git double that resolves a PR and reports reviews (a MergeAdapter)."""
+
+    def __init__(self, *, reviews: list[dict[str, object]]) -> None:
+        """Start with one PR per branch and a fixed review list."""
+        super().__init__()
+        self._reviews = reviews
+
+    def pr_reviews(self, *, pr: str) -> list[dict[str, object]]:
+        del pr
+        return list(self._reviews)
+
+    # The rest of the MergeAdapter contract is unused by the read; the
+    # runtime isinstance check that routes the read needs it present.
+    def list_open_prs(self) -> list[object]:
+        return []
+
+    def pr_files(self, *, pr: str) -> list[str]:
+        del pr
+        return []
+
+    def branch_protection(self) -> dict[str, object]:
+        return {"required_checks": False, "strict": False}
+
+    def arm_auto_merge(self, **kwargs: object) -> None:
+        del kwargs
+
+    def disarm_auto_merge(self, *, pr: str) -> None:
+        del pr
+
+    def rebase_pr(self, *, pr: str) -> bool:
+        del pr
+        return True
+
+    def pr_merged(self, *, pr: str) -> bool:
+        del pr
+        return False
+
+    def main_head_sha(self) -> str:
+        return "abc"
+
+
+class _NoPrGit(FakeGit):
+    """A Git double that never resolves a pull request for a branch."""
+
+    def find_pr(self, *, branch: str) -> str | None:
+        del branch
+        return None

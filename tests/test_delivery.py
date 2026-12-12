@@ -2974,6 +2974,78 @@ def test_a_changes_requested_review_by_the_operator_amends_the_next_attempt() ->
     assert review_mandate_amendment(reviews[:1], operator_login="roy") == ""  # not requested
 
 
+def test_a_changes_requested_review_reaches_the_next_attempts_mandate_on_the_same_branch(
+    workspace: pathlib.Path,
+) -> None:
+    """The engine actually receives the operator's review on the same branch.
+
+    GIT-R28's live path: when the runner is given the operator's login, a
+    changes-requested review by that login on the delivery's own open pull
+    request amends the next attempt's mandate -- the review's body and each
+    of its line comments -- and the attempt runs on the very branch that
+    names the issue, never a new one. This is the wiring that makes the
+    helper real, so a review is not just assembled but fed to the engine.
+    """
+    seen: dict[str, str] = {}
+
+    class RecordingEngine:
+        """An engine that records the mandate and the workspace (the branch)."""
+
+        def deliver_issue(
+            self, task: object, attempt: object, mandate: str, budget: str, workspace: str
+        ) -> str:
+            del task, attempt, budget
+            seen["mandate"] = mandate
+            seen["workspace"] = workspace
+            return "deadbeef"
+
+    class ReviewingGateway(FakeGateway):
+        """A delivery gateway that also reports an operator's request for changes."""
+
+        def pull_request_reviews(self, *, branch: str) -> list[dict[str, object]]:
+            del branch
+            return [
+                {
+                    "user": "roy",
+                    "state": "CHANGES_REQUESTED",
+                    "body": "the sort must be stable",
+                    "line_comments": [
+                        {"path": "src/table.py", "line": 9, "body": "sort by number first"},
+                    ],
+                }
+            ]
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=ReviewingGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=RecordingEngine(),
+        engine_budget_s=30,
+        operator_login="roy",
+    )
+
+    first_branch = runner.deliver(external_id="GH-78")["branch"]
+    mandate = seen["mandate"]
+    assert "the sort must be stable" in mandate  # the review's body reaches the engine
+    assert "src/table.py:9 sort by number first" in mandate  # and its line comments
+    # The re-attempt runs on the very branch that names the issue, never a
+    # fresh one: the next attempt of the same issue builds the identical
+    # branch (GIT-R28 "on the same branch").
+    second_branch = runner.deliver(external_id="GH-78")["branch"]
+    assert second_branch == first_branch
+
+    # The wiring is only real when the operator's login is named: a runner
+    # without the operator's login -- the default -- never lets a review reach
+    # the engine, so a person's push-back never silently steers a delivery.
+    seen.clear()
+    DeliveryRunner(
+        workspace=workspace,
+        gateway=ReviewingGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=RecordingEngine(),
+        engine_budget_s=30,
+    ).deliver(external_id="GH-78")
+    assert "the sort must be stable" not in seen["mandate"]
+
+
 def test_finish_merged_refuses_a_not_complete_record(workspace: pathlib.Path) -> None:
     """An unfinished record closes nothing (GIT-R17: only a real merge)."""
     finish = _FinishGateway(body="## Acceptance criteria\n- [ ] 1. the change works\n")

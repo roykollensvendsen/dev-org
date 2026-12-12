@@ -3269,6 +3269,10 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         verify_commands=("uv run dev-org check",),
         worktrees_root=worktrees_root,
         event_sink=_delivery_event_sink(durable=durable_sink),
+        # The operator's GitHub login is the owner of this repository: a
+        # request-for-changes review by that login amends the next attempt so
+        # the engine answers the operator on the same branch (GIT-R28).
+        operator_login=args.repo.split("/")[0],
     )
     # Surface the delivery as a devorg- tmux session before it starts. The
     # starting delivery's own context (issue, attempt, engine, model) is

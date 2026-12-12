@@ -286,6 +286,30 @@ class MergedGateway(Protocol):
         ...
 
 
+@runtime_checkable
+class ReviewGateway(Protocol):
+    """What amending the next attempt from a review needs from the gateway (GIT-R28).
+
+    Separate from ``DeliveryGateway``: opening a pull request and reading the
+    reviews its own PR carries are different mandates, so a gateway that opens
+    deliveries need not read reviews. Only dev-org calls this, only on a pull
+    request its own record opened -- the branch that names the issue -- and
+    only to feed the operator's request-for-changes into the next attempt on
+    that same branch.
+    """
+
+    def pull_request_reviews(self, *, branch: str) -> list[dict[str, object]]:
+        """The reviews of the open pull request on a delivery branch, or empty.
+
+        An issue with no open pull request (never opened, or already merged)
+        returns empty: there is nothing a review could have asked for. Each
+        review carries its author's login, its ``state`` and any ``body`` and
+        ``line_comments`` the review made, so the caller can read what a
+        changes-requested review asked the next attempt to fix.
+        """
+        ...
+
+
 class DeliveryError(RuntimeError):
     """The delivery did not complete; the message says where it stopped."""
 
@@ -390,6 +414,7 @@ class DeliveryRunner:
         engine_name: str | None = None,
         model: str | None = None,
         now: Callable[[], datetime] | None = None,
+        operator_login: str | None = None,
     ) -> None:
         """Bind the runner to the workspace, gateway, and engine.
 
@@ -431,6 +456,14 @@ class DeliveryRunner:
         ``now`` is the program's one time source for the body's written-when
         line (GIT-R12): a test injects a fixed clock so the written line is
         deterministic, and the default is the real clock.
+
+        ``operator_login`` is the operator's GitHub login, the one review a
+        request for changes is attributed to (GIT-R28). When it is set and the
+        gateway can read reviews, a changes-requested review by that login on
+        this delivery's own pull request amends the next attempt's mandate
+        with the review's text and its line comments, so the engine answers
+        the operator on the same branch. When absent (or the gateway cannot
+        read reviews), a review never changes the mandate.
         """
         self.workspace = workspace
         self.worktrees_root = worktrees_root
@@ -445,6 +478,7 @@ class DeliveryRunner:
         self.risk_classifier = risk_classifier or RiskClassifier()
         self.event_sink = event_sink
         self._now = now if now is not None else lambda: datetime.now(UTC)
+        self.operator_login = operator_login
 
     def _emit(self, record: dict[str, object]) -> None:
         """Send one trace record to the event sink, best-effort.
@@ -459,6 +493,26 @@ class DeliveryRunner:
             self.event_sink(record)
         except Exception:  # noqa: BLE001 - a trace write never fails the delivery
             return
+
+    def _review_amendment(self, branch: str) -> str:
+        """The operator's request-for-changes for this delivery's PR, or empty.
+
+        GIT-R28: when the operator's login is configured, a changes-requested
+        review by that login on the delivery's own open pull request (the one
+        its branch names) amends the next attempt's mandate through
+        :func:`review_mandate_amendment`, so the engine answers the operator
+        on the same branch. A gateway that cannot read reviews, or no review,
+        or a review by someone else, amends nothing.
+        """
+        if not self.operator_login:
+            return ""
+        if not isinstance(self.gateway, ReviewGateway):
+            return ""
+        try:
+            reviews = self.gateway.pull_request_reviews(branch=branch)
+        except Exception:  # noqa: BLE001 - a review that cannot be read never stops a delivery
+            return ""
+        return review_mandate_amendment(reviews, operator_login=self.operator_login)
 
     # -- the delivery ------------------------------------------------------
 
@@ -519,6 +573,7 @@ class DeliveryRunner:
                 task=task,
                 attempt=attempt,
                 branch=branch,
+                review_amendment=self._review_amendment(branch),
             )
         except DeliveryError as error:
             note = self._preserve_aborted_worktree(
@@ -542,7 +597,7 @@ class DeliveryRunner:
             raise DeliveryError(message) from None
         return result
 
-    def _run_attempt(  # noqa: PLR0913 - the attempt's five delivery fields plus the branch it runs in
+    def _run_attempt(  # noqa: PLR0913 - the attempt's five delivery fields plus the branch and the review amendment
         self,
         *,
         external_id: str,
@@ -551,6 +606,7 @@ class DeliveryRunner:
         task: Task,
         attempt: Attempt,
         branch: str,
+        review_amendment: str = "",
     ) -> dict[str, object]:
         """One attempt: run the engine, then rebase, verify, and open the PR.
 
@@ -563,15 +619,22 @@ class DeliveryRunner:
         the engine's internals. A partial delivery (budget reached, or a run
         that committed but left uncommitted work) is signalled with
         ``DeliveryPartial``: the work is committed and carried, but the
-        delivery is not complete (issue #251).
+        delivery is not complete (issue #251). ``review_amendment`` is the
+        operator's request-for-changes, already composed by ``deliver`` from
+        the delivery's own pull request (GIT-R28); it is appended to the
+        mandate so the engine answers the review on the same branch.
         """
         partial_reason = ""
         try:
             body = str(issue.get("body") or "")
+            directive = self.architecture_directive()
+            mandate = f"{body}{directive}"
+            if review_amendment:
+                mandate = f"{mandate}\n\n{review_amendment}"
             commit = self.engine.deliver_issue(
                 task=task,
                 attempt=attempt,
-                mandate=f"{body}{self.architecture_directive()}",
+                mandate=mandate,
                 budget=f"{self.engine_budget_s}s",
                 workspace=str(self._active_dir()),
             )
