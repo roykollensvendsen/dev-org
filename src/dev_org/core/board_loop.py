@@ -151,6 +151,8 @@ class BoardLoop:
         post_delivery: Callable[[object], object] | None = None,
         measure_delivery: Callable[[BoardIssue], object] | None = None,
         tmux_tick: Callable[[], None] | None = None,
+        merge_pass: Callable[[], object] | None = None,
+        blockage_check: Callable[[], bool] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -229,6 +231,22 @@ class BoardLoop:
         never names a tmux command and can never start a tmux server itself
         (TMUX-R1, ADR-DEV-012); a raising tick is swallowed, because a view
         must never stop a delivery (TMUX-R28).
+
+        ``merge_pass`` is the loop's own merge step (t-GH-462): a plain
+        callable the caller wires to the promotion surface's one-at-a-time
+        merge pass, so the loop merges its own green deliveries instead of a
+        separate night-watch process. It is anonymous to the core
+        (ADR-DEV-012): the loop only knows the contract — run one merge pass
+        now — and the caller's closure carries the concrete gateway. It runs
+        once per cycle and is best-effort: the loop never needs it to pick or
+        deliver, so a raising pass is journaled and the cycle carries on.
+
+        ``blockage_check`` is the loop's own blockage step (t-GH-462): a
+        plain callable that detects a grind — an aborted delivery, a full
+        disk, a run of failed deliveries — and writes the operator's BLOCKED
+        notice. Like ``merge_pass`` it is anonymous and best-effort; a
+        blockage is reported on the next cycle, never a reason to stop the
+        loop itself.
         """
         self.fetch = fetch
         self.deliver = deliver
@@ -243,6 +261,8 @@ class BoardLoop:
         self.post_delivery = post_delivery
         self.measure_delivery = measure_delivery
         self.tmux_tick = tmux_tick
+        self.merge_pass = merge_pass
+        self.blockage_check = blockage_check
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
         self._running_issues: list[int] = []
@@ -631,6 +651,13 @@ class BoardLoop:
         start loudly instead of silently (AC2).
         """
         self._tick_tmux()
+        # The loop's own transit steps run before any selection: they keep the
+        # deliveries already open moving — merge a green one, detect a
+        # blockage — before the look starts new work (t-GH-462, the loop runs
+        # its own merge pass, so the night watch is retired). Both are
+        # best-effort and anonymous to the core (ADR-DEV-012).
+        self._run_merge_pass()
+        self._run_blockage_check()
         candidates, chosen = self._select_candidate()
         if candidates is None:  # the look failed closed; leave it silent
             return 0
@@ -671,6 +698,45 @@ class BoardLoop:
             self.tmux_tick()
         except Exception:  # noqa: BLE001 - a tmux tick is best-effort, never a loop failure
             return
+
+    def _run_merge_pass(self) -> None:
+        """Run the caller's one-at-a-time merge pass, best-effort.
+
+        t-GH-462: the loop runs its own merge step each cycle — a green,
+        own, unprotected delivery is merged one PR at a time — instead of a
+        separate night-watch process. The pass is anonymous to the core so
+        it knows only the contract and never the concrete gateway
+        (ADR-DEV-012). A raising pass is journaled as ``loop.merge_failed``
+        and the cycle carries on: merging is a promotion step, never a
+        reason the loop cannot pick or deliver.
+        """
+        if self.merge_pass is None:
+            return
+        try:
+            result = self.merge_pass()
+        except Exception as error:  # noqa: BLE001 - a failed merge pass must not stop the loop
+            self._emit("loop.merge_failed", {"error": str(error)})
+        else:
+            self._emit("loop.merge", {"pass": str(result)})
+
+    def _run_blockage_check(self) -> None:
+        """Run the caller's blockage check, best-effort.
+
+        t-GH-462: the loop detects a grind itself — an aborted delivery, a
+        full disk, a run of failed deliveries — and writes the operator's
+        BLOCKED notice, so the blockage check runs every round even without
+        the night watch. Like the merge pass, the check is anonymous to the
+        core and a raising check is journaled and carried on; a blockage is a
+        report the operator reads, never a reason the loop stops itself.
+        """
+        if self.blockage_check is None:
+            return
+        try:
+            blocked = self.blockage_check()
+        except Exception as error:  # noqa: BLE001 - a failed check must not stop the loop
+            self._emit("loop.blockage_check_failed", {"error": str(error)})
+        else:
+            self._emit("loop.blockage", {"blocked": bool(blocked)})
 
     def _sleep_with_tick(
         self,

@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
-# Night watch for dev-org: keep the delivery loop alive and merge green PRs.
+# Night watch for dev-org (compatibility layer, t-GH-462).
+#
+# Retired as the merger: the loop itself now runs the merge pass each round
+# (the BoardLoop's ``merge_pass`` step), so the watch no longer owns merging
+# green PRs or the blockage check — the loop covers both. This script remains
+# as a thin compatibility layer for the parts the loop does not cover: keeping
+# the delivery loop alive (loop-health, stuck restart) and self-healing a hung
+# gh through the keyring. Its merge functions are kept so the regression tests
+# that source them stay green, but nothing here merges.
 #
 # One process, started by `nohup scripts/night-watch.sh &`, that every
 # N seconds:
@@ -861,6 +869,15 @@ recently_delivered_branch() {
     [ "$(( $(date '+%s') - epoch ))" -lt "${FRESH_DELIVERY_S:-1800}" ]
 }
 
+#: The loop's BoardLoop runs the merge pass itself each round (t-GH-462);
+#: this watch no longer merges. The function stays as a no-op so the health
+#: screen's "when did the merge pass last run" keeps a fresh timestamp from
+#: the loop (the loop's own merge pass heartbeats the same file, see the
+#: BoardLoop wiring), while the watch never merges a PR itself.
+merge_owned_by_loop() {
+    merge_heartbeat
+}
+
 merge_green_prs() {
     # Every open, non-draft PR without the partial/split labels. A PR that is
     # behind or dirty is rebased first so its checks rerun on latest main;
@@ -977,17 +994,14 @@ if [ "${1:-}" = "--health" ]; then
         log "watch was dead; this run takes over"
     fi
     ensure_loop_healthy
-    # gh must answer within a bound before any board read or merge; a hang
-    # here is self-healed (oauth_token from git-credentials) or written as a
-    # BLOCKED notice, never absorbed (BC2).
+    # gh must answer within a bound before any board read; a hang here is
+    # self-healed (oauth_token from git-credentials) or written as a BLOCKED
+    # notice, never absorbed (BC2).
     ensure_gh_healthy
-    # Test hook: a health test never calls gh or merges (NIGHT_WATCH_NO_START=1).
-    # A real health call whose watch died merges the open green PRs once, the
-    # loop-repair task of the watch's main round (and heartbeats the pass).
-    if [ "$watch_alive" = false ] && [ "${NIGHT_WATCH_NO_START:-0}" != "1" ]; then
-        merge_green_prs 2 >/dev/null 2>&1
-        merge_heartbeat
-    fi
+    # The loop runs the merge pass itself (t-GH-462); the health call keeps
+    # the merge-pass heartbeat fresh so the health screen still reads a live
+    # "when did the merge pass last run" from the loop, never a merge.
+    merge_owned_by_loop
     # The operator's window into the rig must also catch a merge pass that went
     # silent *while the watch is alive*: a wedged merge pass (a hung child, a
     # stuck process) would otherwise look healthy to everyone (issue #580
@@ -1037,9 +1051,12 @@ while true; do
         watch_restart_self "no merge pass in >${MERGE_SILENT_AFTER_S}s with open PRs"
     fi
     # Keep gh reachable (probe, self-heal, or BLOCKED) before any board read
-    # or merge this round (BC2).
+    # this round (BC2).
     ensure_gh_healthy
-    merge_green_prs  # unlimited: the loop may rebase everything (heartbeats itself)
+    # t-GH-462: the loop runs the merge pass and blockage check itself each
+    # round; the watch only refreshes the merge-pass heartbeat so the health
+    # screen's merge row stays live, and never merges a PR here.
+    merge_owned_by_loop
     # The blockage check is one per-cycle child call under a bound, so a hung
     # night-blockage.sh child cannot stall the cycle silently (issue #580 AC4);
     # the longest call is on the heartbeat for the health screen.

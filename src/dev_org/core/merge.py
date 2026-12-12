@@ -94,6 +94,8 @@ class PullRequest:
     caller's risk classifier (or the label fallback below). ``needs_human``
     stands for the ``needs:human`` label — the operator's way to hold a
     pull request back (GIT-R29) — and holds whatever the labels say.
+    ``protected`` says whether the change touches a protected class
+    (DEL-R22); such a PR waits for the operator and is never armed here.
     """
 
     number: str
@@ -103,6 +105,7 @@ class PullRequest:
     implementer: str = ""
     draft: bool = False
     partial: bool = False
+    protected: bool = False
     labels: frozenset[str] = frozenset()
     needs_human: bool = False
     risk: str = "low"
@@ -471,6 +474,7 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
         implementer=str(data.get("implementer") or ""),
         draft=bool(data.get("draft") or data.get("isDraft") or data.get("is_draft")),
         partial=bool(data.get("partial") or data.get("is_partial")),
+        protected=bool(data.get("protected") or data.get("is_protected")),
         labels=frozenset(labels),
         needs_human=bool(data.get("needs_human") or data.get("is_held")),
         risk=str(data.get("risk") or data.get("risk_class") or "low"),
@@ -525,7 +529,7 @@ class MergeService:
 
     # -- the decision -------------------------------------------------------
 
-    def evaluate(self, raw: PullRequest | Mapping[str, object]) -> MergeDecision:  # noqa: C901, PLR0911 - the gates are a flat checklist
+    def evaluate(self, raw: PullRequest | Mapping[str, object]) -> MergeDecision:  # noqa: C901, PLR0911, PLR0912 - the gates are a flat checklist
         """Decide one PR against every gate; never performs an action."""
         pr = _coerce_pr(raw)
         if not self.state.enabled:
@@ -555,6 +559,17 @@ class MergeService:
             return MergeDecision(
                 "skip",
                 "a PR on a branch dev-org did not open is never merged",
+                pr.number,
+            )
+        # DEL-R22: a change that touches a protected class waits for the
+        # operator. It is never armed automatically; only the operator's
+        # ``dev-org approve`` (or a merge by hand) releases it. This is the
+        # loop's own-protected rule (t-GH-462): the loop must never merge a
+        # specification, suite, or protected-surface PR.
+        if pr.protected:
+            return MergeDecision(
+                "skip",
+                "a PR that changes a protected class waits for the operator and is never armed",
                 pr.number,
             )
         if self.policy.require_branch_protection and not (pr.required_checks and pr.strict_up_to_date):
@@ -894,6 +909,7 @@ def _coerce_pr(raw: PullRequest | Mapping[str, object] | object) -> PullRequest:
         implementer=str(getattr(raw, "implementer", "")),
         draft=bool(getattr(raw, "draft", getattr(raw, "is_draft", False))),
         partial=bool(getattr(raw, "partial", getattr(raw, "is_partial", False))),
+        protected=bool(getattr(raw, "protected", getattr(raw, "is_protected", False))),
         labels=frozenset(str(label) for label in getattr(raw, "labels", ())),
         needs_human=bool(getattr(raw, "needs_human", getattr(raw, "is_held", False))),
         risk=str(getattr(raw, "risk", getattr(raw, "risk_class", "low"))),
