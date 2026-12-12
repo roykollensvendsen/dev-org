@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service
+from dev_org.commands import health as _health
 from dev_org.core import board as board_core
 
 if TYPE_CHECKING:
@@ -571,11 +572,41 @@ def status(args: argparse.Namespace) -> int:
     lines.append("")
     lines.extend(_block("NEEDS YOU", str(needs), blocks["needs_you"], view, needs_you=True))
 
+    # The most recent refused delivery, read from the same trace the health
+    # view reads (t-GH-615): after a quiet night the operator sees the cause
+    # and the exact next step, not a vanished log line.
+    lines.extend(
+        _refusal_lines(
+            view,
+            records=service._read_trace_records(service.CONFIG_DIR / "follow.jsonl"),
+        )
+    )
+
     if not blocks["running"] and picked is None:
         cli_shell.hint("nothing runs and nothing is ready: mark an issue ready on the board")
     for line in lines:
         cli_shell.result(line)
     return 0
+
+
+def _refusal_lines(view: _View, *, records: list[dict[str, object]]) -> list[str]:
+    """The most recent refused delivery's lines, its next step included.
+
+    Reuses the health view's reader (t-GH-615): the newest ``loop.failed``
+    that carries the full diagnosis (``error``, ``why``, ``next``) renders
+    as the cause and the command or edit that fixes it, so an operator who
+    runs ``dev-org status`` after a quiet night is not left with a vanished
+    log line. Returns no lines when there is no recent refusal to surface.
+    """
+    refusal = _health.last_refusal(records, now=view.now)
+    if refusal is None:
+        return []
+    who = f"#{refusal.external_id.removeprefix('GH-')}" if refusal.external_id else "board"
+    lines = [f"refused  {who}: {refusal.error}"]
+    if refusal.why:
+        lines.append(f"   why:  {refusal.why}")
+    lines.append(f"   next: {refusal.next}")
+    return lines
 
 
 __all__ = ["status"]
