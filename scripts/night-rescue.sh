@@ -38,7 +38,7 @@ DEV_ORG_HOME="${RESCUE_DEV_ORG_HOME:-/home/roy/dev-org-natt}"
 #: The bare watch only the main supervisory loop matches; a ``--health`` one-shot
 #: call never does, so the one-watch rule counts real generations, not the cron's
 #: health checks. Kept identical to the watch's own pattern.
-NIGHT_WATCH_PATTERN="${NIGHT_WATCH_PATTERN:-bash scripts/night-watch.sh$}"
+NIGHT_WATCH_PATTERN="${NIGHT_WATCH_PATTERN:-^bash [^ ]*scripts/night-watch\.sh$}"
 #: Test hooks: a regression test injects a fake generation set (space- or
 #: newline-separated pids) instead of a live ``pgrep``, and sets ``NIGHT_KILL``
 #: to 0 to make ``keep_one_watch`` only report what it would do (never signal a

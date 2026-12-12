@@ -93,7 +93,7 @@ MERGE_SILENT_AFTER_S="${MERGE_SILENT_AFTER_S:-900}"
 MERGE_CALL_TIMEOUT_S="${MERGE_CALL_TIMEOUT_S:-60}"
 #: The bare watch invocation (no ``--health``) the self-restart matches, so a
 #: wedged merge pass restarts *this* script and never a delivery loop.
-NIGHT_WATCH_PATTERN="bash scripts/night-watch.sh$"
+NIGHT_WATCH_PATTERN="${NIGHT_WATCH_PATTERN:-^bash [^ ]*scripts/night-watch\.sh$}"
 #: The directory this script lives in, resolved so the CHANGELOG union-merge
 #: driver (scripts/night-changelog-merge.sh, issue #598) is found no matter
 #: the working directory the cron or operator launched the watch from.
@@ -133,8 +133,28 @@ log() {
 # and a PR is never processed by two watches at once.
 live_watch_pids() {
     # The main supervisory loop only: ``--health`` one-shot calls never count
-    # themselves or are counted as a generation.
-    pgrep -f "$NIGHT_WATCH_PATTERN" 2>/dev/null
+    # themselves or are counted as a generation. A pgrep in a command
+    # substitution runs from a bash subshell that inherits this script's own
+    # command line, so the substitution would find itself and its parent and
+    # pick the subshell as the "cycler" (issue #601, 2026-12-12: every watch
+    # start retired itself exactly this way, at any nesting depth). Capture
+    # the pid set through a temp file so no pgrep-shaped subshell exists at
+    # scan time, and then drop every candidate that is our own pid or any
+    # descendant of it — real other generations have a different ancestor.
+    local self=$$ me p tmp
+    tmp="${TMPDIR:-/tmp}/devorg-nw.$$.$RANDOM"
+    pgrep -f "$NIGHT_WATCH_PATTERN" 2>/dev/null > "$tmp"
+    while IFS= read -r me; do
+        [ -z "$me" ] && continue
+        [ "$me" = "$self" ] && continue
+        p=$me
+        while [ -n "$p" ] && [ "$p" != 1 ] && [ "$p" != "$self" ]; do
+            p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
+        done
+        [ "$p" = "$self" ] && continue
+        printf '%s\n' "$me"
+    done < "$tmp"
+    rm -f "$tmp"
 }
 
 #: The cycler among a set of watch pids: the newest generation (highest pid,
@@ -165,6 +185,11 @@ i_am_cycler() {
 #: every cycle before the loop check or merge pass, so only the cycler ever
 #: rebases or merges and a restart never double-processes a PR.
 dedupe_watch() {
+    # Operator emergency override (night of 2026-12-12): while the dedupe bug
+    # below retired every generation, a watch could be started with
+    # NIGHT_WATCH_NO_DEDUPE=1 to skip election entirely. Kept so an operator
+    # can always stand a watch up without touching the loop (issue #601).
+    [ "${NIGHT_WATCH_NO_DEDUPE:-0}" = "1" ] && return 0
     local cyl p
     cyl=$(the_cycler_pid)
     [ -n "$cyl" ] || return 0            # no other watch: this one is on its own
@@ -200,7 +225,11 @@ re_exec_if_replaced() {
     [ "$inode" = "$WATCH_FILE_INODE" ] && return 0   # unchanged: keep running
     log "script file $resolved replaced on disk; re-execing a fresh copy"
     WATCH_FILE_INODE=$inode
-    exec env -u OPENAI_API_KEY bash "$resolved" >>"$LOG" 2>&1
+    # A plain `exec bash` (no env prefix): the re-executed generation must keep
+    # the exact command line NIGHT_WATCH_PATTERN matches, or dedupe would not
+    # see it as a generation and a second watch could start beside it. The
+    # OPENAI_API_KEY-stripped environment is inherited from this process.
+    exec bash "$resolved" >>"$LOG" 2>&1
 }
 
 #: Graceful restart on code advance (operator decision 2026-12-09): the loop

@@ -16,6 +16,7 @@ drift between detection and the operator message).
 import json
 import os
 import pathlib
+import re
 import subprocess
 
 ROOT = pathlib.Path(__file__).parent.parent
@@ -1211,8 +1212,11 @@ def test_the_rescue_and_the_watch_share_the_same_cycler_rule() -> None:
     assert rule in rescue
     # And both gather generations from the identical bare-watch pattern, so a
     # ``--health`` cron call is never counted as a generation in either.
-    assert 'NIGHT_WATCH_PATTERN="bash scripts/night-watch.sh$"' in watch
-    assert 'NIGHT_WATCH_PATTERN="${NIGHT_WATCH_PATTERN:-bash scripts/night-watch.sh$}"' in rescue
+    # The pattern anchors at the start and matches both the relative and an
+    # absolute script path (`^bash [^ ]*scripts/night-watch.sh$`): it must
+    # never match a `bash -c` wrapper that merely launches the watch.
+    assert r'NIGHT_WATCH_PATTERN="${NIGHT_WATCH_PATTERN:-^bash [^ ]*scripts/night-watch\.sh$}"' in watch
+    assert r'NIGHT_WATCH_PATTERN="${NIGHT_WATCH_PATTERN:-^bash [^ ]*scripts/night-watch\.sh$}"' in rescue
 
 
 def test_a_replaced_script_file_reexecs_rather_than_read_on(tmp_path: pathlib.Path) -> None:
@@ -1272,6 +1276,45 @@ def test_a_replaced_script_file_reexecs_rather_than_read_on(tmp_path: pathlib.Pa
     )
     done = subprocess.run(["bash", str(harness2)], capture_output=True, text=True, check=False, timeout=60)
     assert "KEPT" in done.stdout  # unchanged file: keep running, no re-exec
+
+
+def test_the_watch_never_elects_its_own_subshell_as_cycler(tmp_path: pathlib.Path) -> None:
+    """t-GH-601: the watch's own command-substitution subshells are not generations.
+
+    2026-12-12: the dedupe gathered generations with a ``pgrep`` inside a command
+    substitution. bash forks that substitution from a subshell that inherits the
+    script's own command line, so pgrep found the script *and* its own subshells
+    and elected the newest one — a subshell — as the cycler. Every watch start
+    then retired itself immediately ("not the cycler (cycler is pid ...)"). The
+    watch now gathers through a temp file and drops every candidate that is this
+    process or a descendant of it. This runs the real functions in a real bash
+    whose command line matches NIGHT_WATCH_PATTERN and asserts that, alone, it
+    elects no other cycler.
+    """
+    funcs = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
+    # The copy must live under a directory named `scripts` and be launched as
+    # `bash <abs>/scripts/night-watch.sh`, so the process command line matches
+    # the pattern like a real watch started by the operator. The pattern is
+    # pinned to this copy's own absolute path so a watch already running on the
+    # test machine is never mistaken for another generation.
+    harness_dir = tmp_path / "scripts"
+    harness_dir.mkdir()
+    harness_path = harness_dir / "night-watch.sh"
+    out_file = tmp_path / "cycler-out.txt"
+    harness_path.write_text(
+        f"set -u\n{funcs}\n"
+        f'LOG="{tmp_path / "r.log"}"\n'
+        "WATCH_PID=$$\n"
+        f'echo "CYCLER=[$(the_cycler_pid)]" > "{out_file}"\n',
+        encoding="utf-8",
+    )
+    env = dict(os.environ)
+    env["NIGHT_WATCH_PATTERN"] = f"^bash {re.escape(str(harness_path))}$"
+    subprocess.run(
+        ["bash", str(harness_path)], capture_output=True, text=True, check=False, timeout=60, env=env
+    )
+    out = out_file.read_text(encoding="utf-8")
+    assert out == "CYCLER=[]\n", out
 
 
 def test_the_watch_never_kills_the_loop_in_generation_dedup() -> None:
