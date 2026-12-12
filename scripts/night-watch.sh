@@ -45,7 +45,13 @@ set -u
 #: Rig-local overrides (the rig's checkout, where PRs are cloned) live outside
 #: the repository, so updating the rig never drops them: each variable in this
 #: file wins over the defaults below, exactly like an environment variable.
-[ -f "${NIGHT_WATCH_ENV:-$HOME/.config/dev-org/night-watch.env}" ] && . "${NIGHT_WATCH_ENV:-$HOME/.config/dev-org/night-watch.env}"
+#: Its variables are exported, so a loop the watch starts sees them too (the
+#: per-class merge switch DEV_ORG_AUTONOMOUS_MERGE is one of them).
+if [ -f "${NIGHT_WATCH_ENV:-$HOME/.config/dev-org/night-watch.env}" ]; then
+    set -a
+    . "${NIGHT_WATCH_ENV:-$HOME/.config/dev-org/night-watch.env}"
+    set +a
+fi
 
 LOG="${NIGHT_WATCH_LOG:-$HOME/.config/dev-org/night-watch.log}"
 INTERVAL="${NIGHT_WATCH_INTERVAL:-20}"   # seconds between rounds

@@ -1396,12 +1396,16 @@ def test_the_rig_path_follows_the_watch_env_file(tmp_path: pathlib.Path) -> None
     operator's working copy instead.
     """
     env_file = tmp_path / "night-watch.env"
-    env_file.write_text(f"DEV_ORG_HOME={tmp_path}/rig\nWORKTREE_BASE={tmp_path}/rebases\n", encoding="utf-8")
+    env_file.write_text(
+        f"DEV_ORG_HOME={tmp_path}/rig\nWORKTREE_BASE={tmp_path}/rebases\nDEV_ORG_AUTONOMOUS_MERGE=specification\n",
+        encoding="utf-8",
+    )
     head = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
     harness = tmp_path / "path-harness.sh"
     harness.write_text(
         f'set -u\nNIGHT_WATCH_LOG="{tmp_path}/night-watch.log"\n{head}\n'
-        'printf "%s\\n%s\\n" "$DEV_ORG_HOME" "$WORKTREE_BASE"\n',
+        'printf "%s\\n%s\\n" "$DEV_ORG_HOME" "$WORKTREE_BASE"\n'
+        "bash -c 'echo \"child=$DEV_ORG_AUTONOMOUS_MERGE\"'\n",
         encoding="utf-8",
     )
     done = subprocess.run(
@@ -1412,4 +1416,8 @@ def test_the_rig_path_follows_the_watch_env_file(tmp_path: pathlib.Path) -> None
         check=False,
         env={**os.environ, "NIGHT_WATCH_ENV": str(env_file)},
     )
-    assert done.stdout.splitlines()[-2:] == [f"{tmp_path}/rig", f"{tmp_path}/rebases"], done.stderr
+    assert done.stdout.splitlines()[-3:] == [
+        f"{tmp_path}/rig",
+        f"{tmp_path}/rebases",
+        "child=specification",  # a loop the watch starts inherits the switch
+    ], done.stderr
