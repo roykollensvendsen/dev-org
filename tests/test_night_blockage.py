@@ -1386,3 +1386,30 @@ def test_the_watch_never_kills_the_loop_in_generation_dedup() -> None:
     assert "work --loop" not in keep_one_watch_body
     assert "kill" in dedupe_watch_body
     assert "kill" in keep_one_watch_body
+
+
+def test_the_rig_path_follows_the_watch_env_file(tmp_path: pathlib.Path) -> None:
+    """The rig's own checkout, set in night-watch.env, is where the watch runs.
+
+    On 12 December the path was fixed in the script, so a watch started from
+    a rig in its own checkout measured and restarted the loop from the
+    operator's working copy instead.
+    """
+    env_file = tmp_path / "night-watch.env"
+    env_file.write_text(f"DEV_ORG_HOME={tmp_path}/rig\nWORKTREE_BASE={tmp_path}/rebases\n", encoding="utf-8")
+    head = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
+    harness = tmp_path / "path-harness.sh"
+    harness.write_text(
+        f'set -u\nNIGHT_WATCH_LOG="{tmp_path}/night-watch.log"\n{head}\n'
+        'printf "%s\\n%s\\n" "$DEV_ORG_HOME" "$WORKTREE_BASE"\n',
+        encoding="utf-8",
+    )
+    done = subprocess.run(
+        ["bash", str(harness)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+        env={**os.environ, "NIGHT_WATCH_ENV": str(env_file)},
+    )
+    assert done.stdout.splitlines()[-2:] == [f"{tmp_path}/rig", f"{tmp_path}/rebases"], done.stderr
