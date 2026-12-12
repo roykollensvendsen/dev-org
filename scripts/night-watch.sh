@@ -442,6 +442,16 @@ PY
 #: (night-blockage.sh) distinguishes live sessions from aborted ones with the
 #: same process tag, so the two scripts agree on what "live" means.
 live_delivery_issue() {
+    # A t-GH tag names a *live* delivery only while the delivery loop runs:
+    # the tmux view and follow processes carry the tag, but when the loop is
+    # down (crashed, or between graceful restarts) they are dead echoes — a
+    # hung ``tmux new-session`` client or a leftover view whose command line
+    # embeds the tag (2026-12-11 and 2026-12-12: both nights such a leftover
+    # blocked the code-advance restart and no fresh loop was started until it
+    # was killed by hand). Scoping the tag scan to a running loop lets a
+    # dead-loop restart proceed without stepping on a delivery that cannot
+    # exist while the loop is down.
+    loop_running || return 0
     {
         pgrep -af "dev-org follow.*--cursor devorg-t-GH-" 2>/dev/null
         pgrep -af "DEV-ORG t-GH-[0-9]" 2>/dev/null
