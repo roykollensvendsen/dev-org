@@ -85,6 +85,36 @@ DEFAULT_STATE_PATH = forms.config_dir() / "merge-state.json"
 
 
 @dataclass(frozen=True)
+class MergeStatus:
+    """Whether GitHub can still merge one PR, read at the adapter edge.
+
+    ``state`` is GitHub's merge state in lower case (``behind``, ``dirty``,
+    ``clean``, ``blocked``, ``unstable``, ``unknown``). ``failed_checks``
+    names the required checks whose latest run on the head failed. A PR
+    that is behind needs a branch update before GitHub merges it under
+    strict protection; a dirty PR or one with a failed required check never
+    merges by itself, so the pass must not keep waiting on it.
+    """
+
+    state: str = "unknown"
+    failed_checks: tuple[str, ...] = ()
+
+    @property
+    def behind(self) -> bool:
+        """The base moved on: GitHub waits for a branch update."""
+        return self.state == "behind"
+
+    @property
+    def stuck(self) -> str:
+        """Why the PR can never merge as it stands, or empty when it can."""
+        if self.state == "dirty":
+            return "it has a rebase conflict"
+        if self.failed_checks:
+            return "required check(s) failed: " + ", ".join(self.failed_checks)
+        return ""
+
+
+@dataclass(frozen=True)
 class PullRequest:
     """The PR facts the merge decision needs, shaped at the adapter edge.
 
@@ -633,7 +663,7 @@ class MergeService:
             self.store.save(self.state)
             return decision
 
-    def _run_once(  # noqa: C901, PLR0911 - the one-at-a-time state machine is a flat checklist
+    def _run_once(  # noqa: C901, PLR0911, PLR0912 - the one-at-a-time state machine is a flat checklist
         self, prs: Sequence[PullRequest | Mapping[str, object]] | None
     ) -> MergeDecision:
         """The serialized body of one pass."""
@@ -648,30 +678,9 @@ class MergeService:
 
         # A PR armed by an earlier pass is the one in flight. Never arm a
         # second one while it is still open.
-        if self.state.armed_pr:
-            previous = next((pr for pr in open_prs if pr.number == self.state.armed_pr), None)
-            if previous is not None and previous.auto_merge_armed:
-                return MergeDecision(
-                    "wait",
-                    f"PR #{previous.number} is merging; one PR at a time",
-                    previous.number,
-                )
-            if previous is None:
-                merged_since = self._pr_merged(self.state.armed_pr)
-                self.state.armed_pr = None
-            else:
-                # It is open but no longer armed (disarmed elsewhere); it may
-                # be evaluated again below like any other candidate.
-                self.state.armed_pr = None
-
-        armed = [pr for pr in open_prs if pr.auto_merge_armed]
-        if armed:
-            self.state.armed_pr = armed[0].number
-            return MergeDecision(
-                "wait",
-                f"PR #{armed[0].number} is merging; one PR at a time",
-                armed[0].number,
-            )
+        waiting, stuck, merged_since = self._tend_in_flight(open_prs)
+        if waiting is not None:
+            return waiting
 
         if main_sha and self.state.last_main_sha and main_sha != self.state.last_main_sha:
             merged_since = True
@@ -683,13 +692,25 @@ class MergeService:
         # origin, closes the draft PR, and removes the branch claim so the issue
         # is eligible again. A release is performed before any arming, and one
         # release per pass keeps promotion one action at a time.
-        release = next(((pr, decision) for pr, decision in decisions if decision.action == "release"), None)
-        if release is not None:
-            return self._perform_release(release[0], release[1])
+        # A release that fails (a 403 on a tag whose commit changes a workflow,
+        # 12.12) is recorded and passed over: it must never keep the next
+        # release, or the arming below, from happening on every later pass.
+        for pr, decision in decisions:
+            if decision.action != "release":
+                continue
+            released = self._perform_release(pr, decision)
+            if released.action == "release":
+                return released
 
-        candidate = next(((pr, decision) for pr, decision in decisions if decision.ok), None)
+        candidate, passed_over, behind = self._pick_candidate(decisions, stuck)
         if candidate is None:
-            reason = decisions[0][1].reason if decisions else "no open PR"
+            if stuck and not passed_over:
+                # This pass disarmed a stuck PR; say so rather than a gate reason.
+                return MergeDecision("skip", self.state.last_action)
+            if passed_over:
+                reason = "no mergeable PR; passed over " + "; ".join(passed_over)
+            else:
+                reason = decisions[0][1].reason if decisions else "no open PR"
             self.state.last_action = f"no merge: {reason}"
             return MergeDecision("skip", reason)
 
@@ -705,7 +726,7 @@ class MergeService:
             self._record("merge.would_merge", {"pr": pr.number, "reason": decision.reason}, message)
             return MergeDecision("would_arm", message, pr.number)
 
-        if merged_since:
+        if merged_since or behind:
             rebased = self._rebase(pr)
             if not rebased:
                 message = f"PR #{pr.number} could not be rebased after the previous merge"
@@ -789,6 +810,119 @@ class MergeService:
             if callable(method):
                 return bool(method(pr=pr.number))
         return True  # the gateway has no rebase operation; strict checks still apply
+
+    def _tend_in_flight(self, open_prs: Sequence[PullRequest]) -> tuple[MergeDecision | None, set[str], bool]:
+        """Keep the armed PR moving, or clear it when it can never merge.
+
+        Returns the pass's wait decision (None when no PR is in flight), the
+        PRs this pass disarmed as stuck, and whether the previously armed PR
+        merged since the last pass. An armed PR with a conflict or a failed
+        required check is disarmed so it cannot hold the queue forever, and
+        one that fell behind main is updated, because GitHub's auto-merge
+        under strict protection waits for an update nobody else makes.
+        """
+        stuck: set[str] = set()
+        merged_since = False
+        if self.state.armed_pr:
+            previous = next((pr for pr in open_prs if pr.number == self.state.armed_pr), None)
+            if previous is None:
+                merged_since = self._pr_merged(self.state.armed_pr)
+            elif previous.auto_merge_armed:
+                waiting = self._tend_armed(previous)
+                if waiting is not None:
+                    return waiting, stuck, merged_since
+                stuck.add(previous.number)
+            # Otherwise it is open but disarmed elsewhere; it may be evaluated
+            # again below like any other candidate.
+            self.state.armed_pr = None
+        for armed_pr in [pr for pr in open_prs if pr.auto_merge_armed and pr.number not in stuck]:
+            waiting = self._tend_armed(armed_pr)
+            if waiting is not None:
+                self.state.armed_pr = armed_pr.number
+                return waiting, stuck, merged_since
+            stuck.add(armed_pr.number)
+        return None, stuck, merged_since
+
+    def _pick_candidate(
+        self, decisions: Sequence[tuple[PullRequest, MergeDecision]], stuck: set[str]
+    ) -> tuple[tuple[PullRequest, MergeDecision] | None, list[str], bool]:
+        """The first PR that passes the gates and GitHub could still merge.
+
+        A candidate with a conflict or a failed required check is passed over,
+        so one red PR first in the list does not starve the rest. Returns the
+        candidate, what was passed over and why, and whether the candidate is
+        behind main and must be updated before it is armed.
+        """
+        passed_over: list[str] = []
+        for pr, decision in decisions:
+            if not decision.ok or pr.number in stuck:
+                continue
+            status = self._merge_status(pr)
+            if status is not None and status.stuck:
+                passed_over.append(f"#{pr.number} ({status.stuck})")
+                continue
+            return (pr, decision), passed_over, bool(status is not None and status.behind)
+        return None, passed_over, False
+
+    def _merge_status(self, pr: PullRequest) -> MergeStatus | None:
+        """GitHub's view of whether one PR can merge, or None when unreadable.
+
+        A gateway without the operation, or a read that fails, gives None:
+        the pass then behaves as before and relies on GitHub's own gate.
+        """
+        method = getattr(self.gateway, "pr_merge_status", None)
+        if not callable(method):
+            return None
+        try:
+            raw = method(pr=pr.number)
+        except Exception as error:  # noqa: BLE001 - an unreadable status must not stop the pass
+            _LOG.warning("merge status of PR #%s unreadable: %s", pr.number, error)
+            return None
+        if isinstance(raw, MergeStatus):
+            return raw
+        if not isinstance(raw, Mapping):
+            return None
+        failed = raw.get("failed_checks") or ()
+        return MergeStatus(
+            state=str(raw.get("state") or "unknown").lower(),
+            failed_checks=tuple(str(name) for name in cast("Sequence[object]", failed)),
+        )
+
+    def _tend_armed(self, pr: PullRequest) -> MergeDecision | None:
+        """Keep an armed PR moving; None when it was disarmed as stuck.
+
+        A behind PR is updated on main (GitHub's auto-merge waits for that
+        under strict protection and never does it itself). A PR with a
+        conflict or a failed required check is disarmed and recorded, so the
+        next candidate gets its turn instead of the queue waiting forever.
+        """
+        status = self._merge_status(pr)
+        if status is not None and status.stuck:
+            self._call_gateway("disarm_auto_merge", pr=pr.number)
+            message = f"disarmed PR #{pr.number}: {status.stuck}; the next PR gets its turn"
+            self.state.last_action = message
+            self._record("merge.disarmed", {"pr": pr.number, "reason": status.stuck}, message)
+            return None
+        if status is not None and status.behind:
+            updated = self._rebase(pr)
+            message = (
+                f"PR #{pr.number} fell behind main; updated it and waiting for its checks"
+                if updated
+                else f"PR #{pr.number} fell behind main and could not be updated"
+            )
+            if not updated:
+                self._call_gateway("disarm_auto_merge", pr=pr.number)
+                self.state.last_action = message
+                self._record("merge.disarmed", {"pr": pr.number, "reason": "behind, update refused"}, message)
+                return None
+            self.state.last_action = message
+            self._record("merge.updated", {"pr": pr.number}, message)
+            return MergeDecision("wait", message, pr.number)
+        return MergeDecision(
+            "wait",
+            f"PR #{pr.number} is merging; one PR at a time",
+            pr.number,
+        )
 
     def _pr_merged(self, pr: str) -> bool:
         """Whether a previously armed PR merged; unknown means assume it did."""

@@ -271,6 +271,159 @@ def test_a_behind_pr_is_rebased_before_it_is_armed() -> None:
     assert gateway.calls == [("rebase", "11"), ("arm", "11")]
 
 
+# -- An armed PR that cannot merge never holds the queue (12.12 deadlock) -----
+
+
+class _StatusGateway(_PassGateway):
+    """A pass gateway that also reports GitHub's merge state per PR."""
+
+    def __init__(self, statuses: dict[str, dict[str, object]]) -> None:
+        super().__init__()
+        self.statuses = statuses
+
+    def pr_merge_status(self, *, pr: str) -> dict[str, object]:
+        return self.statuses.get(pr, {"state": "clean", "failed_checks": []})
+
+    def disarm_auto_merge(self, *, pr: str) -> None:
+        self.calls.append(("disarm", pr))
+
+
+def _armed_service(gateway: _StatusGateway, armed: str) -> MergeService:
+    return MergeService(
+        gateway=gateway,  # type: ignore[arg-type]
+        policy=MergePolicy(require_branch_protection=False),
+        shadow_rounds=0,
+        state=MergeState(armed_pr=armed),
+    )
+
+
+def test_an_armed_pr_that_fell_behind_is_updated_not_waited_on() -> None:
+    """An armed PR that fell behind main is updated and stays in flight.
+
+    Under strict protection GitHub's auto-merge waits for a branch update it
+    never makes itself; on 12.12 the loop waited on such a PR for hours.
+    """
+    gateway = _StatusGateway({"11": {"state": "behind", "failed_checks": []}})
+    service = _armed_service(gateway, "11")
+
+    decision = service.run_once([_pr(auto_merge_armed=True)])
+
+    assert decision.action == "wait"
+    assert gateway.calls == [("rebase", "11")]
+    assert service.state.armed_pr == "11"
+
+
+def test_an_armed_pr_with_a_failed_required_check_is_disarmed_and_the_next_armed() -> None:
+    """A red required check never turns green by waiting.
+
+    The stuck PR is disarmed and the next green PR gets its turn in the same pass.
+    """
+    gateway = _StatusGateway({"11": {"state": "blocked", "failed_checks": ["commits"]}})
+    service = _armed_service(gateway, "11")
+    stuck = _pr(auto_merge_armed=True)
+    next_pr = dataclasses.replace(_pr(), number="22", branch="devorg-t-GH-22-fix")
+
+    decision = service.run_once([stuck, next_pr])
+
+    assert gateway.calls == [("disarm", "11"), ("arm", "22")]
+    assert decision.action == "arm"
+    assert service.state.armed_pr == "22"
+
+
+def test_an_armed_pr_with_a_conflict_is_disarmed() -> None:
+    gateway = _StatusGateway({"11": {"state": "dirty", "failed_checks": []}})
+    service = _armed_service(gateway, "11")
+
+    decision = service.run_once([_pr(auto_merge_armed=True)])
+
+    assert gateway.read_calls("disarm") == ["11"]
+    assert decision.action == "skip"
+    assert "rebase conflict" in decision.reason
+    assert service.state.armed_pr is None
+
+
+def test_an_armed_pr_nobody_from_this_pass_armed_is_tended_too() -> None:
+    """A PR armed by hand (outside the pass) is tended the same way."""
+    gateway = _StatusGateway({"11": {"state": "behind", "failed_checks": []}})
+    service = _pass_service(gateway)
+
+    decision = service.run_once([_pr(auto_merge_armed=True)])
+
+    assert decision.action == "wait"
+    assert gateway.calls == [("rebase", "11")]
+
+
+def test_a_conflicted_candidate_is_passed_over_for_the_next() -> None:
+    gateway = _StatusGateway({"11": {"state": "dirty", "failed_checks": []}})
+    service = _pass_service(gateway)
+    next_pr = dataclasses.replace(_pr(), number="22", branch="devorg-t-GH-22-fix")
+
+    decision = service.run_once([_pr(), next_pr])
+
+    assert gateway.calls == [("arm", "22")]
+    assert decision.action == "arm"
+
+
+def test_a_behind_candidate_is_updated_before_it_is_armed() -> None:
+    gateway = _StatusGateway({"11": {"state": "behind", "failed_checks": []}})
+    service = _pass_service(gateway)
+
+    service.run_once([_pr()])
+
+    assert gateway.calls == [("rebase", "11"), ("arm", "11")]
+
+
+class _RefusingReleaseGateway(_StatusGateway):
+    """A gateway whose release of one partial PR is always refused."""
+
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        del branch, head_sha, issue
+        if pr == "596":
+            refused = "403: Resource not accessible by integration"
+            raise RuntimeError(refused)
+        self.calls.append(("release", pr))
+        return f"partial/{pr}"
+
+
+def test_a_refused_release_does_not_stop_the_next_release() -> None:
+    gateway = _RefusingReleaseGateway({})
+    service = _pass_service(gateway)
+    refused = _pr(number="596", partial=True, draft=True, branch="devorg-t-GH-596-fix")
+    other = _pr(number="591", partial=True, draft=True, branch="devorg-t-GH-511-fix")
+
+    decision = service.run_once([refused, other])
+
+    assert decision.action == "release"
+    assert gateway.calls == [("release", "591")]
+
+
+def test_a_refused_release_does_not_stop_the_arming() -> None:
+    """A partial PR the App cannot tag never blocks the arming.
+
+    On 12.12 such a release was retried first on every pass, so no green PR was
+    ever armed behind it.
+    """
+    gateway = _RefusingReleaseGateway({})
+    service = _pass_service(gateway)
+    refused = _pr(number="596", partial=True, draft=True, branch="devorg-t-GH-596-fix")
+
+    decision = service.run_once([refused, _pr()])
+
+    assert decision.action == "arm"
+    assert gateway.calls == [("arm", "11")]
+
+
+def test_an_unreadable_status_keeps_the_old_wait() -> None:
+    """A gateway without the status read leaves the pass as it was."""
+    gateway = _PassGateway()
+    service = _pass_service(gateway)
+
+    decision = service.run_once([_pr(auto_merge_armed=True)])
+
+    assert decision.action == "wait"
+    assert gateway.calls == []
+
+
 # -- BL5: a partial delivery's issue is released, not frozen (t-GH-488) -------
 
 

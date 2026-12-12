@@ -203,6 +203,10 @@ class GatewayService:
         """Whether one PR has merged."""
         return bool(self._merge_adapter().pr_merged(pr=pr))
 
+    def pr_merge_status(self, *, pr: str) -> dict[str, object]:
+        """Whether one PR can still merge: its merge state and failed required checks."""
+        return dict(self._merge_adapter().pr_merge_status(pr=pr))
+
     def main_head_sha(self) -> str:
         """The base branch head, for rebase-after-merge detection."""
         return str(self._merge_adapter().main_head_sha())

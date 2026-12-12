@@ -123,6 +123,10 @@ class MergeAdapter(Protocol):
         """Whether a PR has merged."""
         ...
 
+    def pr_merge_status(self, *, pr: str) -> dict[str, object]:
+        """GitHub's merge state (``behind``, ``dirty``, ...) and failed required checks."""
+        ...
+
     def main_head_sha(self) -> str:
         """The current head of the base branch."""
         ...
