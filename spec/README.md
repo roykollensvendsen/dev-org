@@ -174,13 +174,13 @@ by hand.
 | [black-box.md](black-box.md) | 0 | 7 | 0 | 2 | 2 | 0 |
 | [delivery.md](delivery.md) | 4 | 53 | 0 | 20 | 11 | 2 |
 | [generations.md](generations.md) | 0 | 55 | 0 | 19 | 9 | 5 |
-| [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 3 | 48 | 0 | 16 | 9 | 4 |
+| [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 3 | 48 | 0 | 16 | 8 | 5 |
 | [surfaces/command-line.md](surfaces/command-line.md) | 14 | 35 | 1 | 29 | 6 | 1 |
 | [surfaces/commits-and-pull-requests.md](surfaces/commits-and-pull-requests.md) | 1 | 33 | 0 | 20 | 6 | 3 |
 | [surfaces/log.md](surfaces/log.md) | 20 | 13 | 3 | 16 | 4 | 0 |
 | [surfaces/tmux.md](surfaces/tmux.md) | 1 | 30 | 0 | 22 | 6 | 1 |
 | [surfaces/voice.md](surfaces/voice.md) | 0 | 36 | 0 | 27 | 3 | 5 |
-| **All pages** | **43** | **310** | **4** | **171** | **56** | **21** |
+| **All pages** | **43** | **310** | **4** | **171** | **55** | **22** |
 <!-- counts:end -->
 
 ## The principles every page follows
@@ -247,7 +247,7 @@ the owner settled it so, the table says when.
 | 2 December | dev-org merges by itself behind gates such as green checks; half-done work never merges. | DEL-R21, GIT-R18, OD-GIT-2. |
 | 2 December | Each commit is reviewed, not one long self-review at the end. | OD-GIT-8. It goes against the wish, as the owner settled it on 4 December. |
 | 2 December | A planning step before an issue starts. | OD-BOARD-12. It goes against the wish, as the owner settled it on 4 December. |
-| 2 December | Routine slices on a cheap model; a stronger engine for planning, hard slices and review. | OD-BOARD-5. It goes against the wish, as the owner settled it on 4 December. |
+| 2 December | Routine slices on a cheap model; a stronger engine for planning, hard slices and review. | OD-BOARD-5. Settled with the wish on 12 December: the loop chooses the engine for each task. |
 | 2 December | Small commands rather than a dashboard. | OD-BOX-1. |
 | 2 December | Sessions that matter run in tmux, where the voice bridge can see them and talk to them. | OD-TMUX-2. It goes against the wish, as the owner settled it on 4 December. |
 | 3 December | dev-org builds the next dev-org from this specification, at least as good as the one before. | GEN-R14, GEN-R20, GEN-R22. |
