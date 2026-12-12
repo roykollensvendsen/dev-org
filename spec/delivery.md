@@ -341,6 +341,15 @@ time of the old one's last event, then `loop started`. Today: the script starts 
 missing loop, but nothing restarts the script, which has died unnoticed for
 hours. See DEL-E15.
 
+**DEL-R58** `target` The loop restarts on new code only when a merged change
+needs it. dev-org decides from the commits since the loop started: a change
+to the program's source, its dependencies or the scripts the loop calls
+needs a restart, and a pull request can ask for one in its body. A change
+to only the specification, documentation, tests or CI leaves the loop
+running, and the log says why in one line. A restart never cuts a running
+attempt (DEL-R19). Today: the watch restarts the loop on every new commit,
+at most once in 30 minutes, whatever changed (#731).
+
 **DEL-R47** `target` A fault in one look must never end the loop. When a
 step of a look fails in a way no other rule names, the loop writes `LOOP
 PAUSED` with the reason `look_failed` and the fault's words. It starts
@@ -356,6 +365,18 @@ time limit. A GitHub call that passes it counts as GitHub unreachable, and
 the loop pauses with `github_unreachable` (BOARD-R39). A hanging call must
 never stall a look without a line in the log. Today: a hung `gh` stalled
 every board read for a night, and a raw timeout ended the loop (#485, #643).
+
+**DEL-R59** `target` When dev-org is stuck, it calls in a stronger engine
+to find the cause, before any person has to. It is stuck when, by its own
+log: nothing merged for a set time while mergeable work is open; the same
+issue failed again and again; the loop or the watch stayed down after a
+restart was tried; or the same alarm stood in the health view for a set
+time. dev-org then starts one Claude Code session in a working copy of its
+own, with the evidence, and a mandate to fix the cause through a pull
+request or an issue. One such session runs at a time, within a time and
+money budget. What it needs from a person reaches the operator as one
+notice naming the action, and the session ends instead of waiting. Today:
+an outside session finds and fixes the cause by hand (#729, #284).
 
 **DEL-R48** `target` A request to stop the loop must say who made it. The
 request records the command, the user and the time, and `loop stopped`
