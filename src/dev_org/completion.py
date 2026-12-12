@@ -133,7 +133,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
         Option(
             ("--json",),
-            "print the audit report as JSON and exit non-zero when not valid",
+            "print the audit report as JSON, machine-readable",
             action="store_true",
         ),
     ),

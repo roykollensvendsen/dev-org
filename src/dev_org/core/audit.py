@@ -55,7 +55,14 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.board import eligible, slice_reasons
+from dev_org.core.board import declared_files, eligible, slice_reasons
+from dev_org.core.labels import (
+    NEEDS_HUMAN_LABEL,
+    NEEDS_SPLIT_LABEL,
+    TYPE_EPIC_LABEL,
+    type_labels,
+)
+from dev_org.core.protected_paths import is_protected
 from dev_org.core.slice_parser import parse_body
 
 if TYPE_CHECKING:
@@ -440,18 +447,26 @@ def repair(
     """Repair the mechanically fixable findings; leave the rest as comments.
 
     Reaches through ``source`` so a repair never touches a live delivery's
-    work (a live issue is skipped and reported for a person), and through
-    ``repairer`` for the actual board writes. Every repair and every
-    human-decision item is emitted as an ``audit.<kind>.<phase>`` event, so
-    the pass sits on the same audit timeline as the loop's picks. Returns the
-    findings that were not mechanically repaired (either not repairable, or
-    guarded because they are live) — each left for a person.
+    work (a live issue is skipped and reported for a person), never touches a
+    protected-class or operator-owned issue (an epic, a ``needs:human`` or
+    ``needs:split`` plate, or a delivery whose expected files land in a
+    protected class — each skipped and reported for a person), and through
+    ``repairer`` for the actual board writes. Every repair, every skip and
+    every human-decision item is emitted as an ``audit.<kind>.<phase>`` event,
+    so the pass sits on the same audit timeline as the loop's picks. Returns
+    the findings that were not mechanically repaired (either not repairable,
+    or guarded because they are live, protected-class or operator-owned) —
+    each left for a person.
     """
     sink = on_event or _no_event
     live = source.live_issues()
+    owned = _operator_owned_or_protected(source.open_issues())
     left: list[AuditFinding] = []
     for finding in findings:
         if _guard_live(finding, live, sink):
+            left.append(finding)
+            continue
+        if _guard_owned(finding, owned, sink):
             left.append(finding)
             continue
         if finding.kind == "grammar" and finding.plan:
@@ -488,6 +503,44 @@ def _guard_live(
     if finding.issue is None or finding.issue not in live:
         return False
     sink(f"audit.{finding.kind}.skipped_live", _payload(finding))
+    return True
+
+
+def _operator_owned_or_protected(issues: list[BoardIssue]) -> set[str]:
+    """The open issue numbers a repair must never guess about, by issue rules.
+
+    These are the operator's plates and the protected class: an epic (the
+    operator writes the visions), a ``needs:human`` or ``needs:split`` issue
+    (a decision or a split is asked of a person), and a delivery whose
+    declared expected files land in a protected class (DEL-R22 — such a pull
+    request waits for the operator, so closing its hold or editing its body
+    is not a machine's call). A repair reaches none of them without flagging.
+    """
+    owned: set[str] = set()
+    for issue in issues:
+        types = type_labels(issue.labels)
+        if TYPE_EPIC_LABEL in types or NEEDS_HUMAN_LABEL in issue.labels or NEEDS_SPLIT_LABEL in issue.labels:
+            owned.add(issue.external_id)
+            continue
+        if any(is_protected(path) for path in declared_files(issue)):
+            owned.add(issue.external_id)
+    return owned
+
+
+def _guard_owned(
+    finding: AuditFinding,
+    owned: Collection[str],
+    sink: Callable[[str, dict[str, object]], None],
+) -> bool:
+    """Whether a finding is skipped because its issue is operator-owned.
+
+    Safety (issue #578 AC3): the audit never repairs a protected-class or
+    operator-owned issue without flagging first. It is reported through the
+    event sink as skipped and left for a person, never guessed at.
+    """
+    if finding.issue is None or finding.issue not in owned:
+        return False
+    sink(f"audit.{finding.kind}.skipped_owned", _payload(finding))
     return True
 
 
