@@ -23,6 +23,9 @@ primitives, matching the issue's acceptance criteria:
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -189,6 +192,59 @@ def test_hub_profile_attempts_the_store_through_the_direct_helpers(monkeypatch: 
     got = cli._durable_store(read_only=True)  # noqa: SLF001
     assert got is None  # unreachable in CI, as designed
     assert calls, "a hub profile did not attempt its direct-store connection"
+
+
+def test_an_unset_dsn_in_a_moved_home_never_reaches_the_live_hub(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An unset DEVORG_PG_DSN in a test/verification (moved) home reaches no store.
+
+    t-GH-727 AC2: the fixture moves the dev-org home (XDG_STATE_HOME), so this
+    test stands in for a test run or a delivery verification that forgot to set
+    DEVORG_PG_DSN. With no hub credential and no explicit DSN, the durable
+    helpers must return None and never open a database connection — the live
+    hub is not touched. A spied psycopg.connect that records a call would fail
+    on the live DEFAULT_HUB_DSN, so the assertion below is that it is never
+    called at all.
+    """
+    _clear(monkeypatch)
+    calls = _connect_spy(monkeypatch)
+    assert cli._durable_store() is None  # noqa: SLF001
+    assert cli._durable_events() is None  # noqa: SLF001
+    assert cli._durable_follow_batch(None) is None  # noqa: SLF001
+    assert cli._durable_event_sink() is None  # noqa: SLF001
+    assert calls == [], "an unset DSN in a moved home opened a database connection"
+
+
+def test_a_subprocess_without_a_dsn_cannot_reach_the_live_hub() -> None:
+    """A subprocess (a test child or verification check) inherits no live store.
+
+    t-GH-727 AC3: a delivery's verification and a test that spawns a child run
+    as plain subprocesses with dev-org's folders moved but DEVORG_PG_DSN unset.
+    One such child that built a loop wrote ``loop.picked``/``loop.failed`` into
+    the live log on 12 Dec. The moved home (set into the environment by the
+    fixture) must be inherited by the child and refuse the live fallback there
+    too, so the durable event sink comes back None instead of reaching the live
+    hub.
+    """
+    probe = (
+        "from dev_org import service; "
+        "print('moved', service._dev_org_home_is_moved()); "
+        "print('sink', service._durable_event_sink())"
+    )
+    env = dict(os.environ)
+    for key in ("DEVORG_PG_DSN", "DEVORG_CTRL_TOKEN", "DEVORG_NODE_TOKEN", "DEVORG_SESSION_TOKEN"):
+        env.pop(key, None)
+    env.setdefault("XDG_STATE_HOME", "no-such-operator-place")  # a moved home, even if the fixture cleared it
+    done = subprocess.run(
+        [sys.executable, "-c", probe],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "moved True" in done.stdout
+    assert "sink None" in done.stdout, "a verification subprocess reached a live durable store"
 
 
 # ---------------------------------------------------------------------------

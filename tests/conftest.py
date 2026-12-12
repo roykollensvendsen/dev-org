@@ -204,9 +204,14 @@ def the_operators_loop_is_left_alone(
     # Without DEVORG_PG_DSN the durable sinks fall back to the hub's default
     # address, which on the operator's machine is the live database: a test
     # that built a loop wrote made-up events into it, and two test workers
-    # doing so at once collided (#617). The fallback now points at a closed
-    # port, so such a sink is simply not built; a test that wants a database
-    # asks for its own with ``pg_test_dsn``.
+    # doing so at once collided (#617). The fallback is refused here in two
+    # layers. In-process, ``service.DEFAULT_HUB_DSN`` points at a closed port,
+    # so such a sink is simply not built (#617). And the moved dev-org home
+    # above (XDG_STATE_HOME set) is itself the guard the service reads: a
+    # moved home is never the live hub, so an unset DEVORG_PG_DSN there means
+    # no durable store at all, and a subprocess that inherits this moved home
+    # is refused the live fallback too (t-GH-727, ADR-DEV-028). A test that
+    # wants a database asks for its own with ``pg_test_dsn``.
     monkeypatch.setattr(service, "DEFAULT_HUB_DSN", _REFUSED_HUB_DSN)
     OPERATOR_WRITES.clear()
     yield root

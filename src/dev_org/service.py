@@ -1416,6 +1416,49 @@ def _log_unreadable() -> cli_shell.CliError:
     )
 
 
+def _dev_org_home_is_moved() -> bool:
+    """Whether this process has moved dev-org's own folders away from the operator default.
+
+    The operator's genuine hub shell keeps the folders at their default place
+    (no dev-org or XDG override set); a test and a delivery verification both
+    move them — the test fixture sets ``XDG_STATE_HOME``, and a delivery's
+    checks run inside ``forms.attempt_sandbox``/``forms.check_sandbox``, which
+    set the ``DEVORG_STATE_DIR``/``DEVORG_CONFIG_DIR`` overrides (#647). A moved
+    home is the sandbox marker: such a context is never the live hub
+    (ADR-DEV-028, t-GH-727).
+    """
+    return bool(
+        os.environ.get(forms.STATE_DIR_ENV)
+        or os.environ.get(forms.CONFIG_DIR_ENV)
+        or os.environ.get("XDG_STATE_HOME")
+        or os.environ.get("XDG_CONFIG_HOME")
+    )
+
+
+def _durable_dsn() -> str | None:
+    """The DSN for the durable store, or None when this context must not reach it.
+
+    Direct durable-store reach is hub-only (issue #211, specification 7.1,
+    ADR-DEV-019): the live store is written, and the documented default DSN
+    used, only by the operator's genuine hub shell. An explicit
+    ``DEVORG_PG_DSN`` always names the store. Without one, the fallback to
+    ``DEFAULT_HUB_DSN`` (the live hub) fires only when the process is
+    hub-credentialed *and* dev-org's folders are still at the operator default
+    (issue #245). A context that has moved its folders — every test and every
+    delivery verification — is never handed the live default DSN, so an unset
+    ``DEVORG_PG_DSN`` there means no direct store and the live hub is never
+    written (t-GH-727).
+    """
+    if not hub_credentialed():
+        return None  # direct-store reach is hub-only (issue #211)
+    explicit = os.environ.get("DEVORG_PG_DSN")
+    if explicit:
+        return explicit
+    if _dev_org_home_is_moved():
+        return None  # a sandbox/test context never falls back to the live hub
+    return DEFAULT_HUB_DSN  # the operator's hub shell (issue #245)
+
+
 def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
     """A PostgresStore on the durable log; None when it is unreachable.
 
@@ -1426,15 +1469,15 @@ def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
     schema initialization on its fresh connection.
 
     Direct durable-store reach is hub-only (issue #211, specification 7.1):
-    without believable hub credentials (an explicit store DSN plus a control
-    credential) this helper refuses — it returns None and never opens a
-    database connection — so a node or session context cannot reach the store
-    at all and must go through the control-plane API instead.
+    without believable hub credentials, or from a moved dev-org home with no
+    explicit DSN (ADR-DEV-028), this helper refuses — it returns None and never
+    opens a database connection — so a node or session context cannot reach the
+    store at all and must go through the control-plane API instead.
     """
-    if not hub_credentialed():
+    dsn = _durable_dsn()
+    if dsn is None:
         return None
     try:
-        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
         return PostgresStore(conn, read_only=read_only)
     except Exception:  # noqa: BLE001 - no durable log reachable
@@ -1664,13 +1707,14 @@ def _durable_events() -> list[Event] | None:
     honestly instead of pretending to a full history.
 
     Direct durable-store reach is hub-only (issue #211): without believable hub
-    credentials nothing is read here at all — a node or session context is
-    refused before any connection.
+    credentials, or from a moved dev-org home with no explicit DSN
+    (ADR-DEV-028), nothing is read here at all — the context is refused before
+    any connection.
     """
-    if not hub_credentialed():
+    dsn = _durable_dsn()
+    if dsn is None:
         return None
     try:
-        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
         store = PostgresStore(conn, read_only=True)
     except Exception:  # noqa: BLE001 - no durable log reachable
@@ -1749,10 +1793,10 @@ def _durable_follow_batch(cursor: int | None) -> tuple[list[Event], int, bool] |
     never recreates the schema and fetches at most ``_FOLLOW_LIMIT`` rows per
     refresh regardless of how long the history has grown.
     """
-    if not hub_credentialed():
-        return None  # direct-store reach is hub-only (issue #211)
+    dsn = _durable_dsn()
+    if dsn is None:
+        return None  # direct-store reach is hub-only (issue #211, ADR-DEV-028)
     try:
-        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
         store = PostgresStore(conn, read_only=True)
     except Exception:  # noqa: BLE001 - no durable log reachable
@@ -2832,13 +2876,14 @@ def _durable_event_sink() -> Callable[[dict[str, object]], None] | None:
     depends on it.
 
     Direct durable-store reach is hub-only (issue #211): without believable hub
-    credentials no durable sink is built — event payloads fall back to the
+    credentials, or from a moved dev-org home with no explicit DSN
+    (ADR-DEV-028), no durable sink is built — event payloads fall back to the
     trace alone.
     """
-    if not hub_credentialed():
+    dsn = _durable_dsn()
+    if dsn is None:
         return None
     try:
-        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
     except Exception:  # noqa: BLE001 - no durable log reachable
         return None
@@ -3032,13 +3077,14 @@ def _durable_operation_journal() -> OperationJournal | PostgresOperationJournal:
     unreachable the in-memory journal stands in — the delivery still runs, but
     its lease does not survive the process (honest: presented as the temporary
     fallback, never as a durable one). Direct store reach is hub-only (issue
-    #211): without believable hub credentials the journal is the in-memory twin
-    — a node/session-running delivery never opens the operator's database.
+    #211): without believable hub credentials, or from a moved dev-org home with
+    no explicit DSN (ADR-DEV-028), the journal is the in-memory twin — a
+    node/session-running delivery never opens the operator's database.
     """
-    if not hub_credentialed():
+    dsn = _durable_dsn()
+    if dsn is None:
         return OperationJournal()
     try:
-        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
         return PostgresOperationJournal(store=PostgresStore(conn))
     except Exception:  # noqa: BLE001 - no durable lease reachable; fall back

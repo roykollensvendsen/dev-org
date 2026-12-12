@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from typing import TYPE_CHECKING
 
 from dev_org import service
@@ -27,12 +26,13 @@ def reconstruct(args: argparse.Namespace) -> int:
     service._gate_privileged("reconstruct")
     del args
     trace = service.CONFIG_DIR / "follow.jsonl"
-    # Direct durable-store reach is hub-only (issue #211): without believable
-    # hub credentials this operator-recovery action refuses to connect at all.
-    if not service.hub_credentialed():
+    # Direct durable-store reach is hub-only (issue #211, ADR-DEV-028):
+    # without believable hub credentials, or from a moved dev-org home with no
+    # explicit DSN, this operator-recovery action refuses to connect at all.
+    dsn = service._durable_dsn()
+    if dsn is None:
         raise service._log_unreadable()
     try:
-        dsn = os.environ.get("DEVORG_PG_DSN", service.DEFAULT_HUB_DSN)
         conn = service.psycopg.connect(dsn)
     except Exception:  # noqa: BLE001 - no durable log reachable
         raise service._log_unreadable() from None
