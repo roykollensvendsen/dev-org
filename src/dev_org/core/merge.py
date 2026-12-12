@@ -729,7 +729,7 @@ class MergeService:
             self.store.save(self.state)
             return decision
 
-    def _run_once(  # noqa: C901, PLR0911, PLR0912 - the one-at-a-time state machine is a flat checklist
+    def _run_once(  # noqa: C901 - the one-at-a-time state machine is a flat checklist
         self, prs: Sequence[PullRequest | Mapping[str, object]] | None
     ) -> MergeDecision:
         """The serialized body of one pass."""
@@ -768,37 +768,23 @@ class MergeService:
             if released.action == "release":
                 return released
 
-        candidate, passed_over, behind = self._pick_candidate(decisions, stuck)
-        if candidate is None:
-            if stuck and not passed_over:
-                # This pass disarmed a stuck PR; say so rather than a gate reason.
-                return MergeDecision("skip", self.state.last_action)
-            if passed_over:
-                reason = "no mergeable PR; passed over " + "; ".join(passed_over)
-            else:
-                reason = decisions[0][1].reason if decisions else "no open PR"
-            self.state.last_action = f"no merge: {reason}"
-            return MergeDecision("skip", reason)
-
-        pr, decision = candidate
-        if self.state.shadow_active():
-            self.state.rounds_completed += 1
-            message = (
-                f"would merge PR #{pr.number} "
-                f"(shadow round {self.state.rounds_completed}/{self.state.shadow_rounds}: "
-                f"{decision.reason})"
-            )
+        # A candidate whose branch update is refused (GitHub refuses the app's
+        # update of a branch that changes a workflow file, PR #735 on 12.12)
+        # is passed over for this pass, so it never holds every PR behind it.
+        refused: set[str] = set()
+        while True:
+            candidate, passed_over, behind = self._pick_candidate(decisions, stuck | refused)
+            if candidate is None:
+                return self._no_candidate(decisions, stuck, passed_over, refused)
+            pr, decision = candidate
+            if self.state.shadow_active():
+                return self._shadow_round(pr, decision)
+            if not (merged_since or behind) or self._rebase(pr):
+                break
+            message = f"PR #{pr.number} could not be updated on main; passed over for the next PR"
             self.state.last_action = message
-            self._record("merge.would_merge", {"pr": pr.number, "reason": decision.reason}, message)
-            return MergeDecision("would_arm", message, pr.number)
-
-        if merged_since or behind:
-            rebased = self._rebase(pr)
-            if not rebased:
-                message = f"PR #{pr.number} could not be rebased after the previous merge"
-                self.state.last_action = message
-                self._record("merge.rebase_blocked", {"pr": pr.number}, message)
-                return MergeDecision("skip", message, pr.number)
+            self._record("merge.rebase_blocked", {"pr": pr.number}, message)
+            refused.add(pr.number)
 
         context = {
             "not_partial": not (pr.draft or pr.is_partial),
@@ -810,6 +796,8 @@ class MergeService:
         self.state.armed_rule = self._merge_rule(pr)
         self.state.last_main_sha = main_sha or self.state.last_main_sha
         message = f"armed auto-merge for PR #{pr.number}: {decision.reason}"
+        if refused:
+            message += "; could not update " + ", ".join(f"#{number}" for number in sorted(refused))
         self.state.last_action = message
         self._record(
             "merge.armed",
@@ -817,6 +805,40 @@ class MergeService:
             message,
         )
         return MergeDecision("arm", message, pr.number)
+
+    def _no_candidate(
+        self,
+        decisions: Sequence[tuple[PullRequest, MergeDecision]],
+        stuck: set[str],
+        passed_over: list[str],
+        refused: set[str],
+    ) -> MergeDecision:
+        """The pass's answer when no PR is left to arm."""
+        if refused:
+            reason = "no merge: could not update " + ", ".join(f"#{number}" for number in sorted(refused))
+            self.state.last_action = reason
+            return MergeDecision("skip", reason)
+        if stuck and not passed_over:
+            # This pass disarmed a stuck PR; say so rather than a gate reason.
+            return MergeDecision("skip", self.state.last_action)
+        if passed_over:
+            reason = "no mergeable PR; passed over " + "; ".join(passed_over)
+        else:
+            reason = decisions[0][1].reason if decisions else "no open PR"
+        self.state.last_action = f"no merge: {reason}"
+        return MergeDecision("skip", reason)
+
+    def _shadow_round(self, pr: PullRequest, decision: MergeDecision) -> MergeDecision:
+        """Count one shadow round: say what would be merged, and merge nothing."""
+        self.state.rounds_completed += 1
+        message = (
+            f"would merge PR #{pr.number} "
+            f"(shadow round {self.state.rounds_completed}/{self.state.shadow_rounds}: "
+            f"{decision.reason})"
+        )
+        self.state.last_action = message
+        self._record("merge.would_merge", {"pr": pr.number, "reason": decision.reason}, message)
+        return MergeDecision("would_arm", message, pr.number)
 
     # -- on/off -------------------------------------------------------------
 
