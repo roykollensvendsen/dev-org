@@ -241,6 +241,27 @@ sentences over thirty words, an average over twenty, a body far past eighty
 words. It only warns. How long a sentence needs to be is a judgement, and a
 gate that refuses a message nobody can shorten teaches people to bypass it.
 
+## Changelog
+
+The list of changes in a version is not written by hand (GIT-R25, OD-GIT-6). A
+pull request never edits `CHANGELOG.md` — CI refuses one that does, and says
+so — because the list is made from the `feat` and `fix` commit subjects when
+the version is tagged. Make that list for the current version from the last
+tag:
+
+<!-- not run: reads the live history, which changes with every merge -->
+```text
+$ python scripts/changelog.py --list
+Changes since the last tag, from the `feat` and `fix` subjects:
+
+- Carry a refused delivery's why and next to the trace and the views
+- Pass the night watch's settings on to the loop it starts
+```
+
+Name a ref to list from a point other than the last tag —
+`python scripts/changelog.py --list v1.2.0`. Only `feat` and `fix` subjects
+appear, and the `type(scope):` prefix is stripped from each.
+
 ## Licence
 
 AGPL-3.0-or-later, in `LICENSE`. Contributions accepted into this repository
