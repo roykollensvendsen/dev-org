@@ -1118,6 +1118,18 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A `kill -9` of the loop mid-append no longer tears the follow trace
+  (issue #440, epic #198; the 2026-12-05 night). A kill left a half-written
+  JSON line at the end of `follow.jsonl`; the loop's next read raised on that
+  line and journaled nothing, the stuck-detection restarted it every twenty
+  minutes, and the night spun in place for hours. The writer now appends each
+  event in one whole `write` while holding the store's lock, and before
+  writing it heals a torn tail a previous kill left (a partial line with no
+  trailing newline), so the trace always ends with a whole, parseable line
+  (LOG-R32). Every reader skips such a final line it cannot read, warns once
+  and reads the rest, and the loop round never stops on it; a corrupt line
+  with a trailing newline anywhere else is still an error, so corruption is
+  never silently hidden.
 - A closed engine connection is a journaled delivery failure, never a silent
   loop exit (issue #623, epic #198; the 2026-12-10 capture run ended with
   `ConnectionError: Connection closed` and the loop exited, leaving its
