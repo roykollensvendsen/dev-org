@@ -35,6 +35,9 @@ if TYPE_CHECKING:
 JSON = dict[str, Any]
 
 #: Check-run conclusions that mean the run failed and the PR cannot merge on it.
+#: GitHub's words when a branch update has nothing to do, lower case.
+_ALREADY_UPDATED = ("up to date", "up-to-date", "no new commits on the base branch")
+
 _FAILED_CONCLUSIONS = frozenset({"failure", "timed_out", "cancelled", "action_required", "startup_failure"})
 
 
@@ -812,8 +815,10 @@ mutation($project: ID!, $text: String!) {
                 body={"update_method": "rebase"},
             )
         except RuntimeError as error:
+            # A branch that already holds main's commits is updated: GitHub
+            # says "There are no new commits on the base branch." (12.12).
             message = str(error).lower()
-            return "up to date" in message or "up-to-date" in message
+            return any(words in message for words in _ALREADY_UPDATED)
         return True
 
     def pr_merged(self, *, pr: str) -> bool:

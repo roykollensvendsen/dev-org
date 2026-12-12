@@ -206,3 +206,39 @@ def test_release_partial_pr_retries_a_transient_api_error(monkeypatch):
     tag = adapter.release_partial_pr(pr="1", branch="devorg-t-GH-1-fix", head_sha="abc123", issue="1")
     assert tag == _TAG
     assert len(calls) >= 4  # tag-create retried once, then close and branch-delete went through
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        "HTTP 422: There are no new commits on the base branch.",
+        "HTTP 422: the branch is already up to date",
+    ],
+)
+def test_a_branch_already_on_main_counts_as_updated(monkeypatch, refusal):
+    """GitHub refuses to update a branch that already holds main's commits.
+
+    Its words are "There are no new commits on the base branch." On 12-13
+    December the merge pass read them as a refusal for every green pull
+    request, so nothing was armed for hours.
+    """
+    adapter = make_adapter()
+
+    def fake_api(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError(refusal)
+
+    monkeypatch.setattr(adapter, "_api", fake_api)
+
+    assert adapter.rebase_pr(pr="746") is True
+
+
+def test_a_conflicting_branch_update_is_still_a_refusal(monkeypatch):
+    adapter = make_adapter()
+
+    def fake_api(*_args: object, **_kwargs: object) -> None:
+        message = "HTTP 422: merge conflict between base and head"
+        raise RuntimeError(message)
+
+    monkeypatch.setattr(adapter, "_api", fake_api)
+
+    assert adapter.rebase_pr(pr="702") is False
