@@ -197,7 +197,84 @@ MERGE_PASS_HEARTBEAT = service.CONFIG_DIR / "night-watch-heartbeat"
 
 # --------------------------------------------------------------------------
 # The classification: one report field per function, each pure over its seams
-# --------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """The most recent refused delivery, with the next step an operator can take.
+
+    ``external_id`` is the issue refused (``GH-<n>``, or empty for a whole-board
+    refusal); ``error`` is the short line; ``why`` the cause; ``next`` the exact
+    command or edit; ``age`` is its age in seconds (None when undetermined).
+    t-GH-615: a refused delivery must carry its full diagnosis to the view,
+    not a bare ``loop.failed`` line to a log nobody reads by default.
+    """
+
+    external_id: str
+    error: str
+    why: str
+    next: str
+    age: float | None
+
+
+def last_refusal(records: list[dict[str, object]], *, now: datetime) -> Refusal | None:
+    """The most recent refused delivery on the trace, or None.
+
+    Reads the trace's ``loop.failed`` events that carry the full diagnosis
+    (the ``why`` and ``next`` fields t-GH-615 journals), newest first, and
+    returns the newest one. A record without the diagnosis fields is not
+    a carried refusal and is passed over; records without a readable time are
+    sorted last by their age being unknown. Malformed records never fabricate
+    a refusal.
+    """
+
+    def age_of(record: dict[str, object]) -> float | None:
+        occurred = record.get("occurred_at")
+        if not isinstance(occurred, str):
+            return None
+        try:
+            moment = datetime.fromisoformat(occurred)
+        except ValueError:
+            return None
+        return max((now - moment.astimezone()).total_seconds(), 0.0)
+
+    newest: tuple[float | None, Refusal] | None = None
+    for record in records:
+        if record.get("event_type") != "loop.failed":
+            continue
+        payload = record.get("payload")
+        if not isinstance(payload, dict):
+            continue
+        why = payload.get("why")
+        nxt = payload.get("next")
+        if not isinstance(why, str) or not isinstance(nxt, str):
+            continue  # not a carried refusal (no full diagnosis)
+        refusal = Refusal(
+            external_id=str(payload.get("external_id") or ""),
+            error=str(payload.get("error") or "the delivery was refused"),
+            why=why,
+            next=nxt,
+            age=age_of(record),
+        )
+        if newest is None or _older_or_unknown(newest[0], refusal.age):
+            newest = (refusal.age, refusal)
+    return newest[1] if newest is not None else None
+
+
+def _older_or_unknown(current: float | None, candidate: float | None) -> bool:
+    """Whether a candidate refusal supersedes the current newest one.
+
+    A readable candidate older-clock ordering: a candidate with a known older
+    age is newer (closer to now); a candidate with unknown age supersedes only
+    when nothing better is known. The trace is read newest-first, so the first
+    refusal with the latest time stands.
+    """
+    if candidate is None:
+        return False
+    if current is None:
+        return True
+    return candidate < current
 
 
 @dataclass(frozen=True)
@@ -717,6 +794,7 @@ def render(  # noqa: PLR0913 - one keyword per fact the one screen holds
     now: datetime,
     style: _Style,
     merge: MergePass | None = None,
+    refusal: Refusal | None = None,
 ) -> list[str]:
     """The whole one-screen report, in the five rows the tilsyn asks."""
     next_item = next_pick(issues, live)
@@ -790,12 +868,43 @@ def render(  # noqa: PLR0913 - one keyword per fact the one screen holds
     if merge is not None:
         lines.append("")
 
-    # 5. Last real event, consolidated.
-    lines.append("last   every session's newest real event:")
+    # 5. Last real event, consolidated, then the most recent refused delivery.
+    lines.extend(_last_lines(sessions, refusal, style))
+    return lines
+
+
+def _last_lines(sessions: list[SessionRow], refusal: Refusal | None, style: _Style) -> list[str]:
+    """The consolidated last-event lines, then the most recent refusal's.
+
+    Shows every session's newest real event by its age, then — when there is
+    one — the most recent refused delivery with its why and next step
+    (t-GH-615), so an operator who runs the view after a quiet night sees the
+    cause, not a vanished log line.
+    """
+    lines = ["last   every session's newest real event:"]
     for row in sessions:
         age = cli_view.age(row.age) if row.age is not None else "no event"
         lines.append(f"  #{row.number} {age}")
+    lines.extend(_refusal_lines(refusal, style))
     return lines
+
+
+def _refusal_lines(refusal: Refusal | None, style: _Style) -> list[str]:
+    """The most recent refused delivery's lines, its next step included.
+
+    After a quiet night an operator sees the cause and what to do (t-GH-615),
+    red like the broken state it is: the refused issue's short error and the
+    exact next step (the command or edit), never a vanished log line. Returns
+    no lines when there is no recent refusal to surface.
+    """
+    if refusal is None:
+        return []
+    who = f"#{refusal.external_id.removeprefix('GH-')}" if refusal.external_id else "board"
+    lines = [_styled(f"refused  {who}: {refusal.error}", "red", style)]
+    if refusal.why:
+        lines.append(f"   why:  {refusal.why}")
+    lines.append(f"   next: {refusal.next}")
+    return ["", *lines]
 
 
 def health(args: argparse.Namespace) -> int:
@@ -828,6 +937,12 @@ def health(args: argparse.Namespace) -> int:
     )
     sessions = _session_rows(rows, issues, live, now=now)
     merge = _merge_pass_heartbeat(now=now)
+    # The most recent refused delivery, read from the same trace the sessions
+    # come from (t-GH-615): a refused delivery journals its why and next step
+    # on the trace, and the health view surfaces the newest one so an operator
+    # who runs ``dev-org health`` after a quiet night sees the cause.
+    records = service._read_trace_records(service.CONFIG_DIR / "follow.jsonl")
+    refusal = last_refusal(records, now=now)
     report = render(
         sessions=sessions,
         issues=issues,
@@ -839,6 +954,7 @@ def health(args: argparse.Namespace) -> int:
         now=now,
         style=style,
         merge=merge,
+        refusal=refusal,
     )
     for line in report:
         cli_shell.result(line)
@@ -850,10 +966,12 @@ __all__ = [
     "HoldingClaim",
     "MergePass",
     "NextPick",
+    "Refusal",
     "SessionRow",
     "chain_status",
     "health",
     "holding_claims",
+    "last_refusal",
     "next_pick",
     "render",
 ]

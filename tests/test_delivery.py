@@ -17,16 +17,24 @@ import json
 import pathlib
 import re
 import subprocess
+from datetime import UTC, datetime
 
 import pytest
 
+from dev_org import cli
 from dev_org.agents.acp_adapter import AcpAdapter
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
+from dev_org.cli import _loop_event_sink
+from dev_org.commands import health as health_mod
+from dev_org.commands import status as status_mod
+from dev_org.core.board import BoardIssue
+from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import (
     LABEL_NEEDS_SPLIT,
     LABEL_PARTIAL,
     VERIFY_BUDGET_S,
     DeliveryError,
+    DeliveryRefusedError,
     DeliveryRunner,
     _why,
     apply_delivery_trailers,
@@ -38,6 +46,7 @@ from dev_org.core.delivery import (
     message_faults,
 )
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
+from dev_org.service import _read_trace_records
 from dev_org.state.models import Task
 
 
@@ -2753,3 +2762,136 @@ def test_the_message_table_refuses_the_same_past_tenses_as_the_imperative_hook(p
     silently cleared by the delivery on the way out.
     """
     assert any(fault.startswith("not_imperative:") for fault in message_faults(f"docs: {past} the change"))
+
+
+# --------------------------------------------------------------------------
+# t-GH-615: a refused delivery carries its full why-and-next to the trace
+# and the health view (the 2026-12-10 hour when the trace carried only
+# ``loop.failed: no engine key is set`` while the detail went to stdout).
+# --------------------------------------------------------------------------
+
+
+def _refused_issue() -> BoardIssue:
+    """One eligible board issue whose delivery raises a refused delivery."""
+    return BoardIssue(
+        external_id="77",
+        title="a delivery",
+        labels=frozenset({"ready", "type:delivery", "prio:2"}),
+        has_open_pr=False,
+        has_branch=False,
+        body=(
+            "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"
+            "## Expected files\n\n- src/x.py\n\n## Depends on\n\n- nothing\n"
+        ),
+        blocked_by=frozenset(),
+    )
+
+
+def test_a_refused_delivery_journals_the_three_fields_to_the_trace(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC1: the ``loop.failed`` trace event carries the short error, the why, and the next.
+
+    On 2026-12-10 a refused delivery left the trace carrying only
+    ``loop.failed: no engine key is set``, while the actionable ``why`` and
+    ``next`` went to a log nobody reads by default. A delivery that raises
+    :class:`DeliveryRefusedError` must journal all three fields onto the trace
+    event, so the operator gets the same answer the code already formats.
+    """
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    monkeypatch.setattr(cli, "CONFIG_DIR", config_dir)
+    trace = config_dir / "follow.jsonl"
+
+    def refused_deliver(_chosen: BoardIssue) -> object:
+        raise DeliveryRefusedError(
+            error="GH-77 was not delivered: no engine key is set",
+            why="ENGY_API_KEY is missing from /config/keys.env",
+            next="add ENGY_API_KEY=<sk-engy-...> to /config/keys.env, or run dev-org doctor",
+            external_id="GH-77",
+        )
+
+    loop = BoardLoop(fetch=lambda: [_refused_issue()], deliver=refused_deliver, on_event=_loop_event_sink())
+    loop.run_once()
+
+    records = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
+    failed = [r for r in records if r["event_type"] == "loop.failed"]
+    assert failed, "the loop must journal the refusal as loop.failed"
+    payload = failed[0]["payload"]
+    # All three fields travel: the short error, the why (the missing key
+    # line), and the next (the exact edit) — a full diagnosis, never a bare
+    # ``loop.failed: no engine key is set``.
+    assert payload["error"] == "GH-77 was not delivered: no engine key is set"
+    assert "ENGY_API_KEY" in payload["why"]
+    assert "keys.env" in payload["why"]
+    assert payload["next"].startswith("add ENGY_API_KEY")
+
+
+def test_the_health_view_renders_the_most_recent_refusals_next_step(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC2: ``dev-org health`` surfaces the most recent refusal and its next step.
+
+    After a quiet night an operator who runs ``dev-org health`` must see the
+    cause and what to do — the latest refused delivery's short error and the
+    next step — not a vanished log line. The view reads the trace's newest
+    ``loop.failed`` that carries the full diagnosis and renders its next step.
+    """
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    monkeypatch.setattr(cli, "CONFIG_DIR", config_dir)
+    trace = config_dir / "follow.jsonl"
+    trace.write_text(
+        json.dumps(
+            {
+                "event_type": "loop.failed",
+                "task_id": "t-GH-77",
+                "source": "dev-org-loop",
+                "occurred_at": "2026-12-10T11:00:00Z",
+                "payload": {
+                    "external_id": "GH-77",
+                    "error": "GH-77 was not delivered: no engine key is set",
+                    "why": "ENGY_API_KEY is missing from keys.env",
+                    "next": "add ENGY_API_KEY to keys.env, or run dev-org doctor",
+                },
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    now = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
+
+    refusal = health_mod.last_refusal(_read_trace_records(trace), now=now)
+    assert refusal is not None
+    assert "ENGY_API_KEY" in refusal.why
+    about = health_mod.render(
+        sessions=[],
+        issues=[],
+        live=set(),
+        loop_running=True,
+        board_ok=True,
+        blocked=None,
+        repo="roykollensvendsen/dev-org",
+        now=now,
+        style=health_mod._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001 - the view drawn plain for the test
+        refusal=refusal,
+    )
+    text = "\n".join(about)
+    # The one-glance answer carries the next step an operator can take, so the
+    # cause is not a vanished log line.
+    assert "refused  #77:" in text
+    assert "no engine key" in text
+    assert "add ENGY_API_KEY" in text
+
+    # AC2: the status view (what the operator runs after a quiet night) renders
+    # the same cause and next step, so the diagnosis is not only on the health
+    # screen.
+    status_lines = status_mod._refusal_lines(  # noqa: SLF001 - the status view's refusal lines are the surface under test
+        status_mod._View(now=now, width=80, ascii_marks=True),  # noqa: SLF001 - a plain status view for the test
+        records=_read_trace_records(trace),
+    )
+    text = "\n".join(status_lines)
+    assert "refused  #77:" in text
+    assert "no engine key" in text
+    assert "add ENGY_API_KEY" in text
