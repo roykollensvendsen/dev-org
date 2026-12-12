@@ -808,6 +808,27 @@ Today: built for the night watch, with no example on any page.
 **CLI-R38** `target` `flow` says how the work flows, from the log alone: today from local midnight, or from `--since <time>`. Line 1 counts what merged and gives the lead time. Six rows follow, in this order. `now` counts running, checking, ready, waiting and need you, as `status` does. `lead time` is the median time from `picked` to `merged`. `at once` is the most deliveries running at the same moment, of the limit. `conflicts` counts the `merge blocked` lines for a conflict. `checks` is the median time the checks on a pull request took, then the pull request that has waited longest. `stuck` counts quiet deliveries and what waits on the operator, with the oldest. A measure with nothing to measure reads `unknown`, never 0. See CLI-E29 and CLI-E30.
 Today: `flow` prints two lines that start `dev-org flow:`. Its lead time is a mean in seconds from when the product first recorded the issue, and its CI time is a sum.
 
+**CLI-R50** `target` `flow --stages` says where the work waits. Each issue passes through stages, and dev-org writes an event with its time at every move from one stage to the next: `ready`, `picked`, `PR opened`, `checks passed` or `CHECKS FAILED`, `merged`, and the parked stages `need you`, `merge blocked` and `waiting`. One row per stage gives the median time an issue spent in it over the period, how many are in it now, and the oldest of them. The stage with the longest median, or the most issues now, is where the work piles up. A stage nobody passed reads `unknown`, never 0. See CLI-E31. Today: no stage times; the log has no event for an issue marked ready, and `flow` counts every `loop.delivered`, failures and test runs included.
+
+**Example CLI-E31.** `dev-org flow --stages` over one day. Status: target.
+<!-- not run: target example; the product has no --stages option yet -->
+```text
+$ dev-org flow --stages --since yesterday
+14 merged since yesterday 00:00, lead time 1h 12m
+example/shop, read 09:31 CET
+
+stage          median   now  oldest
+ready          41m        6  #31, since 07:02
+picked         18m        2  #28, 24m
+PR opened      3m         0
+checks         8m 05s     1  PR #44, 6m
+merge queue    22m        4  PR #40, 1h 05m
+need you       2h 10m     2  #19, since yesterday 16:40
+merge blocked  unknown    0
+```
+
+How to read it: the time from picked to PR opened is the engine's work, checks is CI, and merge queue is the wait for the one-at-a-time merge after the checks passed. Here four green pull requests wait in the merge queue, and the oldest for over an hour: that is where to look first.
+
 ## When things go wrong
 
 **Example CLI-E16.** `dev-org status` in the variant `empty`. Status: target.
