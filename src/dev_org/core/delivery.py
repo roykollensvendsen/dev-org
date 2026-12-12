@@ -62,14 +62,24 @@ if TYPE_CHECKING:
 #: The default durable root for per-delivery worktrees (ADR-DEV-020).
 #: Outside /tmp and outside any repository checkout, so a delivery survives a
 #: reboot and never collides with a shared workspace or another delivery's tree.
-#: Overridable through DEVORG_WORKTREES_ROOT so an operator can choose the disk.
-_DEFAULT_HOME_ROOT = pathlib.Path.home() / ".local" / "share" / "dev-org" / "worktrees"
+#: It is the delivery working-copy folder of DEL-R28, under the state folder
+#: (``work_dir``), so an operator who backs up, moves or cleans dev-org's two
+#: folders carries the working copies too — never the old ``~/.local/share``
+#: third place (t-GH-698). Overridable through DEVORG_WORKTREES_ROOT so an
+#: operator can choose the disk.
 
 
 def default_worktrees_root() -> pathlib.Path:
-    """The worktrees root to use when the caller does not supply one."""
+    """The worktrees root to use when the caller does not supply one.
+
+    Defaults to the delivery working-copy folder of DEL-R28,
+    :func:`dev_org.state.forms.work_dir` (``~/.local/state/dev-org/work/``),
+    which a generation of any version resolves to the same folder (GEN-R37).
+    An operator who wants the working copies on a particular disk names a root
+    outright with ``DEVORG_WORKTREES_ROOT``.
+    """
     overridden = os.environ.get("DEVORG_WORKTREES_ROOT")
-    return pathlib.Path(overridden) if overridden else _DEFAULT_HOME_ROOT
+    return pathlib.Path(overridden) if overridden else forms.work_dir()
 
 
 #: dev-org's own identity, the actor under which dev-org opens every pull
