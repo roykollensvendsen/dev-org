@@ -131,8 +131,12 @@ def _last_sign(store: Store | None, attempt: Attempt | None) -> datetime | None:
 #: a delivery is live: an *opening* marker opens a session/lane, a *closing* one
 #: puts it to rest (t-GH-607, ADR-DEV-025). Status applies the same rule, so a
 #: stale session a restart left behind is never counted as a running lane.
+#: ``delivery.closed`` is the loop's one end for every delivery it starts
+#: (t-GH-772), so it closes a lane like the other closing markers.
 _LIVE_OPEN = frozenset({"session.started", "loop.picked"})
-_LIVE_CLOSE = frozenset({"session.ended", "loop.delivered", "loop.failed", "delivery.finished"})
+_LIVE_CLOSE = frozenset(
+    {"session.ended", "loop.delivered", "loop.failed", "delivery.finished", "delivery.closed"}
+)
 _LIVE_MARKERS = _LIVE_OPEN | _LIVE_CLOSE
 
 
@@ -164,6 +168,25 @@ def _newest_lane(events: Iterable[object]) -> tuple[bool, str | None]:
     return live, lane
 
 
+def _task_level_live(store: Store, attempt: Attempt, *, live: bool) -> bool:
+    """Whether the task's own trail still leaves the attempt live (t-GH-772).
+
+    The loop writes its closing events (``loop.delivered``/``loop.failed``/
+    ``delivery.closed``) on the task, not the attempt, so a live store holds
+    them where the attempt-level read cannot see them. When the task's newest
+    lifecycle marker is a close — the same rule the night watch reads from the
+    whole trace — the attempt is not a running lane. A store that cannot answer
+    task events (or an unreadable one) keeps the attempt-level reading.
+    """
+    if not live:
+        return live
+    try:
+        task_live, _ = _newest_lane(store.events_for_task(str(attempt.task_id)))
+    except Exception:  # noqa: BLE001 - an unreadable task trail keeps the attempt reading
+        return live
+    return task_live
+
+
 def _lane_facts(
     store: Store | None, attempt: Attempt | None
 ) -> tuple[bool, str | None, str | None, str | None, str | None, str | None]:
@@ -193,6 +216,7 @@ def _lane_facts(
     if not events:
         return True, None, None, None, None, None
     live, lane = _newest_lane(events)
+    live = _task_level_live(store, attempt, live=live)
     agent: str | None = None
     node: str | None = None
     model: str | None = None

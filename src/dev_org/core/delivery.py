@@ -449,6 +449,69 @@ class DeliveryRefusedError(DeliveryError):
         super().__init__(error)
 
 
+#: The outcomes one ``delivery.closed`` event may name (t-GH-772): the loop
+#: closes every delivery it starts with this one event, and ``delivered`` or
+#: ``failed`` is the whole of how it went. The views (``show``, ``status``)
+#: read the event to tell an ended delivery from a running one.
+DELIVERY_CLOSE_OUTCOMES = frozenset({"delivered", "failed"})
+
+
+def last_error_line(error: Exception) -> str | None:
+    """The last non-empty line of one failure's message, for the log (t-GH-772).
+
+    A delivery's closing event must say why it failed in one line the operator
+    can read. The exception's message is often a single line; where a failure
+    carries detail lines (an engine trace, a wrapped cause), the last non-empty
+    line is the most local and the most useful — the place the delivery actually
+    stopped, not the outermost wrapper. ``None`` for an exception that has no
+    message at all, so a closing event never invents a reason.
+    """
+    text = str(error)
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if lines:
+        return lines[-1]
+    return text or None
+
+
+def failure_close_payload(
+    external_id: str, error: Exception, *, lane: str | None = None
+) -> dict[str, object]:
+    """The ``delivery.closed`` payload for one failed delivery (t-GH-772).
+
+    Names the outcome ``failed`` and carries the reason and the last error line
+    an operator can read: ``reason`` is the failure's reason code when the
+    exception names one, ``refused`` for a refused delivery, else ``null``;
+    ``error_line`` is the last line of the failure's message. This is the
+    plain-data contract the loop writes and the views read, so a failed
+    delivery leaves its why in the log — never a bare ``result: "1"``.
+    """
+    reason = getattr(error, "reason", None)
+    if not isinstance(reason, str) or not reason:
+        reason = "refused" if isinstance(error, DeliveryRefusedError) else None
+    payload: dict[str, object] = {
+        "external_id": external_id,
+        "outcome": "failed",
+        "reason": reason,
+        "error_line": last_error_line(error),
+    }
+    if lane is not None:
+        payload["lane"] = lane
+    return payload
+
+
+def delivered_close_payload(external_id: str, *, lane: str | None = None) -> dict[str, object]:
+    """The ``delivery.closed`` payload for one delivered delivery (t-GH-772).
+
+    A delivery that returned names only its outcome: there is no reason and no
+    error line, because nothing failed. The event is still the delivery's one
+    end in the log, so an ended delivery never reads as running.
+    """
+    payload: dict[str, object] = {"external_id": external_id, "outcome": "delivered"}
+    if lane is not None:
+        payload["lane"] = lane
+    return payload
+
+
 @dataclass(frozen=True)
 class EngineReport:
     """The engine's report, read from ``.devorg/report.json`` (GIT-R27).
@@ -2943,9 +3006,13 @@ def _verdicts_from_outcome(outcome: AttemptOutcome) -> tuple[CriterionVerdict, .
 #: and is about to start it) and a *closing* marker (the turn ended, or the
 #: deliver loop finished or gave the issue up for later). ``loop.failed`` is a
 #: close: after an exception propagated out of the loop the treated issue is
-#: no longer in flight, so the loop is between sessions.
+#: no longer in flight, so the loop is between sessions. ``delivery.closed`` is
+#: the loop's one end for every delivery it starts (t-GH-772), so it closes a
+#: session like the other close markers.
 _SESSION_OPEN_MARKERS = frozenset({"session.started", "loop.picked"})
-_SESSION_CLOSE_MARKERS = frozenset({"session.ended", "loop.delivered", "loop.failed", "delivery.finished"})
+_SESSION_CLOSE_MARKERS = frozenset(
+    {"session.ended", "loop.delivered", "loop.failed", "delivery.finished", "delivery.closed"}
+)
 _SESSION_MARKERS = _SESSION_OPEN_MARKERS | _SESSION_CLOSE_MARKERS
 
 
@@ -3014,9 +3081,10 @@ def live_engine_session_from_trace(trace: pathlib.Path | str) -> dict[str, objec
     The night watch's stuck-kill decision (issue #529): a loop is *busy* when
     the trace's newest lifecycle marker opens a session (``session.started``,
     ``loop.picked``) that a later closing marker (``session.ended``,
-    ``loop.delivered``, ``loop.failed``, ``delivery.finished``) has not put to
-    rest. The engine can sit in one long model request without journaling
-    progress for longer than the watch's stuck window, and it may run as a
+    ``loop.delivered``, ``loop.failed``, ``delivery.finished``,
+    ``delivery.closed``) has not put to rest. The engine can sit in one long
+    model request without journaling progress for longer than the watch's
+    stuck window, and it may run as a
     separate process the watch's process pattern misses; the trace — the
     engine's own recorded work — is therefore the authoritative signal. Only a
     loop the trace shows with *no* session at all is genuinely hung and safe to
