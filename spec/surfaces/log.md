@@ -843,7 +843,10 @@ What dev-org does while the log store cannot be written is OD-DEL-1 on the deliv
 > Default: the engine's report of each edit, marked `(claimed)`, as the vocabulary says. Alternative: dev-org's own look at the working tree, as today: checked, with no `(claimed)`, counting files, such as `3 files changed, last at 09:06:20`.
 > Depends on it: the `work.edited` row, LOG-R17, LOG-E1 to LOG-E4, LOG-E12, LOG-E15 and LOG-E18.
 
-> **Open decision OD-LOG-6.** How the log shows more than one project.
+> **Settled decision OD-LOG-6.** How the log shows more than one project.
+> Settled by the owner on 13 December 2026: both. A hub's views keep the
+> default, since a hub serves one project (OD-BOX-2). The parent's views
+> take the alternative, and write each issue as `shop#13` (P11).
 > Default: a view shows one project, named on line 2, chosen as `dev-org status` chooses it. Alternative: one view of every project, with each issue written `shop#13`.
 > Depends on it: LOG-R10, LOG-R12, and the width of the issue column.
 

@@ -171,16 +171,16 @@ by hand.
 <!-- counts:start -->
 | Page | Rules built | Rules target | Examples built | Examples target | Open decisions | Settled decisions |
 |---|---|---|---|---|---|---|
-| [black-box.md](black-box.md) | 0 | 7 | 0 | 2 | 2 | 0 |
-| [delivery.md](delivery.md) | 4 | 55 | 0 | 20 | 11 | 2 |
+| [black-box.md](black-box.md) | 0 | 7 | 0 | 2 | 1 | 1 |
+| [delivery.md](delivery.md) | 4 | 57 | 0 | 20 | 11 | 2 |
 | [generations.md](generations.md) | 0 | 55 | 0 | 19 | 9 | 5 |
 | [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 3 | 48 | 0 | 16 | 8 | 5 |
 | [surfaces/command-line.md](surfaces/command-line.md) | 14 | 36 | 2 | 30 | 6 | 1 |
 | [surfaces/commits-and-pull-requests.md](surfaces/commits-and-pull-requests.md) | 1 | 33 | 0 | 20 | 6 | 3 |
-| [surfaces/log.md](surfaces/log.md) | 20 | 14 | 3 | 16 | 4 | 0 |
+| [surfaces/log.md](surfaces/log.md) | 20 | 14 | 3 | 16 | 3 | 1 |
 | [surfaces/tmux.md](surfaces/tmux.md) | 1 | 30 | 0 | 22 | 6 | 1 |
 | [surfaces/voice.md](surfaces/voice.md) | 0 | 36 | 0 | 27 | 3 | 5 |
-| **All pages** | **43** | **314** | **5** | **172** | **55** | **22** |
+| **All pages** | **43** | **316** | **5** | **172** | **53** | **24** |
 <!-- counts:end -->
 
 ## The principles every page follows
@@ -208,6 +208,32 @@ Pages cite these by number, for example "(P2)".
 - **P10. Smallest change that fixes the fault.** Today's behaviour stays
   unless a recorded fault or a principle above needs a change. A renamed
   command keeps its old name as an alias for one generation.
+- **P11. Where and whose on every row.** A piece of work is written
+  `project#issue` wherever more than one project shows, and where it runs
+  as `place›machine›lane`, or `hub` alone on the hub. The name is always
+  there; a colour for a place only adds (P4).
+- **P12. Exceptions first, summaries at scale.** A view lists what failed,
+  went quiet or is near its limit first, and sums up the rest in one line.
+  Hundreds of machines are counted per place, never listed one per row.
+- **P13. One way to zoom.** The views nest: organisation, project, issue,
+  session. Enter goes one level in and Esc one level out, and the path
+  shows at the top. The filters for a project, a place and exceptions only
+  work the same on every level.
+- **P14. Every key is a command.** A key in an interactive view runs a
+  command that also exists on its own, and the view shows which. Every
+  screen has a command that gives the same content as text and as `--json`
+  in a fixed, versioned format, for scripts and agents alike (P7).
+- **P15. Commands never ask.** `--dry-run` shows what would happen and
+  `--yes` does it. What only the owner may do is never done by `--yes`; it
+  waits in what needs the owner (P5).
+
+P11 to P15 come from the design draft of the terminal view, worked out with
+the owner on 13 December 2026:
+[draft 4, with its screens](https://claude.ai/artifact/VRxLd4bEV2k8Pt6Yy1F2S5).
+The draft is not a contract. The owner will try a manual demo of it against
+made-up data, and the draft changes with what that shows. Its screens become
+examples on a page here only when a slice builds them. The decision behind
+it is [ADR-DEV-030](../decisions/ADR-DEV-030-project-hubs-under-a-parent-org.md).
 
 The pages are written the same way. Sentences average under twenty words,
 and none is over thirty. A term is explained before it is leaned on. The
@@ -254,7 +280,9 @@ the owner settled it so, the table says when.
 | 3 December | Each round makes the specification, the process and the product better. | GEN-R42. |
 | 3 December | The specification describes dev-org from the outside in, with exact examples of each surface, for people and agents alike. | The parts above, and P8. |
 | 3 December | The operator talks to dev-org by voice from the phone; whether through the operator's own bridge is not settled. | OD-VOICE-1. |
-| 3 December | Much work at once, also on rented machines, for more than one project. | DEL-R15, OD-GEN-8. The default of OD-BOX-2 goes against it. |
+| 3 December | Much work at once, also on rented machines, for more than one project. | DEL-R15, OD-GEN-8, OD-BOX-2 as settled on 13 December: one hub per project under a parent. |
+| 13 December | Many other projects; hundreds of machines; nothing stops when the laptop does; hubs, sessions and groups easy to move, to places the owner chooses. | OD-BOX-2, OD-LOG-6, DEL-R57, DEL-R60, DEL-R61. |
+| 13 December | Agents and scripts can do what a person does in the terminal view, through commands and an MCP server. | P14, P15. |
 
 A wish that is not in the frozen version waits for the next one.
 

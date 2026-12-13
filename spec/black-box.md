@@ -287,7 +287,7 @@ decides is done by voice (VOICE-R21).
 | A web dashboard | `dev-org status`, the tmux session `devorg`, and the board | OD-BOX-1 |
 | A container around each attempt | a working copy of its own, and a written, accepted risk | OD-DEL-2 |
 | Approval, merge or deletion by voice | the command line, with the command read out | VOICE-R21 |
-| More than one project on one hub | one project; a second one in the settings is refused | DEL-R9, OD-BOX-2 |
+| More than one project on one hub | one project; a second one in the settings is refused; more projects are more hubs | DEL-R9, OD-BOX-2 |
 | Levels of autonomy that a project can switch | one merge rule with protected classes, the same for every issue | OD-GIT-2, OD-DEL-12 |
 | A planning step before each issue | the writer of a slice plans in its why and its criteria | OD-BOARD-12 |
 | Seven capabilities of the inside document | text, until a surface page needs them | GEN-R45, OD-GEN-8 |
@@ -317,7 +317,13 @@ has not changed is taken by its default (GEN-R3).
 > Alternative: a read-only page in a browser that shows the overview and the log, for the phone.
 > Depends on it: GEN-R45, OD-GEN-8, OD-GEN-10, and the table of what dev-org is not.
 
-> **Open decision OD-BOX-2.** How many projects one hub serves.
+> **Settled decision OD-BOX-2.** How many projects one hub serves.
+> Settled by the owner on 13 December 2026: the default, with a parent above
+> the hubs. The owner's words, translated: "I would rather be able to spread
+> the organisation so that not everything goes down when something happens to
+> my laptop." Several projects run as several hubs, one per project, under a
+> small parent that holds the list of hubs and gathers what waits on the
+> owner ([ADR-DEV-030](../decisions/ADR-DEV-030-project-hubs-under-a-parent-org.md)).
 > Default: one. A second project in the settings is refused (DEL-R9), and every view shows one project.
 > Alternative: several projects on one hub, for what the owner calls "our projects", each with its own board, branches and limits. Every view then names the project of each issue.
 > Depends on it: BOX-E1, DEL-R9, LOG-R12, OD-LOG-6.

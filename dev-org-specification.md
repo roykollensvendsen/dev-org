@@ -1,6 +1,6 @@
 # dev-org – system specification
 
-**Version 0.43 · 04 December 2026 · Implementation specification for the MVP**
+**Version 0.44 · 13 December 2026 · Implementation specification for the MVP**
 
 ## How this specification is organised
 
