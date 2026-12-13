@@ -33,7 +33,16 @@ from dev_org.core.board import (
     select,
     slice_reasons,
 )
-from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
+from dev_org.core.board_loop import (
+    DEFAULT_ENGINE,
+    ENGINE_UNHEALTHY_IN_A_ROW,
+    ENGINE_UNHEALTHY_REASONS,
+    ENGINE_UNHEALTHY_RESUME_S,
+    BoardLoop,
+    CheckoutStaleError,
+    CheckoutStatus,
+    failure_engine,
+)
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.log import FileLogStore, LoopLog
 from dev_org.gateway.local import LocalBoard
@@ -1470,13 +1479,16 @@ class _ReasonedDeliveryError(RuntimeError):
     The loop learns why a delivery failed from the exception it caught: a
     failure carries a ``reason`` code such as ``engine_closed``, and the
     loop's own transient set decides which of those a retry may pass. This
-    stands in for a real delivery whose failure names one of the codes.
+    stands in for a real delivery whose failure names one of the codes. An
+    optional ``engine`` names which engine the failure belongs to (the
+    t-GH-754 contract, defaulting to the loop's single default engine).
     """
 
-    def __init__(self, reason: str) -> None:
-        """Bind the reason code; the message is the code itself."""
+    def __init__(self, reason: str, *, engine: str | None = None) -> None:
+        """Bind the reason code (and the engine, when given); the message is the code."""
         super().__init__(reason)
         self.reason = reason
+        self.engine = engine
 
 
 def _fails_once_then_delivers(*, reason: str, calls: dict[str, object]):
@@ -1496,11 +1508,15 @@ def _fails_once_then_delivers(*, reason: str, calls: dict[str, object]):
     return deliver
 
 
-def _always_fails(*, reason: str) -> Callable[[BoardIssue], str]:
-    """A deliver that always raises the same reason-carrying failure."""
+def _always_fails(*, reason: str, engine: str | None = None) -> Callable[[BoardIssue], str]:
+    """A deliver that always raises the same reason-carrying failure.
+
+    ``engine`` names which engine the failure belongs to (t-GH-754),
+    defaulting to none, so the loop counts it against its default engine.
+    """
 
     def deliver(_chosen: BoardIssue) -> str:
-        raise _ReasonedDeliveryError(reason)
+        raise _ReasonedDeliveryError(reason, engine=engine)
 
     return deliver
 
@@ -1747,6 +1763,221 @@ def test_a_transient_failure_is_still_retried_beside_a_deterministic_park():
     succeeded = [payload["external_id"] for kind, payload in events.events if kind == "loop.delivered"]
     assert succeeded == ["754"]
     assert calls == {"753": 1, "754": 2}  # never a second attempt on the parked issue
+
+
+# t-GH-754: the loop stops new work on an engine whose deliveries keep failing
+# ---------------------------------------------------------------------------
+
+
+def _failing_board(count: int) -> list[BoardIssue]:
+    """``count`` distinct ready slices, each on its own file, in number order.
+
+    Each issue is a clean slice on a file nobody else uses, so without the
+    engine-health gate every one of them is pickable in number order — a board
+    that lets a test tell the engine-health stop apart from an empty board.
+    """
+    return [
+        issue(str(n), labels=("type:delivery",), body=f"## Expected files\n- src/n{n}.py\n")
+        for n in range(1, count + 1)
+    ]
+
+
+def _picks(loop: BoardLoop, looks: int) -> list[str]:
+    """The external ids ``looks`` consecutive synchronous looks started."""
+    chosen: list[str] = []
+    for _ in range(looks):
+        picked = loop.run_once()
+        if picked is not None:
+            chosen.append(picked.external_id)
+    return chosen
+
+
+def test_after_three_failures_in_a_row_the_loop_stops_new_work_on_the_engine():
+    """AC1: 3 failed deliveries in a row, across issues, stop new work on that engine.
+
+    Issues 1-4 are all clean ready slices, so without the gate the loop would
+    work through all of them. Each one fails with ``no_credit`` (the engine
+    itself cannot answer), so after issues 1, 2 and 3 have failed the engine is
+    unhealthy: ``loop.engine_unhealthy`` names the count and the engine, and
+    issue 4 — still ready, still eligible — is not started. The loop idles on
+    it instead of burning the rest of the queue on the same broken engine.
+    """
+    board = _failing_board(4)
+    events = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: list(board),
+        deliver=_always_fails(reason="no_credit"),
+        on_event=events.on_event,
+    )
+
+    chosen = _picks(loop, 8)
+
+    assert chosen == ["1", "2", "3"]  # the three that failed; #4 is held back
+    unhealthy = [payload for kind, payload in events.events if kind == "loop.engine_unhealthy"]
+    assert len(unhealthy) == 1  # announced once, at the turn
+    assert unhealthy[0]["in_a_row"] == ENGINE_UNHEALTHY_IN_A_ROW
+    assert unhealthy[0]["engine"] == DEFAULT_ENGINE  # the failures named no engine
+    assert isinstance(unhealthy[0]["resumes_at"], str)
+    assert ":" in unhealthy[0]["resumes_at"]
+    assert not [payload for kind, payload in events.events if kind == "loop.delivered"]
+
+
+def test_the_engine_unhealthy_event_names_the_engine_a_failure_reports():
+    """A failure that names its engine counts against that name, not the default.
+
+    The loop learns which engine a failure belongs to from the failure's
+    ``engine`` attribute (the same adverb ``reason`` rides in on, ADR-DEV-012):
+    when the delivery names one, the ``loop.engine_unhealthy`` event carries it
+    and the run is counted on it, so two engines never blur into one.
+    """
+    events = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: _failing_board(3),
+        deliver=_always_fails(reason="no_credit", engine="claude"),
+        on_event=events.on_event,
+    )
+
+    _picks(loop, 4)
+
+    unhealthy = [payload for kind, payload in events.events if kind == "loop.engine_unhealthy"]
+    assert unhealthy
+    assert unhealthy[0]["engine"] == "claude"
+    assert unhealthy[0]["in_a_row"] == 3
+
+
+def test_a_success_between_failures_resets_the_engine_run():
+    """AC2: any success resets the count, so three in a row start fresh.
+
+    Issues 1 and 2 fail with ``no_credit`` (a run of two), then issue 3
+    delivers — the engine answered, so the count is reset. Issues 4, 5 and 6
+    then fail again, and only their three *consecutive* failures trip the
+    engine-healthy stop. If the reset were missing, issue 4's failure would
+    have been the third in a row and the stop would come too early.
+    """
+    events = Recorded()
+
+    def deliver(chosen: BoardIssue) -> str:
+        if chosen.external_id == "3":
+            return "PR-3"  # the success that proves the engine answers again
+        error = "no_credit"
+        raise _ReasonedDeliveryError(error)
+
+    loop = BoardLoop(
+        fetch=lambda: _failing_board(8),
+        deliver=deliver,
+        on_event=events.on_event,
+    )
+
+    chosen = _picks(loop, 12)
+
+    delivered = [payload for kind, payload in events.events if kind == "loop.delivered"]
+    assert [payload["external_id"] for payload in delivered] == ["3"]
+    # 1, 2 fail, 3 succeeds (reset), then 4, 5, 6 fail: only 6 flips the gate.
+    assert chosen == ["1", "2", "3", "4", "5", "6"]
+    unhealthy = [payload for kind, payload in events.events if kind == "loop.engine_unhealthy"]
+    assert len(unhealthy) == 1
+    assert unhealthy[0]["in_a_row"] == 3
+
+
+def test_an_unhealthy_engine_starts_again_after_the_resume_wait():
+    """AC3: the loop starts again on its own after the 30-minute wait.
+
+    A fake clock stands in for real time: three failures turn the engine
+    unhealthy and it is held back, but once :data:`ENGINE_UNHEALTHY_RESUME_S`
+    has gone by the very next look picks again without a restart — the loop
+    keeps trying the engine instead of waiting for a manual one.
+    """
+    now = {"t": 1000.0}
+    loop = BoardLoop(
+        fetch=lambda: _failing_board(5),
+        deliver=_always_fails(reason="no_credit"),
+        clock=lambda: now["t"],
+    )
+
+    assert _picks(loop, 3) == ["1", "2", "3"]  # the run that turns it unhealthy
+    assert [picked for _ in range(2) if (picked := loop.run_once())] == []  # held back
+
+    now["t"] += ENGINE_UNHEALTHY_RESUME_S  # the wait elapses
+
+    resumed = loop.run_once()
+    assert resumed is not None
+    assert resumed.external_id == "4"  # picking again on its own
+
+
+def test_an_unhealthy_engine_resumes_when_a_probe_call_passes():
+    """AC2: a probe that succeeds starts the engine again, sooner than the wait.
+
+    The caller's ``probe_engine`` is the one test call the loop runs while the
+    engine is unhealthy: while it answers false the engine stays held back, and
+    the moment it answers true the next look picks again — the loop does not
+    need the full 30-minute wait when the engine has plainly come back.
+    """
+    probe = {"ok": False}
+    loop = BoardLoop(
+        fetch=lambda: _failing_board(5),
+        deliver=_always_fails(reason="no_credit"),
+        probe_engine=lambda _engine: probe["ok"],
+        clock=lambda: 0.0,  # the wait never elapses; only the probe can resume
+    )
+
+    assert _picks(loop, 3) == ["1", "2", "3"]
+    assert [picked for _ in range(2) if (picked := loop.run_once())] == []  # probe still false
+
+    probe["ok"] = True
+
+    resumed = loop.run_once()
+    assert resumed is not None
+    assert resumed.external_id == "4"
+
+
+def test_the_loop_still_merges_and_reports_while_an_engine_is_unhealthy():
+    """AC1: an unhealthy engine stops starts, not the merge pass or the report.
+
+    The engine is seeded unhealthy before the run. Every cycle still runs the
+    loop's own merge pass and writes its idle ``loop.no_eligible`` report; only
+    starting new deliveries is held back, so a broken engine never takes the
+    rest of the loop — merging, reporting, blockage — down with it.
+    """
+    events = Recorded()
+    merges: list[int] = []
+    loop = BoardLoop(
+        fetch=lambda: [issue("1")],
+        deliver=lambda _chosen: (_ for _ in ()).throw(AssertionError("must not deliver")),
+        on_event=events.on_event,
+        merge_pass=lambda: merges.append(1),
+    )
+    loop._engine_unhealthy_at[DEFAULT_ENGINE] = loop.clock()  # noqa: SLF001 - seed the unhealthy prior state
+
+    deliveries = loop.run(max_cycles=3, sleep=lambda _s: None, interval_s=60)
+
+    assert deliveries == 0  # nothing new started
+    assert merges == [1, 1, 1]  # the merge pass still ran every blocked cycle
+    kinds = [kind for kind, _ in events.events]
+    assert kinds.count("loop.no_eligible") == 3  # and the loop still reported each look
+
+
+def test_engine_unhealthy_reasons_and_the_failure_engine_contract():
+    """The unhealthy set and the engine adverb are the loop's documented contract.
+
+    The reasons that mean the engine itself cannot answer are the loop's own
+    named set, and ``failure_engine`` reads the engine a failure reports off
+    the exception (falling back to the default), so the reader and the counter
+    agree on which engine a failure belongs to.
+    """
+    assert {
+        "no_credit",
+        "no_access",
+        "provider_limit",
+        "engine_died",
+        "engine_closed",
+    } == ENGINE_UNHEALTHY_REASONS
+    assert ENGINE_UNHEALTHY_IN_A_ROW == 3
+
+    class _BareError(RuntimeError):
+        pass
+
+    assert failure_engine(_BareError("x")) == DEFAULT_ENGINE
+    assert failure_engine(_ReasonedDeliveryError("no_credit", engine="claude")) == "claude"
 
 
 def test_worker_tags_never_break_the_version_resolution(tmp_path: pathlib.Path) -> None:
