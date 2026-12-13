@@ -96,10 +96,20 @@ def _session_names(isolated_tmux) -> set[str]:
 
 
 def _bind_delivery(cli_, isolated_tmux, monkeypatch, tmp_path) -> None:
-    """Point every TmuxSessions the service constructs at the private socket."""
+    """Point every TmuxSessions the service constructs at the private socket.
+
+    The delivery's pane command is the real ``dev-org follow`` loop, which in
+    the test sandbox exits at once because there is no live delivery behind
+    it. A bare ``new-session`` runs that command as its only pane, and tmux
+    reaps a detached session as soon as its last pane's command ends — so the
+    bare command would make the delivery's session vanish before the test can
+    see it. A live delivery's follow keeps the pane alive, so the test emulates
+    one with a command that outlives the assertion (TMUX-R32).
+    """
     bound = _bound(isolated_tmux)
     monkeypatch.setattr(cli_, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(cli_, "TmuxSessions", lambda **kw: TmuxSessions(run=bound, **kw))
+    monkeypatch.setattr(cli_, "_tmux_view_command", lambda _row: "sleep 30")
 
 
 def test_delivery_makes_no_tmux_then_its_after_attach(isolated_tmux, tmp_path, monkeypatch) -> None:
