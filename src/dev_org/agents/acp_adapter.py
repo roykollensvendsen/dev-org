@@ -421,7 +421,7 @@ class AcpAdapter:
                 new = await self._new_session(conn, workspace)
                 attempt.engine_session_id = new.session_id
                 self._record_session(task, workspace)
-# Reset the last session's usage and start this one's own
+                # Reset the last session's usage and start this one's own
                 # clock before the first prompt, so the measured latency is
                 # this session's, never a stale figure (LOG-R24).
                 self._session_usage = None
