@@ -38,6 +38,7 @@ import psycopg
 
 from dev_org import cli_shell, cli_view
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
+from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.agents.session_history import (
     Entry,
@@ -3003,6 +3004,24 @@ def _engine_model() -> str | None:
     return None
 
 
+#: The one engine a delivery may run on, other than the OpenCode default
+#: (t-GH-284). ``claude-code`` delivers through the unmodified Claude Code
+#: CLI adapter; choosing which engine runs a task is OD-BOARD-5 (out of
+#: scope here — ``--engine`` names it for one run only).
+_ENGINES: tuple[str, ...] = ("opencode", "claude-code")
+
+
+def _engine_setting(args: argparse.Namespace) -> str:
+    """The engine a one-shot delivery runs on: ``--engine`` or the default.
+
+    ``--engine`` overrides the engine for one run only; ``opencode`` is the
+    default, so a delivery that names nothing keeps today's behaviour. An
+    unknown value is refused where the delivery validates it, never silently
+    falls back to OpenCode.
+    """
+    return getattr(args, "engine", "opencode") or "opencode"
+
+
 def _platform_key_name(model: str | None) -> str | None:
     """The engine platform key's name in keys.env, from a model's provider.
 
@@ -3304,65 +3323,89 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     # or engine session starts: an unknown node or malformed model is a concrete
     # refusal, never a silent fallback to the default (issue #208).
     node_id = getattr(args, "node", None)
-    explicit_model = getattr(args, "model", None)
-    # The model is the operator's --model for this one run, else the project
-    # settings' [project] model. There is no third source: the engine's own
-    # default never runs a delivery (DEL-R41, OD-BOARD-5). --model changes
-    # nothing on disk, so the settings keep their model for the next run.
-    chosen_model = explicit_model or _engine_model()
-    try:
-        _validate_dispatch(node_id or "local", chosen_model)
-    except DeliveryError as error:
-        print(f"dev-org {_verb(args)}: {error}")  # noqa: T201
-        return 1
-    if not chosen_model:
-        number = external_id.removeprefix("GH-")
-        # A missing [project] model is the "project settings" refusal class
-        # (t-GH-615): refuse with the diagnosis carried as a DeliveryRefusedError so
-        # the loop journals it and the operator sees the why and the next step,
-        # not a bare ``loop.failed`` line.
-        refusal = DeliveryRefusedError(
-            error=f"{external_id} was not delivered: no model is named",
-            why=f"[project] model is missing from {PROJECT_SETTINGS_FILE}",
-            next=f"add it there, or run dev-org deliver {number} --model <model>",
-            external_id=external_id,
+    # The engine a one-shot delivery runs on: --engine, else opencode. An
+    # unknown engine is a refusal, never a silent fallback (t-GH-284).
+    engine_choice = _engine_setting(args)
+    if engine_choice not in _ENGINES:
+        print(  # noqa: T201
+            f"dev-org {_verb(args)}: unknown engine {engine_choice!r}; expected one of {', '.join(_ENGINES)}"
         )
-        return _refuse_delivery(("error", "why", "next"), refusal)
-    # The engine's platform key is the settings' own, never the ambient
-    # environment's (ADR-DEV-025, t-GH-436): a delivery whose model names no
-    # platform, or whose key is missing, empty, or unreadable, is refused here
-    # with one clear error — before any lease is claimed and before any engine
-    # session starts. This is the 4.-5.12. night's failure made visible: the
-    # engine fell back to a foreign OPENAI_API_KEY silently; today nothing
-    # starts until dev-org can name the key it will authenticate with.
-    engine_key = _resolve_engine_key(chosen_model)
-    if engine_key is None or engine_key.value is None:
-        if engine_key is None:
-            # A provider-less model is the "model/provider" refusal class
-            # (t-GH-615): the diagnosis names the model and the missing
-            # provider, and is carried to the trace, not only to stdout.
+        return 1
+    if engine_choice == "claude-code":
+        # Claude Code delivers through the operator's own login (A51): it owns
+        # its model and credential, so the OpenCode model/key gates below do not
+        # apply. A claude-code run is local-only (its remote dispatch is not built).
+        if node_id and node_id != "local":
+            print(  # noqa: T201
+                f"dev-org {_verb(args)}: engine {engine_choice!r} runs on the local "
+                f"node only; node {node_id!r} is not supported for it"
+            )
+            return 1
+        chosen_model: str | None = ""
+        # The settings' five-hour window budget caps how much of the operator's
+        # Claude subscription one window may spend (t-GH-284, AC2); the adapter
+        # enforces it from the durable spend ledger.
+        claude_budget = _claude_code_budget()
+    else:
+        explicit_model = getattr(args, "model", None)
+        # The model is the operator's --model for this one run, else the project
+        # settings' [project] model. There is no third source: the engine's own
+        # default never runs a delivery (DEL-R41, OD-BOARD-5). --model changes
+        # nothing on disk, so the settings keep their model for the next run.
+        chosen_model = explicit_model or _engine_model()
+        try:
+            _validate_dispatch(node_id or "local", chosen_model)
+        except DeliveryError as error:
+            print(f"dev-org {_verb(args)}: {error}")  # noqa: T201
+            return 1
+        if not chosen_model:
+            number = external_id.removeprefix("GH-")
+            # A missing [project] model is the "project settings" refusal class
+            # (t-GH-615): refuse with the diagnosis carried as a
+            # DeliveryRefusedError so the loop journals it and the operator sees the
+            # why and the next step, not a bare ``loop.failed`` line.
             refusal = DeliveryRefusedError(
-                error=f"{external_id} was not delivered: the model names no engine platform",
-                why=f"{chosen_model!r} has no provider, so dev-org cannot name an engine key",
-                next=(f"use a provider/model model, or add a key line to {KEYS_FILE}"),
+                error=f"{external_id} was not delivered: no model is named",
+                why=f"[project] model is missing from {PROJECT_SETTINGS_FILE}",
+                next=f"add it there, or run dev-org deliver {number} --model <model>",
                 external_id=external_id,
             )
-        else:
-            # A missing, empty, or unreadable engine platform key is the
-            # "engine key" refusal class (t-GH-615): the ``why`` names the
-            # provider line/file, the ``next`` the exact key line to add. The
-            # reason is set whenever the key is unusable (the resolver's
-            # contract); the fallback keeps a refusal a full diagnosis.
-            refusal = DeliveryRefusedError(
-                error=f"{external_id} was not delivered: no engine key is set",
-                why=engine_key.reason or f"{engine_key.name} is not a usable key in {KEYS_FILE}",
-                next=(
-                    f"add {engine_key.name}=<sk-{engine_key.name.removesuffix('_API_KEY').lower()}-...> "
-                    f"to {KEYS_FILE}, or run dev-org doctor"
-                ),
-                external_id=external_id,
-            )
-        return _refuse_delivery(("error", "why", "next"), refusal)
+            return _refuse_delivery(("error", "why", "next"), refusal)
+        # The engine's platform key is the settings' own, never the ambient
+        # environment's (ADR-DEV-025, t-GH-436): a delivery whose model names no
+        # platform, or whose key is missing, empty, or unreadable, is refused here
+        # with one clear error, before any lease is claimed and before any engine
+        # session starts. This is the 4.-5.12. night's failure made visible: the
+        # engine fell back to a foreign OPENAI_API_KEY silently; today nothing
+        # starts until dev-org can name the key it will authenticate with.
+        engine_key = _resolve_engine_key(chosen_model)
+        if engine_key is None or engine_key.value is None:
+            if engine_key is None:
+                # A provider-less model is the "model/provider" refusal class
+                # (t-GH-615): the diagnosis names the model and the missing
+                # provider, and is carried to the trace, not only to stdout.
+                refusal = DeliveryRefusedError(
+                    error=f"{external_id} was not delivered: the model names no engine platform",
+                    why=f"{chosen_model!r} has no provider, so dev-org cannot name an engine key",
+                    next=(f"use a provider/model model, or add a key line to {KEYS_FILE}"),
+                    external_id=external_id,
+                )
+            else:
+                # A missing, empty, or unreadable engine platform key is the
+                # "engine key" refusal class (t-GH-615): the ``why`` names the
+                # provider line/file, the ``next`` the exact key line to add. The
+                # reason is set whenever the key is unusable (the resolver's
+                # contract); the fallback keeps a refusal a full diagnosis.
+                refusal = DeliveryRefusedError(
+                    error=f"{external_id} was not delivered: no engine key is set",
+                    why=engine_key.reason or f"{engine_key.name} is not a usable key in {KEYS_FILE}",
+                    next=(
+                        f"add {engine_key.name}=<sk-{engine_key.name.removesuffix('_API_KEY').lower()}-...> "
+                        f"to {KEYS_FILE}, or run dev-org doctor"
+                    ),
+                    external_id=external_id,
+                )
+            return _refuse_delivery(("error", "why", "next"), refusal)
     app_id = _read_key("GITHUB_APP_ID")
     if not app_id or not PEM_FILE.exists():
         if not app_id:
@@ -3409,27 +3452,39 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     # None when the durable store is unreachable, in which case the trace alone
     # stays the recovery copy.
     durable_sink = _durable_event_sink()
-    # The model resolved above is the one the session gets: it is handed to
-    # the adapter as the engine's own session setting, so the engine never
-    # falls back to a model of its own (DEL-R41, issue #151).
-    engine: EngineAdapter = OpenCodeApcAdapter(
-        trace_path=trace,
-        event_sink=durable_sink,
-        model=chosen_model,
-        # The engine's session authenticates with the settings' platform key,
-        # never an ambient credential (ADR-DEV-025, t-GH-436). The key was
-        # resolved above; the adapter only puts it into the spawned session's
-        # environment.
-        engine_env=_engine_env(chosen_model),
-    )
+    # The model resolved above is the one an OpenCode session gets: it is handed
+    # to the adapter as the engine's own session setting, so the engine never
+    # falls back to a model of its own (DEL-R41, issue #151). claude-code runs
+    # with the operator's own login and the settings' five-hour window budget
+    # instead (t-GH-284), so it skips the OpenCode model and key entirely.
+    if engine_choice == "claude-code":
+        engine: EngineAdapter = ClaudeCodeAdapter(
+            budget_per_window=claude_budget,
+            spend_ledger=_claude_spend_ledger(),
+        )
+    else:
+        # The model resolved above is the one the session gets: it is handed to
+        # the adapter as the engine's own session setting, so the engine never
+        # falls back to a model of its own (DEL-R41, issue #151).
+        engine = OpenCodeApcAdapter(
+            trace_path=trace,
+            event_sink=durable_sink,
+            model=chosen_model,
+            # The engine's session authenticates with the settings' platform key,
+            # never an ambient credential (ADR-DEV-025, t-GH-436). The key was
+            # resolved above; the adapter only puts it into the spawned session's
+            # environment.
+            engine_env=_engine_env(chosen_model),
+        )
     # Named remote-node dispatch (issue #201, ADR-DEV-018): when the caller
     # names a remote node on the delivery verbs, the engine session is routed
     # to that node through a RemoteEngine adapter; ``local`` (the default)
     # leaves the session on this machine. The durable lease above is untouched
-    # — it is keyed by the issue, not by a node — so a remote run holds the
-    # exact same single-owner guarantee and is pushed and verified identically.
-    # A node that cannot be dispatched (no ssh) makes this a concrete blockage,
-    # never a silent local run.
+    # (it is keyed by the issue, not by a node), so a remote run holds the same
+    # single-owner guarantee and is pushed and verified identically. A node that
+    # cannot be dispatched (no ssh) makes this a concrete blockage, never a
+    # silent local run. claude-code is local-only (refused above), so it never
+    # reaches a dispatch.
     if node_id and node_id != "local":
         dispatched = _dispatched_engine(args, delegate=engine, node_id=node_id)
         if dispatched is None:
@@ -3444,7 +3499,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         workspace=workspace,
         gateway=gateway,
         engine=engine,
-        engine_name="opencode",
+        engine_name=engine_choice,
         model=chosen_model,
         verify_commands=("uv run dev-org check",),
         worktrees_root=worktrees_root,
@@ -3456,7 +3511,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     # start and a cold start (empty trace, fresh socket) still gets its
     # session. Best-effort; never blocks the delivery.
     task_id = f"t-{external_id}"
-    engine_name = getattr(engine, "engine_name", "acp")
+    engine_name = engine_choice if engine_choice == "claude-code" else getattr(engine, "engine_name", "acp")
     # This run's own stable identity (issue #193): the same run token that
     # fences the delivery lease becomes the attempt's id, so the recorded
     # session start below, the events the engine journals, and the work view
@@ -5157,3 +5212,51 @@ __all__ = [
     "transcript_entries",
     "transcript_supported",
 ]
+
+
+def _claude_code_settings() -> dict[str, object]:
+    """The [claude_code] table of the project settings, or empty.
+
+    DEL-E16's place, ~/.config/dev-org/config.toml, names the Claude Code
+    delivery's own settings: budget_per_window, the dollars the operator's
+    subscription may spend in one five-hour window (t-GH-284, AC2). A missing
+    or unreadable file, or a value that is not a positive number, yields no
+    budget, so Claude Code runs without a cap, as the settings allow.
+    """
+    try:
+        with PROJECT_SETTINGS_FILE.open("rb") as handle:
+            data = tomllib.load(handle)
+    except OSError, tomllib.TOMLDecodeError:
+        return {}
+    section = data.get("claude_code")
+    return dict(section) if isinstance(section, dict) else {}
+
+
+def _claude_code_budget() -> float | None:
+    """The claude_code budget_per_window cap, or None when not named.
+
+    A positive number caps each five-hour window's spend in dollars; anything
+    else is no cap. The adapter enforces the cap from its own spend ledger, so
+    a delivery refuses once the window's recorded cost reaches the budget.
+    """
+    value = _claude_code_settings().get("budget_per_window")
+    # A setting value may be a number or a numeric string; anything else is no cap.
+    if not isinstance(value, (str, int, float)):
+        return None
+    try:
+        amount = float(value)
+    except ValueError:
+        return None
+    return amount if amount > 0 else None
+
+
+def _claude_spend_ledger() -> pathlib.Path:
+    """Where the Claude Code window spend is recorded, for the settings' cap.
+
+    Lives in the shared state folder of DEL-R28, not the config folder: a
+    spend record is durable state, and an operator who backs up or moves the
+    two folders carries the window history too. Each delivery's own cost is
+    kept, so the next delivery in the same window can refuse when the cap is
+    reached.
+    """
+    return forms.state_dir() / "claude-code-spend.log"

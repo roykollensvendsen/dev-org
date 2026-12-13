@@ -17,8 +17,11 @@ def deliver(args: argparse.Namespace) -> int:
     Needs the GitHub App id (``GITHUB_APP_ID`` in
     ``~/.config/dev-org/keys.env``) and the app's private key
     (``~/.config/dev-org/dev-org-app.pem``). The engine is OpenCode over
-    ACP, run in a fresh working copy of this repository. Its session
-    authenticates with the settings' engine platform key in the same
+    ACP, run in a fresh working copy of this repository, unless ``--engine
+    claude-code`` names the Claude Code adapter (t-GH-284), which works
+    unattended with the operator's own login and stops at the settings'
+    five-hour window budget. Its session authenticates with the settings'
+    engine platform key in the same
     ``keys.env`` (a line such as ``ENGY_API_KEY=<sk-engy-...>``), never an
     ambient credential (ADR-DEV-025, t-GH-436). ``dev-org deliver
     <issue>`` answers within five seconds because the checks of DEL-R33 come

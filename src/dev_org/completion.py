@@ -101,6 +101,10 @@ _MODEL = Option(
     ("--model",),
     "deliver/work: run this delivery with this model instead of the settings model (DEL-R41)",
 )
+_ENGINE = Option(
+    ("--engine",),
+    "deliver/work: run this delivery with this engine (opencode|claude-code) (t-GH-284)",
+)
 _TASK = Option(("--task",), "the task id (e.g. t-GH-77) this command works on", dest="task_id")
 _ATTEMPT = Option(
     ("--attempt",),
@@ -176,6 +180,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--issue",), "the issue number to deliver"),
         _NODE,
         _MODEL,
+        _ENGINE,
         _WORKSPACE,
         _DRY_RUN,
         Option(
@@ -409,6 +414,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         _REPO,
         _NODE,
         _MODEL,
+        _ENGINE,
         _WORKSPACE,
         _DRY_RUN,
         Option(("--loop",), "keep choosing and delivering one issue per cycle", action="store_true"),
