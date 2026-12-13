@@ -52,9 +52,19 @@ channel closed, a timeout, the engine changed nothing), the issue leaves
 engine no longer parks the whole board until the next restart. The retry is
 bounded: after two failed attempts in one run the issue is parked for that
 run with a ``loop.parked`` event naming the attempt count and the reasons,
-and only a fresh run may try it again. The loop knows only the exception's
-``reason`` code and its own transient set; which concrete failure carries
-which code is the delivery's contract (ADR-DEV-012).
+and only a fresh run may try it again.
+
+A failure that a retry would only repeat parks the issue at once
+(t-GH-753): when the raised exception names ``message_table``,
+``verify_failed`` or ``already_started`` — a commit message the message
+rules refuse, a result that cannot be verified, an issue another worker
+already started — the issue is parked on its first failure with a
+``loop.parked`` event naming the reason, because each try costs the attempt
+and fails the same way; its fix is a corrected issue or a rule change, not
+another retry. The loop knows only the exception's ``reason`` code and its
+own two sets — the transient reasons and the deterministic ones — and which
+concrete failure carries which code is the delivery's contract
+(ADR-DEV-012).
 """
 
 from __future__ import annotations
@@ -95,9 +105,19 @@ DEFAULT_TICK_S = 5
 #: The failure reasons a retry can pass on the next try (t-GH-752): the
 #: engine's channel closed, the attempt ran out of time, or the engine made
 #: no change. A failure carrying any other (or no) reason is permanent for
-#: this run and is never re-picked here; parking it with ``loop.parked`` is
-#: the next slice's rule (#646's second part).
+#: this run and is never re-picked here; :data:`DETERMINISTIC_FAILURE_REASONS`
+#: park with a named ``loop.parked`` at once (t-GH-753), and the rest stay
+#: parked in ``_started`` with no park event, exactly as before.
 TRANSIENT_FAILURE_REASONS = frozenset({"engine_closed", "timeout", "no_change"})
+
+#: The failure reasons a retry would only repeat (t-GH-753): a commit
+#: message the message rules refuse, a result that cannot be verified, or an
+#: issue another worker already started. A failure with one of these parks
+#: the issue for the run at once with a ``loop.parked`` event naming the
+#: reason — each try spends the attempt and fails the same way, so the fix
+#: is a corrected issue or a rule change, never another retry. The issue
+#: stays in ``_started``, so it is never picked again in this run.
+DETERMINISTIC_FAILURE_REASONS = frozenset({"message_table", "verify_failed", "already_started"})
 
 #: How many looks a transient failure holds its issue before the retry may be
 #: picked again (t-GH-752). The 2026-12-12 night left a failed issue parked
@@ -610,21 +630,26 @@ class BoardLoop:
         return payload
 
     def _record_failure(self, chosen: BoardIssue, error: Exception, *, lane: str | None = None) -> None:
-        """Account for one failed delivery: retry a transient one, park after two.
+        """Account for one failed delivery: retry a transient one, park the rest.
 
         Shared by the synchronous :meth:`run_once` cycle and the parallel lane
         worker, so a failure is accounted once and the same way wherever it
         happened. The failure is journaled as ``loop.failed`` exactly as
-        before. Then the retry rule (t-GH-752) decides what the issue may do
-        next this run: a failure carrying a transient reason — the engine's
-        channel closed, a timeout, no change — gets one retry, released from
-        ``_started`` and held :data:`RETRY_HOLD_LOOKS` looks so it cannot
-        spin; any second failed attempt parks the issue for this run with a
-        ``loop.parked`` event naming the attempt count and the reasons, and
-        only a fresh run may try it again. A non-transient first failure stays
-        in ``_started`` as before (parking it at once with a named reason is
-        #646's second part). ``lane`` names the delivery's lane on both events
-        when the failure came from a lane.
+        before. Then the failure's reason code (t-GH-752, t-GH-753) decides
+        what the issue may do next this run:
+          - a transient reason — the engine's channel closed, a timeout, no
+            change — releases the issue from ``_started`` for one retry after
+            :data:`RETRY_HOLD_LOOKS` looks, and a second failed attempt parks
+            the issue;
+          - a reason a retry would only repeat — the message table, a failed
+            verification, an issue another worker already started — parks the
+            issue for this run at once with a ``loop.parked`` event naming the
+            reason;
+          - anything else (no reason, a refusal) stays in ``_started`` as
+            before: never re-picked this run, with no park event.
+        Parking always keeps the issue in ``_started``, so it is never picked
+        again in this run; only a fresh run may try it again. ``lane`` names
+        the delivery's lane on both events when the failure came from a lane.
         """
         payload: dict[str, object] = self._failure_payload(chosen.external_id, error)
         if lane is not None:
@@ -635,7 +660,15 @@ class BoardLoop:
         self._failed_attempts[chosen.external_id] = count
         if reason is not None:
             self._failure_reasons.setdefault(chosen.external_id, []).append(reason)
-        if reason in TRANSIENT_FAILURE_REASONS and count < PARK_AFTER_ATTEMPTS:
+        if reason in DETERMINISTIC_FAILURE_REASONS:
+            # A failure a retry would only repeat — a commit message the
+            # message rules refuse, a result that cannot be verified, an issue
+            # another worker already started — parks the issue for the run at
+            # once: each try spends the attempt and fails the same way, so its
+            # fix is a corrected issue or a rule change, not another retry.
+            # The issue stays in ``_started``, so it is never picked again.
+            self._park(chosen, count, lane)
+        elif reason in TRANSIENT_FAILURE_REASONS and count < PARK_AFTER_ATTEMPTS:
             # The one retry: release the issue and hold it a few looks, so a
             # failure that may pass on a second try is tried again in this run
             # instead of waiting hours for the next restart (the 2026-12-12
@@ -646,15 +679,27 @@ class BoardLoop:
             # The retry budget is spent: park the issue for this run. The
             # event names the attempts and every failure reason, so the trace
             # shows why the loop leaves it alone until it starts again.
-            parked: dict[str, object] = {
-                "external_id": chosen.external_id,
-                "title": chosen.title,
-                "attempts": count,
-                "reasons": list(self._failure_reasons.get(chosen.external_id, [])),
-            }
-            if lane is not None:
-                parked["lane"] = lane
-            self._emit("loop.parked", parked)
+            self._park(chosen, count, lane)
+
+    def _park(self, chosen: BoardIssue, count: int, lane: str | None) -> None:
+        """Park one issue for this run: ``loop.parked`` names attempts and reasons.
+
+        Shared by the deterministic at-once park (t-GH-753) and the
+        retry-budget park (t-GH-752). Both leave the issue in ``_started``
+        (so it is never picked again in this run) and emit the same event,
+        naming how many failures the issue has had and every reason, so the
+        trace shows why the loop leaves it alone until a fresh run starts.
+        ``lane`` names the delivery's lane when the failure came from a lane.
+        """
+        parked: dict[str, object] = {
+            "external_id": chosen.external_id,
+            "title": chosen.title,
+            "attempts": count,
+            "reasons": list(self._failure_reasons.get(chosen.external_id, [])),
+        }
+        if lane is not None:
+            parked["lane"] = lane
+        self._emit("loop.parked", parked)
 
     def run_once(self) -> BoardIssue | None:
         """One synchronous pass: fetch, choose, deliver. Returns the chosen issue or None.
@@ -1098,6 +1143,7 @@ def _never_stop() -> bool:
 __all__ = [
     "DEFAULT_INTERVAL_S",
     "DEFAULT_TICK_S",
+    "DETERMINISTIC_FAILURE_REASONS",
     "PARK_AFTER_ATTEMPTS",
     "RETRY_HOLD_LOOKS",
     "TRANSIENT_FAILURE_REASONS",

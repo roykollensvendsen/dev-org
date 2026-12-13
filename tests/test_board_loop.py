@@ -1505,6 +1505,45 @@ def _always_fails(*, reason: str) -> Callable[[BoardIssue], str]:
     return deliver
 
 
+def _always_fails_bare() -> Callable[[BoardIssue], str]:
+    """A deliver that always raises a failure naming no reason.
+
+    A bare (unreasoned) failure is not one a retry would pass, so the loop
+    leaves it parked in ``_started`` with no ``loop.parked`` event: the
+    at-once park event is reserved for the named deterministic reasons
+    (t-GH-753), and a refusal or unexplained error keeps the old silent
+    behaviour.
+    """
+
+    def deliver(_chosen: BoardIssue) -> str:
+        message = "engine failed"
+        raise RuntimeError(message)
+
+    return deliver
+
+
+def _mixed_failures(*, calls: dict[str, object]) -> Callable[[BoardIssue], str]:
+    """A deliver: 753 always fails deterministically, 754 fails once transiently then delivers.
+
+    ``calls`` counts the attempts per issue, so a test can tell the transient
+    issue's second pick (its retry) from the deterministic issue's at-once
+    park.
+    """
+
+    def deliver(chosen: BoardIssue) -> str:
+        key = chosen.external_id
+        calls[key] = int(calls.get(key) or 0) + 1
+        if key == "753":
+            error = "verify_failed"
+            raise _ReasonedDeliveryError(error)
+        if calls[key] == 1:
+            error = "engine_closed"
+            raise _ReasonedDeliveryError(error)
+        return f"PR-{key}"
+
+    return deliver
+
+
 def test_a_transient_failure_is_picked_again_after_three_looks():
     """AC1/AC3: a transient failure earns a retry, only after 3 looks.
 
@@ -1614,15 +1653,17 @@ def test_a_permanent_failure_is_never_retried_in_the_run():
     """Only the transient reasons are retried; anything else stays parked.
 
     A failure that names no transient reason (a refusal, an unexplained
-    error, an already-started collision) is not one a retry would pass, so
-    the issue is never picked again in this run: one pick, one
-    ``loop.failed``, and the loop idles on it instead of spending another
-    30 minutes on the same failure.
+    error) is not one a retry would pass, so the issue is never picked again
+    in this run: one pick, one ``loop.failed``, and the loop idles on it
+    instead of spending another 30 minutes on the same failure. And because
+    it names no deterministic reason either, it parks silently: no
+    ``loop.parked`` event, which the at-once park rule reserves for the three
+    named reasons (t-GH-753).
     """
     events = Recorded()
     loop = BoardLoop(
         fetch=lambda: [issue("754", labels=("type:delivery",))],
-        deliver=_always_fails(reason="already_started"),
+        deliver=_always_fails_bare(),
         on_event=events.on_event,
     )
 
@@ -1630,8 +1671,82 @@ def test_a_permanent_failure_is_never_retried_in_the_run():
 
     assert deliveries == 1
     picked = [payload["external_id"] for kind, payload in events.events if kind == "loop.picked"]
-    assert picked == ["754"]  # never re-picked: not a transient reason
+    assert picked == ["754"]  # never re-picked: no transient reason
     assert len([kind for kind, _ in events.events if kind == "loop.failed"]) == 1
+    assert not any(kind == "loop.parked" for kind, _ in events.events)
+
+
+@pytest.mark.parametrize("reason", ["message_table", "verify_failed", "already_started"])
+def test_a_deterministic_failure_parks_its_issue_at_once(reason: str):
+    """The three deterministic reasons park at once, naming the reason.
+
+    A failure whose outcome is the same on every try — a commit message the
+    message rules refuse, a result that cannot be verified, an issue another
+    worker already started — parks the issue for this run on its first
+    failure: one pick, one ``loop.failed``, one ``loop.parked`` naming the
+    reason, and no second pick in the run however many looks it waits (the
+    issue stays in the started set, so only a fresh run may try it again).
+    """
+    events = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("753", labels=("type:delivery",))],
+        deliver=_always_fails(reason=reason),
+        on_event=events.on_event,
+    )
+
+    deliveries = loop.run(max_cycles=6, sleep=lambda _s: None, interval_s=60)
+
+    picked = [payload["external_id"] for kind, payload in events.events if kind == "loop.picked"]
+    assert picked == ["753"]  # parked at once: never re-picked this run
+    assert deliveries == 1
+    assert len([kind for kind, _ in events.events if kind == "loop.failed"]) == 1
+    parked = [payload for kind, payload in events.events if kind == "loop.parked"]
+    assert len(parked) == 1
+    assert parked[0]["external_id"] == "753"
+    assert parked[0]["title"] == "issue 753"
+    assert parked[0]["attempts"] == 1
+    assert parked[0]["reasons"] == [reason]
+    assert not [kind for kind, _ in events.events if kind == "loop.delivered"]
+
+
+def test_a_transient_failure_is_still_retried_beside_a_deterministic_park():
+    """A deterministic park never costs the transient retry in the same run.
+
+    One run holds both kinds of failure: issue 753 fails with
+    ``verify_failed`` (a reason a retry would only repeat, so it parks at
+    once) and issue 754 fails once with ``engine_closed`` (transient) before
+    delivering. The parked 753 is never picked again, while 754 is still
+    picked a second time and delivered — the at-once park never takes the
+    board down with it.
+    """
+    calls: dict[str, object] = {}
+    events = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [
+            issue("753", labels=("type:delivery", "prio:1"), body="- src/a.py\n"),
+            issue("754", labels=("type:delivery", "prio:2"), body="- src/b.py\n"),
+        ],
+        deliver=_mixed_failures(calls=calls),
+        on_event=events.on_event,
+        select_fn=pick,
+    )
+
+    chosen = []
+    for _ in range(6):
+        issue_at = loop.run_once()
+        if issue_at is not None:
+            chosen.append(issue_at.external_id)
+
+    assert chosen == ["753", "754", "754"]  # 753 parked at once; 754 retried and delivered
+    picked = [payload["external_id"] for kind, payload in events.events if kind == "loop.picked"]
+    assert picked == chosen
+    parked = [payload for kind, payload in events.events if kind == "loop.parked"]
+    assert len(parked) == 1
+    assert parked[0]["external_id"] == "753"
+    assert parked[0]["reasons"] == ["verify_failed"]
+    succeeded = [payload["external_id"] for kind, payload in events.events if kind == "loop.delivered"]
+    assert succeeded == ["754"]
+    assert calls == {"753": 1, "754": 2}  # never a second attempt on the parked issue
 
 
 def test_worker_tags_never_break_the_version_resolution(tmp_path: pathlib.Path) -> None:
