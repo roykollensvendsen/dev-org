@@ -137,6 +137,28 @@ log() {
     printf '%s %s\n' "$(date '+%H:%M:%S')" "$*" >>"$LOG"
 }
 
+#: Keep the log bounded (LOG_CAP_LINES) without breaking the writers that have
+#: it open (t-GH-791). The delivery loop's stdout and stderr are *this* log, so
+#: a trim that renamed a fresh file over the old one (``tail`` to a tmp then
+#: ``mv``) swapped the inode: the loop kept writing to the now-unnamed deleted
+#: inode, and from the first trim on everything the loop printed itself -- why a
+#: delivery ended, with result 1 -- was lost (13 December at 13:21 CET
+#: /proc/<loop pid>/fd/1 and fd/2 pointed at ``night-watch.log (deleted)`` and
+#: the supervising session could not read why #754 and #284 ended with result 1;
+#: event-logging of the reason is #772). The fix trims in place: the tail is
+#: staged in a temp file, then written back through the *same* inode
+#: (``cat > "$LOG"`` truncates the open file and rewrites the kept lines), so a
+#: process already writing to the log goes on writing to the file the operator
+#: reads. Returns 0.
+trim_log() {
+    [ -f "$LOG" ] || return 0
+    if [ "$(wc -l <"$LOG" 2>/dev/null || echo 0)" -gt "$LOG_CAP_LINES" ]; then
+        tail -n "$LOG_CAP_LINES" "$LOG" >"$LOG.tmp" \
+            && cat "$LOG.tmp" >"$LOG" \
+            && rm -f "$LOG.tmp"
+    fi
+}
+
 # ---------------------------------------------------------------------------
 # Generation dedup (issue #601): one cycler, no do_wait parents
 # ---------------------------------------------------------------------------
@@ -1150,9 +1172,8 @@ while true; do
     # night-blockage.sh child cannot stall the cycle silently (issue #580 AC4);
     # the longest call is on the heartbeat for the health screen.
     bounded_child "blockage" check_blockage
-    # Keep the log bounded: a long night writes a lot.
-    if [ "$(wc -l <"$LOG" 2>/dev/null || echo 0)" -gt "$LOG_CAP_LINES" ]; then
-        tail -n "$LOG_CAP_LINES" "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"
-    fi
+    # Keep the log bounded: a long night writes a lot, and the trim must keep
+    # the same file so the loop's open fd keeps hitting the named log (t-GH-791).
+    trim_log
     sleep "$INTERVAL"
 done
