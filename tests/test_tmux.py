@@ -1579,12 +1579,17 @@ def test_the_transcript_pane_command_names_the_issue() -> None:
 
 
 def test_the_overview_pane_command_redraws_in_place() -> None:
-    """Window 0's command re-renders the overview every 5 seconds, in place."""
+    """Window 0's command is one ``dev-org status --watch`` process.
+
+    The pane no longer wraps ``dev-org status`` in a ``while true`` shell loop
+    that starts a fresh process (and re-reads the whole trace) every round;
+    ``dev-org status --watch`` redraws the overview in place on its own cadence
+    (t-GH-769).
+    """
     command = cli._overview_view_command()  # noqa: SLF001 - direct helper test
-    assert "'dev-org'" in command  # runs the status page
-    assert "'status'" in command
-    assert "render_overview" in command  # the same shrink policy the tests check
-    assert "sleep 5" in command
+    assert command == "dev-org status --watch"
+    assert "while true" not in command
+    assert "sleep 5" not in command
 
 
 # ---------------------------------------------------------------------------

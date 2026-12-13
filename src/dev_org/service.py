@@ -1132,6 +1132,9 @@ class _FollowWatchState:
     summary_shown: bool = False
     lines_shown: int = 0
     lanes: dict[tuple[str, str | None], dict[str, str]] = dataclasses.field(default_factory=dict)
+    #: A delivery's own follow pane sets this once its watched task's ``cleanup.done``
+    #: is in the stream, so the watch stops refreshing a finished delivery (t-GH-769).
+    ended: bool = False
 
 
 def _follow_cursor_path(reader: str) -> pathlib.Path:
@@ -1140,7 +1143,11 @@ def _follow_cursor_path(reader: str) -> pathlib.Path:
 
 
 def _follow_once(
-    cursor_path: pathlib.Path, *, watch: bool = False, state: _FollowWatchState | None = None
+    cursor_path: pathlib.Path,
+    *,
+    watch: bool = False,
+    state: _FollowWatchState | None = None,
+    stop_task: str | None = None,
 ) -> tuple[bool, tuple[object, ...] | None]:
     """One follow refresh for one reader's cursor.
 
@@ -1148,7 +1155,10 @@ def _follow_once(
     identity of the last rendered step (or None). The live ``--watch`` loop
     uses ``identity`` to update the last line in place when only the poll
     count/time of the same step changed, instead of appending a new line every
-    refresh (issue #302 follow-up).
+    refresh (issue #302 follow-up). ``stop_task`` is a delivery's own follow
+    pane (``--cursor devorg-<task>``): once that task's ``cleanup.done`` is in
+    the stream the pane has nothing left to show, so ``state.ended`` is set and
+    the view stops instead of refreshing a finished delivery (t-GH-769).
     """
     cursor = _read_follow_cursor_path(cursor_path)
     batch = _durable_follow_batch(cursor)
@@ -1170,6 +1180,12 @@ def _follow_once(
         # The store is reachable but far behind the trace (a fresh or partial
         # store): show the recovery copy in the interim, never a stale timeline.
         return _follow_recovery(trace, behind=True)
+    if (
+        stop_task
+        and state is not None
+        and any(event.event_type == "cleanup.done" and event.task_id == stop_task for event in events)
+    ):
+        state.ended = True
     identity = _print_follow_batch(events, started_fresh=started_fresh, watch=watch, state=state)
     _write_follow_cursor_path(cursor_path, latest)
     return True, identity
@@ -1702,6 +1718,53 @@ def _read_trace_records(trace: pathlib.Path) -> list[dict[str, object]]:
         if isinstance(record, dict):
             records.append(record)
     return records
+
+
+@dataclasses.dataclass
+class _TraceTail:
+    """Read an appended JSONL trace only from where it stopped (t-GH-769).
+
+    A refresh that keeps running as one process must not re-read the whole
+    (147k-line) trace every round: this reads just the bytes appended since
+    the last read — ``seek`` to the remembered offset, read to the end, parse
+    the new lines — and advances the offset to the new end. On the first read,
+    or after the file shrank (rotated or reset), the offset is taken back to
+    the start so the view seeds itself once and then only reads what is new
+    from the next round. Nothing here re-reads a line it already saw.
+    """
+
+    path: pathlib.Path
+    offset: int | None = None
+
+    def read(self) -> list[dict[str, object]]:
+        """The trace records appended since the last read; advances the offset.
+
+        Empty on a missing or unreadable trace. The first read (or one after a
+        rotated, smaller trace) covers the whole file to seed the view; every
+        later read returns only the newly appended lines.
+        """
+        try:
+            size = self.path.stat().st_size
+        except OSError:
+            return []
+        if self.offset is None or self.offset > size:
+            self.offset = 0
+        try:
+            with self.path.open("r", encoding="utf-8") as handle:
+                handle.seek(self.offset)
+                chunk = handle.read()
+                self.offset = handle.tell()
+        except OSError:
+            return []
+        records: list[dict[str, object]] = []
+        for line in chunk.splitlines():
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(record, dict):
+                records.append(record)
+        return records
 
 
 def _durable_events() -> list[Event] | None:
@@ -2754,13 +2817,13 @@ def _tmux_view_command(row: dict[str, object]) -> str:
         f"verified: {verified}",
     ]
     banner = " ".join(f"echo {shlex.quote(line)};" for line in lines)
-    # The pane is its own follow reader (--cursor devorg-<task>), so it keeps
-    # a stable cursor and never consumes the operator's stream (#302); --watch
-    # 5 gives the pane its live refresh without an external watch.
-    loop = (
-        f"while true; do clear; {banner} echo; "
-        f"dev-org follow --watch 5 --cursor devorg-{task_id} 2>/dev/null; sleep 1; done"
-    )
+    # The pane runs one dev-org process: it prints the banner once, then
+    # ``exec``s the live follow loop so follow becomes the pane's own process
+    # and has its own cursor (--cursor devorg-<task>, never the operator's
+    # stream, #302). When the delivery's follow exits (its delivery has
+    # ended), ``exec`` means the shell is gone with it, so the pane stops
+    # refreshing instead of being restarted around a ``while true`` (t-GH-769).
+    loop = f"{banner} echo; exec dev-org follow --watch 5 --cursor devorg-{task_id} 2>/dev/null"
     return f"sh -c {shlex.quote(loop)}"
 
 
@@ -2792,22 +2855,14 @@ def _overview_view_command() -> str:
 
     The pane shows what ``dev-org status`` prints at its own width, with
     seconds in the read time, and shrinks TODAY, NEXT, CHECKING and RUNNING
-    to their heading until the pane holds them (TMUX-E4, TMUX-R13). The loop
-    captures the status lines and fits them with
-    :func:`dev_org.core.tmux_views.render_overview` — the same policy the
-    tests check. A view that cannot be read draws nothing; the pane keeps
+    to their heading until the pane holds them (TMUX-E4, TMUX-R13).
+    ``dev-org status --watch`` is one process: it reads the trace only from
+    where it stopped, redraws the overview in place on its own cadence, and
+    never starts a fresh ``dev-org status`` (and a whole trace read) each
+    round (t-GH-769). A view that cannot be read draws nothing; the pane keeps
     its last drawing until the next drawing succeeds.
     """
-    script = (
-        "import os, subprocess, sys, datetime; "
-        "from dev_org.core.tmux_views import render_overview; "
-        "size = os.get_terminal_size(sys.stdout.fileno()); "
-        "out = subprocess.run(['dev-org', 'status'], capture_output=True, text=True, check=False); "
-        "now = datetime.datetime.now().astimezone(); "
-        "print('\\r\\n'.join(render_overview(out.stdout.splitlines(), height=size.lines, read_at=now)))"
-    )
-    loop = f"while true; do clear; python3 -c {shlex.quote(script)} 2>/dev/null; sleep 5; done"
-    return f"sh -c {shlex.quote(loop)}"
+    return "dev-org status --watch"
 
 
 def _record_session_start(

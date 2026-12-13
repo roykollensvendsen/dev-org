@@ -20,6 +20,7 @@ drawings add nothing to scrollback (TMUX-R11), on a cadence of at most
 from __future__ import annotations
 
 import re
+import time
 import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -38,7 +39,7 @@ from dev_org.core.log_view import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from dev_org.core.log import LogRecord
 
@@ -189,6 +190,52 @@ def opens_window(records: Sequence[LogRecord], issue: int) -> bool:
     overview and log windows show it instead.
     """
     return any(record.issue == issue and record.event_type == "delivery.started" for record in records)
+
+
+def delivery_ended(records: Sequence[LogRecord], issue: int) -> bool:
+    """Whether the delivery a window shows has ended, so it stops refreshing (t-GH-769).
+
+    A delivery window stops refreshing — and a reconcile closes it — once a
+    ``cleanup.done`` is recorded for the issue (TMUX-R3, TMUX-R22): it merged
+    and was cleaned up, or ended with nothing left for the operator. A refusal
+    before any engine ran opens no window, so it is never "ended" here either.
+    A view that keeps running as one process reads this at the top of each
+    round and stops the round when it is true.
+    """
+    return any(record.issue == issue and record.event_type == "cleanup.done" for record in records)
+
+
+class ViewLoop:
+    """One view as one process (TMUX-R12, TMUX-R22, t-GH-769).
+
+    A pane that refreshes runs one dev-org process that does its own redraws
+    on a fixed cadence — never an endless shell loop that starts a fresh
+    dev-org command (and loads the whole program, reads the whole trace, and
+    asks the database) every round. ``refresh`` does one round: it reads only
+    what is new since the loop's last round, draws the frame in place, and
+    returns ``True`` to keep going or ``False`` to stop — a delivery that has
+    ended, or a view that cannot read. ``sleep`` paces the redraws and is
+    injectable so a test runs without waiting.
+    """
+
+    def __init__(
+        self,
+        refresh: Callable[[], bool],
+        *,
+        interval: float = REDRAW_INTERVAL_S,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        """Bind one round of the view; ``refresh`` answers whether it continues."""
+        self._refresh = refresh
+        self._interval = interval
+        self._sleep = sleep
+
+    def run(self) -> None:
+        """Refresh in place at most every ``interval`` seconds until the view stops."""
+        while True:
+            if not self._refresh():
+                return
+            self._sleep(self._interval)
 
 
 def in_place_frame(lines: Sequence[str], *, clear: bool = False) -> str:
@@ -1430,7 +1477,9 @@ __all__ = [
     "TRANSCRIPT_MIN_WIDTH",
     "DeliveryLayout",
     "StatusWindow",
+    "ViewLoop",
     "clean_text",
+    "delivery_ended",
     "delivery_layout",
     "display_width",
     "doubled",

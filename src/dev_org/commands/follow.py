@@ -50,6 +50,10 @@ def follow(args: argparse.Namespace) -> int:
     reader = getattr(args, "cursor", None) or service._follow_default_reader()
     watch = getattr(args, "watch", None)
     cursor_path = service._follow_cursor_path(reader)
+    # A delivery's own follow pane names its reader ``devorg-<task>`` (issue
+    # #302): once that task's delivery has ended there is nothing left to show,
+    # so the watch stops instead of refreshing a finished delivery (t-GH-769).
+    stop_task = reader[len("devorg-") :] if reader.startswith("devorg-") else None
     if watch:
         # A live mode: refresh on the interval, each refresh continuing from
         # this reader's own cursor. --watch 0 is a one-shot (the historical
@@ -62,14 +66,20 @@ def follow(args: argparse.Namespace) -> int:
         watch_state = service._FollowWatchState()
         interval = float(watch) if watch not in (None, 0) else 0.0
         if interval <= 0:
-            service._follow_once(cursor_path, watch=True, state=watch_state)
+            service._follow_once(cursor_path, watch=True, state=watch_state, stop_task=stop_task)
             return 0
         with cli_shell.spinner("watching the organisation log", stream=sys.stdout, threaded=False) as spin:
             while True:
                 # Clear any spinner line before showing new events, so a result
                 # line starts on a clean line, never on the spinner's tail.
                 spin.clear()
-                had_events, _identity = service._follow_once(cursor_path, watch=True, state=watch_state)
+                had_events, _identity = service._follow_once(
+                    cursor_path, watch=True, state=watch_state, stop_task=stop_task
+                )
+                if watch_state.ended:
+                    # The watched delivery has ended (its ``cleanup.done`` is in
+                    # the stream): stop refreshing it (t-GH-769).
+                    break
                 if not had_events:
                     # Nothing new this refresh: pulse the shared spinner so the
                     # stream is visibly alive, and clear it again before the
