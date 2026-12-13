@@ -1115,6 +1115,42 @@ def test_a_do_wait_parent_generation_retires_itself(tmp_path: pathlib.Path) -> N
     assert "retiring this duplicate generation" in log
 
 
+def test_a_fresh_watch_takes_over_from_one_older_do_wait_generation(
+    tmp_path: pathlib.Path,
+) -> None:
+    """t-GH-744 AC1: with one older do_wait generation alive, the fresh watch becomes cycler.
+
+    The youngest generation (pid 2002) and a single older do_wait parent (pid
+    2000) both run; the younger must win the election and retire the older one
+    rather than retire itself. Before issue #744 the candidate set skipped this
+    process, so the older parent won and no watch ever ran the cycle.
+    """
+    result = run_watch_dedupe(tmp_path, watch_pid=2002, live_pids=[2000, 2002])
+
+    assert "KEPT" in result.stdout  # the fresh watch survives as the cycler
+    assert "killed= 2000" in result.stdout  # the do_wait parent is retired
+    log = (tmp_path / "night-watch.log").read_text(encoding="utf-8")
+    assert "retired duplicate watch generation pid 2000" in log
+    assert "not the cycler" not in log  # the youngest never retires itself
+
+
+def test_an_older_do_wait_generation_retires_itself_to_a_fresh_watch(
+    tmp_path: pathlib.Path,
+) -> None:
+    """t-GH-744: the older do_wait parent recognises a newer cycler and retires itself.
+
+    From the older parent's own point of view (pid 2000), the fresh watch (pid
+    2002) is the cycler; the parent must exit cleanly on its own, never killing
+    the fresh watch or the loop.
+    """
+    result = run_watch_dedupe(tmp_path, watch_pid=2000, live_pids=[2000, 2002])
+
+    assert "KEPT" not in result.stdout  # the older parent retires instead
+    log = (tmp_path / "night-watch.log").read_text(encoding="utf-8")
+    assert "not the cycler (cycler is pid 2002)" in log
+    assert "retiring this duplicate generation" in log
+
+
 def test_dedup_runs_in_the_cycle_before_the_merge_and_loop_checks() -> None:
     """t-GH-601 AC3: only the cycler reaches the merge pass and the loop check.
 
@@ -1286,17 +1322,19 @@ def test_a_replaced_script_file_reexecs_rather_than_read_on(tmp_path: pathlib.Pa
 
 
 def test_the_watch_never_elects_its_own_subshell_as_cycler(tmp_path: pathlib.Path) -> None:
-    """t-GH-601: the watch's own command-substitution subshells are not generations.
+    """t-GH-601/t-GH-744: the watch's own subshells are not generations.
 
     2026-12-12: the dedupe gathered generations with a ``pgrep`` inside a command
     substitution. bash forks that substitution from a subshell that inherits the
     script's own command line, so pgrep found the script *and* its own subshells
     and elected the newest one — a subshell — as the cycler. Every watch start
     then retired itself immediately ("not the cycler (cycler is pid ...)"). The
-    watch now gathers through a temp file and drops every candidate that is this
-    process or a descendant of it. This runs the real functions in a real bash
-    whose command line matches NIGHT_WATCH_PATTERN and asserts that, alone, it
-    elects no other cycler.
+    watch now gathers through a temp file, keeps its own pid in the election so
+    it can win (issue #744), and drops every candidate that is a descendant of
+    itself — the pgrep-shaped subshells. With no other generation alive this
+    runs the real functions in a real bash whose command line matches
+    NIGHT_WATCH_PATTERN and asserts that it elects *itself* (whose pid is lower
+    than the subshells that inherit the same command line), never a subshell.
     """
     funcs = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
     # The copy must live under a directory named `scripts` and be launched as
@@ -1312,7 +1350,7 @@ def test_the_watch_never_elects_its_own_subshell_as_cycler(tmp_path: pathlib.Pat
         f"set -u\n{funcs}\n"
         f'LOG="{tmp_path / "r.log"}"\n'
         "WATCH_PID=$$\n"
-        f'echo "CYCLER=[$(the_cycler_pid)]" > "{out_file}"\n',
+        f'echo "SELF=[$$] CYCLER=[$(the_cycler_pid)]" > "{out_file}"\n',
         encoding="utf-8",
     )
     env = dict(os.environ)
@@ -1321,7 +1359,64 @@ def test_the_watch_never_elects_its_own_subshell_as_cycler(tmp_path: pathlib.Pat
         ["bash", str(harness_path)], capture_output=True, text=True, check=False, timeout=60, env=env
     )
     out = out_file.read_text(encoding="utf-8")
-    assert out == "CYCLER=[]\n", out
+    self_pid = out.split("[", 1)[1].split("]", 1)[0]
+    cycler = out.split("CYCLER=[", 1)[1].split("]", 1)[0]
+    # Alone, this process must be the cycler — never its higher-pid subshells.
+    assert cycler == self_pid, out
+
+
+def test_a_fresh_watch_retires_a_real_older_generation(tmp_path: pathlib.Path) -> None:
+    """t-GH-744 AC1/AC3: a fresh watch takes over from an older generation for real.
+
+    An older bash whose command line matches the bare-watch pattern (a do_wait
+    parent holding the loop) is started first, so its pid is lower than the
+    fresh harness that then runs the real ``live_watch_pids`` and
+    ``dedupe_watch``. The fresh watch elects itself cycler, SIGTERMs the older
+    generation, logs exactly one retire line per takeover, and never logs "not
+    the cycler". The pattern is pinned to exactly the two test generations, so
+    a watch already running on the rig is never a candidate.
+    """
+    funcs = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
+    older_dir = tmp_path / "older" / "scripts"
+    older_dir.mkdir(parents=True)
+    older_path = older_dir / "night-watch.sh"
+    older_path.write_text("sleep 30\n", encoding="utf-8")
+    older = subprocess.Popen(
+        ["bash", str(older_path)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        harness_dir = tmp_path / "new" / "scripts"
+        harness_dir.mkdir(parents=True)
+        harness_path = harness_dir / "night-watch.sh"
+        log_file = tmp_path / "takeover.log"
+        harness_path.write_text(
+            f'set -u\n{funcs}\nLOG="{log_file}"\nWATCH_PID=$$\ndedupe_watch\necho "KEPT"\n',
+            encoding="utf-8",
+        )
+        env = dict(os.environ)
+        env["NIGHT_WATCH_PATTERN"] = (
+            "^bash " + re.escape(str(older_path)) + "$|^bash " + re.escape(str(harness_path)) + "$"
+        )
+        done = subprocess.run(
+            ["bash", str(harness_path)], capture_output=True, text=True, check=False, timeout=60, env=env
+        )
+        older.wait(timeout=5)
+        log = log_file.read_text(encoding="utf-8")
+        # The older generation was SIGTERMed by the fresh cycler; the fresh
+        # watch survived to run the cycle.
+        assert older.returncode == -15, (older.returncode, log)
+        assert "KEPT" in done.stdout, done.stderr
+        assert log.count("retired duplicate watch generation pid") == 1
+        assert f"retired duplicate watch generation pid {older.pid}" in log
+        assert "not the cycler" not in log
+    finally:
+        older.terminate()
+        try:
+            older.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            older.kill()
 
 
 def test_ghost_delivery_processes_do_not_block_a_restart_when_the_loop_is_down(
