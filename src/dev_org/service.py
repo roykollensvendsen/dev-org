@@ -78,6 +78,8 @@ from dev_org.core.delivery import (
     make_policy,
 )
 from dev_org.core.labels import ensure as ensure_labels
+from dev_org.core.limits import Limits, LimitsError
+from dev_org.core.limits import parse_limits as limits_parse_limits
 from dev_org.core.log import (
     DeliveryWork,
     FileLogStore,
@@ -2991,6 +2993,33 @@ def _project_settings() -> dict[str, object]:
     return dict(project) if isinstance(project, dict) else {}
 
 
+def _load_limits() -> Limits:
+    """Read the ``[limits]`` table into concrete :class:`Limits`.
+
+    DEL-R11: every limit lives in the ``[limits]`` table of the settings file,
+    an absent line keeps the documented default, and a file that cannot be
+    read, an unknown key or a value that does not parse starts nothing. This
+    seam owns the read (the composition root's job, ADR-DEV-012) and hands the
+    text to the pure :func:`dev_org.core.limits.parse_limits`; an error names
+    the file, line and key and propagates as :class:`LimitsError` for the
+    caller to print and exit 1.
+
+    A settings file that is *absent* is not a refusal: with no file there is
+    no ``[limits]`` table, so every line keeps its default (DEL-R11's absent
+    line). A file that exists but cannot be read — permissions, a directory —
+    is a :class:`LimitsError`, exactly AC2's "a file that cannot be read".
+    """
+    try:
+        text = PROJECT_SETTINGS_FILE.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return limits_parse_limits("", file=str(PROJECT_SETTINGS_FILE))
+    except OSError as error:
+        key = "the settings file"
+        reason = f"cannot be read: {error}"
+        raise LimitsError(key, reason, file=str(PROJECT_SETTINGS_FILE)) from error
+    return limits_parse_limits(text, file=str(PROJECT_SETTINGS_FILE))
+
+
 def _engine_model() -> str | None:
     """The model the project settings name, or None (DEL-R41).
 
@@ -3496,12 +3525,22 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     # the PR body's "how verified" is measured, not claimed. dev-org checks
     # itself with its own check command; the runner runs whatever the caller
     # supplies, so a different project would supply its own gates.
+    # The attempt and the local-checks get their time from the settings'
+    # ``[limits]`` table (DEL-R11): an unreadable file, an unknown key or a
+    # value that does not parse starts nothing and exits 1 (AC2).
+    try:
+        _limits = _load_limits()
+    except LimitsError as error:
+        print(f"dev-org {_verb(args)}: {error}")  # noqa: T201
+        return 1
     runner = DeliveryRunner(
         workspace=workspace,
         gateway=gateway,
         engine=engine,
         engine_name=engine_choice,
         model=chosen_model,
+        engine_budget_s=_limits.attempt_time_s,
+        verify_budget_s=_limits.local_checks_time_s,
         verify_commands=("uv run dev-org check",),
         worktrees_root=worktrees_root,
         event_sink=_delivery_event_sink(durable=durable_sink),
@@ -4036,11 +4075,24 @@ def _start_once_default(args: argparse.Namespace) -> int:
     def deliver(issue: BoardIssue) -> object:
         return _run_delivery(args, external_id=f"GH-{issue.external_id}")
 
+    # The number of deliveries that run at once is a ``[limits]`` setting
+    # (DEL-R11); an explicit ``--max-concurrent`` overrides it, and a bad
+    # settings file stops the look before it starts anything (AC2).
+    try:
+        start_limits = _load_limits()
+    except LimitsError as error:
+        print(f"dev-org start: {error}")  # noqa: T201
+        return 1
+    concurrent = (
+        int(args.max_concurrent)
+        if getattr(args, "max_concurrent", None) is not None
+        else start_limits.running_at_once
+    )
     loop = BoardLoop(
         fetch=lambda: _fetch_open_issues(args.repo),
         deliver=deliver,
         on_event=_loop_event_sink(),
-        max_concurrent=int(getattr(args, "max_concurrent", 2)),
+        max_concurrent=concurrent,
         measure_delivery=_delivery_work_measure(args.repo),
     )
     chosen = loop.run_once()

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, service
 from dev_org.core.delivery import DeliveryError
+from dev_org.core.limits import LimitsError
 
 if TYPE_CHECKING:
     import argparse
@@ -37,6 +38,26 @@ def work(args: argparse.Namespace) -> int:
     # with its description before the first look (never an area: label).
     service._ensure_loop_labels(args.repo)
 
+    # The loops' own rhythm and width come from the settings' ``[limits]``
+    # table (DEL-R11): the look interval and the number of deliveries that run
+    # at once are configurable, and an absent line keeps the table default. An
+    # explicit ``--interval`` or ``--max-concurrent`` overrides the settings;
+    # a bad settings file stops the loop before the first look (AC2).
+    try:
+        loop_limits = service._load_limits()
+    except LimitsError as error:
+        print(f"dev-org work: {error}")  # noqa: T201
+        return 1
+    effective_interval = (
+        args.interval if getattr(args, "interval", None) is not None else loop_limits.look_every_s
+    )
+    effective_concurrent = (
+        int(args.max_concurrent)
+        if getattr(args, "max_concurrent", None) is not None
+        else loop_limits.running_at_once
+    )
+    args.interval = effective_interval
+
     def fetch() -> list[service.BoardIssue]:
         # BOARD-R39 / AC3: a command that needs the board exits 3 when GitHub
         # cannot be read, and never picks from a copy it remembers. An
@@ -67,7 +88,7 @@ def work(args: argparse.Namespace) -> int:
         stop_requested=service._loop_stop_marker(),
         reconcile=service._reconcile_hook(args.repo),
         check_checkout=service.checkout_staleness,
-        max_concurrent=int(getattr(args, "max_concurrent", 2)),
+        max_concurrent=effective_concurrent,
         measure_delivery=service._delivery_work_measure(args.repo),
         tmux_tick=service._tmux_tick,
         merge_pass=service._loop_merge_pass(args.repo),
