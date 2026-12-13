@@ -24,9 +24,12 @@ copy of its conversation.
 from __future__ import annotations
 
 import asyncio
+import shutil
+import subprocess
 import uuid
-from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Protocol, Self
 
 from claude_agent_sdk import (
     ClaudeAgentOptions,
@@ -34,11 +37,15 @@ from claude_agent_sdk import (
     ResultMessage,
     get_session_messages,
 )
+from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
-from dev_org.agents.protocol import Capabilities
+from dev_org.agents.protocol import Capabilities, EngineError
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import AsyncIterator, Callable
+
     from dev_org.state.models import Attempt, Checkpoint, Task
 
 #: The pinned engine/adapter version pair (section 4.1: registered together).
@@ -65,6 +72,63 @@ COURIER_PROMPT = (
     "Then reply in one line: DELIVERED or FAILED plus the reason."
 )
 
+#: The credential files a claude-code delivery must never read (t-GH-284, AC2).
+#: dev-org holds the operator's subscription keys in ``keys.env`` and ``auth.json``
+#: and the GitHub App private key in ``dev-org-app.pem``; a delivery reads none of
+#: them. The permission rules refuse a path whose basename is here whatever tool a
+#: model uses, so dev-org cannot expose what a delivery is never allowed to hold.
+CREDENTIAL_FILES = frozenset({"keys.env", ".env", "dev-org-app.pem", "auth.json"})
+
+#: The tools whose input names a file that the credential refusal checks (t-GH-284).
+#: ``Bash`` is included so a ``cat ~/.config/dev-org/keys.env`` is caught like a
+#: ``Read`` is; every other tool is allowed so the delivery never stops on a routine
+#: permission question (it works unattended, AC2).
+_READ_TOOLS = frozenset({"Read", "Glob", "Grep", "Bash"})
+
+#: The rolling window whose budget the settings name (t-GH-284, AC2). The operator's
+#: Claude Code subscription spends cost over time; a delivery refuses before it
+#: starts once the latest five-hour window's recorded cost reaches the settings'
+#: ``budget_per_window``. Fixed at five hours: the window itself is not a setting.
+CLAUDE_CODE_WINDOW = 5 * 60 * 60
+
+
+@dataclass
+class _WindowSpend:
+    """One delivery's measured cost, for the settings' five-hour window budget.
+
+    ``usd`` is what the session reported spending (``total_cost_usd``),
+    recorded against ``at`` (the moment the delivery ended). The adapter sums
+    these over the current five-hour window to refuse a delivery before it
+    starts once the window's budget is spent (t-GH-284, AC2).
+    """
+
+    at: datetime
+    usd: float
+
+
+#: A credential file read a delivery must refuse, when the model still tried after
+#: the permission denial (t-GH-284). Explains *which* file so an operator can act.
+_CREDENTIAL_REFUSAL = "refused: a delivery must not read a credential file ("
+
+
+class _DeliveryClient(Protocol):
+    """What a delivery turn needs from the SDK client (t-GH-284).
+
+    The delivery path drives the client only through its official async
+    contract — a context manager whose ``query`` starts a turn and whose
+    ``receive_response`` yields the result messages a delivery reads — and
+    asks for nothing else, so a stand-in with the same shape proves the
+    delivery without a live model. The real ``ClaudeSDKClient`` satisfies it.
+    """
+
+    async def __aenter__(self) -> Self: ...
+
+    async def __aexit__(self, *_exc: object) -> None: ...
+
+    async def query(self, prompt: str) -> None: ...
+
+    def receive_response(self) -> AsyncIterator[object]: ...
+
 
 class ClaudeCodeAdapter:
     """Talk to the unmodified Claude Code CLI through its official SDK.
@@ -76,10 +140,35 @@ class ClaudeCodeAdapter:
     what was secured.
     """
 
-    def __init__(self, *, command: str = "claude", version: str = CLAUDE_CODE_VERSION) -> None:
-        """Bind the adapter to the Claude Code command and the pinned version."""
+    def __init__(  # noqa: PLR0913 - the command/version pair plus the six delivery policy bindings
+        self,
+        *,
+        command: str = "claude",
+        version: str = CLAUDE_CODE_VERSION,
+        budget_per_window: float | None = None,
+        spend_ledger: pathlib.Path | None = None,
+        window_s: int = CLAUDE_CODE_WINDOW,
+        client_factory: Callable[[ClaudeAgentOptions], _DeliveryClient] | None = None,
+        now: Callable[[], datetime] | None = None,
+    ) -> None:
+        """Bind the adapter to the Claude Code command and the pinned version.
+
+        ``budget_per_window`` is the cost (in dollars) the settings allow for the
+        operator's Claude Code subscription in ``window_s`` (a five-hour window by
+        default, t-GH-284/AC2); ``spend_ledger`` is where past deliveries' measured
+        costs are recorded, so a delivery refuses before it starts once the current
+        window's spend reaches the budget. ``client_factory`` is the SDK client used
+        for a delivery turn — injected under test with a stand-in for the real
+        ``ClaudeSDKClient``. ``now`` is the adapter's one clock, so the window is
+        deterministic under test.
+        """
         self.command = command
         self.version = version
+        self.budget_per_window = budget_per_window
+        self.spend_ledger = spend_ledger
+        self.window_s = window_s
+        self.client_factory = client_factory or ClaudeSDKClient
+        self._now = now if now is not None else lambda: datetime.now(UTC)
 
     # -- capability report ----------------------------------------------
 
@@ -269,6 +358,302 @@ class ClaudeCodeAdapter:
         msg = "result delivery lands with the handover test in #12"
         raise NotImplementedError(msg)
 
+    # -- the delivery (EngineAdapter contract, section 4.1/t-GH-284) ----
+
+    def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
+        """Run one delivery to completion in ``workspace``; return the commit sha.
+
+        Claude Code commits its own work (it is a CLI engine, like OpenCode),
+        so this adapter starts one delivery turn in ``workspace``, watches the
+        transcript for a refused credential read, records the window spend, and
+        returns the produced head commit. The core never polls git or knows the
+        engine's internals (section 4.1).
+
+        The turn runs with the delivery's permission rules (t-GH-284/AC2): the
+        session works unattended (``acceptEdits`` plus an explicit allow for
+        every non-credential tool) and refuses reading a credential file, so a
+        delivery never stops on a routine permission question and never exposes
+        a subscription key or the GitHub App key.
+        """
+        self._refuse_if_window_spent()
+        session_id = attempt.engine_session_id or str(uuid.uuid4())
+        attempt.engine_session_id = session_id
+        options = self._delivery_options(cwd=workspace, session_id=session_id)
+        prompt = self._delivery_prompt(task=task, mandate=mandate, budget=budget, workspace=workspace)
+        transcript = self._delivery_run(options, prompt)
+        cost_usd = _reported_cost_usd(transcript)
+        self._reject_credential_read(transcript)
+        self._record_window_spend(cost_usd)
+        return self._delivery_head(workspace)
+
+    def session_usage(self) -> object:
+        """What a delivery session reported it used (LOG-R24).
+
+        The delivery path reads the session's own reported cost (``total_cost_usd``)
+        for the window budget, but dev-org does not know the token figures, so the
+        usage record stays unknown rather than claiming numbers it does not hold.
+        """
+        return None
+
+    async def _can_use_tool(
+        self, tool_name: str, tool_input: dict[str, object], _ctx: object
+    ) -> PermissionResultAllow | PermissionResultDeny:
+        """The delivery's permission decision: allow work, deny a credential read.
+
+        Every tool call is allowed so the delivery never stops on a routine
+        permission question (AC2); only a call that reads a credential file is
+        denied, ``PermissionResultDeny``, so the model cannot open a subscription
+        key or the GitHub App key even if the mandate ever asked it to.
+        """
+        del _ctx  # the callback's context; the decision needs only the tool and its input
+        return (
+            PermissionResultDeny()
+            if self._reads_credential(tool_name, tool_input)
+            else PermissionResultAllow()
+        )
+
+    def _allowed(self, tool_name: str) -> bool:
+        """Whether a non-read tool may run unattended (AC2).
+
+        The delivery works best-effort on every tool that does not read a file;
+        only the read tools go through the filename check, so nothing credentials
+        can flow through is let through, and nothing else stops the run.
+        """
+        return tool_name not in _READ_TOOLS
+
+    def _reads_credential(self, tool_name: str, tool_input: dict[str, object]) -> bool:
+        """Whether a tool call targets a credential file (AC2).
+
+        A read tool's input is checked for the credential basenames — a direct
+        ``Read`` path, a ``Glob`` pattern, or a ``Bash`` command that names one.
+        Any other file, and any tool that is not a read tool, is allowed.
+        """
+        if tool_name not in _READ_TOOLS:
+            return False
+        return any(_is_credential_path(target) for target in _read_targets(tool_input))
+
+    def _reject_credential_read(self, transcript: list[ResultMessage]) -> None:
+        """Refuse the delivery when a credential file read slips through (AC2).
+
+        The permission rules deny the read, and Claude Code records the denial on
+        the result's ``permission_denials``; a delivery that needed a credential is
+        untrustworthy, so it is refused here rather than carried forward. The scan
+        also matches the permission denials against the tool use inputs, so a
+        stand-in that reports the attempted read the same way is rejected too.
+        """
+        for message in transcript:
+            denials = getattr(message, "permission_denials", None) or []
+            for denial in denials:
+                if _is_credential_path(str(denial)):
+                    raise EngineError(_CREDENTIAL_REFUSAL + str(denial) + ")")
+            content = getattr(message, "result", "") or ""
+            if content and _is_credential_path(content):
+                raise EngineError(_CREDENTIAL_REFUSAL + content + ")")
+
+    def _delivery_options(self, *, cwd: str, session_id: str) -> ClaudeAgentOptions:
+        """The SDK options for one delivery turn (AC2: unattended, no credentials).
+
+        ``acceptEdits`` auto-accepts file edits; the explicit ``can_use_tool``
+        allow/deny policy keeps the rest of the work moving while refusing any
+        credential read. The user's own settings still apply on top.
+        """
+        return ClaudeAgentOptions(
+            cwd=cwd,
+            cli_path=self.command,
+            session_id=session_id,
+            permission_mode="acceptEdits",
+            setting_sources=["user", "project", "local"],
+            can_use_tool=self._can_use_tool,
+        )
+
+    def _delivery_prompt(self, *, task: Task, mandate: str, budget: str, workspace: str) -> str:
+        """The one prompt that starts a delivery turn in ``workspace``."""
+        return (
+            f"Start task {task.id}: {task.title}\n"
+            f"Mandate: {mandate}\nBudget: {budget}\nWorkspace: {workspace}"
+            f"{self.delivery_directive()}"
+        )
+
+    def delivery_directive(self) -> str:
+        """The commit-and-report convention this adapter adds to a delivery mandate.
+
+        Claude Code, like OpenCode, commits its own work; the directive is the
+        project's real convention, so its branches satisfy the delivery's own
+        commit checks. The report (``.devorg/report.json``) is dev-org's plain
+        contract for the PR body and stays untracked.
+        """
+        return (
+            "\n\nWork in small logical steps and commit each one yourself with "
+            "`git commit`, following this repository's commit convention "
+            "(AGENTS.md, scripts/readable.py): start with a type (feat:/fix:/"
+            "docs:/test:/refactor:), then an intent-first subject in English "
+            "that states what the change is for and where it stood before, in "
+            "words a newcomer could follow. Do not name a file or setting "
+            "before that sentence is explained. Keep every sentence under 30 "
+            "words and the whole message under 80 words (the readable.py "
+            "limit). Stage only the files of the current step with "
+            "`git add <files>` — never `git add -A` — and make one commit per "
+            "logical change. Leave the tree clean when you are done. "
+            "When the work is complete, write the delivery's report to "
+            "`.devorg/report.json` in the workspace: a JSON object of the "
+            "shape `dev-org.engine-report.v1` with four keys — `intent`, "
+            "`changed`, `weak_points` and `criteria` (a map from each "
+            "acceptance criterion's number to the full `path::test` name that "
+            "proves it) — in plain English. Do not commit that file; it stays "
+            "untracked for the delivery to read and remove."
+        )
+
+    def _delivery_run(self, options: ClaudeAgentOptions, prompt: str) -> list[ResultMessage]:
+        """Run one delivery turn against the client and return its result stream.
+
+        One turn, bounded by ``TURN_TIMEOUT`` like the message turns, through
+        whatever client the factory builds — the real ``ClaudeSDKClient`` in
+        production, or a stand-in under test. The result messages carry the
+        transcript the credential scan reads and the cost the window ledger records.
+        """
+
+        async def _run() -> list[ResultMessage]:
+            messages: list[ResultMessage] = []
+            async with self.client_factory(options) as client:
+                await client.query(prompt)
+                messages.extend(
+                    [
+                        message
+                        async for message in client.receive_response()
+                        if isinstance(message, ResultMessage)
+                    ]
+                )
+            return messages
+
+        return asyncio.run(_run())
+
+    def _delivery_head(self, workspace: str) -> str:
+        """The delivery's produced head commit in ``workspace``.
+
+        The CLI committed its own work, so the head of the workspace's branch is the
+        commit the delivery produced. The core later rebases and reads the final head
+        itself; this is the adapter's own report of what the engine committed.
+        """
+        git = shutil.which("git")  # S607: an absolute path, never a partial one
+        if git is None:
+            msg = "cannot read the delivery's head commit"
+            raise EngineError(msg)
+        try:
+            done = subprocess.run(  # noqa: S603 - git with our own fixed arguments
+                [git, "-C", workspace, "rev-parse", "HEAD"],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+        except OSError:
+            msg = "cannot read the delivery's head commit"
+            raise EngineError(msg) from None
+        head = done.stdout.strip()
+        if not head:
+            msg = "engine made no change; nothing opened"
+            raise EngineError(msg)
+        return head
+
+    # -- the settings' five-hour window budget (t-GH-284, AC2) ---------
+
+    def _refuse_if_window_spent(self) -> None:
+        """Refuse the delivery before it starts once the window's budget is spent.
+
+        When the settings name a ``budget_per_window``, dev-org sums the recorded
+        cost of the deliveries already run in the current ``window_s``; if that
+        reaches the budget there is nothing left of the operator's subscription to
+        spend, so the delivery is refused with a clear message instead of running on
+        overruns. No budget named means no cap: Claude Code runs as the settings allow.
+        """
+        if self.budget_per_window is None:
+            return
+        spent = sum(item.usd for item in self._window_spend())
+        if spent >= self.budget_per_window:
+            message = (
+                f"refused: the claude-code budget for this {self.window_s // 3600}-hour "
+                f"window is spent ({spent:.2f}/{self.budget_per_window:.2f} USD)"
+            )
+            raise EngineError(message)
+
+    def _window_spend(self) -> list[_WindowSpend]:
+        """The deliveries whose cost falls in the current window, with their cost."""
+        if self.spend_ledger is None:
+            return []
+        cutoff = self._now() - timedelta(seconds=self.window_s)
+        spends: list[_WindowSpend] = []
+        try:
+            lines = self.spend_ledger.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return []
+        for line in lines:
+            iso, _, usd = line.partition(" ")
+            try:
+                at = datetime.fromisoformat(iso)
+                value = float(usd)
+            except ValueError:
+                continue
+            if at >= cutoff:
+                spends.append(_WindowSpend(at=at, usd=value))
+        return spends
+
+    def _record_window_spend(self, usd: float) -> None:
+        """Record one delivery's measured cost against the current time (best-effort).
+
+        The cost is appended to the ledger so the next delivery in the same
+        ``window_s`` sees it. Best-effort: an unreadable ledger never fails the
+        delivery — it only means the window cap cannot be enforced from history.
+        """
+        if self.spend_ledger is None or usd <= 0:
+            return
+        try:
+            self.spend_ledger.parent.mkdir(parents=True, exist_ok=True)
+            with self.spend_ledger.open("a", encoding="utf-8") as handle:
+                handle.write(f"{self._now().isoformat()} {usd:.4f}\n")
+        except OSError:
+            return
+
+
+def _reported_cost_usd(transcript: list[ResultMessage]) -> float:
+    """The session's own reported cost across a delivery's results (LOG-R24).
+
+    Claude Code reports ``total_cost_usd`` per result; the adapter sums them so the
+    window budget measures the operator's subscription in the money it spends, not a
+    guessed figure. A transcript that reports none costs nothing we can vouch for.
+    """
+    return sum(
+        float(value)
+        for message in transcript
+        if (value := getattr(message, "total_cost_usd", None)) is not None
+    )
+
+
+def _read_targets(tool_input: dict[str, object]) -> tuple[str, ...]:
+    """The candidate file targets a read tool's input names."""
+    targets: list[str] = []
+    for key in ("file_path", "path", "pattern"):
+        value = tool_input.get(key)
+        if isinstance(value, str) and value:
+            targets.append(value)
+    command = tool_input.get("command")
+    if isinstance(command, str) and command:
+        targets.append(command)
+    return tuple(targets)
+
+
+def _is_credential_path(text: str) -> bool:
+    """Whether ``text`` names a credential file, by basename or as a substring.
+
+    A credential file is matched by its basename so a full path
+    (``~/.config/dev-org/keys.env``) is refused like a bare ``keys.env`` is; the
+    ``.env`` basename matches any ``.env``-bearing name (``keys.env``,
+    ``.env.local``) wherever it sits, so a single name inside a Bash command is
+    caught too. The check is a guard on the reported denial or tool input, never a
+    claim about what the model actually opened.
+    """
+    lower = text.lower()
+    return any(token in lower for token in CREDENTIAL_FILES)
+
 
 def _prompt_text(content: object) -> str:
     """A prompt's words: the string itself, or its text blocks joined."""
@@ -307,4 +692,4 @@ def _event(event_type: str, attempt: Attempt, payload: dict[str, object]) -> Eve
     )
 
 
-__all__ = ["CLAUDE_CODE_VERSION", "ClaudeCodeAdapter"]
+__all__ = ["CLAUDE_CODE_VERSION", "CLAUDE_CODE_WINDOW", "CREDENTIAL_FILES", "ClaudeCodeAdapter"]
