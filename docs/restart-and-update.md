@@ -1,0 +1,47 @@
+# Restarting dev-org's engine safely
+
+The three phases that together restart dev-org's own OpenCode engine — `stop`
+(drain its sessions at a safe moment), `update` (upgrade OpenCode while it is
+stopped), `start` (bring the services up again) — were for a long time a
+manual procedure: the operator inspected live processes by hand and picked the
+moment. They are now commands, and `dev-org restart` is the alias that runs the
+phases in order. Every phase is printed and journaled, so a restart is
+inspectable, and none of them ever touches the operator's own interactive
+OpenCode session.
+
+```console
+$ dev-org restart
+dev-org restart: stop ...
+dev-org stop: the loop is stopped; nothing new starts and nothing merges
+  an attempt already running runs on to its pull request or its end
+  dev-org start
+dev-org restart: drained; no delivery is live, the services may go up
+dev-org restart: start ...
+dev-org start: the loop is running
+dev-org restart: stopped, restarted, and ready.
+```
+
+A restart never cuts a delivery. After `stop` it waits — bounded — for every
+live engine session and delivery to drain, reporting `not yet — ...` and
+journaling each wait reason while it does. Only once the drain is clean does it
+proceed to `start`. A restart that waits out its bound (default 2 h,
+`--timeout` to change it) gives up and touches nothing:
+
+```console
+$ dev-org restart --timeout 5
+dev-org restart: stop ...
+dev-org stop: the loop is stopped; nothing new starts and nothing merges
+dev-org restart: not yet — #117 is running (attempt 2, 4m 12s)
+dev-org restart: not yet — #117 is running (attempt 2, 4m 17s)
+dev-org restart: giving up — not clean after the bound (#117 is running (attempt 2, 4m 17s))
+```
+
+Upgrading OpenCode is kept to the stopped, safe window. `dev-org update`
+refuses while a dev-org engine session is live, and once stopped it reports
+the current version and what it would upgrade to; only `--apply` actually
+runs the upgrade.
+
+```console
+$ dev-org update
+dev-org update: opencode is <version>; would upgrade to latest (--apply to do it)
+```
