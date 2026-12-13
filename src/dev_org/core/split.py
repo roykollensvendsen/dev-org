@@ -37,17 +37,26 @@ The proposal travels as the JSON object of BOARD-E16 inside the newest
 ``dev-org show`` reads its ``proposed`` field from. This module knows only
 the :class:`SplitBoard` contract; choosing the concrete board adapter is
 the caller's job (ADR-DEV-012).
+
+Before any attempt, BOARD-R49 has dev-org write that proposal itself, and
+BOARD-R52 has it decide that an issue is too large. :func:`propose_a_split`
+writes the one ``split`` note from the engine session's proposal (a callable
+the caller wires; a stand-in in a test), and :func:`flag_split_needs`
+marks an open delivery too large for one slice -- over a count of BOARD-R5
+-- with ``needs:split`` once, so the selector starts no delivery of it and
+dev-org never asks the same question again. See ADR-DEV-029.
 """
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import textwrap
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
-from dev_org.core.comments import MAX_LINE_LENGTH, CommentBoard, PostResult, post_split_note
+from dev_org.core.comments import MAX_LINE_LENGTH, SPLIT, CommentBoard, PostResult, post_split_note
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
 from dev_org.core.slice_parser import (
     Criterion,
@@ -57,9 +66,10 @@ from dev_org.core.slice_parser import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from datetime import datetime
 
+    from dev_org.core.board import BoardIssue
     from dev_org.core.spec_surface import SpecSurface
     from dev_org.core.verdicts import CriterionVerdict
 
@@ -856,6 +866,213 @@ def post_timeout_split_note(  # noqa: PLR0913 - the reaction's own facts; keywor
     return post_split_note(board, issue, body=body)
 
 
+# -- the proposal step and the proactive flag (BOARD-R49, BOARD-R52) --------
+
+
+@dataclass(frozen=True)
+class LargeSlice:
+    """One open delivery dev-org asks the operator to split, and why."""
+
+    external_id: str
+    reasons: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SplitFlag:
+    """What the proactive pass did with one large delivery."""
+
+    external_id: str
+    status: str
+    reasons: tuple[str, ...] = ()
+
+
+def large_slice_reasons(*, title: str, body: str) -> tuple[str, ...]:
+    """The BOARD-R5 counts a large open delivery breaks, in reading order.
+
+    An issue over the upper counts of BOARD-R5 -- more than three criteria,
+    more than eight expected files, or a title over 60 characters -- is too
+    much for one delivery (the 13 December split of #646). Empty when the
+    issue is within every count, so an issue the operator kept whole is
+    never proposed for a split.
+    """
+    reasons: list[str] = []
+    form = parse_slice(body)
+    if len(form.criteria) > MAX_CRITERIA:
+        reasons.append(f"{len(form.criteria)} acceptance criteria (a slice keeps at most {MAX_CRITERIA})")
+    if len(form.expected_files) > MAX_EXPECTED_FILES:
+        reasons.append(
+            f"{len(form.expected_files)} expected files (a slice keeps at most {MAX_EXPECTED_FILES})"
+        )
+    if len(title) > MAX_TITLE_CHARS:
+        reasons.append(f"a title of {len(title)} characters (a slice keeps at most {MAX_TITLE_CHARS})")
+    return tuple(reasons)
+
+
+def render_ask_split_note(
+    issue: int,
+    *,
+    proposal: SplitProposal | None,
+    first_paragraph: str,
+    priority: int | None = None,
+) -> str:
+    """The ``split`` note of BOARD-R49 for an issue none has delivered yet.
+
+    It opens on the ``first_paragraph`` (why dev-org asks), says that nothing
+    runs on the issue before the operator answers, lists the proposal part by
+    part (or ``No split is proposed.``), and closes with the exact way to say
+    yes. The BOARD-E16 object rides in a ``json`` fence before the hidden
+    line, the form ``dev-org approve`` reads back (BOARD-R30).
+    """
+    lines = _wrap_lines(first_paragraph)
+    lines.append("")
+    lines.extend(_wrap_lines(f"Nothing runs on #{issue} before you answer."))
+    lines.append("")
+    lines.extend(_proposal_lines(proposal, issue=issue, pr=None, priority=priority))
+    lines.append("")
+    lines.extend(_wrap_lines("To split another way: edit the issues yourself, then take off `needs:split`."))
+    if proposal is not None:
+        lines.append("")
+        lines.append("Say yes on the hub:")
+        lines.append("")
+        lines.append(f"    dev-org approve {issue}")
+        lines.append("")
+        block = json.dumps(proposal_to_dict(proposal), indent=2, ensure_ascii=False)
+        lines.extend(["```json", *block.splitlines(), "```", ""])
+    lines.append(SPLIT_MARKER)
+    return "\n".join(lines) + "\n"
+
+
+def propose_a_split(
+    board: CommentBoard,
+    issue: int,
+    *,
+    propose: Callable[[], SplitProposal | None],
+    first_paragraph: str,
+    priority: int | None = None,
+) -> PostResult:
+    """Ask the operator for a split: one note, from the engine's proposal.
+
+    ``propose`` is the engine session the caller wires (a stand-in in a
+    test); this function only validates its answer against BOARD-R29 and
+    writes the note. It writes at most one note on the issue: once a split
+    note or an ``answered`` note stands, a later call writes nothing, so
+    dev-org never asks the same question twice. ``needs:split`` lands on the
+    issue in the same step as the note (BOARD-R23).
+    """
+    comments = board.issue_comments(str(issue))
+    if any(SPLIT_MARKER in comment or ANSWERED_MARKER in comment for comment in comments):
+        return PostResult(posted=False, kind=SPLIT, reason="already_offered")
+    proposal = propose()
+    if proposal is not None:
+        form = parse_slice(str(board.read_issue(str(issue)).get("body") or ""))
+        validate_proposal(proposal, issue=issue, total_criteria=len(form.criteria))
+    body = render_ask_split_note(
+        issue=issue, proposal=proposal, first_paragraph=first_paragraph, priority=priority
+    )
+    return post_split_note(board, issue, body=body)
+
+
+def splits_to_offer(board: CommentBoard, issues: Sequence[BoardIssue]) -> list[LargeSlice]:
+    """The open deliveries dev-org should offer a split for, once each.
+
+    A delivery is offered when it is not an epic, does not already carry
+    ``needs:split``, has no delivery in flight (no open PR, no branch), no
+    split note already stands on it (so the operator keeping an earlier
+    offer whole is respected), and it breaks a count of BOARD-R5. An issue
+    the operator kept whole -- within every count -- is never offered.
+    """
+    offered: list[LargeSlice] = []
+    for issue in issues:
+        labels = set(issue.labels)
+        if "type:epic" in labels:
+            continue
+        if NEEDS_SPLIT_LABEL in labels:
+            continue
+        if issue.has_open_pr or issue.has_branch:
+            continue
+        comments = board.issue_comments(str(issue.external_id))
+        if any(SPLIT_MARKER in comment or ANSWERED_MARKER in comment for comment in comments):
+            continue
+        reasons = large_slice_reasons(title=issue.title, body=issue.body)
+        if reasons:
+            offered.append(LargeSlice(external_id=issue.external_id, reasons=reasons))
+    return offered
+
+
+def flag_split_needs(
+    board: CommentBoard,
+    issues: Sequence[BoardIssue],
+    *,
+    propose: Callable[[str], SplitProposal | None] | None = None,
+) -> list[SplitFlag]:
+    """Mark every large open delivery once, writing its proposal note when asked.
+
+    The proactive half of BOARD-R52, together with BOARD-R49's proposal step:
+    for every open delivery that carries ``needs:split`` -- set by the
+    operator, or added here because it breaks a count of BOARD-R5 -- dev-org
+    writes the one ``split`` note, and adds ``needs:split`` itself only when
+    it made the decision (so the operator's own label is never re-added).
+    ``propose`` maps an issue's external id string to the engine's proposal
+    or ``None``; without one the note still stands, saying ``No split is
+    proposed.`` so the offer is remembered even though the operator must then
+    split by hand. A durable marker must always stand, or the operator taking
+    the label off would let dev-org ask the same question again
+    (ADR-DEV-029). Returns one :class:`SplitFlag` per issue it acted on.
+    """
+    offered_ids = {slice_offer.external_id for slice_offer in splits_to_offer(board, issues)}
+    flags: list[SplitFlag] = []
+    for issue in issues:
+        labels = set(issue.labels)
+        if "type:epic" in labels or issue.has_open_pr or issue.has_branch:
+            continue
+        external_id = issue.external_id
+        if not external_id.isdigit():
+            continue
+        comments = board.issue_comments(str(external_id))
+        if any(SPLIT_MARKER in comment or ANSWERED_MARKER in comment for comment in comments):
+            continue
+        number = int(external_id)
+        reasons = large_slice_reasons(title=issue.title, body=issue.body)
+        self_flag = external_id in offered_ids
+        operator_ask = NEEDS_SPLIT_LABEL in labels
+        if not self_flag and not operator_ask:
+            continue  # the operator kept it whole; dev-org never offers a split
+        if self_flag:
+            board.add_issue_label(external_id, NEEDS_SPLIT_LABEL)
+        paragraph = _operator_ask_paragraph(number) if operator_ask else _offer_paragraph(number, reasons)
+        if propose is not None:
+            paragraph = paragraph + (
+                f" Read the proposed split below, then say yes with `dev-org approve {number}`."
+            )
+            result = propose_a_split(
+                board,
+                number,
+                propose=functools.partial(propose, external_id),
+                first_paragraph=paragraph,
+            )
+            status = "proposed" if result.posted else "flagged"
+        else:
+            post_split_note(
+                board,
+                number,
+                body=render_ask_split_note(number, proposal=None, first_paragraph=paragraph),
+            )
+            status = "flagged"
+        flags.append(SplitFlag(external_id=external_id, status=status, reasons=reasons))
+    return flags
+
+
+def _offer_paragraph(issue: int, reasons: Sequence[str]) -> str:
+    """The opening of a proactive split note: the counts the issue breaks."""
+    joined = "; ".join(reasons)
+    return f"**Needs you: a split.** #{issue} has too much work for one slice to finish: {joined}."
+
+
+def _operator_ask_paragraph(issue: int) -> str:
+    """The opening of the note for an issue the operator asked to split."""
+    return f"**Needs you: a split.** The operator asked for a split of #{issue}."
+
+
 # -- carrying a proposal out (BOARD-R30) -----------------------------------
 
 
@@ -1144,23 +1361,30 @@ __all__ = [
     "READY_LABEL",
     "SPLIT_MARKER",
     "ApproveResult",
+    "LargeSlice",
     "PartGroup",
     "SplitBoard",
     "SplitError",
+    "SplitFlag",
     "SplitPart",
     "SplitProposal",
     "build_surface_proposal",
     "carry_out_split",
+    "flag_split_needs",
     "labels_for_new_slice",
+    "large_slice_reasons",
     "newest_proposal",
     "parse_proposal_comment",
     "post_timeout_split_note",
     "proposal_from_dict",
     "proposal_to_dict",
+    "propose_a_split",
     "render_answered_comment",
+    "render_ask_split_note",
     "render_proposal_comment",
     "render_slice_body",
     "render_timeout_split_note",
     "split_slice_marker",
+    "splits_to_offer",
     "validate_proposal",
 ]
