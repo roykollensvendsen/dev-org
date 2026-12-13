@@ -178,9 +178,9 @@ by hand.
 | [surfaces/command-line.md](surfaces/command-line.md) | 14 | 36 | 2 | 30 | 6 | 1 |
 | [surfaces/commits-and-pull-requests.md](surfaces/commits-and-pull-requests.md) | 1 | 33 | 0 | 20 | 6 | 3 |
 | [surfaces/log.md](surfaces/log.md) | 20 | 14 | 3 | 16 | 3 | 1 |
-| [surfaces/tmux.md](surfaces/tmux.md) | 1 | 30 | 0 | 22 | 6 | 1 |
+| [surfaces/tmux.md](surfaces/tmux.md) | 1 | 31 | 0 | 22 | 6 | 1 |
 | [surfaces/voice.md](surfaces/voice.md) | 0 | 36 | 0 | 27 | 3 | 5 |
-| **All pages** | **43** | **316** | **5** | **172** | **53** | **24** |
+| **All pages** | **43** | **317** | **5** | **172** | **53** | **24** |
 <!-- counts:end -->
 
 ## The principles every page follows
