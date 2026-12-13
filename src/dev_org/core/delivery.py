@@ -230,6 +230,23 @@ class PartialReleaseGateway(Protocol):
 
 
 @runtime_checkable
+class IssueLabelGateway(Protocol):
+    """What marking an issue's own label needs from the gateway (t-GH-790).
+
+    The PR state a partial delivery leaves and the issue that waits are
+    different surfaces: the draft PR already carries ``needs:split``, but the
+    issue itself must carry it too, so the loop never re-picks an issue whose
+    split proposal waits for the owner (BOARD-R9, BOARD-R28). A gateway that
+    opens deliveries may lack the step; the runner then degrades and the
+    issue stays pickable, exactly as before.
+    """
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Add one label to an issue, leaving its other labels alone."""
+        ...
+
+
+@runtime_checkable
 class PrFinalizeGateway(Protocol):
     """What closing a merged delivery's issue needs from the gateway (GIT-R24).
 
@@ -989,6 +1006,12 @@ class DeliveryRunner:
                 task=task,
                 attempt=attempt,
             )
+            if outcome.kind == OUTCOME_PARTIAL:
+                self._mark_waiting_for_split(
+                    external_id=external_id,
+                    task=task,
+                    attempt=attempt,
+                )
         return {
             "task_id": task.id,
             "external_id": external_id,
@@ -1128,6 +1151,49 @@ class DeliveryRunner:
             }
         )
         return ""
+
+    def _mark_waiting_for_split(self, *, external_id: str, task: Task, attempt: Attempt) -> None:
+        """Mark a timed-out issue ``needs:split`` so the loop never re-picks it.
+
+        A partial (timeout) delivery keeps ``ready`` on the issue and only the
+        closed draft PR carries ``needs:split``, so without this the next fetch
+        re-picks the issue and the half-done work runs out of time again
+        (13 December: issue #754 was re-picked within thirteen minutes, and the
+        second delivery ended in a second). Tagging the issue itself hands the
+        selector its existing BOARD-R9 gate: an issue marked ``needs:split`` is
+        never picked until ``dev-org approve`` carries the split out. The step
+        is best-effort and anonymous (ADR-DEV-012): a gateway without the
+        issue-label operation leaves the issue pickable, exactly as before, and
+        a failed write is journaled, never a reason the delivery fails.
+        """
+        if not isinstance(self.gateway, IssueLabelGateway):
+            return
+        try:
+            self.gateway.add_issue_label(external_id, LABEL_NEEDS_SPLIT)
+        except Exception as error:  # noqa: BLE001 - a failed issue label must not fail the delivery
+            self._emit(
+                {
+                    "event_type": "delivery.split_wait_mark_failed",
+                    "task_id": task.id,
+                    "attempt_id": attempt.id,
+                    "external_id": external_id,
+                    "source": "dev-org",
+                    "occurred_at": datetime.now(UTC).isoformat(),
+                    "payload": {"error": str(error)},
+                }
+            )
+            return
+        self._emit(
+            {
+                "event_type": "delivery.split_wait_marked",
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {"label": LABEL_NEEDS_SPLIT},
+            }
+        )
 
     def promote_if_green(self, *, pr: str, outcome: AttemptOutcome, checks_passed: bool) -> bool:
         """Take dev-org's draft PR out of draft when every check passes (GIT-R20).
@@ -3335,6 +3401,7 @@ __all__ = [
     "DeliveryGateway",
     "DeliveryRunner",
     "EngineAdapter",
+    "IssueLabelGateway",
     "MergedGateway",
     "PartialReleaseGateway",
     "PrDraftGateway",

@@ -972,6 +972,18 @@ def propose_a_split(
     return post_split_note(board, issue, body=body)
 
 
+def waiting_for_split_reason(external_id: str) -> str:
+    """Why an issue carrying ``needs:split`` waits, and the exact way to answer.
+
+    BOARD-R9 and BOARD-R28 hold an issue that ran out of time (or that the
+    operator asked to split) until ``dev-org approve`` carries the newest
+    proposal out. This is the reason the readiness report names, ending with
+    the one command that answers it, so the operator knows what to do from
+    the line alone (GIT-R12, t-GH-790).
+    """
+    return f"it waits for the owner to answer its split: dev-org approve {external_id}"
+
+
 def splits_to_offer(board: CommentBoard, issues: Sequence[BoardIssue]) -> list[LargeSlice]:
     """The open deliveries dev-org should offer a split for, once each.
 
@@ -1387,4 +1399,5 @@ __all__ = [
     "split_slice_marker",
     "splits_to_offer",
     "validate_proposal",
+    "waiting_for_split_reason",
 ]
