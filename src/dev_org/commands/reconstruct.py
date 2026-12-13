@@ -23,6 +23,13 @@ def reconstruct(args: argparse.Namespace) -> int:
 
     It is an operator recovery action (section 3): it only appends to the
     durable log and never touches the board or the work.
+
+    Only dated records reach the durable projection (t-GH-617). Every genuine
+    loop and delivery event is stamped with its ``occurred_at``; an undated
+    line is an observation or a test journal, not a dated attempt event, and
+    must never be mirrored into the durable store as history. This keeps a
+    constructed-backlog journal (whose records carry no occurrence time) out of
+    the operator's durable log even if one ever reaches the live trace.
     """
     service._gate_privileged("reconstruct")
     del args
@@ -43,14 +50,16 @@ def reconstruct(args: argparse.Namespace) -> int:
             # Each trace record names the run identity it describes (or is
             # task-scoped when it has none); reconstruction preserves that so
             # an attempt's history is rebuilt under its own attempt (issue
-            # #193), never mixed into the whole task.
+            # #193), never mixed into the whole task. A record with no task id
+            # or no occurrence time is a non-attempt line (an observation or a
+            # test journal), so it is never mirrored into the durable store.
             service._event_from_trace(
                 r,
                 task_id=str(r.get("task_id") or ""),
                 attempt_id=str(r.get("attempt_id") or ""),
             )
             for r in records
-            if r.get("task_id") is not None
+            if r.get("task_id") is not None and r.get("occurred_at") is not None
         ]
         appended = store.reconstruct_events(events)
         total = len(events)
