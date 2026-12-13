@@ -21,6 +21,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service
@@ -90,6 +91,7 @@ class Facts:
     node: str | None = None
     ended: str | None = None
     used: str | None = None
+    cost: str | None = None
     branch: str | None = None
     commits: str | None = None
     checks: str | None = None
@@ -230,6 +232,76 @@ def _end_facts(events: list[Event], newest: Attempt) -> tuple[str | None, str | 
     return ended, used_text
 
 
+def _as_int(value: object) -> int | None:
+    """One integer from a payload, ``None`` when it did not carry one."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _as_decimal(value: object) -> Decimal | None:
+    """One price as a Decimal, ``None`` when it did not carry one."""
+    if isinstance(value, str):
+        try:
+            return Decimal(value)
+        except ArithmeticError:
+            return None
+    if isinstance(value, int) and not isinstance(value, bool):
+        return Decimal(value)
+    return None
+
+
+def _record_cost(payload: dict[str, object]) -> tuple[str, Decimal] | None:
+    """The money one usage record cost, or None when the cost is unknown.
+
+    LOG-R34: the cost of a record is its tokens times the price per million
+    that held for its model at that moment. A record with no tokens or no
+    price has an unknown cost, never 0, so its money is None and the sum
+    reports it as at least the known part.
+    """
+    tokens_in = _as_int(payload.get("tokens_in"))
+    tokens_out = _as_int(payload.get("tokens_out"))
+    price_in = _as_decimal(payload.get("price_per_million_in"))
+    price_out = _as_decimal(payload.get("price_per_million_out"))
+    if tokens_in is None or tokens_out is None or price_in is None or price_out is None:
+        return None
+    currency = payload.get("price_currency")
+    if not isinstance(currency, str) or not currency:
+        currency = "USD"
+    cost = (Decimal(tokens_in) * price_in + Decimal(tokens_out) * price_out) / Decimal(1_000_000)
+    return currency, cost
+
+
+def _issue_cost_line(events: list[Event]) -> str | None:
+    """The issue's cost summed over every session and phase (LOG-R34).
+
+    ``None`` means no usage record reached the log at all, so the row says
+    ``not reported yet`` or ``unknown`` like the ``used`` row. Otherwise the
+    cost is summed over every attempt and phase, failed sessions included; a
+    record with missing tokens or a missing price is unknown and never 0, so
+    it reads ``at least <money>`` when part of the cost is known and
+    ``unknown`` when none of it is.
+    """
+    usage = [
+        event.payload
+        for event in events
+        if event.event_type == "session.usage" and isinstance(event.payload, dict)
+    ]
+    if not usage:
+        return None
+    totals: dict[str, Decimal] = {}
+    known = 0
+    for payload in usage:
+        cost = _record_cost(payload)
+        if cost is None:
+            continue
+        currency, amount = cost
+        totals[currency] = totals.get(currency, Decimal(0)) + amount
+        known += 1
+    if not totals:
+        return "unknown"
+    line = log_core.format_money(totals)
+    return line if known == len(usage) else f"at least {line}"
+
+
 def _sign_facts(events: list[Event]) -> tuple[str | None, datetime | None]:
     """The newest event's line and the attempt's last sign of life."""
     if not events:
@@ -321,6 +393,10 @@ def _facts(store: Store | None, number: str) -> Facts:
         node=node,
         ended=ended,
         used=used,
+        # The cost is summed over every attempt and phase of the issue, not
+        # only the newest attempt's end, so failed sessions still count
+        # (LOG-R34).
+        cost=_issue_cost_line(store.events_for_task(task.id)),
         branch=delivery_core.delivery_branch(task.id),
         commits=None,
         checks=None,
@@ -526,6 +602,16 @@ def _used_line(facts: Facts) -> str:
     return "not reported yet"
 
 
+def _cost_line(facts: Facts) -> str:
+    """The ``cost`` row: what the issue cost, or the page's no-answer words (LOG-R34)."""
+    if facts.cost:
+        return facts.cost
+    attempt = facts.attempts[-1] if facts.attempts else None
+    if attempt is not None and attempt.ended_at is not None:
+        return "unknown"
+    return "not reported yet"
+
+
 def _waits_rows(issue: BoardIssue, page: _Page) -> list[str]:
     """The ``waits`` row: what it waits for, the issue shown as its own two lines."""
     blockers = board_core.open_dependencies(issue)
@@ -575,6 +661,7 @@ def _rows(issue: BoardIssue, facts: Facts, page: _Page) -> list[str]:
     if facts.attempts:
         lines.extend(_row("attempt", _attempt_line(facts), page.width))
         lines.extend(_row("used", _used_line(facts), page.width))
+        lines.extend(_row("cost", _cost_line(facts), page.width))
         lines.extend(_row("branch", facts.branch or "unknown", page.width))
         lines.extend(_row("commits", facts.commits or "none yet", page.width))
         lines.extend(_row("checks", facts.checks or "not run yet", page.width))

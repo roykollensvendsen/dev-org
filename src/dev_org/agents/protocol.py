@@ -8,10 +8,30 @@ this protocol.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from dev_org.state.models import Attempt, Checkpoint, Event, Task
+
+
+@dataclass(frozen=True)
+class SessionUsage:
+    """What one engine session used, reported to the core for journaling (LOG-R24/R34).
+
+    ``tokens_in``, ``tokens_out`` and ``request_id`` are the provider's own
+    figures (the engine's report, claimed); ``latency_ms`` is what dev-org's
+    own clock measured over the call (checked). A part the session did not
+    report stays ``None`` (unknown, never 0), the rule the log page already
+    follows for ``used``. The core journals the ``session.usage`` record from
+    this contract, so it never needs to know how a specific engine reports
+    usage (ADR-DEV-012).
+    """
+
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    latency_ms: int | None = None
+    request_id: str | None = None
 
 
 class Capabilities:
@@ -115,4 +135,4 @@ class AgentAdapter(Protocol):
         ...
 
 
-__all__ = ["AgentAdapter", "Capabilities", "EngineError", "ModelUnknownError"]
+__all__ = ["AgentAdapter", "Capabilities", "EngineError", "ModelUnknownError", "SessionUsage"]

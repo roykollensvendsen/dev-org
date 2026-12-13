@@ -37,6 +37,7 @@ from dev_org.agents.protocol import (
     DeliveryPartialError,
     EngineError,
     ModelUnknownError,
+    SessionUsage,
 )
 from dev_org.agents.session_steer import SessionSteer
 from dev_org.state import forms
@@ -216,6 +217,16 @@ class AcpAdapter:
         #: the adapter records so the durable log attributes that attempt's
         #: history to its own run instead of sharing the task's id.
         self._current_attempt_id: str | None = None
+        #: The usage one delivery session reported (LOG-R24/R34), read by the
+        #: core through :meth:`session_usage` so a session always journals its
+        #: record. ``None`` until a session ends and reports its figures (or
+        #: is measured to have reported nothing); it is reset each session so
+        #: a stale figure from an earlier run never leaks into the next one.
+        self._session_usage: SessionUsage | None = None
+        #: The monotonic moment a delivery session started, from which the
+        #: adapter measures the session's own latency (dev-org's clock, not
+        #: the engine's claim).
+        self._session_started: float | None = None
 
     def report_capabilities(self) -> Capabilities:
         """What this ACP engine supports, emulates, or lacks (section 4.1).
@@ -401,6 +412,11 @@ class AcpAdapter:
                 new = await self._new_session(conn, workspace)
                 attempt.engine_session_id = new.session_id
                 self._record_session(task, workspace)
+                # Reset the last session's usage and start this one's own
+                # clock before the first prompt, so the measured latency is
+                # this session's, never a stale figure (LOG-R24).
+                self._session_usage = None
+                self._session_started = time.monotonic()
                 text = f"Start task {task.id}: {task.title}\nMandate: {mandate}\nBudget: {budget}"
                 prompt_task = asyncio.create_task(
                     conn.prompt(
@@ -522,11 +538,17 @@ class AcpAdapter:
             else:
                 # No live session (a test double): poll on a fixed cadence.
                 await asyncio.sleep(5)
+            if session_done is not None:
+                # The session is done; take its own usage report so the one
+                # ``session.usage`` record of this session can carry it.
+                self._capture_prompt_usage(session_done)
             return self._finalize(task, workspace, git, base_sha=base_sha, touched=touched, attempt=attempt)
         # The budget ran out while the engine was still working: the delivery
         # is partial, never finished-looking. The produced commit and any
         # leftover engine work are preserved, and the runner is told to open a
         # draft PR with a split request instead of closing the issue.
+        if session_done is not None:
+            self._capture_prompt_usage(session_done)
         return self._finalize(
             task, workspace, git, base_sha=base_sha, touched=touched, budget_reached=True, attempt=attempt
         )
@@ -900,6 +922,46 @@ class AcpAdapter:
             raise EngineError(msg) from None
         return False
 
+    def _capture_prompt_usage(self, session_done: asyncio.Task[object]) -> None:
+        """Take a finished session's own usage report into ``self._session_usage``.
+
+        The ACP ``prompt`` result carries the provider's own token counts when
+        the engine reports them (``input_tokens``/``output_tokens``, LOG-R24);
+        dev-org's own clock measured the session's latency. Best-effort: a
+        session that ended without a result, or that reported no usage, leaves
+        the figures unknown rather than fabricated, and never raises into the
+        delivery (a usage failure never changes the work, A28).
+        """
+        usage = None
+        try:
+            response = session_done.result()
+            usage = getattr(response, "usage", None)
+        except Exception:  # noqa: BLE001 - a session with no result reports no usage
+            usage = None
+        tokens_in: int | None = None
+        tokens_out: int | None = None
+        if usage is not None:
+            tokens_in = _usage_int(getattr(usage, "input_tokens", None))
+            tokens_out = _usage_int(getattr(usage, "output_tokens", None))
+        latency_ms: int | None = None
+        if self._session_started is not None:
+            latency_ms = round((time.monotonic() - self._session_started) * 1000)
+        self._session_usage = SessionUsage(
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+            latency_ms=latency_ms,
+        )
+
+    def session_usage(self) -> SessionUsage | None:
+        """What the last delivery session reported it used, or None.
+
+        The core reads this after the engine session ends to journal one
+        ``session.usage`` record (LOG-R34). ``None`` stands for "no session has
+        ended and reported its figures"; the delivered engine reports its own
+        token counts through the ACP reply, and the latency is dev-org's clock.
+        """
+        return self._session_usage
+
     def deliver_message(
         self, message_id: str, sender: str, recipient: str, task_id: str, payload: str
     ) -> None:
@@ -1141,6 +1203,13 @@ class AcpAdapter:
         """Return artifacts, evidence, unresolved items, and next action."""
         msg = "result delivery lands with the pilot in #11"
         raise NotImplementedError(msg)
+
+
+def _usage_int(value: object) -> int | None:
+    """One integer part of a usage reply, ``None`` when it is not a number."""
+    if isinstance(value, bool):
+        return None
+    return value if isinstance(value, int) else None
 
 
 class OpenCodeApcAdapter(AcpAdapter):

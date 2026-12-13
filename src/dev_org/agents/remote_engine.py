@@ -26,7 +26,7 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.agents.protocol import EngineError
+from dev_org.agents.protocol import EngineError, SessionUsage
 
 if TYPE_CHECKING:
     from dev_org.state.models import Attempt, Task
@@ -154,6 +154,16 @@ class RemoteEngine:
         except Exception as error:  # noqa: BLE001 - any transport failure is a blockage
             msg = f"remote delivery session on {self.node_id} could not run: {error}"
             raise EngineError(msg) from None
+
+    def session_usage(self) -> SessionUsage | None:
+        """No local usage figure: the session ran on the node, not on this clock.
+
+        A remote delivery session runs inside the node's own dev-org, so the
+        local adapter has no token report or measured latency to vouch for; the
+        session still journaled its own record on the node. ``None`` keeps the
+        local record's usage unknown instead of fabricating it (LOG-R24).
+        """
+        return None
 
 
 def build_remote_delivery_line(*, workspace: str) -> str:
