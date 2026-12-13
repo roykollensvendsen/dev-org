@@ -207,6 +207,8 @@ Today: `dev-org start` and `deliver` lay the session `devorg` and a window
 for the issue. Each delivery still gets a session of its own as well,
 `devorg-t-GH-13`.
 
+**TMUX-R32** `target` dev-org lays out tmux only when the operator asks. No delivery, loop or start opens a tmux session or window, and no view runs, until the operator runs `dev-org attach` or `dev-org tmux --apply`. Then the rules on this page hold until the operator closes the session `devorg`; after that dev-org again opens nothing. A delivery with no tmux runs the same and writes the same log (TMUX-R28), and `dev-org follow` shows it. The owner asked for this on 13 December 2026: the windows had been of no use, while `follow` was. Today: every delivery opens a session and a window of its own, and on 13 December 38 windows kept views running that used about four processor cores (#769, #770).
+
 **TMUX-R2** `target` Window 0 is `status` and window 1 is `loop`, whatever
 `base-index` the operator has set. A delivery window is named by its issue
 number and sits at the index of that number. When that index is taken, as for
