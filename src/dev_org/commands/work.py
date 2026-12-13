@@ -58,7 +58,7 @@ def work(args: argparse.Namespace) -> int:
             ) from error
 
     def deliver(issue: service.BoardIssue) -> object:
-        return service._run_delivery(args, external_id=f"GH-{issue.external_id}")
+        return service.loop_deliver(args, issue)
 
     loop = service.BoardLoop(
         fetch=fetch,
