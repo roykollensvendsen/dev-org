@@ -420,8 +420,8 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--loop",), "keep choosing and delivering one issue per cycle", action="store_true"),
         Option(
             ("--interval",),
-            "seconds between loop cycles (default 60; 0 allowed for tests and scheduled runs)",
-            default=60,
+            "seconds between loop cycles (default from the settings; 0 allowed for tests and scheduled runs)",
+            default=None,
             kind="float",
         ),
         Option(
@@ -430,8 +430,8 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
         Option(
             ("--max-concurrent",),
-            "how many deliveries the loop may run at once (DEL-R15: default 2)",
-            default=2,
+            "how many deliveries the loop may run at once (DEL-R15: default from the settings)",
+            default=None,
         ),
     ),
     "workload": (

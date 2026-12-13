@@ -1,0 +1,291 @@
+"""The loop's limits, read from the settings' ``[limits]`` table (t-GH-696).
+
+Every limit the loop respects is a constant in the code today; this delivery
+reads the seven ``[limits]`` lines of ``~/.config/dev-org/config.toml`` so an
+operator can change them without a new version (DEL-R11). The acceptance:
+
+- AC1 — each of the seven lines is read from the ``[limits]`` table, and an
+  absent line keeps the value the table gives.
+- AC2 — a file that cannot be read, an unknown key or a value that does not
+  parse starts nothing, names the file, line and key, and exits 1.
+- AC3 — a temporary settings folder with ``attempt_time = "5m"`` shows an
+  attempt given 5 minutes.
+
+The pure parsing lives in ``core.limits``; ``service._load_limits`` owns the
+file read (ADR-DEV-012: the core never reaches into the filesystem). The
+delivery wires ``attempt_time`` into the attempt's engine budget.
+"""
+
+from __future__ import annotations
+
+import argparse
+from typing import TYPE_CHECKING
+
+import pytest
+
+from dev_org import cli, service
+from dev_org.core import limits
+from dev_org.core.delivery import DeliveryRunner
+from dev_org.gateway.service import OperationJournal
+
+if TYPE_CHECKING:
+    import pathlib
+
+#: The file name these pure tests hand the parser; the value is only carried on
+#: an error message, so a bare name keeps the tests portable and lint-clean.
+_PSEUDO_FILE = "config.toml"
+
+
+# -- parse_duration ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(("text", "expect"), [("5m", 300), ("90s", 90), ("2h", 7200)])
+def test_durations_parse_to_whole_seconds(text: str, expect: int) -> None:
+    """A duration is a whole number above zero followed by s, m or h (DEL-R11)."""
+    assert limits.parse_duration(text, key="attempt_time") == expect
+
+
+@pytest.mark.parametrize("bad", ["0m", "-3m", "fast", "5", "5x", "", "  "])
+def test_a_duration_that_does_not_parse_is_refused(bad: str) -> None:
+    """Anything not matched is a LimitsError, not a silent fallback (AC2)."""
+    with pytest.raises(limits.LimitsError):
+        limits.parse_duration(bad, key="attempt_time")
+
+
+# -- AC1: seven lines read, an absent line keeps the default -----------------
+
+
+def test_the_seven_lines_have_the_defaults_when_there_is_no_limits_table() -> None:
+    """A settings file with no ``[limits]`` table means every default (DEL-R11)."""
+    parsed = limits.parse_limits('[project]\nmodel = "a"\n', file=_PSEUDO_FILE)
+    assert parsed.look_every_s == 60
+    assert parsed.attempt_time_s == 30 * 60
+    assert parsed.attempts_per_issue == 3
+    assert parsed.running_at_once == 2
+    assert parsed.quiet_after_s == 10 * 60
+    assert parsed.local_checks_time_s == 30 * 60
+    assert parsed.checks_time_s == 60 * 60
+
+
+def test_seven_lines_are_all_read_from_the_table() -> None:
+    """Every one of the seven keys resolves to the settings' own value."""
+    table = (
+        "[limits]\n"
+        'look_every = "90s"\n'
+        'attempt_time = "40m"\n'
+        "attempts_per_issue = 4\n"
+        "running_at_once = 3\n"
+        'quiet_after = "15m"\n'
+        'local_checks_time = "45m"\n'
+        'checks_time = "2h"\n'
+    )
+    parsed = limits.parse_limits(table, file=_PSEUDO_FILE)
+    assert parsed.look_every_s == 90
+    assert parsed.attempt_time_s == 40 * 60
+    assert parsed.attempts_per_issue == 4
+    assert parsed.running_at_once == 3
+    assert parsed.quiet_after_s == 15 * 60
+    assert parsed.local_checks_time_s == 45 * 60
+    assert parsed.checks_time_s == 2 * 60 * 60
+
+
+def test_an_absent_line_keeps_only_its_own_default() -> None:
+    """A table that sets some lines leaves the others at their defaults."""
+    parsed = limits.parse_limits('[limits]\nattempt_time = "5m"\n', file=_PSEUDO_FILE)
+    assert parsed.attempt_time_s == 300
+    assert parsed.look_every_s == 60  # absent -> default
+    assert parsed.running_at_once == 2  # absent -> default
+    assert parsed.checks_time_s == 60 * 60  # absent -> default
+
+
+def test_an_empty_file_means_the_defaults() -> None:
+    """An empty settings file has no ``[limits]`` table, so every default holds."""
+    parsed = limits.parse_limits("", file=_PSEUDO_FILE)
+    assert parsed.attempt_time_s == 30 * 60
+    assert parsed.look_every_s == 60
+
+
+# -- AC2: an unknown key, an unparseable value, an unreadable file -----------
+
+
+def test_an_unknown_key_names_the_file_line_and_key() -> None:
+    """A key that is not one of the seven is refused with its location (AC2)."""
+    with pytest.raises(limits.LimitsError) as caught:
+        limits.parse_limits('[limits]\nattempt_timee = "5m"\n', file=_PSEUDO_FILE)
+    error = caught.value
+    assert error.file == _PSEUDO_FILE
+    assert error.line == 2
+    assert error.key == "attempt_timee"
+    assert error.is_unknown_key
+    assert _PSEUDO_FILE in str(error)
+    assert "line 2" in str(error)
+
+
+def test_an_unparseable_duration_names_the_file_line_and_key() -> None:
+    """A value that does not parse as a duration is refused with its location."""
+    with pytest.raises(limits.LimitsError) as caught:
+        limits.parse_limits('[limits]\nattempt_time = "fast"\n', file=_PSEUDO_FILE)
+    error = caught.value
+    assert error.file == _PSEUDO_FILE
+    assert error.line == 2
+    assert error.key == "attempt_time"
+    assert "attempt_time" in str(error)
+    assert "line 2" in str(error)
+
+
+def test_an_unparseable_count_names_the_file_line_and_key() -> None:
+    """A count that is not a positive whole number is refused with its location."""
+    with pytest.raises(limits.LimitsError) as caught:
+        limits.parse_limits('[limits]\nrunning_at_once = "two"\n', file=_PSEUDO_FILE)
+    assert caught.value.key == "running_at_once"
+    assert caught.value.line == 2
+    assert caught.value.file == _PSEUDO_FILE
+
+
+def test_a_settings_file_that_cannot_be_parsed_as_toml_is_refused() -> None:
+    """A file whose own TOML does not parse starts nothing and names the file."""
+    with pytest.raises(limits.LimitsError) as caught:
+        limits.parse_limits("[limits]\nattempt_time = =5m\n", file=_PSEUDO_FILE)
+    assert _PSEUDO_FILE in str(caught.value)
+
+
+def test_a_settings_file_that_cannot_be_read_names_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """An unreadable settings file is refused at the service boundary (AC2)."""
+    unreadable = tmp_path / "config.toml"
+    unreadable.mkdir()  # a directory cannot be read as text -> an OSError
+    monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", unreadable)
+    with pytest.raises(limits.LimitsError) as caught:
+        service._load_limits()  # noqa: SLF001 - direct service test
+    assert str(unreadable) in str(caught.value)
+    assert "cannot be read" in str(caught.value)
+
+
+def test_a_missing_settings_file_means_the_defaults(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """An absent settings file has no ``[limits]`` table, so every default holds.
+
+    A delivery already refuses a missing file for its missing ``[project]
+    model``; the limits reading treats an absent file as "no limits configured"
+    (DEL-R11's absent line), not as an unreadable one.
+    """
+    missing = tmp_path / "config.toml"
+    monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", missing)
+    loaded = service._load_limits()  # noqa: SLF001 - direct service test
+    assert loaded.attempt_time_s == 30 * 60
+    assert loaded.look_every_s == 60
+
+
+def test_the_work_command_starts_nothing_and_exits_one_on_a_bad_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys
+) -> None:
+    """A bad settings file stops ``dev-org work`` before the first look (AC2).
+
+    ``work`` reads the ``[limits]`` table before it fetches the board, so an
+    unknown key is refused by naming the file, line and key and returning 1 —
+    nothing is started. The loop's label step is the only side effect before
+    the read, so it is set aside for the test.
+    """
+    settings = tmp_path / "config.toml"
+    settings.write_text('[limits]\nattempt_timee = "5m"\n', encoding="utf-8")
+    monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", settings)
+    monkeypatch.setattr(service, "_ensure_loop_labels", lambda _repo: None)
+
+    args = argparse.Namespace(
+        repo="owner/repo",
+        loop=False,
+        interval=None,
+        max_concurrent=None,
+        max_cycles=None,
+        dry_run=False,
+    )
+    code = cli.work(args)
+
+    assert code == 1
+    out = capsys.readouterr().out
+    assert str(settings) in out  # the refusal names the file
+    assert "attempt_timee" in out  # ... and the key
+    assert "line 2" in out  # ... and the line
+
+
+# -- AC3: attempt_time = "5m" in a temporary settings folder -----------------
+
+
+def test_a_temporary_settings_folder_with_attempt_time_gives_that_budget(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """``attempt_time = "5m"`` in a temp settings folder gives the attempt 300 s."""
+    settings = tmp_path / "config.toml"
+    settings.write_text('[limits]\nattempt_time = "5m"\n', encoding="utf-8")
+    monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", settings)
+    loaded = service._load_limits()  # noqa: SLF001 - direct service test
+    assert loaded.attempt_time_s == 300
+
+
+def test_the_delivery_runner_is_given_the_attempt_time_from_the_settings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """AC3 end to end: the attempt's engine budget comes from the settings.
+
+    ``attempt_time`` flows from the ``[limits]`` table into the
+    ``DeliveryRunner.engine_budget_s``, so an attempt in a settings folder that
+    names ``attempt_time = "5m"`` is given five minutes.
+    """
+    settings = tmp_path / "config.toml"
+    settings.write_text(
+        '[project]\nmodel = "engy/test-model"\n[limits]\nattempt_time = "5m"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", settings)
+
+    recorded: dict[str, object] = {}
+
+    class RecordingRunner(DeliveryRunner):
+        """A runner double: records its bindings, delivers nothing."""
+
+        def __init__(self, **kwargs: object) -> None:
+            recorded.update(kwargs)
+            super().__init__(**kwargs)  # type: ignore[arg-type]
+
+        def deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
+            del external_id, attempt_id
+            return {"external_id": "GH-1", "pr": "PR-1", "branch": "devorg-branch"}
+
+    monkeypatch.setattr(service, "DeliveryRunner", RecordingRunner)
+    _wire_delivery_entry(monkeypatch, tmp_path)
+
+    args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
+    assert service._run_delivery(args, external_id="GH-77") == 0  # noqa: SLF001 - direct entry test
+    assert recorded["engine_budget_s"] == 300
+
+
+# ---------------------------------------------------------------------------
+
+
+def _wire_delivery_entry(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
+    """Point the delivery entry's outside world at doubles (t-GH-615, t-GH-436)."""
+    pem = tmp_path / "dev-org-app.pem"
+    pem.write_text("pem")
+    monkeypatch.setattr(service, "PEM_FILE", pem)
+    monkeypatch.setattr(service, "_read_key", staticmethod(lambda _name: "1234"))
+
+    class DummyAdapter:
+        """The minimal delivery gateway surface the entry touches."""
+
+    monkeypatch.setattr(service, "GitHubAdapter", staticmethod(lambda **_: DummyAdapter()))
+    monkeypatch.setattr(service, "_durable_operation_journal", staticmethod(OperationJournal))
+
+    def make_engine(**kwargs: object) -> object:  # noqa: ARG001 - the engine is not exercised
+        return object()
+
+    monkeypatch.setattr(service, "OpenCodeApcAdapter", staticmethod(make_engine))
+    monkeypatch.setattr(service, "_durable_event_sink", staticmethod(lambda: None))
+    monkeypatch.setattr(service, "_apply_tmux_view", staticmethod(lambda **_: None))
+    monkeypatch.setattr(
+        service, "_record_session_start", staticmethod(lambda _start=None, _durable=None, **_: None)
+    )
+    keys = tmp_path / "keys.env"
+    keys.write_text("ENGY_API_KEY=sk-engy\n", encoding="utf-8")
+    monkeypatch.setattr(service, "KEYS_FILE", keys)
