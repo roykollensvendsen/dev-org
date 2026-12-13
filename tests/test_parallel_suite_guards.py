@@ -82,9 +82,7 @@ def test_operator_log_guard_is_active_in_this_worker(tmp_path, monkeypatch):
 def _write_probe_in(tmp_dir: pathlib.Path) -> pathlib.Path:
     tmp_dir.mkdir(exist_ok=True)
     probe = tmp_dir / "probe_guard.py"
-    probe.write_text(
-        _PROBE.replace("__TESTS_DIR__", str(ROOT / "tests")), encoding="utf-8"
-    )
+    probe.write_text(_PROBE.replace("__TESTS_DIR__", str(ROOT / "tests")), encoding="utf-8")
     return probe
 
 
