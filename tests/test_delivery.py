@@ -2250,6 +2250,35 @@ def test_a_pr_body_with_a_fault_is_never_sent(workspace: pathlib.Path) -> None:
     assert len(git.bodies) == 0
 
 
+def test_a_complete_pr_body_passes_the_pr_body_check(workspace: pathlib.Path) -> None:
+    """GIT-R13: dev-org's real complete body passes CI's pr-body check, not just the refusal.
+
+    The pre-open gate runs ``scripts/check_pr_body.py`` on the body the runner
+    built. The refusal path is proven by the fault test above; this pins the
+    success path, which the other delivery tests never exercise because their
+    workspaces carry no ``scripts/check_pr_body.py`` (the gate then silently
+    no-ops). With the real script present, a complete delivery's body must open
+    a PR — never be refused — so a regression in the body's layout that makes
+    even a good body fail (a missing Made by line, a reopening of ``## Risk``)
+    is caught.
+    """
+    _workspace_with_pr_body_check(workspace)
+    # The gate's script is real, tracked work on the base; commit it so the
+    # delivery's unfinished-work guard sees no untracked file to refuse over.
+    _git(workspace, "add", "scripts")
+    _git(workspace, "commit", "-q", "-m", "test: carry the pr-body gate on the base")
+    runner, git = _make_runner(workspace)
+
+    result = runner.deliver(external_id="GH-77")
+
+    # The gate ran (the script was present) and let the delivery through.
+    assert result["pr"] == "PR-1"
+    body = git.bodies[next(iter(git.bodies))]
+    assert f"- Made by: unknown, unknown, session {runner.session_id}." in body
+    assert "## Risk" not in body
+    assert body.rstrip().endswith("Closes #77")
+
+
 def test_the_engine_report_dir_is_ignored_by_the_repository_itself() -> None:
     """The guard runs where the report is written: the repo must ignore .devorg/.
 
