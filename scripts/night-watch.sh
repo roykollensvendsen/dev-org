@@ -161,19 +161,25 @@ live_watch_pids() {
     # pick the subshell as the "cycler" (issue #601, 2026-12-12: every watch
     # start retired itself exactly this way, at any nesting depth). Capture
     # the pid set through a temp file so no pgrep-shaped subshell exists at
-    # scan time, and then drop every candidate that is our own pid or any
-    # descendant of it — real other generations have a different ancestor.
+    # scan time, and keep this process's own pid in the set so it can win the
+    # election (issue #744): dropping self let any older do_wait parent win
+    # and a fresh watch retire itself, so no generation ever ran the cycle.
+    # Of the matching processes only our own descendants are dropped — a
+    # pgrep-shaped subshell, which inherits our command line, would otherwise
+    # be elected as the newest pid; a real other generation has a different
+    # ancestor.
     local self=$$ me p tmp
     tmp="${TMPDIR:-/tmp}/devorg-nw.$$.$RANDOM"
     pgrep -f "$NIGHT_WATCH_PATTERN" 2>/dev/null > "$tmp"
     while IFS= read -r me; do
         [ -z "$me" ] && continue
-        [ "$me" = "$self" ] && continue
-        p=$me
-        while [ -n "$p" ] && [ "$p" != 1 ] && [ "$p" != "$self" ]; do
-            p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
-        done
-        [ "$p" = "$self" ] && continue
+        [ "$me" = "$self" ] || {
+            p=$me
+            while [ -n "$p" ] && [ "$p" != 1 ] && [ "$p" != "$self" ]; do
+                p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
+            done
+            [ "$p" = "$self" ] && continue   # a pgrep-shaped subshell of ours: not a generation
+        }
         printf '%s\n' "$me"
     done < "$tmp"
     rm -f "$tmp"
@@ -214,10 +220,10 @@ dedupe_watch() {
     [ "${NIGHT_WATCH_NO_DEDUPE:-0}" = "1" ] && return 0
     local cyl p
     cyl=$(the_cycler_pid)
-    [ -n "$cyl" ] || return 0            # no other watch: this one is on its own
+    [ -n "$cyl" ] || return 0            # a pgrep scan found no generation at all: run alone
     if [ "$cyl" != "$WATCH_PID" ]; then
         log "not the cycler (cycler is pid $cyl); retiring this duplicate generation"
-        exit 0                           # a do_wait parent: retire cleanly
+        exit 0                           # an older do_wait parent wins: retire cleanly
     fi
     for p in $(live_watch_pids); do
         [ "$p" = "$WATCH_PID" ] && continue
