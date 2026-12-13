@@ -15,6 +15,8 @@ in production and in a test, and the view's words come from
 
 from __future__ import annotations
 
+import os
+import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
@@ -22,6 +24,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, cli_view, service
 from dev_org.commands import health as _health
 from dev_org.core import board as board_core
+from dev_org.core.tmux_views import ViewLoop, in_place_frame, render_overview
 
 if TYPE_CHECKING:
     import argparse
@@ -530,8 +533,31 @@ def status(args: argparse.Namespace) -> int:
     YOU follow in that order, each with its count, every open issue that is
     not an epic in exactly one block; and last, what waits on the operator,
     each item ending with the command that answers it.
+
+    With ``--watch`` the same overview runs as one process (window 0 of the
+    ``devorg`` session, TMUX-R13): it reads the trace only from where it last
+    stopped, redraws the view in place on its own cadence, and never starts a
+    fresh ``dev-org status`` every round (t-GH-769).
     """
+    if getattr(args, "watch", None):
+        return _watch()
     del args
+    lines, show_hint = _overview_lines(service._read_trace_records(service.CONFIG_DIR / "follow.jsonl"))
+    if show_hint:
+        cli_shell.hint("nothing runs and nothing is ready: mark an issue ready on the board")
+    for line in lines:
+        cli_shell.result(line)
+    return 0
+
+
+def _overview_lines(trace_records: list[dict[str, object]]) -> tuple[list[str], bool]:
+    """The status rows and whether to hint that nothing runs and nothing is ready.
+
+    Shared by the one-shot command and the ``--watch`` loop, so both draw the
+    same screen. ``trace_records`` is the trace the caller already read — whole
+    for a one-shot, only-new for a refresh — so the expensive 147k-line trace
+    read is the caller's choice (t-GH-769).
+    """
     now = _now()
     repo = "roykollensvendsen/dev-org"
     board_ok, board_error = True, ""
@@ -586,17 +612,43 @@ def status(args: argparse.Namespace) -> int:
     # The most recent refused delivery, read from the same trace the health
     # view reads (t-GH-615): after a quiet night the operator sees the cause
     # and the exact next step, not a vanished log line.
-    lines.extend(
-        _refusal_lines(
-            view,
-            records=service._read_trace_records(service.CONFIG_DIR / "follow.jsonl"),
-        )
-    )
+    lines.extend(_refusal_lines(view, records=trace_records))
 
-    if not blocks["running"] and picked is None:
-        cli_shell.hint("nothing runs and nothing is ready: mark an issue ready on the board")
-    for line in lines:
-        cli_shell.result(line)
+    return lines, (not blocks["running"] and picked is None)
+
+
+def _watch() -> int:
+    """``dev-org status --watch``: the overview as one process, drawn in place.
+
+    Window 0 of the ``devorg`` session uses this (TMUX-R13): one process that
+    reads the trace only from where it stopped (``_TraceTail``), renders the
+    overview to the pane and redraws it in place on the TMUX-R12 cadence, and
+    never starts a fresh ``dev-org status`` — each restart re-loading the whole
+    program, the whole trace and the database (t-GH-769).
+    """
+    tail = service._TraceTail(service.CONFIG_DIR / "follow.jsonl")
+    first = True
+
+    def refresh() -> bool:
+        nonlocal first
+        lines, _show_hint = _overview_lines(tail.read())
+        try:
+            size = os.get_terminal_size(sys.stdout.fileno())
+        except OSError:
+            size = None
+        if size is None:
+            # Not a terminal: the overview cannot be redrawn in place, so print
+            # it once like the one-shot command rather than busy-wait.
+            for line in lines:
+                cli_shell.result(line)
+            return False
+        drawn = render_overview(lines, height=size.lines, read_at=datetime.now().astimezone())
+        sys.stdout.write(in_place_frame(drawn, clear=first))
+        sys.stdout.flush()
+        first = False
+        return True
+
+    ViewLoop(refresh).run()
     return 0
 
 

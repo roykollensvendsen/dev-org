@@ -341,7 +341,14 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--client",), "dashboard, mcp, or voice", dest="client_type"),
         Option(("--session",), "the session id to revoke", dest="session_id"),
     ),
-    "status": (),
+    "status": (
+        Option(
+            ("--watch",),
+            "keep refreshing the overview in place on this command's cadence (the devorg tmux window 0)",
+            action="store_true",
+            dest="watch",
+        ),
+    ),
     "show": (
         _NARROW,
         _REPO,
