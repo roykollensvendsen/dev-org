@@ -19,7 +19,7 @@ from dev_org.commands import attach as _attach_cmd
 from dev_org.commands.tmux import _tmux_state
 from dev_org.core import tmux_views
 from dev_org.core.log import make_record
-from dev_org.core.tmux_sessions import DEVORG_TMUX_SERVER, TmuxSessions
+from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.store import InMemoryStore
@@ -301,12 +301,14 @@ def test_the_pane_command_seeds_the_deliverys_context() -> None:
     assert "verified:" in panel  # the independently verified result line
 
 
-def test_one_reconciler_creates_a_seeded_session_on_cold_start(tmp_path, monkeypatch) -> None:
-    """A fresh socket and empty trace still get a devorg- session, from the start.
+def test_cold_start_delivery_opens_no_tmux_until_the_operator_asks(tmp_path, monkeypatch) -> None:
+    """A fresh socket and empty trace lay out nothing until the operator asks.
 
-    The automatic attach drives the same reconciler as ``tmux --apply``; given
-    a recorded session start it creates the session whose pane is seeded with
-    the delivery's context even though no progress has been traced yet.
+    TMUX-R32 — a starting delivery is an *automatic* path: it opens no tmux
+    session or window and starts no view until the operator has asked (the one
+    ``devorg`` session exists and is dev-org's). On a cold start no such
+    session is open, so the seeded row that would drive a ``devorg-<task>``
+    session is reconciled nowhere — the reconciler is gated, not the row.
     """
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     fake = FakeTmux()
@@ -314,18 +316,8 @@ def test_one_reconciler_creates_a_seeded_session_on_cold_start(tmp_path, monkeyp
 
     names = cli._apply_tmux_view(start=_start())  # noqa: SLF001 - direct helper test
 
-    assert names == ["devorg-t-GH-95"]
-    assert "devorg-t-GH-95" in fake.sessions
-    assert "devorg" in fake.sessions  # the single frame session, no devorg-<task> (TMUX-R1)
-    created = [
-        c
-        for c in fake.commands
-        if c[0:2] == ["tmux", "new-session"] or c[0:4] == ["tmux", "-L", DEVORG_TMUX_SERVER, "new-session"]
-    ]
-    assert len(created) == 2  # the `devorg` frame and the seeded delivery session
-    assert names[0] in str(fake.commands)
-    assert "opencode" in str(fake.commands)
-    assert "acme/m1" in str(fake.commands)
+    assert names == []
+    assert fake.sessions == set()  # no devorg frame, no devorg-<task> session
 
 
 # ---------------------------------------------------------------------------

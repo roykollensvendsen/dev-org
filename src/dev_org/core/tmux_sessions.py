@@ -444,6 +444,22 @@ class TmuxSessions:
         code, _ = self.run(["tmux", "has-session", "-t", f"={DEVORG}"])
         return code == 0
 
+    def operator_asked(self) -> bool:
+        """Whether the operator has asked dev-org to lay out tmux (TMUX-R32).
+
+        True only when the one ``devorg`` session exists and carries dev-org's
+        ownership mark (``@devorg``). The explicit ask commands — ``dev-org
+        attach`` and ``dev-org tmux --apply`` — are the only things that make
+        it true; an automatic delivery, the loop, and ``dev-org start`` open
+        no tmux session or window while it is False (TMUX-R32). Closing the
+        ``devorg`` session (or its server) makes it False again, so dev-org
+        opens nothing until it is asked again. It is never True for an
+        operator's own ``devorg`` session (TMUX-R25): dev-org lays nothing
+        into a session it did not mark. Bound to this instance's server, so a
+        path counts only the session on the server it actually lays into.
+        """
+        return self.devorg_owned()
+
     def close_delivery_window(self, issue: int) -> list[str]:
         """Close one delivery window of dev-org's own; return diagnostics.
 

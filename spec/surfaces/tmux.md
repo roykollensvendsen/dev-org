@@ -204,8 +204,9 @@ for each delivery. Where a rule gives no "Today:" of its own, the table under
 named `devorg` must exist on it. Only `dev-org start`, `deliver` and `attach`
 may start a tmux server, and they create the session. See TMUX-E1.
 Today: `dev-org start` and `deliver` lay the session `devorg` and a window
-for the issue. Each delivery still gets a session of its own as well,
-`devorg-t-GH-13`.
+for the issue, and they do so only when the operator has asked and the
+`devorg` session is still open (TMUX-R32). Each delivery still gets a
+session of its own as well, `devorg-t-GH-13`.
 
 **TMUX-R32** `target` dev-org lays out tmux only when the operator asks. No delivery, loop or start opens a tmux session or window, and no view runs, until the operator runs `dev-org attach` or `dev-org tmux --apply`. Then the rules on this page hold until the operator closes the session `devorg`; after that dev-org again opens nothing. A delivery with no tmux runs the same and writes the same log (TMUX-R28), and `dev-org follow` shows it. The owner asked for this on 13 December 2026: the windows had been of no use, while `follow` was. Today: every delivery opens a session and a window of its own, and on 13 December 38 windows kept views running that used about four processor cores (#769, #770).
 
@@ -227,6 +228,17 @@ session `devorg` has one window for it, named `lead`, at the first free index
 above 99. It shows the words the lead session received and its replies, drawn
 from the log. Closing the window stops nothing.
 Today: no command starts a lead session, so no window shows one.
+
+**TMUX-R32** `target` dev-org lays out tmux only when the operator asks. A
+delivery, the loop and `dev-org start` open no tmux session or window and
+start no view, unless the operator has run `dev-org attach` or `dev-org tmux
+--apply` and the one `devorg` session is still open. Once asked, deliveries
+get their windows as before; once the operator closes the `devorg` session,
+dev-org opens nothing again. The two ask commands are the only things that
+mark the ask. See TMUX-E11.
+Today: `dev-org start` and `deliver` lay the session and the issue's window,
+and the loop keeps them in order, only while an ask is open — `dev-org`
+attach or `dev-org tmux --apply` — with the `devorg` session still dev-org's.
 
 **TMUX-R4** `target` A window's name never changes and never carries state.
 State lives in tmux options and in the mark the status line draws. Today: in
@@ -493,8 +505,9 @@ moment of the change. See TMUX-E1, TMUX-E9, TMUX-E16 and TMUX-E17.
 puts the session in order at least every 5 seconds. It never starts a tmux
 server by itself. A window the operator closed comes back only for a reason:
 its state changed, or `dev-org attach` asked for it. A whole session that was
-closed comes back at once, as TMUX-R22 says. Today: tmux is set up
-only when a delivery starts, or with `dev-org tmux --apply`. See TMUX-E18.
+closed comes back at once, as TMUX-R22 says. Today: tmux is set up and kept
+in order only when the operator has asked — `dev-org attach` or
+`dev-org tmux --apply` — and the `devorg` session is still open (TMUX-R32). See TMUX-E18.
 
 **TMUX-R24** `target` The start or end of one delivery never changes another
 delivery's window. Today: each start removes every other `devorg-` session,

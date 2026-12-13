@@ -2565,9 +2565,19 @@ def _apply_tmux_view(
     TMUX-R2). Best-effort and silent on no work: a failure to reconcile (no
     trace, no tmux, no rows) never stops a delivery. Returns the names that
     were reconciled.
+
+    TMUX-R32 — this is the *automatic* path (a delivery starting, ``dev-org
+    start``): it lays out nothing until the operator has asked. It is gated on
+    ``operator_asked()``, the one ``devorg`` session being open and dev-org's
+    own; ``dev-org attach`` and ``dev-org tmux --apply`` are the explicit ask
+    commands and are not gated here. Once the operator asks, deliveries get
+    their windows as before, and once the ``devorg`` session is closed the
+    gate closes again.
     """
     sessions: list[str] = []
     try:
+        if not TmuxSessions().operator_asked():
+            return sessions
         names, diagnostics = _reconcile_tmux(rows or [], start=start)
         diagnostics.extend(_ensure_tmux_frame(start))
     except OSError:
@@ -2678,16 +2688,25 @@ def _tmux_tick() -> None:
     closing windows whose deliveries were cleaned up. It never starts a tmux
     server itself (TMUX-R1, TMUX-R23): when none is up it leaves the session
     alone, and a tmux refusal is a diagnostic, never an error.
+
+    TMUX-R32 — the loop lays out tmux only when the operator has asked. It
+    therefore also does nothing while the one ``devorg`` session is not open
+    and dev-org's own (``operator_asked()`` is False): the session the loop
+    would keep in order comes into existence only via ``dev-org attach`` or
+    ``dev-org tmux --apply``. Once the operator closes that session, the tick
+    lays out nothing again.
     """
     if not _tmux_server_up():
         return
-    issues = _tmux_tick_issues()
     service_bound = TmuxSessions(
         window_commands={
             "status": _overview_view_command(),
             "loop": _log_window_command(),
         }
     )
+    if not service_bound.operator_asked():
+        return
+    issues = _tmux_tick_issues()
     _windows, diagnostics = service_bound.reconcile(issues)
     for diagnostic in diagnostics:
         print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
