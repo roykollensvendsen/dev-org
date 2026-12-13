@@ -131,6 +131,25 @@ class GatewayService:
         """Fetch changed issues from the board, for reconciliation."""
         return self.board.fetch_changes()
 
+    def pull_request_reviews(self, *, branch: str) -> list[dict[str, object]]:
+        """The reviews of the open pull request on a delivery branch (GIT-R28).
+
+        Resolves the pull request through the Git adapter's own idempotent
+        ``find_pr`` (a branch without an open PR returns nothing), then reads
+        its reviews through the merge adapter, so the delivery can feed an
+        operator's request-for-changes into the next attempt on the same
+        branch. A gateway whose Git adapter cannot read reviews returns
+        nothing rather than raising: no review evidence means no amendment.
+        """
+        pr = self.git.find_pr(branch=branch)
+        if pr is None:
+            return []
+        try:
+            reviews = self._merge_adapter().pr_reviews(pr=pr)
+        except AttributeError, RuntimeError:
+            return []
+        return list(reviews)
+
     # -- merge surface (t-GH-266) -------------------------------------------
 
     def list_open_prs(self) -> list[Mapping[str, object]]:
