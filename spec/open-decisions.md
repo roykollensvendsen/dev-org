@@ -12,7 +12,7 @@ depend on it (GEN-R3). So a decision you leave alone blocks nothing.
 
 This page only collects. Each decision is stated in full on its own page,
 with the rules and examples that depend on it, and that page is the one to
-change. 57 decisions on nine pages are open, and one choice has no page of
+change. 55 decisions on nine pages are open, and one choice has no page of
 its own yet. The owner settled 18 more on 4 December 2026, in the twelve
 that change the operator's day most. They are listed at the end. The story
 and the status page have no decisions of their own.
@@ -43,7 +43,6 @@ depends on it.
 | Decision | Question | Default | Alternative |
 |---|---|---|---|
 | [OD-BOX-1](black-box.md) | Whether dev-org has a web dashboard in this generation | No; the live picture is `dev-org status`, the tmux session `devorg` and the board, and all three fit a phone | A read-only page in a browser that shows the overview and the log, for the phone |
-| [OD-BOX-2](black-box.md) | How many projects one hub serves | One; a second project in the settings is refused, and every view shows one project | Several projects on one hub, for what the owner calls "our projects", each with its own board, branches and limits; every view then names the project of each issue |
 
 ### The command line
 
@@ -67,7 +66,6 @@ after Ctrl-C (LOG-R19) are first guesses the log page owns, not decisions.
 | [OD-LOG-3](surfaces/log.md) | Whether supervision actions are events | Yes: `merged` with who and under which rule, `loop stopped` and `loop started`, `LOOP PAUSED`, `cleaned up` | Supervision stays a script outside the product, with its own text file, as today |
 | [OD-LOG-4](surfaces/log.md) | Whether messages between roles are events | No; only what waits on the operator is an event, `NEEDS YOU`; messages stay with `send`, `inbox` and `thread` | Events for a message sent and a message read, as today |
 | [OD-LOG-5](surfaces/log.md) | What an `edited` line rests on | The engine's report of each edit, marked `(claimed)` | dev-org's own look at the working tree, as today: checked, counting files |
-| [OD-LOG-6](surfaces/log.md) | How the log shows more than one project | A view shows one project, named on line 2, chosen as `dev-org status` chooses it | One view of every project, with each issue written `shop#13` |
 
 ### tmux
 
@@ -197,7 +195,6 @@ settled, and the open ones are written to agree with it.
 - **Words that reach a delivery.** OD-GIT-9 passes the operator's review to a delivery as words, the way `dev-org say` does. Its alternative leaves `dev-org say` as the only way.
 - **Whose layout and rules.** OD-GIT-3, settled again on 11 December, gives one layout to a person's session and to dev-org. OD-GIT-7, whose rules apply in another project, asks the same question: where dev-org's own rules stop.
 - **Clock and width everywhere.** OD-CLI-4 sets the clock and OD-CLI-3 the narrow form for every page, the log included. The log page has no decision of its own on either.
-- **One project or several.** OD-BOX-2 decides how many projects a hub serves, and OD-LOG-6 how the log shows more than one. The alternative of OD-LOG-6 matters only if a hub serves several.
 
 ## Settled by the owner
 
@@ -225,6 +222,12 @@ On 11 December 2026 the owner settled three more, and reopened OD-BOARD-5:
 14. **Who switches to a new generation** ([OD-GEN-3](generations.md)). The owner, every time. A new generation never switches itself.
 15. **Which session leads the words lane** ([OD-VOICE-5](surfaces/voice.md)). One OpenCode lead session, reached over its own HTTP surface, as the code builds it.
 16. **How news of a need reaches the phone** ([OD-VOICE-7](surfaces/voice.md)). dev-org hands the bridge one news item, as the code builds it on dev-org's side.
+
+On 13 December 2026 the owner settled two more, in
+[ADR-DEV-030](../decisions/ADR-DEV-030-project-hubs-under-a-parent-org.md):
+
+17. **How many projects one hub serves** ([OD-BOX-2](black-box.md)). One, as the default says. More projects are more hubs, under a small parent, and each hub can run on a place the owner chooses.
+18. **How the log shows more than one project** ([OD-LOG-6](surfaces/log.md)). Both: a hub's views show its one project, and the parent's views write each issue as `shop#13`.
 
 Three of these ask something more of the owner later: the money cap of a
 generation's budget (OD-GEN-5), the new repository for a fresh build

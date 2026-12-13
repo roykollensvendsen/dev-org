@@ -378,6 +378,23 @@ money budget. What it needs from a person reaches the operator as one
 notice naming the action, and the session ends instead of waiting. Today:
 an outside session finds and fixes the cause by hand (#729, #284).
 
+**DEL-R60** `target` The owner decides what each place may run: hubs,
+sessions, or both. No place is fixed to one role. A move or a start that
+breaks the owner's setting is refused, and says which setting. A hub's keys
+go to a TEE machine only after its attestation is checked. A hub is never
+ended to hold a money cap; near the cap it is moved, or the owner is told.
+A hub's log is copied to another place as it is written. Today: one hub, on
+the owner's laptop (ADR-DEV-030).
+
+**DEL-R61** `target` A session, a group of sessions, a hub and the whole
+organisation can be moved to another machine with one command, and only one
+copy of each runs at a time. A session moves at a checkpoint between engine
+turns, with its work pushed and a handover note written. A hub moves at a
+cycle boundary, with its log. When a machine stops answering, its leases run
+out and its hubs and sessions start elsewhere the same way, and the
+operator is told what was lost. Today: nothing moves; a delivery stays where
+it started (ADR-DEV-030).
+
 **DEL-R48** `target` A request to stop the loop must say who made it. The
 request records the command, the user and the time, and `loop stopped`
 names them: `the operator asked with dev-org stop at 09:26:10`. A test, a
@@ -858,7 +875,8 @@ rented node only behind a switch that is off, and the node's commit never
 reaches the hub. See DEL-E19.
 
 **DEL-R57** `target` Work on a rented node must stay off until the operator
-switches it on with a money cap. A run the cap does not cover is refused
+switches it on with a money cap. A hub on a rented machine is the exception
+of DEL-R60: it holds keys and is never ended to hold a cap. A run the cap does not cover is refused
 before it starts, and never runs on `local` instead. What a node sends back
 is checked on the hub before anything is pushed. When an attempt there ends,
 by time or otherwise, the engine there ends too. A rented machine with no
