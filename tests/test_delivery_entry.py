@@ -428,7 +428,7 @@ def _entry(  # noqa: PLR0913 - the entry's fixed doubles plus settings: model, o
         captured["engine"] = kwargs
         return object()
 
-    monkeypatch.setattr(cli, "OpenCodeApcAdapter", staticmethod(make_engine))
+    monkeypatch.setattr(cli, "make_engine", staticmethod(make_engine))
     monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
     monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda **_: None))
     monkeypatch.setattr(
@@ -633,3 +633,46 @@ def test_a_delivery_with_a_provider_less_model_is_refused(
     out = capsys.readouterr().out
     assert "no engine platform" in out
     assert "deepseek-v4-flash" in out
+
+
+def test_a_delivery_an_unknown_engine_kind_is_refused_before_a_lease_is_claimed(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An engine kind the factory does not know is refused by name (t-GH-347).
+
+    Engine choice is the caller's decision; ``DEVORG_ENGINE=space-laser`` is a
+    concrete refusal before any lease is claimed, never a silent fallback to
+    the default local engine. The factory's own unknown-kind refusal is proven
+    in test_sandbox_engine.py; this proves the delivery entry reads the switch
+    and refuses before wiring an engine.
+    """
+    args, captured, _ = _entry(monkeypatch, tmp_path, settings_model="engy/settings-model")
+    monkeypatch.setenv("DEVORG_ENGINE", "space-laser")
+
+    assert cli._run_delivery(args, external_id="GH-77") == 1  # noqa: SLF001 - direct entry test
+
+    assert "engine" not in captured  # no adapter was constructed
+    out = capsys.readouterr().out
+    assert "error: GH-77 was not delivered" in out
+    assert "no engine named 'space-laser'" in out
+    assert "DEVORG_ENGINE" in out
+
+
+def test_a_sandbox_engine_without_a_registered_provider_is_refused(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A paid sandbox engine with no provider is refused, never run locally.
+
+    Selecting ``DEVORG_ENGINE=sandbox`` with no registered rented-machine
+    provider refuses the run by name and builds no engine: a paid sandbox
+    delivery never silently falls back to a local engine (specification 7.2).
+    """
+    args, captured, _ = _entry(monkeypatch, tmp_path, settings_model="engy/settings-model")
+    monkeypatch.setenv("DEVORG_ENGINE", "sandbox")
+
+    assert cli._run_delivery(args, external_id="GH-77") == 1  # noqa: SLF001 - direct entry test
+
+    assert "engine" not in captured  # no adapter was constructed
+    out = capsys.readouterr().out
+    assert "error: GH-77 was not delivered" in out
+    assert "the sandbox engine has no registered provider" in out
