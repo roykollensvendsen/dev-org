@@ -678,7 +678,7 @@ restart_running_watch() {
         kill "$pid" 2>/dev/null
     done
     heartbeat_reset
-    (cd "$DEV_ORG_HOME" && env -u OPENAI_API_KEY nohup bash scripts/night-watch.sh >>"$LOG" 2>&1 &)
+    (cd "$DEV_ORG_HOME" && exec env -u OPENAI_API_KEY nohup bash scripts/night-watch.sh >>"$LOG" 2>&1 </dev/null &)
     log "watch restarted on a silent merge pass"
 }
 
@@ -827,7 +827,11 @@ start_loop() {
     # OPENAI_API_KEY is unset so the engine's own key (the configured
     # provider) is used, never a stray environment key. The code the loop is
     # started with is recorded, so a later code advance is measured against it.
-    (cd "$DEV_ORG_HOME" && env -u OPENAI_API_KEY nohup uv run dev-org work --loop --interval 60 >>"$LOG" 2>&1 &)
+    # `exec` replaces the background subshell with the loop itself. Without
+    # it a bash copy of this script stayed behind as the loop's waiting
+    # parent, and dedupe_watch elected that copy cycler, so the real watch
+    # retired itself and no round ran again (#792).
+    (cd "$DEV_ORG_HOME" && exec env -u OPENAI_API_KEY nohup uv run dev-org work --loop --interval 60 >>"$LOG" 2>&1 </dev/null &)
     printf 'started=%s\n' "$(git -C "$DEV_ORG_HOME" rev-parse HEAD 2>/dev/null || echo unknown)" >"$LOOP_CODE_STATE"
     log "loop started"
 }
