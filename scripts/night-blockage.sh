@@ -94,7 +94,9 @@ check() {
                 # work, not a blockage.
                 name=$(basename "$wt")            # devorg-t-GH-383-fix
                 issue_tag="${name%-fix}"          # devorg-t-GH-383
-                if ! pgrep -f "t-${issue_tag#devorg-t-}" >/dev/null 2>&1; then
+                # Match the whole issue number: "t-GH-7" must not match a
+                # live session of t-GH-754.
+                if ! pgrep -f "t-${issue_tag#devorg-t-}([^0-9]|$)" >/dev/null 2>&1; then
                     aborted_count=$((aborted_count + 1))
                 fi
             fi
