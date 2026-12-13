@@ -120,6 +120,15 @@ OPERATOR_FOLDERS = tuple(
     }
 )
 
+#: The suite's own working directory, fixed at import: the checkout the suite
+#: runs in. A delivery runs its checks inside the delivery worktree, which
+#: lives under the state folder along with the attempt's own sandbox and
+#: working copies — the running suite's own environment, never the live
+#: loop's. A path that stays inside it is this suite's, so it is no operator
+#: folder; reaching the live loop's marker, lock, trace or keys requires
+#: leaving it, which the resolution below still catches.
+_SUITE_DIR = os.path.realpath(Path.cwd())
+
 #: What a test tried to change in the operator's folders, filled by the audit
 #: hook below and emptied by the fixture that fails the test.
 OPERATOR_WRITES: list[str] = []
@@ -141,6 +150,8 @@ def in_operator_folder(path: object) -> bool:
         resolved = os.path.realpath(os.fsdecode(path))
     except TypeError, ValueError:
         return False
+    if resolved == _SUITE_DIR or resolved.startswith(_SUITE_DIR + os.sep):
+        return False  # the suite's own working copy, sandbox or scratch, never the live loop's
     return any(resolved == folder or resolved.startswith(folder + os.sep) for folder in OPERATOR_FOLDERS)
 
 
