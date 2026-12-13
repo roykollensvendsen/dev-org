@@ -34,6 +34,7 @@ import xml.etree.ElementTree as ET
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
@@ -246,6 +247,81 @@ class EngineAdapter(Protocol):
         """Run the engine to completion in ``workspace``; return the commit sha."""
         ...
 
+    def session_usage(self) -> object | None:
+        """What the session reported it used, or None when it reported nothing.
+
+        Optional: an engine that cannot report usage leaves it out, and the
+        core records the session with the fields it does know (LOG-R24).
+        """
+        ...
+
+
+@dataclass(frozen=True)
+class ModelPrice:
+    """The price per million input and output tokens for one model (LOG-R34).
+
+    The price is a per-million-token rate in one currency, and ``source``
+    names where the price came from, so a later price change never rewrites
+    an old cost: the record keeps the price that held when its session ran.
+    A part that was not known is ``None`` (unknown, never 0).
+    """
+
+    currency: str
+    price_per_million_in: Decimal | None
+    price_per_million_out: Decimal | None
+    source: str
+
+
+#: The one price catalogue the delivery knows today: the model dev-org runs
+#: on and its peers, read from models.dev's engy sheet (the provider's own
+#: published rates) on 2026-12-13. ``source`` is what each record keeps, so
+#: a later re-read with new prices never rewrites an old cost (LOG-R34). A
+#: model the catalogue does not name has no price, and its cost reads unknown.
+_MODEL_PRICES: dict[str, ModelPrice] = {
+    "engy/deepseek-v4-flash-0731": ModelPrice(
+        currency="USD",
+        price_per_million_in=Decimal("0.045"),
+        price_per_million_out=Decimal("0.09"),
+        source="built-in catalogue (models.dev engy), read 2026-12-13",
+    ),
+    "engy/deepseek-v4.1-flash": ModelPrice(
+        currency="USD",
+        price_per_million_in=Decimal("0.06"),
+        price_per_million_out=Decimal("0.24"),
+        source="built-in catalogue (models.dev engy), read 2026-12-13",
+    ),
+    "engy/deepseek-v4.1-flash-1017": ModelPrice(
+        currency="USD",
+        price_per_million_in=Decimal("0.06"),
+        price_per_million_out=Decimal("0.24"),
+        source="built-in catalogue (models.dev engy), read 2026-12-13",
+    ),
+}
+
+
+def model_price(model: str | None) -> ModelPrice | None:
+    """The price that holds for ``model`` in the built-in catalogue, or None.
+
+    The model is matched on its whole ``provider/model`` id, so two providers
+    serving the same underlying model can keep different prices. A model the
+    catalogue does not name has no price the delivery can vouch for: its cost
+    reads unknown, never 0 (LOG-R34).
+    """
+    if not model:
+        return None
+    return _MODEL_PRICES.get(model)
+
+
+def provider_of(model: str | None) -> str | None:
+    """The provider of a ``provider/model`` id (``engy/deepseek...`` -> ``engy``).
+
+    A provider-less model is ``None``, so the usage record's provider reads
+    unknown rather than an invented word (LOG-R6).
+    """
+    if not model or "/" not in model:
+        return None
+    return model.split("/", 1)[0]
+
 
 class DeliveryError(RuntimeError):
     """The delivery did not complete; the message says where it stopped."""
@@ -400,6 +476,8 @@ class DeliveryRunner:
         event_sink: Callable[[dict[str, object]], None] | None = None,
         engine_name: str | None = None,
         model: str | None = None,
+        phase: str = "work",
+        price: ModelPrice | None = None,
         now: Callable[[], datetime] | None = None,
     ) -> None:
         """Bind the runner to the workspace, gateway, and engine.
@@ -432,6 +510,15 @@ class DeliveryRunner:
         (GIT-R7): dev-org writes them as trailers onto every delivery commit
         from its own record, never from the engine's say-so.
 
+        ``phase`` is the LOG-R34 phase the session belongs to (``work``,
+        ``fix``, ``review`` or ``unstick``); it is decided by the caller, who
+        owns the issue's history, and named on the session's usage record so
+        the phase is always recorded. ``price`` is the price per million input
+        and output tokens that held for the model at that moment, with its
+        source; when omitted the runner resolves the model's price from its own
+        catalogue (:func:`model_price`), so a delivery still records the price
+        that held without a caller supplying one.
+
         ``event_sink`` is an optional best-effort writer that receives one
         trace-shaped record per delivery event the runner itself journals
         (``attempt.preserved`` when an aborted delivery's work is stashed,
@@ -450,6 +537,8 @@ class DeliveryRunner:
         self.engine = engine
         self.engine_name = engine_name or "unknown"
         self.model = model or "unknown"
+        self.phase = phase
+        self.price = price if price is not None else model_price(model)
         self.engine_budget_s = engine_budget_s
         self.verify_commands = verify_commands
         self.verify_budget_s = verify_budget_s
@@ -470,6 +559,74 @@ class DeliveryRunner:
             self.event_sink(record)
         except Exception:  # noqa: BLE001 - a trace write never fails the delivery
             return
+
+    def _record_session_usage(self, *, task: Task, attempt: Attempt, external_id: str) -> None:
+        """Journal one ``session.usage`` record for the session that just ended.
+
+        One record per engine session (LOG-R24), carrying the tokens the
+        engine reported for it (via its adapter), the phase it belongs to and
+        the price per million input and output tokens that held for its model,
+        with where the price came from (LOG-R34). A session whose engine
+        reported nothing keeps those fields unknown, never 0. The record goes
+        through the same best-effort sink as every runner event, so a logging
+        failure never changes the delivery (A28).
+        """
+        usage = None
+        report_usage = getattr(self.engine, "session_usage", None)
+        if callable(report_usage):
+            try:
+                usage = report_usage()
+            except Exception:  # noqa: BLE001 - a usage read never fails the delivery
+                usage = None
+        tokens_in = _usage_part(usage, "tokens_in")
+        tokens_out = _usage_part(usage, "tokens_out")
+        latency_ms = _usage_part(usage, "latency_ms")
+        request_id = (
+            str(usage.request_id) if usage is not None and isinstance(usage.request_id, str) else None
+        )
+        tokens_per_s = None
+        if latency_ms is not None and latency_ms > 0 and tokens_in is not None and tokens_out is not None:
+            seconds = Decimal(latency_ms) / 1000
+            total = tokens_in + tokens_out
+            tokens_per_s = int((Decimal(total) / seconds).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+        price = self.price
+        price_in = (
+            str(price.price_per_million_in)
+            if price is not None and price.price_per_million_in is not None
+            else None
+        )
+        price_out = (
+            str(price.price_per_million_out)
+            if price is not None and price.price_per_million_out is not None
+            else None
+        )
+        price_source: str | None = price.source if price is not None else None
+        price_currency: str | None = price.currency if price is not None else None
+        payload: dict[str, object] = {
+            "model": self.model,
+            "provider": provider_of(self.model),
+            "tokens_in": tokens_in,
+            "tokens_out": tokens_out,
+            "tokens_per_s": tokens_per_s,
+            "latency_ms": latency_ms,
+            "request_id": request_id,
+            "phase": self.phase,
+            "price_per_million_in": price_in,
+            "price_per_million_out": price_out,
+            "price_source": price_source,
+            "price_currency": price_currency,
+        }
+        self._emit(
+            {
+                "event_type": "session.usage",
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": self._now().isoformat(),
+                "payload": payload,
+            }
+        )
 
     # -- the delivery ------------------------------------------------------
 
@@ -598,6 +755,15 @@ class DeliveryRunner:
         except EngineError as error:
             message = f"the engine could not deliver: {error}"
             raise DeliveryError(message) from None
+        finally:
+            # One ``session.usage`` record per engine session, however the
+            # session ended (LOG-R24): what the engine reported it used, the
+            # phase it belongs to (LOG-R34) and the price that held for its
+            # model, with where that price came from. A session that failed
+            # still spent tokens, so its record counts like any other; a
+            # record with no tokens or no price keeps an unknown cost. The
+            # write is best-effort and never changes the delivery.
+            self._record_session_usage(task=task, attempt=attempt, external_id=external_id)
         # The engine's own plain-language PR intent (spec progress
         # requirements): the adapter's mandate asks the engine to write it
         # to .dev-org/PR-INTENT.md in the workspace. Read it after the
@@ -2416,6 +2582,20 @@ def _numstat(output: str) -> tuple[int, list[str]]:
         if path:
             names.append(path)
     return changed, names
+
+
+def _usage_part(usage: object, name: str) -> int | None:
+    """One integer part of an engine's usage report, ``None`` when it did not report it.
+
+    A usage report that is missing, or that names the part as something other
+    than a whole number, contributes nothing to the record (unknown, never 0).
+    """
+    if usage is None:
+        return None
+    value = getattr(usage, name, None)
+    if isinstance(value, bool):
+        return None
+    return value if isinstance(value, int) else None
 
 
 def new_attempt_id(task_id: str) -> str:

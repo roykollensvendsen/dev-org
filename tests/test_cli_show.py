@@ -309,13 +309,16 @@ def test_show_prints_the_issue_then_the_read_line_then_the_rows_in_order(
     assert lines[1] == cli_view.read_line(REPO, NOW)
     assert lines[2] == ""
     labels = [line.split()[0] for line in lines[3:] if re.match(r"^\S", line)]
-    assert labels == ["state", "attempt", "used", "branch", "commits", "checks", "PR", "latest", "you"]
+    expected = ["state", "attempt", "used", "cost", "branch", "commits", "checks", "PR", "latest", "you"]
+    assert labels == expected
 
 
 def test_show_rows_hold_the_story_facts(capsys: pytest.CaptureFixture[str]) -> None:
     """Each row shows what the log and the board know, in the page's words."""
     lines = _run(["show", "13"], capsys)
-    rows = _row_lines(lines, "state", "attempt", "used", "branch", "commits", "checks", "PR", "latest", "you")
+    rows = _row_lines(
+        lines, "state", "attempt", "used", "cost", "branch", "commits", "checks", "PR", "latest", "you"
+    )
     assert rows["state"][0] == "state    running 9m 58s of 30m, seen 20s ago"
     assert rows["attempt"][0] == "attempt  1, 0 of 3 failed: opencode, deepseek-v4-flash, local"
     assert rows["used"][0] == "used     not reported yet"
@@ -337,9 +340,10 @@ def test_a_row_with_no_answer_yet_says_so_in_words(
     )
     monkeypatch.setattr(show_module, "_facts", lambda _store, _number: bare)
     lines = _run(["show", "13"], capsys)
-    rows = _row_lines(lines, "attempt", "used", "branch", "commits", "checks", "PR")
+    rows = _row_lines(lines, "attempt", "used", "cost", "branch", "commits", "checks", "PR")
     assert rows["attempt"][0] == "attempt  2, 1 of 3 failed: unknown, unknown, unknown"
     assert rows["used"][0] == "used     not reported yet"
+    assert rows["cost"][0] == "cost     not reported yet"
     assert rows["branch"][0] == "branch   unknown"
     assert rows["commits"][0] == "commits  none yet"
     assert rows["checks"][0] == "checks   not run yet"
