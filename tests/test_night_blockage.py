@@ -535,6 +535,9 @@ def run_rescue(tmp_path: pathlib.Path, *, healthy: bool) -> subprocess.Completed
         "LOOP_EVENTS": str(tmp_path / "follow.jsonl"),
         "BLOCKED_DISK_FREE_GB": "0",  # never a disk blockage here
         "PATH": "/usr/bin:/bin",
+        # Dry run: the rescue lists the machine's real watch processes, so
+        # without this a test run retired the operator's live watch.
+        "NIGHT_KILL": "0",
     }
     if not healthy:
         # A still-blocked state (an aborted worktree) the check keeps noticing.
