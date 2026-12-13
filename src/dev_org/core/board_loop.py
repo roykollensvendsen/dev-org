@@ -65,6 +65,20 @@ another retry. The loop knows only the exception's ``reason`` code and its
 own two sets — the transient reasons and the deterministic ones — and which
 concrete failure carries which code is the delivery's contract
 (ADR-DEV-012).
+
+A failure that means the engine itself cannot answer — no credit, a provider
+that is down, a model that is gone — stops new work *on that engine* after a
+run of them (t-GH-754). The loop counts these across any issues, and after
+:data:`ENGINE_UNHEALTHY_IN_A_ROW` failed deliveries in a row it writes one
+``loop.engine_unhealthy`` and starts no new delivery on that engine until the
+engine answers again; it still merges and reports every cycle. It starts again
+on its own once a caller-wired ``probe_engine`` test call passes or once
+:data:`ENGINE_UNHEALTHY_RESUME_S` has gone by, and any successful delivery
+resets the count. Which reason codes mean the engine is unhealthy is the
+loop's own set; the engine name a failure belongs to rides on the failure as
+its ``engine`` attribute (default ``engine``), the same adverb the ``reason``
+code rides in on (ADR-DEV-012: the core knows the contract, never the
+concrete engine).
 """
 
 from __future__ import annotations
@@ -129,6 +143,31 @@ RETRY_HOLD_LOOKS = 3
 #: The first transient failure gets one retry; a second failed attempt parks
 #: the issue with ``loop.parked``, and only a fresh run may try it again.
 PARK_AFTER_ATTEMPTS = 2
+
+#: The failure reasons that mean the engine itself cannot answer, whatever the
+#: issue (t-GH-754): no credit at the model provider, a provider that refuses
+#: the key, a provider whose limit is reached, an engine process that died, or
+#: an engine channel that closed. A failure with one of these counts against
+#: the engine it names across any issues, so a broken engine stops the loop
+#: burning the whole queue with retries instead of stopping its own starts.
+ENGINE_UNHEALTHY_REASONS = frozenset(
+    {"no_credit", "no_access", "provider_limit", "engine_died", "engine_closed"}
+)
+
+#: How many failed deliveries in a row on one engine, across any issues, mark
+#: that engine unhealthy (t-GH-754): after this many the loop writes
+#: ``loop.engine_unhealthy`` and starts no new delivery on that engine.
+ENGINE_UNHEALTHY_IN_A_ROW = 3
+
+#: How long an unhealthy engine is left alone before the loop tries it again
+#: on its own (t-GH-754), 30 minutes: a probe that passes or any successful
+#: delivery clears it sooner, but the loop never waits for its next manual
+#: restart once this much time has gone by.
+ENGINE_UNHEALTHY_RESUME_S = 30 * 60
+
+#: The engine name a delivery failure is counted against when it names none,
+#: because the loop then cannot tell one engine from another (t-GH-754).
+DEFAULT_ENGINE = "engine"
 
 
 @dataclass(frozen=True)
@@ -205,6 +244,8 @@ class BoardLoop:
         merge_pass: Callable[[], object] | None = None,
         blockage_check: Callable[[], bool] | None = None,
         propose_splits: Callable[[], object] | None = None,
+        probe_engine: Callable[[str], bool] | None = None,
+        clock: Callable[[], float] = time.time,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -308,6 +349,16 @@ class BoardLoop:
         merge pass and the blockage check it is anonymous (ADR-DEV-012) and
         best-effort: it runs once per cycle and a raising pass is journaled,
         never a reason the loop stops picking or delivering.
+
+        ``probe_engine`` and ``clock`` are the loop's engine-health clock
+        (t-GH-754): ``probe_engine`` is the caller's one test call the loop
+        runs while an engine is unhealthy to ask whether it can answer again
+        (true resumes it), and ``clock`` returns wall-clock seconds so the
+        loop knows when 30 minutes have passed and can start again on its own.
+        Both are optional; ``clock`` only changes how long the wait feels (a
+        test injects a fake clock to prove the resume without real waiting)
+        and defaults to ``time.time``, and a loop that wires no probe still
+        resumes on the time-out alone.
         """
         self.fetch = fetch
         self.deliver = deliver
@@ -332,6 +383,8 @@ class BoardLoop:
         #: runs once per cycle and a raising pass is journaled, never a reason
         #: the loop stops picking or delivering.
         self.propose_splits = propose_splits
+        self.probe_engine = probe_engine
+        self.clock = clock
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
         self._running_issues: list[int] = []
@@ -369,6 +422,15 @@ class BoardLoop:
         #: out of the candidates, so the retry waits a few looks.
         self._retry_at: dict[str, int] = {}
         self._round = 0
+        #: Consecutive engine-unhealthy failures per engine (t-GH-754): the
+        #: count that, once it reaches :data:`ENGINE_UNHEALTHY_IN_A_ROW`,
+        #: marks the engine unhealthy and stops new work on it.
+        self._engine_failures_in_a_row: dict[str, int] = {}
+        #: The wall-clock moment each engine turned unhealthy (t-GH-754),
+        #: engine name -> seconds; an engine in here has passed
+        #: :data:`ENGINE_UNHEALTHY_IN_A_ROW` consecutive failures and no new
+        #: delivery starts on it until a probe passes or the resume wait ends.
+        self._engine_unhealthy_at: dict[str, float] = {}
         self._stop_requested = False
         self._remote_stop = stop_requested if stop_requested is not None else _never_stop
 
@@ -525,6 +587,14 @@ class BoardLoop:
             return None, None
         held_filtered = self._filter_held(candidates, held)
         candidates = held_filtered
+        # An engine whose deliveries keep failing is left alone until it can
+        # answer again (t-GH-754): no new delivery starts on it (the
+        # ``loop.engine_unhealthy`` event already named the stop), yet the
+        # merge pass and blockage check still run each cycle, and an
+        # in-flight delivery that succeeds still clears it. The look comes
+        # back with the candidates but no choice, so it idles.
+        if self._engine_blocking() is not None:
+            return candidates, None
         # The selection judges the one-way interference gate against the open
         # board, not just the candidates (t-GH-574): a candidate blocked by
         # another issue's open PR or branch must not start. Those holders are
@@ -678,6 +748,11 @@ class BoardLoop:
         self._failed_attempts[chosen.external_id] = count
         if reason is not None:
             self._failure_reasons.setdefault(chosen.external_id, []).append(reason)
+        if reason in ENGINE_UNHEALTHY_REASONS:
+            # The engine itself failed, whatever the issue (t-GH-754): count it
+            # towards the engine's consecutive run, so a broken engine stops
+            # the loop starting more work on it instead of burning the queue.
+            self._count_engine_failure(failure_engine(error))
         if reason in DETERMINISTIC_FAILURE_REASONS:
             # A failure a retry would only repeat — a commit message the
             # message rules refuse, a result that cannot be verified, an issue
@@ -719,6 +794,91 @@ class BoardLoop:
             parked["lane"] = lane
         self._emit("loop.parked", parked)
 
+    def _count_engine_failure(self, engine: str) -> None:
+        """Count one engine-unhealthy failure and write the health event at the limit.
+
+        The engine is counted across any issues (t-GH-754): its consecutive
+        failures go up by one, and when they reach
+        :data:`ENGINE_UNHEALTHY_IN_A_ROW` the engine is marked unhealthy
+        (recorded by the moment it turned) and one ``loop.engine_unhealthy``
+        names the engine, the run length and when it may resume. An engine
+        already unhealthy is not re-announced every later failure; it was
+        announced once at the turn, and the selection now leaves the engine
+        alone until it answers again.
+        """
+        count = self._engine_failures_in_a_row.get(engine, 0) + 1
+        self._engine_failures_in_a_row[engine] = count
+        if engine in self._engine_unhealthy_at or count < ENGINE_UNHEALTHY_IN_A_ROW:
+            return
+        self._engine_unhealthy_at[engine] = self.clock()
+        resumes_at = self._resume_wall_clock(self._engine_unhealthy_at[engine])
+        self._emit(
+            "loop.engine_unhealthy",
+            {"engine": engine, "in_a_row": count, "resumes_at": resumes_at},
+        )
+
+    def _record_delivery_success(self) -> None:
+        """Clear the engine-health state on a successful delivery (t-GH-754).
+
+        Any success resets the count: a delivery that answered proves the
+        engine works, so a broken engine the loop had stopped starting is
+        allowed to start again at the next look (and a run-up to an unhealthy
+        mark that never quieted is forgotten, so the next episode is counted
+        fresh).
+        """
+        if not self._engine_failures_in_a_row and not self._engine_unhealthy_at:
+            return
+        self._engine_failures_in_a_row.clear()
+        self._engine_unhealthy_at.clear()
+
+    def _engine_blocking(self) -> str | None:
+        """The engine no new delivery may start on, or None when all may.
+
+        Each look asks whether an unhealthy engine can answer again before the
+        loop is blocked by it (t-GH-754): it resumes on its own once the
+        caller's ``probe_engine`` test call passes or once the
+        :data:`ENGINE_UNHEALTHY_RESUME_S` wait has gone by, whichever comes
+        first, and every other unhealthy engine still blocks the pick. A
+        raising probe is best-effort (an engine we cannot even reach is not
+        answered), so it is swallowed and the engine stays blocked.
+        """
+        for engine in list(self._engine_unhealthy_at):
+            if self._try_resume_engine(engine):
+                continue
+            return engine
+        return None
+
+    def _try_resume_engine(self, engine: str) -> bool:
+        """Whether the unhealthy ``engine`` may try again now.
+
+        Either the resume wait has gone by, or the caller's ``probe_engine``
+        test call just passed. When either holds, the engine's health state is
+        cleared and True is returned; otherwise False, and the engine stays
+        blocked (t-GH-754).
+        """
+        since = self._engine_unhealthy_at.get(engine, 0.0)
+        if self.clock() - since >= ENGINE_UNHEALTHY_RESUME_S:
+            self._clear_engine_health(engine)
+            return True
+        if self.probe_engine is not None:
+            try:
+                if self.probe_engine(engine):
+                    self._clear_engine_health(engine)
+                    return True
+            except Exception:  # noqa: BLE001 - a probe we cannot even ask is not an answer
+                return False
+        return False
+
+    def _clear_engine_health(self, engine: str) -> None:
+        """Drop one engine's unhealthy state once it may try again (t-GH-754)."""
+        self._engine_failures_in_a_row.pop(engine, None)
+        self._engine_unhealthy_at.pop(engine, None)
+
+    @staticmethod
+    def _resume_wall_clock(unhealthy_at: float) -> str:
+        """The ``HH:MM`` (local time) the loop may try the engine again."""
+        return time.strftime("%H:%M", time.localtime(unhealthy_at + ENGINE_UNHEALTHY_RESUME_S))
+
     def run_once(self) -> BoardIssue | None:
         """One synchronous pass: fetch, choose, deliver. Returns the chosen issue or None.
 
@@ -756,6 +916,9 @@ class BoardLoop:
             # attempt parks the issue for the run (t-GH-752).
             self._record_failure(chosen, error)
         else:
+            # A delivery that answered proves the engine works: clear any
+            # unhealthy-engine stop so new work may start again (t-GH-754).
+            self._record_delivery_success()
             post = self.post_delivery(result) if self.post_delivery is not None else None
             payload: dict[str, object] = {
                 "external_id": chosen.external_id,
@@ -1038,6 +1201,7 @@ class BoardLoop:
             except Exception as error:  # noqa: BLE001 - a failed delivery stays on the board for later
                 self._record_failure(chosen, error, lane=lane)
             else:
+                self._record_delivery_success()
                 post = self.post_delivery(result) if self.post_delivery is not None else None
                 payload: dict[str, object] = {
                     "external_id": chosen.external_id,
@@ -1170,6 +1334,21 @@ def failure_reason(error: Exception) -> str | None:
     return reason if isinstance(reason, str) and reason else None
 
 
+def failure_engine(error: Exception) -> str:
+    """The engine a delivery failure belongs to, or the default (t-GH-754).
+
+    A delivery signals which engine was working on it the same way it signals
+    why it failed: on the exception itself, as its ``engine`` attribute. The
+    loop's contract is that a failure may carry that name; one that names none
+    is counted against :data:`DEFAULT_ENGINE`, because the loop then cannot
+    tell one engine from another (ADR-DEV-012: the core reads the name off the
+    contract, never off a concrete adapter). Single-engine callers name none,
+    so their one engine is always the default.
+    """
+    engine = getattr(error, "engine", None)
+    return engine if isinstance(engine, str) and engine else DEFAULT_ENGINE
+
+
 def _no_event(event_type: str, payload: dict[str, object]) -> None:
     """Discard loop events when the caller supplied no audit sink."""
     del event_type, payload
@@ -1181,14 +1360,19 @@ def _never_stop() -> bool:
 
 
 __all__ = [
+    "DEFAULT_ENGINE",
     "DEFAULT_INTERVAL_S",
     "DEFAULT_TICK_S",
     "DETERMINISTIC_FAILURE_REASONS",
+    "ENGINE_UNHEALTHY_IN_A_ROW",
+    "ENGINE_UNHEALTHY_REASONS",
+    "ENGINE_UNHEALTHY_RESUME_S",
     "PARK_AFTER_ATTEMPTS",
     "RETRY_HOLD_LOOKS",
     "TRANSIENT_FAILURE_REASONS",
     "BoardLoop",
     "CheckoutStaleError",
     "CheckoutStatus",
+    "failure_engine",
     "failure_reason",
 ]
