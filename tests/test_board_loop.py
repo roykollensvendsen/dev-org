@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import tomllib
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -36,6 +37,9 @@ from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatu
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.log import FileLogStore, LoopLog
 from dev_org.gateway.local import LocalBoard
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def issue(number: str, **kwargs: object) -> BoardIssue:
@@ -1454,6 +1458,180 @@ def test_run_once_journals_a_closed_engine_connection_and_does_not_propagate():
     assert not [k for k, _ in events if k == "loop.delivered"]  # never a false success
     # The failed delivery released its files: it is no longer in flight.
     assert loop._running_files == []  # noqa: SLF001 - the released gate, proved directly
+
+
+# t-GH-752: the loop retries an issue after a transient failure
+# ---------------------------------------------------------------------------
+
+
+class _ReasonedDeliveryError(RuntimeError):
+    """A delivery failure naming its reason (the t-GH-752 contract).
+
+    The loop learns why a delivery failed from the exception it caught: a
+    failure carries a ``reason`` code such as ``engine_closed``, and the
+    loop's own transient set decides which of those a retry may pass. This
+    stands in for a real delivery whose failure names one of the codes.
+    """
+
+    def __init__(self, reason: str) -> None:
+        """Bind the reason code; the message is the code itself."""
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _fails_once_then_delivers(*, reason: str, calls: dict[str, object]):
+    """A deliver that fails once with ``reason``, then delivers.
+
+    ``calls`` counts the attempts and names each picked external id, so a
+    test can tell the held looks from the retry and the parking apart.
+    """
+
+    def deliver(chosen: BoardIssue) -> str:
+        calls["n"] = int(calls.get("n") or 0) + 1
+        calls.setdefault("ids", []).append(chosen.external_id)
+        if calls["n"] == 1:
+            raise _ReasonedDeliveryError(reason)
+        return f"PR-{chosen.external_id}"
+
+    return deliver
+
+
+def _always_fails(*, reason: str) -> Callable[[BoardIssue], str]:
+    """A deliver that always raises the same reason-carrying failure."""
+
+    def deliver(_chosen: BoardIssue) -> str:
+        raise _ReasonedDeliveryError(reason)
+
+    return deliver
+
+
+def test_a_transient_failure_is_picked_again_after_three_looks():
+    """AC1/AC3: a transient failure earns a retry, only after 3 looks.
+
+    The 2026-12-12 night: an issue that had failed once was never re-picked
+    in the same run, so the loop sat on ``loop.no_eligible`` for hours. Here
+    the first pick fails with ``engine_closed`` (a transient reason) and the
+    second passes. The retry must not start before 3 looks have passed — a
+    3-cycle run picks the issue once and no more — and must start afterwards:
+    a 4th cycle picks it again and delivers, with no ``loop.parked``.
+    """
+    calls: dict[str, object] = {}
+    held_events = Recorded()
+    held = BoardLoop(
+        fetch=lambda: [issue("752", labels=("type:delivery",))],
+        deliver=_fails_once_then_delivers(reason="engine_closed", calls=calls),
+        on_event=held_events.on_event,
+    )
+
+    assert held.run(max_cycles=3, sleep=lambda _s: None, interval_s=60) == 1
+    assert calls["n"] == 1  # held through the three looks: not retried early
+    assert not [kind for kind, _ in held_events.events if kind == "loop.parked"]
+
+    calls = {}
+    retried_events = Recorded()
+    retried = BoardLoop(
+        fetch=lambda: [issue("752", labels=("type:delivery",))],
+        deliver=_fails_once_then_delivers(reason="engine_closed", calls=calls),
+        on_event=retried_events.on_event,
+    )
+
+    assert retried.run(max_cycles=4, sleep=lambda _s: None, interval_s=60) == 2
+    assert calls["ids"] == ["752", "752"]  # picked again once the hold passed
+    picked = [payload for kind, payload in retried_events.events if kind == "loop.picked"]
+    assert [payload["external_id"] for payload in picked] == ["752", "752"]
+    kinds = [kind for kind, _ in retried_events.events]
+    assert kinds.count("loop.failed") == 1
+    assert kinds.count("loop.delivered") == 1  # the retry delivered
+    assert not any(kind == "loop.parked" for kind in kinds)
+
+
+@pytest.mark.parametrize("reason", ["timeout", "no_change"])
+def test_the_other_transient_reasons_are_retried_too(reason: str):
+    """AC1: ``timeout`` and ``no_change`` earn their one retry as well.
+
+    The transient set is ``engine_closed``, ``timeout`` and ``no_change``;
+    ``engine_closed`` is proven above, so here each of the other two names a
+    retry that delivers on the second pick.
+    """
+    calls: dict[str, object] = {}
+    events = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("752", labels=("type:delivery",))],
+        deliver=_fails_once_then_delivers(reason=reason, calls=calls),
+        on_event=events.on_event,
+    )
+
+    assert loop.run(max_cycles=4, sleep=lambda _s: None, interval_s=60) == 2
+    assert calls["ids"] == ["752", "752"]
+    kinds = [kind for kind, _ in events.events]
+    assert kinds.count("loop.failed") == 1
+    assert not any(kind == "loop.parked" for kind in kinds)
+
+
+def test_an_issue_is_parked_for_the_run_after_its_second_failure():
+    """AC2/AC3: after 2 failed attempts the issue is parked for that run.
+
+    A transient failure gets exactly one retry (after 3 looks); a second
+    failed attempt parks the issue for the run: ``loop.parked`` names the
+    attempt count and the failure reasons, the issue is not picked again in
+    the same run, and a fresh run may try it again.
+    """
+    events = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("753", labels=("type:delivery",))],
+        deliver=_always_fails(reason="no_change"),
+        on_event=events.on_event,
+    )
+
+    deliveries = loop.run(max_cycles=12, sleep=lambda _s: None, interval_s=60)
+
+    picked = [payload["external_id"] for kind, payload in events.events if kind == "loop.picked"]
+    assert picked == ["753", "753"]  # attempt 1, its one retry, then parked
+    assert deliveries == 2
+    failed = [payload for kind, payload in events.events if kind == "loop.failed"]
+    assert len(failed) == 2
+    parked = [payload for kind, payload in events.events if kind == "loop.parked"]
+    assert len(parked) == 1
+    assert parked[0]["external_id"] == "753"
+    assert parked[0]["attempts"] == 2
+    assert parked[0]["reasons"] == ["no_change", "no_change"]
+    assert not [kind for kind, _ in events.events if kind == "loop.delivered"]
+
+    # A fresh run may try the parked issue again: this run's state does not
+    # survive it, and the board still shows the issue eligible.
+    fresh = Recorded()
+    again = BoardLoop(
+        fetch=lambda: [issue("753", labels=("type:delivery",))],
+        deliver=_always_fails(reason="no_change"),
+        on_event=fresh.on_event,
+    )
+    assert again.run(max_cycles=1, sleep=lambda _s: None, interval_s=60) == 1
+    fresh_picked = [payload for kind, payload in fresh.events if kind == "loop.picked"]
+    assert fresh_picked[0]["external_id"] == "753"
+
+
+def test_a_permanent_failure_is_never_retried_in_the_run():
+    """Only the transient reasons are retried; anything else stays parked.
+
+    A failure that names no transient reason (a refusal, an unexplained
+    error, an already-started collision) is not one a retry would pass, so
+    the issue is never picked again in this run: one pick, one
+    ``loop.failed``, and the loop idles on it instead of spending another
+    30 minutes on the same failure.
+    """
+    events = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("754", labels=("type:delivery",))],
+        deliver=_always_fails(reason="already_started"),
+        on_event=events.on_event,
+    )
+
+    deliveries = loop.run(max_cycles=5, sleep=lambda _s: None, interval_s=60)
+
+    assert deliveries == 1
+    picked = [payload["external_id"] for kind, payload in events.events if kind == "loop.picked"]
+    assert picked == ["754"]  # never re-picked: not a transient reason
+    assert len([kind for kind, _ in events.events if kind == "loop.failed"]) == 1
 
 
 def test_worker_tags_never_break_the_version_resolution(tmp_path: pathlib.Path) -> None:
