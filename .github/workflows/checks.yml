@@ -323,7 +323,14 @@ jobs:
         # about 11 minutes, and every pull request waits for it.
         if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
         env:
-          PYTEST_ADDOPTS: -p no:cacheprovider --strict-markers --cov -n auto
+          # The parallel, shuffled suite (t-GH-653): `dev-org check` runs the
+          # pytest gate with `-n auto` itself, so a direct `dev-org check` on
+          # the rig pays the same wall-clock time as CI. The `pytest-randomly`
+          # dev dependency shuffles the order and prints the seed it used
+          # ("Using --randomly-seed=NNN"), so a failing order is replayed with
+          # `pytest --randomly-seed=NNN`. Each run draws a different seed, so a
+          # test that only passes by order is caught, reproducibly.
+          PYTEST_ADDOPTS: -p no:cacheprovider --strict-markers --cov
         run: uv run dev-org check
       # A docs-only change still must not smuggle in a letter English never
       # uses, and the few tests that read documents (README, AGENTS.md, the

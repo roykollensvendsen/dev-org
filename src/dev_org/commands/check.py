@@ -19,6 +19,14 @@ if TYPE_CHECKING:
 #: run (t-GH-384, DEL-R38).
 _REAL_ENGINES_ENV = "DEVORG_REAL_ENGINES"
 
+#: The parallel, shuffled form of the pytest gate (t-GH-653). ``-n auto``
+#: spreads the suite over one worker per core; the ``pytest-randomly`` dev
+#: dependency shuffles the order and prints the seed it used, so a failing
+#: order can be replayed with ``--randomly-seed=<seed>``. The same command
+#: runs in CI (workflow `checks`) and here, so a delivery pays one wall-clock
+#: time that stays well inside the verify budget.
+_PARALLEL = "-n auto"
+
 #: Where the pytest gate writes each test's result as JUnit XML (GIT-R27),
 #: so a delivery's report can match each criterion's evidence line to the
 #: test that proves it. Kept in the repo, gitignored, never committed; the
@@ -48,7 +56,7 @@ def check(args: argparse.Namespace) -> int:
         # criterion's evidence line to the test that proves it. The directory
         # is gitignored and created on the spot; a missing directory would
         # otherwise make pytest refuse the junitxml path.
-        gates.append(f"mkdir -p .devorg && uv run pytest -q --junitxml={_JUNIT_XML}")
+        gates.append(f"mkdir -p .devorg && uv run pytest -q {_PARALLEL} --junitxml={_JUNIT_XML}")
     trace = service.CONFIG_DIR / "follow.jsonl"
     backup: pathlib.Path | None = None
     had_trace = trace.exists()

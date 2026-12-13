@@ -114,4 +114,5 @@ exclude_also = ["if __name__ == .__main__.:"]
 [dependency-groups]
 dev = [
     "cryptography>=50.0.2",
+    "pytest-randomly>=5.1.0",
 ]

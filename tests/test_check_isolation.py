@@ -130,6 +130,11 @@ def test_check_writes_the_local_check_results_as_junit(tmp_path, monkeypatch) ->
     pytest_gate = next(g for g in gates_run if "pytest" in g)
     assert f"--junitxml={_JUNIT_XML}" in pytest_gate
     assert "mkdir -p .devorg" in pytest_gate
+    # The pytest gate is the same parallel command CI runs (t-GH-653): a
+    # delivery pays one wall-clock time for the whole batch, and it must
+    # match what a PR's checks actually ran, or a change that passes serially
+    # here could fail in CI's shuffled parallel run.
+    assert "-n auto" in pytest_gate
 
 
 def test_check_never_clobbers_a_chosen_hooks_path(tmp_path, monkeypatch) -> None:
