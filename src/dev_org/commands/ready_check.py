@@ -8,6 +8,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable
+from dev_org.core import split as _split
 from dev_org.core.board import (
     BoardIssue,
     dependency_states,
@@ -15,6 +16,7 @@ from dev_org.core.board import (
     slice_reasons,
 )
 from dev_org.core.delivery import DeliveryError
+from dev_org.core.labels import NEEDS_SPLIT_LABEL
 from dev_org.core.slice_parser import parse_issue
 
 if TYPE_CHECKING:
@@ -194,6 +196,14 @@ def ready_check(args: argparse.Namespace) -> int:
         )
     peers = _read_peers(repo, number)
     missing = slice_reasons(issue, peers)
+    # An issue whose split proposal waits for the owner (BOARD-R9, BOARD-R28)
+    # is reported with the command that answers it, so the operator knows what
+    # to do from the reason alone (t-GH-790). Every other gate keeps its words.
+    if NEEDS_SPLIT_LABEL in issue.labels:
+        missing = [
+            _split.waiting_for_split_reason(issue.external_id) if "split" in reason else reason
+            for reason in missing
+        ]
     ready = not missing
     report = {
         "external_id": issue.external_id,
