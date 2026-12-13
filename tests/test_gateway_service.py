@@ -224,6 +224,14 @@ class MergeGit(FakeGit):
         del pr
         return False
 
+    def merged_pull_request(self, *, pr: str) -> dict[str, object] | None:
+        del pr
+        return None
+
+    def pr_merge_status(self, *, pr: str) -> dict[str, object]:
+        del pr
+        return {"state": "clean", "failed_checks": []}
+
     def main_head_sha(self) -> str:
         return "abc"
 
