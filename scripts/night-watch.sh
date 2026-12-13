@@ -747,6 +747,57 @@ ensure_gh_healthy() {
     fi
 }
 
+#: Where the watch records that the rig diverged from main and was left alone,
+#: so the "rig diverged from main: operator decides" line is logged once per
+#: episode, not every round (the log caps at LOG_CAP_LINES). The marker is
+#: removed when the rig next advances cleanly.
+RIG_DIVERGED_MARKER="${RIG_DIVERGED_MARKER:-$HOME/.config/dev-org/rig-diverged}"
+
+#: Advance the rig's checkout to origin/main by a fast-forward only (t-GH-657):
+#: each pass fetches origin main in the rig, and when the rig's current branch
+#: is an ancestor of origin/main it is advanced with ``git merge --ff-only``, so
+#: a merged fix reaches the running loop the same round — the existing
+#: ``loop_code_advanced`` then restarts the loop gracefully at the cycle
+#: boundary. Never resets, rebases or merges anything that is not a fast-forward:
+#: a rig whose HEAD is not an ancestor of origin/main (it has commits of its
+#: own) or whose tree is dirty is left alone and logged once as "rig diverged
+#: from main: operator decides". The rig is never advanced while BLOCKED.md
+#: exists, and the advance is a separate step from the loop restart (issue
+#: #589/loop_code_advanced): a rig advanced during a live delivery still waits
+#: for the cycle boundary. Returns 0.
+advance_rig() {
+    [ -f "$BLOCKED_FILE" ] && return 0   # never advance while blocked
+    local old new
+    (cd "$DEV_ORG_HOME" && git fetch -q origin main 2>>"$LOG") || return 0
+    old=$(git -C "$DEV_ORG_HOME" rev-parse HEAD 2>/dev/null || true)
+    new=$(git -C "$DEV_ORG_HOME" rev-parse refs/remotes/origin/main 2>/dev/null || true)
+    [ -n "$old" ] && [ -n "$new" ] || return 0   # no resolvable HEAD/main
+    [ "$old" != "$new" ] || return 0             # already current
+    # A dirty tree is not fast-forwardable: leave it alone, and report the
+    # divergence once (a marker keeps it off the rotating log).
+    if [ -n "$(git -C "$DEV_ORG_HOME" status --porcelain 2>/dev/null || printf '')" ]; then
+        if [ ! -f "$RIG_DIVERGED_MARKER" ]; then
+            log "rig diverged from main: operator decides"
+            printf 'dirty\n' >"$RIG_DIVERGED_MARKER"
+        fi
+        return 0
+    fi
+    # A rig branch that is not an ancestor of origin/main has commits of its
+    # own and cannot be fast-forwarded: leave it, and report once.
+    if ! git -C "$DEV_ORG_HOME" merge-base --is-ancestor HEAD refs/remotes/origin/main 2>/dev/null; then
+        if [ ! -f "$RIG_DIVERGED_MARKER" ]; then
+            log "rig diverged from main: operator decides"
+            printf 'diverged\n' >"$RIG_DIVERGED_MARKER"
+        fi
+        return 0
+    fi
+    if (cd "$DEV_ORG_HOME" && git merge --ff-only refs/remotes/origin/main 2>>"$LOG"); then
+        log "rig advanced $old -> $new"
+        rm -f "$RIG_DIVERGED_MARKER"
+    fi
+    return 0
+}
+
 #: Grow and restart the delivery loop: if it is not running, start it (never
 #: over a live delivery); otherwise restart it on a code advance, and kill and
 #: restart a genuinely stuck one (silent-past-the-bound with no live session).
@@ -1017,6 +1068,11 @@ if [ "${1:-}" = "--health" ]; then
     else
         log "watch was dead; this run takes over"
     fi
+    # Advance the rig to origin/main (fetch + ff-only, never a reset/rebase)
+    # before the loop-health check, so a merged fix that arrived since the last
+    # round is what ``loop_code_advanced`` measures when it decides whether to
+    # restart. The advance and the restart are separate steps (t-GH-657).
+    advance_rig
     ensure_loop_healthy
     # gh must answer within a bound before any board read; a hang here is
     # self-healed (oauth_token from git-credentials) or written as a BLOCKED
@@ -1067,6 +1123,11 @@ while true; do
     # running watch never reads a changed file line-by-line.
     dedupe_watch
     re_exec_if_replaced
+    # Advance the rig to origin/main (fetch + ff-only) each round — never a
+    # reset or rebase, never while BLOCKED, and always as a separate step from
+    # the loop restart (t-GH-657). Only then does the rest of the round measure
+    # the code the running loop should run.
+    advance_rig
     ensure_loop_healthy
     # A merge pass fault-silent past the bound (while not blocked, with open
     # non-draft PRs) restarts the watch itself: silence is a fault the same
