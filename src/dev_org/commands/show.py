@@ -100,6 +100,10 @@ class Facts:
     pr_ref: str | None = None
     latest: str | None = None
     last_sign: datetime | None = None
+    #: The outcome of the newest ``delivery.closed`` event (``delivered`` or
+    #: ``failed``), or None when the log holds no closing event (t-GH-772).
+    #: The state reads it, so an ended delivery no longer shows as running.
+    closed_outcome: str | None = None
     you_asks: str | None = None
     you_since: datetime | None = None
     you_commands: tuple[str, ...] = field(default_factory=tuple)
@@ -210,8 +214,62 @@ def _started_facts(events: list[Event]) -> tuple[str | None, str | None, str | N
     return engine, model, node
 
 
-def _end_facts(events: list[Event], newest: Attempt) -> tuple[str | None, str | None]:
-    """How an attempt ended and what the engine reported it used."""
+def _delivery_close(events: list[Event]) -> tuple[str | None, str | None, str | None]:
+    """The newest ``delivery.closed`` event's outcome, reason, and last error line.
+
+    The loop closes every delivery it starts with one ``delivery.closed`` event
+    (t-GH-772); its newest instance in an attempt's (or a task's) trail is that
+    delivery's end. The outcome tells ``show`` the delivery ended and how; the
+    reason and the error line say why a failed one stopped.
+    """
+    outcome: str | None = None
+    reason: str | None = None
+    error_line: str | None = None
+    for event in events:
+        if event.event_type != "delivery.closed":
+            continue
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        candidate = payload.get("outcome")
+        if isinstance(candidate, str):
+            outcome = candidate
+        name = payload.get("reason")
+        reason = name if isinstance(name, str) else None
+        line = payload.get("error_line")
+        error_line = line if isinstance(line, str) else None
+    return outcome, reason, error_line
+
+
+def _closed_ended_word(closed: tuple[str | None, str | None, str | None]) -> str | None:
+    """The ended word a closing event names, or None when it closes as delivered.
+
+    The loop's ``delivery.closed`` event names a failed end with its reason and
+    the last error line; this renders that end in the attempt's words. A
+    delivered close names no failure, so it yields nothing here.
+    """
+    if not closed or closed[0] != "failed":
+        return None
+    _outcome, reason, error_line = closed
+    if isinstance(error_line, str) and error_line:
+        return error_line
+    if isinstance(reason, str) and reason:
+        return _ENDED_WORDS.get(reason, reason)
+    return "it failed"
+
+
+def _end_facts(
+    events: list[Event],
+    newest: Attempt,
+    *,
+    closed: tuple[str | None, str | None, str | None] = (None, None, None),
+) -> tuple[str | None, str | None]:
+    """How an attempt ended and what the engine reported it used.
+
+    The ended word comes first from the loop's closing event -- the whole
+    delivery's end -- and then from the attempt's own end events
+    (``delivery.finished`` and ``session.ended``); ``closed`` is the closing
+    event when the caller found it on the task rather than the attempt. When
+    no end event says how it went, the attempt's stored status names it.
+    """
     ended: str | None = None
     reports: list[dict[str, object]] = []
     for event in events:
@@ -224,6 +282,12 @@ def _end_facts(events: list[Event], newest: Attempt) -> tuple[str | None, str | 
             used = payload.get("used")
             if isinstance(used, dict):
                 reports.append(used)
+    closed_end = _closed_ended_word(closed)
+    if closed_end is not None:
+        # The loop's closing event names the failure: its reason word when the
+        # reason is a known one, else the last error line -- the concrete why
+        # an operator can read, never a bare result code.
+        ended = closed_end
     if ended is None:
         ended = _ended_from_status(newest)
     used_text: str | None = None
@@ -381,8 +445,14 @@ def _facts(store: Store | None, number: str) -> Facts:
         return Facts()
     newest = attempts[-1]
     events = store.events_for_attempt(newest.id)
+    # The loop writes ``delivery.closed`` on the task, not the attempt; a
+    # live store (or a replay that folded it) may hold it on either. When the
+    # task held one attempt, that closing event is this attempt's end.
+    closed = _delivery_close(events)
+    if closed[0] is None and len(attempts) == 1:
+        closed = _delivery_close(store.events_for_task(task.id))
     engine, model, node = _started_facts(events)
-    ended, used = _end_facts(events, newest)
+    ended, used = _end_facts(events, newest, closed=closed)
     latest, last_sign = _sign_facts(events)
     you_asks, you_since, you_commands = _you_facts(store, task, number, newest)
     return Facts(
@@ -404,6 +474,7 @@ def _facts(store: Store | None, number: str) -> Facts:
         pr=None,
         latest=latest,
         last_sign=last_sign,
+        closed_outcome=closed[0],
         you_asks=you_asks,
         you_since=you_since,
         you_commands=you_commands,
@@ -433,11 +504,14 @@ def _state_of_gate(issue: BoardIssue) -> str:
 
 def _state_of_attempt(issue: BoardIssue, attempt: Attempt, facts: Facts, page: _Page) -> str:
     """The state of an issue the log knows: its newest attempt's course."""
-    if attempt.status == "running":
+    if attempt.status == "running" and facts.closed_outcome is None:
         last_sign = cli_view.local(facts.last_sign) if facts.last_sign else None
         quiet = last_sign is not None and page.now - last_sign >= cli_view.QUIET_AFTER
         return "quiet" if quiet else "running"
-    if attempt.status == "failed":
+    if attempt.status == "failed" or facts.closed_outcome == "failed":
+        # The newest delivery.closed (t-GH-772) names a failed end where the
+        # attempt's own status is a frozen ``running``: the delivery that
+        # failed is no longer running, so the issue reads failed.
         return "failed"
     if issue.has_open_pr:
         return "checking"
