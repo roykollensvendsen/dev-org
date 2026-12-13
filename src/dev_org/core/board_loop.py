@@ -204,6 +204,7 @@ class BoardLoop:
         tmux_tick: Callable[[], None] | None = None,
         merge_pass: Callable[[], object] | None = None,
         blockage_check: Callable[[], bool] | None = None,
+        propose_splits: Callable[[], object] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -298,6 +299,15 @@ class BoardLoop:
         notice. Like ``merge_pass`` it is anonymous and best-effort; a
         blockage is reported on the next cycle, never a reason to stop the
         loop itself.
+
+        ``propose_splits`` is the loop's own split-proposal step (t-GH-755):
+        a plain callable the caller wires to the split module's proactive
+        flag, so an open delivery too large for one slice (BOARD-R5) gets
+        ``needs:split`` once and, when a session can propose one, the
+        ``split`` note — before it can run out of time and again. Like the
+        merge pass and the blockage check it is anonymous (ADR-DEV-012) and
+        best-effort: it runs once per cycle and a raising pass is journaled,
+        never a reason the loop stops picking or delivering.
         """
         self.fetch = fetch
         self.deliver = deliver
@@ -314,6 +324,14 @@ class BoardLoop:
         self.tmux_tick = tmux_tick
         self.merge_pass = merge_pass
         self.blockage_check = blockage_check
+        #: The loop's own split-proposal step (t-GH-755): a plain callable
+        #: the caller wires to the split module's proactive flag and
+        #: ``needs:split`` proposal notes, so an issue too large for one
+        #: delivery is asked for a split before it can time out. Anonymous to
+        #: the core (ADR-DEV-012), and best-effort like the merge pass: it
+        #: runs once per cycle and a raising pass is journaled, never a reason
+        #: the loop stops picking or delivering.
+        self.propose_splits = propose_splits
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
         self._running_issues: list[int] = []
@@ -865,6 +883,7 @@ class BoardLoop:
         # best-effort and anonymous to the core (ADR-DEV-012).
         self._run_merge_pass()
         self._run_blockage_check()
+        self._run_propose_splits()
         candidates, chosen = self._select_candidate()
         if candidates is None:  # the look failed closed; leave it silent
             return 0
@@ -944,6 +963,27 @@ class BoardLoop:
             self._emit("loop.blockage_check_failed", {"error": str(error)})
         else:
             self._emit("loop.blockage", {"blocked": bool(blocked)})
+
+    def _run_propose_splits(self) -> None:
+        """Run the caller's split-proposal step once per cycle, best-effort.
+
+        t-GH-755: dev-org asks for a split on its own (BOARD-R52) -- flag an
+        open delivery too large for one slice with ``needs:split`` once and
+        write the ``split`` proposal note -- so an issue that breaks a count
+        of BOARD-R5 is stopped before it runs out of time and again. Like the
+        merge pass and the blockage check, the step is anonymous to the core
+        (ADR-DEV-012) and a raising step is journaled and the cycle carries
+        on: proposing a split is a board question, never a reason the loop
+        cannot pick or deliver.
+        """
+        if self.propose_splits is None:
+            return
+        try:
+            result = self.propose_splits()
+        except Exception as error:  # noqa: BLE001 - a failed proposal must not stop the loop
+            self._emit("loop.split_proposal_failed", {"error": str(error)})
+        else:
+            self._emit("loop.split_proposal", {"flags": str(result)})
 
     def _sleep_with_tick(
         self,

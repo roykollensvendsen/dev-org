@@ -50,6 +50,7 @@ from dev_org.agents.session_history import (
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
 from dev_org.core import loop_lock as _loop_lock
+from dev_org.core import split as _split
 from dev_org.core.board import (
     BoardIssue,
     dependency_states,
@@ -643,6 +644,42 @@ def _loop_blockage_check(repo: str) -> Callable[[], bool]:
         return result.returncode != 0
 
     return _check
+
+
+def _loop_propose_splits(repo: str) -> Callable[[], str]:
+    """The loop's own split-proposal step: flag large deliveries, ask for a split.
+
+    t-GH-755: each round, before a pick, dev-org asks for a split on its
+    own. An open delivery that breaks a count of BOARD-R5 (more than three
+    criteria, more than eight expected files, or a title over 60 characters)
+    is too much for one slice, so dev-org adds ``needs:split`` once and
+    writes the ``split`` note, and the selector then starts no delivery of
+    it until the operator answers (wait_reasons gates on ``needs:split``).
+    Writes nothing when no issue is too large. The proposal producer (a
+    session) is the caller's other seams' job; without one the note says
+    ``No split is proposed.`` and asks the operator to split by hand
+    (BOARD-R29). Best-effort: a missing App credential disables the step and
+    returns a one-line reason, and a raise from one issue never stops the
+    loop (the loop journals ``loop.split_proposal_failed``). The concrete
+    adapter is this seam's job (ADR-DEV-012); the ``BoardLoop`` only knows
+    the callable it is handed.
+    """
+
+    def _pass() -> str:
+        app_id = _read_key("GITHUB_APP_ID")
+        if not app_id or not PEM_FILE.exists():
+            return "split proposal skipped: the GitHub App id or key is missing"
+        adapter = GitHubAdapter(app_id=int(app_id), private_key_path=PEM_FILE, repo=repo)
+        try:
+            issues = _fetch_open_issues(repo)
+        except Exception as error:  # noqa: BLE001 - an unreadable board must not stop the loop
+            return f"split proposal skipped: the board cannot be read: {error}"
+        flags = _split.flag_split_needs(adapter, issues)
+        if not flags:
+            return "no issue needs a split"
+        return "; ".join(f"#{flag.external_id} {flag.status}" for flag in flags)
+
+    return _pass
 
 
 def _repo_scripts() -> pathlib.Path | None:
