@@ -2769,6 +2769,38 @@ def test_a_compliant_delivery_commit_ends_with_the_five_trailers_in_order(
     assert any(line == f"Session: {runner.session_id}" for line in parsed)
 
 
+def test_a_delivery_commit_never_has_an_empty_body(workspace: pathlib.Path) -> None:
+    """GIT-R7: a delivery commit is never bodiless, however the engine wrote it.
+
+    The issue's second clause — "none has an empty body" — is dev-org's own
+    record: the delivery appends the delivery trailers to every commit it
+    writes, and that trailer block is a body, so a subject-only engine commit
+    is never left with nothing after its subject. Read each delivery commit's
+    body back the way git reads it (``git log --format=%b``, the message after
+    the subject's blank line) and assert it is non-empty.
+    """
+    runner, _ = _make_runner(workspace, engine_commits=True)
+    runner.deliver(external_id="GH-77")
+
+    shas = subprocess.run(
+        ["git", "log", "--format=%H", "main..HEAD"],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    assert shas, "a delivery ought to carry its engine's commit"
+    for sha in shas:
+        body = subprocess.run(
+            ["git", "log", "-1", "--format=%b", sha],
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        assert body.strip(), f"delivery commit {sha[:8]} has an empty body"
+
+
 class NonCompliantEngine:
     """An engine whose commit subject fails a row of the message table."""
 
