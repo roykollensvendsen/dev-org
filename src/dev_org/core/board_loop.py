@@ -44,6 +44,17 @@ recorded as ``loop.failed``, its files are released, and the loop carries on,
 so the issue stays on the board for a later try. Neither the parallel lane
 worker nor the synchronous :meth:`BoardLoop.run_once` cycle propagates a
 delivery failure out of its cycle.
+
+A failure that may pass on a second try gets one retry in the same run
+(t-GH-752): when the raised exception names a transient reason (the engine
+channel closed, a timeout, the engine changed nothing), the issue leaves
+``_started`` and becomes pickable again after three looks, so a stalled
+engine no longer parks the whole board until the next restart. The retry is
+bounded: after two failed attempts in one run the issue is parked for that
+run with a ``loop.parked`` event naming the attempt count and the reasons,
+and only a fresh run may try it again. The loop knows only the exception's
+``reason`` code and its own transient set; which concrete failure carries
+which code is the delivery's contract (ADR-DEV-012).
 """
 
 from __future__ import annotations
@@ -80,6 +91,24 @@ DEFAULT_INTERVAL_S = 60
 #: gone within 5 s, so the ordering tick must run at least every 5 seconds even
 #: while the loop sleeps 60 s between selection cycles.
 DEFAULT_TICK_S = 5
+
+#: The failure reasons a retry can pass on the next try (t-GH-752): the
+#: engine's channel closed, the attempt ran out of time, or the engine made
+#: no change. A failure carrying any other (or no) reason is permanent for
+#: this run and is never re-picked here; parking it with ``loop.parked`` is
+#: the next slice's rule (#646's second part).
+TRANSIENT_FAILURE_REASONS = frozenset({"engine_closed", "timeout", "no_change"})
+
+#: How many looks a transient failure holds its issue before the retry may be
+#: picked again (t-GH-752). The 2026-12-12 night left a failed issue parked
+#: for the whole run; the retry releases it but holds it a few looks, so a
+#: tight failure cannot spin within the hold.
+RETRY_HOLD_LOOKS = 3
+
+#: How many failed attempts in one run park the issue for that run (t-GH-752).
+#: The first transient failure gets one retry; a second failed attempt parks
+#: the issue with ``loop.parked``, and only a fresh run may try it again.
+PARK_AFTER_ATTEMPTS = 2
 
 
 @dataclass(frozen=True)
@@ -290,6 +319,17 @@ class BoardLoop:
         self._attempt_text: dict[str, AttemptText] = {}
         #: Issues whose edit line was already written: one line each.
         self._reported_edits: set[str] = set()
+        #: How many times each issue's delivery has failed this run (t-GH-752):
+        #: the count decides whether a transient failure still gets its one
+        #: retry, and how many attempts the ``loop.parked`` event names.
+        self._failed_attempts: dict[str, int] = {}
+        #: The failure reason codes of each issue's failed deliveries this run
+        #: (t-GH-752), for the ``loop.parked`` event's ``reasons``.
+        self._failure_reasons: dict[str, list[str]] = {}
+        #: The selection round at which a retried issue may be picked again
+        #: (t-GH-752): while the current round is before it, the issue stays
+        #: out of the candidates, so the retry waits a few looks.
+        self._retry_at: dict[str, int] = {}
         self._round = 0
         self._stop_requested = False
         self._remote_stop = stop_requested if stop_requested is not None else _never_stop
@@ -397,6 +437,21 @@ class BoardLoop:
             self._emit("board.write_failed", {"error": str(error)})
         return True
 
+    def _pickable(self, issue: BoardIssue) -> bool:
+        """Whether the selection may consider this issue this look (t-GH-752).
+
+        An issue this run has already started is never re-picked (A05), so the
+        one way an issue returns to the candidates is the retry of a transient
+        failure: the failure released it, and it stays here until
+        :data:`RETRY_HOLD_LOOKS` looks have passed, so a tight failure cannot
+        spin within the hold. A parked issue is still in ``_started`` and is
+        therefore never pickable again in this run.
+        """
+        if issue.external_id in self._started:
+            return False
+        held_until = self._retry_at.get(issue.external_id)
+        return held_until is None or self._round >= held_until
+
     def _select_candidate(self) -> tuple[list[BoardIssue] | None, BoardIssue | None]:
         """One look: fetch the board and pick one clear eligible issue, or None.
 
@@ -405,8 +460,10 @@ class BoardLoop:
         the silent-but-waiting issues when nothing is clear, or ``(None, None)``
         when the look failed closed (an unreadable board or an unreadable
         held-issue source) and must leave no trace of an idle. An issue already
-        started this run is left for the selection to skip, so a delivery
-        that left no branch or PR behind is not re-started in a tight loop.
+        started this run is left for the selection to skip, so a delivery that
+        left no branch or PR behind is not re-started in a tight loop; the one
+        way an issue returns is the retry after a transient failure, held for a
+        few looks so it cannot spin (t-GH-752).
         """
         issues = self.fetch()
         if not self._keep_board(issues):
@@ -419,7 +476,7 @@ class BoardLoop:
         age = {
             external_id: self._round - first_round for external_id, first_round in self._first_seen.items()
         }
-        candidates = [issue for issue in issues if issue.external_id not in self._started]
+        candidates = [issue for issue in issues if self._pickable(issue)]
         # A live delivery session already owns some issues (issue #406): before
         # a pick the loop must not start a second owner, so each held candidate
         # is skipped with a reason naming its session. An unreadable held-issue
@@ -552,6 +609,53 @@ class BoardLoop:
             payload.update(error.refusal.to_dict())
         return payload
 
+    def _record_failure(self, chosen: BoardIssue, error: Exception, *, lane: str | None = None) -> None:
+        """Account for one failed delivery: retry a transient one, park after two.
+
+        Shared by the synchronous :meth:`run_once` cycle and the parallel lane
+        worker, so a failure is accounted once and the same way wherever it
+        happened. The failure is journaled as ``loop.failed`` exactly as
+        before. Then the retry rule (t-GH-752) decides what the issue may do
+        next this run: a failure carrying a transient reason — the engine's
+        channel closed, a timeout, no change — gets one retry, released from
+        ``_started`` and held :data:`RETRY_HOLD_LOOKS` looks so it cannot
+        spin; any second failed attempt parks the issue for this run with a
+        ``loop.parked`` event naming the attempt count and the reasons, and
+        only a fresh run may try it again. A non-transient first failure stays
+        in ``_started`` as before (parking it at once with a named reason is
+        #646's second part). ``lane`` names the delivery's lane on both events
+        when the failure came from a lane.
+        """
+        payload: dict[str, object] = self._failure_payload(chosen.external_id, error)
+        if lane is not None:
+            payload["lane"] = lane
+        self._emit("loop.failed", payload)
+        reason = failure_reason(error)
+        count = self._failed_attempts.get(chosen.external_id, 0) + 1
+        self._failed_attempts[chosen.external_id] = count
+        if reason is not None:
+            self._failure_reasons.setdefault(chosen.external_id, []).append(reason)
+        if reason in TRANSIENT_FAILURE_REASONS and count < PARK_AFTER_ATTEMPTS:
+            # The one retry: release the issue and hold it a few looks, so a
+            # failure that may pass on a second try is tried again in this run
+            # instead of waiting hours for the next restart (the 2026-12-12
+            # night's ``loop.no_eligible``).
+            self._started.discard(chosen.external_id)
+            self._retry_at[chosen.external_id] = self._round + RETRY_HOLD_LOOKS
+        elif count >= PARK_AFTER_ATTEMPTS:
+            # The retry budget is spent: park the issue for this run. The
+            # event names the attempts and every failure reason, so the trace
+            # shows why the loop leaves it alone until it starts again.
+            parked: dict[str, object] = {
+                "external_id": chosen.external_id,
+                "title": chosen.title,
+                "attempts": count,
+                "reasons": list(self._failure_reasons.get(chosen.external_id, [])),
+            }
+            if lane is not None:
+                parked["lane"] = lane
+            self._emit("loop.parked", parked)
+
     def run_once(self) -> BoardIssue | None:
         """One synchronous pass: fetch, choose, deliver. Returns the chosen issue or None.
 
@@ -585,7 +689,9 @@ class BoardLoop:
             # refused delivery carries its full diagnosis (t-GH-615): the
             # ``loop.failed`` event names the why and the next step, so the
             # trace is never reduced to ``loop.failed: no engine key is set``.
-            self._emit("loop.failed", self._failure_payload(chosen.external_id, error))
+            # A transient failure also earns its one retry, and a second failed
+            # attempt parks the issue for the run (t-GH-752).
+            self._record_failure(chosen, error)
         else:
             post = self.post_delivery(result) if self.post_delivery is not None else None
             payload: dict[str, object] = {
@@ -845,9 +951,7 @@ class BoardLoop:
             try:
                 result = self.deliver(chosen)
             except Exception as error:  # noqa: BLE001 - a failed delivery stays on the board for later
-                failure = self._failure_payload(chosen.external_id, error)
-                failure["lane"] = lane
-                self._emit("loop.failed", failure)
+                self._record_failure(chosen, error, lane=lane)
             else:
                 post = self.post_delivery(result) if self.post_delivery is not None else None
                 payload: dict[str, object] = {
@@ -966,6 +1070,21 @@ def _issue_number(issue: BoardIssue) -> int | None:
         return None
 
 
+def failure_reason(error: Exception) -> str | None:
+    """The failure's reason code, when its exception names one (t-GH-752).
+
+    A delivery signals *why* it failed the same way :class:`DeliveryRefusedError`
+    signals its diagnosis: on the exception itself. The loop's contract is
+    that a failure carries a ``reason`` attribute holding a code such as
+    ``engine_closed``; a failure that names none (a bare error, a refusal)
+    is not one a retry would pass, so the loop treats it as permanent for
+    the run. Reading the code off the exception keeps the loop unaware of
+    which concrete delivery raised it (ADR-DEV-012).
+    """
+    reason = getattr(error, "reason", None)
+    return reason if isinstance(reason, str) and reason else None
+
+
 def _no_event(event_type: str, payload: dict[str, object]) -> None:
     """Discard loop events when the caller supplied no audit sink."""
     del event_type, payload
@@ -976,4 +1095,14 @@ def _never_stop() -> bool:
     return False
 
 
-__all__ = ["DEFAULT_INTERVAL_S", "BoardLoop", "CheckoutStaleError", "CheckoutStatus"]
+__all__ = [
+    "DEFAULT_INTERVAL_S",
+    "DEFAULT_TICK_S",
+    "PARK_AFTER_ATTEMPTS",
+    "RETRY_HOLD_LOOKS",
+    "TRANSIENT_FAILURE_REASONS",
+    "BoardLoop",
+    "CheckoutStaleError",
+    "CheckoutStatus",
+    "failure_reason",
+]
