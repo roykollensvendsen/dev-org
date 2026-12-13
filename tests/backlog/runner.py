@@ -148,6 +148,28 @@ def read_trace(trace_path: Path) -> list[dict[str, object]]:
     return records
 
 
+def _inside_board_path(board_dir: Path, candidate: Path) -> bool:
+    """Whether a journal path lies inside the scenario's own board folder.
+
+    ``resolve`` follows no symlinks the caller made (and a test board is fresh
+    under a temporary folder), so an outside path can never alias into the
+    board and a board path can never escape it. It returns False for a
+    candidate that is not under ``board_dir``.
+    """
+
+    def resolved(path: Path) -> Path:
+        try:
+            return path.resolve()
+        except OSError:  # an unresolvable path is not inside the board
+            return path
+
+    try:
+        resolved(candidate).relative_to(resolved(board_dir))
+    except ValueError:
+        return False
+    return True
+
+
 def run_loop(
     board_dir: Path,
     *,
@@ -161,10 +183,26 @@ def run_loop(
     on the trail. Delivery is a double: it reports a made-up PR and does not
     touch an engine, so the scenario asserts the loop's board-facing workflow
     (pick, skip with reason, deliver) without the GEN-R44 seams those slices
-    will add. ``trace_path`` names a JSONL file each event is appended to, and
-    ``check_checkout`` stands in for the refuse-at-start guard where a scenario
-    needs the loop not to be refused because this test checkout is behind.
+    will add. ``check_checkout`` stands in for the refuse-at-start guard where
+    a scenario needs the loop not to be refused because this test checkout is
+    behind.
+
+    The suite journals each scenario into its own trace copy, never the
+    operator's live one (t-GH-617): ``trace_path`` is the JSONL file each event
+    is appended to, and it defaults to a ``trace.jsonl`` inside the scenario's
+    own board folder. A trace path that lies outside the board folder is
+    refused, so a scenario can never be pointed at the operator's
+    ``follow.jsonl`` and pollute the live trace or the durable projection.
     """
+    if trace_path is not None:
+        if not _inside_board_path(board_dir, trace_path):
+            message = (
+                "the suite journals each scenario into its own board folder; "
+                f"{trace_path} lies outside {board_dir}"
+            )
+            raise ValueError(message)
+    else:
+        trace_path = board_dir / "trace.jsonl"
 
     def deliver(chosen: object) -> str:
         return f"PR-{getattr(chosen, 'external_id', chosen)!s}"
