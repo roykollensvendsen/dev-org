@@ -12,6 +12,7 @@ events to the real ``follow.jsonl``. These tests pin the guard in
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import conftest
@@ -73,3 +74,25 @@ def test_a_write_into_an_operator_folder_is_refused_and_recorded(
     assert not marker.exists()
     assert conftest.OPERATOR_WRITES, "a swallowed write must still be recorded"
     conftest.OPERATOR_WRITES.clear()  # this test expected it; do not fail on teardown
+
+
+def test_a_path_in_the_suites_own_working_dir_is_never_an_operator_folder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A delivery worktree's own files stay its own, though under the state folder.
+
+    The suite verifies itself inside a delivery worktree, which lives at
+    ``~/.local/state/dev-org/work/...`` — under the operator's state folder the
+    guard protects. The live loop's marker, lock and trace sit at the state
+    folder's root; a path that stays inside the suite's own working directory
+    (its files, its attempt sandbox, a ``shutil.rmtree`` of one of its scratch
+    folders, whose audit names are bare fd-relative entries) can never reach
+    them, so it is no operator folder.
+    """
+    parent = str(Path.cwd().resolve().parent)
+    monkeypatch.setattr(conftest, "OPERATOR_FOLDERS", (parent,))
+    # A bare name stays inside the working directory: not an operator folder.
+    assert not conftest.in_operator_folder("leftover.txt")
+    # A path that climbs out of the working directory into the protected
+    # folder above still is one, so the live folder stays protected.
+    assert conftest.in_operator_folder(Path("..") / "loop-stop")
