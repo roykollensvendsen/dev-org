@@ -1,9 +1,23 @@
 {
+  "t-gh-752": {
+    "subject": "The loop retries an issue after a transient failure",
+    "status": "completed",
+    "attempt": "a-t-GH-752-2a99c6f691b7",
+    "pr": 760,
+    "metadata": {"goal": "Deliver t-GH-752: a transient delivery failure (engine_closed, timeout, no_change) earns one retry after 3 looks in the same run; after 2 failed attempts the issue is parked for the run with loop.parked naming the attempts and reasons, and a fresh run may try it again"},
+    "nodes": [
+      {"id": "design", "subject": "Decide the retry rule and its contract", "status": "completed", "description": "The loop's transient set is core policy ({engine_closed, timeout, no_change}); a failure carries its reason code on the raised exception (the same contract shape as DeliveryRefusedError's refusal), so the core stays adapter-agnostic (ADR-DEV-012). One retry after 3 looks; park after 2 failed attempts. AC1's 'after 10 looks the second time' conflicts with AC2/AC3's parking at 2, so the stronger event-specified rule won; flag in the PR.", "blocked_by": []},
+      {"id": "mechanics", "subject": "The loop retry/park account in board_loop.py", "status": "completed", "description": "TRANSIENT_FAILURE_REASONS/RETRY_HOLD_LOOKS/PARK_AFTER_ATTEMPTS; per-issue _failed_attempts/_failure_reasons/_retry_at; _pickable gates candidates; run_once and the lane worker share _record_failure; a transient first failure leaves _started (held 3 looks), a second parks with loop.parked.", "blocked_by": ["design"]},
+      {"id": "tests", "subject": "Tests: retried after a transient failure; parked after its second failure", "status": "completed", "description": "test_board_loop.py: picked again after 3 looks; each of the three transient reasons retried; parked after its second failure with a fresh run trying again; a permanent failure never re-picked. 5 new tests, seen red then green.", "blocked_by": ["mechanics"]},
+      {"id": "delivery", "status": "completed", "subject": "Gate, commit, PR, merge", "description": "ruff/format/mypy green; test_board_loop 70 green; loop-connected suites (reconcile, loop_sink, exporter, delivery refused tests, log board-loop parts) green. Full CI `checks (3.14)` passed. One feat commit; PR #760 opened, merged. Note: test_local_board_drives_the_selection_end_to_end + 2 test_generations tests fail in this sandbox on base too (operator-folder audit hook), not caused here.", "blocked_by": ["tests"]}
+    ]
+  },
   "t-gh-614": {
     "subject": "Degraded command output says what is wrong, loudly and never in normal form",
     "status": "completed",
     "attempt": "a-t-GH-614-cde7bc717c2a",
     "pr": 704,
+
     "metadata": {"goal": "Deliver t-GH-614: a degraded command (follow, log, status, flow) opens with a prominent problem line naming the failed component, the cause and the check command, shows fallback rows as partial/stale and never as running, and the banner is pinned by a documented-command regression test"},
     "nodes": [
       {"id": "design", "subject": "Decide the degraded-announcement contract and where it lives", "status": "completed", "description": "Shared banner shape in cli_view (the vocabulary every view shares): degraded_log_banner/degraded_announcement name the failed component, cause and check command (pg_isready; restart postgresql). follow and status open with it; log and flow already refuse loudly via CLI-R18 and never degrade into normal form.", "blocked_by": []},
