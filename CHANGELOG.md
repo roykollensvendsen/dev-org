@@ -1103,9 +1103,12 @@ versions follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
   decides from the commits since the loop started: a change to the program's
   source (`src/`), its dependencies (`pyproject.toml`, `uv.lock`) or the
   scripts the loop calls (`scripts/`) needs a restart, and a merged pull
-  request can ask for one with a `Restart: yes` trailer in its body. A change
-  to only the specification, documentation, tests or CI leaves the running
-  loop alone, and the watch logs why in one line.
+  request can ask for one with a `Restart: yes` trailer in its body. Because
+  dev-org merges its own pull requests with a rebase, the pull request's
+  description never lands in a commit — the watch reads the merged pull
+  requests themselves for the ask, alongside squash and merge-commit bodies.
+  A change to only the specification, documentation, tests or CI leaves the
+  running loop alone, and the watch logs why in one line.
 
 ### Changed
 
