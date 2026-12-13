@@ -18,6 +18,7 @@ import os
 import pathlib
 import re
 import subprocess
+from datetime import UTC, datetime, timedelta
 
 ROOT = pathlib.Path(__file__).parent.parent
 SCRIPT = ROOT / "scripts" / "night-blockage.sh"
@@ -1533,6 +1534,10 @@ def test_the_rig_path_follows_the_watch_env_file(tmp_path: pathlib.Path) -> None
 # watch logs why in one line. These tests drive the watch's own
 # `loop_code_advanced` against a throwaway rig repository whose HEAD advances
 # with the change type under test, so the exact detection runs on real git.
+# The watch reads a merged pull request's body from GitHub (its own merges
+# are `--auto --rebase`, so the PR body never lands in the range's commits);
+# here a fake `gh` on PATH stands in for GitHub and answers with the merged
+# PR list the scenario needs, so no test ever touches the live API.
 
 
 def make_rig_repo(tmp_path: pathlib.Path) -> pathlib.Path:
@@ -1569,13 +1574,69 @@ def advance_sha(work: pathlib.Path) -> str:
     return git(work, "rev-parse", "HEAD").stdout.strip()
 
 
+def merged_after_now_iso() -> str:
+    """A PR merged moment a moment from now, as GitHub writes ``mergedAt``.
+
+    The window the watch uses starts at the commit the loop started with,
+    which the tests just created (committer time = now); a merged PR "now
+    plus a minute" is unambiguously inside it.
+    """
+    return (datetime.now(UTC) + timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def merged_before_now_iso() -> str:
+    """A PR merged an hour ago, before the loop started with its commit."""
+    return (datetime.now(UTC) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def install_fake_gh(tmp_path: pathlib.Path, merged_prs: str) -> pathlib.Path:
+    """A fake ``gh`` on PATH answering the watch's merged-PR read.
+
+    The watch reads a merged pull request's body through one bounded
+    ``gh pr list --state merged`` call (the PR body never lands in the
+    range's commits — dev-org merges its own PRs with ``--auto --rebase``,
+    DEL-R58). The fake ignores the flags and prints the canned JSON list
+    from a file, and touches a marker when called, so a test can prove the
+    read genuinely ran instead of the path check short-circuiting it.
+    Returns the marker path.
+    """
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    json_file = tmp_path / "merged-prs.json"
+    json_file.write_text(merged_prs, encoding="utf-8")
+    marker = tmp_path / "gh-called"
+    gh = bin_dir / "gh"
+    gh.write_text(
+        "#!/usr/bin/env bash\n"
+        "# A fake gh for the watch's merged-PR read: emulate `gh pr list\n"
+        "# --state merged --jq '.[] | select(.mergedAt >= WINDOW) | .body'`\n"
+        "# over the canned merged PR list (real gh prints one body per line,\n"
+        "# which is the shape the watch's per-line trailer check expects), and\n"
+        "# record that the read ran.\n"
+        '[ -n "${FAKE_GH_MARKER:-}" ] && : >"$FAKE_GH_MARKER"\n'
+        'window=$(printf "%s " "$@" | sed -n \'s/.*>=\\s*"\\([^"]*\\)".*/\\1/p\')\n'
+        'python3 - "$FAKE_GH_JSON" "$window" <<\'PY\'\n'
+        "import json, sys\n"
+        "prs = json.load(open(sys.argv[1]))\n"
+        "window = sys.argv[2]\n"
+        "for pr in prs:\n"
+        "    if pr.get('mergedAt', '') >= window:\n"
+        "        print(pr.get('body', ''))\n"
+        "PY\n",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    return marker
+
+
 def run_advance_detection(
     tmp_path: pathlib.Path,
     work: pathlib.Path,
     base: str,
     *,
     preserve_state: bool = False,
-) -> subprocess.CompletedProcess[str]:
+    merged_prs_json: str | None = None,
+) -> tuple[subprocess.CompletedProcess[str], pathlib.Path]:
     """Drive ``loop_code_advanced`` with the rig's HEAD and the loop started at ``base``.
 
     The night-watch functions are sourced up to (but not including) the
@@ -1585,11 +1646,19 @@ def run_advance_detection(
     under test is the watch's own detection, never a real loop or delivery.
     ``preserve_state`` keeps whatever ``last_seen`` the previous invocation
     wrote, modelling a later round of the same live watch rather than a fresh
-    process.
+    process. ``merged_prs_json`` is the merged pull request list the watch's
+    merged-PR read must see (a fake ``gh`` on PATH answers with it; the
+    default empty list keeps every call hermetic — never the live API).
+    Returns the harness result and the fake-gh marker path.
     """
     state = tmp_path / "loop-code-state"
     if not preserve_state:
         state.write_text(f"started={base}\n", encoding="utf-8")
+    marker = install_fake_gh(tmp_path, merged_prs_json if merged_prs_json is not None else "[]")
+    env = dict(os.environ)
+    env["FAKE_GH_MARKER"] = str(marker)
+    env["FAKE_GH_JSON"] = str(tmp_path / "merged-prs.json")
+    env["PATH"] = f"{tmp_path}/bin:{env.get('PATH', '/usr/bin:/bin')}"
     funcs = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
     harness = tmp_path / "advance-harness.sh"
     harness.write_text(
@@ -1605,7 +1674,10 @@ def run_advance_detection(
         f'echo "STATE:"; cat {state}\n',
         encoding="utf-8",
     )
-    return subprocess.run(["bash", str(harness)], capture_output=True, text=True, timeout=60, check=False)
+    done = subprocess.run(
+        ["bash", str(harness)], capture_output=True, text=True, timeout=60, check=False, env=env
+    )
+    return done, marker
 
 
 def test_a_merge_touching_source_restarts_the_loop(tmp_path: pathlib.Path) -> None:
@@ -1621,7 +1693,7 @@ def test_a_merge_touching_source_restarts_the_loop(tmp_path: pathlib.Path) -> No
     add_commit(work, "a real source change", {"scripts/app.sh": "", "src/app.py": "NEW\n"})
     head = advance_sha(work)
 
-    done = run_advance_detection(tmp_path, work, base)
+    done, _ = run_advance_detection(tmp_path, work, base)
 
     lines = done.stdout.splitlines()
     assert "HANDLED" in lines  # the loop is asked to restart
@@ -1647,7 +1719,7 @@ def test_a_spec_docs_test_or_ci_merge_leaves_the_loop_running(tmp_path: pathlib.
         {"spec/delivery.md": "# spec\n", ".github/workflows/ci.yml": "test\n"},
     )
 
-    done = run_advance_detection(tmp_path, work, base)
+    done, _ = run_advance_detection(tmp_path, work, base)
 
     lines = done.stdout.splitlines()
     assert "WAITED" in lines  # no restart
@@ -1684,7 +1756,7 @@ def test_a_merged_pr_body_that_asks_for_a_restart_restarts_the_loop(
     )
     head = advance_sha(work)
 
-    done = run_advance_detection(tmp_path, work, base)
+    done, _ = run_advance_detection(tmp_path, work, base)
 
     lines = done.stdout.splitlines()
     assert "HANDLED" in lines  # the body's request answers yes
@@ -1703,8 +1775,107 @@ def test_a_merged_pr_body_that_does_not_ask_leaves_the_loop_running(tmp_path: pa
     base = advance_sha(work)
     add_commit(work, "Document only, no restart needed", {"spec/black-box.md": "x\n"})
 
-    done = run_advance_detection(tmp_path, work, base)
+    done, _ = run_advance_detection(tmp_path, work, base)
 
     lines = done.stdout.splitlines()
     assert "WAITED" in lines  # no restart without the body's request
+    assert "requested=" not in done.stdout
+
+
+def test_a_merged_pr_listed_by_gh_that_asks_for_a_restart_restarts_the_loop(
+    tmp_path: pathlib.Path,
+) -> None:
+    """AC1/AC3: a merged pull request's own body asks => restart, even doc-only.
+
+    dev-org merges its own pull requests with ``gh pr merge --auto --rebase``
+    (DEL-R58), so a merged PR's body never lands in the range's commits. The
+    watch must read the merged pull requests from GitHub itself: a docs-only
+    merge whose merged PR carries the ``Restart: yes`` trailer restarts the
+    loop, exactly like the commit body does under a squash merge. The fake
+    ``gh`` answers for GitHub, so the decision is the watch's real read.
+    """
+    work = make_rig_repo(tmp_path)
+    base = advance_sha(work)
+    add_commit(work, "Flip a config semantic in docs", {"spec/black-box.md": "x\n"})
+    head = advance_sha(work)
+    merged_prs = json.dumps(
+        [
+            {
+                "number": 12,
+                "mergedAt": merged_after_now_iso(),
+                "body": "Flip a config semantic.\n\nRestart: yes",
+            }
+        ]
+    )
+
+    done, marker = run_advance_detection(tmp_path, work, base, merged_prs_json=merged_prs)
+
+    assert marker.exists()  # the merged-PR read really ran (not just a local path check)
+    lines = done.stdout.splitlines()
+    assert "HANDLED" in lines  # the merged PR's body answers yes
+    assert f"requested={head}" in done.stdout
+    assert "only spec, documentation, tests or CI changed" not in done.stdout
+
+
+def test_a_merged_pr_listed_by_gh_without_a_restart_ask_leaves_the_loop_running(
+    tmp_path: pathlib.Path,
+) -> None:
+    """AC1/AC3 control: a merged PR that does not ask leaves the loop running.
+
+    The merged PR is real and merged inside the window, but its body does not
+    contain the explicit ask — the loop keeps running and the watch logs why
+    in one line, exactly as for a commit body that does not ask.
+    """
+    work = make_rig_repo(tmp_path)
+    base = advance_sha(work)
+    add_commit(work, "Document only", {"spec/black-box.md": "x\n"})
+    merged_prs = json.dumps(
+        [
+            {
+                "number": 13,
+                "mergedAt": merged_after_now_iso(),
+                "body": "Document the lookup contract; no restart needed.",
+            }
+        ]
+    )
+
+    done, marker = run_advance_detection(tmp_path, work, base, merged_prs_json=merged_prs)
+
+    assert marker.exists()  # the merged-PR read genuinely ran
+    lines = done.stdout.splitlines()
+    assert "WAITED" in lines  # a PR without the ask is not a restart request
+    assert "requested=" not in done.stdout
+    log = (tmp_path / "night-watch.log").read_text(encoding="utf-8", errors="ignore")
+    assert "only spec, documentation, tests or CI changed" in log  # the why, in one line
+
+
+def test_a_merged_pr_merged_before_the_loop_started_does_not_restart(
+    tmp_path: pathlib.Path,
+) -> None:
+    """AC1: only PRs merged since the loop started count for the ask.
+
+    The merged-PR read filters to PRs merged at-or-after the commit the
+    running loop started with ("merged since it started", mirroring the
+    commit range). A merged PR whose ``Restart: yes`` body would restart,
+    but that merged *before* that commit, is already part of what the loop
+    started on — it must not restart the loop.
+    """
+    work = make_rig_repo(tmp_path)
+    base = advance_sha(work)
+    add_commit(work, "Document only", {"spec/black-box.md": "x\n"})
+    merged_prs = json.dumps(
+        [
+            {
+                "number": 9,
+                "mergedAt": merged_before_now_iso(),
+                "body": "Fold in the old merge.\n\nRestart: yes",
+            }
+        ]
+    )
+
+    done, marker = run_advance_detection(tmp_path, work, base, merged_prs_json=merged_prs)
+
+    assert marker.exists()  # the merged-PR read ran and applied the window
+    lines = done.stdout.splitlines()
+    assert "WAITED" in lines  # a pre-loop merge does not restart the loop
     assert "requested=" not in done.stdout

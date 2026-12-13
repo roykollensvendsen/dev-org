@@ -310,6 +310,11 @@ RESTART_PATHS_REGEX='^(src/|scripts/|pyproject\.toml$|uv\.lock$)'
 #: explicit ask, so a nearby mention of the word "restart" (say, "no restart
 #: needed") is never mistaken for a request.
 RESTART_ASK_REGEX='^restart[[:space:]]*:[[:space:]]*(yes|true|1)[[:space:]]*$'
+#: The bound on one merged-PR read (DEL-R58): reading the merged pull
+#: requests whose bodies the watch honours is one bounded ``gh`` call per new
+#: judged advance, so a slow or hung gh cannot stall a round; a read that
+#: fails is a miss, never a false restart.
+MERGED_PR_TIMEOUT_S="${MERGED_PR_TIMEOUT_S:-30}"
 #: How long the code-advance restart waits for a running loop to honour the
 #: graceful interrupt before the loop is treated as refusing it (issue #597).
 #: A refusing loop does no delivery work, so killing it is safe — but only
@@ -341,23 +346,51 @@ code_change_needs_restart() {
 #: Whether any merged commit body in the range ``$1`` asks for a restart
 #: (DEL-R58). A squash-merged pull request carries its description into the
 #: commit, so a body that asks for one is visible here even for a change that
-#: touches no executed path (a config semantic, an activation switch). The
-#: ``RESTART_ASK_REGEX`` names the explicit ``Restart: yes`` trailer, so a
-#: body that only mentions the word "restart" in passing is never a request.
+#: touches no executed path (a config semantic, an activation switch). This
+#: complements the merged-PR read below: it sees bodies a *merge commit* or a
+#: *squash commit* carries, while ``merged_pull_requests_ask_restart`` sees
+#: the same bodies when the PR was rebase-merged and the description never
+#: lands in a commit. The ``RESTART_ASK_REGEX`` names the explicit
+#: ``Restart: yes`` trailer, so a body that only mentions the word "restart"
+#: in passing is never a request.
 merged_commit_asks_restart() {
     local range="$1"
     git -C "$DEV_ORG_HOME" log --format=%B "$range" 2>/dev/null \
         | grep -Eiq "$RESTART_ASK_REGEX"
 }
 
+#: Whether a merged pull request in the window asks for a restart (DEL-R58).
+#: dev-org merges its own pull requests with ``gh pr merge --auto --rebase``
+#: (src/dev_org/core/merge.py, ADR-DEV-011/012), so the pull request's body
+#: never lands in the range's commits — the commit-body read above cannot see
+#: a rebase-merged description. The body of a merged pull request lives in
+#: GitHub, so this asks GitHub itself: one bounded ``gh pr list`` reads the
+#: merged pull requests, only those merged at-or-after the commit the running
+#: loop started with count ("merged since it started"), and each body is
+#: checked for the ``Restart: yes`` trailer. A read that fails (no gh, a hung
+#: gh, an unresolvable anchor time) is a miss: the loop keeps running, never
+#: a false restart.
+merged_pull_requests_ask_restart() {
+    local base="$1" since_epoch since_iso bodies
+    since_epoch=$(git -C "$DEV_ORG_HOME" show -s --format=%ct "$base" 2>/dev/null) || return 1
+    [ -n "$since_epoch" ] && [ "$since_epoch" -gt 0 ] || return 1
+    since_iso=$(date -u -d "@$since_epoch" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null) || return 1
+    bodies=$(timeout "$MERGED_PR_TIMEOUT_S" gh pr list -R "$REPO" --state merged --limit 100 \
+        --json number,mergedAt,body \
+        --jq ".[] | select(.mergedAt >= \"$since_iso\") | .body" 2>/dev/null) || return 1
+    [ -n "$bodies" ] || return 1
+    printf '%s\n' "$bodies" | grep -Eiq "$RESTART_ASK_REGEX"
+}
+
 #: Whether a code advance needs a loop restart at all (DEL-R58): the merged
 #: range changed an executed path (source, dependencies, the scripts the loop
-#: calls), or a merged pull request's body asks for one. Returns 0 = restart
-#: now, 1 = leave the loop running.
+#: calls), a merged commit body asks for one, or a merged pull request asks
+#: for one in its body. Returns 0 = restart now, 1 = leave the loop running.
 code_advance_restart_needed() {
     local base="$1" head="$2"
     code_change_needs_restart "$base" "$head" && return 0
     merged_commit_asks_restart "$base..$head" && return 0
+    merged_pull_requests_ask_restart "$base" && return 0
     return 1
 }
 
@@ -392,17 +425,20 @@ loop_code_advanced() {
     [ "$started" != "$now_code" ] || return 1  # no code advance
     # DEL-R58: restart only when the merged change needs it — the commits since
     # the loop started changed the program's source, its dependencies or the
-    # scripts the loop calls, or a merged pull request's body asked for one. A
-    # change to only the specification, documentation, tests or CI leaves the
-    # running loop alone; the reason is logged once per new advance (the last
-    # judged head is remembered so the same no-restart advance is not re-logged
-    # every round).
+    # scripts the loop calls, or a merged pull request asked for a restart (in
+    # a commit body, or in the merged pull request's own body read from
+    # GitHub). A change to only the specification, documentation, tests or CI
+    # leaves the running loop alone; the reason is logged once per new
+    # advance. The judgment runs once per new head (``last_seen`` remembers
+    # the judged one): the base and head are the same, so a re-judgment would
+    # answer the same, and the bounded merged-PR read is not paid every round.
     last_seen=$(sed -n 's/^last_seen=//p' "$LOOP_CODE_STATE" | tail -1)
+    if [ "$last_seen" = "$now_code" ]; then
+        return 1                             # this head was already judged: nothing new
+    fi
     if ! code_advance_restart_needed "$started" "$now_code"; then
-        if [ "$last_seen" != "$now_code" ]; then
-            printf 'started=%s\nlast_seen=%s\n' "$started" "$now_code" >"$LOOP_CODE_STATE"
-            log "code advanced ($started -> $now_code); loop keeps running: only spec, documentation, tests or CI changed"
-        fi
+        printf 'started=%s\nlast_seen=%s\n' "$started" "$now_code" >"$LOOP_CODE_STATE"
+        log "code advanced ($started -> $now_code); loop keeps running: only spec, documentation, tests or CI changed"
         return 1
     fi
     [ -f "$BLOCKED_FILE" ] && { log "code advance: holding off while BLOCKED"; return 1; }
