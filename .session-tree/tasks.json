@@ -67,5 +67,14 @@
       {"id": "tests", "subject": "Tests: fake program shows no argv secret; bad checksum, no policy, expired sign-in each block by name", "status": "completed", "description": "tests/test_trajrl_adapter.py — 8 tests against a fake trajrl program that records argv/env; all three acceptance criteria proved, plus idempotent create, capability report and the malformed-pin refusal. 8 passed.", "blocked_by": ["wire"]},
       {"id": "delivery", "subject": "Gate, commit, open and merge the PR, close the issue", "status": "in_progress", "description": "Attempt 2: the code from attempt 1 (preserved as commit 83c280d) minus the unwired run_as field. Gates green: ruff check, ruff format, mypy, test_trajrl_adapter 8 passed. Run the wider suites, then produce one clean feat commit (the preserved commits + the run_as fix), open the PR from an isolated worktree, merge when green, close issue #348.", "blocked_by": ["tests"]}
     ]
+  },
+  "t-gh-407": {
+    "subject": "Merge, comments, and what holds a PR back",
+    "metadata": {"goal": "Deliver t-GH-407: dev-org merges its own PRs by rebase under its own identity with a merged comment and pr.merged event, holds a merge for a changes-requested review or needs:human, and show --json carries the pull request object."},
+    "nodes": [
+      {"id": "delivery", "status": "completed", "subject": "The slice work is complete and verified", "description": "Three commits (bb3f776, 2c54ceb, c18a355) sit cleanly on current origin/main: merge under dev-org identity by rebase with merged comment + pr.merged event, review feed-through for changes-requested, needs:human hold, and dev-org.pull-request.v1 in show --json. 123 slice tests pass locally (the two test_seams failures are only the audit hook refusing writes inside the operator's state dir, not slice defects). ruff check, ruff format, and mypy all green; no changelog edits; not a protected-class PR.", "blocked_by": []},
+      {"id": "reconcile", "status": "completed", "subject": "Rebase the delivery onto current main and update PR #694", "description": "PR #694 was conflicting because its head branch came from an old base (329a271). Force-pushed HEAD (c18a355, on current main dbddf96) onto devorg/407-merge-comments-and-what-holds with --force-with-lease; PR now MERGEABLE on main. Fast CI jobs (changes, commits, epic-close, pr-body) green; full pytest checks(3.14) running.", "blocked_by": ["delivery"]},
+      {"id": "merge", "status": "completed", "subject": "Merge PR #694 once the full suite is green", "description": "All CI jobs green (checks 3.14 passed in 7m19s; changes, commits, epic-close, pr-body all pass). PR merged by rebase with --delete-branch; main is now 6867f74+ad9212d+c173186 (three single-parent commits, no merge commit). Issue #407 closed. session-tree edit left uncommitted as local tracking only.", "blocked_by": ["reconcile"]}
+    ]
   }
 }
