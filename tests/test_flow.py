@@ -9,8 +9,11 @@ is reported as unknown and rendered as such, not as a zero.
 
 from __future__ import annotations
 
+import types
 from datetime import UTC, datetime, timedelta
 
+from dev_org import cli_shell
+from dev_org.commands import flow as flow_cmd
 from dev_org.core.flow import FlowView
 from dev_org.state.models import Attempt, CiWaitCondition, Event, Task
 from dev_org.state.store import InMemoryStore
@@ -236,3 +239,150 @@ def test_flow_with_no_delivered_work_is_unknown_never_zero() -> None:
         "commits": None,
         "diff": {"files": None, "additions": None, "deletions": None},
     }
+
+
+STAGES_NOW = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+STAGES_SINCE = datetime(2026, 12, 2, 0, 0, tzinfo=UTC)
+
+
+def _stage_event(task_id: str, event_type: str, *, at: datetime) -> Event:
+    """One stage-move event, as the loop records it (t-GH-750)."""
+    return Event(
+        id=f"ev-{event_type}-{task_id}",
+        event_type=event_type,
+        organization_id="o-1",
+        project_id="p-1",
+        task_id=task_id,
+        source="dev-org-loop",
+        occurred_at=at,
+        recorded_at=at,
+    )
+
+
+def _stages_store() -> InMemoryStore:
+    """A deterministic log for ``flow --stages``: four known moves between stages.
+
+    Two issues flow picked -> PR opened -> checks -> merged, one sits in
+    ``picked`` and one waits on the operator; the period runs from local
+    midnight 02 Dec to 12:00. The medians, the counts in a stage now, and the
+    oldest of them are all pinned by the event times.
+    """
+    store = InMemoryStore()
+    base = datetime(2026, 12, 2, 0, 0, tzinfo=UTC)
+    for task_id in ("11", "12", "13", "14"):
+        store.save_task(_task(task_id, status="Completed", created_at=base))
+    # Two full deliveries: 18m and 16m in picked, 8m and 4m in PR opened,
+    # 5m and 5m in checks, merged at 08:31 and 08:30.
+    store.append_event(_stage_event("11", "delivery.picked", at=base + timedelta(hours=8)))
+    store.append_event(_stage_event("11", "pr.opened", at=base + timedelta(hours=8, minutes=18)))
+    store.append_event(_stage_event("11", "pr.checks", at=base + timedelta(hours=8, minutes=26)))
+    store.append_event(_stage_event("11", "pr.merged", at=base + timedelta(hours=8, minutes=31)))
+    store.append_event(_stage_event("12", "delivery.picked", at=base + timedelta(hours=8, minutes=5)))
+    store.append_event(_stage_event("12", "pr.opened", at=base + timedelta(hours=8, minutes=21)))
+    store.append_event(_stage_event("12", "pr.checks", at=base + timedelta(hours=8, minutes=25)))
+    store.append_event(_stage_event("12", "pr.merged", at=base + timedelta(hours=8, minutes=30)))
+    # #13 sits in picked since 08:10; #14 waits on the operator since 07:30.
+    store.append_event(_stage_event("13", "delivery.picked", at=base + timedelta(hours=8, minutes=10)))
+    store.append_event(_stage_event("14", "operator.asked", at=base + timedelta(hours=7, minutes=30)))
+    return store
+
+
+def test_stages_reports_one_row_per_stage_with_median_now_and_oldest() -> None:
+    """``flow --stages`` reads each stage's median stay, count now, and oldest.
+
+    Two deliveries give the picked median (17m over 18m and 16m), #13 is the
+    one issue in ``picked`` now (the oldest, since 08:10), #14 waits on the
+    operator, and the two merged issues leave the flow so ``merged`` reads
+    unknown with nobody in it (CLI-R50, t-GH-750).
+    """
+    report = FlowView(store=_stages_store(), now=STAGES_NOW).stages(STAGES_SINCE)
+    by_key = {row["key"]: row for row in report["stages"]}
+    assert set(by_key) == {
+        "ready",
+        "picked",
+        "pr_opened",
+        "checks",
+        "merged",
+        "need_you",
+        "merge_blocked",
+        "waiting",
+    }
+    assert report["merged"] == 2
+    assert by_key["ready"]["median_seconds"] is None
+    assert by_key["ready"]["count_now"] == 0
+    assert by_key["ready"]["oldest"] is None
+    assert by_key["picked"]["median_seconds"] == 1020  # the median of 18m and 16m
+    assert by_key["picked"]["count_now"] == 1
+    assert by_key["picked"]["oldest"]["external_id"] == "13"
+    assert by_key["picked"]["oldest"]["seconds"] == 13800
+    assert by_key["pr_opened"]["median_seconds"] == 360  # the median of 8m and 4m
+    assert by_key["pr_opened"]["count_now"] == 0
+    assert by_key["checks"]["median_seconds"] == 300
+    # Merged is terminal: the two issues leave the flow, so nobody is in it.
+    assert by_key["merged"]["median_seconds"] is None
+    assert by_key["merged"]["count_now"] == 0
+    assert by_key["need_you"]["median_seconds"] is None  # #14 never left it
+    assert by_key["need_you"]["count_now"] == 1
+    assert by_key["need_you"]["oldest"]["external_id"] == "14"
+
+
+def test_stages_a_stage_nobody_passed_is_unknown_never_zero() -> None:
+    """A stage no issue passes reports unknown with nobody in it (CLI-R50)."""
+    report = FlowView(store=_stages_store(), now=STAGES_NOW).stages(STAGES_SINCE)
+    by_key = {row["key"]: row for row in report["stages"]}
+    for untouched in ("waiting", "merge_blocked"):
+        assert by_key[untouched]["median_seconds"] is None
+        assert by_key[untouched]["count_now"] == 0
+        assert by_key[untouched]["oldest"] is None
+
+
+def test_stages_renders_a_row_per_stage_and_names_the_oldest(monkeypatch, capsys) -> None:
+    """``flow --stages`` prints the header, then one row per stage of CLI-R50.
+
+    The command reads a known log and prints a row for every stage, marking a
+    stage nobody passed as ``unknown`` and naming the oldest issue in a stage
+    (CLI-E31). The period starts well before the log, so every measured move
+    counts.
+    """
+    store = _stages_store()
+
+    def avoid_real_store(*, read_only: bool) -> InMemoryStore:
+        del read_only
+        return store
+
+    monkeypatch.setattr(flow_cmd.service, "_durable_store", avoid_real_store)
+    args = types.SimpleNamespace(json=False, stages=True, since="2021-12-01")
+    assert flow_cmd.flow(args) == int(cli_shell.Exit.OK)
+    lines = [line for line in capsys.readouterr().out.splitlines() if line]
+    assert any(line.startswith("2 merged") for line in lines)
+    header = next(line for line in lines if line.startswith("stage"))
+    assert "median" in header
+    assert "now" in header
+    # The header plus the eight stages of CLI-R50.
+    stage_labels = [
+        "ready",
+        "picked",
+        "PR opened",
+        "checks",
+        "merged",
+        "need you",
+        "merge blocked",
+        "waiting",
+    ]
+    stage_rows = [line for line in lines if any(line.startswith(label) for label in stage_labels)]
+    assert len(stage_rows) == len(stage_labels)
+    assert any(line.startswith("picked") and "13" in line for line in lines)
+    assert any(line.startswith("need you") and "14" in line for line in lines)
+    merge_blocked = next(line for line in lines if line.startswith("merge blocked"))
+    assert "unknown" in merge_blocked
+
+
+def test_merged_counts_prs_merged_in_the_period_only() -> None:
+    """``--since`` bounds the merged count to the pull requests merged in it."""
+    store = InMemoryStore()
+    base = datetime(2026, 12, 2, 0, 0, tzinfo=UTC)
+    store.append_event(_stage_event("1", "pr.merged", at=base + timedelta(hours=6)))  # in the period
+    store.append_event(_stage_event("2", "pr.merged", at=base - timedelta(hours=1)))  # before it
+    view = FlowView(store=store, now=STAGES_NOW)
+    assert view.report(since=base)["merged"] == 1
+    assert view.report()["merged"] == 2  # no period: every merge counts

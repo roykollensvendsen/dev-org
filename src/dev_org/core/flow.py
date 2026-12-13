@@ -18,7 +18,7 @@ import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from statistics import median
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -146,12 +146,15 @@ class FlowView:
         self.store = store
         self._now = now or datetime.now(UTC)
 
-    def report(self) -> dict[str, object]:
+    def report(self, since: datetime | None = None) -> dict[str, object]:
         """The full throughput report, ready for ``--json``.
 
         Every measure is derived in :meth:`report` from the store's tasks,
         attempts, wait conditions, and events, so the JSON is exactly the
         numbers the human summary reads and the tests pin down on a fixed set.
+        ``since`` bounds the ``merged`` count (the pull requests merged in the
+        period); without it every ``pr.merged`` up to ``now`` counts, which is
+        what the fixed-store tests pin down.
         """
         tasks = self.store.all_tasks()
         attempts = [a for t in tasks for a in self.store.attempts_for_task(t.id)]
@@ -165,11 +168,80 @@ class FlowView:
             "ci": self._ci_waits(conditions, events),
             "stuck": self._stuck(conditions),
             "delivery": self._delivery_work(events),
+            "merged": self._merged(events, since),
             "basis": (
                 "stored tasks, attempts, wait conditions, and the append-only event "
                 "log; a measure with no data is unknown, never zero"
             ),
         }
+
+    def stages(self, since: datetime) -> dict[str, object]:
+        """The CLI-R50 ``--stages`` report, read from the log alone.
+
+        One row per stage of ``_STAGES`` gives the median time an issue spent
+        in it over the period ``[since, now]``, how many are in it now, and
+        the oldest of them. ``merged`` is the number of pull requests merged
+        in the period. A stage no issue passed in the period reports a median
+        of ``None`` (unknown), never zero (CLI-R50). ``ready`` has no recorded
+        entry event out of scope for t-GH-750, so its median is always unknown.
+        """
+        entries = _stage_entries(self.store.all_events())
+        rows: dict[str, _StageTotals] = {
+            key: {"dwells": [], "count_now": 0, "oldest_id": None, "oldest_at": None}
+            for key, _label, _types in _STAGES
+        }
+        for task_id, timeline in entries.items():
+            for index, (entered, stage) in enumerate(timeline[:-1]):
+                dwell = (timeline[index + 1][0] - entered).total_seconds()
+                if dwell < 0:
+                    continue  # a clock moving backwards is not a stay
+                if since <= timeline[index + 1][0] <= self._now:
+                    rows[stage]["dwells"].append(dwell)
+            entered, stage = timeline[-1]
+            if stage in _TERMINAL_STAGES:
+                continue  # the issue left the flow here; nobody waits in the end stage
+            if entered <= self._now:
+                row = rows[stage]
+                row["count_now"] += 1
+                if row["oldest_at"] is None or entered < row["oldest_at"]:
+                    row["oldest_at"] = entered
+                    row["oldest_id"] = task_id
+        external = {task.id: task.external_id or task.id for task in self.store.all_tasks()}
+        stages_list: list[dict[str, object]] = []
+        for key, label, _types in _STAGES:
+            row = rows[key]
+            oldest: dict[str, object] | None = None
+            if row["oldest_id"] is not None and row["oldest_at"] is not None:
+                oldest = {
+                    "external_id": external.get(row["oldest_id"], row["oldest_id"]),
+                    "seconds": int(max((self._now - row["oldest_at"]).total_seconds(), 0)),
+                    "entered_at": row["oldest_at"],
+                }
+            stages_list.append(
+                {
+                    "key": key,
+                    "label": label,
+                    "median_seconds": round(median(row["dwells"])) if row["dwells"] else None,
+                    "count_now": row["count_now"],
+                    "oldest": oldest,
+                }
+            )
+        return {
+            "period": since,
+            "merged": self._merged(self.store.all_events(), since),
+            "stages": stages_list,
+        }
+
+    def _merged(self, events: list[Event], since: datetime | None) -> int:
+        """The pull requests merged, from the ``pr.merged`` events in the period."""
+        count = 0
+        for event in events:
+            if event.event_type != "pr.merged" or event.occurred_at is None:
+                continue
+            if since is not None and not (since <= event.occurred_at <= self._now):
+                continue
+            count += 1
+        return count
 
     def summary(self, report: dict[str, object]) -> list[str]:
         """The two-line human summary of a report (the non-``--json`` output).
@@ -364,6 +436,62 @@ def _max_overlap(intervals: list[tuple[datetime, datetime]]) -> int:
         active += delta
         peak = max(peak, active)
     return peak
+
+
+#: The stages of CLI-R50, in the order ``flow --stages`` shows them: the report
+#: key, the label shown, and the event types whose arrival moves an issue into
+#: the stage. ``ready`` has no recorded event out of scope for t-GH-750, so it
+#: always reads ``unknown``; the rest are the stage-move events the flow view
+#: reads back from the log alone (CLI-R50).
+_STAGES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("ready", "ready", ()),
+    ("picked", "picked", ("delivery.picked", "loop.picked")),
+    ("pr_opened", "PR opened", ("pr.opened",)),
+    ("checks", "checks", ("pr.checks",)),
+    ("merged", "merged", ("pr.merged",)),
+    ("need_you", "need you", ("operator.asked",)),
+    ("merge_blocked", "merge blocked", ("pr.blocked",)),
+    ("waiting", "waiting", ("task.waiting",)),
+)
+
+#: Event type to the stage key it enters (``_STAGES`` as one lookup table).
+_STAGE_BY_EVENT: dict[str, str] = {event_type: key for key, _label, types in _STAGES for event_type in types}
+
+#: The stages an issue leaves the flow through, so nobody waits in them: a
+#: merged issue is done, so it never counts in a stage's "now" (t-GH-750).
+_TERMINAL_STAGES: frozenset[str] = frozenset({"merged"})
+
+
+class _StageTotals(TypedDict):
+    """The per-stage accumulators for ``FlowView.stages``, typed for mypy."""
+
+    dwells: list[float]
+    count_now: int
+    oldest_id: str | None
+    oldest_at: datetime | None
+
+
+def _stage_entries(events: Iterable[Event]) -> dict[str, list[tuple[datetime, str]]]:
+    """Each task's stage-entry timeline: sorted ``(time, stage)`` pairs.
+
+    A stage-move event (``delivery.picked``, ``pr.opened``, ``pr.checks``,
+    ``pr.merged``, ``operator.asked``, ``pr.blocked``, ``task.waiting``) marks
+    the issue moving into that stage. Consecutive entries of the same stage (a
+    rerun check, a repick) collapse to the earliest, so a stage is not left
+    and re-entered unless another stage intervened in between (CLI-R50).
+    """
+    per_task: dict[str, list[tuple[datetime, str]]] = {}
+    for event in sorted(events, key=_when):
+        if event.task_id is None or event.occurred_at is None:
+            continue
+        stage = _STAGE_BY_EVENT.get(event.event_type)
+        if stage is None:
+            continue
+        entries = per_task.setdefault(event.task_id, [])
+        if entries and entries[-1][1] == stage:
+            continue  # still the same stage: one stay, earliest entry kept
+        entries.append((event.occurred_at, stage))
+    return per_task
 
 
 def _duration_or_unknown(value: object) -> str:

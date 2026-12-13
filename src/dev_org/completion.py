@@ -202,6 +202,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             action="store_true",
         ),
         Option(("--since",), "start the report at this time (default: today from midnight)"),
+        Option(
+            ("--stages",),
+            "print one row per stage of CLI-R50: median stay, now, and oldest",
+            action="store_true",
+        ),
     ),
     "health": (),
     "init": (),

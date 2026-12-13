@@ -151,6 +151,21 @@ def _log(args: argparse.Namespace) -> int:
     return int(cli_shell.Exit.OK)
 
 
+def parse_time(text: str | None, *, now: datetime) -> datetime | None:
+    """One ``--since``/``--until`` value as a moment, or None when it does not read.
+
+    The forms are the page's (LOG-R20): ``HH:MM`` or ``HH:MM:SS`` today (or
+    yesterday when that is later than now), ``YYYY-MM-DD`` the start of that
+    day, ``YYYY-MM-DDTHH:MM`` local (or exact with a zone), a number with
+    ``s``/``m``/``h``/``d`` that long before now, and ``today``/``yesterday``
+    the start of those days. ``flow --since`` shares this so the two commands
+    read a time in the same forms.
+    """
+    if text is None:
+        return None
+    return _parse_form(str(text).strip(), now=now)
+
+
 def _parse_time(text: str | None, flag: str, *, now: datetime) -> datetime | None:
     """One --since/--until value as a moment (LOG-R20).
 
