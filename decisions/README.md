@@ -55,6 +55,9 @@ decision nobody writes down.
 | [ADR-DEV-024](ADR-DEV-024-rented-machine-sandbox-bundle-transport.md) | Work in a rented machine goes in and out as a git bundle, trust stays on the hub, and a sandbox is not a worker node (amends the remote-node-dispatch record) | Proposed |
 | [ADR-DEV-025](ADR-DEV-025-two-delivery-lanes-in-one-loop.md) | The loop runs two delivery lanes in parallel inside one process, bounded by its file-overlap gate and the durable lease | Accepted |
 | [ADR-DEV-026](ADR-DEV-026-audit-repairs-only-the-mechanically-safe-classes.md) | The audit auto-repairs only the mechanically certain classes and leaves the rest as comments | Accepted |
+| [ADR-DEV-027](ADR-DEV-027-delivery-work-measured-from-the-pr.md) | Delivery work is measured from the pull request, once the merge is proven | Accepted |
+| [ADR-DEV-028](ADR-DEV-028-restart-and-update-as-proven-commands.md) | Restart and update are proven, documented commands | Proposed |
+| [ADR-DEV-029](ADR-DEV-029-merge-gate-runs-the-whole-suite.md) | The merge gate runs the whole suite; speed comes from parallelism, not from selecting tests | Proposed |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing

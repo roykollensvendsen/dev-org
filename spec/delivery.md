@@ -728,6 +728,24 @@ Today: the attempt's own home and the checks' process groups are built
 (#647), and the suite starts no real engine (#384). Some tests still write
 into the operator's live log (#617).
 
+**DEL-R60** `target` Tests are independent of each other and of their order,
+and can run in parallel. A test must not pass only because an earlier test
+left state behind, or fail only when another runs beside it: it allocates its
+own copy of anything mutable (a tmp folder, a port, an environment variable, a
+database), and reaches a shared absolute path only when the coupling is fixed.
+Checked by the parallel, shuffled run of the suite, which prints the seed it
+used (ADR-DEV-029). Today: the suite runs serially in a fixed order, so this
+independence is not yet proven and not guaranteed.
+
+**DEL-R61** `target` The check that admits a change to the main branch runs
+the whole suite. Speed comes from running that suite in parallel, never from
+judging only the tests a change touches. Checked by the CI workflow's suite
+run, and by the count check of #654 once the suite is split. Tool names, group
+counts, targets and caps stay out of the specification; they live in the
+workflow. Today: the check that admits a change to main (CI's `checks` job)
+already runs the whole suite serially.
+
+
 ### What dev-org says to the engine, and what it reads back
 
 The engine is a program dev-org starts for each attempt. dev-org gives it one
@@ -1348,5 +1366,5 @@ Each rule's "Today:" sentence says where generation 1 differs, and the
 - **Command examples** (DEL-E2, DEL-E3, DEL-E5, DEL-E8, DEL-E19). The command runs against the fixture. The `$` line is not compared. Lines that start with `error:`, `why:` or `next:` must come on stderr, the rest on stdout (CLI-R5). The exit code is the `[exit n]` line, or 0.
 - **The settings and the event** (DEL-E16, DEL-E17). DEL-E16 loads to the limits in force. The event is parsed and compared field by field, and every `reason` must be in the table of this page.
 - **Rules with no line to compare** are checked as properties over every variant. Each `delivery.started` has exactly one end (DEL-R2). The stand-in for GitHub never receives a push to the main branch (DEL-R5). No engine session exists while a delivery is checking (DEL-R3). Every removal has a record (DEL-R36). Every session gets the model of the settings or of `--model` (DEL-R41). Every figure of what the engine used is marked `(claimed)` or reads `unknown`, and none is made up (DEL-R43). `dev-org stop 13` changes nothing of any other delivery (DEL-R45).
-- **The tests themselves** (DEL-R38). The suite runs with a temporary home folder. A guard compares the operator's two folders before and after, and any difference fails the suite.
+- **The tests themselves** (DEL-R38). The suite runs with a temporary home folder. A guard compares the operator's two folders before and after, and any difference fails the suite. A test proves the operator guards stay active inside each xdist worker process (`tests/test_parallel_suite_guards.py`). DEL-R60 is enforced by the CI workflow running the suite in parallel and shuffled: a test that depends on another or on its position shows up there with a replayable seed (ADR-DEV-029). DEL-R61 is enforced by the same workflow running the whole suite, and by the count check of #654 once the suite is split.
 - **Proven on the path that runs.** The test of an example goes through the entry a real delivery uses, never a neighbouring function. The four proofs of today are unit tests with stand-ins; each must be replaced by a test through the real entry before its rule counts as met in the next generation.
