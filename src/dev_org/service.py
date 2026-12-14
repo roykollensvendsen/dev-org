@@ -1618,7 +1618,7 @@ def _merge_follow_context(state: _FollowWatchState, events: list[Event]) -> None
         if event.event_type == "loop.picked":
             if isinstance(payload.get("lane"), str):
                 held["lane"] = str(payload["lane"])
-        elif event.event_type in ("loop.delivered", "loop.failed"):
+        elif event.event_type in ("loop.delivered", "loop.failed", "delivery.closed"):
             state.lanes.pop(key, None)
         elif event.event_type == "session.started":
             if isinstance(payload.get("node"), str):
@@ -2256,7 +2256,7 @@ def _follow_context(
             lane = payload.get("lane")
             if isinstance(lane, str):
                 state["lane"] = lane
-        elif event.event_type in ("loop.delivered", "loop.failed"):
+        elif event.event_type in ("loop.delivered", "loop.failed", "delivery.closed"):
             state.pop("lane", None)
         elif event.event_type == "session.started":
             node = payload.get("node")
@@ -2306,7 +2306,7 @@ def _collapse_steps(
         payload = event.payload if isinstance(event.payload, dict) else {}
         if event.event_type == "loop.picked" and isinstance(payload.get("lane"), str):
             live_lanes[ekey] = str(payload["lane"])
-        elif event.event_type in ("loop.delivered", "loop.failed"):
+        elif event.event_type in ("loop.delivered", "loop.failed", "delivery.closed"):
             # The close row still names the lane it closed, then the lane is
             # freed so later events of a restarted run are not mislabelled.
             step_lane = payload.get("lane") if isinstance(payload.get("lane"), str) else live_lanes.get(ekey)
@@ -3890,6 +3890,28 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     return 0
 
 
+def loop_deliver(args: argparse.Namespace, issue: BoardIssue) -> object:
+    """Run one delivery for the loop; raise on a non-zero exit (t-GH-772).
+
+    The delivery entry (:func:`_run_delivery`) returns an exit code: ``0`` for
+    a delivery that produced a pull request, ``1`` for every failure (a
+    refusal before the engine starts, or a failed run). The loop's ``deliver``
+    contract is that a delivery *raises* on failure, so this wrapper turns a
+    non-zero exit into a :class:`DeliveryError`. Without it the loop journals a
+    failed delivery as ``loop.delivered: result 1`` — the same event as a
+    success, with no reason anywhere (the 2026-12-13 night's #484, #502, #697
+    and #726). Raising lets the loop journal ``loop.failed`` and its one
+    ``delivery.closed`` end naming the failure and the last error line. Naming
+    the issue and the lack of a pull request is this wrapper's whole truth: the
+    entry's own message and diagnosis stay on its stdout.
+    """
+    code = _run_delivery(args, external_id=f"GH-{issue.external_id}")
+    if code != 0:
+        message = f"the delivery of GH-{issue.external_id} ended without a pull request (exit {code})"
+        raise DeliveryError(message)
+    return code
+
+
 def _run_delivery_followed(args: argparse.Namespace, *, external_id: str) -> int:
     """``dev-org deliver <issue> --wait``: the delivery, followed to its end.
 
@@ -4355,7 +4377,7 @@ def _start_once_default(args: argparse.Namespace) -> int:
     print("dev-org start: the loop looked once and stopped")  # noqa: T201
 
     def deliver(issue: BoardIssue) -> object:
-        return _run_delivery(args, external_id=f"GH-{issue.external_id}")
+        return loop_deliver(args, issue)
 
     # The number of deliveries that run at once is a ``[limits]`` setting
     # (DEL-R11); an explicit ``--max-concurrent`` overrides it, and a bad
