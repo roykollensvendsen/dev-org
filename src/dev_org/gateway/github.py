@@ -807,6 +807,7 @@ mutation($project: ID!, $text: String!) {
                     ],
                     "auto_merge_armed": pr.get("auto_merge") is not None,
                     "head_sha": str(head.get("sha") or "") if isinstance(head, dict) else "",
+                    "updated_at": str(pr.get("updated_at") or ""),
                     "merged": False,
                 }
             )
