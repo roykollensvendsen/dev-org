@@ -186,6 +186,7 @@ def test_a_dirty_tree_is_left_alone(tmp_path: pathlib.Path) -> None:
     _git(origin, "update-ref", "refs/heads/main", new)
     # Dirty the rig's working tree without committing.
     (rig / "dirty.txt").write_text("uncommitted", encoding="utf-8")
+    _git(rig, "add", "dirty.txt")  # a tracked change, not a stray file
 
     stdout, head = _run_advance_rig(tmp_path, rig)
 
@@ -193,6 +194,26 @@ def test_a_dirty_tree_is_left_alone(tmp_path: pathlib.Path) -> None:
     assert head != new  # never advanced
     assert "rig diverged from main: operator decides" in stdout  # logged
     assert "rig advanced" not in stdout
+
+
+def test_an_untracked_file_does_not_hold_the_rig_back(tmp_path: pathlib.Path) -> None:
+    """A stray untracked file never blocks the advance.
+
+    On 14 December a settings backup left in the rig held it on old code for
+    half an hour. A fast-forward that does not touch an untracked file is safe,
+    and git itself refuses one that would overwrite it.
+    """
+    origin = _make_origin(tmp_path)
+    rig = _make_rig(tmp_path, origin)
+    new = _commit(origin, "feature.txt", "merged fix")
+    _git(origin, "update-ref", "refs/heads/main", new)
+    (rig / "settings.bak").write_text("stray", encoding="utf-8")
+
+    stdout, head = _run_advance_rig(tmp_path, rig)
+
+    assert head == new
+    assert "rig advanced" in stdout
+    assert (rig / "settings.bak").exists()  # the stray file is kept
 
 
 def test_the_rig_is_not_advanced_while_blocked(tmp_path: pathlib.Path) -> None:
