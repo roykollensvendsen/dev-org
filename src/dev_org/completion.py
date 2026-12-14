@@ -41,6 +41,7 @@ COMMAND_HELP: dict[str, str] = {
     "approve": "carry out an issue's newest split proposal, exactly once",
     "attach": "go to dev-org's tmux session, or to one delivery",
     "audit": "one always-on detect-and-repair pass over the board",
+    "backup": "store the durable log's history and keep the newest seven dumps",
     "check": "run the repository's fast checks (the same lines CI runs)",
     "compare": "compare actors by workload measures, with the data basis stated",
     "completion": "print a shell completion script for bash or zsh",
@@ -149,6 +150,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             action="store_true",
         ),
     ),
+    "backup": (),
     "check": (),
     "compare": (
         Option(
