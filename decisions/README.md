@@ -57,6 +57,7 @@ decision nobody writes down.
 | [ADR-DEV-026](ADR-DEV-026-audit-repairs-only-the-mechanically-safe-classes.md) | The audit auto-repairs only the mechanically certain classes and leaves the rest as comments | Accepted |
 | [ADR-DEV-030](ADR-DEV-030-project-hubs-under-a-parent-org.md) | One hub per project under a small parent, places the owner chooses, moving at four levels, and one core behind thin interfaces (amends ADR-DEV-024) | Proposed |
 | [ADR-DEV-031](ADR-DEV-031-shorten-a-long-title-instead-of-splitting.md) | An over-long title is shortened through an engine seam, and split only when the engine cannot | Accepted |
+| [ADR-DEV-032](ADR-DEV-032-stale-partial-draft-release-bound.md) | A stale partial draft is released after a no-advancement bound | Accepted |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing

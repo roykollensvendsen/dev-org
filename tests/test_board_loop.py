@@ -204,6 +204,7 @@ class _StaleDraftGateway:
         return []
 
     def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        del branch, head_sha, issue  # the double records only which draft it released
         self.released.append(pr)
         return self.tag
 

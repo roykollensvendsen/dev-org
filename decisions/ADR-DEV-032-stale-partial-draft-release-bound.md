@@ -1,4 +1,4 @@
-# ADR-DEV-031: A stale partial draft is released after a no-advancement bound
+# ADR-DEV-032: A stale partial draft is released after a no-advancement bound
 
 ## Status
 
