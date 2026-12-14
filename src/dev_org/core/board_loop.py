@@ -77,6 +77,15 @@ per engine and spans issues; a delivery that succeeds resets the count. The
 loop starts the engine again on its own after ``probe_engine`` answers true or
 after :data:`ENGINE_RECOVERY_S` passes. Choosing another engine instead
 (OD-BOARD-5) is deliberately out of scope.
+
+Every delivery the loop starts ends with one ``delivery.closed`` event that
+names the outcome (t-GH-772): ``delivered`` when the delivery returned, or
+``failed`` with the reason and the last error line when it raised — a failure
+before the engine starts (a refused delivery) included, because the loop sees
+the exception either way. ``show`` and ``status`` read this event, so an
+ended delivery no longer shows as ``running``; the loop's own
+``loop.delivered``/``loop.failed`` events keep carrying the result, the lane
+and the refusal diagnosis for the follow stream and the retry policy.
 """
 
 from __future__ import annotations
@@ -97,7 +106,11 @@ from dev_org.core.board import (
     slice_reasons,
 )
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
-from dev_org.core.delivery import DeliveryRefusedError
+from dev_org.core.delivery import (
+    DeliveryRefusedError,
+    delivered_close_payload,
+    failure_close_payload,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -812,6 +825,25 @@ class BoardLoop:
                     {"engine": engine, "in_a_row": streak, "resumes_at": resumes_at},
                 )
 
+    def _close_delivery(
+        self, chosen: BoardIssue, *, error: Exception | None = None, lane: str | None = None
+    ) -> None:
+        """Close one delivery the loop started with its one ``delivery.closed`` event (t-GH-772).
+
+        Every delivery the loop starts ends with exactly one closing event that
+        names the outcome: ``delivered`` when ``deliver`` returned, ``failed``
+        with the reason and the last error line when it raised — a failure
+        before the engine starts (a refused delivery) included, because the
+        loop sees the exception either way. The views read this event, so an
+        ended delivery never shows as running. ``lane`` names the closing
+        event's delivery when it ran on a lane.
+        """
+        if error is not None:
+            payload = failure_close_payload(chosen.external_id, error, lane=lane)
+        else:
+            payload = delivered_close_payload(chosen.external_id, lane=lane)
+        self._emit("delivery.closed", payload)
+
     def _park(self, chosen: BoardIssue, count: int, lane: str | None) -> None:
         """Park one issue for this run: ``loop.parked`` names attempts and reasons.
 
@@ -903,6 +935,10 @@ class BoardLoop:
             # A transient failure also earns its one retry, and a second failed
             # attempt parks the issue for the run (t-GH-752).
             self._record_failure(chosen, error)
+            # The failing delivery still gets its one end (t-GH-772): the close
+            # names outcome ``failed``, the reason and the last error line, so
+            # the log always says why instead of ``loop.delivered: result 1``.
+            self._close_delivery(chosen, error=error)
         else:
             post = self.post_delivery(result) if self.post_delivery is not None else None
             payload: dict[str, object] = {
@@ -918,6 +954,9 @@ class BoardLoop:
             # the engine answered, so a later failure starts over from one
             # (t-GH-754, AC2).
             self._reset_engine_health()
+            # The delivered issue also ends with its one close event (t-GH-772),
+            # so an ended delivery never shows as running.
+            self._close_delivery(chosen)
         finally:
             # The delivery is no longer in flight now deliver() has returned,
             # so its declared files stop holding the interference gate.
@@ -1189,6 +1228,9 @@ class BoardLoop:
                 result = self.deliver(chosen)
             except Exception as error:  # noqa: BLE001 - a failed delivery stays on the board for later
                 self._record_failure(chosen, error, lane=lane)
+                # The failing lane's delivery still gets its one end (t-GH-772):
+                # the close names the outcome, the reason and the error line.
+                self._close_delivery(chosen, error=error, lane=lane)
             else:
                 post = self.post_delivery(result) if self.post_delivery is not None else None
                 payload: dict[str, object] = {
@@ -1204,6 +1246,9 @@ class BoardLoop:
                 # A delivery that succeeded breaks any engine failure streak
                 # (t-GH-754, AC2).
                 self._reset_engine_health()
+                # The delivered lane also ends with its one close event
+                # (t-GH-772), so a delivered issue never reads as running.
+                self._close_delivery(chosen, lane=lane)
             finally:
                 self._release_running(number=number, files=files)
                 # Free the lane so the running account and the loop's capacity
