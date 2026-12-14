@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import tomllib
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -36,6 +37,7 @@ from dev_org.core.board import (
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.log import FileLogStore, LoopLog
+from dev_org.core.merge import MergePolicy, MergeService
 from dev_org.gateway.local import LocalBoard
 
 if TYPE_CHECKING:
@@ -183,6 +185,66 @@ def test_a_raising_merge_pass_never_stops_the_loop():
     assert deliveries == 1
     assert recorded.started == ["1"]
     assert any(event_type == "loop.merge_failed" for event_type, _ in recorded.events)
+
+
+class _StaleDraftGateway:
+    """A release-capable gateway double for the stale-draft loop regression."""
+
+    def __init__(self) -> None:
+        self.released: list[str] = []
+        self.tag = "partial/829/20261209T120000Z"
+
+    def list_open_prs(self):
+        return []
+
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        self.released.append(pr)
+        return self.tag
+
+
+def test_the_loop_drives_release_of_a_stale_partial_within_its_merge_step() -> None:
+    """t-GH-829 AC1: the loop's merge step releases a stale partial and it surfaces.
+
+    The loop runs a real merge pass each cycle, so a stale partial draft is
+    released (tag, close, branch removal) through that step and the outcome
+    rides the ``loop.merge`` event the report reads. A second cycle does not
+    release it again: the durable state carries the release across the loop's
+    own restarts, so the effect is exactly once.
+    """
+    now = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
+    gateway = _StaleDraftGateway()
+    service = MergeService(
+        gateway=gateway,  # type: ignore[arg-type]
+        policy=MergePolicy(require_branch_protection=False, stale_draft_bound_s=60 * 60),
+        shadow_rounds=0,
+        now=lambda: now,
+    )
+    snapshot = {
+        "number": "118",
+        "branch": "devorg-t-GH-829-fix",
+        "draft": True,
+        "partial": True,
+        "head_sha": "abc123",
+        "updated_at": (now - timedelta(hours=2)).isoformat(),
+    }
+    recorded = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        merge_pass=lambda: service.run_once([snapshot]).reason,
+    )
+
+    run_with(loop, [], max_cycles=2)
+
+    assert gateway.released == ["118"]  # released once, never twice
+    merge_events = [
+        payload.get("pass")
+        for event_type, payload in recorded.events
+        if event_type == "loop.merge" and "released" in str(payload.get("pass", ""))
+    ]
+    assert merge_events, "the released stale draft must surface on a loop.merge event"
+    assert "829" in merge_events[0]
 
 
 def test_the_loop_notices_a_blockage_each_round():
