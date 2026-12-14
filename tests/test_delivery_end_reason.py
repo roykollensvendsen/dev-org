@@ -54,7 +54,10 @@ def issue(number: str) -> BoardIssue:
 class EngineClosedError(DeliveryError):
     """A delivery failure after the engine started: the channel closed."""
 
-    reason = "engine_closed"
+    def __init__(self, message: str) -> None:
+        # ``DeliveryError`` stores the reason on the instance, so the code is
+        # handed to the constructor; a class attribute would be overwritten.
+        super().__init__(message, reason="engine_closed")
 
 
 def _trace_records() -> list[dict[str, object]]:
