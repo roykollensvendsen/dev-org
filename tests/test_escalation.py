@@ -420,3 +420,47 @@ def test_the_stuck_notice_reaches_the_operator_through_the_log() -> None:
     text = trace.read_text(encoding="utf-8")
     assert "escalation.started" in text
     assert "find the cause and fix it" in text
+
+
+def test_the_loop_step_writes_the_one_notice_the_operator_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The loop step surfaces the decision's one notice naming the action.
+
+    DEL-R59's "one notice naming the action" must reach the operator, not stay
+    trapped in the decision: the loop's escalation step writes the notice to
+    the same trace ``dev-org log`` reads. The production engine start is
+    replaced with a stand-in, so the wiring is proven without a live model.
+    """
+    trace = service.CONFIG_DIR / "follow.jsonl"
+    trace.parent.mkdir(parents=True, exist_ok=True)
+    with trace.open("w", encoding="utf-8"):
+        pass
+
+    def record_mandate(mandate: str) -> object:
+        del mandate
+        return None
+
+    monkeypatch.setattr(service, "_escalation_start_session", record_mandate)
+    monkeypatch.setattr(service, "_escalation_probe", lambda: EscalationProbe(case=None))
+    outcome = service._loop_escalate("roykollensvendsen/dev-org")()  # noqa: SLF001
+    # An un-stuck look writes no notice: a quiet loop stays quiet.
+    assert outcome == NOT_STUCK
+    assert "escalation.notice" not in trace.read_text(encoding="utf-8")
+
+    # A stuck look writes the one notice naming the action.
+    monkeypatch.setattr(
+        service,
+        "_escalation_probe",
+        lambda: EscalationProbe(
+            case=StuckCase(REPEATED_FAILURE, "issue #1306 failed 3 times in 6 hours"),
+            log_lines=("delivery.finished t-GH-1306",),
+        ),
+    )
+    outcome = service._loop_escalate("roykollensvendsen/dev-org")()  # noqa: SLF001
+    assert outcome == STARTED
+    records = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines() if line]
+    notices = [r for r in records if r.get("event_type") == "escalation.notice"]
+    assert len(notices) == 1
+    assert "one stuck-repair session started" in notices[0]["payload"]["notice"]
+    assert notices[0]["payload"]["outcome"] == STARTED
