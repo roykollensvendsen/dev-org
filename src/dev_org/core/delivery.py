@@ -611,6 +611,14 @@ class DeliveryRunner:
         self.workspace = workspace
         self.worktrees_root = worktrees_root
         self._active_worktree: pathlib.Path | None = None
+        #: Whether this delivery's branch already existed before this run (an
+        #: earlier attempt of the same issue) and is being reused rather than
+        #: created fresh from main. Reset at the start of every delivery and set
+        #: by the worktree/shared-workspace prep when it finds an existing
+        #: branch; the catch-up step uses it to decide whether the trace must
+        #: say the earlier work was reused or that the delivery started fresh
+        #: because that work could not be brought up to date (t-GH-799).
+        self._reused_branch = False
         self.gateway = gateway
         self.engine = engine
         self.engine_name = engine_name or "unknown"
@@ -1520,16 +1528,37 @@ class DeliveryRunner:
         starting from origin/main. ``task``, ``attempt`` and ``external_id``
         give that event its run identity.
         """
+        self._reused_branch = False
+        # A preserved-fresh delivery keeps the shared repository's own delivery
+        # identity configured, so commits made here carry it (GIT-R9) whatever
+        # the plan below routes through (t-GH-799).
+        self._apply_delivery_identity()
         if self.worktrees_root is not None:
             self._ensure_worktree(branch)
-            self._catch_up_with_main(branch=branch)
+            catch_up = self._catch_up_with_main(branch=branch)
             if task is not None and attempt is not None and external_id is not None:
-                self._reapply_preserved_work(
-                    branch=branch, task=task, attempt=attempt, external_id=external_id
-                )
+                if catch_up:
+                    self._preserve_fresh(
+                        branch=branch,
+                        task=task,
+                        attempt=attempt,
+                        external_id=external_id,
+                    )
+                else:
+                    self._reapply_preserved_work(
+                        branch=branch, task=task, attempt=attempt, external_id=external_id
+                    )
         else:
             self._ensure_shared_workspace(branch)
-            self._catch_up_with_main(branch=branch)
+            catch_up = self._catch_up_with_main(branch=branch)
+            if catch_up:
+                self._preserve_fresh(
+                    branch=branch,
+                    task=task,
+                    attempt=attempt,
+                    external_id=external_id,
+                )
+                self._destroy_shared_worktree(branch)
         # Every commit the engine makes in this tree must be authored and
         # committed by dev-org's GitHub identity, whatever the host machine
         # has configured (GIT-R9): configured before the engine runs, so a
@@ -1551,6 +1580,7 @@ class DeliveryRunner:
         existing = self._git("branch", "--list", branch).strip()
         if existing:
             self._git("checkout", branch)
+            self._reused_branch = True
         else:
             base = "origin/main" if self._git("remote").strip() else "main"
             self._git("checkout", "-b", branch, base)
@@ -1587,6 +1617,7 @@ class DeliveryRunner:
         if f"worktree {worktree}" in listed:
             self._active_worktree = worktree
             self._check_no_aborted_work(branch)
+            self._reused_branch = True
             return
         # Refuse to start over uncommitted work on a branch already checked
         # out anywhere else before creating anything.
@@ -1638,6 +1669,20 @@ class DeliveryRunner:
             raise DeliveryError(message)
         self._git_at(self.workspace, "worktree", "remove", str(worktree))
         self._active_worktree = None
+
+    def _destroy_shared_worktree(self, branch: str) -> None:
+        """Delete an existing branch in legacy mode when it did not apply to main.
+
+        When a reused branch cannot be brought up to date and a delivery
+        starts fresh from main, the old branch holds the earlier attempt's
+        work, which is never lost: it is preserved first (t-GH-799). This
+        removes the old branch name from the tree so a fresh branch for the
+        same issue is created from main, and the delivery's own engine
+        operations still run in the shared tree. Best-effort and idempotent;
+        the preserved work is the source of truth this restarts from.
+        """
+        if self._git("branch", "--list", branch).strip():
+            self._git("branch", "-D", branch)
 
     def _preserve_aborted_worktree(
         self,
@@ -2354,6 +2399,18 @@ class DeliveryRunner:
         branch and one pull request.
         """
         return delivery_branch(task.external_id or task.id, slug=_branch_slug(issue))
+
+    def _delivery_identity(self) -> tuple[str, str]:
+        """The name and email a preserved-fresh branch's commits carry (GIT-R9).
+
+        When a reused branch cannot be brought up to date and the delivery
+        starts fresh from main on a new branch, the earlier attempt's commits
+        are replayed onto that new branch with dev-org's own delivery identity
+        (t-GH-799). The shared ``delivery_identity`` marks a running delivery;
+        this distinct pair names a delivery that was preserved onto a fresh
+        branch, so the resulting commits never impersonate the running engine.
+        """
+        return ("dev-org", "dev-org@users.noreply.github.com")
 
 
 def make_policy() -> PolicyEngine:
