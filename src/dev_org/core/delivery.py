@@ -466,6 +466,23 @@ class DeliveryRefusedError(DeliveryError):
         super().__init__(error)
 
 
+class _BranchHeldError(DeliveryError):
+    """The delivery branch is checked out in another, dirty or live worktree.
+
+    Internal to the runner (t-GH-822): when a working folder that is not the
+    delivery's own holds the branch and has uncommitted changes or a live
+    process, the delivery leaves that folder alone. :meth:`DeliveryRunner.deliver`
+    catches this to return a held summary and journal which folder holds the
+    branch instead of raising a failure, so the try never counts as a failed
+    attempt. ``folder`` is the holding working folder for the issue's line.
+    """
+
+    def __init__(self, folder: str) -> None:
+        """Keep the holding folder so the caller can name it on the issue's line."""
+        self.folder = folder
+        super().__init__(f"branch is held by a live working folder: {folder}")
+
+
 @dataclass(frozen=True)
 class EngineReport:
     """The engine's report, read from ``.devorg/report.json`` (GIT-R27).
@@ -548,6 +565,57 @@ def run_check(
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
+def _worktrees_on(porcelain: str, branch: str) -> list[tuple[str, str]]:
+    """The (path, checked-out branch) pairs of the worktrees on ``branch``.
+
+    Parses ``git worktree list --porcelain``: one block of ``key value`` lines
+    per worktree, separated by a blank line, and each block names its checked
+    out branch with ``branch refs/heads/<name>`` (a detached worktree names
+    none). A worktree on the branch matches when that line reads our branch,
+    so the delivery can see every folder that currently holds the branch.
+    """
+    found: list[tuple[str, str]] = []
+    for block in porcelain.split("\n\n"):
+        path = ""
+        on_branch: str | None = None
+        for line in block.splitlines():
+            if line.startswith("worktree "):
+                path = line[len("worktree ") :]
+            elif line.startswith("branch refs/heads/"):
+                on_branch = line[len("branch refs/heads/") :]
+        if on_branch == branch and path:
+            found.append((path, on_branch))
+    return found
+
+
+def _worktree_has_live_process(start_dir: pathlib.Path) -> bool:
+    """Whether a running process works inside ``start_dir`` or a subfolder.
+
+    A delivery must never remove a working folder a live process is using
+    (t-GH-822), so liveness is judged from the process table: any process whose
+    working directory is ``start_dir`` or one of its subfolders counts as a
+    live occupant. Read from ``/proc/<pid>/cwd``. When the process table cannot
+    be read the answer is True (act safely, assume a live occupant), so a rare
+    unreadable procfs never risks discarding a folder a process is working in.
+    """
+    root = start_dir.resolve()
+    try:
+        entries = [entry.name for entry in pathlib.Path("/proc").iterdir()]
+    except OSError:
+        return True
+    for name in entries:
+        if not name.isdigit():
+            continue
+        cwd = pathlib.Path("/proc") / name / "cwd"
+        try:
+            target = cwd.resolve(strict=True)
+        except OSError:
+            continue
+        if target == root or root in target.parents:
+            return True
+    return False
+
+
 class DeliveryRunner:
     """Run one issue through a real engine to a real PR."""
 
@@ -568,6 +636,7 @@ class DeliveryRunner:
         price: ModelPrice | None = None,
         now: Callable[[], datetime] | None = None,
         operator_login: str | None = None,
+        has_live_process: Callable[[pathlib.Path], bool] | None = None,
     ) -> None:
         """Bind the runner to the workspace, gateway, and engine.
 
@@ -624,6 +693,13 @@ class DeliveryRunner:
         with the review's text and its line comments, so the engine answers
         the operator on the same branch. When absent (or the gateway cannot
         read reviews), a review never changes the mandate.
+
+        ``has_live_process`` decides whether a working folder holding a delivery
+        branch still has a process working inside it (t-GH-822). When that
+        folder is clean and nothing lives in it the delivery removes it and goes
+        on; when it is dirty or live the delivery leaves it alone and names the
+        folder. The default scans the process table; a test injects a double so
+        no live process is needed.
         """
         self.workspace = workspace
         self.worktrees_root = worktrees_root
@@ -646,6 +722,11 @@ class DeliveryRunner:
         self.event_sink = event_sink
         self._now = now if now is not None else lambda: datetime.now(UTC)
         self.operator_login = operator_login
+        #: How the runner judges whether a working folder that holds a delivery
+        #: branch has a live process in it (t-GH-822). Injected so a test can
+        #: stand in for the real ``/proc`` scan; the default reads the process
+        #: table for any process working inside the folder.
+        self._has_live_process = has_live_process or _worktree_has_live_process
 
     def _emit(self, record: dict[str, object]) -> None:
         """Send one trace record to the event sink, best-effort.
@@ -785,7 +866,20 @@ class DeliveryRunner:
         # of an earlier aborted attempt is reapplied into the fresh tree after
         # the guard, so the next attempt builds on it instead of starting from
         # origin/main (t-GH-459, the progress requirements).
-        self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)
+        # A branch that a live or dirty working folder holds is never a failed
+        # attempt (t-GH-822): the delivery leaves that folder alone, says which
+        # one on the issue's line, and returns a held summary instead of
+        # raising, so the try does not count against the issue.
+        try:
+            self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)
+        except _BranchHeldError as held:
+            return self._held_result(
+                task=task,
+                attempt=attempt,
+                external_id=external_id,
+                branch=branch,
+                folder=held.folder,
+            )
         # The attempt runs below. When it ends without a completed PR and
         # leaves uncommitted work in its own worktree, the runner preserves
         # that work and removes the tree, so an aborted delivery never blocks
@@ -1647,9 +1741,19 @@ class DeliveryRunner:
         # Fetch origin only when it exists (a local test repo has none).
         if self._git_at(self.workspace, "remote").strip():
             self._git_at(self.workspace, "fetch", "origin")
-        # A worktree for this branch may already exist (a previous run of the
-        # same delivery): reuse it, and still guard its uncommitted work.
+        # The branch may already be checked out in a working folder other than
+        # the delivery's own -- an old engine run's folder left behind (t-GH-822,
+        # issue #726). Git refuses to check one branch out twice, so the delivery
+        # deals with the holder before it creates its own tree: a holder that is
+        # clean and has no live process is removed (the branch and its commits
+        # stay), and one that is dirty or live is left alone and reported, never
+        # counted as a failed attempt. A worktree already at the delivery's own
+        # target path is not a holder: it is this delivery's own, reused below.
         listed = self._git_at(self.workspace, "worktree", "list", "--porcelain")
+        for holder, _ in _worktrees_on(listed, branch):
+            if pathlib.Path(holder).resolve() == worktree.resolve():
+                continue  # our own target path; the reuse branch below owns it
+            self._release_held_worktree(holder=holder)
         if f"worktree {worktree}" in listed:
             self._active_worktree = worktree
             self._check_no_aborted_work(branch)
@@ -1664,6 +1768,79 @@ class DeliveryRunner:
         else:
             self._git_at(self.workspace, "worktree", "add", "-b", branch, str(worktree), base)
         self._active_worktree = worktree
+
+    def _release_held_worktree(self, *, holder: str) -> None:
+        """Free a branch another working folder holds, or report who holds it.
+
+        ``holder`` is a working folder, not the delivery's own, that currently
+        has ``branch`` checked out (t-GH-822). When the holder is clean and has
+        no live process the delivery removes that folder -- the branch and its
+        commits stay, so the retry goes on -- and returns. When the holder has
+        uncommitted changes or a live process the delivery leaves it alone and
+        raises :class:`_BranchHeldError`, which the caller turns into a held
+        summary naming the folder instead of a failed attempt. ``git worktree
+        remove`` itself refuses a dirty tree, so it is the second guard on the
+        clean check; a holder whose folder is already gone (a person removed
+        it) is pruned from git's list so the branch frees up.
+        """
+        holder_path = pathlib.Path(holder)
+        if not holder_path.is_dir():
+            self._git_at(self.workspace, "worktree", "prune")
+            return
+        clean = self._holder_is_clean(holder_path)
+        idle = not self._has_live_process(holder_path)
+        if clean and idle:
+            self._git_at(self.workspace, "worktree", "remove", holder)
+            return
+        raise _BranchHeldError(folder=holder)
+
+    @staticmethod
+    def _holder_is_clean(holder: pathlib.Path) -> bool:
+        """Whether ``holder`` has no uncommitted changes git can see.
+
+        A clean holder has nothing a removal would discard, so it is safe to
+        remove. A holder git cannot read (a missing or broken folder) is judged
+        not clean -- conservative, so a folder whose state is unknown is never
+        removed.
+        """
+        try:
+            return not DeliveryRunner._git_at(holder, "status", "--porcelain").strip()
+        except DeliveryError:
+            return False
+
+    def _held_result(
+        self, *, task: Task, attempt: Attempt, external_id: str, branch: str, folder: str
+    ) -> dict[str, object]:
+        """The delivery summary when a live other folder holds the branch.
+
+        t-GH-822: a branch checked out in a working folder with uncommitted
+        changes or a live process must be left alone, and the try must not count
+        as a failed attempt, so the runner returns rather than raising. The one
+        ``delivery.branch_held`` trace record is journaled so the issue's line
+        names the folder that holds the branch.
+        """
+        self._emit(
+            {
+                "event_type": "delivery.branch_held",
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {"branch": branch, "folder": folder, "issue": external_id},
+            }
+        )
+        return {
+            "task_id": task.id,
+            "external_id": external_id,
+            "branch": branch,
+            "held_by": folder,
+            "pr": "",
+            "partial": False,
+            "draft": False,
+            "outcome": "held",
+            "complete": False,
+        }
 
     def _apply_delivery_identity(self) -> None:
         """Configure this tree's git identity to dev-org's (GIT-R9).
