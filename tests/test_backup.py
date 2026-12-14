@@ -334,22 +334,27 @@ def test_backup_restores_into_a_fresh_database_and_finds_the_same_rows(
     if fresh_dsn is None:
         pytest.skip("a second disposable database could not be provisioned")
     try:
+        # Create the empty schema in the fresh database; the connection is
+        # closed here, and the restored read below opens its own, so the
+        # PostgresStore never reads across a closed connection (t-GH-276).
         with psycopg.connect(fresh_dsn) as conn:
-            fresh = PostgresStore(conn)  # creates the empty schema
+            PostgresStore(conn)  # creates the empty schema
         _docker("cp", str(host_path), f"{CONTAINER}:{container_dump}")
         pgpass = _container_pgpass(service, _container_dsn(fresh_dsn))
         result = service.restore(dsn=_container_dsn(fresh_dsn), path=Path(container_dump), pgpass_file=pgpass)
         assert result.restored is True
 
         # The fresh database now holds the same rows the source did.
-        assert fresh.get_task("t-1").title == "backup me"  # type: ignore[union-attr]
-        assert fresh.get_attempt("a-1") is not None
-        reservation = fresh.get_reservation("a-1")
-        assert reservation is not None
-        assert reservation.ownership_number == 1
-        assert fresh.get_wait_condition("t-1").sha == "abc"  # type: ignore[union-attr]
-        assert [e.id for e in fresh.events_for_task("t-1")] == ["ev-1"]
-        assert fresh.get_knowledge_record("k-1").problem == "p"  # type: ignore[union-attr]
+        with psycopg.connect(fresh_dsn) as conn:
+            fresh = PostgresStore(conn)
+            assert fresh.get_task("t-1").title == "backup me"  # type: ignore[union-attr]
+            assert fresh.get_attempt("a-1") is not None
+            reservation = fresh.get_reservation("a-1")
+            assert reservation is not None
+            assert reservation.ownership_number == 1
+            assert fresh.get_wait_condition("t-1").sha == "abc"  # type: ignore[union-attr]
+            assert [e.id for e in fresh.events_for_task("t-1")] == ["ev-1"]
+            assert fresh.get_knowledge_record("k-1").problem == "p"  # type: ignore[union-attr]
     finally:
         _pg.drop_disposable_dsn(fresh_dsn)
 
