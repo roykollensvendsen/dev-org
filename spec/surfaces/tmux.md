@@ -229,17 +229,6 @@ above 99. It shows the words the lead session received and its replies, drawn
 from the log. Closing the window stops nothing.
 Today: no command starts a lead session, so no window shows one.
 
-**TMUX-R32** `target` dev-org lays out tmux only when the operator asks. A
-delivery, the loop and `dev-org start` open no tmux session or window and
-start no view, unless the operator has run `dev-org attach` or `dev-org tmux
---apply` and the one `devorg` session is still open. Once asked, deliveries
-get their windows as before; once the operator closes the `devorg` session,
-dev-org opens nothing again. The two ask commands are the only things that
-mark the ask. See TMUX-E11.
-Today: `dev-org start` and `deliver` lay the session and the issue's window,
-and the loop keeps them in order, only while an ask is open — `dev-org`
-attach or `dev-org tmux --apply` — with the `devorg` session still dev-org's.
-
 **TMUX-R4** `target` A window's name never changes and never carries state.
 State lives in tmux options and in the mark the status line draws. Today: in
 `devorg` the name is the issue number alone, but the delivery's older session
