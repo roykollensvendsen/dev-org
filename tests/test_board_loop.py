@@ -235,7 +235,7 @@ def test_the_loop_drives_release_of_a_stale_partial_within_its_merge_step() -> N
     }
     recorded = Recorded()
     loop = BoardLoop(
-        fetch=lambda: [],
+        fetch=list,
         deliver=recorded.deliver,
         on_event=recorded.on_event,
         merge_pass=lambda: service.run_once([snapshot]).reason,
