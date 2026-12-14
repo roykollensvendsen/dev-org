@@ -10,17 +10,26 @@ The service runs the database's own tools (pg_dump/pg_restore) against a
 connection string, so it needs no knowledge of the store's schema beyond the
 table names. Restore time is measured and returned so the pilot can state
 RPO/RTO evidence instead of claiming it (A39).
+
+A restore first verifies the dump with ``pg_restore --list`` and refuses,
+dropping nothing, when the dump is empty or unreadable (t-GH-276): a restore
+must never wipe the surviving tables on behalf of a bad archive. The
+database password is kept off the tool command line: it is redacted from the
+connection string and carried in a mode 600 password file named by
+``PGPASSFILE``.
 """
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import psycopg
+from psycopg import conninfo
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -93,14 +102,17 @@ class BackupService:
         else:
             self._restore_bin = shutil.which("pg_restore") or ""
 
-    def backup(self, *, dsn: str, path: Path) -> str:
+    def backup(self, *, dsn: str, path: Path, pgpass_file: str | None = None) -> str:
         """Dump the store's tables to ``path``; return the dump's location.
 
         The custom format preserves types and order, so a restore reproduces
         the state exactly. When a runner (docker exec) is set, the dump runs
         with the database's own tools, avoiding version-mismatch settings.
         A failure names the tool's stderr (A39 needs a concrete reason, not
-        silence).
+        silence). ``pgpass_file`` is a mode 600 password file (a ``.pgpass``
+        entry written by the caller, or by :meth:`write_pgpass`); when given,
+        the password is redacted from the connection string and reached
+        through ``PGPASSFILE`` so it never appears on the command line.
         """
         if not self._dump_bin:
             msg = "pg_dump is not installed; a backup cannot run"
@@ -116,63 +128,188 @@ class BackupService:
             "--no-owner",
             *table_args,
             "--dbname",
-            dsn,
+            _credentialed_dsn(dsn, pgpass_file),
             "--file",
             str(path),
         ]
         done = subprocess.run(  # noqa: S603 - the database's own tool, our arguments
-            command,
+            _command(command, self._runner, pgpass_file),
             capture_output=True,
             text=True,
             check=False,
+            env=_run_env(pgpass_file),
         )
         if done.returncode != 0:
             msg = f"pg_dump failed: {done.stderr.strip()[-300:]}"
             raise BackupError(msg)
         return str(path)
 
-    def restore(self, *, dsn: str, path: Path, wipe_tables: bool = True) -> RestoreResult:
+    def restore(
+        self,
+        *,
+        dsn: str,
+        path: Path,
+        wipe_tables: bool = True,
+        pgpass_file: str | None = None,
+    ) -> RestoreResult:
         """Restore the dump into the database; measure the restore time.
 
-        When ``wipe_tables`` is set (a fresh restore), the store's tables are
+        The dump is first verified with ``pg_restore --list``; when it is
+        empty or unreadable the restore is refused and nothing is dropped
+        (t-GH-276), so a bad archive never wipes the surviving tables. When
+        ``wipe_tables`` is set (a fresh restore), the store's tables are
         emptied first so the restore starts from a clean state — the scenario
         A39 describes (recover after a loss). The elapsed restore time is
-        measured and returned as the RPO/RTO evidence.
+        measured and returned as the RPO/RTO evidence. ``pgpass_file`` works
+        exactly as in :meth:`backup`.
         """
         if not self._restore_bin:
             msg = "pg_restore is not installed; a restore cannot run"
             raise BackupError(msg)
+        self._verify_dump(path=path, pgpass_file=pgpass_file)
         started = time.monotonic()
-        self._restore(dsn=dsn, path=path, wipe_tables=wipe_tables)
+        self._restore(dsn=dsn, path=path, wipe_tables=wipe_tables, pgpass_file=pgpass_file)
         elapsed = time.monotonic() - started
         return RestoreResult(restored=True, seconds=round(elapsed, 3), detail=str(path))
 
-    def _restore(self, *, dsn: str, path: Path, wipe_tables: bool) -> None:
+    def _verify_dump(self, *, path: Path, pgpass_file: str | None) -> None:
+        """Refuse a restore when the dump is empty or unreadable (t-GH-276).
+
+        ``pg_restore --list`` prints the archive's object listing and fails
+        on a truncated or unreadable custom-format archive; an empty dump
+        yields nothing even on success. Either way the archive cannot be
+        restored, and the verification runs *before* any table is dropped so
+        the surviving data is never wiped for a dump that would then fail.
+        """
+        done = subprocess.run(  # noqa: S603 - the database's own tool, our arguments
+            _command(
+                [*self._runner, self._restore_bin, "--list", str(path)],
+                self._runner,
+                pgpass_file,
+            ),
+            capture_output=True,
+            text=True,
+            check=False,
+            env=_run_env(pgpass_file),
+        )
+        listing = done.stdout.strip() if done.returncode == 0 else ""
+        if done.returncode != 0 or not listing:
+            reason = done.stderr.strip()[-300:] or "the dump is empty or unreadable"
+            msg = f"pg_restore refused the dump: {reason}"
+            raise BackupError(msg)
+
+    def _restore(
+        self,
+        *,
+        dsn: str,
+        path: Path,
+        wipe_tables: bool,
+        pgpass_file: str | None,
+    ) -> None:
         """Run the restore; dropping the tables first when requested.
 
         The restore recreates the tables from the dump, so the pre-restore
         state must be gone — dropping the store's tables is the true "after
         a loss" scenario (A39), and it avoids primary-key collisions with
-        leftover schema.
+        leftover schema. The dump has already been verified, so a drop here
+        is never wasted on a bad archive (t-GH-276).
         """
         if wipe_tables:
             _drop_tables(dsn)
         done = subprocess.run(  # noqa: S603 - the database's own tool, our arguments
-            [
-                *self._runner,
-                self._restore_bin,
-                "--no-owner",
-                "--dbname",
-                dsn,
-                str(path),
-            ],
+            _command(
+                [
+                    *self._runner,
+                    self._restore_bin,
+                    "--no-owner",
+                    "--dbname",
+                    _credentialed_dsn(dsn, pgpass_file),
+                    str(path),
+                ],
+                self._runner,
+                pgpass_file,
+            ),
             capture_output=True,
             text=True,
             check=False,
+            env=_run_env(pgpass_file),
         )
         if done.returncode != 0:
             msg = f"pg_restore failed: {done.stderr.strip()[-300:]}"
             raise BackupError(msg)
+
+
+    @staticmethod
+    def pgpass_entry(dsn: str) -> str:
+        """The ``.pgpass`` line that authenticates ``dsn``, or an empty string.
+
+        Written by :meth:`write_pgpass` and by callers so the password never
+        passes on a command line. When the connection string names no
+        password the line is empty, so a caller can skip the file entirely.
+        """
+        params = conninfo.conninfo_to_dict(dsn)
+        password = params.get("password")
+        if not password:
+            return ""
+        host = params.get("host") or "*"
+        port = params.get("port") or "*"
+        dbname = params.get("dbname") or "*"
+        user = params.get("user") or "*"
+        return f"{host}:{port}:{dbname}:{user}:{password}\n"
+
+    def write_pgpass(self, *, dsn: str, path: Path) -> str | None:
+        """Write the ``.pgpass`` entry for ``dsn`` to ``path`` (mode 600).
+
+        Returns the written path, or None when the connection string carries
+        no password (there is nothing to protect). ``path`` must live where
+        the dump/restore tool reads it from — the host for a local run, or
+        inside the container that a runner drives. The mode is forced to 600
+        so only the owning user can read the credential, which is the point
+        of the password file (t-GH-276).
+        """
+        entry = self.pgpass_entry(dsn)
+        if not entry:
+            return None
+        path.write_text(entry, encoding="utf-8")
+        path.chmod(0o600)
+        return str(path)
+
+
+def _credentialed_dsn(dsn: str, pgpass_file: str | None) -> str:
+    """The command-line connection string, with the password redacted.
+
+    When a password file is in use, the password is dropped from the string
+    that reaches pg_dump/pg_restore so it never appears on their command
+    line; the tool then reads the credential from ``PGPASSFILE``. Without a
+    password file the connection string is passed unchanged.
+    """
+    if pgpass_file is None:
+        return dsn
+    params = conninfo.conninfo_to_dict(dsn)
+    params.pop("password", None)
+    kept = cast(dict[str, str], {key: value for key, value in params.items() if value is not None})
+    return conninfo.make_conninfo(**kept)
+
+
+def _run_env(pgpass_file: str | None) -> dict[str, str]:
+    """The subprocess environment, pointing ``PGPASSFILE`` at the password file."""
+    env = os.environ.copy()
+    if pgpass_file is not None:
+        env["PGPASSFILE"] = pgpass_file
+    return env
+
+
+def _command(command: list[str], runner: list[str], pgpass_file: str | None) -> list[str]:
+    """The final command: a runner (docker exec) also carries the password file.
+
+    A bare host command reads ``PGPASSFILE`` from its environment; a docker
+    exec runner does not inherit it, so the password file's path is carried
+    in as a ``-e PGPASSFILE=`` argument instead. Inserting before the tool
+    binary keeps the runner prefix intact whatever it is.
+    """
+    if runner and pgpass_file is not None:
+        return [*runner, f"-e PGPASSFILE={pgpass_file}", *command[len(runner) :]]
+    return command
 
 
 def _wipe(dsn: str) -> None:
