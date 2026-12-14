@@ -31,6 +31,7 @@ import _pg
 import pytest
 
 from dev_org import service
+from dev_org.core import merge as merge_core
 from dev_org.core.log import KEPT_FILENAME, LOG_DIR_ENV, STORE_FILENAME, operator_place
 from dev_org.state import forms
 
@@ -210,8 +211,17 @@ def the_operators_loop_is_left_alone(
     config = root / "config" / "dev-org"
     config.mkdir(parents=True)
     monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    # A subprocess finds its config folder from the environment, not from the
+    # patched constants below, so point it at the test's own folder too.
+    monkeypatch.setenv(forms.CONFIG_DIR_ENV, str(config))
     monkeypatch.setattr(service, "STOP_MARKER", forms.loop_stop_path(state / "dev-org"))
     monkeypatch.setattr(service, "CONFIG_DIR", config)
+    # The merge service's state file is fixed at import too. Left alone, a test
+    # read the operator's live merge state ("shadow rounds 3/3", merging
+    # armed), so the suite failed on the operator's machine and passed in CI,
+    # and every delivery's local check failed with it.
+    monkeypatch.setattr(merge_core, "DEFAULT_STATE_PATH", config / "merge-state.json")
+    monkeypatch.delenv("DEVORG_MERGE_STATE", raising=False)
     # Without DEVORG_PG_DSN the durable sinks fall back to the hub's default
     # address, which on the operator's machine is the live database: a test
     # that built a loop wrote made-up events into it, and two test workers

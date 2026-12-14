@@ -463,6 +463,13 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
     # The refuse-at-start guard must not probe the operator's live checkout in
     # a test (DEL-R38): an up-to-date checkout runs normally (t-GH-441).
     monkeypatch.setattr(service, "checkout_staleness", lambda: None)
+    # The loop's own merge, blockage and split passes read the board too when
+    # GitHub credentials are present. On the operator's machine they are, so
+    # those passes used up the two made-up boards and the test failed there
+    # while it passed in CI. They are not what this test is about.
+    monkeypatch.setattr(service, "_loop_merge_pass", lambda _repo: lambda: "")
+    monkeypatch.setattr(service, "_loop_blockage_check", lambda _repo: lambda: False)
+    monkeypatch.setattr(service, "_loop_propose_splits", lambda _repo: lambda: "")
 
     args = argparse.Namespace(
         repo="owner/repo",
