@@ -24,11 +24,13 @@ def interrupt(args: argparse.Namespace) -> int:
     """
     del args
     try:
-        service.STOP_MARKER.parent.mkdir(parents=True, exist_ok=True)
-        # Writing is idempotent: a second request while one is pending still
-        # reports the request, not a confirmed termination (the loop records
-        # the actual stop in its audit trail when it reaches the boundary).
-        service.STOP_MARKER.write_text("", encoding="utf-8")
+        # The one-line JSON marker names its author (t-GH-828), so a loop that
+        # stops on it can say ``dev-org interrupt`` asked, not just that the
+        # marker held. Writing is idempotent: a second request while one is
+        # pending still reports the request, not a confirmed termination (the
+        # loop records the actual stop in its audit trail when it reaches the
+        # boundary).
+        service._write_stop_marker("dev-org interrupt")
     except OSError as error:
         raise failed(
             "the stop request could not be written",
