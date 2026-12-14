@@ -353,6 +353,7 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
     ),
     "approve": ("issue", {"nargs": "?", "help": "the issue number whose newest split proposal to carry out"}),
     "attach": ("issue", {"nargs": "?", "help": "the issue number whose delivery window to show"}),
+    "follow": ("issue", {"nargs": "?", "help": "the issue number to wait on reaching --until-state"}),
     # ``answer`` takes the issue number and then the answer text (CLI-R1): the
     # words after the issue, joined with one space.
     "answer": [

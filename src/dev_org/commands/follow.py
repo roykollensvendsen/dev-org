@@ -44,6 +44,22 @@ def follow(args: argparse.Namespace) -> int:
     task = args.task_id
     since = getattr(args, "since", None)
     until = getattr(args, "until", None)
+    until_state = getattr(args, "until_state", None)
+    issue = getattr(args, "issue", None)
+    if until_state is not None:
+        # ``follow --json --until-state <state> <issue>``: wait until the issue
+        # reaches the state, one event per line, exit 0 on reaching / 1 when it
+        # ends in another (t-GH-778, ADR-DEV-031).
+        if not getattr(args, "json", False):
+            raise cli_shell.usage(
+                "--until-state needs --json",
+                why="a state wait is a stream a script reads, one event per line",
+                next_step="dev-org follow --json --until-state merged 13",
+            )
+        if task is None:
+            number = cli_shell.issue_arg(f"{issue}" if issue is not None else None, command="follow")
+            task = f"t-GH-{number}"
+        return service._follow_until(task, until_state)
     look_back = task is not None or since is not None or until is not None
     if look_back:
         return service._follow_lookback(task=task, since=since, until=until)

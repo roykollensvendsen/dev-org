@@ -195,6 +195,15 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--since",), "look back starting at this ISO time (e.g. 2026-12-01T09:00:00)"),
         Option(("--until",), "look back up to this ISO time"),
         Option(
+            ("--until-state",),
+            "wait until <issue> reaches this state (merged, done, failed); needs --json",
+        ),
+        Option(
+            ("--json",),
+            "print the wait stream as dev-org.event.v1 records, one per line",
+            action="store_true",
+        ),
+        Option(
             ("--watch",),
             "keep refreshing on this interval (seconds); 0 runs once",
             default=None,

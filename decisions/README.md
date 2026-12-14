@@ -56,6 +56,7 @@ decision nobody writes down.
 | [ADR-DEV-025](ADR-DEV-025-two-delivery-lanes-in-one-loop.md) | The loop runs two delivery lanes in parallel inside one process, bounded by its file-overlap gate and the durable lease | Accepted |
 | [ADR-DEV-026](ADR-DEV-026-audit-repairs-only-the-mechanically-safe-classes.md) | The audit auto-repairs only the mechanically certain classes and leaves the rest as comments | Accepted |
 | [ADR-DEV-030](ADR-DEV-030-project-hubs-under-a-parent-org.md) | One hub per project under a small parent, places the owner chooses, moving at four levels, and one core behind thin interfaces (amends ADR-DEV-024) | Proposed |
+| [ADR-DEV-031](ADR-DEV-031-follow-until-scope-and-exit-codes.md) | follow waits on an issue's state with the six built exit codes; the 0/1/2 collapse waits for the owner's demo | Proposed |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing

@@ -1374,6 +1374,80 @@ def _merge_follow_context(state: _FollowWatchState, events: list[Event]) -> None
             held["pr"] = str(payload["pr"])
 
 
+#: The issue outcome (terminal) event types, one name per state word a
+#: ``follow --until-state`` goal can ask for. Reaching the state means at least
+#: one of its event types is in the issue's log; a state that ends in another
+#: is a terminal event that is not the goal's (ADR-DEV-031, P7).
+_FOLLOW_UNTIL_STATE = {
+    "merged": frozenset({"pr.merged", "issue.closed"}),
+    "done": frozenset({"issue.closed", "cleanup.done"}),
+    "failed": frozenset({"loop.failed"}),
+}
+
+#: The event types that close an issue's delivery and so count as an ending in
+#: some state or other. A ``follow --until-state`` that sees one of these that
+#: is not the goal's own terminal event has ended in another state.
+_FOLLOW_ENDING = frozenset({"pr.merged", "issue.closed", "cleanup.done", "loop.failed"})
+
+
+def _follow_until(task: str, state_word: str) -> int:
+    """``follow --json --until-state <state> --task <task>``: wait for an outcome.
+
+    Reads the issue's events read-only and prints one ``dev-org.event.v1``
+    record per line (criterion 1 of t-GH-778). It exits 0 when an event shows
+    the issue reached the requested state, and a fixed non-zero code (1) when
+    the issue ends in a different state first; both are members of the closed
+    six-code set of CLI-R6, so the six-code contract is untouched (ADR-DEV-031).
+    When the durable log is unreachable it falls back to the recovery trace, so
+    a stored fixture can prove the ending. Nothing here changes the board, the
+    store, or the work.
+    """
+    goal = _FOLLOW_UNTIL_STATE.get(state_word)
+    if goal is None:
+        msg = f'"{state_word}" is not a state follow can wait for'
+        raise cli_shell.usage(
+            msg,
+            why="follow waits for merged, done, or failed",
+            next_step="dev-org follow --help",
+        )
+    events = _follow_issue_events(task)
+    for event in events:
+        cli_shell.result(_event_json_line(event))
+    if any(event.event_type in goal for event in events):
+        return int(cli_shell.Exit.OK)
+    if any(event.event_type in _FOLLOW_ENDING for event in events):
+        return int(cli_shell.Exit.FAILED)
+    # No terminal event yet: the issue has not reached the state nor ended in
+    # another in what the log holds; a script treats that as not (yet) done.
+    return int(cli_shell.Exit.FAILED)
+
+
+def _event_json_line(event: Event) -> str:
+    """One event as a ``dev-org.event.v1`` JSON line (the same shape the log prints)."""
+    return json.dumps(event.model_dump(mode="json"), default=str, ensure_ascii=False)
+
+
+def _follow_issue_events(task: str) -> list[Event]:
+    """An issue's events in order: the durable store, or the recovery trace."""
+    store = _durable_store(read_only=True)
+    if store is not None:
+        try:
+            durable = store.events_for_task(task)
+        except Exception:  # noqa: BLE001 - an unreadable durable log falls back
+            durable = []
+        if durable:
+            return durable
+    trace = CONFIG_DIR / "follow.jsonl"
+    events: list[Event] = []
+    for record in _read_trace_records(trace):
+        if str(record.get("task_id")) != task:
+            continue
+        events.append(
+            _event_from_trace(record, task_id=task, attempt_id=str(record.get("attempt_id") or f"a-{task}"))
+        )
+    return events
+
+
 def _follow_lookback(*, task: str | None, since: str | None, until: str | None) -> int:
     """Show one delivery's (or a time window's) distinct steps, in order (#199).
 
