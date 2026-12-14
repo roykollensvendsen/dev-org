@@ -170,9 +170,10 @@ a pull request is merged. Today: dev-org's own code pushes only the delivery
 branch, but the engine holds the operator's credentials. See DEL-E1.
 
 **DEL-R6** `target` A partial delivery must become a draft pull request
-labelled `partial` and `needs:split`. Its text must hold no closing word
-before the issue's number, in any sentence. dev-org then releases the issue
-at once (DEL-R12). Today: the draft and both labels
+labelled `partial`. Its text must hold no closing word before the issue's
+number, in any sentence. The draft stays open, and the issue is picked again
+to finish it (DEL-R12); `needs:split` comes only with the third failed
+attempt. Today: the draft and both labels
 are made, and
 `tests/test_delivery.py::test_a_budget_reached_delivery_opens_a_draft_pr_that_does_not_close`
 proves that much. But the draft ends "it does not close" and the issue's
@@ -235,19 +236,24 @@ that cannot be read, or a key or value that does not parse, starts nothing:
 dev-org names the file, line and key, and exits with code 1. Today: the
 values are constants; only the look interval can be set. See DEL-E16.
 
-**DEL-R12** `target` When an attempt has used its engine time, dev-org must
-end the session, commit what the engine left, and run the local checks. It
-pushes the branch whatever their result, and opens the draft of DEL-R6. Then
-it releases the issue. It tags the branch's head as
-`partial/GH-<issue>/<time>`, closes the draft, and removes the branch on
-GitHub. The issue is picked again, and the next attempt starts from the
-tagged work. The `PARTIAL` line names the tag and says whether the checks
-passed. A draft still open at a later look, because its release failed, is
-released then. A branch with no change at all ends as `FAILED` `no_change`
-instead. After three partial attempts in a row, the issue is not picked
-again: it gets `needs:split` and asks the operator, since it is likely too
-big for one attempt. Today: the tag, the closed draft and the new pick are built (#488).
-The next attempt starts from the main branch, not from the tag. See DEL-E4.
+**DEL-R12** `target` When an attempt has used its engine time, or its local
+checks fail, dev-org must end the session, commit what the engine left, and
+run the local checks. It pushes the branch whatever their result, and opens
+the draft of DEL-R6, or updates the one the issue already has. The draft
+stays open: a draft that only needs fixing is fixed, never closed. The issue
+is picked again, and the next attempt continues on the same branch and pull
+request, brought up to date with main. Its engine is told which checks and
+tests failed last time. When the checks pass, the draft is marked ready and
+merges like any other pull request. The `PARTIAL` line says whether the
+checks passed. A branch with no change at all ends as `FAILED` `no_change`
+instead. dev-org closes a draft in two cases only, and first tags its head as
+`partial/GH-<issue>/<time>`. After three partial attempts in a row, the issue
+gets `needs:split` and asks the operator, since it is likely too big for one
+attempt; its parts get pull requests of their own. And when the branch can
+no longer be brought up to date with main, the next attempt starts from main
+in a new pull request. Today: every partial draft is tagged and closed at
+once, so its issue can be picked again (#488), and the next attempt starts
+from the main branch; keeping the draft open is #863. See DEL-E4.
 
 **Example DEL-E4.** Yesterday at 16:40: issue #16 runs out of time and becomes draft pull request #19; `dev-org log 16`, read yesterday at 16:41, with `edited` lines left out. Status: target.
 <!-- not run: target example; the product does not print this yet -->
@@ -259,16 +265,16 @@ The next attempt starts from the main branch, not from the tag. See DEL-E4.
 16:40:13  #16  CHECKS FAILED  local checks: 2 tests failed
                               (test_export_has_one_row_per_order_line), in 38s
 16:40:20  #16  pushed         devorg/16-orders-export
-16:40:24  #16  PR opened      #19, a draft, labelled partial and needs:split
+16:40:24  #16  PR opened      #19, a draft, labelled partial
 16:40:24  #16  PARTIAL        attempt 1 after 30m 54s: out of time, 2 of 4
                               criteria met (claimed); the local checks fail
                               used: 30m 00s, 96k tokens, USD 0.27 (claimed)
-                              kept: tag partial/GH-16/20261201T154024Z
-                              then: #19 closed; attempt 2 follows from the tag
+                              then: #19 stays open; attempt 2 goes on in it
 ```
 
-How to read it: the issue stays open. dev-org closes draft #19 at once and
-keeps the work as a tag, so #16 is picked again (DEL-R12). The commit at
+How to read it: the issue stays open, and so does draft #19. #16 is picked
+again, and attempt 2 continues on the same branch, starting with the failed
+test (DEL-R12). The commit at
 16:39:35 is dev-org's own (DEL-R13).
 
 **DEL-R13** `built` A commit that dev-org makes for the engine must hold only
