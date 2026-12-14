@@ -37,8 +37,11 @@
 # pushes to main. A partial delivery no longer needs a manual release: its
 # work is tagged on origin, its draft closed, and its issue re-picked
 # automatically (t-GH-488, BH3), and the merge gate holds the release as the
-# backstop, so a stale partial never freezes its own issue. When dev-org
-# merges its own PRs behind gates (issue 15, band 2) this script is retired.
+# backstop. The backstop applies a stale bound (t-GH-829,
+# DEV_ORG_STALE_DRAFT_AFTER_S, 24 h by default) so it releases only a partial
+# draft with no advancement past it; a live or ready draft is left for its own
+# delivery or un-draft/merge flow. When dev-org merges its own PRs behind
+# gates (issue 15, band 2) this script is retired.
 
 set -u
 
