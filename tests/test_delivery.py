@@ -2429,6 +2429,124 @@ def test_progress_only_events_do_not_mask_a_closed_session(tmp_path: pathlib.Pat
     assert live_engine_session_from_trace(trace) is None
 
 
+# -- t-GH-822: a retry frees a branch that an idle old folder holds ------------
+
+
+def test_a_retry_removes_a_clean_idle_worktree_that_holds_its_branch(tmp_path: pathlib.Path) -> None:
+    """t-GH-822 AC1: a clean, process-free holder is removed and the delivery goes on.
+
+    A branch an older engine run leaves checked out in some other working
+    folder stops ``git worktree add`` for the retry (issue #726 failed exactly
+    this way). When that holder is clean and nothing runs in it, the delivery
+    removes the holder -- the branch and its commits stay -- and delivers.
+    """
+    workspace, worktrees_root = _worktree_repo(tmp_path)
+    git = FakeGit()
+    branch = "devorg/915-improve-the-docs"
+    # An old run left the branch checked out in a different, clean folder with
+    # no process running, carrying a kept commit of its own.
+    _git(workspace, "checkout", "-b", branch)
+    (workspace / "docs" / "held-work.md").write_text("kept work\n", encoding="utf-8")
+    _git(workspace, "add", "docs/held-work.md")
+    _git(workspace, "commit", "-m", "feat: Keep work on the held branch")
+    _git(workspace, "checkout", "main")
+    held_folder = tmp_path / "old-engine-hold"
+    _git(workspace, "worktree", "add", str(held_folder), branch)
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    result = runner.deliver(external_id="GH-915")
+
+    # The delivery removed the idle clean holder and went on to open a PR.
+    assert result["pr"] == "PR-1"
+    assert not held_folder.exists()
+    # The branch and its commits survive the removal, untouched.
+    assert _git_out(workspace, "branch", "--list", branch).strip()
+    assert "Keep work on the held branch" in _git_out(workspace, "log", "--format=%s", f"main..{branch}")
+
+
+def test_a_retry_leaves_a_dirty_holder_alone_and_names_the_folder(tmp_path: pathlib.Path) -> None:
+    """t-GH-822 AC2: a dirty holder is left alone, no failed attempt, folder named.
+
+    When the folder holding the branch has uncommitted changes, the delivery
+    must not remove it (the work is live and would be lost). It leaves the
+    folder alone, does not raise a failure -- so the try is not counted as a
+    failed attempt -- and the issue's line names the folder that holds the
+    branch.
+    """
+    workspace, worktrees_root = _worktree_repo(tmp_path)
+    git = FakeGit()
+    branch = "devorg/916-improve-the-docs"
+    _git(workspace, "checkout", "-b", branch)
+    held_folder = tmp_path / "old-dirty-hold"
+    _git(workspace, "checkout", "main")
+    _git(workspace, "worktree", "add", str(held_folder), branch)
+    # A live or unfinished session left uncommitted work in the holder.
+    (held_folder / "docs" / "live-edit.md").write_text("uncommitted\n", encoding="utf-8")
+    _git(held_folder, "add", "docs/live-edit.md")
+
+    seen: list[dict[str, object]] = []
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+        event_sink=seen.append,
+    )
+    result = runner.deliver(external_id="GH-916")
+
+    # The delivery left the dirty holder alone, did not fail, and named it.
+    assert result["held_by"] == str(held_folder)
+    assert result["pr"] == ""
+    assert result["complete"] is False
+    assert held_folder.exists()
+    assert (held_folder / "docs" / "live-edit.md").read_text(encoding="utf-8") == "uncommitted\n"
+    held = [record for record in seen if record.get("event_type") == "delivery.branch_held"]
+    assert len(held) == 1
+    assert held[0]["external_id"] == "GH-916"
+    assert held[0]["payload"]["folder"] == str(held_folder)
+
+
+def test_a_retry_leaves_a_clean_but_live_holder_alone_and_names_the_folder(tmp_path: pathlib.Path) -> None:
+    """t-GH-822 AC2: a clean holder with a live process is also left alone.
+
+    Liveness is judged by whether a process works inside the holding folder,
+    not by its dirt: a clean folder a live process is using is still not safe
+    to remove, so the delivery leaves it alone and names it, without a failed
+    attempt.
+    """
+    workspace, worktrees_root = _worktree_repo(tmp_path)
+    git = FakeGit()
+    branch = "devorg/917-improve-the-docs"
+    _git(workspace, "checkout", "-b", branch)
+    held_folder = tmp_path / "old-live-hold"
+    _git(workspace, "checkout", "main")
+    _git(workspace, "worktree", "add", str(held_folder), branch)
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=git),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+        # Stand in for the real /proc scan: a live process works in the holder.
+        has_live_process=lambda _folder: True,
+    )
+    result = runner.deliver(external_id="GH-917")
+
+    # The delivery left the clean but live holder alone and named it.
+    assert result["held_by"] == str(held_folder)
+    assert result["pr"] == ""
+    assert result["complete"] is False
+    assert held_folder.exists()
+
+
 # -- t-GH-459: preserved aborted work is reused by the next attempt -------------
 
 
