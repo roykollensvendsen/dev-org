@@ -94,6 +94,7 @@ def work(args: argparse.Namespace) -> int:
         merge_pass=service._loop_merge_pass(args.repo),
         blockage_check=service._loop_blockage_check(args.repo),
         propose_splits=service._loop_propose_splits(args.repo),
+        escalate=service._loop_escalate(args.repo),
     )
     if getattr(args, "loop", False):
         return _run_loop(args, loop)
