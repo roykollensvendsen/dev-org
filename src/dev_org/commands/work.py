@@ -38,6 +38,16 @@ def work(args: argparse.Namespace) -> int:
     # with its description before the first look (never an area: label).
     service._ensure_loop_labels(args.repo)
 
+    # At start the loop removes scratch a dead attempt left behind, and pauses
+    # instead of starting if the work folder's disk or /tmp is too full
+    # (t-GH-823 AC2/AC3): the engine starts and the checks write under the
+    # work folder, so a full mount must stop work before it spends a budget.
+    service._loop_startup_cleanup()
+    pause = service._loop_disk_pause_reason()
+    if pause is not None:
+        print(f"dev-org work: {pause}")  # noqa: T201
+        return 1
+
     # The loops' own rhythm and width come from the settings' ``[limits]``
     # table (DEL-R11): the look interval and the number of deliveries that run
     # at once are configurable, and an absent line keeps the table default. An
