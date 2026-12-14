@@ -32,7 +32,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping, Sequence
 
 #: The four stuck cases DEL-R59 names, in the order their evidence reads.
 #: Each is a stable kind the mandate and the notice can name.
@@ -296,7 +296,7 @@ class Escalator:
 
 
 def repeated_failure_case(
-    records: list[object],
+    records: Sequence[Mapping[str, object]],
     *,
     now: datetime,
     attempts: int = 3,
@@ -312,8 +312,6 @@ def repeated_failure_case(
     """
     failed: dict[str, list[datetime]] = {}
     for record in records:
-        if not isinstance(record, dict):
-            continue
         event = record.get("event_type")
         if event not in ("delivery.finished", "loop.failed"):
             continue
@@ -335,7 +333,7 @@ def repeated_failure_case(
 
 
 def no_merge_case(
-    records: list[object],
+    records: Sequence[Mapping[str, object]],
     *,
     now: datetime,
     bound_s: int,
@@ -440,7 +438,7 @@ def _start_of_day(state: EscalationState, now: datetime) -> EscalationState:
     return state
 
 
-def _newest_merge(records: list[object], now: datetime, bound_s: int) -> datetime | None:
+def _newest_merge(records: Sequence[Mapping[str, object]], now: datetime, bound_s: int) -> datetime | None:
     """The newest ``pr.merged`` moment, or None when one is inside the bound.
 
     A merge inside the bound returns its moment (the caller then knows the
@@ -449,8 +447,6 @@ def _newest_merge(records: list[object], now: datetime, bound_s: int) -> datetim
     """
     newest: datetime | None = None
     for record in records:
-        if not isinstance(record, dict):
-            continue
         if record.get("event_type") != "pr.merged":
             continue
         at = _event_time(record.get("occurred_at"))
