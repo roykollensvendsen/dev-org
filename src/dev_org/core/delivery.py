@@ -2668,7 +2668,7 @@ class DeliveryRunner:
         report the issue's title is the fallback, so the part is never empty
         (GIT-R13).
         """
-        intent = list(report.intent) if report is not None else []
+        intent = [_plain_intent(line) for line in report.intent] if report is not None else []
         if not intent:
             intent = [_intent_fallback(title)]
         return ["## Intent", *intent, ""]
@@ -3666,6 +3666,31 @@ def _partial_state_line(outcome: AttemptOutcome) -> str:
         note = " (claimed)" if claimed else ", all checked"
         return f"Status: partial. Out of time; {met} of {total} criteria met{note}."
     return "Status: partial. Out of time; criteria met: unknown."
+
+
+#: Shapes the pr-body gate refuses in the intent, with the plain words put in
+#: their place: rule and example numbers, issue numbers, and code marks.
+_INTENT_JARGON = (
+    (re.compile(r"\s*\((?:rule |see )?(?:OD-[A-Z]+-\d+|[A-Z]{2,}-[RE]\d+)\)"), ""),
+    (re.compile(r"\b(?:OD-[A-Z]+-\d+|[A-Z]{2,}-[RE]\d+)\b"), "the delivery rules"),
+    (re.compile(r"\s*\((?:issue |see )?#\d+\)"), ""),
+    (re.compile(r"(?<![\w&])#\d+\b"), "an earlier issue"),
+    (re.compile(r"`"), ""),
+)
+
+
+def _plain_intent(line: str) -> str:
+    """The engine's intent line without the jargon the pr-body gate refuses.
+
+    The intent is for a reader who has never seen the project, so the gate
+    refuses rule numbers, issue numbers and code marks there. An engine that
+    copies them from the issue (on 14.12 #729 wrote "DEL-R59" four times)
+    had every delivery refused on its words alone. They are taken out here;
+    the details below the intent keep every number.
+    """
+    for pattern, plain in _INTENT_JARGON:
+        line = pattern.sub(plain, line)
+    return line
 
 
 def _needs_line(outcome: AttemptOutcome, number: str) -> str:
