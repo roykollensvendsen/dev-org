@@ -9,11 +9,13 @@ watch, or a test double.
 The gates mirror the acceptance criteria:
 
 - a draft or partial PR is never armed;
-- a partial or draft PR that can be released is tagged and closed on origin, so
+- a stale partial PR that can be released is tagged and closed on origin, so
   its own issue and the work behind it never stay unpickable (t-GH-488, the
-  "The queue cannot deadlock" section of the specification): the work is
-  preserved under a stable tag and the issue's open-PR claim is released
-  (BH3);
+  "The queue cannot deadlock" section of the specification): after a partial
+  draft has shown no advancement for the configurable stale bound (t-GH-829),
+  its work is preserved under a stable tag and the issue's open-PR claim is
+  released (BH3), while a draft still advancing is left for its delivery and a
+  ready draft is left for its own un-draft/merge flow (GIT-R20);
 - the risk class's required reviews must exist and no blocking review finding
   may be present;
 - required checks and strict up-to-date branch protection are relied on, so
@@ -44,7 +46,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
 
@@ -141,6 +143,9 @@ class PullRequest:
     pull request back (GIT-R29) — and holds whatever the labels say.
     ``protected`` says whether the change touches a protected class
     (DEL-R22); such a PR waits for the operator and is never armed here.
+    ``updated_at`` is GitHub's last-mutation instant of the PR (any commit on
+    the head, an un-draft, a new pick's push, a label change); the stale-draft
+    bound measures "no advancement" from it (t-GH-829).
     """
 
     number: str
@@ -151,6 +156,7 @@ class PullRequest:
     draft: bool = False
     partial: bool = False
     protected: bool = False
+    updated_at: str = ""
 
     #: The protected class name the change lands in (DEL-R22), e.g.
     #: ``specification``; ``None`` when the change is not protected. The
@@ -266,6 +272,14 @@ class MergePolicy:
     shadow_rounds: int = DEFAULT_SHADOW_ROUNDS
     require_branch_protection: bool = True
 
+    #: How many seconds a draft or partial PR must show no advancement before
+    #: the backstop releases it (t-GH-829). The bound names the policy, not an
+    #: implementation detail: a partial draft older than this with an
+    #: unchanged ``updated_at`` has been abandoned and its issue must become
+    #: pickable again; a draft that moved inside the bound is still live and
+    #: is left alone. Suggested by the mandate at 24 h; configurable per rig.
+    stale_draft_bound_s: int = 24 * 60 * 60
+
     def required_reviews_for(self, risk: str) -> int:
         """How many approving reviews this risk class requires."""
         return int(self.required_reviews.get(risk, 0))
@@ -291,7 +305,30 @@ def autonomous_classes_from_env() -> frozenset[str]:
 
 def default_merge_policy() -> MergePolicy:
     """The policy a merge service builds when the caller hands none in."""
-    return MergePolicy(autonomous_classes=autonomous_classes_from_env())
+    return MergePolicy(
+        autonomous_classes=autonomous_classes_from_env(),
+        stale_draft_bound_s=stale_draft_bound_from_env(),
+    )
+
+
+def stale_draft_bound_from_env() -> int:
+    """The stale-draft bound in seconds, from ``DEV_ORG_STALE_DRAFT_AFTER_S``.
+
+    A rig or container can tune how long a partial draft may sit with no
+    advancement before the backstop releases it without editing code, the same
+    way DEV_ORG_AUTONOMOUS_MERGE tunes the protected classes. Unset or
+    unreadable falls back to the standing 24-hour bound; a non-positive value
+    is clamped to one second so the meaning "release on the first stale sight"
+    is never a zero that accidentally releases a fresh draft.
+    """
+    raw = os.environ.get("DEV_ORG_STALE_DRAFT_AFTER_S", "")
+    if not raw:
+        return 24 * 60 * 60
+    try:
+        value = int(raw)
+    except ValueError:
+        return 24 * 60 * 60
+    return max(1, value)
 
 
 @dataclass(frozen=True)
@@ -331,6 +368,14 @@ class MergeState:
     last_action: str = ""
     updated_at: str = ""
 
+    #: The PR numbers this service has already released as stale partial
+    #: drafts, keyed to the reason they were released (t-GH-829). Durable, so
+    #: a restart -- or a pass whose snapshot still carries a just-closed PR --
+    #: never releases the same draft twice; each released PR is closed on
+    #: origin, so a genuinely new draft for the same issue has a new number
+    #: and is never mistaken for a released one.
+    released_drafts: dict[str, str] = field(default_factory=dict)
+
     def __post_init__(self) -> None:
         """Keep the shadow budget sane."""
         self.shadow_rounds = max(0, int(self.shadow_rounds))
@@ -351,6 +396,7 @@ class MergeState:
             "last_main_sha": self.last_main_sha,
             "last_action": self.last_action,
             "updated_at": self.updated_at,
+            "released_drafts": self.released_drafts,
         }
 
     @classmethod
@@ -365,6 +411,7 @@ class MergeState:
             last_main_sha=str(data.get("last_main_sha") or ""),
             last_action=str(data.get("last_action") or ""),
             updated_at=str(data.get("updated_at") or ""),
+            released_drafts=_string_map(data.get("released_drafts")),
         )
 
 
@@ -581,6 +628,7 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
         strict_up_to_date=bool(data.get("strict_up_to_date", True)),
         head_sha=str(data.get("head_sha") or data.get("headRefOid") or ""),
         main_sha=str(data.get("main_sha") or ""),
+        updated_at=_updated_at_from(data),
     )
 
 
@@ -596,12 +644,16 @@ class MergeService:
         store: MergeStateStore | None = None,
         on_event: Callable[[str, dict[str, object]], None] | None = None,
         shadow_rounds: int | None = None,
+        now: Callable[[], datetime] | None = None,
     ) -> None:
         """Bind the service to its gateway, policy, and durable state.
 
         ``state`` is used when given (tests); ``store`` persists it between
         runs. ``shadow_rounds`` overrides the state's shadow budget for this
         service, which is how a caller starts a measured shadow period.
+        ``now`` is the clock the stale-draft bound measures against; it
+        defaults to the wall clock and a test pins it to prove an output
+        without waiting the bound out.
         """
         self.gateway = gateway
         self.policy = policy or default_merge_policy()
@@ -616,6 +668,7 @@ class MergeService:
         if shadow_rounds is not None:
             self.state.shadow_rounds = max(0, int(shadow_rounds))
         self.on_event = on_event
+        self._now_fn = now or (lambda: datetime.now(UTC))
 
     # -- the decision -------------------------------------------------------
 
@@ -1116,24 +1169,72 @@ class MergeService:
         return callable(getattr(self.gateway, "release_partial_pr", None))
 
     def _partial_release_decision(self, pr: PullRequest) -> MergeDecision:
-        """Decide whether a draft or partial PR is released or just skipped.
+        """Decide whether a draft or partial PR is released or just left alone.
 
-        A draft or partial PR is never armed, but it must not freeze its own
-        issue (t-GH-488, BH3): when it is a delivery dev-org opened and the
-        gateway can release it, the decision is to tag its work on origin,
-        close the draft PR, and take the branch claim off the issue, so the
-        issue becomes eligible again and the next pick builds on the tagged
-        work. A person's draft (or one the gateway cannot release) is simply not
-        mergeable and is skipped; the release is never dev-org's to take.
+        A draft or partial PR is never armed, but a *stale partial* must not
+        freeze its own issue (t-GH-488 + t-GH-829): when it is a delivery
+        dev-org opened, the gateway can release it, the work is genuinely
+        partial, and it has shown no advancement for the stale bound, the
+        decision is to tag its work on origin, close the draft PR, and take
+        the branch claim off the issue, so the issue becomes eligible again
+        and the next pick builds on the tagged work.
+
+        A draft or partial that is still moving is never released: an own
+        partial whose ``updated_at`` is inside the bound (its branch moved, or
+        the issue was re-picked, or an un-draft happened) is left for its
+        delivery, and a ready draft that is not partial is left for its own
+        un-draft/merge flow, never taken by the backstop (GIT-R20). A PR this
+        service already released in a prior pass is skipped so the release is
+        idempotent across a restart. A person's draft (or one the gateway
+        cannot release) is simply not mergeable and is skipped; the release is
+        never dev-org's to take.
         """
         if pr.is_own and self._can_release_partial:
+            if pr.number in self.state.released_drafts:
+                return MergeDecision(
+                    "skip",
+                    "this partial draft was already released in an earlier pass",
+                    pr.number,
+                )
+            if not pr.is_partial:
+                return MergeDecision(
+                    "skip",
+                    "a ready draft waits for its own un-draft/merge flow and is never released",
+                    pr.number,
+                )
+            if not self._is_stale_for_release(pr):
+                return MergeDecision(
+                    "skip",
+                    "the draft advanced inside the stale bound and is left for its delivery",
+                    pr.number,
+                )
             return MergeDecision(
                 "release",
-                "a draft or partial PR is never armed; its work is tagged and "
+                "a stale partial PR is never armed; its work is tagged and "
                 "the issue released for a re-pick",
                 pr.number,
             )
         return MergeDecision("skip", "a draft or partial PR is never armed", pr.number)
+
+    def _is_stale_for_release(self, pr: PullRequest) -> bool:
+        """Whether a partial draft has shown no advancement for the stale bound.
+
+        "No advancement" is measured from the PR's ``updated_at`` (t-GH-829):
+        that instant moves on every commit to the head, an un-draft, and a
+        fresh pick's push, so an ``updated_at`` older than the bound means
+        nothing has advanced it for that long. An unknown or unreadable
+        ``updated_at`` is treated as not stale, so a caller that cannot answer
+        staleness never releases a live draft on a guess.
+        """
+        if not pr.updated_at:
+            return False
+        try:
+            updated = datetime.fromisoformat(pr.updated_at)
+        except (TypeError, ValueError):
+            return False
+        if updated.tzinfo is None:
+            updated = updated.replace(tzinfo=UTC)
+        return (self._now_fn() - updated) >= timedelta(seconds=self.policy.stale_draft_bound_s)
 
     def _perform_release(self, pr: PullRequest, decision: MergeDecision) -> MergeDecision:
         """Tag a partial PR's work on origin, close its draft, and release the issue.
@@ -1162,8 +1263,10 @@ class MergeService:
             self._record("merge.release_failed", {"pr": pr.number}, message)
             return MergeDecision("skip", message, pr.number)
         tag_name = str(tag or "")
+        self.state.released_drafts[pr.number] = tag_name or "released"
+        self._save()
         message = (
-            f"released partial PR #{pr.number} for issue #{issue}: work tagged as "
+            f"released stale partial PR #{pr.number} for issue #{issue}: work tagged as "
             f"{tag_name or '<no tag>'} and the draft closed; the issue is eligible again"
         )
         self.state.last_action = message
@@ -1220,7 +1323,25 @@ def _coerce_pr(raw: PullRequest | Mapping[str, object] | object) -> PullRequest:
         strict_up_to_date=bool(getattr(raw, "strict_up_to_date", True)),
         head_sha=str(getattr(raw, "head_sha", "")),
         main_sha=str(getattr(raw, "main_sha", "")),
+        updated_at=_updated_at_from(raw),
     )
+
+
+def _updated_at_from(data: object) -> str:
+    """The PR's last-mutation instant from a mapping or attribute-bearing value.
+
+    ``updated_at`` is how the stale-draft bound measures "no advancement": it
+    moves on every commit to the head, an un-draft, and a fresh pick's push, so
+    a value older than the bound means nothing has changed it for that long.
+    An absent value is empty and a caller that cannot answer staleness must
+    treat the PR as still live rather than guess.
+    """
+    value = None
+    if isinstance(data, Mapping):
+        value = data.get("updated_at") or data.get("updatedAt")
+    else:
+        value = getattr(data, "updated_at", None)
+    return str(value or "")
 
 
 def _call_supported(method: Callable[..., object], **kwargs: object) -> object:
@@ -1294,6 +1415,13 @@ def _as_int(value: object, default: int) -> int:
         return default
 
 
+def _string_map(value: object) -> dict[str, str]:
+    """A mapping of str-to-str, tolerating missing or non-dict persisted shapes."""
+    if not isinstance(value, Mapping):
+        return {}
+    return {str(key): str(item) for key, item in value.items()}
+
+
 __all__ = [
     "DEFAULT_SHADOW_ROUNDS",
     "DEFAULT_STATE_PATH",
@@ -1317,4 +1445,5 @@ __all__ = [
     "review_summary",
     "risk_from_declaration",
     "risk_from_labels",
+    "stale_draft_bound_from_env",
 ]
