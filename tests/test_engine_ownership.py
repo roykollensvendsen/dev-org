@@ -128,7 +128,7 @@ def test_every_engine_this_program_starts_carries_the_owner_mark(monkeypatch):
     env = started_with["env"]
     # The owner mark is the one non-isolation variable (t-GH-436); t-GH-688
     # adds only the tmux isolation var and never carries the caller's TMUX.
-    assert set(env) == {OWNER_ENV, "TMUX_TMPDIR"}
+    assert set(env) == {OWNER_ENV, "TMUX_TMPDIR", "GH_CONFIG_DIR"}
     assert env[OWNER_ENV] == str(os.getpid())
     assert "TMUX" not in env
 
