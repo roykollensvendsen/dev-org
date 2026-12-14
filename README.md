@@ -394,6 +394,15 @@ usage: dev-org backup [-h]
 
 Run one backup of the durable store and keep the newest seven dumps.
 
+``dev-org backup`` reads the durable log's connection string the way the
+other hub commands do, writes a dated dump under the state folder, deletes
+every dump but the newest seven, and journals a ``store.backed_up`` event
+naming the file and its size. A failed backup journals the reason to the
+trace and the night watch's log instead of passing silently. The password
+in the connection string never reaches a tool's command line; it is
+carried in a mode 600 password file. Exits 1 on failure and 3 when the
+hub credentials are not believable.
+
 options:
   -h, --help  show this help message and exit
 ```
