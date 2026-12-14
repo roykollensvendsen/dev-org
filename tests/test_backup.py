@@ -376,4 +376,5 @@ def test_backup_and_restore_command_lines_carry_no_password(monkeypatch: pytest.
         assert "password=" not in argument
     # The runner carries the password file through -e, never the password.
     joined = captured[-1]
-    assert "-e" in joined and "PGPASSFILE=/tmp/quoted.pgpass" in joined
+    assert "-e" in joined
+    assert "PGPASSFILE=/tmp/quoted.pgpass" in joined
