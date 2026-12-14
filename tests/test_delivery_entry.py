@@ -18,15 +18,18 @@ and a restart or concurrent worker cannot start a second delivery.
 from __future__ import annotations
 
 import argparse
+import json
 import pathlib
 import subprocess
 
 import pytest
 
-from dev_org import cli
+from dev_org import cli, service
 from dev_org.cli import _delivery_lease
+from dev_org.core import delivery as _delivery
 from dev_org.core.delivery import DeliveryError, DeliveryRefusedError, DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
+from dev_org.state import forms
 
 
 def _run_delivery_exit(args: argparse.Namespace, *, external_id: str) -> int:
@@ -633,3 +636,202 @@ def test_a_delivery_with_a_provider_less_model_is_refused(
     out = capsys.readouterr().out
     assert "no engine platform" in out
     assert "deepseek-v4-flash" in out
+
+
+# t-GH-848: a delivery recreates the shared checkout when it is gone, keeps
+# it in the state folder, and writes an early end's reason to the trace.
+# ---------------------------------------------------------------------------
+
+
+def _repo(path: pathlib.Path) -> pathlib.Path:
+    """A git repository with one commit on main, to clone a checkout from."""
+    path.mkdir(parents=True, exist_ok=True)
+    _git(path, "init", "-q", "-b", "main")
+    _git(path, "config", "user.email", "test@dev-org.local")
+    _git(path, "config", "user.name", "dev-org test")
+    (path / "docs").mkdir(exist_ok=True)
+    (path / "docs" / "README.md").write_text("Docs root.\n")
+    _git(path, "add", ".")
+    _git(path, "commit", "-q", "-m", "init")
+    return path
+
+
+def test_the_shared_checkout_default_lies_in_the_state_folder() -> None:
+    """AC3: the shared checkout is the state folder's clone, never /tmp.
+
+    The delivery checkout used to default to a folder under /tmp; a clean-up
+    of /tmp removed it on 14 December and every delivery ended before its
+    engine started. The default now follows the repository-clones folder of
+    DEL-R28 (``state_dir()/repos/dev-org``), which a clean-up or a reboot
+    does not touch.
+    """
+    workspace = _delivery.default_workspace()
+    assert workspace == forms.repos_dir() / "dev-org"
+    assert workspace.is_relative_to(forms.state_dir())
+
+
+def test_a_missing_shared_checkout_is_cloned_again_and_the_trace_says_so(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC1: a delivery with no named workspace clones its shared checkout again.
+
+    The default checkout is gone; the entry clones it from the repository
+    before the engine runs, the delivery goes on, and a ``loop``-shaped trace
+    event records that the checkout was recreated, so ``follow`` shows the
+    repair.
+    """
+    source = _repo(tmp_path / "source")
+    args, _, _ = _entry(
+        monkeypatch,
+        tmp_path,
+        runner=_RecordingRunner,
+        settings_model="engy/settings-model",
+        keys_content="ENGY_API_KEY=sk-engy",
+    )
+    args.workspace = None  # the entry's own shared checkout, not a caller's
+    monkeypatch.setattr(cli, "_delivery_clone_remote", lambda _repo: str(source))
+    # The suite may run inside a sandbox with DEVORG_STATE_DIR set; the default
+    # checkout must resolve under this test's own folder, fresh and missing.
+    monkeypatch.delenv(forms.STATE_DIR_ENV, raising=False)
+
+    target = _delivery.default_workspace()
+    assert not target.exists()  # the checkout is gone before the delivery
+
+    assert cli._run_delivery(args, external_id="GH-77") == 0  # noqa: SLF001 - entry test
+
+    _git(target, "rev-parse", "--git-dir")  # the checkout is a real git clone now
+    records = [json.loads(line) for line in (service.CONFIG_DIR / "follow.jsonl").read_text().splitlines()]
+    recreated = [r for r in records if r["event_type"] == "delivery.checkout_recreated"]
+    assert recreated, "the delivery must write that it recreated the checkout"
+    assert str(recreated[-1]["payload"]["workspace"]) == str(target)
+
+
+def test_a_healthy_shared_checkout_is_not_recloned(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A present git checkout is used as it is; no repair event is written."""
+    monkeypatch.delenv(forms.STATE_DIR_ENV, raising=False)
+    source = _repo(tmp_path / "source")
+    other = _repo(tmp_path / "other")
+    target = _delivery.default_workspace()
+    _delivery.ensure_delivery_workspace(target, remote=str(source))  # a healthy clone already
+
+    args, _, _ = _entry(
+        monkeypatch,
+        tmp_path,
+        runner=_RecordingRunner,
+        settings_model="engy/settings-model",
+        keys_content="ENGY_API_KEY=sk-engy",
+    )
+    args.workspace = None
+    # If the entry wrongly recloned, it would clone from ``other`` (a marker).
+    monkeypatch.setattr(cli, "_delivery_clone_remote", lambda _repo: str(other))
+
+    assert cli._run_delivery(args, external_id="GH-77") == 0  # noqa: SLF001 - entry test
+
+    assert _git_out(target, "remote", "get-url", "origin").strip().endswith("source")
+    trace = service.CONFIG_DIR / "follow.jsonl"
+    records = [json.loads(line) for line in trace.read_text().splitlines()] if trace.exists() else []
+    assert not any(r["event_type"] == "delivery.checkout_recreated" for r in records)
+
+
+def test_ensure_delivery_workspace_clones_a_missing_checkout(tmp_path: pathlib.Path) -> None:
+    """The core repair: a missing checkout is cloned from the repository."""
+    source = _repo(tmp_path / "source")
+    target = tmp_path / "nested" / "checkout"
+
+    made = _delivery.ensure_delivery_workspace(target, remote=str(source))
+
+    assert made is True
+    _git(target, "rev-parse", "--git-dir")
+    assert _git_out(target, "log", "--format=%s", "-1").strip() == "init"
+
+
+def test_ensure_delivery_workspace_keeps_a_healthy_checkout(tmp_path: pathlib.Path) -> None:
+    """The core repair reports no work when the checkout is already a clone."""
+    source = _repo(tmp_path / "source")
+    target = tmp_path / "checkout"
+    _delivery.ensure_delivery_workspace(target, remote=str(source))
+
+    made = _delivery.ensure_delivery_workspace(target, remote=str(source))
+
+    assert made is False
+
+
+def test_ensure_delivery_workspace_moves_a_broken_checkout_aside_and_clones(
+    tmp_path: pathlib.Path,
+) -> None:
+    """AC1 broken: a folder that is not a git repository is moved aside, never deleted."""
+    source = _repo(tmp_path / "source")
+    target = tmp_path / "checkout"
+    target.mkdir()
+    (target / "junk.txt").write_text("leftover, not a git repo\n")
+
+    made = _delivery.ensure_delivery_workspace(target, remote=str(source))
+
+    assert made is True
+    _git(target, "rev-parse", "--git-dir")  # a fresh clone took its place
+    moved = [p for p in tmp_path.iterdir() if p.name.startswith("checkout.broken-")]
+    assert len(moved) == 1  # the broken folder survived, beside the fresh clone
+    assert (moved[0] / "junk.txt").read_text() == "leftover, not a git repo\n"
+
+
+def test_a_clone_failure_of_the_shared_checkout_journals_the_reason(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC2: a delivery that cannot recreate its checkout ends with its reason traced.
+
+    When the clone itself fails (the source is unreachable), the delivery ends
+    before the engine starts; the entry journals the cause as ``loop.failed``
+    so follow, status and health show it, instead of the cause living only on
+    a stdout log the watch rotates away.
+    """
+    args, _, _ = _entry(
+        monkeypatch,
+        tmp_path,
+        runner=_RecordingRunner,
+        settings_model="engy/settings-model",
+        keys_content="ENGY_API_KEY=sk-engy",
+    )
+    args.workspace = None
+    monkeypatch.setattr(cli, "_delivery_clone_remote", lambda _repo: str(tmp_path / "no-such-source"))
+    monkeypatch.delenv(forms.STATE_DIR_ENV, raising=False)
+
+    assert cli._run_delivery(args, external_id="GH-77") == 1  # noqa: SLF001 - entry test
+
+    records = [json.loads(line) for line in (service.CONFIG_DIR / "follow.jsonl").read_text().splitlines()]
+    failed = [r for r in records if r["event_type"] == "loop.failed"]
+    assert failed, "a delivery that ends before the engine must journal its reason"
+    assert "cannot be cloned" in failed[-1]["payload"]["error"]
+    assert failed[-1]["task_id"] == "t-GH-77"
+
+
+def test_a_delivery_failure_before_a_pr_journals_its_reason(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC2: a runner failure before any PR is written to the trace.
+
+    The delivery's engine work failed; the entry ends it with its cause in the
+    trace as ``loop.failed``, so the reason survives the delivery process's
+    stdout log.
+    """
+    class BrokenRunner(DeliveryRunner):
+        def deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
+            del external_id, attempt_id
+            message = "the engine could not deliver: a test failure"
+            raise DeliveryError(message)
+
+    args, _, _ = _entry(
+        monkeypatch,
+        tmp_path,
+        settings_model="engy/settings-model",
+        runner=BrokenRunner,
+        keys_content="ENGY_API_KEY=sk-engy",
+    )
+
+    assert cli._run_delivery(args, external_id="GH-77") == 1  # noqa: SLF001 - entry test
+
+    records = [json.loads(line) for line in (service.CONFIG_DIR / "follow.jsonl").read_text().splitlines()]
+    failed = [r for r in records if r["event_type"] == "loop.failed"]
+    assert failed
+    assert "engine could not deliver" in failed[-1]["payload"]["error"]
