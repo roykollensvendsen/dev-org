@@ -29,6 +29,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service
+from dev_org.core import delivery as delivery_core
 from dev_org.core import record
 from dev_org.core import tmux_sessions as tmux_core
 from dev_org.state import forms, generations
@@ -43,7 +44,7 @@ REPO = "roykollensvendsen/dev-org"
 #: The checkout deliveries run from: the state folder's clone of the repository,
 #: the delivery entry's own default (outside /tmp, which is why it survives a
 #: reboot or clean-up, t-GH-848).
-DEFAULT_WORKSPACE = service.default_workspace()
+DEFAULT_WORKSPACE = delivery_core.default_workspace()
 
 #: The checks DEL-E2 names, in the page's order.
 CHECK_NAMES: tuple[str, ...] = (
