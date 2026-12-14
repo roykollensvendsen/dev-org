@@ -303,11 +303,12 @@ def _command(command: list[str], runner: list[str], pgpass_file: str | None) -> 
 
     A bare host command reads ``PGPASSFILE`` from its environment; a docker
     exec runner does not inherit it, so the password file's path is carried
-    in as a ``-e PGPASSFILE=`` argument instead. Inserting before the tool
-    binary keeps the runner prefix intact whatever it is.
+    in as a ``-e PGPASSFILE=`` option. The option belongs before the container
+    name in a ``docker exec [OPTIONS] CONTAINER CMD`` invocation, so it is
+    inserted just before the runner's final element.
     """
     if runner and pgpass_file is not None:
-        return [*runner, f"-e PGPASSFILE={pgpass_file}", *command[len(runner) :]]
+        return [*runner[:-1], "-e", f"PGPASSFILE={pgpass_file}", runner[-1], *command[len(runner) :]]
     return command
 
 

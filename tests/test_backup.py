@@ -24,7 +24,7 @@ import psycopg
 import pytest
 from psycopg import conninfo
 
-from dev_org.state import BackupService, PostgresStore
+from dev_org.state import BackupError, BackupService, PostgresStore
 from dev_org.state.backup import STORE_TABLES
 from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
 
@@ -132,6 +132,23 @@ def _fill_every_entity(store: PostgresStore) -> None:
     )
 
 
+def _container_pgpass(service: BackupService, dsn: str) -> str:
+    """Write a mode 600 .pgpass inside the container for ``dsn``; return its path.
+
+    The password is carried in the file (t-GH-276) so no value from the
+    connection string ever appears on the pg_dump or pg_restore command line;
+    the container's tools read it through ``PGPASSFILE``. The path is unique
+    per call so overlapping runs never share a file.
+    """
+    entry = service.pgpass_entry(dsn)
+    if not entry:
+        return ""
+    path = f"/tmp/pgpass-{uuid.uuid4().hex[:8]}"  # noqa: S108 - a container scratch path
+    entry_one = entry.rstrip("\n")
+    _docker("exec", CONTAINER, "sh", "-c", f"printf '%s\\n' '{entry_one}' > {path} && chmod 600 {path}")
+    return path
+
+
 def _backup_in_container(service: BackupService, name: str, pg_test_dsn: str) -> tuple[Path, str]:
     """Back up inside the container, copy the dump out; return (host_path, container_path).
 
@@ -139,15 +156,17 @@ def _backup_in_container(service: BackupService, name: str, pg_test_dsn: str) ->
     never the operational ``devorg`` (t-GH-166). Each call uses a fresh
     per-call directory (``name-<random>``) on both host and container, so two
     overlapping backup runs never remove or restore each other's dump despite
-    separate databases (follow-up review regression 2).
+    separate databases (follow-up review regression 2). The database password
+    is carried in a mode 600 file, never on the command line (t-GH-276).
     """
     unique = f"{name}-{uuid.uuid4().hex[:8]}"
     container_dir = f"{CONTAINER_TMP}/{unique}"
     container_path = f"{container_dir}/{name}.dump"
+    pgpass = _container_pgpass(service, _container_dsn(pg_test_dsn))
     # Remove any leftover dump from an earlier run: a stale file owned by
     # the container's root blocks pg_dump with a permission error.
     _docker("exec", CONTAINER, "sh", "-c", f"rm -rf {container_dir} && mkdir -p {container_dir}")
-    service.backup(dsn=_container_dsn(pg_test_dsn), path=Path(container_path))
+    service.backup(dsn=_container_dsn(pg_test_dsn), path=Path(container_path), pgpass_file=pgpass)
     host_dir = Path("/tmp") / unique  # noqa: S108 - a scratch dump path
     host_dir.mkdir(exist_ok=True)
     host_path = host_dir / f"{name}.dump"
@@ -181,7 +200,8 @@ def test_a_backup_restores_the_full_store_after_a_loss(
 
     # Recovery: copy the dump back in and restore it.
     _docker("cp", str(host_path), f"{CONTAINER}:{container_path}")
-    result = service.restore(dsn=_container_dsn(pg_test_dsn), path=Path(container_path))
+    pgpass = _container_pgpass(service, _container_dsn(pg_test_dsn))
+    result = service.restore(dsn=_container_dsn(pg_test_dsn), path=Path(container_path), pgpass_file=pgpass)
     assert result.restored is True
     assert result.seconds >= 0.0  # the measured restore time, for RPO/RTO evidence
 
@@ -224,8 +244,9 @@ def test_restore_reports_its_duration(store: PostgresStore, service: BackupServi
 
     host_path, container_path = _backup_in_container(service, "timed", pg_test_dsn)
     _docker("cp", str(host_path), f"{CONTAINER}:{container_path}")
+    pgpass = _container_pgpass(service, _container_dsn(pg_test_dsn))
 
-    result = service.restore(dsn=_container_dsn(pg_test_dsn), path=Path(container_path))
+    result = service.restore(dsn=_container_dsn(pg_test_dsn), path=Path(container_path), pgpass_file=pgpass)
 
     assert result.restored is True
     assert result.seconds > 0.0  # measured, not guessed
@@ -251,3 +272,108 @@ def test_two_overlapping_backups_keep_separate_dumps(
     assert first_container != second_container
     assert first_host.stat().st_size > 0
     assert second_host.stat().st_size > 0
+
+
+def test_restore_refuses_a_truncated_dump_and_leaves_tables_untouched(
+    store: PostgresStore, service: BackupService, pg_test_dsn: str
+) -> None:
+    """A truncated dump is refused and the surviving tables keep their rows.
+
+    The restore must not wipe the surviving history for an archive that would
+    then fail (t-GH-276): the dump is verified with ``pg_restore --list``
+    before any table is dropped, so a truncated archive raises ``BackupError``
+    and the store's filled rows are still there to read.
+    """
+    _fill_every_entity(store)
+
+    host_path, _ = _backup_in_container(service, "good", pg_test_dsn)
+    assert host_path.stat().st_size > 0
+    truncated_host = host_path.with_name("truncated.dump")
+    truncated_host.write_bytes(host_path.read_bytes()[:20])  # an unreadable stub
+
+    # The truncated dump goes into the container at its own path.
+    container_path = "/tmp/truncated.dump"  # noqa: S108 - a container scratch path
+    _docker("cp", str(truncated_host), f"{CONTAINER}:{container_path}")
+    pgpass = _container_pgpass(service, _container_dsn(pg_test_dsn))
+
+    with pytest.raises(BackupError):
+        service.restore(dsn=_container_dsn(pg_test_dsn), path=Path(container_path), pgpass_file=pgpass)
+
+    # The loss scenario never happened: the store's tables were not touched.
+    assert store.get_task("t-1").title == "backup me"  # type: ignore[union-attr]
+    assert store.get_attempt("a-1") is not None
+
+
+def test_backup_restores_into_a_fresh_database_and_finds_the_same_rows(
+    service: BackupService, pg_test_dsn: str
+) -> None:
+    """A dump taken on a disposable store restores fully into a brand-new database.
+
+    The acceptance scenario "restore into a fresh database and find the same
+    rows" (t-GH-276): a backup taken while the disposable store holds every
+    entity is restored into a second, newly-created disposable database, and
+    every entity is found there — the dump carries the full history, not just
+    the tables it came from that are still present. The first database also
+    keeps its own copy, so a restore never touches the backup's source.
+    """
+    # Fill the first disposable database with one of every store entity.
+    with psycopg.connect(pg_test_dsn) as conn:
+        source = PostgresStore(conn)
+        _pg.wipe(pg_test_dsn)
+        _fill_every_entity(source)
+
+    host_path, container_dump = _backup_in_container(service, "fresh", pg_test_dsn)
+    assert host_path.stat().st_size > 0
+
+    # A second, brand-new disposable database, empty at first create.
+    fresh_dsn = _pg.create_disposable_dsn()
+    if fresh_dsn is None:
+        pytest.skip("a second disposable database could not be provisioned")
+    try:
+        with psycopg.connect(fresh_dsn) as conn:
+            fresh = PostgresStore(conn)  # creates the empty schema
+        _docker("cp", str(host_path), f"{CONTAINER}:{container_dump}")
+        pgpass = _container_pgpass(service, _container_dsn(fresh_dsn))
+        result = service.restore(dsn=_container_dsn(fresh_dsn), path=Path(container_dump), pgpass_file=pgpass)
+        assert result.restored is True
+
+        # The fresh database now holds the same rows the source did.
+        assert fresh.get_task("t-1").title == "backup me"  # type: ignore[union-attr]
+        assert fresh.get_attempt("a-1") is not None
+        reservation = fresh.get_reservation("a-1")
+        assert reservation is not None
+        assert reservation.ownership_number == 1
+        assert fresh.get_wait_condition("t-1").sha == "abc"  # type: ignore[union-attr]
+        assert [e.id for e in fresh.events_for_task("t-1")] == ["ev-1"]
+        assert fresh.get_knowledge_record("k-1").problem == "p"  # type: ignore[union-attr]
+    finally:
+        _pg.drop_disposable_dsn(fresh_dsn)
+
+
+def test_backup_and_restore_command_lines_carry_no_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The password never reaches the pg_dump or pg_restore command line (t-GH-276).
+
+    A connection string that names a password is redacted before it is built
+    into the dump or restore command, and the credential travels in a mode 600
+    ``.pgpass`` referenced by ``PGPASSFILE`` (through ``-e`` for a runner).
+    This test intercepts the tool call and inspects the exact argument vector,
+    so a regression that places the password on the command line fails here.
+    """
+    service = BackupService(runner=["docker", "exec", CONTAINER])
+    dsn = "host=localhost port=5433 dbname=devorg user=postgres password=supersecret"
+    captured: list[list[str]] = []
+
+    def fake_run(command, **_):
+        captured.append(list(command))
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("dev_org.state.backup.subprocess.run", fake_run)
+
+    quoted = str(Path("/tmp/quoted.dump"))  # noqa: S108 - a throwaway arg, never created
+    service.backup(dsn=dsn, path=Path(quoted), pgpass_file="/tmp/quoted.pgpass")  # noqa: S108
+    for argument in captured[-1]:
+        assert "supersecret" not in argument
+        assert "password=" not in argument
+    # The runner carries the password file through -e, never the password.
+    joined = captured[-1]
+    assert "-e" in joined and "PGPASSFILE=/tmp/quoted.pgpass" in joined
