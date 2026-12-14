@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import os
+import pathlib
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.state import replica as _replica
 
 if TYPE_CHECKING:
     import argparse
@@ -21,6 +23,10 @@ def reconstruct(args: argparse.Namespace) -> int:
     is idempotent: running it again never duplicates an event already in the
     log. It never deletes anything; reconstruction only adds.
 
+    ``--from-replica <path>`` rebuilds the hub's own log store from the
+    second copy of it (DEL-R60): after a hub's machine vanished, the copy
+    that was written alongside the log restores the log on a fresh hub.
+
     It is an operator recovery action (section 3): it only appends to the
     durable log and never touches the board or the work.
 
@@ -32,6 +38,9 @@ def reconstruct(args: argparse.Namespace) -> int:
     the operator's durable log even if one ever reaches the live trace.
     """
     service._gate_privileged("reconstruct")
+    from_replica = getattr(args, "from_replica", None)
+    if from_replica:
+        return _from_replica(str(from_replica))
     del args
     trace = service.CONFIG_DIR / "follow.jsonl"
     # Direct durable-store reach is hub-only (issue #211): without believable
@@ -72,4 +81,30 @@ def reconstruct(args: argparse.Namespace) -> int:
         f"dev-org reconstruct: appended {appended} event(s) from {total} trace record(s) "
         f"({total - appended} already present, skipped)"
     )
+    return 0
+
+
+def _from_replica(path: str) -> int:
+    """Rebuild the hub's own log store from the second copy of it (DEL-R60).
+
+    The second copy holds every event the store wrote, in order, so the store
+    is always a prefix of it. The events the copy holds beyond the store's
+    current length are the history a vanished hub machine took with it; they
+    are appended again in the same order, and nothing is ever deleted. The
+    command is idempotent: a log that already holds the copy gains nothing.
+    """
+    replica = pathlib.Path(path).expanduser()
+    store = service.log_store()
+    if not replica.is_file():
+        print(  # noqa: T201
+            f"dev-org reconstruct: nothing to append; the second copy is missing: {replica}"
+        )
+        return 0
+    appended = _replica.reconstruct_from_replica(replica, store.store_path)
+    if appended == 0:
+        print(  # noqa: T201
+            "dev-org reconstruct: the log already holds everything the second copy does; nothing appended"
+        )
+        return 0
+    print(f"dev-org reconstruct: appended {appended} event(s) from the second copy of the log")  # noqa: T201
     return 0
