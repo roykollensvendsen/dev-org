@@ -2366,7 +2366,7 @@ def test_a_stop_that_arrives_during_the_pause_is_written_down():
         fetch=lambda: [issue("1", labels=("type:delivery",))],
         deliver=recorded.deliver,
         on_event=recorded.on_event,
-        stop_requested=lambda: ("dev-org interrupt" if marker["set"] else None),
+        stop_requested=lambda: "dev-org interrupt" if marker["set"] else None,
     )
 
     def pause(_seconds: float) -> None:
