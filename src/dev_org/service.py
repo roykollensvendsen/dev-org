@@ -1054,16 +1054,48 @@ def _compose_reconcilers(repo: str) -> list[Reconciler]:
     return reconcilers
 
 
-def _loop_stop_marker() -> Callable[[], bool]:
-    """Whether a loop-wide ``dev-org interrupt`` request is pending.
+def _loop_stop_marker() -> Callable[[], str | None]:
+    """Return who asked for a loop-wide stop, or None when none is pending.
 
-    The marker (``STATE_DIR/loop-stop`` of DEL-R28) is a durable request: a running loop
-    polls it at each cycle boundary from a separate process. It is consumed by
-    the loop when it handles the request, so one request stops the loop once
-    and a later, intentional start (blue/green take-over) is not stopped by a
-    stale marker.
+    The marker (``STATE_DIR/loop-stop`` of DEL-R28) is a durable one-line JSON
+    request naming its author (t-GH-828). A request is pending when the marker
+    exists; its author is the ``by`` value. An empty or legacy marker still
+    signals a pending request but its author is unknown and is reported as
+    ``author unknown``, so a stop no one can name stops the loop exactly as
+    before. The marker is consumed by the loop when it handles the request, so
+    one request stops the loop once and a later, intentional start (blue/green
+    take-over) is not stopped by a stale marker.
     """
-    return STOP_MARKER.exists
+    return _marker_author_caller(STOP_MARKER)
+
+
+def _marker_author_caller(marker: pathlib.Path) -> Callable[[], str | None]:
+    """Bind the author read to one marker path for a loop.
+
+    The cross-process ``stop_requested`` surface (ADR-DEV-012) is a callable
+    the loop polls at each cycle boundary. It returns the author who asked,
+    or None when no stop is pending, so the loop knows both that it must stop
+    and who asked (t-GH-828).
+    """
+
+    def read_author() -> str | None:
+        """The author the marker names, or None when no request is pending."""
+        if not marker.exists():
+            return None
+        try:
+            text = marker.read_text(encoding="utf-8")
+        except OSError:
+            return "author unknown"
+        if not text.strip():
+            return "author unknown"
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            return "author unknown"
+        by = data.get("by") if isinstance(data, dict) else None
+        return by if isinstance(by, str) and by else "author unknown"
+
+    return read_author
 
 
 def _consume_stop_marker() -> None:
@@ -4851,10 +4883,49 @@ def stop_loop(args: argparse.Namespace) -> int:
 
 
 def write_loop_stop_request() -> None:
-    """Write the shared ``loop-stop`` marker, best-effort (DEL-R28)."""
+    """Write the shared ``loop-stop`` marker naming its author, best-effort (DEL-R28).
+
+    ``dev-org stop`` writes a one-line JSON object whose ``by`` names it, so a
+    loop that stops on the marker can say who asked (t-GH-828); a marker that
+    cannot be written still cannot stop anything, so the failure is swallowed.
+    """
     with contextlib.suppress(OSError):
-        STOP_MARKER.parent.mkdir(parents=True, exist_ok=True)
-        STOP_MARKER.write_text("", encoding="utf-8")
+        _write_stop_marker("dev-org stop")
+
+
+def _write_stop_marker(by: str) -> dict[str, object]:
+    """Write the one-line author marker for a loop-wide stop (t-GH-828).
+
+    The loop reads the marker's ``by`` so ``loop.stopping`` can name who asked;
+    the process id, its parent's command, the working directory, and the time
+    capture who ran the command, so a stop that once looked like an engine death
+    is traced to its own command. Returns the payload so a test or entry can
+    inspect it. May raise OSError; callers decide whether to swallow it.
+    """
+    payload = {
+        "by": by,
+        "pid": os.getpid(),
+        "ppid_cmd": _parent_command(),
+        "cwd": str(pathlib.Path.cwd()),
+        "at": datetime.now(UTC).isoformat(),
+    }
+    STOP_MARKER.parent.mkdir(parents=True, exist_ok=True)
+    STOP_MARKER.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+    return payload
+
+
+def _parent_command() -> str | None:
+    """The command of the requesting process's parent, best-effort.
+
+    ``/proc/<ppid>/comm`` names the parent's command on Linux when readable, so
+    the marker records whether the stay came from the operator's shell, a
+    delivery folder, or something else. Unreadable elsewhere yields None.
+    """
+    ppid = os.getppid()
+    try:
+        return pathlib.Path(f"/proc/{ppid}/comm").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
 
 
 def _consume_loop_stop_request() -> None:
