@@ -39,6 +39,9 @@ STANDARD_WIDTH = 80
 #: The narrow form: the same view, drawn for a phone.
 NARROW_WIDTH = 40
 
+#: The schema name every read view prints under ``--json`` (P14, CLI-R36).
+VIEW_SCHEMA = "dev-org.view.v1"
+
 #: After ten minutes without a sign of life, an attempt is quiet, not running.
 QUIET_AFTER = timedelta(minutes=10)
 #: A source is stale after two looks at the default 60-second interval.

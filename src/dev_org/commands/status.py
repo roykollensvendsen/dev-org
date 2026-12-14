@@ -26,6 +26,9 @@ from dev_org.commands import health as _health
 from dev_org.core import board as board_core
 from dev_org.core.tmux_views import ViewLoop, in_place_frame, render_overview
 
+#: The schema name the status view prints under ``--json`` (P14, CLI-R36).
+VIEW_SCHEMA = cli_view.VIEW_SCHEMA
+
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterable
@@ -429,6 +432,34 @@ class _View:
     store: Store | None = None
 
 
+@dataclass(frozen=True)
+class _Overview:
+    """One read of the board, the log and the loop: the model both forms draw.
+
+    The text form (``_overview_lines``) and the JSON form (``_overview_json``)
+    are both built from this one model, so the two can never disagree about a
+    fact (P14, CLI-R36). ``blocks`` holds every open issue that is not an epic
+    in exactly one block; ``ready`` and ``waiting`` are the two halves of
+    ``blocks["next"]`` in their fixed order (CLI-R11).
+    """
+
+    now: datetime
+    repo: str
+    issues: list[BoardIssue]
+    store: Store | None
+    log_ok: bool
+    loop: cli_view.Loop
+    sources: list[cli_view.Source]
+    blocks: dict[str, list[Entry]]
+    ready: list[Entry]
+    waiting: list[Entry]
+    picked: str | None
+    needs: int
+    view: _View
+    today_failed: int
+    today_partial: int
+
+
 def _state_line(issue: BoardIssue, attempt: Attempt | None, state: str, view: _View) -> str:
     """Line two: the state word, then the fact that matters (CLI-R10)."""
     if state in ("checking", "failed", "done"):
@@ -541,6 +572,11 @@ def status(args: argparse.Namespace) -> int:
     """
     if getattr(args, "watch", None):
         return _watch()
+    if getattr(args, "json", False):
+        del args
+        ov = _overview()
+        cli_shell.json_result(_overview_json(ov))
+        return 0
     del args
     lines, show_hint = _overview_lines(service._read_trace_records(service.CONFIG_DIR / "follow.jsonl"))
     if show_hint:
@@ -550,13 +586,13 @@ def status(args: argparse.Namespace) -> int:
     return 0
 
 
-def _overview_lines(trace_records: list[dict[str, object]]) -> tuple[list[str], bool]:
-    """The status rows and whether to hint that nothing runs and nothing is ready.
+def _overview() -> _Overview:
+    """Read the board, the log and the loop once, into the shared model.
 
-    Shared by the one-shot command and the ``--watch`` loop, so both draw the
-    same screen. ``trace_records`` is the trace the caller already read — whole
-    for a one-shot, only-new for a refresh — so the expensive 147k-line trace
-    read is the caller's choice (t-GH-769).
+    The one read behind both the text and the JSON forms, so the two are drawn
+    from the same facts (P14). ``trace_records`` is the trace the caller
+    already read — whole for a one-shot, only-new for a refresh — so the
+    expensive read is the caller's choice (t-GH-769).
     """
     now = _now()
     repo = "roykollensvendsen/dev-org"
@@ -581,7 +617,49 @@ def _overview_lines(trace_records: list[dict[str, object]]) -> tuple[list[str], 
     today_failed = sum(1 for e in blocks["next"] if e[2] == "failed" and _ended_today(e[1], now))
     today_partial = sum(1 for e in blocks["needs_you"] if e[2] == "split" and _ended_today(e[1], now))
 
-    lines = [cli_view.alarm(needs, loop=loop, sources=sources, complete=board_ok and log_ok, now=now)]
+    return _Overview(
+        now=now,
+        repo=repo,
+        issues=issues,
+        store=store,
+        log_ok=log_ok,
+        loop=loop,
+        sources=sources,
+        blocks=blocks,
+        ready=ready,
+        waiting=waiting,
+        picked=picked,
+        needs=needs,
+        view=view,
+        today_failed=today_failed,
+        today_partial=today_partial,
+    )
+
+
+def _overview_lines(trace_records: list[dict[str, object]]) -> tuple[list[str], bool]:
+    """The status rows and whether to hint that nothing runs and nothing is ready.
+
+    Shared by the one-shot command and the ``--watch`` loop, so both draw the
+    same screen. ``trace_records`` is the trace the caller already read — whole
+    for a one-shot, only-new for a refresh — so the expensive 147k-line trace
+    read is the caller's choice (t-GH-769).
+    """
+    ov = _overview()
+    now = ov.now
+    repo = ov.repo
+    log_ok = ov.log_ok
+    loop = ov.loop
+    sources = ov.sources
+    blocks = ov.blocks
+    ready = ov.ready
+    waiting = ov.waiting
+    picked = ov.picked
+    needs = ov.needs
+    view = ov.view
+    today_failed = ov.today_failed
+    today_partial = ov.today_partial
+
+    lines = [cli_view.alarm(needs, loop=loop, sources=sources, complete=board_complete(ov), now=now)]
     lines.append(cli_view.read_line(repo, now))
     lines.extend(cli_view.header(loop, sources, now=now))
     if not log_ok:
@@ -615,6 +693,89 @@ def _overview_lines(trace_records: list[dict[str, object]]) -> tuple[list[str], 
     lines.extend(_refusal_lines(view, records=trace_records))
 
     return lines, (not blocks["running"] and picked is None)
+
+
+def board_complete(ov: _Overview) -> bool:
+    """Whether every source the status view reads answered."""
+    return all(source.effective_state(now=ov.now) is cli_view.SourceState.OK for source in ov.sources)
+
+
+def _overview_json(ov: _Overview) -> dict[str, object]:
+    """One ``dev-org.view.v1`` object: the status screen's facts, complete.
+
+    The twin of the text form, drawn from the same model (P14, CLI-R36): titles
+    are never cut, times are ISO 8601 in UTC, and a fact a source could not say
+    is ``null``, never 0. Every issue carries the fields the vocabulary fixes,
+    and ``needs`` the four-field shape every page that answers uses.
+    """
+    from datetime import UTC  # noqa: PLC0415 - a read stamps its own moment
+
+    def iso(moment: datetime | None) -> str | None:
+        return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if moment is not None else None
+
+    def issue_entry(entry: Entry) -> dict[str, object]:
+        issue, attempt, state = entry
+        number = int(issue.external_id) if issue.external_id.isdigit() else issue.external_id
+        obj: dict[str, object] = {
+            "issue": number,
+            "title": issue.title,
+            "state": _mark_of(state),
+            "line": _state_line(issue, attempt, state, ov.view),
+        }
+        kind = _needs_you_kind(issue, attempt)
+        if kind is not None:
+            obj["needs"] = {
+                "kind": kind,
+                "asks": _needs_you_fact(state),
+                "read_first": (_needs_you_commands(issue, kind)[0] if kind == "split" else None),
+                "answer_with": _needs_you_commands(issue, kind)[-1],
+            }
+        return obj
+
+    def block(name: str) -> dict[str, object]:
+        entries = ov.blocks[name]
+        counts: dict[str, object] = {"issues": [issue_entry(e) for e in entries]}
+        if name == "running":
+            counts["count"] = len(entries)
+            counts["limit"] = AT_ONCE
+        elif name == "next":
+            counts["ready"] = len(ov.ready)
+            counts["waiting"] = len(ov.waiting)
+            counts["pick"] = int(ov.picked) if ov.picked is not None else None
+        elif name == "today":
+            counts["merged"] = len(entries)
+            counts["failed"] = ov.today_failed
+            counts["partial"] = ov.today_partial
+        elif name == "needs_you":
+            counts["count"] = len(entries)
+        return counts
+
+    sources = {
+        source.name: {
+            "state": source.effective_state(now=ov.now).value,
+            "read_at": iso(source.read_at),
+            "since": iso(source.since),
+            "reason": source.reason,
+        }
+        for source in ov.sources
+    }
+    return {
+        "schema": VIEW_SCHEMA,
+        "command": "status",
+        "project": ov.repo,
+        "read_at": iso(ov.now),
+        "needs_you_count": ov.needs,
+        "count_is_complete": board_complete(ov),
+        "loop": {"state": ov.loop.state, "at": iso(ov.loop.at), "cause": ov.loop.cause},
+        "sources": sources,
+        "blocks": {
+            "running": block("running"),
+            "checking": block("checking"),
+            "next": block("next"),
+            "today": block("today"),
+            "needs_you": block("needs_you"),
+        },
+    }
 
 
 def _watch() -> int:

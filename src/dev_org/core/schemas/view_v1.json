@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dev-org.example/schemas/view_v1.json",
+  "title": "dev-org.view.v1",
+  "description": "The one fixed, versioned form every read view prints under --json. A fact the view cannot know is null, never 0; times are ISO 8601 in UTC; the whole document carries the version.",
+  "type": "object",
+  "required": ["schema", "command", "read_at"],
+  "properties": {
+    "schema": {
+      "const": "dev-org.view.v1",
+      "description": "The version of the body, present in every document (CLI-R36)."
+    },
+    "command": {
+      "type": "string",
+      "description": "The read view that built the document: status, show, needs or places."
+    },
+    "project": {
+      "anyOf": [{ "type": "string" }, { "type": "null" }],
+      "description": "The project the view was read on, when one is known."
+    },
+    "read_at": {
+      "type": "string",
+      "description": "When the view was read, ISO 8601 in UTC (CLI-R36)."
+    },
+    "needs_you_count": {
+      "type": "integer",
+      "description": "How many items wait on the operator."
+    },
+    "count_is_complete": {
+      "type": "boolean",
+      "description": "False when a source was lost, so the count may be short (CLI-R35)."
+    },
+    "loop": {
+      "type": "object",
+      "required": ["state"],
+      "properties": {
+        "state": { "type": "string" },
+        "at": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "cause": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+      },
+      "additionalProperties": true
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["state"],
+        "properties": {
+          "state": { "type": "string" },
+          "read_at": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "since": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "reason": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+        }
+      }
+    },
+    "blocks": {
+      "type": "object",
+      "description": "The issue blocks a status view draws, keyed by block name.",
+      "additionalProperties": { "type": "object" }
+    },
+    "places": {
+      "type": "array",
+      "description": "Where work runs, drawn by the places view.",
+      "items": { "type": "object" }
+    }
+  },
+  "additionalProperties": true
+}

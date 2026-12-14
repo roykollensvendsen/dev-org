@@ -348,6 +348,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     ),
     "status": (
         Option(
+            ("--json",),
+            "print the overview as one dev-org.view.v1 object, the twin of the text",
+            action="store_true",
+        ),
+        Option(
             ("--watch",),
             "keep refreshing the overview in place on this command's cadence (the devorg tmux window 0)",
             action="store_true",
