@@ -17,6 +17,7 @@ from dev_org.core.reconcile import KINDS, Leftover, ReconcileOperation
 from dev_org.reconcilers import (
     BranchWithoutPrReconciler,
     EngineWithoutOwnerReconciler,
+    ScratchWorkReconciler,
     StaleStopMarkerReconciler,
     StoreLockReconciler,
     WorktreeWithoutDeliveryReconciler,
@@ -164,6 +165,7 @@ def test_kinds_cover_the_whole_reconcile_surface():
         "worktree_without_delivery",
         "engine_without_owner",
         "stale_stop_marker",
+        "scratch_work",
     }
 
 
@@ -328,3 +330,38 @@ def test_the_loop_passes_the_dry_run_flag_to_reconcile():
     loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0, dry_run=True)
 
     assert calls == [True]  # the dry-run flag reaches the startup step
+
+
+def test_scratch_work_reconciler_removes_finished_attempt_scratch():
+    forks = [("/wt/a/.devorg-sandbox", 3500), ("/wt/b/.devorg-sandbox", 1200)]
+    # /wt/a is still a live attempt's work folder: its sandbox is not removable.
+    live = {"/wt/a/.devorg-sandbox"}
+    # Both trees are clean; only the live /wt/a guard saves its scratch.
+    clean = {"/wt/a/.devorg-sandbox", "/wt/b/.devorg-sandbox"}
+    removed: list[str] = []
+
+    reconciler = ScratchWorkReconciler(
+        forks=lambda: forks,
+        live=lambda p: p in live,
+        clean=lambda p: p in clean,
+        remove=removed.append,
+    )
+
+    leftovers = reconciler.list_leftover()
+    assert [item.id for item in leftovers] == ["/wt/b/.devorg-sandbox"]
+    assert "of scratch" in leftovers[0].detail
+    for leftover in leftovers:
+        reconciler.repair(leftover)
+    assert removed == ["/wt/b/.devorg-sandbox"]
+
+
+def test_scratch_work_reconciler_leaves_dirty_or_live_scratch_alone():
+    forks = [("/wt/a/.devorg-sandbox", 100), ("/wt/b/.devorg-sandbox", 100)]
+    reconciler = ScratchWorkReconciler(
+        forks=lambda: forks,
+        # /wt/a is live; /wt/b is dirty; neither may be removed
+        live=lambda p: p == "/wt/a/.devorg-sandbox",
+        clean=lambda p: p != "/wt/b/.devorg-sandbox",
+        remove=lambda _p: None,
+    )
+    assert reconciler.list_leftover() == []

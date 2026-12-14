@@ -32,6 +32,7 @@ KINDS: tuple[str, ...] = (
     "worktree_without_delivery",
     "engine_without_owner",
     "stale_stop_marker",
+    "scratch_work",
 )
 
 

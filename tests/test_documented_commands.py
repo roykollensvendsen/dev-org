@@ -324,8 +324,8 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
         return
     if command == "dev-org doctor":
         first = got_lines[0] if got_lines else ""
-        assert re.match(r"^(all 14 in place|\d+ of 14 missing: .+)(, \d+ notes?)?$", first), (
-            f"`doctor` must open with the count of the 14 checks:\n{got}"
+        assert re.match(r"^(all 15 in place|\d+ of 15 missing: .+)(, \d+ notes?)?$", first), (
+            f"`doctor` must open with the count of the 15 checks:\n{got}"
         )
         for row in ("program", "folders", "git", "isolation", "loop", "leftovers"):
             assert any(line.startswith(f"  {row}") for line in got_lines), (

@@ -197,6 +197,76 @@ class EngineWithoutOwnerReconciler(Reconciler):
         self.kill(leftover.id)
 
 
+class ScratchWorkReconciler(Reconciler):
+    """Repair leftover attempt scratch work folders with no live attempt.
+
+    ``forks`` lists every leftover scratch folder and the byte size it
+    occupies; ``live`` and ``clean`` decide whether removing one is safe —
+    ``live`` is whether the attempt that made it still runs (its working
+    folder is the cwd of a live process) and ``clean`` whether the scratch
+    holds no uncommitted work (the attempt really ended). ``remove`` drops
+    the folder. A scratch folder whose attempt is gone and holds nothing
+    uncommitted is dead disk (t-GH-823: the shared ``/tmp`` filled to 9.3 GB
+    on 14 December), so the startup step removes it; one still in use, or
+    with real work, is left alone.
+    """
+
+    kind = "scratch_work"
+
+    def __init__(
+        self,
+        *,
+        forks: Callable[[], list[tuple[str, int]]],
+        live: Callable[[str], bool],
+        clean: Callable[[str], bool],
+        remove: Callable[[str], int],
+    ) -> None:
+        """Bind the reconciler to the scratch-listing, liveness, and removal sources."""
+        self.forks = forks
+        self.live = live
+        self.clean = clean
+        self.remove = remove
+
+    def list_leftover(self) -> list[Leftover]:
+        """Return every scratch folder with no live attempt and no uncommitted work."""
+        found: list[Leftover] = []
+        for path, size in self.forks():
+            if self.live(path):
+                continue  # the attempt that made it still runs; never remove it
+            if not self.clean(path):
+                continue  # it holds uncommitted work; a person may need it
+            found.append(
+                Leftover(
+                    kind=self.kind,
+                    id=path,
+                    detail=f"{_byte(size)} of scratch from a finished attempt",
+                )
+            )
+        return found
+
+    def repair(self, leftover: Leftover) -> None:
+        """Remove the finished attempt's orphaned scratch folder."""
+        self.remove(leftover.id)
+
+
+#: Renaming the 1024-per-step factor and the unit table once so the formatter
+#: reads as a unit table, not magic numbers (PLR2004).
+_KIBI = 1024.0
+_BYTE_UNITS = ("B", "KiB", "MiB", "GiB", "TiB")
+
+
+def _byte(n: int) -> str:
+    """One human-readable byte count (``3.4 GiB``)."""
+    value = float(n)
+    for unit in _BYTE_UNITS:
+        if value < _KIBI or unit == "TiB":
+            if unit == "B":
+                return f"{int(value)} B"
+            return f"{value:.1f} {unit}"
+        value /= _KIBI
+    return "unknown"
+
+
 class StaleStopMarkerReconciler(Reconciler):
     """Repair a stale ``loop-stop`` marker so the next loop is not stopped.
 
@@ -232,6 +302,7 @@ def _path_exists(path: str) -> bool:
 __all__ = [
     "BranchWithoutPrReconciler",
     "EngineWithoutOwnerReconciler",
+    "ScratchWorkReconciler",
     "StaleStopMarkerReconciler",
     "StoreLockReconciler",
     "WorktreeWithoutDeliveryReconciler",

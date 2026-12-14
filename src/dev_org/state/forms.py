@@ -116,11 +116,18 @@ def attempt_sandbox(workspace: Path | str) -> dict[str, str]:
     ``systemd-run --user`` with the operator's dev-org folders read-only);
     it is not built, because it also has to carry the engine's login, the
     uv caches and the worktree mounts.
+
+    The sandbox is the attempt's one throwaway folder on disk (t-GH-823):
+    its ``tmp/`` subfolder is named as ``TMPDIR``, so the engine's own
+    temporary files, the local checks' temp files and anything git or a test
+    creates for the attempt all land inside the attempt and are removed with
+    it, never in ``/tmp``, which on the rig lives in memory and fills up.
     """
     sandbox = Path(workspace) / SANDBOX_DIRNAME
     state = sandbox / "state"
     config = sandbox / "config"
-    for folder in (state, config):
+    tmp = sandbox / "tmp"
+    for folder in (state, config, tmp):
         folder.mkdir(parents=True, exist_ok=True)
     ignore = sandbox / ".gitignore"
     if not ignore.exists():
@@ -130,6 +137,7 @@ def attempt_sandbox(workspace: Path | str) -> dict[str, str]:
         CONFIG_DIR_ENV: str(config),
         LOG_DIR_ENV: str(log_dir(state)),
         WORKTREES_ROOT_ENV: str(state / "worktrees"),
+        "TMPDIR": str(tmp),
     }
 
 

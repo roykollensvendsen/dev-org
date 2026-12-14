@@ -106,6 +106,7 @@ def test_the_attempt_sandbox_is_inside_the_attempt_and_invisible_to_git(workspac
     assert env[forms.STATE_DIR_ENV] == str(sandbox / "state")
     assert env[forms.CONFIG_DIR_ENV] == str(sandbox / "config")
     assert env[forms.LOG_DIR_ENV] == str(sandbox / "state" / "log")
+    assert env["TMPDIR"] == str(sandbox / "tmp")  # the attempt's temp folder is its own (#823)
     assert all(pathlib.Path(value).is_relative_to(sandbox) for value in env.values())
     (sandbox / "state" / "loop-stop").write_text("stop\n")
     assert _git(workspace, "status", "--porcelain") == ""
@@ -162,6 +163,28 @@ def test_the_engine_process_gets_the_attempts_dev_org_home(tmp_path: pathlib.Pat
     assert env["ENGY_API_KEY"] == "sk-engy-x"
     assert OWNER_ENV in env
     assert not any(name.startswith("XDG_") for name in env)
+
+
+def test_the_engine_temp_and_tmux_folders_live_inside_the_attempt(tmp_path: pathlib.Path) -> None:
+    """t-GH-823 AC1: the engine's tape and tmux folders are the attempt's, removed with it.
+
+    The engine's own temporary files and the throwaway tmux socket must land
+    inside the attempt's ``.devorg-sandbox``, never in the shared ``/tmp``
+    that lives in memory on the rig: with the attempt tree bound, both
+    ``TMPDIR`` and ``TMUX_TMPDIR`` point into the sandbox, so the work folder
+    is the one place the attempt's scratch lives and is removed with it.
+    """
+    adapter = OpenCodeApcAdapter(model="engy/deepseek-v4-flash-0731")
+    attempt = tmp_path / "attempt"
+    attempt.mkdir()
+    adapter._workspace = str(attempt)  # noqa: SLF001 - what start_work/deliver_issue record
+
+    env = adapter._engine_environment()  # noqa: SLF001 - direct contract test
+
+    sandbox = attempt / forms.SANDBOX_DIRNAME
+    assert env["TMPDIR"] == str(sandbox / "tmp")
+    assert env["TMUX_TMPDIR"] == str(sandbox / "tmp")
+    assert "TMUX" not in env  # the operator's server is never reachable (#688)
 
 
 def test_a_steering_prompt_reuses_the_attempts_sandbox(tmp_path: pathlib.Path) -> None:

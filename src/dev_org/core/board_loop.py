@@ -233,6 +233,7 @@ class BoardLoop:
         propose_splits: Callable[[], object] | None = None,
         probe_engine: Callable[[str], bool] | None = None,
         escalate: Callable[[], object] | None = None,
+        disk_gate: Callable[[], str | None] | None = None,
         clock: Callable[[], float] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
@@ -386,6 +387,14 @@ class BoardLoop:
         #: the loop stops picking or delivering.
         self.propose_splits = propose_splits
         self.probe_engine = probe_engine
+        #: The loop's own disk shortfall gate (DEL-R50, t-GH-823): a plain
+        #: callable the caller wires to the free-space check, so a work folder
+        #: disk or /tmp with too little room pauses new deliveries instead of
+        #: stranding their local checks. Anonymous to the core (ADR-DEV-012);
+        #: it returns a reason when the loop may start nothing, None when the
+        #: disk is clear, and a raising check pauses nothing (a shortage is
+        #: reported, never a reason the loop stops picking on its own).
+        self.disk_gate = disk_gate
         #: The loop's own stuck-detection step (DEL-R59, t-GH-729): a plain
         #: callable the caller wires to the escalation policy, so dev-org
         #: notices from its own log that it is stuck and calls in a stronger
@@ -658,6 +667,16 @@ class BoardLoop:
                 report_skip(issue, f"the model engine {blocking!r} is still down")
             return candidates, None
 
+        disk_reason = self._disk_blocking()
+        if disk_reason is not None:
+            # A disk shortfall (DEL-R50, t-GH-823): the work folder's disk or
+            # /tmp has too little room to run a suite, so the loop starts
+            # nothing new and names the shortage on the trail.
+            self._emit("loop.paused", {"reason": disk_reason})
+            for issue in held_filtered:
+                report_skip(issue, disk_reason)
+            return candidates, None
+
         chosen = self.select_fn(
             candidates,
             running_files=self._running_files,
@@ -882,6 +901,24 @@ class BoardLoop:
                 self._engine_streak.pop(engine, None)
                 self._engine_resumes_at.pop(engine, None)
         return next(iter(self._engine_resumes_at), None)
+
+    def _disk_blocking(self) -> str | None:
+        """Why new deliveries are paused for a disk shortfall, or None when clear.
+
+        The disk shortfall gate (DEL-R50, t-GH-823): the caller's free-space
+        check answers whether the work folder's disk or /tmp has too little
+        room. When it names a shortage, the loop starts nothing new and the
+        reason is journaled, so the pause is visible and resumable on its
+        own. A source that cannot be asked (no gate wired, or one that
+        raises) reports no shortage: the loop lets the disk-owning code
+        decide, never a reason this selection stops.
+        """
+        if self.disk_gate is None:
+            return None
+        try:
+            return self.disk_gate()
+        except Exception:  # noqa: BLE001 - a failed disk probe is not a shortage to act on
+            return None
 
     def run_once(self) -> BoardIssue | None:
         """One synchronous pass: fetch, choose, deliver. Returns the chosen issue or None.

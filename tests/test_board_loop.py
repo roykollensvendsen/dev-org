@@ -439,6 +439,55 @@ def test_the_loop_writes_an_event_when_nothing_is_eligible():
     assert recorded.started == []
 
 
+def test_the_loop_pauses_when_the_disk_has_too_little_room():
+    """DEL-R50 / t-GH-823 AC3: a disk shortfall pauses new deliveries with a reason."""
+    recorded = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("1", labels=("type:delivery",))],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        disk_gate=lambda: "low disk: 1.0 GiB free, 95 % full",
+    )
+
+    run_with(loop, [], max_cycles=1)
+
+    assert recorded.started == []
+    assert ("loop.paused", {"reason": "low disk: 1.0 GiB free, 95 % full"}) in recorded.events
+
+
+def test_the_loop_delivers_normally_when_the_disk_is_clear():
+    """A clear disk gate never pauses the loop or changes the pick."""
+    recorded = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("1", labels=("type:delivery",))],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        disk_gate=lambda: None,
+    )
+
+    run_with(loop, [], max_cycles=1)
+
+    assert recorded.started == ["1"]
+    assert not any(kind == "loop.paused" for kind, _ in recorded.events)
+
+
+def test_a_disk_gate_shortage_recovers_on_its_own():
+    """The pause is per-round: a later clear gate lets the loop pick again."""
+    replies = [True, False]
+    recorded = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("1", labels=("type:delivery",))],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        disk_gate=lambda: ("low disk" if replies.pop(0) else None),
+    )
+
+    run_with(loop, [], max_cycles=2)
+
+    assert recorded.started == ["1"]  # delivered once the disk cleared
+    assert len([k for k, _ in recorded.events if k == "loop.paused"]) == 1
+
+
 def test_the_loop_sleeps_between_periodic_rounds():
     """The periodic re-fetch waits the interval between cycles."""
     loop, recorded, sleeps = make_loop([issue("6", labels=("type:delivery",))])

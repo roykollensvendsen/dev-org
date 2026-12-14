@@ -303,7 +303,7 @@ def test_doctor_reports_a_current_checkout_ok(capsys, monkeypatch, tmp_path):
     )
     assert cli.main(["doctor"]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert out[0].startswith("all 14 in place")
+    assert out[0].startswith("all 15 in place")
     assert not any(line.startswith("  program    MISSING") for line in out)
 
 

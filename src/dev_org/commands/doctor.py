@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service
 from dev_org.core import delivery as delivery_core
+from dev_org.core import disk as disk_core
 from dev_org.core import record
 from dev_org.core import tmux_sessions as tmux_core
 from dev_org.state import forms, generations
@@ -60,13 +61,15 @@ CHECK_NAMES: tuple[str, ...] = (
     "checks",
     "log",
     "tmux",
+    "disk",
     "loop",
     "leftovers",
 )
 
 #: The checks a delivery does not need (DEL-R32): their absence is a
-#: finding, but never the exit code.
-NOT_REQUIRED = frozenset({"log", "tmux", "leftovers"})
+#: finding, but never the exit code. ``disk`` reports a shortage as a
+#: finding (the loop pauses on a shortage on its own), never the exit code.
+NOT_REQUIRED = frozenset({"log", "tmux", "disk", "leftovers"})
 
 #: How many stray branches the leftovers row names before the ellipsis.
 MAX_STRAY_SHOWN = 5
@@ -130,6 +133,7 @@ def _rows() -> list[Row]:
         _check_checks(),
         _check_log(),
         _check_tmux(),
+        _check_disk(),
         _check_loop(),
         _check_leftovers(),
     ]
@@ -441,6 +445,45 @@ def _check_loop() -> Row:
         return Row("loop", "ok", "stopped by the operator")
     return Row("loop", "ok", "not running; no other loop on this hub")
 
+
+#: The shared in-memory temp folder of the rig (its ``/tmp``), the second
+#: measure of the disk row. Named once so the S108 warning is silenced at its
+#: definition, not repeated on every use.
+_TMP_DIR = pathlib.Path("/tmp")
+
+
+def _check_disk() -> Row:
+    """The disk: the work folder's filesystem and /tmp have room (t-GH-823).
+
+    On the rig ``/tmp`` lives in memory with a per-user limit and the attempt
+    work folder sits on disk; either one can fill up and strand the local
+    checks (14 December: ``Disk quota exceeded`` on /tmp stopped every merge).
+    The row warns when either is more than 80 % full, naming the folder and
+    what is left, and stays a ``note`` — a shortage pauses the loop on its own
+    (DEL-R50), so it is never the exit code. Irregular disk space reads
+    (doctor's normal ``/tmp`` and state folder) are compared as bytes, so a
+    tiny tmpfs on the same line is not misread.
+    """
+    measured = _disk_pairs()
+    full: list[str] = []
+    pairs = (("the work folder", measured["work"]), (str(_TMP_DIR), measured["tmp"]))
+    for name, space in pairs:
+        percent = space.percent_full
+        if percent is not None and percent >= disk_core.WARN_PERCENT:
+            full.append(f"{name} is {percent:.0f} % full ({disk_core.free_text(space)})")
+    if full:
+        return Row("disk", "note", "; ".join(full), fix="free scratch space, then: dev-org doctor")
+    ok = disk_core.free_text(measured["work"]) + "; " + disk_core.free_text(measured["tmp"])
+    return Row("disk", "ok", ok)
+
+
+def _disk_pairs() -> dict[str, disk_core.DiskSpace]:
+    """The work folder's filesystem and /tmp, measured from their real paths."""
+    work = forms.work_dir()
+    return {
+        "work": disk_core.DiskSpace.measure(work),
+        "tmp": disk_core.DiskSpace.measure(_TMP_DIR),
+    }
 
 def _check_leftovers() -> Row:
     """The leftovers: nothing dev-org made is left without a delivery.

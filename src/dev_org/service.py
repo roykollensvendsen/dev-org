@@ -50,6 +50,7 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
+from dev_org.core import disk as _disk
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core import split as _split
 from dev_org.core.board import (
@@ -132,6 +133,7 @@ from dev_org.providers.trajrl import PinnedProgram
 from dev_org.reconcilers import (
     BranchWithoutPrReconciler,
     EngineWithoutOwnerReconciler,
+    ScratchWorkReconciler,
     StaleStopMarkerReconciler,
     StoreLockReconciler,
     WorktreeWithoutDeliveryReconciler,
@@ -311,6 +313,11 @@ PEM_FILE = CONFIG_DIR / "dev-org-app.pem"
 #: node every attempt runs with. The model there is the one a delivery uses;
 #: there is no fallback to the engine's own default (DEL-R41).
 PROJECT_SETTINGS_FILE = CONFIG_DIR / "config.toml"
+
+#: The rig's in-memory temp folder, the second measure of the disk gate
+#: (t-GH-823). Named once so the S108 temp-dir warning is silenced at its
+#: definition, not repeated on every use.
+_SERVICE_TMP = pathlib.Path("/tmp")  # noqa: S108 - the rig's in-memory temp folder
 
 #: The loop-wide graceful-stop marker: `dev-org interrupt` writes it, and a
 #: running `dev-org work --loop` polls it at each cycle boundary so a separate
@@ -889,6 +896,27 @@ def _loop_blockage_check(repo: str) -> Callable[[], bool]:
     return _check
 
 
+def _disk_shortage() -> str | None:
+    """Why the loop may start no delivery now, or None when the disk is clear.
+
+    The loop's own disk gate (DEL-R50, t-GH-823): when either the work
+    folder's filesystem or ``/tmp`` has less than the documented free floor,
+    a suite the next attempt runs would strand on ``Disk quota exceeded``
+    (14 December 2026), so the loop pauses new deliveries, naming what is
+    short and how much, and resumes by itself once the room is back. A
+    folder that cannot be measured is not a shortage (unknown, never 0).
+    """
+    shortages: list[str] = []
+    for folder, path in (("the work folder", forms.work_dir()), (_SERVICE_TMP.name, _SERVICE_TMP)):
+        space = _disk.DiskSpace.measure(path)
+        free = space.free_bytes
+        if free is not None and free < _disk.MIN_FREE_BYTES:
+            shortages.append(f"{folder}: {_disk.free_text(space)}")
+    if not shortages:
+        return None
+    return "low disk: " + "; ".join(shortages)
+
+
 def _loop_propose_splits(repo: str) -> Callable[[], str]:
     """The loop's own split-proposal step: flag large deliveries, ask for a split.
 
@@ -1438,6 +1466,73 @@ def _remove_worktree(repo: str, path: str) -> None:
         return
 
 
+def _scratch_forks() -> list[tuple[str, int]]:
+    """Every leftover attempt scratch folder under the work root, with its size.
+
+    The scratch is the attempt's ``.devorg-sandbox`` (t-GH-823): the folder
+    the engine's temp files, the checks' TMPDIR and the tmux socket land in.
+    When an attempt ends it is removed with its working tree, so a sandbox
+    still on disk is an orphan (a crashed run, a tree the worktree cleanup
+    could not drop). ``size`` is the bytes the folder occupies, so the
+    startup step can say how much it freed.
+    """
+    root = forms.work_dir()
+    found: list[tuple[str, int]] = []
+    if not root.is_dir():
+        return found
+    for sandbox in root.rglob(forms.SANDBOX_DIRNAME):
+        if not sandbox.is_dir() or not str(sandbox).startswith(str(root)):
+            continue
+        try:
+            size = sum(p.stat().st_size for p in sandbox.rglob("*") if p.is_file())
+        except OSError:
+            size = 0
+        found.append((str(sandbox), size))
+    return found
+
+
+def _scratch_live(path: str) -> bool:
+    """Whether a live process works in the working tree that holds this scratch."""
+    # The sandbox lives one level inside the attempt's working tree.
+    tree = pathlib.Path(path).parent
+    return _worktree_live(str(tree))
+
+
+def _scratch_clean(path: str) -> bool:
+    """Whether the working tree holding a scratch folder has no uncommitted work.
+
+    ``git status --porcelain`` reads the tree's own changes; the sandbox is
+    gitignored (``*``), so a clean status means the attempt really ended and
+    nothing of it is left that a person could recover.
+    """
+    tree = pathlib.Path(path).parent
+    git = shutil.which("git")
+    if git is None:
+        return True  # cannot tell; the scratch is ours to remove
+    try:
+        probe = subprocess.run(  # noqa: S603 - git with our own arguments
+            [git, "-C", str(tree), "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except OSError:
+        return True
+    return not probe.stdout.strip()
+
+
+def _scratch_remove(path: str) -> int:
+    """Remove one orphaned scratch folder; return the bytes it freed."""
+    size = 0
+    folder = pathlib.Path(path)
+    for p in folder.rglob("*"):
+        if p.is_file():
+            size += p.stat().st_size
+    shutil.rmtree(folder, ignore_errors=True)
+    return size
+
+
 #: Where the kernel shows every process. A test points this at a made-up tree.
 _PROC = pathlib.Path("/proc")
 
@@ -1529,6 +1624,12 @@ def _compose_reconcilers(repo: str) -> list[Reconciler]:
         EngineWithoutOwnerReconciler(
             processes=_engine_processes,
             kill=_kill_process,
+        ),
+        ScratchWorkReconciler(
+            forks=_scratch_forks,
+            live=_scratch_live,
+            clean=_scratch_clean,
+            remove=_scratch_remove,
         ),
         StaleStopMarkerReconciler(
             marker_path=str(STOP_MARKER),
@@ -4769,6 +4870,7 @@ def _start_once_default(args: argparse.Namespace) -> int:
         on_event=_loop_event_sink(),
         max_concurrent=concurrent,
         measure_delivery=_delivery_work_measure(args.repo),
+        disk_gate=_disk_shortage,
     )
     chosen = loop.run_once()
     if chosen is None:

@@ -266,20 +266,33 @@ class AcpAdapter:
         in the attempt, never in the operator's ``loop-stop`` or
         ``follow.jsonl``. Only dev-org's folders move; the engine's own
         ``XDG_*`` folders, where it keeps its login, are left alone.
+
+        The sandbox also names ``TMPDIR`` inside the attempt (t-GH-823), so
+        the engine's scratch and the temporary tmux folder share the one
+        throwaway folder that is removed with the attempt — never ``/tmp``,
+        which on the rig lives in memory and fills up.
         """
         env = {OWNER_ENV: str(os.getpid())}
         tree = workspace or self._workspace
         if tree:
-            env.update(forms.attempt_sandbox(tree))
+            sandbox = forms.attempt_sandbox(tree)
+            env.update(sandbox)
+            tmp = sandbox["TMPDIR"]
+        else:
+            # No attempt tree yet (a direct, unbound call): keep the old
+            # throwaway under the OS temp dir so nothing writes the operator's
+            # server. A real delivery always binds a tree before it runs.
+            tmp = tempfile.mkdtemp(prefix="dev-org-engine-tmux-")
         env.update(self.engine_env)
         # t-GH-688: a delivery engine must never reach the operator's tmux
         # server — on 2026-12-11 a delivery experimenting with tmux commands
         # while the server died helped take the operator's whole session
-        # group down. Strip TMUX and give the engine its own throwaway
-        # TMUX_TMPDIR, so any ``tmux`` a model runs creates its own isolated
-        # server, structurally unable to touch the operator's sessions.
+        # group down. Strip TMUX and give the engine its own isolated
+        # TMUX_TMPDIR, so any ``tmux`` a model runs creates its own server,
+        # structurally unable to touch the operator's sessions. It lives in
+        # the attempt's own temp folder, so it is removed with the attempt.
         env.pop("TMUX", None)
-        env["TMUX_TMPDIR"] = tempfile.mkdtemp(prefix="dev-org-engine-tmux-")
+        env["TMUX_TMPDIR"] = tmp
         return env
 
     @asynccontextmanager
@@ -287,14 +300,18 @@ class AcpAdapter:
         """A connected, initialized ACP session with the agent subprocess.
 
         The engine process runs with the own dev-org home of the attempt
-        this adapter last started (#647).
+        this adapter last started (#647) and in that attempt's own working
+        tree (t-GH-823): the engine's scratch and copies land in the attempt,
+        never in the shared ``/tmp`` folder that lives in memory on the rig.
+        A call before any attempt bound a tree (an early error path) falls
+        back to the attempt-less temp folder.
         """
         async with spawn_agent_process(
             _Client(),
             self.command,
             *self.acp_args,
             env=self._engine_environment(),
-            cwd="/tmp/opencode",
+            cwd=self._workspace or tempfile.mkdtemp(prefix="dev-org-engine-cwd-"),
         ) as (
             conn,
             _process,

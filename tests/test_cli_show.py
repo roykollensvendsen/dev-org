@@ -192,6 +192,7 @@ ROWS_ALL_OK = (
     ("checks", "the project's check command is set and starts"),
     ("log", "the log store answers"),
     ("tmux", "installed"),
+    ("disk", "the work folder's disk and /tmp have room"),
     ("loop", "not running; no other loop on this hub"),
     ("leftovers", "nothing dev-org made is left without a delivery"),
 )
@@ -711,7 +712,7 @@ def test_doctor_makes_the_checks_del_e2_names_in_their_order(
 ) -> None:
     """One row per check, in DEL-E2 order, then the note, then the generations."""
     lines = _run(["doctor"], capsys)
-    assert lines[0] == "all 14 in place, 1 note"
+    assert lines[0] == "all 15 in place, 1 note"
     assert lines[1] == f"{REPO}, checked {cli_view.clock(NOW)} {cli_view.zone_name(NOW)}"
     assert lines[2] == ""
     names = [
