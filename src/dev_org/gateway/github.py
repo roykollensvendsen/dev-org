@@ -264,7 +264,7 @@ class GitHubAdapter:
 
     def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
         """Update only the owned fields of an issue."""
-        body = {key: value for key, value in fields.items() if key in {"state", "labels", "body"}}
+        body = {key: value for key, value in fields.items() if key in {"state", "labels", "body", "title"}}
         if body:
             number = external_id.removeprefix("GH-")
             self._api("PATCH", f"/repos/{self.repo}/issues/{number}", body=body)
