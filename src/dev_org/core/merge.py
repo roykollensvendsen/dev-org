@@ -1210,8 +1210,7 @@ class MergeService:
                 )
             return MergeDecision(
                 "release",
-                "a stale partial PR is never armed; its work is tagged and "
-                "the issue released for a re-pick",
+                "a stale partial PR is never armed; its work is tagged and the issue released for a re-pick",
                 pr.number,
             )
         return MergeDecision("skip", "a draft or partial PR is never armed", pr.number)
@@ -1230,7 +1229,7 @@ class MergeService:
             return False
         try:
             updated = datetime.fromisoformat(pr.updated_at)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return False
         if updated.tzinfo is None:
             updated = updated.replace(tzinfo=UTC)
