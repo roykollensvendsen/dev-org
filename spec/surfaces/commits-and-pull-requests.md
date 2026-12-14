@@ -488,10 +488,10 @@ Status: partial. Out of time; criteria met: unknown.
 Needs you: nothing. dev-org merges this when the checks here are green.
 Needs you: nothing. You hold this back with needs:human.
 Needs you: not yet. It changes ci, so it will need your approval.
-Needs you: an approval (ci). Read it, then: dev-org approve 12
-Needs you: a split. Read the proposal on #16, then: dev-org approve 16
-Needs you: stopped, 3 of 3 attempts failed. Fix it, then: dev-org deliver 12
-Needs you: stopped by you at <time>. To go on: dev-org deliver 12
+Needs you: an approval (ci). Read it, then: dev-org approve 12.
+Needs you: a split. Read the proposal on #16, then: dev-org approve 16.
+Needs you: stopped, 3 of 3 attempts failed. Fix it, then: dev-org deliver 12.
+Needs you: stopped by you at <time>. To go on: dev-org deliver 12.
 Written by dev-org on 2 Dec at 09:11 CET, <when>.
 
 <when>  before the checks here ran, after the checks here passed or failed,
@@ -862,7 +862,7 @@ why; `dev-org status` does: no issue is ready.
 <!-- not run: target example; today a draft's body opens with "delivered end to end by dev-org" -->
 ```markdown
 Status: partial. Out of time; 2 of 4 criteria met (claimed).
-Needs you: a split. Read the proposal on #16, then: dev-org approve 16
+Needs you: a split. Read the proposal on #16, then: dev-org approve 16.
 Written by dev-org on 1 Dec at 16:40 CET, after the local checks failed.
 
 ## Intent
@@ -957,7 +957,7 @@ history. An attempt that pushes nothing leaves no comment.
 <!-- not run: target example; today nothing asks for an approval -->
 ```markdown
 Checks are green, 6 of 6, at 09:28 CET. This waits for your approval.
-Needs you: an approval (ci). Read it, then: dev-org approve 12
+Needs you: an approval (ci). Read it, then: dev-org approve 12.
 
 - Protected: ci, the class for CI and branch protection.
 - File: .github/workflows/checks.yml

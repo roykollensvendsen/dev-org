@@ -3673,13 +3673,16 @@ def _needs_line(outcome: AttemptOutcome, number: str) -> str:
 
     When it asks for something, the line ends with the exact command that
     answers it, so a reader knows what to do from the line alone (GIT-R12).
+    The line ends with a full stop: the opening lines form one paragraph, and
+    the pr-body gate refuses a line that ends inside a sentence. Without it
+    every out-of-time draft was refused by dev-org's own gate (14.12).
     """
     if outcome.complete:
         return "Needs you: nothing. dev-org merges this when the checks here are green."
     if outcome.kind == OUTCOME_PARTIAL:
-        return f"Needs you: a split. Read the proposal on #{number}, then: dev-org approve {number}"
+        return f"Needs you: a split. Read the proposal on #{number}, then: dev-org approve {number}."
     if outcome.kind == OUTCOME_STOPPED:
-        return f"Needs you: stopped. Fix it, then: dev-org deliver {number}"
+        return f"Needs you: stopped. Fix it, then: dev-org deliver {number}."
     return "Needs you: nothing. The checks here failed; the change is not ready."
 
 
