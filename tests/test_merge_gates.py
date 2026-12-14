@@ -900,3 +900,21 @@ def test_a_pr_that_cannot_be_updated_is_passed_over_and_the_next_armed() -> None
     assert decision.pr == "718"
     assert gateway.calls == [("rebase", "735"), ("rebase", "718"), ("arm", "718")]
     assert "#735" in service.state.last_action
+
+
+def test_a_pr_is_armed_without_the_up_to_date_rule() -> None:
+    """The owner turned the up-to-date rule off on 14 December.
+
+    With it off, the merge pass refused every pull request, and green ones
+    stood unmerged. Required checks alone are enough to arm; without them a
+    pull request is still never armed.
+    """
+    service = MergeService(
+        gateway=object(),  # type: ignore[arg-type] - no gateway call is made by evaluate
+        policy=MergePolicy(require_branch_protection=True),
+        shadow_rounds=0,
+    )
+    assert service.evaluate(_pr(strict_up_to_date=False)).ok
+    refused = service.evaluate(_pr(required_checks=False, strict_up_to_date=False))
+    assert not refused.ok
+    assert "required checks" in refused.reason
