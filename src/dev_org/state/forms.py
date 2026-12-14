@@ -197,6 +197,39 @@ def repos_dir(root: Path | str | None = None) -> Path:
     return _root(root) / "repos"
 
 
+def scratch_dir(root: Path | str | None = None) -> Path:
+    """The one work folder each delivery attempt keeps its scratch in (t-GH-823).
+
+    A delivery attempt's engine writes ephemeral files where it starts, and
+    its checks write into their own temporary folder. Both go under this one
+    work folder on disk, which lives under the state folder of DEL-R28 and is
+    configurable through the settings' ``[project] scratch_dir`` line — never
+    ``/tmp``, which on the rig lives in memory. One subfolder per attempt is
+    removed when the attempt ends, and the loop removes whatever a dead
+    attempt left, so the folder never fills the shared disk (the 14 December
+    incident) without someone cleaning it by hand.
+    """
+    return _root(root) / "work" / "scratch"
+
+
+def dir_size(path: Path | str) -> int:
+    """The number of bytes a folder and everything in it occupy on disk.
+
+    Sums the sizes of every file the tree names, the thing the disk actually
+    holds; ``shutil.disk_usage`` for the same path would count the free space
+    of the whole mount, not the folder. Used to say how much scratch a
+    clean-up freed and what the work folder currently uses.
+    """
+    total = 0
+    for entry in Path(path).rglob("*"):
+        if entry.is_file() and not entry.is_symlink():
+            try:
+                total += entry.stat().st_size
+            except OSError:
+                continue
+    return total
+
+
 def legacy_worktrees_dir() -> Path:
     """The old third folder dev-org used for its delivery worktrees (t-GH-698).
 
@@ -231,11 +264,13 @@ __all__ = [
     "TMUX_SESSION",
     "branch",
     "config_dir",
+    "dir_size",
     "legacy_worktrees_dir",
     "log_dir",
     "loop_lock_path",
     "loop_stop_path",
     "repos_dir",
+    "scratch_dir",
     "state_dir",
     "work_dir",
 ]

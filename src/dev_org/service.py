@@ -70,6 +70,7 @@ from dev_org.core.delivery import (
     DeliveryRunner,
     EngineAdapter,
     branch_for_pick,
+    clean_scratch,
     default_workspace,
     default_worktrees_root,
     delivery_branch,
@@ -78,6 +79,7 @@ from dev_org.core.delivery import (
     is_delivery_branch,
     live_engine_session_from_trace,
     make_policy,
+    scratch_pause_reason,
 )
 from dev_org.core.escalation import (
     EscalationPolicy,
@@ -1950,7 +1952,11 @@ def _delivery_sink() -> OpenCodeApcAdapter | None:
     channel passes the recipient's session id as ``recipient``.
     """
     try:
-        return OpenCodeApcAdapter(model=_engine_model(), engine_env=_engine_env(_engine_model()))
+        return OpenCodeApcAdapter(
+            model=_engine_model(),
+            engine_env=_engine_env(_engine_model()),
+            scratch_root=_scratch_dir(),
+        )
     except Exception:  # noqa: BLE001 - a missing sink never fails the channel
         return None
 
@@ -3563,6 +3569,23 @@ def _load_limits() -> Limits:
     return limits_parse_limits(text, file=str(PROJECT_SETTINGS_FILE))
 
 
+def _scratch_dir() -> pathlib.Path:
+    """The work folder each delivery attempt keeps its scratch in (t-GH-823).
+
+    The ``[project] scratch_dir`` line of the settings names it; without one,
+    the default is the state folder's ``work/scratch`` of
+    :func:`dev_org.state.forms.scratch_dir`. Either way it is on disk, never
+    in ``/tmp`` (which lives in memory on the rig and filled up on 14
+    December, breaking every delivery's local checks). The composition root
+    owns the read; the folder is passed to whoever makes an attempt's engine
+    or checks so they never pick a temporary folder of their own.
+    """
+    raw = _project_settings().get("scratch_dir")
+    if isinstance(raw, str) and raw.strip():
+        return pathlib.Path(raw).expanduser()
+    return forms.scratch_dir()
+
+
 def _engine_model() -> str | None:
     """The model the project settings name, or None (DEL-R41).
 
@@ -3887,6 +3910,39 @@ def _journal_trace_record(record: dict[str, object]) -> None:
             return
 
 
+def _loop_startup_cleanup() -> None:
+    """Remove dead attempts' scratch at loop start and say how much it freed.
+
+    Every delivery attempt keeps its scratch in one work folder under the
+    state (t-GH-823 AC2). The loop runs this once, before it starts work: a
+    scratch folder left by an attempt whose owner process is gone is removed
+    there, and the freed bytes are journaled to the follow trace so the clean-up
+    is not a silent erase. Best-effort like every trace write.
+    """
+    freed = clean_scratch(_scratch_dir())
+    if freed <= 0:
+        return
+    _journal_trace_record(
+        {
+            "event_type": "loop.cleaned_scratch",
+            "source": "dev-org-loop",
+            "occurred_at": datetime.now(UTC).isoformat(),
+            "payload": {"freed_bytes": freed},
+        }
+    )
+
+
+def _loop_disk_pause_reason() -> str | None:
+    """Why the loop should pause instead of starting a delivery, or None.
+
+    t-GH-823 AC3: when the work folder's disk or /tmp has less than two
+    gigabytes free, a delivery must not start — the engine starts and the
+    checks write there. The loop asks this before the first delivery and
+    pauses with the reason when it is not None.
+    """
+    return scratch_pause_reason(_scratch_dir())
+
+
 def _journal_delivery_ended(
     external_id: str,
     reason: str,
@@ -4171,6 +4227,10 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
             # resolved above; the adapter only puts it into the spawned session's
             # environment.
             engine_env=_engine_env(chosen_model),
+            # The work folder of DEL-R28 under the state (a ``[project]`` setting),
+            # in which the engine process starts and keeps its scratch (t-GH-823):
+            # never /tmp, which lives in memory on the rig.
+            scratch_root=_scratch_dir(),
         )
     # Named remote-node dispatch (issue #201, ADR-DEV-018): when the caller
     # names a remote node on the delivery verbs, the engine session is routed
@@ -4746,6 +4806,15 @@ def _start_once_default(args: argparse.Namespace) -> int:
     issues from the real board, choose, and deliver with the real engine.
     """
     print("dev-org start: the loop looked once and stopped")  # noqa: T201
+
+    # At start the loop removes scratch a dead attempt left, and pauses instead
+    # of starting when the work folder's disk or /tmp is too full (t-GH-823
+    # AC2/AC3), so a full mount never spends a delivery budget.
+    _loop_startup_cleanup()
+    pause = _loop_disk_pause_reason()
+    if pause is not None:
+        print(f"dev-org start: {pause}")  # noqa: T201
+        return 1
 
     def deliver(issue: BoardIssue) -> object:
         return _run_delivery(args, external_id=f"GH-{issue.external_id}")
