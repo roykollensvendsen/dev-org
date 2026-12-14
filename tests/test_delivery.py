@@ -3864,3 +3864,21 @@ def test_the_needs_line_never_breaks_the_opening_paragraph(kind: str) -> None:
     opening = f"Status: partial.\n{line}\nWritten by dev-org on 14 Dec at 21:58 CET.\n"
     assert line.endswith(".")
     assert _pr_body_gate().broken_lines(opening) == []  # type: ignore[attr-defined]
+
+
+def test_the_intent_drops_the_jargon_the_gate_refuses() -> None:
+    """An engine that copies rule and issue numbers into the intent is not refused.
+
+    On 14 December #729 was refused four times because its intent said
+    "DEL-R59"; the gate keeps such numbers for the details.
+    """
+    line = (
+        "dev-org notices it is stuck in each case DEL-R59 names (see #732) "
+        "and calls `claude` within the budget of OD-BOARD-5."
+    )
+    plain = delivery_module._plain_intent(line)  # noqa: SLF001
+    gate = _pr_body_gate()
+    for pattern, _ in gate.JARGON[2:]:  # type: ignore[attr-defined]
+        assert not pattern.search(plain), plain
+    assert "`" not in plain
+    assert "the delivery rules" in plain
