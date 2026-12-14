@@ -217,6 +217,21 @@ def _check_folders() -> Row:
     return Row("folders", "ok", f"{_home_path(config)} and {_home_path(state)}, yours only")
 
 
+def _check_scratch_disk() -> Row | None:
+    """The disk note: warns when the work folder's disk or /tmp is over 80 % full.
+
+    A delivery attempt keeps its scratch and runs its checks in the work
+    folder under the state (t-GH-823), and the engine process starts in it;
+    ``/tmp`` holds memory. When either is more than 80 % full the row warns,
+    because a full mount paused the loop on 14 December with ``Disk quota
+    exceeded`` in every check. None when neither is full, so no line is drawn.
+    """
+    warning = delivery_core.scratch_warning()
+    if warning is None:
+        return None
+    return Row("scratch", "note", f"{warning}; the loop pauses when it has less than 2 GB free")
+
+
 def _check_git() -> Row:
     """git: installed, the one tool every delivery runs through."""
     if shutil.which("git"):
@@ -582,10 +597,17 @@ def doctor(args: argparse.Namespace) -> int:
     required_missing = [row for row in missing if row.name not in NOT_REQUIRED]
 
     note_rows = [row for row in rows if row.state == "note"]
-    note_count = len(note_rows) + 1  # the isolation note follows on every call (DEL-R31)
+    # t-GH-823 AC3: the disk warning is a note an operator should see, not a
+    # MISSING check — a full work folder or /tmp may pause the loop, but it is
+    # not a missing delivery prerequisite in doctor's required set.
+    disk_row = _check_scratch_disk()
+    # the isolation note follows on every call (DEL-R31)
+    note_count = len(note_rows) + 1 + (1 if disk_row is not None else 0)
 
     ordered = [row for row in rows if row.state != "MISSING"]
     ordered.append(Row(*ISOLATION_NOTE))
+    if disk_row is not None:
+        ordered.append(disk_row)
     ordered.extend(missing)
     state_width = max(len(row.state) for row in ordered) + STATE_PAD
 
