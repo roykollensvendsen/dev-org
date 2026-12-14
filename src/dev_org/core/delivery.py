@@ -84,6 +84,76 @@ def default_worktrees_root() -> pathlib.Path:
     return pathlib.Path(overridden) if overridden else forms.work_dir()
 
 
+def default_workspace() -> pathlib.Path:
+    """The shared delivery checkout to use when the caller does not supply one.
+
+    The checkout is the base git repository every per-delivery worktree is
+    created from (ADR-DEV-020). It lives as dev-org's own clone of the project
+    under the repository-clones folder of DEL-R28 (:func:`dev_org.state.forms.repos_dir`,
+    ``~/.local/state/dev-org/repos/dev-org``), never in ``/tmp``: on 14
+    December 2026 a clean-up of ``/tmp`` removed the old checkout and every
+    delivery after 10.10 ended four seconds after it started, before its
+    engine, with the cause in nobody's log. A caller that manages its own
+    checkout names it outright with ``--workspace`` (the ``start`` seams and
+    the remote-node dispatch do); this is the default when it does not.
+    """
+    return forms.repos_dir() / "dev-org"
+
+
+def ensure_delivery_workspace(workspace: pathlib.Path, remote: str) -> bool:
+    """Make ``workspace`` a usable clone of the shared delivery checkout.
+
+    A delivery creates its per-issue worktrees from this checkout, so a
+    checkout that is missing or broken ends the delivery before the engine
+    starts (t-GH-848). This repairs both so a delivery goes on instead of
+    dying: a missing folder is cloned from ``remote``, and a folder that
+    exists but is not a git repository is moved aside (never deleted, so
+    nothing is destroyed) and a fresh clone takes its place. Returns True
+    when a clone was made, False when the existing checkout was already
+    usable, so the caller can record what happened in the trace. Raises
+    :class:`DeliveryError` when git is unavailable or the clone fails,
+    naming the cause so the caller can journal it.
+    """
+    git = shutil.which("git")
+    if git is None:
+        message = "git is not installed; the shared delivery checkout cannot be cloned"
+        raise DeliveryError(message)
+    if workspace.exists():
+        probe = subprocess.run(  # noqa: S603 - our own literal arguments
+            [git, "-C", str(workspace), "rev-parse", "--git-dir"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+        if probe.returncode == 0:
+            return False  # an existing git checkout is a usable clone
+        # Broken: present but not a git repository (the 11.12 worktrees whose
+        # git link pointed into a lost checkout). Move it aside, never delete
+        # it, then clone fresh in its place.
+        aside = pathlib.Path(f"{workspace}.broken-{datetime.now():%Y%m%d-%H%M%S}")
+        try:
+            os.replace(str(workspace), str(aside))
+        except OSError as error:
+            message = f"the broken delivery checkout cannot be moved aside: {error}"
+            raise DeliveryError(message) from None
+    workspace.parent.mkdir(parents=True, exist_ok=True)
+    done = subprocess.run(  # noqa: S603 - our own literal arguments
+        [git, "clone", remote, str(workspace)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=300,
+    )
+    if done.returncode != 0:
+        message = (
+            f"the shared delivery checkout cannot be cloned from {remote}: "
+            f"{done.stderr.strip()[-200:]}"
+        )
+        raise DeliveryError(message)
+    return True
+
+
 #: dev-org's own identity, the actor under which dev-org opens every pull
 #: request it makes (GIT-R10). The GitHub App's bot account is the author on
 #: the platform; this is the identity dev-org records and the title and body
