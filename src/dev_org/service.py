@@ -138,6 +138,14 @@ if TYPE_CHECKING:
     from dev_org.state.store import Store
 
 
+#: The local check a delivery runs before it opens its pull request. It
+#: installs every optional extra, as continuous integration does, because this
+#: module imports the database driver, which is an extra: without it dev-org
+#: cannot start in a fresh delivery folder, the check fails, and good work is
+#: closed as unfinished.
+DELIVERY_VERIFY_COMMAND = "uv run --all-extras dev-org check"
+
+
 class EntryService:
     """The use cases a REST or MCP client can drive, evaluated once here.
 
@@ -3541,7 +3549,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         model=chosen_model,
         engine_budget_s=_limits.attempt_time_s,
         verify_budget_s=_limits.local_checks_time_s,
-        verify_commands=("uv run dev-org check",),
+        verify_commands=(DELIVERY_VERIFY_COMMAND,),
         worktrees_root=worktrees_root,
         event_sink=_delivery_event_sink(durable=durable_sink),
         # The operator's GitHub login is the owner of this repository: a
