@@ -92,8 +92,8 @@ class RedmineAdapter:
         }
 
     def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
-        """Update only the owned fields of an issue (state, labels, body)."""
-        owned = {key: value for key, value in fields.items() if key in {"state", "labels", "body"}}
+        """Update only the owned fields of an issue (state, labels, body, title)."""
+        owned = {key: value for key, value in fields.items() if key in {"state", "labels", "body", "title"}}
         if owned:
             self.client.update_issue(external_id, owned)
 
