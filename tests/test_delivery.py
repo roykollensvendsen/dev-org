@@ -2700,6 +2700,279 @@ def test_preserve_and_reuse_are_written_to_the_follow_trace(tmp_path: pathlib.Pa
     assert reused[0]["payload"]["issue"] == "GH-914"
 
 
+# -- t-GH-799: a retry with a conflicting old branch starts again from main ---
+
+
+def _conflicted_branch_repo(
+    tmp_path: pathlib.Path, external_id: str
+) -> tuple[pathlib.Path, pathlib.Path, str]:
+    """An origin-backed repo with an old delivery branch that no longer applies.
+
+    The issue's delivery branch carries one earlier attempt's commit on
+    ``docs/app.py``; then main moves a conflicting change to that same file
+    (t-GH-799). Rebasing the branch onto main must conflict, exactly the
+    13 December situation the issue names, so these tests excercise the
+    fresh-start path that used to end the delivery with result 1.
+    """
+    workspace, worktrees_root = _worktree_repo(tmp_path)
+    branch = delivery_branch(external_id, "improve the docs")
+    _git(workspace, "checkout", "-b", branch)
+    (workspace / "docs" / "app.py").write_text("earlier delivery work\n", encoding="utf-8")
+    _git(workspace, "add", "docs/app.py")
+    _git(workspace, "commit", "-m", "feat: Carry forward the earlier attempt's work")
+    _git(workspace, "checkout", "main")
+    (workspace / "docs" / "app.py").write_text("main moved under the delivery\n", encoding="utf-8")
+    _git(workspace, "add", "docs/app.py")
+    _git(workspace, "commit", "-m", "fix: Main moves under the earlier branch")
+    _git(workspace, "push", "origin", "main")
+    return workspace, worktrees_root, branch
+
+
+class StartsFromFreshMainEngine:  # proves the delivery restarted from origin/main
+    """An engine that asserts the tree is fresh main, then commits the delivery.
+
+    t-GH-799 AC1: after the conflicting branch is kept and the branch reset
+    onto origin/main, the engine must run on main's version of the file the
+    old branch touched, never on the old branch's own version.
+    """
+
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        """Assert the fresh base, write the delivery proof, and commit it."""
+        del task, attempt, mandate, budget
+        where = pathlib.Path(workspace)
+        app = where / "docs" / "app.py"
+        assert app.exists(), "the engine must run on a tree that starts from main"
+        assert "main moved under" in app.read_text(encoding="utf-8"), app.read_text(encoding="utf-8")
+        (where / "docs" / "delivery-proof.md").write_text("Proof of a fresh delivery.\n", encoding="utf-8")
+        _git(where, "add", "docs/delivery-proof.md")
+        _git(where, "commit", "-m", "docs: Prove the fresh delivery")
+        return _git_out(where, "rev-parse", "HEAD").strip()
+
+
+def test_a_conflicting_old_branch_is_kept_and_the_delivery_starts_fresh(
+    tmp_path: pathlib.Path,
+) -> None:
+    """t-GH-799 AC1: the delivery keeps the old branch's work and starts from main.
+
+    An earlier attempt's branch no longer applies to main (a rebase conflicts):
+    the delivery must not end. Instead it keeps the work under a kept branch,
+    resets the delivery branch onto origin/main, and the engine starts again
+    from main -- which it proves by seeing main's version of the conflicted
+    file -- and a PR still opens.
+    """
+    workspace, worktrees_root, branch = _conflicted_branch_repo(tmp_path, "GH-920")
+    seen: list[dict[str, object]] = []
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=StartsFromFreshMainEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+        event_sink=seen.append,
+    )
+    result = runner.deliver(external_id="GH-920")
+
+    # The delivery did not end: a PR opened, from a branch whose base is main.
+    assert result["pr"] == "PR-1"
+
+    # The earlier work is kept, reachable, and NOT on the delivery branch:
+    kept = _git_out(workspace, "branch", "--list", "kept/*").strip()
+    assert kept != ""
+    kept_name = kept.splitlines()[0].strip()
+    assert "earlier delivery work" in _git_out(workspace, "show", f"{kept_name}:docs/app.py")
+    delivered_app = _git_out(worktrees_root / branch, "show", f"{branch}:docs/app.py")
+    assert "earlier delivery work" not in delivered_app
+    assert "main moved under" in delivered_app
+
+    # AC2: the trace says the fresh start happened, naming the kept work.
+    restarted = [r for r in seen if r.get("event_type") == "attempt.restarted"]
+    assert len(restarted) == 1
+    assert restarted[0]["task_id"] == "t-GH-920"
+    assert restarted[0]["payload"]["branch"] == branch
+    assert kept_name in str(restarted[0]["payload"]["kept"])
+
+
+def test_a_clean_catch_up_reuses_the_earlier_work_and_the_trace_says_so(
+    tmp_path: pathlib.Path,
+) -> None:
+    """t-GH-799 AC2: a branch that rebases cleanly records ``attempt.caught_up``.
+
+    When the earlier branch still applies (main moved on files it did not
+    touch), the catch-up rebases it and the trace says the earlier work was
+    reused, so the trace always tells the retry's two outcomes apart: reused
+    the earlier work, or started fresh because it did not apply.
+    """
+    workspace, worktrees_root = _worktree_repo(tmp_path)
+    external_id = "GH-921"
+    branch = delivery_branch(external_id, "improve the docs")
+    _git(workspace, "checkout", "-b", branch)
+    (workspace / "docs" / "branch.md").write_text("earlier work\n", encoding="utf-8")
+    _git(workspace, "add", "docs/branch.md")
+    _git(workspace, "commit", "-m", "feat: Carry forward the earlier attempt's work")
+    _git(workspace, "checkout", "main")
+    (workspace / "docs" / "README.md").write_text("Docs root.\nMain moved.\n", encoding="utf-8")
+    _git(workspace, "add", "docs/README.md")
+    _git(workspace, "commit", "-m", "fix: Main moves under the delivery")
+    _git(workspace, "push", "origin", "main")
+
+    seen: list[dict[str, object]] = []
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+        event_sink=seen.append,
+    )
+    result = runner.deliver(external_id=external_id)
+
+    assert result["pr"] == "PR-1"
+    # The rebase carried the earlier work onto the moved main.
+    readme = _git_out(worktrees_root / branch, "show", f"{branch}:docs/README.md")
+    assert "Main moved" in readme
+    assert _git_out(worktrees_root / branch, "show", f"{branch}:docs/branch.md") == "earlier work\n"
+    caught_up = [r for r in seen if r.get("event_type") == "attempt.caught_up"]
+    assert len(caught_up) == 1
+    assert caught_up[0]["payload"]["issue"] == external_id
+    assert not [r for r in seen if r.get("event_type") == "attempt.restarted"]
+
+
+def test_an_issue_whose_attempt_started_fresh_is_held_for_an_hour(
+    tmp_path: pathlib.Path,
+) -> None:
+    """t-GH-799 AC3: a fresh-started attempt is not re-picked within the hour.
+
+    After the fresh-start attempt ends (the engine died), the same issue
+    picked again must be refused quickly, before the engine and before any
+    worktree is created: nothing changed (main did not move, the branch was
+    not fixed), so another engine turn would only repeat the week's grinds.
+    """
+    workspace, worktrees_root, branch = _conflicted_branch_repo(tmp_path, "GH-922")
+
+    first = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=DiesMidWorkEngine(file_name="half.md", content="half-done work\n"),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    with pytest.raises(DeliveryError):
+        first.deliver(external_id="GH-922")
+    # The fresh start happened: the old work is kept on a kept branch.
+    kept = _git_out(workspace, "branch", "--list", "kept/*").strip()
+    assert kept != ""
+
+    class _MustNotRunEngine:  # a held re-pick must never reach the engine
+        def deliver_issue(
+            self, task: object, attempt: object, mandate: str, budget: str, workspace: str
+        ) -> str:
+            del task, attempt, mandate, budget, workspace
+            message = "a held re-pick must not run the engine"
+            raise AssertionError(message)
+
+    second = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=_MustNotRunEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    with pytest.raises(DeliveryError) as caught:
+        second.deliver(external_id="GH-922")
+    # The refusal names the hold, is deterministic, and created no worktree.
+    assert "held" in str(caught.value)
+    assert caught.value.reason == "branch_did_not_apply"
+    assert not (worktrees_root / branch).exists()
+
+
+def test_the_hold_releases_when_main_moves(
+    tmp_path: pathlib.Path,
+) -> None:
+    """t-GH-799 AC3: the hold releases the moment main moves.
+
+    The earlier branch did not apply and the attempt ended; then main moved
+    again. The re-pick is a genuine new attempt on the moved main: the
+    catch-up fast-forwards the fresh branch onto it and the delivery runs.
+    """
+    workspace, worktrees_root, _branch = _conflicted_branch_repo(tmp_path, "GH-923")
+
+    first = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=DiesMidWorkEngine(file_name="half.md", content="half-done work\n"),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    with pytest.raises(DeliveryError):
+        first.deliver(external_id="GH-923")
+
+    # Main moves again while the hold still stands.
+    origin_url = _git_out(workspace, "remote", "get-url", "origin").strip()
+    origin_main = tmp_path / "origin-moved"
+    _git(tmp_path, "clone", origin_url, str(origin_main))
+    _git(origin_main, "config", "user.email", "test@dev-org.local")
+    _git(origin_main, "config", "user.name", "dev-org test")
+    (origin_main / "docs" / "later.md").write_text("Main moved again.\n", encoding="utf-8")
+    _git(origin_main, "add", "docs/later.md")
+    _git(origin_main, "commit", "-m", "fix: Main moves once more")
+    _git(origin_main, "push", "origin", "main")
+
+    seen: list[dict[str, object]] = []
+    second = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+        event_sink=seen.append,
+    )
+    result = second.deliver(external_id="GH-923")
+
+    assert result["pr"] == "PR-1"  # the hold released: a delivery ran again
+    assert not [r for r in seen if r.get("event_type") == "attempt.restarted"]
+    assert any(r.get("event_type") == "attempt.caught_up" for r in seen)
+
+
+def test_the_hold_releases_when_the_branch_is_fixed(
+    tmp_path: pathlib.Path,
+) -> None:
+    """t-GH-799 AC3: the hold releases the moment the branch is fixed.
+
+    The earlier branch did not apply and the attempt ended; then a person
+    moved the branch (their fix). The re-pick is no longer "nothing changed",
+    so the delivery runs again instead of being held.
+    """
+    workspace, worktrees_root, branch = _conflicted_branch_repo(tmp_path, "GH-924")
+
+    first = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=DiesMidWorkEngine(file_name="half.md", content="half-done work\n"),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    with pytest.raises(DeliveryError):
+        first.deliver(external_id="GH-924")
+
+    # A person fixes the branch: a commit moves it off origin/main.
+    _git(workspace, "checkout", branch)
+    (workspace / "docs" / "fix.md").write_text("resolved by hand\n", encoding="utf-8")
+    _git(workspace, "add", "docs/fix.md")
+    _git(workspace, "commit", "-m", "fix: Resolve the conflict by hand")
+    _git(workspace, "checkout", "main")
+
+    second = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    result = second.deliver(external_id="GH-924")
+
+    assert result["pr"] == "PR-1"  # the hold released: a delivery ran again
+
+
 # -- t-GH-403: the delivery branch and the message it carries -----------------
 
 
