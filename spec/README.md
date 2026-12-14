@@ -215,6 +215,11 @@ Pages cite these by number, for example "(P2)".
 - **P12. Exceptions first, summaries at scale.** A view lists what failed,
   went quiet or is near its limit first, and sums up the rest in one line.
   Hundreds of machines are counted per place, never listed one per row.
+  A view of a hub or the organisation also says why nothing more is
+  picked: how many issues the loop passes over for each reason, which of
+  those reasons only the owner can clear, and how long a lane has stood
+  free. A list of the issues behind a reason is one step in. This is how
+  the `idle` event in [the log](surfaces/log.md) shows in a view.
 - **P13. One way to zoom.** The views nest: organisation, project, issue,
   session. Enter goes one level in and Esc one level out, and the path
   shows at the top. The filters for a project, a place and exceptions only
@@ -295,6 +300,7 @@ the owner settled it so, the table says when.
 | 13 December | Many other projects; hundreds of machines; nothing stops when the laptop does; hubs, sessions and groups easy to move, to places the owner chooses. | OD-BOX-2, OD-LOG-6, DEL-R57, DEL-R60, DEL-R61. |
 | 13 December | Agents and scripts can do what a person does in the terminal view, through commands and an MCP server. | P14, P15. |
 | 14 December | The terminal view works as the demo showed: keys go back where the owner expects. | P16. |
+| 14 December | The owner sees the bottlenecks: why the loop picks nothing more, and how long a lane has stood free. | P12. |
 
 A wish that is not in the frozen version waits for the next one.
 
