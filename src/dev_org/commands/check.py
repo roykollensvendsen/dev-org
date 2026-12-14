@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -48,7 +49,18 @@ def check(args: argparse.Namespace) -> int:
         # criterion's evidence line to the test that proves it. The directory
         # is gitignored and created on the spot; a missing directory would
         # otherwise make pytest refuse the junitxml path.
-        gates.append(f"mkdir -p .devorg && uv run pytest -q --junitxml={_JUNIT_XML}")
+        #
+        # pytest-randomly shuffles the test order and prints its seed as a
+        # report header, but `-q` hides that header and the gate's output is
+        # captured, so CI never saw it. The check picks a fresh seed, prints
+        # it to its own stream (the CI log), and passes it through, so a test
+        # that fails only in a shuffled order is replayable with
+        # `pytest --randomly-seed=<seed>` (issue #836).
+        randomly_seed = secrets.randbits(32)
+        print(f"Using --randomly-seed={randomly_seed}")  # noqa: T201
+        gates.append(
+            f"mkdir -p .devorg && uv run pytest -q --randomly-seed={randomly_seed} --junitxml={_JUNIT_XML}"
+        )
     trace = service.CONFIG_DIR / "follow.jsonl"
     backup: pathlib.Path | None = None
     had_trace = trace.exists()

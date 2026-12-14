@@ -320,7 +320,11 @@ jobs:
         # run, with no threshold yet: a number picked before there is data
         # is a guess with a gate on it. The tests run in parallel, one worker
         # per core of the runner (#653): a run of one test at a time took
-        # about 11 minutes, and every pull request waits for it.
+        # about 11 minutes, and every pull request waits for it. pytest-randomly
+        # shuffles the order within each run, and `dev-org check` prints the
+        # seed it used, so a test that only fails because an earlier one left
+        # state behind is found and any failure is replayable with
+        # `pytest --randomly-seed=<seed>` (#836).
         if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
         env:
           PYTEST_ADDOPTS: -p no:cacheprovider --strict-markers --cov -n auto
