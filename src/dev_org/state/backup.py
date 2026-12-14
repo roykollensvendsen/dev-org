@@ -238,7 +238,6 @@ class BackupService:
             msg = f"pg_restore failed: {done.stderr.strip()[-300:]}"
             raise BackupError(msg)
 
-
     @staticmethod
     def pgpass_entry(dsn: str) -> str:
         """The ``.pgpass`` line that authenticates ``dsn``, or an empty string.
@@ -287,7 +286,7 @@ def _credentialed_dsn(dsn: str, pgpass_file: str | None) -> str:
         return dsn
     params = conninfo.conninfo_to_dict(dsn)
     params.pop("password", None)
-    kept = cast(dict[str, str], {key: value for key, value in params.items() if value is not None})
+    kept = cast("dict[str, str]", {key: value for key, value in params.items() if value is not None})
     return conninfo.make_conninfo(**kept)
 
 
