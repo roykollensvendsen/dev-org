@@ -2008,7 +2008,27 @@ class DeliveryRunner:
             raise DeliveryError(message)
         if not self._git("remote").strip():
             return
-        self._git("push", "-u", "origin", branch)
+        listed = self._git("ls-remote", "origin", f"refs/heads/{branch}").split()
+        if not listed:
+            self._git("push", "-u", "origin", branch)
+            return
+        old = listed[0]
+        local = self._git("rev-parse", branch).strip()
+        self._git("fetch", "-q", "origin", f"refs/heads/{branch}")
+        ancestor = subprocess.run(  # noqa: S603 - git with our own arguments
+            [self._git_bin(), "merge-base", "--is-ancestor", old, local],
+            cwd=self._active_dir(),
+            capture_output=True,
+            check=False,
+        )
+        if ancestor.returncode != 0:
+            # An earlier attempt left a branch of the same name that this
+            # attempt did not grow from, so a plain push is refused and the
+            # delivery ended with nothing to show (14 December). dev-org owns
+            # the branch: it keeps the old tip under a tag, then replaces it.
+            stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+            self._git("push", "origin", f"{old}:refs/tags/replaced/{branch}/{stamp}")
+        self._git("push", "-u", f"--force-with-lease=refs/heads/{branch}:{old}", "origin", branch)
 
     def _head(self, *, branch: str) -> str:
         """The branch's head commit after the rebase and push (issue #168).

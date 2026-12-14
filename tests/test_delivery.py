@@ -3414,3 +3414,38 @@ def test_a_draft_body_with_failed_checks_passes_the_pr_body_check() -> None:
         "1be4a95ea0f8",
     )
     assert check.broken_lines("## How it was checked\n" + checked + "\n\n" + part_of) == []
+
+
+def test_a_push_replaces_an_old_attempts_branch_and_keeps_it_under_a_tag(tmp_path: pathlib.Path) -> None:
+    """A branch left by an earlier attempt no longer stops the delivery's push.
+
+    On 14 December every retry of an issue whose earlier attempt had pushed a
+    branch ended right after the engine: the new attempt starts from main, so
+    its branch did not grow from the old one, and git refused the push. The
+    push now keeps the old tip under a ``replaced/`` tag and replaces it.
+    """
+    remote = tmp_path / "remote.git"
+    _git(tmp_path, "init", "-q", "--bare", str(remote))
+    work = tmp_path / "work"
+    work.mkdir()
+    _git(work, "init", "-q", "-b", "main")
+    _git(work, "commit", "-q", "--allow-empty", "-m", "base")
+    _git(work, "remote", "add", "origin", str(remote))
+    branch = "devorg/77-some-fix"
+    _git(work, "checkout", "-q", "-b", branch)
+    _git(work, "commit", "-q", "--allow-empty", "-m", "the old attempt")
+    _git(work, "push", "-q", "origin", branch)
+    old = _git_out(work, "rev-parse", "HEAD").strip()
+    _git(work, "checkout", "-q", "main")
+    _git(work, "branch", "-q", "-D", branch)
+    _git(work, "checkout", "-q", "-b", branch)
+    _git(work, "commit", "-q", "--allow-empty", "-m", "the new attempt")
+    new = _git_out(work, "rev-parse", "HEAD").strip()
+    runner, _ = _make_runner(work)
+
+    runner._push(branch=branch)  # noqa: SLF001 - the test targets the push
+
+    assert _git_out(work, "ls-remote", "origin", f"refs/heads/{branch}").split()[0] == new
+    tags = _git_out(work, "ls-remote", "--tags", "origin").split()
+    assert old in tags
+    assert any(t.startswith(f"refs/tags/replaced/{branch}/") for t in tags)
