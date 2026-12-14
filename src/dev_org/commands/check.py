@@ -73,13 +73,36 @@ def check(args: argparse.Namespace) -> int:
                 gate, shell=True, capture_output=True, text=True, check=False, env=gate_env
             )
             if result.returncode:
+                # Name the gate and print what it said. Without this the
+                # caller saw only "one of the gates exited non-zero", and on
+                # 14 December every failed delivery and every red GitHub run
+                # had to be rerun by hand to learn which test failed.
+                print(_failure_text(gate, result.stdout, result.stderr))  # noqa: T201
                 raise failed(
                     "the checks failed",
-                    why="one of the gates exited non-zero",
-                    next_step="run the gates yourself to see their errors",
+                    why=f"the gate `{gate}` exited {result.returncode}",
+                    next_step="read the gate's output above",
                 )
         print("All checks passed!")  # noqa: T201
         return 0
     finally:
         if had_trace and backup is not None and backup.exists():
             service._merge_trace_back(backup, trace)
+
+
+#: How many lines of a failed gate's output the check prints: enough for
+#: pytest's short summary of failed tests, small enough for a PR body.
+_FAILURE_LINES = 40
+
+
+def _failure_text(gate: str, stdout: str, stderr: str) -> str:
+    """A failed gate's name and the end of its output, failed tests first.
+
+    pytest ends with one ``FAILED path::test`` line per failed test; those
+    are listed first so they survive any later cut, then the tail of the
+    output for the reason.
+    """
+    lines = (stdout + "\n" + stderr).strip().splitlines()
+    named = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
+    tail = [line for line in lines[-_FAILURE_LINES:] if line not in named]
+    return "\n".join([f"gate failed: {gate}", *named, *tail])
