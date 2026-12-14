@@ -484,6 +484,10 @@ def test_follow_shows_the_log_page_and_never_the_durable_banner() -> None:
             **os.environ,
             "HOME": str(home),
             "DEVORG_CONFIG_DIR": str(home / ".config" / "dev-org"),
+            # The log store follows the log setting, never the inherited
+            # DEVORG_STATE_DIR of the running delivery; point it at a fresh
+            # place of this test's own so the empty answer is deterministic.
+            "DEVORG_LOG_DIR": str(home / "log"),
         }
         env.pop("TMUX", None)
         r = subprocess.run(  # noqa: S602 - the documented command under test
