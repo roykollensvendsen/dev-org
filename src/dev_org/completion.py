@@ -50,7 +50,7 @@ COMMAND_HELP: dict[str, str] = {
     "follow": "stream the organisation's event log; look back with a filter",
     "flow": "show throughput from the durable log: how long CI checks take",
     "health": "one screen answers the tilsyn's agenda: sessions, next, holds, chain, last",
-    "init": "map the repo, CI, board, and resources; establish project links",
+    "init": "map the repo, CI, board, and resources; --hub sets up a hub for one project",
     "inbox": "a session reads its own durable message inbox",
     "interrupt": "ask a running work --loop to stop gracefully at its next boundary",
     "issue-check": "check an issue body against the slice grammar, or sweep every open issue",
@@ -62,7 +62,7 @@ COMMAND_HELP: dict[str, str] = {
     "model": "show how a delivery's engine model is chosen",
     "next": "what would be picked next, and why",
     "node": "list the dispatch nodes a delivery can run on, and how",
-    "reconstruct": "re-append events from the temporary trace into the durable log",
+    "reconstruct": "re-append events into the durable log; --from-replica rebuilds from the second copy",
     "ready-check": "report whether one issue is ready for the loop to pick",
     "restart": "stop, then start the OpenCode services safely (--update between them)",
     "roles": "resolve a role address to its current live sessions",
@@ -220,7 +220,15 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "health": (),
-    "init": (),
+    "init": (
+        Option(("--hub",), "set up a hub at this folder for one project (ADR-DEV-030)"),
+        Option(("--project",), "the one project the hub serves, as owner/name (DEL-R9)"),
+        _REPO,
+        Option(
+            ("--replica",),
+            "the second place the hub's log is copied to as it is written (DEL-R60)",
+        ),
+    ),
     "model": (
         Option(
             ("--node",),
@@ -299,7 +307,12 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     ),
     "next": (),
     "node": (Option(("--node",), "the dispatch node to inspect (local|targon|hippius)"),),
-    "reconstruct": (),
+    "reconstruct": (
+        Option(
+            ("--from-replica",),
+            "rebuild the log from this second copy of it (DEL-R60)",
+        ),
+    ),
     "ready-check": (
         Option(
             ("--issue",),
