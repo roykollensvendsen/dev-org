@@ -232,6 +232,7 @@ class BoardLoop:
         blockage_check: Callable[[], bool] | None = None,
         propose_splits: Callable[[], object] | None = None,
         probe_engine: Callable[[str], bool] | None = None,
+        escalate: Callable[[], object] | None = None,
         clock: Callable[[], float] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
@@ -349,6 +350,14 @@ class BoardLoop:
         check. It is optional so an embedder without an unhealthy-engine stop
         keeps the old surface.
 
+        ``escalate`` is the loop's own stuck-detection step (DEL-R59,
+        t-GH-729): a plain callable the caller wires to the escalation
+        policy, so dev-org notices from its own log that it is stuck and
+        calls in a stronger engine before a person has to. Like the merge
+        pass it is anonymous to the core (ADR-DEV-012) and best-effort; a
+        raising step is journaled and the cycle carries on. It is optional
+        so an embedder without the escalation step keeps the old surface.
+
         ``clock`` is the loop's own monotonic clock (t-GH-754), injectable so
         the 30-minute engine wait can be advanced in a test without real
         sleeping. It defaults to :func:`time.monotonic`.
@@ -377,6 +386,13 @@ class BoardLoop:
         #: the loop stops picking or delivering.
         self.propose_splits = propose_splits
         self.probe_engine = probe_engine
+        #: The loop's own stuck-detection step (DEL-R59, t-GH-729): a plain
+        #: callable the caller wires to the escalation policy, so dev-org
+        #: notices from its own log that it is stuck and calls in a stronger
+        #: engine. Anonymous to the core (ADR-DEV-012), and best-effort like
+        #: the merge pass: it runs once per cycle and a raising step is
+        #: journaled, never a reason the loop stops picking or delivering.
+        self.escalate = escalate
         self._clock = clock if clock is not None else time.monotonic
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
@@ -1036,6 +1052,7 @@ class BoardLoop:
         self._run_merge_pass()
         self._run_blockage_check()
         self._run_propose_splits()
+        self._run_escalate()
         candidates, chosen = self._select_candidate()
         if candidates is None:  # the look failed closed; leave it silent
             return 0
@@ -1136,6 +1153,25 @@ class BoardLoop:
             self._emit("loop.split_proposal_failed", {"error": str(error)})
         else:
             self._emit("loop.split_proposal", {"flags": str(result)})
+
+    def _run_escalate(self) -> None:
+        """Run the caller's stuck-detection step once per cycle, best-effort.
+
+        DEL-R59 (t-GH-729): dev-org notices from its own log when it is stuck
+        and calls in a stronger engine, before a person has to. The step is a
+        plain callable the caller wires to the escalation policy, so it is
+        anonymous to the core (ADR-DEV-012) and a raising step is journaled
+        and the cycle carries on: a stuck-repair session is a way to unstick
+        the loop, never a reason the loop cannot pick or deliver.
+        """
+        if self.escalate is None:
+            return
+        try:
+            result = self.escalate()
+        except Exception as error:  # noqa: BLE001 - a failed detection must not stop the loop
+            self._emit("loop.escalation_failed", {"error": str(error)})
+        else:
+            self._emit("loop.escalation", {"outcome": str(result)})
 
     def _sleep_with_tick(
         self,

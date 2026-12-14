@@ -12,9 +12,11 @@ proven without a live model.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org import service
 from dev_org.core.escalation import (
     ALREADY_RUNNING,
     DAILY_CAP_REACHED,
@@ -40,6 +42,8 @@ from dev_org.core.escalation import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    import pytest
+
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
 
 
@@ -62,7 +66,7 @@ def make_escalator(
     store: MemoryStateStore | None = None,
     policy: EscalationPolicy | None = None,
     usage_ok: Callable[[], bool] | None = None,
-    now: datetime | None = None,
+    now: datetime | Callable[[], datetime] | None = None,
 ) -> tuple[Escalator, list[str], MemoryStateStore]:
     """A test escalator whose start records each mandate; it never opens a session."""
     if started is None:
@@ -343,3 +347,76 @@ def test_state_round_trips_through_its_json_shape() -> None:
     default = EscalationState.from_dict(None)
     assert default.active is False
     assert default.started_count == 0
+
+
+# -- the service wiring: the loop's step reads the log and acts ------------
+
+
+def _write_trace(lines: list[dict[str, object]]) -> None:
+    """Append ``lines`` to the test's own trace, so the loop step reads them."""
+    trace = service.CONFIG_DIR / "follow.jsonl"
+    trace.parent.mkdir(parents=True, exist_ok=True)
+    with trace.open("a", encoding="utf-8") as handle:
+        for line in lines:
+            handle.write(json.dumps(line) + "\n")
+
+
+def _trace_record(event_type: str, *, task_id: str = "", minutes_ago: float = 0) -> dict[str, object]:
+    """One trace record dated ``minutes_ago`` from the real wall clock."""
+    return {
+        "event_type": event_type,
+        "task_id": task_id,
+        "occurred_at": (datetime.now(UTC) - timedelta(minutes=minutes_ago)).isoformat(),
+    }
+
+
+def test_the_loop_step_marks_a_repeated_failure_stuck_and_starts_one_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The loop's escalation step reads the log, notices a stuck case, and calls in a session.
+
+    The production engine start is replaced with a recording stand-in, so the
+    wiring (trace -> probe -> decision -> one session started) is proven
+    without a live model. The state records the active session, so a second
+    look starts no second session.
+    """
+    mandates: list[str] = []
+
+    def record_mandate(mandate: str) -> object:
+        mandates.append(mandate)
+        return None
+
+    monkeypatch.setattr(service, "_escalation_start_session", record_mandate)
+    _write_trace(
+        [
+            _trace_record("delivery.finished", task_id="t-GH-1305", minutes_ago=5),
+            _trace_record("delivery.finished", task_id="t-GH-1305", minutes_ago=15),
+            _trace_record("delivery.finished", task_id="t-GH-1305", minutes_ago=25),
+        ]
+    )
+    outcome = service._loop_escalate("roykollensvendsen/dev-org")()  # noqa: SLF001
+    assert outcome == STARTED
+    assert len(mandates) == 1
+    # The stand-in received the mandate charged with the evidence and the
+    # DEL-R59 instruction.
+    assert "repeated_failure" in mandates[0]
+    assert "1305" in mandates[0]
+    # The state records the active session, so one session runs at a time.
+    state = service._EscalationJsonStore().load()  # noqa: SLF001
+    assert state.active is True
+    assert state.started_count == 1
+    second = service._loop_escalate("roykollensvendsen/dev-org")()  # noqa: SLF001
+    assert second == ALREADY_RUNNING
+    assert len(mandates) == 1  # never a second while one runs
+
+
+def test_the_stuck_notice_reaches_the_operator_through_the_log() -> None:
+    """A stuck-repair start is journaled to the trace for the operator to read."""
+    trace = service.CONFIG_DIR / "follow.jsonl"
+    trace.parent.mkdir(parents=True, exist_ok=True)
+    with trace.open("w", encoding="utf-8"):
+        pass
+    service._escalation_start_session("find the cause and fix it")  # noqa: SLF001
+    text = trace.read_text(encoding="utf-8")
+    assert "escalation.started" in text
+    assert "find the cause and fix it" in text
