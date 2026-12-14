@@ -17,6 +17,7 @@ import json
 import pathlib
 import re
 import subprocess
+import sys
 from datetime import UTC, datetime
 
 import pytest
@@ -27,6 +28,7 @@ from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnkn
 from dev_org.cli import _loop_event_sink
 from dev_org.commands import health as health_mod
 from dev_org.commands import status as status_mod
+from dev_org.core import delivery as delivery_module
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import (
@@ -1757,7 +1759,8 @@ def test_the_pr_body_lists_each_criterion_with_its_evidence_line(
     assert "- [ ] 3. partial and budget results are stated plainly" in section
     assert section.count("Unknown: the engine left no report.") == 3
     assert "[x]" not in section
-    assert body.rstrip().endswith("Part of #268, which stays open.")
+    assert body.rstrip().endswith("Part of #268")
+    assert "which stays open." in body
 
 
 def _evidence_runner(
@@ -1839,7 +1842,8 @@ def test_a_claimed_criterion_stays_unticked_when_the_checks_fail_as_a_whole(
     assert "- [ ] 1. the evidence test passes" in body
     assert "Claimed: `test_evidence_passes` passed; the checks did not." in body
     assert body.splitlines()[0] == "Status: checks failed."
-    assert body.rstrip().endswith("Part of #77, which stays open.")
+    assert body.rstrip().endswith("Part of #77")
+    assert "which stays open." in body
     assert "Closes GH-77" not in body
 
 
@@ -1869,7 +1873,8 @@ def test_a_delivery_is_not_complete_while_a_criterion_is_not_checked(workspace: 
     assert "- [ ] 1. the evidence test passes" in body
     assert "Not met: `test_evidence_passes` failed." in body
     assert body.splitlines()[0] == "Status: criteria not checked."
-    assert body.rstrip().endswith("Part of #77, which stays open.")
+    assert body.rstrip().endswith("Part of #77")
+    assert "which stays open." in body
 
 
 def test_a_criterion_with_no_named_test_reads_not_met(workspace: pathlib.Path) -> None:
@@ -3369,3 +3374,43 @@ def test_finish_merged_refuses_a_not_complete_record(workspace: pathlib.Path) ->
             outcome=outcome,
         )
     assert finish.closed == []
+
+
+def test_a_draft_body_with_failed_checks_passes_the_pr_body_check() -> None:
+    """A draft whose local checks failed must still open, so its PR can be seen.
+
+    On 13 and 14 December every such draft was refused by dev-org's own body
+    check: its ``Part of`` line carried words after the number, and the checks'
+    raw output lines ended mid-sentence. The delivery then ended with nothing
+    to show. Both pieces must pass the rules the body is checked against.
+    """
+    import importlib.util  # noqa: PLC0415 - the script is loaded only here
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(root / "scripts"))
+    spec = importlib.util.spec_from_file_location("check_pr_body", root / "scripts" / "check_pr_body.py")
+    assert spec is not None
+    assert spec.loader is not None
+    check = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(check)
+
+    part_of = delivery_module._part_of_line("GH-777")  # noqa: SLF001 - the line the rules read
+    assert any(check.ISSUE_LINE.match(line.strip()) for line in part_of.splitlines())
+    checked = delivery_module._checked_text(  # noqa: SLF001 - the part the rules read
+        {
+            "results": [
+                {
+                    "command": "uv run --all-extras dev-org check",
+                    "passed": False,
+                    "tail": [
+                        "warning: `VIRTUAL_ENV=/home/roy/dev-org-natt/.venv` does not",
+                        "error: the checks failed",
+                        "  why:  one of the gates exited non-zero",
+                    ],
+                }
+            ],
+            "budget_s": 1800,
+        },
+        "1be4a95ea0f8",
+    )
+    assert check.broken_lines("## How it was checked\n" + checked + "\n\n" + part_of) == []
