@@ -433,12 +433,16 @@ def test_ctrl_c_in_a_watch_command_ends_quietly_within_the_log_follow() -> None:
             # sleeps on the interval (the concrete bug), never during the
             # interpreter's start-up. stdout carrying data is the moment the
             # follow is up: it prints its summary the instant its first
-            # refresh finishes, then sleeps. A bounded wait keeps the test
-            # fast; if the command exits early the assert below names it.
-            select.select([proc.stdout], [], [], 20.0)
+            # refresh finishes, then sleeps. The bound is the module's own
+            # command timeout (t-GH-836): a freshly spawned dev-org takes
+            # that long to start and exit under the full parallel suite's
+            # load, so a tighter fixed bound failed the test there while the
+            # same run passed anywhere else. The assert below still names a
+            # command that exits early.
+            select.select([proc.stdout], [], [], COMMAND_TIMEOUT_S)
             if proc.poll() is None:
                 proc.send_signal(signal.SIGINT)
-                _out, err = proc.communicate(timeout=20)
+                _out, err = proc.communicate(timeout=COMMAND_TIMEOUT_S)
             else:
                 proc.communicate()
         finally:
