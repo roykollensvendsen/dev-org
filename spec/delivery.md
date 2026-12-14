@@ -299,6 +299,32 @@ page's catalogue with the change that builds this rule. Today: each
 failure counts against its own issue, so an engine that is down spends the
 attempts of issue after issue (#646).
 
+**DEL-R62** `target` The local checks must run as the repository's own
+checks on GitHub run: with the same optional parts installed, and with no
+test reading the operator's own folders or settings. A test proves both:
+it compares how the two install the project, and it fails when a test
+reaches a file in the operator's folders. Today: on the night of 13 to 14
+December the local checks left out an optional part that dev-org needs to
+start, and two tests read the operator's settings. So the local checks
+failed for every delivery while the same work passed on GitHub, and
+nothing merged for five hours.
+
+**DEL-R63** `target` When the local checks fail, the record names the check
+that failed and, for tests, the tests that failed with their first error
+line, as `local checks: 2 tests failed` in DEL-E12. Today: the record says
+only "one of the gates exited non-zero", so finding the cause took hours.
+
+**DEL-R64** `target` Local checks that fail the same way for every issue must
+pause the loop, as DEL-R46 does for an engine. When attempts on two
+different issues in a row end `FAILED` with the reason
+`local_checks_failed` and the same failing test, and that test passes on
+the main branch's own checks on GitHub, the loop writes `LOOP PAUSED` with
+the reason `checks_broken` and the test's name, and starts no third. Those
+failures do not count against their issues (DEL-R14). The code
+`checks_broken` joins the log page's catalogue with the change that builds
+this rule. Today: each such failure counts against its issue, and the loop
+goes on to the next.
+
 **DEL-R49** `target` A hub check that fails while the loop runs must pause
 the loop, not refuse one issue after another (DEL-R33). The loop writes `LOOP
 PAUSED` with the reason `not_set_up`, the `MISSING` line of `dev-org doctor`
