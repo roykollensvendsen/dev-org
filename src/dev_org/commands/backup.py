@@ -1,0 +1,219 @@
+"""The ``backup`` command: store the durable log's history for a week (t-GH-276).
+
+``dev-org backup`` runs the existing backup service over the durable log
+store (the PostgreSQL database that holds the loop's events, attempts and
+sessions) and writes a dated dump under dev-org's state folder. Every run
+keeps the last seven dumps and then deletes the older ones, and appends a
+``store.backed_up`` event naming the dump and its size, so a morning report
+can see that the night's backup ran and how big it was. The night watch runs
+the command once a day.
+
+When the backup fails the reason is written to the same event trace
+(``follow.jsonl``) and to the night watch's own log with the word that
+explains the failure, instead of passing silently, so a lost night is a line
+somebody reads, not a gap nobody saw. The command is a hub-only operation: on
+a node or a session context without believable hub credentials it refuses
+before touching anything, exactly as the live store reads do (issue #211).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from dev_org import cli_shell, service
+from dev_org.state import BackupError, BackupService, forms
+from dev_org.state.models import Event
+
+if TYPE_CHECKING:
+    import argparse
+
+#: How many dated dumps the state folder keeps, newest first (t-GH-276).
+KEEP = 7
+#: The event type this command writes after a successful backup.
+BACKED_UP_EVENT = "store.backed_up"
+#: The event type this command writes (and the watch logs) on a failed backup.
+BACKUP_FAILED_EVENT = "store.backup_failed"
+#: The organization and project the loop's own bookkeeping events use (A28).
+_ORGANIZATION_ID = "o-1"
+_PROJECT_ID = "p-1"
+
+#: The name under the state folder where dated dumps live.
+_BACKUP_DIR = "store-backups"
+#: The dump filename shape, with the moment it was taken, so a lexicographic
+#: sort is also chronological and the retention is just ``keep the newest K``.
+_DUMP_PATTERN = "store-%Y%m%d-%H%M%S.dump"
+
+
+def _dsn() -> str:
+    """The durable store's connection string, as every hub command reads it."""
+    return os.environ.get("DEVORG_PG_DSN", service.DEFAULT_HUB_DSN)
+
+
+def backup(args: argparse.Namespace) -> int:
+    """Run one backup of the durable store and keep the newest seven dumps.
+
+    ``dev-org backup`` reads the durable log's connection string the way the
+    other hub commands do, writes a dated dump under the state folder, deletes
+    every dump but the newest seven, and journals a ``store.backed_up`` event
+    naming the file and its size. A failed backup journals the reason to the
+    trace and the night watch's log instead of passing silently. The password
+    in the connection string never reaches a tool's command line; it is
+    carried in a mode 600 password file. Exits 1 on failure and 3 when the
+    hub credentials are not believable.
+    """
+    del args
+    if not service.hub_credentialed():
+        raise cli_shell.unreachable(
+            "the durable log cannot be reached",
+            why="backup is a hub operation and these credentials do not reach the store",
+            next_step="run backup on the hub",
+        )
+    directory = _backup_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / datetime.now(UTC).strftime(_DUMP_PATTERN)
+    pgpass = directory / f".{path.name}.pgpass"
+    try:
+        backup_service = BackupService()
+        pgpass_path = backup_service.write_pgpass(dsn=_dsn(), path=pgpass)
+        file = backup_service.backup(dsn=_dsn(), path=path, pgpass_file=pgpass_path)
+        size = Path(file).stat().st_size
+    except (BackupError, OSError) as error:
+        _report_failure(error)
+        _prune(directory)
+        raise cli_shell.failed(
+            "the backup failed",
+            why=str(error),
+            next_step="dev-org doctor",
+        ) from None
+    finally:
+        _remove_pgpass(pgpass)
+    _journal_backed_up(path=path, size=size)
+    _prune(directory)
+    kept = _kept(directory)
+    cli_shell.result(f"stored {path.name} ({size} bytes); kept the newest {kept} dump(s)")
+    return int(cli_shell.Exit.OK)
+
+
+def _backup_dir(root: Path | None = None) -> Path:
+    """The folder dated dumps live in: under the shared state folder."""
+    return (root or forms.state_dir()) / _BACKUP_DIR
+
+
+def _prune(directory: Path) -> None:
+    """Delete every dump but the newest :data:`KEEP`, oldest first."""
+    kept = _kept(directory)
+    for old in kept[KEEP:]:
+        try:
+            old.unlink()
+        except OSError:
+            continue
+
+
+def _kept(directory: Path) -> list[Path]:
+    """The dated dumps in ``directory``, newest first (the retention order)."""
+    try:
+        dumps = [p for p in directory.glob("store-*.dump") if p.is_file()]
+    except OSError:
+        return []
+    return sorted(dumps, key=lambda p: p.name, reverse=True)
+
+
+def _remove_pgpass(path: Path) -> None:
+    """Drop the mode 600 password file when it was written."""
+    try:
+        path.unlink()
+    except OSError:
+        return
+
+
+def _journal_backed_up(*, path: Path, size: int) -> None:
+    """Append the ``store.backed_up`` event to the trace and the durable store.
+
+    Best-effort, like every bookkeeping write in the loop (A28): a trace or
+    durable-store failure never fails the backup that already made its dump.
+    The event names the file and its size so a report can say the night's
+    backup ran and how big it was.
+    """
+    record: dict[str, object] = {
+        "event_type": BACKED_UP_EVENT,
+        "task_id": "",
+        "title": "",
+        "source": "dev-org-backup",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {"file": path.name, "size": size},
+    }
+    _append_trace(record)
+    store = service._durable_store()
+    if store is None:
+        return
+    try:
+        store.append_event(_as_event(record))
+    except Exception:  # noqa: BLE001 - a durable-log write never fails the backup
+        return
+
+
+def _report_failure(error: BaseException) -> None:
+    """Write the failure's reason to the trace and the night watch's log.
+
+    A backup that fails must not pass silently: the trace gets a
+    ``store.backup_failed`` event with the reason, and the night watch's own
+    log (the file its ``log`` function appends) gets the same line so the
+    morning report that reads the watch log names it.
+    """
+    message = str(error) or error.__class__.__name__
+    record: dict[str, object] = {
+        "event_type": BACKUP_FAILED_EVENT,
+        "task_id": "",
+        "title": "",
+        "source": "dev-org-backup",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {"error": message},
+    }
+    _append_trace(record)
+    watch_log = service.CONFIG_DIR / "night-watch.log"
+    try:
+        with watch_log.open("a", encoding="utf-8") as handle:
+            handle.write(f"{datetime.now(UTC).strftime('%H:%M:%S')} backup failed: {message}\n")
+    except OSError:
+        return
+
+
+def _append_trace(record: dict[str, object]) -> None:
+    """Append one record to the ``follow.jsonl`` trace, best effort."""
+    trace = service.CONFIG_DIR / "follow.jsonl"
+    try:
+        with trace.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record) + "\n")
+    except OSError:
+        return
+
+
+def _as_event(record: dict[str, object]) -> Event:
+    """One durable Event for a trace record the command wrote itself.
+
+    The id is a fresh uuid so two failures or successful dumps never collide;
+    the source and the organisation/project ids match the loop's own
+    bookkeeping events (A28).
+    """
+    occurred = record.get("occurred_at")
+    occurred_at = datetime.fromisoformat(str(occurred)) if occurred else datetime.now(UTC)
+    payload = record.get("payload")
+    return Event(
+        id=f"ev-{uuid.uuid4().hex[:12]}",
+        event_type=str(record.get("event_type") or "task.progress"),
+        organization_id=_ORGANIZATION_ID,
+        project_id=_PROJECT_ID,
+        task_id=str(record.get("task_id") or "") or None,
+        source=str(record.get("source") or "dev-org-backup"),
+        occurred_at=occurred_at,
+        recorded_at=occurred_at,
+        payload=payload if isinstance(payload, dict) else {},
+    )
+
+
+__all__ = ["BACKED_UP_EVENT", "BACKUP_FAILED_EVENT", "KEEP", "backup"]

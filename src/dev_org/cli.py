@@ -23,6 +23,7 @@ from dev_org.commands import answer as _answer
 from dev_org.commands import approve as _approve
 from dev_org.commands import attach as _attach
 from dev_org.commands import audit as _audit
+from dev_org.commands import backup as _backup
 from dev_org.commands import check as _check
 from dev_org.commands import compare as _compare
 from dev_org.commands import completion as _completion
@@ -79,6 +80,7 @@ COMMANDS: tuple[str, ...] = (
     "approve",
     "attach",
     "audit",
+    "backup",
     "check",
     "compare",
     "completion",
@@ -128,6 +130,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "approve": _approve.approve,
     "attach": _attach.attach,
     "audit": _audit.audit,
+    "backup": _backup.backup,
     "check": _check.check,
     "compare": _compare.compare,
     "completion": _completion.completion,
@@ -177,6 +180,7 @@ answer = _answer.answer
 approve = _approve.approve
 attach = _attach.attach
 audit = _audit.audit
+backup = _backup.backup
 check = _check.check
 compare = _compare.compare
 completion = _completion.completion
