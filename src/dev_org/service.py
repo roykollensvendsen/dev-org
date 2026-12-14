@@ -70,8 +70,8 @@ from dev_org.core.delivery import (
     DeliveryRunner,
     EngineAdapter,
     branch_for_pick,
-    default_worktrees_root,
     default_workspace,
+    default_worktrees_root,
     delivery_branch,
     delivery_identity,
     ensure_delivery_workspace,
@@ -3842,8 +3842,11 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
             return _refuse_delivery(("error", "why", "next"), refusal)
     app_id = _read_key("GITHUB_APP_ID")
     if not app_id or not PEM_FILE.exists():
-        missing = [name for name, present in (("GITHUB_APP_ID", bool(app_id)), (PEM_FILE.name, PEM_FILE.exists())) if not present]
-        _journal_delivery_ended(external_id, f"the GitHub App credential is missing: {', '.join(missing)}")
+        names = (("GITHUB_APP_ID", bool(app_id)), (PEM_FILE.name, PEM_FILE.exists()))
+        missing = [name for name, present in names if not present]
+        _journal_delivery_ended(
+            external_id, f"the GitHub App credential is missing: {', '.join(missing)}"
+        )
         if not app_id:
             print("dev-org deliver: GITHUB_APP_ID is missing from ~/.config/dev-org/keys.env")  # noqa: T201
         if not PEM_FILE.exists():

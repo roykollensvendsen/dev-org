@@ -131,9 +131,9 @@ def ensure_delivery_workspace(workspace: pathlib.Path, remote: str) -> bool:
         # Broken: present but not a git repository (the 11.12 worktrees whose
         # git link pointed into a lost checkout). Move it aside, never delete
         # it, then clone fresh in its place.
-        aside = pathlib.Path(f"{workspace}.broken-{datetime.now():%Y%m%d-%H%M%S}")
+        aside = pathlib.Path(f"{workspace}.broken-{datetime.now(UTC):%Y%m%d-%H%M%S}")
         try:
-            os.replace(str(workspace), str(aside))
+            workspace.replace(aside)
         except OSError as error:
             message = f"the broken delivery checkout cannot be moved aside: {error}"
             raise DeliveryError(message) from None
