@@ -369,7 +369,7 @@ def test_backup_and_restore_command_lines_carry_no_password(monkeypatch: pytest.
     so a regression that places the password on the command line fails here.
     """
     service = BackupService(runner=["docker", "exec", CONTAINER])
-    dsn = "host=localhost port=5433 dbname=devorg user=postgres password=supersecret"
+    dsn = "host=localhost port=5433 dbname=pilot user=postgres password=supersecret"
     captured: list[list[str]] = []
 
     def fake_run(command, **_):
