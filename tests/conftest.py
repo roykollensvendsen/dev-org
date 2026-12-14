@@ -210,6 +210,16 @@ def the_operators_loop_is_left_alone(
     config = root / "config" / "dev-org"
     config.mkdir(parents=True)
     monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config.parent))
+    # The surrounding attempt sandbox names the two folders outright through
+    # DEVORG_STATE_DIR / DEVORG_CONFIG_DIR (issue #647), and state_dir() and
+    # config_dir() prefer those over the XDG_* homes set above, so every test
+    # shares the sandbox's single state folder. A parallel or shuffled run then
+    # collides on the same files (the generations/current link is one such
+    # shared target, issue #836). Clear both names so each test's XDG_* homes
+    # win, exactly as they do in a shell that never entered the sandbox.
+    monkeypatch.delenv(forms.STATE_DIR_ENV, raising=False)
+    monkeypatch.delenv(forms.CONFIG_DIR_ENV, raising=False)
     monkeypatch.setattr(service, "STOP_MARKER", forms.loop_stop_path(state / "dev-org"))
     monkeypatch.setattr(service, "CONFIG_DIR", config)
     # Without DEVORG_PG_DSN the durable sinks fall back to the hub's default
