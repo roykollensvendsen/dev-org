@@ -119,11 +119,12 @@ def test_a_commit_in_a_linked_worktree_is_allowed(tmp_path):
 def test_a_commit_in_a_clone_on_a_delivery_branch_is_allowed(tmp_path):
     """A clone on a delivery branch is a delivery working copy, not the main checkout.
 
-    The runner's delivery clone (`/tmp/opencode/dev-org-delivery`) has a
-    directory ``.git`` exactly like the main checkout, but it sits on a
-    delivery branch. Refusing it would block every delivery (the failure this
-    hook caused on t-GH-260): the hook must allow a directory-``.git`` that is
-    not on ``main``, and refuse only the main checkout on its main branch.
+    The runner's delivery clone (the shared checkout dev-org keeps in its state
+    folder) has a directory ``.git`` exactly like the main checkout, but it
+    sits on a delivery branch. Refusing it would block every delivery (the
+    failure this hook caused on t-GH-260): the hook must allow a
+    directory-``.git`` that is not on ``main``, and refuse only the main
+    checkout on its main branch.
     """
     root = tmp_path / "clone"
     root.mkdir()

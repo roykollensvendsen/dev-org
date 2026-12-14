@@ -40,9 +40,10 @@ if TYPE_CHECKING:
 #: The repository doctor checks, as ``status`` and ``next`` name it.
 REPO = "roykollensvendsen/dev-org"
 
-#: The workspace deliveries run from: the shared main working copy the
-#: delivery entry defaults to (service's ``--workspace`` default).
-DEFAULT_WORKSPACE = "/tmp/opencode/dev-org-delivery"  # noqa: S108 - the delivery entry's own default
+#: The checkout deliveries run from: the state folder's clone of the repository,
+#: the delivery entry's own default (outside /tmp, which is why it survives a
+#: reboot or clean-up, t-GH-848).
+DEFAULT_WORKSPACE = service.default_workspace()
 
 #: The checks DEL-E2 names, in the page's order.
 CHECK_NAMES: tuple[str, ...] = (
