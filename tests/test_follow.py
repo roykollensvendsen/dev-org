@@ -121,3 +121,31 @@ def test_follow_is_the_alias_of_log_and_warns_once(tmp_path, monkeypatch, capsys
     assert "picked" in captured.out
     # The old name's view is the log view for that issue.
     assert "one" in captured.out
+
+
+def test_the_loop_merge_pass_reaches_the_log_store(tmp_path, monkeypatch) -> None:
+    """A merge decision the loop's own pass writes reaches the log store.
+
+    The loop runs its own merge step each round (t-GH-462); a pull request it
+    merges is written as one ``pr.merged`` event. That event must reach the
+    log store ``dev-org log`` reads, so the log page says what the merge pass
+    did — the operator's reason for reading the log in the first place
+    (t-GH-726). The merge hands the number as text; the page keeps it as a
+    number.
+    """
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
+    sink = service._merge_event_sink()  # noqa: SLF001 - the loop's merge pass
+    sink(
+        "pr.merged",
+        {
+            "pr": "733",
+            "merge_commit": "abcdef0123456789abcdef0123456789abcdef01",
+            "by": "dev-org",
+            "rule": "green_complete_unprotected",
+        },
+    )
+
+    records = service.log_store().read_all()
+    assert [record.event_type for record in records] == ["pr.merged"]
+    assert records[0].payload["pr"] == 733
+    assert records[0].payload["merge_commit"] == "abcdef0123456789abcdef0123456789abcdef01"

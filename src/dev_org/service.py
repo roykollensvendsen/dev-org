@@ -595,6 +595,11 @@ def _log_record_for(record: dict[str, object]) -> LogRecord | None:  # noqa: C90
         )
     if target == "pr.merged":
         pr = payload.get("pr")
+        # The loop's own merge pass hands the number as text, the delivery as
+        # an integer; both are kept as a number when numeric, never guessed.
+        if isinstance(pr, str):
+            number = pr.removeprefix("GH-").removeprefix("#")
+            pr = int(number) if number.isdigit() else pr
         commit = payload.get("merge_commit")
         if not isinstance(pr, int) or not isinstance(commit, str):
             return None
@@ -803,27 +808,34 @@ def _loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
 
 
 def _merge_event_sink() -> Callable[[str, dict[str, object]], None]:
-    """Append merge decisions to the same trace ``dev-org follow`` reads."""
+    """Append merge decisions to the same trace ``dev-org follow`` reads.
+
+    The loop's own merge pass (t-GH-462) journals its decisions through this
+    sink. Each record is written to the ``follow.jsonl`` trace and, like the
+    loop's own events, forwarded to the log store ``dev-org log`` reads, so
+    the log page says what the merge pass did (t-GH-726). Best-effort: a
+    trace or log write failure never fails the merge.
+    """
     trace = CONFIG_DIR / "follow.jsonl"
+    log = _log_store_writer()
 
     def sink(event_type: str, payload: dict[str, object]) -> None:
+        record = {
+            "event_type": event_type,
+            "task_id": "",
+            "source": "dev-org-merge",
+            "occurred_at": datetime.now(UTC).isoformat(),
+            "payload": payload,
+        }
         try:
             trace.parent.mkdir(parents=True, exist_ok=True)
             with trace.open("a", encoding="utf-8") as handle:
-                handle.write(
-                    json.dumps(
-                        {
-                            "event_type": event_type,
-                            "task_id": "",
-                            "source": "dev-org-merge",
-                            "occurred_at": datetime.now(UTC).isoformat(),
-                            "payload": payload,
-                        }
-                    )
-                    + "\n"
-                )
+                handle.write(json.dumps(record) + "\n")
         except OSError:
             return
+        # The same decision reaches the log store `dev-org log` reads
+        # (t-GH-726); best-effort, like every observation write.
+        log(record)
 
     return sink
 
