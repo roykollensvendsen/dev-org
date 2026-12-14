@@ -503,7 +503,7 @@ def _record_moment(value: object) -> datetime | None:
     """One trace record's ``occurred_at`` as a datetime, or None."""
     try:
         return datetime.fromisoformat(str(value)) if value else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -523,7 +523,8 @@ def _log_record_for(record: dict[str, object]) -> LogRecord | None:  # noqa: C90
     target = _LOG_EVENT_MAP.get(event_type)
     if target is None or event_type == "task.progress":
         return None
-    payload = record.get("payload") if isinstance(record.get("payload"), dict) else {}
+    raw_payload = record.get("payload")
+    payload: dict[str, object] = raw_payload if isinstance(raw_payload, dict) else {}
     issue = _issue_from_task(str(record.get("task_id") or ""))
     at = _record_moment(record.get("occurred_at"))
     if target == "delivery.picked":
