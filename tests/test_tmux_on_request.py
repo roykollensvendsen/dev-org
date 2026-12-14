@@ -24,6 +24,7 @@ import subprocess
 import pytest
 
 from dev_org import cli
+from dev_org import service as _service
 from dev_org.commands import attach as _attach_cmd
 from dev_org.core.tmux_sessions import TmuxSessions
 
@@ -106,10 +107,11 @@ def _bind_delivery(cli_, isolated_tmux, monkeypatch, tmp_path) -> None:
     see it. A live delivery's follow keeps the pane alive, so the test emulates
     one with a command that outlives the assertion (TMUX-R32).
     """
+    del cli_  # the helpers under test resolve their names from service, not the cli re-export
     bound = _bound(isolated_tmux)
-    monkeypatch.setattr(cli_, "CONFIG_DIR", tmp_path)
-    monkeypatch.setattr(cli_, "TmuxSessions", lambda **kw: TmuxSessions(run=bound, **kw))
-    monkeypatch.setattr(cli_, "_tmux_view_command", lambda _row: "sleep 30")
+    monkeypatch.setattr(_service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(_service, "TmuxSessions", lambda **kw: TmuxSessions(run=bound, **kw))
+    monkeypatch.setattr(_service, "_tmux_view_command", lambda _row: "sleep 30")
 
 
 def test_delivery_makes_no_tmux_then_its_after_attach(isolated_tmux, tmp_path, monkeypatch) -> None:
@@ -142,8 +144,8 @@ def test_loop_tick_opens_nothing_until_asked_and_reopens(isolated_tmux, tmp_path
     is open, and (after the operator closes ``devorg``) lays nothing again.
     """
     _bind_delivery(cli, isolated_tmux, monkeypatch, tmp_path)
-    monkeypatch.setattr(cli, "_tmux_server_up", lambda: True)  # the private server is up
-    monkeypatch.setattr(cli, "_tmux_tick_issues", lambda: [95])  # #95 would carry a window
+    monkeypatch.setattr(_service, "_tmux_server_up", lambda: True)  # the private server is up
+    monkeypatch.setattr(_service, "_tmux_tick_issues", lambda: [95])  # #95 would carry a window
 
     cli._tmux_tick()  # noqa: SLF001 - direct helper test
     assert _session_names(isolated_tmux) == {"probe"}  # the loop opened nothing
