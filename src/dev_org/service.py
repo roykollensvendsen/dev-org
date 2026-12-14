@@ -820,7 +820,7 @@ def _merge_event_sink() -> Callable[[str, dict[str, object]], None]:
     log = _log_store_writer()
 
     def sink(event_type: str, payload: dict[str, object]) -> None:
-        record = {
+        record: dict[str, object] = {
             "event_type": event_type,
             "task_id": "",
             "source": "dev-org-merge",
