@@ -21,12 +21,14 @@ whether the caller is the CLI, a scheduled watch, or a test double.
 from __future__ import annotations
 
 import dataclasses
+from datetime import UTC, datetime, timedelta
 
 from dev_org.core.merge import (
     MergeGateway,
     MergePolicy,
     MergeService,
     MergeState,
+    MergeStateStore,
     PullRequest,
     autonomous_classes_from_env,
     default_merge_policy,
@@ -52,6 +54,9 @@ def _pr(**overrides: object) -> PullRequest:
         "required_reviews": 0,
         "review_present": True,
         "approvals": 1,
+        # Far in the past, so a test that checks staleness sees it as stale
+        # without pinning the service clock (t-GH-829).
+        "updated_at": "2020-01-01T00:00:00Z",
     }
     base.update(overrides)
     return PullRequest(**base)  # type: ignore[arg-type]
@@ -607,6 +612,164 @@ def test_a_partial_pr_with_no_release_gateway_is_skipped_not_released() -> None:
 
     assert decision.action == "skip"
     assert "never armed" in decision.reason
+
+
+# -- a stale partial is released only after the bound, a live one never (t-GH-829) --
+
+
+_RELEASE_NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
+
+
+def _bound_service(gateway: MergeGateway, *, now: datetime, bound_s: int, store=None):
+    """A release-capable merge service with a pinned clock and stale bound."""
+    return MergeService(
+        gateway=gateway,
+        policy=MergePolicy(
+            require_branch_protection=False,
+            stale_draft_bound_s=bound_s,
+        ),
+        shadow_rounds=0,
+        state=store.load() if store is not None else None,
+        store=store,
+        now=lambda: now,
+    )
+
+
+def test_a_stale_partial_is_released_only_once_the_bound_is_passed() -> None:
+    """AC1: a partial draft with no advancement past the bound is released.
+
+    The release is the backstop that never lets a stale partial freeze its own
+    issue (BH3): its work is tagged, the draft closed, and the branch claim
+    removed so the issue is pickable again. Before the bound the same draft is
+    left alone; only once its ``updated_at`` ages past the bound does it
+    release.
+    """
+    service = _bound_service(_ReleasingGateway(), now=_RELEASE_NOW, bound_s=24 * 60 * 60)
+    stale = _pr(
+        draft=True,
+        partial=True,
+        branch="devorg-t-GH-829-fix",
+        updated_at=(_RELEASE_NOW - timedelta(hours=25)).isoformat(),
+    )
+
+    assert service.evaluate(stale).action == "release"
+
+
+def test_a_partial_that_moved_within_the_bound_is_never_released() -> None:
+    """AC2: a partial draft that advanced inside the bound is left for its delivery.
+
+    A delivery still committing (or just re-picked or un-drafted) has an
+    ``updated_at`` inside the bound, so the whole point of the bound is to
+    protect it: releasing it now would discard live work. Only silence past the
+    bound earns a release.
+    """
+    service = _bound_service(_ReleasingGateway(), now=_RELEASE_NOW, bound_s=60 * 60)
+    live = _pr(
+        draft=True,
+        partial=True,
+        branch="devorg-t-GH-829-fix",
+        updated_at=(_RELEASE_NOW - timedelta(minutes=10)).isoformat(),
+    )
+
+    decision = service.evaluate(live)
+
+    assert decision.action == "skip"
+    assert "stale bound" in decision.reason
+
+
+def test_a_ready_draft_that_is_not_partial_is_never_released() -> None:
+    """AC2: a ready draft is left for its own un-draft/merge, never released.
+
+    A draft whose work is complete (not partial) is waiting only on the
+    un-draft/merge flow (GIT-R20), however old it is. The stale bound only ever
+    touches *partial* drafts; taking a ready draft's branch off would discard
+    work that is about to merge.
+    """
+    service = _bound_service(_ReleasingGateway(), now=_RELEASE_NOW, bound_s=10)
+    ready = _pr(
+        draft=True,
+        partial=False,
+        branch="devorg-t-GH-829-fix",
+        updated_at=(_RELEASE_NOW - timedelta(days=5)).isoformat(),
+    )
+
+    decision = service.evaluate(ready)
+
+    assert decision.action == "skip"
+    assert "un-draft" in decision.reason
+
+
+def test_a_partial_with_an_unknown_updated_at_is_never_released() -> None:
+    """AC2: the backstop cannot guess staleness, so an unknown age is left alone.
+
+    ``updated_at`` is the bound's only evidence of activity. When a caller
+    cannot answer it, dev-org treats the draft as still live rather than release
+    a delivery it cannot prove has stopped.
+    """
+    service = _bound_service(_ReleasingGateway(), now=_RELEASE_NOW, bound_s=10)
+    partial = _pr(draft=True, partial=True, branch="devorg-t-GH-829-fix", updated_at="")
+
+    assert service.evaluate(partial).action == "skip"
+
+
+def test_the_stale_release_is_idempotent_across_a_restart(tmp_path) -> None:
+    """AC3: a released stale draft is never released again after a restart.
+
+    The bound and the release live in the durable merge state, so a fresh
+    service reading the same store (a restart) sees the PR as already released
+    and the gateway's one release effect is not repeated. A genuinely new draft
+    for the same issue has a new number and is still eligible.
+    """
+    store = MergeStateStore(tmp_path / "merge-state.json")
+    gateway = _ReleasingGateway()
+    stale = _pr(
+        draft=True,
+        partial=True,
+        branch="devorg-t-GH-829-fix",
+        updated_at=(_RELEASE_NOW - timedelta(hours=2)).isoformat(),
+    )
+    bound_s = 60 * 60
+
+    first = _bound_service(gateway, now=_RELEASE_NOW, bound_s=bound_s, store=store)
+    assert first.run_once([stale]).action == "release"
+
+    restarted = _bound_service(gateway, now=_RELEASE_NOW, bound_s=bound_s, store=store)
+    decision = restarted.evaluate(stale)
+
+    assert decision.action == "skip"
+    assert "already released" in decision.reason
+    assert len(gateway.released) == 1  # the release effect happened exactly once
+
+
+def test_a_stale_release_is_recorded_to_the_trace() -> None:
+    """AC1: the release surfaces in the trace, so the report can name it.
+
+    AC1 asks that the release be visible in the trace and the morning report.
+    The pass emits a ``merge.released`` event naming the PR, the issue, and the
+    tag, which is the event the report reads.
+    """
+    events: list[tuple[str, dict[str, object]]] = []
+    gateway = _ReleasingGateway()
+    service = MergeService(
+        gateway=gateway,
+        policy=MergePolicy(require_branch_protection=False, stale_draft_bound_s=60 * 60),
+        shadow_rounds=0,
+        on_event=lambda event_type, payload: events.append((event_type, payload)),
+        now=lambda: _RELEASE_NOW,
+    )
+    stale = _pr(
+        draft=True,
+        partial=True,
+        branch="devorg-t-GH-829-fix",
+        updated_at=(_RELEASE_NOW - timedelta(hours=2)).isoformat(),
+    )
+
+    assert service.run_once([stale]).action == "release"
+
+    released = [payload for event_type, payload in events if event_type == "merge.released"]
+    assert len(released) == 1
+    assert released[0]["issue"] == "829"
+    assert released[0]["tag"] == gateway.tag
 
 
 # -- a pulled-through merge writes exactly one pr.merged (t-GH-733) -----------
