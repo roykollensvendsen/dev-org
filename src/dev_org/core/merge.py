@@ -257,7 +257,7 @@ class MergePolicy:
     needs. ``merge_identity`` is the only actor that may arm auto-merge; it
     must not appear in ``implementers``. ``require_branch_protection`` makes
     the service refuse to arm when the adapter reports that required checks
-    or strict up-to-date are missing.
+    are missing; strict up-to-date is no longer required (owner, 14.12).
     """
 
     required_reviews: Mapping[str, int] = field(default_factory=lambda: {"low": 0, "medium": 0, "high": 1})
@@ -721,10 +721,15 @@ class MergeService:
                     "a PR that changes a protected class waits for the operator and is never armed",
                     pr.number,
                 )
-        if self.policy.require_branch_protection and not (pr.required_checks and pr.strict_up_to_date):
+        # Required checks must be configured on main, so a red pull request
+        # is never merged. The "up to date with main" rule is not required:
+        # the owner turned it off on 14.12 so green pull requests merge one
+        # after another without being rebased and tested again in turn. The
+        # tests on main catch a combination that breaks.
+        if self.policy.require_branch_protection and not pr.required_checks:
             return MergeDecision(
                 "skip",
-                "required checks and strict up-to-date branch protection are not both configured",
+                "required checks are not configured as branch protection on main",
                 pr.number,
             )
         if pr.risk not in RISK_ORDER:
