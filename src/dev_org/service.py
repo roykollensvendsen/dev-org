@@ -3482,9 +3482,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     #: the trace. A named --workspace is the caller's own and is never touched.
     if not getattr(args, "workspace", None):
         try:
-            recreated = ensure_delivery_workspace(
-                workspace, remote=_delivery_clone_remote(args.repo)
-            )
+            recreated = ensure_delivery_workspace(workspace, remote=_delivery_clone_remote(args.repo))
         except DeliveryError as error:
             _journal_delivery_ended(external_id, str(error))
             print(f"dev-org {_verb(args)}: {error}")  # noqa: T201
@@ -3589,9 +3587,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     if not app_id or not PEM_FILE.exists():
         names = (("GITHUB_APP_ID", bool(app_id)), (PEM_FILE.name, PEM_FILE.exists()))
         missing = [name for name, present in names if not present]
-        _journal_delivery_ended(
-            external_id, f"the GitHub App credential is missing: {', '.join(missing)}"
-        )
+        _journal_delivery_ended(external_id, f"the GitHub App credential is missing: {', '.join(missing)}")
         if not app_id:
             print("dev-org deliver: GITHUB_APP_ID is missing from ~/.config/dev-org/keys.env")  # noqa: T201
         if not PEM_FILE.exists():
