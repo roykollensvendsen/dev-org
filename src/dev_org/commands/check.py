@@ -48,7 +48,10 @@ def check(args: argparse.Namespace) -> int:
         # criterion's evidence line to the test that proves it. The directory
         # is gitignored and created on the spot; a missing directory would
         # otherwise make pytest refuse the junitxml path.
-        gates.append(f"mkdir -p .devorg && uv run pytest -q --junitxml={_JUNIT_XML}")
+        # The suite runs in parallel on half the machine's cores (#837), so two
+        # deliveries side by side share it; serial, it took 13-15 of a
+        # delivery's 30 minutes. DEVORG_TEST_WORKERS overrides the count.
+        gates.append(f"mkdir -p .devorg && uv run pytest -q -n {_test_workers()} --junitxml={_JUNIT_XML}")
     trace = service.CONFIG_DIR / "follow.jsonl"
     backup: pathlib.Path | None = None
     had_trace = trace.exists()
@@ -106,3 +109,11 @@ def _failure_text(gate: str, stdout: str, stderr: str) -> str:
     named = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
     tail = [line for line in lines[-_FAILURE_LINES:] if line not in named]
     return "\n".join([f"gate failed: {gate}", *named, *tail])
+
+
+def _test_workers() -> int:
+    """How many test processes the check runs: half the cores, at least one."""
+    named = os.environ.get("DEVORG_TEST_WORKERS", "").strip()
+    if named.isdigit() and int(named) > 0:
+        return int(named)
+    return max(1, (os.cpu_count() or 2) // 2)
