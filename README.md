@@ -437,49 +437,40 @@ Exit codes
 See also: dev-org transcript, dev-org status
 ```
 
-`dev-org follow` is the organisation's event stream: it reads the durable
-event log (PostgreSQL, issue #90) and prints each event with its timestamp —
-the moment, event type, task, attempt, the engine/model that ran it, and the
-payload insight (the files changed or the commit subject). Repeated
-identical poll rows from an engine's working-tree poll collapse into one
-row with a count, so the operator follows the distinct steps of a delivery
-rather than a flood of near-identical lines (issue #199). With `--task <id>`
-(or a `--since`/`--until` time range) it looks back: it reads that
-delivery's (or that window's) events and shows only their distinct steps, in
-order. The delivery path feeds the durable store continuously — no
-periodic `reconstruct` is needed for freshness, and reconstruct remains the
-repair path for a torn or missing store (t-GH-619). When the durable log is
-empty or far behind the recovery trace, follow says so and shows the recovery
-trace in the interim, never a silently stale timeline. When the durable log is
-unreachable it falls back to the temporary trace and says so loudly: the view
-opens with a `degraded:` banner that names the failed component (the durable
-log), the cause and the check command (`pg_isready`; restart postgresql), and
-every trace row is marked `partial` — never presented as a running session
-(issue #614). With neither available it is quiet and honest (here the durable
-log is made unreachable on purpose, so the example is the same on every
-machine):
+`dev-org follow` is the old name of `dev-org log` (OD-CLI-2, CLI-R33): it
+shows the same log page the `log` command draws, one line per event in four
+columns — time, issue, word, text — so a step gets no line for its progress
+and repeats fold (LOG-R10, LOG-R16, LOG-R17). The loop and the deliveries
+write their events to the store `dev-org log` reads, so the page shows the
+live work. With `--task <id>` (or a `--since`/`--until` time range) it looks
+back at that delivery's or window's events. `--watch <seconds>` is the live
+stream: it means `log --follow` (its number ignored), re-reading the store;
+it never grows the terminal (issue #311). The command's own surface:
 
 ```console
-$ DEVORG_PG_DSN="host=localhost port=1" dev-org follow
-dev-org follow: no events yet (durable log unreachable, trace empty).
+$ dev-org follow --help
+usage: dev-org follow [-h] [--task TASK_ID] [--since SINCE] [--until UNTIL]
+                      [--watch WATCH] [--cursor CURSOR]
+
+Show the log page, as the log command draws it (OD-CLI-2, CLI-R33).
+
+dev-org follow is the old name of dev-org log for one generation: it
+prints the one warning and then reads the same log store through the same
+page, so the operator sees the work as the log page draws it. --task names
+the issue whose events to show, --since and --until set the window, and
+--watch is the live stream (it means log --follow, its number ignored;
+LOG-R18).
+
+options:
+  -h, --help       show this help message and exit
+  --task TASK_ID   the task id (e.g. t-GH-77) this command works on
+  --since SINCE    look back starting at this ISO time (e.g.
+                   2026-12-01T09:00:00)
+  --until UNTIL    look back up to this ISO time
+  --watch WATCH    keep refreshing on this interval (seconds); 0 runs once
+  --cursor CURSOR  the reader id whose cursor to continue from (default: the
+                   process)
 ```
-
-`dev-org follow --watch <seconds>` is the live view: it re-reads on that
-interval and never grows the terminal (issue #311). The summary line is
-shown once; a continuation of the step already on screen (only its poll
-count/time advancing) rewrites that line in place, and only a genuinely new
-distinct step appends a line. When nothing is new the shared spinner (the
-same braille rotation, message and live timer every waiting phase uses,
-issue #532) changes in place, so a working engine never floods the output:
-
-<!-- not run: a live stream's output depends on the event log and never terminates; only its shape is shown -->
-```text
-$ dev-org follow --watch 5
-dev-org follow: N event(s) in the organisation log (… distinct step(s))
-  16:05:28   task.progress   task=…   …   committed: …
-⠋ watching the organisation log… 0:05
-```
-
 
 `dev-org reconstruct` restores an operator's scrollback: it re-appends
 events from the temporary trace into the durable log. The durable event log

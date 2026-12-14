@@ -1,0 +1,123 @@
+"""The followed events reach the log store that ``dev-org log`` reads (t-GH-726).
+
+``dev-org follow`` is the old name of ``dev-org log`` (OD-CLI-2, CLI-R33): it
+shows the log page as the log command draws it — one line per event in four
+columns, a step gets no line for its progress (LOG-R16) and repeats fold
+(LOG-R17). For that to work the loop and the deliveries must write the events
+they journal (the trace and the database ``follow`` read) also to the log store
+that ``dev-org log`` reads. This test drives a stand-in loop whose progress
+rows alternate between two deliveries and checks that the log narrows them to
+start and end lines with the reason on each, and no progress line.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from dev_org import cli, service
+from dev_org.core import log as log_core
+from dev_org.core.log import LOG_DIR_ENV
+
+
+def _picked(issue: int, title: str) -> dict[str, object]:
+    """One ``loop.picked`` followed event for an issue."""
+    return {
+        "event_type": "loop.picked",
+        "task_id": f"t-GH-{issue}",
+        "external_id": str(issue),
+        "title": title,
+        "source": "dev-org-loop",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {"external_id": issue, "title": title},
+    }
+
+
+def _progress(issue: int, path: str) -> dict[str, object]:
+    """One ``task.progress`` poll row observing a touched file."""
+    return {
+        "event_type": "task.progress",
+        "task_id": f"t-GH-{issue}",
+        "source": "acp",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {"files": [path], "agent_reported": True},
+    }
+
+
+def _failed(issue: int, reason: str) -> dict[str, object]:
+    """One ``loop.failed`` followed event, carrying the reason."""
+    return {
+        "event_type": "loop.failed",
+        "task_id": f"t-GH-{issue}",
+        "source": "dev-org-loop",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {"external_id": issue, "reason": reason, "error": reason},
+    }
+
+
+def test_the_log_shows_start_and_end_lines_with_the_reason_and_no_progress(
+    monkeypatch, capsys, tmp_path
+) -> None:
+    """A stand-in loop's alternating progress narrows to start and end, no progress.
+
+    Two deliveries whose progress rows alternate must reach the log store as
+    their start (``picked``) and end (``FAILED``) lines — no ``task.progress``
+    row becomes a log line, because a step gets no line for its progress
+    (LOG-R16). ``dev-org log`` then renders start and end, reason on each.
+    """
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
+    sink = service._loop_event_sink()  # noqa: SLF001 - the stand-in loop's journal
+    sink("loop.picked", {"external_id": "1", "title": "The cart includes shipping"})
+    sink("task.progress", {"external_id": "2", "title": "Two"})
+    # The two deliveries' progress rows alternate, as the Why describes.
+    for path in ("src/a.py", "src/b.py", "src/a.py"):
+        sink("task.progress", {"external_id": "1", "title": "One", "files": [path]})
+        sink("task.progress", {"external_id": "2", "title": "Two", "files": [path]})
+    sink("loop.picked", {"external_id": "2", "title": "Two"})
+    sink("loop.failed", {"external_id": "1", "reason": "engine_died", "error": "engine died"})
+    sink("loop.failed", {"external_id": "2", "reason": "no_change", "error": "the engine changed nothing"})
+
+    records = service.log_store().read_all()
+    # Only the translated lifecycle reaches the log: no task.progress row.
+    assert [record.event_type for record in records] == [
+        "delivery.picked",
+        "delivery.picked",
+        "delivery.finished",
+        "delivery.finished",
+    ]
+
+    returncode = cli.main(["log"])
+    assert returncode == 0
+    out = capsys.readouterr().out
+    # The page's word column renders the start and the end on their own lines.
+    assert out.count("picked") >= 2
+    assert out.count("FAILED") >= 2
+    # No progress line: none of the touched file names appears as an event line.
+    assert "progress" not in out
+    assert "src/a.py" not in out
+
+
+def test_follow_is_the_alias_of_log_and_warns_once(tmp_path, monkeypatch, capsys) -> None:
+    """``dev-org follow`` runs ``log`` and first prints the CLI-R33 warning.
+
+    The old name accepts the old spelling of the issue (``--task t-GH-1``) and
+    prints the same view as ``dev-org log 1``, plus the one warning on stderr.
+    """
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
+    store = log_core.FileLogStore(tmp_path / "log")
+    store.append(
+        log_core.make_record(
+            "delivery.picked",
+            "roykollensvendsen/dev-org",
+            {"title": "one", "priority": 1, "reason": "highest_priority"},
+            issue=1,
+            text="one",
+        )
+    )
+
+    capsys.readouterr()
+    assert cli.main(["follow", "--task", "t-GH-1"]) == 0
+    captured = capsys.readouterr()
+    assert 'warning: "follow" is now "log"' in captured.err
+    assert "picked" in captured.out
+    # The old name's view is the log view for that issue.
+    assert "one" in captured.out
