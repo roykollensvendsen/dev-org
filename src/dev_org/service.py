@@ -71,8 +71,10 @@ from dev_org.core.delivery import (
     EngineAdapter,
     branch_for_pick,
     default_worktrees_root,
+    default_workspace,
     delivery_branch,
     delivery_identity,
+    ensure_delivery_workspace,
     is_delivery_branch,
     live_engine_session_from_trace,
     make_policy,
@@ -3600,6 +3602,105 @@ def _journal_loop_failed(refusal: DeliveryRefusedError) -> None:
         return
 
 
+def _journal_trace_record(record: dict[str, object]) -> None:
+    """Append one record to the follow trace and, best-effort, the durable log.
+
+    The record is shaped exactly like the loop's own events (the same
+    ``follow.jsonl`` the loop and the engine append to), so ``dev-org follow``,
+    ``status`` and ``health`` read the entry's repairs and failures with the
+    same rows as everything else (t-GH-848). The durable log gets the same
+    record when it is reachable; when it is not, the trace alone stays the
+    recovery copy. Best-effort like every trace write (A28): a failure to
+    write never changes the delivery.
+    """
+    trace = CONFIG_DIR / "follow.jsonl"
+    try:
+        trace.parent.mkdir(parents=True, exist_ok=True)
+        with trace.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record) + "\n")
+    except OSError:
+        return
+    durable = _durable_event_sink()
+    if durable is not None:
+        try:
+            durable(record)
+        except Exception:  # noqa: BLE001 - a durable-log write never fails the delivery
+            return
+
+
+def _journal_delivery_ended(
+    external_id: str,
+    reason: str,
+    *,
+    why: str | None = None,
+    next_step: str | None = None,
+) -> None:
+    """Journal one delivery that ended before a pull request, so the watch sees it.
+
+    A delivery that ends before the engine starts — a missing or uncloneable
+    shared checkout, a runner failure, a lease held by another worker — used to
+    reach only the delivery process's stdout, which the night watch's rotated
+    log lost (2026-12-13: #754 and #284 died with result 1 and nothing said
+    why; on 2026-12-14 the same silence hid the lost checkout). The entry
+    journals the reason as the same ``loop.failed`` record the loop itself
+    writes, so ``follow`` and the watch show it; ``why`` and ``next_step`` ride
+    along when the failure is one an operator can act on (the t-GH-615
+    diagnosis shape).
+    """
+    number = str(external_id or "").removeprefix("GH-")
+    task_id = f"t-GH-{number}" if number else ""
+    payload: dict[str, object] = {"external_id": external_id, "error": reason}
+    if why is not None:
+        payload["why"] = why
+    if next_step is not None:
+        payload["next"] = next_step
+    record: dict[str, object] = {
+        "event_type": "loop.failed",
+        "task_id": task_id,
+        "title": external_id,
+        "source": "dev-org-loop",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": payload,
+    }
+    _journal_trace_record(record)
+
+
+def _journal_checkout_recreated(external_id: str, workspace: pathlib.Path, repo: str) -> None:
+    """Journal one shared-checkout recreation to the trace (t-GH-848).
+
+    The delivery cloned the shared checkout again because it was missing or
+    broken; the trace keeps that repair, so ``follow`` shows the delivery did
+    not silently start on an empty tree.
+    """
+    number = str(external_id or "").removeprefix("GH-")
+    task_id = f"t-GH-{number}" if number else ""
+    record: dict[str, object] = {
+        "event_type": "delivery.checkout_recreated",
+        "task_id": task_id,
+        "title": external_id,
+        "source": "dev-org-loop",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {
+            "external_id": external_id,
+            "workspace": str(workspace),
+            "repo": repo,
+            "text": "the shared delivery checkout was recreated from the repository",
+        },
+    }
+    _journal_trace_record(record)
+
+
+def _delivery_clone_remote(repo: str) -> str:
+    """The git URL the shared delivery checkout is cloned from (t-GH-848).
+
+    The checkout is a clone of the target repository on the hosting site; the
+    entry builds the URL the way the hand-made clone was built. It is one
+    function so a test can point it at a local repository and never reach the
+    network.
+    """
+    return f"https://github.com/{repo}.git"
+
+
 def _refused_exit(refusal: DeliveryRefusedError) -> int:
     """Print and journal one refused delivery; return the refusal exit code (1).
 
@@ -3624,9 +3725,27 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     # writing starts, with the mandate reason naming the command and profile.
     _gate_privileged("deliver")
     #: The shared main working copy from which per-delivery worktrees are
-    #: created. /tmp/opencode is the harness-approved scratch area for this
-    #: machine; dev-org delivers itself from this checkout.
-    workspace = pathlib.Path(args.workspace or "/tmp/opencode/dev-org-delivery")  # noqa: S108
+    #: created. It is the state folder's clone of the repository (DEL-R28),
+    #: never /tmp: on 2026-12-14 a clean-up of /tmp removed the old checkout
+    #: and every delivery died before its engine started. --workspace names a
+    #: checkout outright (the caller's own tree, left alone by the repair).
+    workspace = pathlib.Path(args.workspace) if getattr(args, "workspace", None) else default_workspace()
+    #: A delivery creates its worktrees from this checkout, so a checkout that
+    #: is missing or broken must not end the delivery (t-GH-848): when the
+    #: caller did not name one of its own, the entry clones the shared checkout
+    #: again from the repository before anything else runs, and says it did in
+    #: the trace. A named --workspace is the caller's own and is never touched.
+    if not getattr(args, "workspace", None):
+        try:
+            recreated = ensure_delivery_workspace(
+                workspace, remote=_delivery_clone_remote(args.repo)
+            )
+        except DeliveryError as error:
+            _journal_delivery_ended(external_id, str(error))
+            print(f"dev-org {_verb(args)}: {error}")  # noqa: T201
+            return 1
+        if recreated:
+            _journal_checkout_recreated(external_id, workspace, repo=args.repo)
     #: Each delivery runs in its own git worktree under a durable root outside
     #: /tmp and outside the shared checkout (ADR-DEV-020), so two deliveries
     #: never share a working tree and a delivery survives a reboot.
@@ -3639,19 +3758,21 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     # unknown engine is a refusal, never a silent fallback (t-GH-284).
     engine_choice = _engine_setting(args)
     if engine_choice not in _ENGINES:
-        print(  # noqa: T201
-            f"dev-org {_verb(args)}: unknown engine {engine_choice!r}; expected one of {', '.join(_ENGINES)}"
-        )
+        reason = f"unknown engine {engine_choice!r}; expected one of {', '.join(_ENGINES)}"
+        _journal_delivery_ended(external_id, reason)
+        print(f"dev-org {_verb(args)}: {reason}")  # noqa: T201
         return 1
     if engine_choice == "claude-code":
         # Claude Code delivers through the operator's own login (A51): it owns
         # its model and credential, so the OpenCode model/key gates below do not
         # apply. A claude-code run is local-only (its remote dispatch is not built).
         if node_id and node_id != "local":
-            print(  # noqa: T201
-                f"dev-org {_verb(args)}: engine {engine_choice!r} runs on the local "
-                f"node only; node {node_id!r} is not supported for it"
+            reason = (
+                f"engine {engine_choice!r} runs on the local node only; "
+                f"node {node_id!r} is not supported for it"
             )
+            _journal_delivery_ended(external_id, reason)
+            print(f"dev-org {_verb(args)}: {reason}")  # noqa: T201
             return 1
         chosen_model: str | None = ""
         # The settings' five-hour window budget caps how much of the operator's
@@ -3668,6 +3789,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         try:
             _validate_dispatch(node_id or "local", chosen_model)
         except DeliveryError as error:
+            _journal_delivery_ended(external_id, str(error))
             print(f"dev-org {_verb(args)}: {error}")  # noqa: T201
             return 1
         if not chosen_model:
@@ -3720,6 +3842,8 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
             return _refuse_delivery(("error", "why", "next"), refusal)
     app_id = _read_key("GITHUB_APP_ID")
     if not app_id or not PEM_FILE.exists():
+        missing = [name for name, present in (("GITHUB_APP_ID", bool(app_id)), (PEM_FILE.name, PEM_FILE.exists())) if not present]
+        _journal_delivery_ended(external_id, f"the GitHub App credential is missing: {', '.join(missing)}")
         if not app_id:
             print("dev-org deliver: GITHUB_APP_ID is missing from ~/.config/dev-org/keys.env")  # noqa: T201
         if not PEM_FILE.exists():
@@ -3738,10 +3862,12 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     run_token = uuid.uuid4().hex[:12]
     claim_key, claim = _delivery_lease(external_id=external_id, run_token=run_token)
     if not journal.claim(claim):
-        print(  # noqa: T201
-            f"dev-org deliver: {external_id} is already started by another worker "
-            "or by an in-flight delivery; not starting a second one."
+        reason = (
+            f"{external_id} is already started by another worker or by an "
+            "in-flight delivery; not starting a second one."
         )
+        _journal_delivery_ended(external_id, reason)
+        print(f"dev-org deliver: {reason}")  # noqa: T201
         return 1
     gateway = GatewayService(
         board=adapter,
@@ -3801,6 +3927,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         dispatched = _dispatched_engine(args, delegate=engine, node_id=node_id)
         if dispatched is None:
             journal.release(claim_key)
+            _journal_delivery_ended(external_id, f"the delivery could not be dispatched to node {node_id}")
             return 1
         engine = dispatched
     # The host project's own documented gates, run on the delivery branch so
@@ -3813,6 +3940,7 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
     try:
         _limits = _load_limits()
     except LimitsError as error:
+        _journal_delivery_ended(external_id, str(error))
         print(f"dev-org {_verb(args)}: {error}")  # noqa: T201
         return 1
     runner = DeliveryRunner(
@@ -3868,6 +3996,11 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         # retryable on the board (a genuine retry, not a concurrent duplicate).
         journal.release(claim_key)
         cause = str(error)
+        # A delivery that ends without a pull request writes its reason to the
+        # trace here, so follow, status and the watch see it even when the
+        # delivery process's own stdout was lost (t-GH-848: on 2026-12-14 the
+        # lost checkout ended every delivery with a line that reached nobody).
+        _journal_delivery_ended(external_id, cause)
         if cause.lower().startswith("model unknown"):
             # CLI-R7: what is wrong, the cause, and one step. The model is
             # the one thing the operator can change for the next run.
@@ -3882,8 +4015,10 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         # A failure that is not a DeliveryError (e.g. a gateway RuntimeError
         # on open_pr) must still release the durable lease, or the issue is
         # stuck on the board — a retry is refused as "already started by
-        # another worker" (issue #190). Release, surface, and fail.
+        # another worker" (issue #190). Release, surface, and fail. The reason
+        # is journaled so the trace keeps it past the stdout log.
         journal.release(claim_key)
+        _journal_delivery_ended(external_id, str(error))
         print(f"dev-org deliver: {error}")  # noqa: T201
         return 1
     print(f"dev-org deliver: {result['external_id']} -> PR #{result['pr']} on {result['branch']}")  # noqa: T201
