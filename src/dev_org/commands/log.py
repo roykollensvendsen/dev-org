@@ -456,6 +456,11 @@ def _follow_view(  # noqa: C901, PLR0912, PLR0913, PLR0915 - one follow loop ove
         )
 
     def write(lines: Sequence[str]) -> None:
+        if terminal and lines:
+            # The live line has no line break after it; clear it first, or
+            # the first new line would be glued onto its end (14.12).
+            sys.stdout.write("\r\033[K")
+            sys.stdout.flush()
         for line in lines:
             cli_shell.result(line.rstrip())
 

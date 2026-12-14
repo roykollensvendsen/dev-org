@@ -1873,6 +1873,10 @@ def test_follow_prints_the_view_then_keeps_reading_until_ctrl_c(tmp_path, capsys
     # The live line says the clock and the count, and is rewritten.
     assert "now 09:31:00, 0 need you" in out
     assert out.count("need you") >= 2
+    # A new line never lands on the end of the live line: every finished
+    # line, after the last carriage return, is free of the live line's text.
+    for line in out.split("\n")[:-1]:
+        assert "need you" not in line.rsplit("\r", 1)[-1], line
     # A new event's line reaches the screen within 2 seconds of the store.
     assert log_cmd.POLL_S <= 2.0
 
