@@ -12,6 +12,7 @@ when neither the database nor the container is reachable.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -24,6 +25,9 @@ import psycopg
 import pytest
 from psycopg import conninfo
 
+from dev_org import cli_shell
+from dev_org import service as dev_org_service
+from dev_org.commands import backup as backup_command
 from dev_org.state import BackupError, BackupService, PostgresStore
 from dev_org.state.backup import STORE_TABLES
 from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
@@ -378,3 +382,138 @@ def test_backup_and_restore_command_lines_carry_no_password(monkeypatch: pytest.
     joined = captured[-1]
     assert "-e" in joined
     assert "PGPASSFILE=/tmp/quoted.pgpass" in joined
+
+
+class _FakeBackupService:
+    """A stand-in for BackupService whose dump writes one real file per call.
+
+    The ``dev-org backup`` command keeps the newest seven dumps and journals
+    one event into the trace; none of that needs the durable store or a real
+    database. The fake writes a non-empty file (so the reported size is real)
+    and returns its path, exactly as the real service does, so retention and
+    journaling can be proven in isolation (t-GH-276).
+    """
+
+    def write_pgpass(self, *, dsn: str, path: Path) -> None:  # noqa: ARG002 - signature matches the real service
+        return None
+
+    def backup(
+        self,
+        *,
+        dsn: str,  # noqa: ARG002 - keyword contract with the real service
+        path: Path,
+        pgpass_file: str | None = None,  # noqa: ARG002 - keyword contract
+    ) -> str:
+        path.write_bytes(b"custom-format dump bytes")
+        return str(path)
+
+
+@pytest.fixture
+def backup_command_isolation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point ``dev-org backup`` at a throwaway state and config folder.
+
+    The command's two external seams — where dated dumps live (the state
+    folder) and where the trace and night-watch log are written (the config
+    folder) — are both moved under ``tmp_path`` so a run touches nothing of
+    the operator's or of a live loop. The hub-credential and durable-store
+    seams are forced too: the first so the command believes it is on the hub,
+    the second so the ``store.backed_up`` event is journaled to the trace
+    alone and never to a real database. Returns the config folder.
+    """
+    state = tmp_path / "state"
+    config = tmp_path / "config"
+    config.mkdir(parents=True)
+    monkeypatch.setattr(backup_command.forms, "state_dir", lambda: state)
+    monkeypatch.setattr(dev_org_service, "CONFIG_DIR", config)
+    monkeypatch.setattr(dev_org_service, "hub_credentialed", lambda: True)
+    monkeypatch.setattr(dev_org_service, "_durable_store", lambda **_: None)
+    monkeypatch.setattr(backup_command, "BackupService", _FakeBackupService)
+    return config
+
+
+def test_backup_command_keeps_the_newest_seven_dumps(
+    backup_command_isolation: Path,  # noqa: ARG001 - the fixture's patches are the point
+    tmp_path: Path,
+) -> None:
+    """Eight older dumps collapse to the newest seven around a fresh one.
+
+    The command runs against a state folder already holding eight older
+    dumps; after one more backup the oldest of the eight is pruned and the
+    freshly written dump is kept, so retention is exactly ``keep the newest
+    seven`` (t-GH-276).
+    """
+    state = tmp_path / "state"
+    dumps = state / backup_command._BACKUP_DIR  # noqa: SLF001 - the dump subfolder is the seam under test
+    dumps.mkdir(parents=True)
+    for day in range(8):
+        dumps.joinpath(f"store-2026120{day}-000000.dump").write_bytes(b"older dump")
+
+    result = backup_command.backup(dumps)  # type: ignore[arg-type]
+
+    assert result == 0
+    remaining = sorted(p.name for p in dumps.glob("store-*.dump"))
+    assert len(remaining) == 7
+    # The oldest prior dump is gone, the freshly written one is present.
+    assert "store-20261200-000000.dump" not in remaining
+    assert any(n.startswith("store-2026121") for n in remaining)
+
+
+def test_backup_command_journals_one_backed_up_event(backup_command_isolation: Path, tmp_path: Path) -> None:
+    """A successful backup appends one store.backed_up event naming file+size.
+
+    The nightly event is what a morning report reads to confirm the backup
+    ran; the trace under the config folder must hold exactly one such event,
+    carrying the dump's name and its byte size (t-GH-276).
+    """
+    config = backup_command_isolation
+    trace = config / "follow.jsonl"
+    state = tmp_path / "state"
+    dumps = state / backup_command._BACKUP_DIR  # noqa: SLF001 - the dump subfolder is the seam under test
+    dumps.mkdir(parents=True)
+
+    result = backup_command.backup(dumps)  # type: ignore[arg-type]
+    assert result == 0
+
+    records = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines() if line]
+    backed_up = [r for r in records if r.get("event_type") == backup_command.BACKED_UP_EVENT]
+    assert len(backed_up) == 1
+    payload = backed_up[0]["payload"]
+    assert payload["file"] == max(p.name for p in dumps.glob("store-*.dump"))
+    assert payload["size"] == len(b"custom-format dump bytes")
+
+
+def test_backup_command_writes_the_failure_reason_to_trace_and_watch_log(
+    backup_command_isolation: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed backup is not silent: the reason lands in the trace and the watch log.
+
+    Criterion 1 of t-GH-276: a failed backup writes the reason to the trace
+    (as a store.backup_failed event) and to the night watch's own log, so a
+    lost night is a line somebody reads, not a gap nobody saw. The command
+    also raises, so a caller knows the attempt failed.
+    """
+    config = backup_command_isolation
+    trace = config / "follow.jsonl"
+    watch_log = config / "night-watch.log"
+    state = tmp_path / "state"
+    dumps = state / backup_command._BACKUP_DIR  # noqa: SLF001 - the dump subfolder is the seam under test
+    dumps.mkdir(parents=True)
+
+    class _Failing(_FakeBackupService):
+        def backup(self, *, dsn: str, path: Path, pgpass_file: str | None = None) -> str:  # noqa: ARG002 - keyword contract
+            msg = "the disk is full"
+            raise BackupError(msg)
+
+    monkeypatch.setattr(backup_command, "BackupService", _Failing)
+
+    with pytest.raises(cli_shell.CliError):
+        backup_command.backup(dumps)  # type: ignore[arg-type]
+
+    backed_up = [
+        r
+        for r in (json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines() if line)
+        if r.get("event_type") == backup_command.BACKUP_FAILED_EVENT
+    ]
+    assert len(backed_up) == 1
+    assert "the disk is full" in backed_up[0]["payload"]["error"]
+    assert "backup failed: the disk is full" in watch_log.read_text(encoding="utf-8")
