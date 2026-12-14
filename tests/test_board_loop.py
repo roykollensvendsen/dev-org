@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli, service
+from dev_org.cli_shell import CliError
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import (
     BoardIssue,
@@ -1465,6 +1466,80 @@ def test_run_once_journals_a_closed_engine_connection_and_does_not_propagate():
     assert not [k for k, _ in events if k == "loop.delivered"]  # never a false success
     # The failed delivery released its files: it is no longer in flight.
     assert loop._running_files == []  # noqa: SLF001 - the released gate, proved directly
+
+
+# t-GH-826: a failed board read is a journaled look failure, never a loop exit
+# ---------------------------------------------------------------------------
+
+
+def test_a_board_read_timeout_is_journaled_and_the_loop_carries_on():
+    """AC1: a timed-out board read writes one loop.cycle_failed and goes on.
+
+    The loop's own look at the board (t-GH-826) had no guard: a single
+    GitHub hiccup — a ``gh issue list`` call that ran out of time —
+    propagated out of ``run()`` and ended the whole loop, which is what
+    starts the chain of ghost loops and restarts. A timed-out read must be
+    journaled as ``loop.cycle_failed`` naming the stage — reading the
+    board — and the error, and the cycle must carry on to its pause and the
+    next look, which still picks and delivers.
+    """
+    events: list[tuple[str, dict[str, object]]] = []
+    timeout = subprocess.TimeoutExpired(cmd="gh issue list -R example/shop", timeout=30)
+    calls: dict[str, int] = {"n": 0}
+
+    def fetch() -> list[BoardIssue]:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise timeout
+        return [issue("1")]
+
+    loop = BoardLoop(
+        fetch=fetch,
+        deliver=lambda _issue: "PR-1",
+        on_event=lambda kind, payload: events.append((kind, payload)),
+    )
+
+    deliveries = loop.run(max_cycles=2, sleep=lambda _seconds: None, interval_s=60)
+
+    assert deliveries == 1  # the second look still picked and delivered
+    failed = [payload for kind, payload in events if kind == "loop.cycle_failed"]
+    assert len(failed) == 1  # exactly one event for the one failed look
+    assert failed[0]["stage"] == "fetch"
+    assert str(failed[0]["error"]) == str(timeout)
+
+
+def test_a_board_read_cli_error_is_journaled_and_the_loop_carries_on():
+    """AC2: a ``gh`` error while reading the board is journaled, not an exit.
+
+    A board read that answers with an error — here a command that failed,
+    standing in for a ``gh`` error on the board page — must not end the
+    loop either. It is journaled as ``loop.cycle_failed`` naming the stage
+    and the error, and the cycle carries on to its pause and the next look,
+    which still picks and delivers.
+    """
+    events: list[tuple[str, dict[str, object]]] = []
+    error = CliError("cannot read the board")
+    calls: dict[str, int] = {"n": 0}
+
+    def fetch() -> list[BoardIssue]:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise error
+        return [issue("1")]
+
+    loop = BoardLoop(
+        fetch=fetch,
+        deliver=lambda _issue: "PR-1",
+        on_event=lambda kind, payload: events.append((kind, payload)),
+    )
+
+    deliveries = loop.run(max_cycles=2, sleep=lambda _seconds: None, interval_s=60)
+
+    assert deliveries == 1  # the second look still picked and delivered
+    failed = [payload for kind, payload in events if kind == "loop.cycle_failed"]
+    assert len(failed) == 1  # exactly one event for the one failed look
+    assert failed[0]["stage"] == "fetch"
+    assert str(failed[0]["error"]) == str(error)
 
 
 # t-GH-752: the loop retries an issue after a transient failure

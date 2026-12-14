@@ -65,6 +65,16 @@ another retry. The loop knows only the exception's ``reason`` code and its
 own two sets — the transient reasons and the deterministic ones — and which
 concrete failure carries which code is the delivery's contract
 (ADR-DEV-012).
+
+A failure in the loop's own look no longer ends the loop (t-GH-826): the
+cycle guard in :meth:`BoardLoop.run` catches any exception a look raises —
+a board read that ran out of time, a ``gh`` error, an unreadable answer —
+journals it as ``loop.cycle_failed`` naming the stage the look failed at
+(reading the board, choosing an issue) and the error, and carries on to
+its pause and the next look. Exiting is what starts the chain of ghost
+loops and restarts, so a failed look is written down, never a silent
+exit. The start-up steps and a :class:`CheckoutStaleError` stay outside
+the guard: they are meant to stop the loop.
 """
 
 from __future__ import annotations
@@ -369,6 +379,12 @@ class BoardLoop:
         #: out of the candidates, so the retry waits a few looks.
         self._retry_at: dict[str, int] = {}
         self._round = 0
+        #: The stage the last look was in (t-GH-826): ``fetch`` while the
+        #: board is read, ``pick`` while an issue is chosen, overwritten at
+        #: every look. The cycle guard names it on ``loop.cycle_failed``, so
+        #: the trace shows where a failed look failed; ``lane_end``, a lane's
+        #: own failure, is a later slice.
+        self._stage = "fetch"
         self._stop_requested = False
         self._remote_stop = stop_requested if stop_requested is not None else _never_stop
 
@@ -503,6 +519,10 @@ class BoardLoop:
         way an issue returns is the retry after a transient failure, held for a
         few looks so it cannot spin (t-GH-752).
         """
+        # The stage the cycle guard names if this look fails (t-GH-826):
+        # reading the board, then choosing. Each boundary overwrites the
+        # stage, so the trace names where a failed look failed.
+        self._stage = "fetch"
         issues = self.fetch()
         if not self._keep_board(issues):
             return None, None
@@ -544,6 +564,7 @@ class BoardLoop:
                 {"external_id": issue.external_id, "title": issue.title, "reason": reason},
             )
 
+        self._stage = "pick"
         chosen = self.select_fn(
             candidates,
             running_files=self._running_files,
@@ -822,6 +843,14 @@ class BoardLoop:
         first cycle the loop runs its ``reconcile`` hook with the dry-run
         flag, so the leftover state is listed without being changed; it also
         skips starting real deliveries.
+
+        The whole cycle is under one guard (t-GH-826): a look that raises —
+        a board read that ran out of time, a ``gh`` error, an unreadable
+        answer — is journaled as ``loop.cycle_failed`` naming the stage and
+        the error, and the cycle carries on to the pause and the next look,
+        so a hiccup in the loop's own work never ends the loop. The start-up
+        steps above and a :class:`CheckoutStaleError` stay outside the guard,
+        because they are meant to stop the loop.
         """
         self._refuse_stale_checkout()
         if self.reconcile is not None:
@@ -838,7 +867,19 @@ class BoardLoop:
         try:
             while (max_cycles is None or cycles < max_cycles) and not self._stopping():
                 cycles += 1
-                deliveries += self._cycle()
+                try:
+                    deliveries += self._cycle()
+                except Exception as error:  # noqa: BLE001 - a failed look is journaled, never a loop exit
+                    # The loop's own look at the board failed — a read that
+                    # ran out of time, a ``gh`` that errored, an unreadable
+                    # answer. Exiting is what starts the chain of ghost loops
+                    # and restarts, so the failure is written down and the
+                    # cycle carries on to its pause and the next look
+                    # (t-GH-826). The stage names where the look failed.
+                    self._emit(
+                        "loop.cycle_failed",
+                        {"stage": self._stage, "error": str(error)},
+                    )
                 # Stop between cycles: an in-flight delivery is allowed to
                 # finish before the loop stops; the request that arrived while
                 # it ran is recorded here as a request, not as a termination
