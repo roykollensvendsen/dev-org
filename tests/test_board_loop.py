@@ -806,9 +806,10 @@ def test_the_cross_process_stop_surface_is_honored_at_a_boundary():
     """
     calls = {"n": 0}
 
-    def stop_requested() -> bool:
+    def stop_requested() -> str | None:
         calls["n"] += 1
-        return calls["n"] >= 2  # becomes true at the boundary after the first pick
+        # pending at the boundary after the first pick
+        return "dev-org interrupt" if calls["n"] >= 2 else None
 
     recorded = Recorded()
     loop = BoardLoop(
@@ -878,6 +879,9 @@ def test_interrupt_writes_a_marker_the_loop_stops_on_and_then_consumes(monkeypat
     )
     assert loop.run(max_cycles=3, sleep=lambda _s: None, interval_s=60) == 0
     assert recorded.started == []
+    # The marker names its author, so the stopping event says who asked.
+    stopping = [payload for kind, payload in recorded.events if kind == "loop.stopping"]
+    assert stopping == [{"deliveries": 0, "cycles": 0, "requested_by": "dev-org interrupt"}]
 
     # 3. work --loop consumes the marker so a fresh start is not stopped.
     cli._consume_stop_marker()  # noqa: SLF001 - the loop-wide marker surface
@@ -2345,7 +2349,7 @@ def test_a_stop_that_arrives_during_the_pause_is_written_down():
         fetch=lambda: [issue("1", labels=("type:delivery",))],
         deliver=recorded.deliver,
         on_event=recorded.on_event,
-        stop_requested=lambda: marker["set"],
+        stop_requested=lambda: ("dev-org interrupt" if marker["set"] else None),
     )
 
     def pause(_seconds: float) -> None:
@@ -2355,7 +2359,29 @@ def test_a_stop_that_arrives_during_the_pause_is_written_down():
 
     assert deliveries == 1
     stopping = [payload for kind, payload in recorded.events if kind == "loop.stopping"]
-    assert stopping == [{"deliveries": 1, "cycles": 1, "requested_by": "the loop-stop marker"}]
+    assert stopping == [{"deliveries": 1, "cycles": 1, "requested_by": "dev-org interrupt"}]
+
+
+def test_an_authorless_legacy_marker_stops_the_loop_as_author_unknown(tmp_path):
+    """An empty or legacy marker still stops the loop, reporting ``author unknown``.
+
+    A marker that names no author (the empty writes of the 10-11 Dec night, for
+    example) is a pending stop like any other — the loop must not run on because
+    it cannot name the writer — but ``loop.stopping`` says no one can be named.
+    """
+    marker = tmp_path / "loop-stop"
+    marker.write_text("", encoding="utf-8")  # the legacy empty write
+    stop_requested = service._marker_author_caller(marker)  # noqa: SLF001 - the marker read surface
+    recorded = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("1", labels=("type:delivery",))],
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        stop_requested=stop_requested,
+    )
+    assert loop.run(max_cycles=2, sleep=lambda _s: None, interval_s=60) == 0
+    stopping = [payload for kind, payload in recorded.events if kind == "loop.stopping"]
+    assert stopping == [{"deliveries": 0, "cycles": 0, "requested_by": "author unknown"}]
 
 
 def test_a_stop_asked_in_this_process_names_its_source():

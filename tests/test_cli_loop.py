@@ -16,6 +16,8 @@ against a throwaway state folder and never the operator's own.
 
 from __future__ import annotations
 
+import json
+import os
 from typing import TYPE_CHECKING
 
 import pytest
@@ -97,6 +99,39 @@ def test_stop_reports_stopped_and_is_idempotent(
     # Asking for the stopped state when it already holds changes nothing.
     assert cli.main(["stop"]) == 0
     assert "already stopped" in capsys.readouterr().out
+
+
+def test_stop_writes_a_json_marker_naming_its_author(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``dev-org stop`` and ``dev-org interrupt`` write the marker as one JSON line.
+
+    The marker (t-GH-828) names who asked: ``by`` is the command, and the
+    process, its parent's command, the working directory, and the time record
+    who ran it. A loop that stops on the marker can therefore say the author
+    of the stop, not only that the marker held.
+    """
+    _clear_repo_state(monkeypatch, tmp_path)
+    assert cli.main(["interrupt"]) == 0
+    capsys.readouterr()
+    assert service.STOP_MARKER.is_file()
+    interrupt_payload = json.loads(service.STOP_MARKER.read_text(encoding="utf-8"))
+    assert interrupt_payload["by"] == "dev-org interrupt"
+    assert interrupt_payload["pid"] == os.getpid()
+    assert isinstance(interrupt_payload["at"], str)
+    assert interrupt_payload["at"]
+
+    service._consume_loop_stop_request()  # noqa: SLF001 - clear between the two commands
+    assert cli.main(["start"]) == 0
+    capsys.readouterr()
+    assert cli.main(["stop"]) == 0
+    capsys.readouterr()
+    assert service.STOP_MARKER.is_file()
+    stop_payload = json.loads(service.STOP_MARKER.read_text(encoding="utf-8"))
+    assert stop_payload["by"] == "dev-org stop"
+    assert stop_payload["pid"] == os.getpid()
+    assert isinstance(stop_payload["cwd"], str)
+    assert stop_payload["cwd"]
 
 
 def test_start_after_stop_takes_the_stop_back(
