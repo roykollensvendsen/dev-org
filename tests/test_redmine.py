@@ -85,6 +85,13 @@ def test_update_issue_writes_only_owned_fields():
     assert "not-owned" not in client.issues["R-1"]  # only owned fields (A10)
 
 
+def test_update_issue_carries_a_new_title():
+    adapter, client = make_redmine()
+    adapter.update_issue("R-1", {"title": "Orders export, totalled by customer and day", "not-owned": "x"})
+    assert client.issues["R-1"]["title"] == "Orders export, totalled by customer and day"
+    assert "not-owned" not in client.issues["R-1"]  # only owned fields
+
+
 # 2. Move from Redmine to GitHub preserving mapping and priority (A09) ----
 
 

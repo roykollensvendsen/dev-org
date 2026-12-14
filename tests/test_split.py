@@ -10,6 +10,7 @@ of BOARD-R4.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
@@ -25,6 +26,7 @@ from dev_org.core.split import (
     SplitPart,
     SplitProposal,
     build_surface_proposal,
+    flag_split_needs,
     labels_for_new_slice,
     newest_proposal,
     parse_proposal_comment,
@@ -32,6 +34,7 @@ from dev_org.core.split import (
     proposal_to_dict,
     render_answered_comment,
     render_proposal_comment,
+    render_renamed_title_comment,
     render_slice_body,
     split_slice_marker,
     validate_proposal,
@@ -529,3 +532,218 @@ def test_a_part_keeps_the_slice_counts_for_title_and_files():
     )
     with pytest.raises(SplitError, match=r"part 2.*9.*files|part 2.*at most 8"):
         validate_proposal(many_files, issue=16, total_criteria=4, min_parts=2)
+
+
+# -- the title shortening (t-GH-824) ----------------------------------------
+
+LONG_ONLY_TITLE = "The orders page needs an export that also totals by customer and day"
+SHORT_TITLE = "Orders export, totalled by customer and day"
+
+TWO_BODY = """## Why
+
+Exports cannot be downloaded yet.
+
+## Acceptance criteria
+
+- [ ] The orders page has an Export button that downloads a spreadsheet.
+- [ ] The first row of the file names every column.
+
+## Expected files
+
+- shop/export.py
+- tests/test_export.py
+
+## Depends on
+
+- nothing
+"""
+
+
+class RenameBoard:
+    """An in-memory board for the title-shortening path: rows, comments, writes."""
+
+    def __init__(self, issue: BoardIssue) -> None:
+        """Seed one issue by its external id."""
+        self.rows: dict[str, dict[str, object]] = {
+            issue.external_id: {
+                "external_id": issue.external_id,
+                "title": issue.title,
+                "labels": list(issue.labels),
+                "body": issue.body,
+            }
+        }
+        self.comments: dict[str, list[str]] = defaultdict(list)
+        self.writes: list[str] = []
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Return the seeded issue row."""
+        row = dict(self.rows[external_id])
+        row["labels"] = list(row["labels"])  # type: ignore[arg-type]
+        return row
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Record a title update and apply it to the row."""
+        self.writes.append(f"update #{external_id}")
+        self.rows[external_id].update(fields)
+
+    def issue_comments(self, external_id: str) -> list[str]:
+        """Return the seeded comments."""
+        return list(self.comments[external_id])
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Record one comment."""
+        self.writes.append(f"comment #{external_id}")
+        self.comments[external_id].append(body)
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Record one added label, leaving the others alone."""
+        self.writes.append(f"label+ {label} #{external_id}")
+        labels = self.rows[external_id]["labels"]
+        if isinstance(labels, list) and label not in labels:
+            labels.append(label)
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        """Record one removed label, leaving the others alone."""
+        self.writes.append(f"label- {label} #{external_id}")
+        labels = self.rows[external_id]["labels"]
+        if isinstance(labels, list) and label in labels:
+            labels.remove(label)
+
+
+def _large_only_by_title(number: int = 24) -> BoardIssue:
+    """An open delivery the title alone marks large: two criteria, long title."""
+    return BoardIssue(
+        external_id=str(number),
+        title=LONG_ONLY_TITLE,
+        labels=frozenset({"type:delivery", "prio:3", "ready"}),
+        body=TWO_BODY,
+    )
+
+
+def test_a_title_alone_is_shortened_and_the_issue_kept_whole():
+    board = RenameBoard(_large_only_by_title())
+    flags = flag_split_needs(board, [_large_only_by_title()], shorten_title=lambda _old: SHORT_TITLE)
+
+    assert [flag.status for flag in flags] == ["renamed"]
+    assert board.rows["24"]["title"] == SHORT_TITLE
+    # No split: needs:split never lands and no split note is written, so the
+    # selector keeps the issue pickable (AC1).
+    assert "needs:split" not in board.rows["24"]["labels"]  # type: ignore[operator]
+    assert board.writes == ["update #24", "comment #24"]
+    # The one comment keeps the old title word for word, for the undo (AC2).
+    comment = board.comments["24"][0]
+    assert comment.startswith("**Renamed.** #24's title was over 60 characters")
+    assert f'"{LONG_ONLY_TITLE}"' in " ".join(comment.split())
+    assert SHORT_TITLE in comment
+    assert "To undo" in comment
+    assert comment.rstrip().endswith("<!-- devorg:renamed -->")
+    assert all(len(line) <= 80 for line in comment.splitlines())
+    # A later pass sees the shorter title and has nothing left to do.
+    re_fetched = BoardIssue(
+        external_id="24",
+        title=SHORT_TITLE,
+        labels=frozenset({"type:delivery", "prio:3", "ready"}),
+        body=TWO_BODY,
+    )
+    assert flag_split_needs(board, [re_fetched], shorten_title=lambda _old: SHORT_TITLE) == []
+    assert board.writes == ["update #24", "comment #24"]
+
+
+def test_a_title_the_engine_cannot_shorten_is_still_split_with_its_reason():
+    board = RenameBoard(_large_only_by_title(25))
+    flags = flag_split_needs(board, [_large_only_by_title(25)], shorten_title=lambda _old: None)
+
+    assert [flag.status for flag in flags] == ["flagged"]
+    title_reason = (
+        f"a title of {len(LONG_ONLY_TITLE)} characters (a slice keeps at most {split.MAX_TITLE_CHARS})"
+    )
+    assert flags[0].reasons == (title_reason,)
+    assert "needs:split" in board.rows["25"]["labels"]  # type: ignore[operator]
+    assert board.rows["25"]["title"] == LONG_ONLY_TITLE
+    note = board.comments["25"][-1]
+    assert note.startswith("**Needs you: a split.** #25 has too much work")
+    title_count = f"of {len(LONG_ONLY_TITLE)} characters (a slice keeps at most {split.MAX_TITLE_CHARS})"
+    assert title_count in " ".join(note.split())
+    assert "devorg:renamed" not in "".join(board.comments["25"])
+
+
+def test_a_title_the_engine_only_rewords_is_still_split():
+    # The engine hands the old title back unchanged: nothing was mended, so
+    # the issue is split as before.
+    board = RenameBoard(_large_only_by_title(26))
+    flags = flag_split_needs(board, [_large_only_by_title(26)], shorten_title=lambda old: old)
+    assert [flag.status for flag in flags] == ["flagged"]
+    assert "needs:split" in board.rows["26"]["labels"]  # type: ignore[operator]
+
+    # A title still over the limit after the engine's try is equally a fail.
+    board = RenameBoard(_large_only_by_title(27))
+    flags = flag_split_needs(board, [_large_only_by_title(27)], shorten_title=lambda _old: "x" * 61)
+    assert [flag.status for flag in flags] == ["flagged"]
+    assert "needs:split" in board.rows["27"]["labels"]  # type: ignore[operator]
+    assert "devorg:renamed" not in "".join(board.comments["27"])
+
+
+def test_without_an_engine_a_title_only_issue_is_split_as_before():
+    board = RenameBoard(_large_only_by_title(28))
+    flags = flag_split_needs(board, [_large_only_by_title(28)])
+    assert [flag.status for flag in flags] == ["flagged"]
+    assert "needs:split" in board.rows["28"]["labels"]  # type: ignore[operator]
+
+
+def test_an_issue_the_operator_marked_for_a_split_is_never_renamed():
+    calls: list[str] = []
+    marked = BoardIssue(
+        external_id="29",
+        title=LONG_ONLY_TITLE,
+        labels=frozenset({"type:delivery", "needs:split"}),
+        body=TWO_BODY,
+    )
+    board = RenameBoard(marked)
+
+    def record(_old: str) -> str:
+        calls.append("asked")
+        return SHORT_TITLE
+
+    flags = flag_split_needs(board, [marked], shorten_title=record)
+    assert calls == []  # the engine is never asked: the operator's label wins
+    assert [flag.status for flag in flags] == ["flagged"]
+    assert board.rows["29"]["title"] == LONG_ONLY_TITLE
+    assert "devorg:renamed" not in "".join(board.comments["29"])
+
+
+def test_an_issue_breaking_another_count_too_is_never_renamed():
+    # Four criteria and a long title: the title alone does not explain the
+    # size, so dev-org still asks for a split and never touches the title.
+    board = RenameBoard(
+        BoardIssue(
+            external_id="30",
+            title=LONG_ONLY_TITLE,
+            labels=frozenset({"type:delivery", "prio:3", "ready"}),
+            body=E8_BODY,
+        )
+    )
+    flags = flag_split_needs(
+        board,
+        [
+            BoardIssue(
+                external_id="30",
+                title=LONG_ONLY_TITLE,
+                labels=frozenset({"type:delivery", "prio:3", "ready"}),
+                body=E8_BODY,
+            )
+        ],
+        shorten_title=lambda _old: SHORT_TITLE,
+    )
+    assert [flag.status for flag in flags] == ["flagged"]
+    assert "needs:split" in board.rows["30"]["labels"]  # type: ignore[operator]
+    assert board.rows["30"]["title"] == LONG_ONLY_TITLE
+
+
+def test_the_rename_comment_keeps_the_old_title_for_the_undo():
+    comment = render_renamed_title_comment(issue=24, old_title=LONG_ONLY_TITLE, new_title=SHORT_TITLE)
+    assert comment.startswith("**Renamed.** #24's title was over 60 characters")
+    assert f'"{LONG_ONLY_TITLE}"' in " ".join(comment.split())
+    assert f"The title is now: {SHORT_TITLE}" in comment
+    assert "To undo: set the title back to the old one above." in comment
+    assert comment.rstrip().endswith("<!-- devorg:renamed -->")
+    assert all(len(line) <= 80 for line in comment.splitlines())

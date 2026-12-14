@@ -191,6 +191,26 @@ def test_update_issue_strips_the_gh_prefix(monkeypatch):
     assert seen == ["/repos/owner/repo/issues/78"]
 
 
+def test_update_issue_carries_a_new_title(monkeypatch):
+    """A title-only rename is a PATCH with the title field (t-GH-824)."""
+    adapter = make_adapter()
+    seen: list[dict[str, object]] = []
+
+    def fake_api(method, path, **kwargs):
+        seen.append({"method": method, "path": path, "body": kwargs.get("body")})
+        return {}
+
+    monkeypatch.setattr(adapter, "_api", fake_api)
+    adapter.update_issue("GH-78", {"title": "Orders export, totalled by customer and day"})
+    assert seen == [
+        {
+            "method": "PATCH",
+            "path": "/repos/owner/repo/issues/78",
+            "body": {"title": "Orders export, totalled by customer and day"},
+        }
+    ]
+
+
 def test_release_partial_pr_retries_a_transient_api_error(monkeypatch):
     """A flaky API answer must not strand the issue: the release retries (t-GH-606)."""
     adapter = make_adapter()
