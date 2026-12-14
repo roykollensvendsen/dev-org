@@ -33,7 +33,13 @@ from dev_org.core.board import (
     select,
     slice_reasons,
 )
-from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
+from dev_org.core.board_loop import (
+    ENGINE_RECOVERY_S,
+    ENGINE_UNHEALTHY_AFTER,
+    BoardLoop,
+    CheckoutStaleError,
+    CheckoutStatus,
+)
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.log import FileLogStore, LoopLog
 from dev_org.gateway.local import LocalBoard
@@ -1472,18 +1478,22 @@ def test_run_once_journals_a_closed_engine_connection_and_does_not_propagate():
 
 
 class _ReasonedDeliveryError(RuntimeError):
-    """A delivery failure naming its reason (the t-GH-752 contract).
+    """A delivery failure naming its reason and optionally its engine.
 
     The loop learns why a delivery failed from the exception it caught: a
     failure carries a ``reason`` code such as ``engine_closed``, and the
-    loop's own transient set decides which of those a retry may pass. This
-    stands in for a real delivery whose failure names one of the codes.
+    loop's own transient set decides which of those a retry may pass. A
+    failure that names an ``engine`` also feeds the unhealthy-engine stop
+    (t-GH-754). This stands in for a real delivery whose failure names one of
+    the codes on the engine that ran.
     """
 
-    def __init__(self, reason: str) -> None:
-        """Bind the reason code; the message is the code itself."""
+    def __init__(self, reason: str, *, engine: str | None = None) -> None:
+        """Bind the reason code and the engine name; the message is the reason."""
         super().__init__(reason)
         self.reason = reason
+        if engine is not None:
+            self.engine = engine
 
 
 def _fails_once_then_delivers(*, reason: str, calls: dict[str, object]):
@@ -2406,3 +2416,161 @@ def test_work_loop_says_so_when_the_marker_stopped_it(monkeypatch, capsys) -> No
     assert "graceful stop requested" in out
     assert not service.STOP_MARKER.exists()  # consumed: one request stops the loop once
     assert code == 0
+
+
+# ---------------------------------------------------------------------------
+# t-GH-754: a run of failed deliveries on one engine stops the loop picking
+# ---------------------------------------------------------------------------
+
+
+def test_after_three_failures_in_a_row_the_loop_stops_picking_that_engine():
+    """AC1: 3 failed deliveries in a row on one engine stop new deliveries.
+
+    Three different issues fail in a row on the same engine (``opencode``);
+    the loop writes ``loop.engine_unhealthy`` on the third and starts no new
+    delivery on it for the rest of the run — at most 3 deliveries happen — and
+    still runs its merge pass each look, so merging and reporting go on.
+    """
+    events = Recorded()
+    merges: list[str] = []
+    calls = {"n": 0}
+
+    def deliver(_chosen: BoardIssue) -> str:
+        calls["n"] += 1
+        reason = "engine_closed"
+        raise _ReasonedDeliveryError(reason, engine="opencode")
+
+    loop = BoardLoop(
+        fetch=lambda: [issue(f"{n}", labels=("type:delivery",)) for n in range(1, 9)],
+        deliver=deliver,
+        on_event=events.on_event,
+        merge_pass=lambda: merges.append("pass"),
+        clock=lambda: 0.0,
+    )
+
+    deliveries = loop.run(max_cycles=20, sleep=lambda _s: None, interval_s=60)
+
+    assert deliveries == 3  # 3 in a row, then nothing new starts
+    assert calls["n"] == 3
+    unhealthy = [p for kind, p in events.events if kind == "loop.engine_unhealthy"]
+    assert len(unhealthy) == 1
+    assert unhealthy[0]["engine"] == "opencode"
+    assert unhealthy[0]["in_a_row"] == ENGINE_UNHEALTHY_AFTER
+    assert unhealthy[0]["resumes_at"] == 0.0 + ENGINE_RECOVERY_S
+    # The loop still merges and reports after the stop.
+    assert len(merges) > ENGINE_UNHEALTHY_AFTER
+    assert not [k for k, _ in events.events if k == "loop.delivered"]
+
+
+def test_a_success_between_failures_resets_the_engine_streak():
+    """AC2: one delivered issue resets the count, so the stop needs 3 after it.
+
+    The second attempt succeeds, so the stop must wait for three fresh
+    failures after that success: five deliveries in total (four failures,
+    one success), never the three the pre-reset streak would have hit.
+    """
+    calls = {"n": 0}
+
+    def deliver(chosen: BoardIssue) -> str:
+        calls["n"] += 1
+        if calls["n"] == 2:
+            return f"PR-{chosen.external_id}"
+        reason = "engine_closed"
+        raise _ReasonedDeliveryError(reason, engine="opencode")
+
+    events = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue(f"{n}", labels=("type:delivery",)) for n in range(1, 9)],
+        deliver=deliver,
+        on_event=events.on_event,
+        clock=lambda: 0.0,
+    )
+
+    deliveries = loop.run(max_cycles=20, sleep=lambda _s: None, interval_s=60)
+
+    # Without a reset the third failure after the success would have stopped
+    # it at 4 deliveries; with the reset it takes a fifth (the three fresh
+    # failures) to stop, proving the success cleared the earlier count.
+    unhealthy = [p for kind, p in events.events if kind == "loop.engine_unhealthy"]
+    assert len(unhealthy) == 1
+    assert calls["n"] == ENGINE_UNHEALTHY_AFTER + 2
+    assert deliveries == ENGINE_UNHEALTHY_AFTER + 2
+    assert len([p for kind, p in events.events if kind == "loop.delivered"]) == 1
+
+
+def test_the_loop_starts_an_unhealthy_engine_again_after_the_wait():
+    """AC3: after the recovery wait the loop tries the stopped engine again.
+
+    Three failures in a row stop the engine at ``now + ENGINE_RECOVERY_S``.
+    While the clock is still before that mark nothing new starts; at the mark
+    the loop clears the stop and delivers again on its own, without a probe.
+    """
+    now = {"t": 0.0}
+    calls = {"n": 0}
+    events = Recorded()
+
+    def deliver(chosen: BoardIssue) -> str:
+        calls["n"] += 1
+        if calls["n"] <= ENGINE_UNHEALTHY_AFTER:
+            reason = "engine_closed"
+            raise _ReasonedDeliveryError(reason, engine="opencode")
+        return f"PR-{chosen.external_id}"
+
+    loop = BoardLoop(
+        fetch=lambda: [issue(f"{n}", labels=("type:delivery",)) for n in range(1, 9)],
+        deliver=deliver,
+        on_event=events.on_event,
+        clock=lambda: now["t"],
+    )
+
+    stopped = loop.run(max_cycles=10, sleep=lambda _s: None, interval_s=60)
+    assert stopped == ENGINE_UNHEALTHY_AFTER  # three in a row stopped it
+
+    now["t"] = ENGINE_RECOVERY_S - 1.0  # still before the wait ends
+    waiting = loop.run(max_cycles=6, sleep=lambda _s: None, interval_s=60)
+    assert waiting == 0  # nothing new starts before the wait
+
+    now["t"] = ENGINE_RECOVERY_S  # the wait has passed
+    resumed = loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=60)
+    assert resumed == 1  # the engine starts again on its own
+    assert calls["n"] == ENGINE_UNHEALTHY_AFTER + 1
+
+
+def test_a_successful_probe_starts_an_unhealthy_engine_again():
+    """AC3: a probe that answers true resumes the stopped engine before the wait.
+
+    The loop asks ``probe_engine`` each look while the engine is unhealthy; a
+    true answer clears the stop so a delivery starts even though the 30-minute
+    mark has not yet been reached.
+    """
+    now = {"t": 0.0}
+    probes = {"n": 0}
+    calls = {"n": 0}
+    events = Recorded()
+
+    def probe_engine(_engine: str) -> bool:
+        probes["n"] += 1
+        return True
+
+    def deliver(chosen: BoardIssue) -> str:
+        calls["n"] += 1
+        if calls["n"] <= ENGINE_UNHEALTHY_AFTER:
+            reason = "engine_closed"
+            raise _ReasonedDeliveryError(reason, engine="opencode")
+        return f"PR-{chosen.external_id}"
+
+    loop = BoardLoop(
+        fetch=lambda: [issue(f"{n}", labels=("type:delivery",)) for n in range(1, 9)],
+        deliver=deliver,
+        on_event=events.on_event,
+        probe_engine=probe_engine,
+        clock=lambda: now["t"],
+    )
+
+    deliveries = loop.run(max_cycles=20, sleep=lambda _s: None, interval_s=60)
+
+    assert len([p for kind, p in events.events if kind == "loop.engine_unhealthy"]) == 1
+    assert probes["n"] >= 1  # the loop asked whether the engine answered
+    assert deliveries >= ENGINE_UNHEALTHY_AFTER + 1  # a delivery started again
+    assert len([p for kind, p in events.events if kind == "loop.delivered"]) >= 1
+    assert now["t"] < ENGINE_RECOVERY_S  # the probe, not the wait, resumed it
