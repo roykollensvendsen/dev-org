@@ -3429,6 +3429,8 @@ def test_a_push_replaces_an_old_attempts_branch_and_keeps_it_under_a_tag(tmp_pat
     work = tmp_path / "work"
     work.mkdir()
     _git(work, "init", "-q", "-b", "main")
+    _git(work, "config", "user.email", "test@dev-org.local")
+    _git(work, "config", "user.name", "dev-org test")
     _git(work, "commit", "-q", "--allow-empty", "-m", "base")
     _git(work, "remote", "add", "origin", str(remote))
     branch = "devorg/77-some-fix"
