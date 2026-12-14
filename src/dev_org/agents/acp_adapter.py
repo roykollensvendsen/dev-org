@@ -24,7 +24,7 @@ import sys
 import tempfile
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -169,6 +169,7 @@ class AcpAdapter:
         event_sink: Callable[[dict[str, object]], None] | None = None,
         model: str | None = None,
         engine_env: Mapping[str, str] | None = None,
+        scratch_root: Path | None = None,
     ) -> None:
         """Bind the adapter to the engine command, optional ACP args, and version.
 
@@ -205,6 +206,14 @@ class AcpAdapter:
         self.event_sink = event_sink
         self.model = model
         self.engine_env = dict(engine_env or {})
+        #: The work folder (t-GH-823, ``[project] scratch_dir`` under the state
+        #: folder) inside which the engine process of each attempt starts and
+        #: keeps its scratch — never ``/tmp``, which lives in memory on the rig.
+        #: The caller (the composition root) chooses it; the adapter only uses it.
+        self.scratch_root = Path(scratch_root) if scratch_root else None
+        #: This attempt's own scratch folder under the work folder; created at
+        #: start, removed when the attempt ends.
+        self._scratch: Path | None = None
         #: The working tree of the attempt this adapter last started (#647):
         #: every engine process spawned for it, a steering prompt included,
         #: runs with that attempt's own dev-org home.
@@ -272,6 +281,15 @@ class AcpAdapter:
         if tree:
             env.update(forms.attempt_sandbox(tree))
         env.update(self.engine_env)
+        # The engine keeps its own scratch in this attempt's folder under the
+        # work folder (t-GH-823): ``TMPDIR`` points at it, and the process
+        # starts in it, so nothing the engine writes transiently lands in
+        # ``/tmp`` (which lives in memory on the rig). The adapter created the
+        # folder at start; it removes it when the attempt ends.
+        if self._scratch is not None:
+            scratch = str(self._scratch)
+            env["TMPDIR"] = scratch
+            env.setdefault("TMP", scratch)
         # t-GH-688: a delivery engine must never reach the operator's tmux
         # server — on 2026-12-11 a delivery experimenting with tmux commands
         # while the server died helped take the operator's whole session
@@ -295,20 +313,72 @@ class AcpAdapter:
         """A connected, initialized ACP session with the agent subprocess.
 
         The engine process runs with the own dev-org home of the attempt
-        this adapter last started (#647).
+        this adapter last started (#647), and starts in that attempt's own
+        scratch folder under the work folder (t-GH-823), never in ``/tmp``.
         """
+        cwd = self._scratch
+        if cwd is None:
+            cwd = Path("/tmp/opencode")  # fallback for an older caller with no work folder
+        if cwd is not None:
+            cwd.mkdir(parents=True, exist_ok=True)
         async with spawn_agent_process(
             _Client(),
             self.command,
             *self.acp_args,
             env=self._engine_environment(),
-            cwd="/tmp/opencode",
+            cwd=str(cwd) if cwd is not None else None,
         ) as (
             conn,
             _process,
         ):
             await conn.initialize(protocol_version=1)
             yield conn
+
+    @staticmethod
+    def _scratch_name(task_id: str) -> str:
+        """The name of one attempt's scratch folder under the work folder.
+
+        The name is the task's lower-cased id with non-alphanumeric runs
+        collapsed to a hyphen, so it is a safe folder name on any disk. The
+        loop's start-up clean-up (t-GH-823) scans this same root and removes a
+        folder whose marker shows its owner is gone, so the name never encodes
+        a running state — the owner marker does.
+        """
+        cleaned = "-".join(part for part in re.split(r"\W+", task_id.lower()) if part)
+        return cleaned or "scratch"
+
+    def _make_scratch(self, task: Task) -> Path | None:
+        """Create this attempt's scratch folder under the work folder, or None.
+
+        With no configured work folder there is nothing to keep scratch in, and
+        the engine keeps its old behavior (its own temporary folders); a real
+        delivery always has one. The attempt's owner pid is written into a
+        marker file, so a later loop start-up can see who owned the scratch and
+        remove it once that process is gone (t-GH-823).
+        """
+        if self.scratch_root is None:
+            return None
+        scratch = self.scratch_root / self._scratch_name(task.id)
+        scratch.mkdir(parents=True, exist_ok=True)
+        with suppress(OSError):
+            (scratch / ".owner").write_text(str(os.getpid()), encoding="utf-8")
+        self._scratch = scratch
+        return scratch
+
+    def _remove_scratch(self) -> None:
+        """Remove this attempt's scratch folder, whatever the attempt did.
+
+        The root of the engine's own scratch lives under the work folder and
+        is removed when the attempt ends (t-GH-823), so nothing the engine
+        wrote transiently is left to fill the disk. Best-effort: a removal
+        that fails is not allowed to fail the delivery.
+        """
+        if self._scratch is None:
+            return
+        try:
+            shutil.rmtree(self._scratch, ignore_errors=True)
+        finally:
+            self._scratch = None
 
     async def _prompt(self, session_id: str, text: str) -> None:
         """Send one user prompt to an ACP session."""
@@ -368,35 +438,39 @@ class AcpAdapter:
 
         async def _start() -> None:
             self._workspace = workspace  # the engine runs in this attempt's dev-org home (#647)
-            async with self._connection() as conn:
-                # The attempt's own run identity, so every event this session
-                # journals is attributed to this attempt (issue #193).
-                self._current_attempt_id = attempt.id
-                # Send the configured model (if any) so the session does not
-                # fall back to OpenCode's free default ("Free usage limit
-                # reached" bug); the caller chooses the model, the adapter
-                # only passes it (issue #151, DEL-R41).
-                new = await self._new_session(conn, workspace)
-                attempt.engine_session_id = new.session_id
-                # Journal the session as started before the first prompt, so
-                # follow_run can show "starting session" instead of nothing:
-                # the ACP startup is minutes long and was otherwise a black
-                # box (#118). The engine session id travels with the event so
-                # the durable log owns the task -> session mapping (#155).
-                self._record_session(task, workspace, session_id=new.session_id)
-                # The brief (DEL-R40/DEL-E18): the task, the core's mandate and
-                # budget, then the adapter's own directive — the project's commit
-                # convention and the report instruction, which asks for an intent
-                # a newcomer can read. The adapter owns how its engine is told to
-                # work (section 4.1), so its directive belongs in the engine's
-                # text, never in the core's mandate.
-                prompt = (
-                    f"Start task {task.id}: {task.title}\n"
-                    f"Mandate: {mandate}\nBudget: {budget}\n{self.delivery_directive()}"
-                )
-                await conn.prompt(
-                    session_id=new.session_id, prompt=[TextContentBlock(type="text", text=prompt)]
-                )
+            self._scratch = self._make_scratch(task)
+            try:
+                async with self._connection() as conn:
+                    # The attempt's own run identity, so every event this session
+                    # journals is attributed to this attempt (issue #193).
+                    self._current_attempt_id = attempt.id
+                    # Send the configured model (if any) so the session does not
+                    # fall back to OpenCode's free default ("Free usage limit
+                    # reached" bug); the caller chooses the model, the adapter
+                    # only passes it (issue #151, DEL-R41).
+                    new = await self._new_session(conn, workspace)
+                    attempt.engine_session_id = new.session_id
+                    # Journal the session as started before the first prompt, so
+                    # follow_run can show "starting session" instead of nothing:
+                    # the ACP startup is minutes long and was otherwise a black
+                    # box (#118). The engine session id travels with the event so
+                    # the durable log owns the task -> session mapping (#155).
+                    self._record_session(task, workspace, session_id=new.session_id)
+                    # The brief (DEL-R40/DEL-E18): the task, the core's mandate and
+                    # budget, then the adapter's own directive — the project's commit
+                    # convention and the report instruction, which asks for an intent
+                    # a newcomer can read. The adapter owns how its engine is told to
+                    # work (section 4.1), so its directive belongs in the engine's
+                    # text, never in the core's mandate.
+                    prompt = (
+                        f"Start task {task.id}: {task.title}\n"
+                        f"Mandate: {mandate}\nBudget: {budget}\n{self.delivery_directive()}"
+                    )
+                    await conn.prompt(
+                        session_id=new.session_id, prompt=[TextContentBlock(type="text", text=prompt)]
+                    )
+            finally:
+                self._remove_scratch()
 
         asyncio.run(_start())
 
@@ -419,61 +493,65 @@ class AcpAdapter:
 
         async def _deliver() -> str:
             self._workspace = workspace  # the engine runs in this attempt's dev-org home (#647)
-            async with self._connection() as conn:
-                # The attempt's own run identity: every event journaled by
-                # this delivery is attributed to this attempt (issue #193).
-                self._current_attempt_id = attempt.id
-                # The delivery session carries the chosen model too. Before
-                # DEL-R41 only start_work did, so a real delivery ran on the
-                # engine's default while the log named the configured model.
-                new = await self._new_session(conn, workspace)
-                attempt.engine_session_id = new.session_id
-                self._record_session(task, workspace)
-                # Reset the last session's usage and start this one's own
-                # clock before the first prompt, so the measured latency is
-                # this session's, never a stale figure (LOG-R24).
-                self._session_usage = None
-                self._session_started = time.monotonic()
-                # The delivery brief (DEL-R40/DEL-E18): the task, the core's
-                # mandate and budget, then the adapter's own directive — the
-                # project's commit convention and the report instruction, which
-                # asks for an intent a newcomer can read. The adapter owns how
-                # its engine is told to work (section 4.1), so its directive
-                # becomes part of the engine's text, never the core's mandate.
-                text = (
-                    f"Start task {task.id}: {task.title}\n"
-                    f"Mandate: {mandate}\nBudget: {budget}\n{self.delivery_directive()}"
-                )
-                prompt_task = asyncio.create_task(
-                    conn.prompt(
-                        session_id=new.session_id,
-                        prompt=[TextContentBlock(type="text", text=text)],
+            self._scratch = self._make_scratch(task)
+            try:
+                async with self._connection() as conn:
+                    # The attempt's own run identity: every event journaled by
+                    # this delivery is attributed to this attempt (issue #193).
+                    self._current_attempt_id = attempt.id
+                    # The delivery session carries the chosen model too. Before
+                    # DEL-R41 only start_work did, so a real delivery ran on the
+                    # engine's default while the log named the configured model.
+                    new = await self._new_session(conn, workspace)
+                    attempt.engine_session_id = new.session_id
+                    self._record_session(task, workspace)
+                    # Reset the last session's usage and start this one's own
+                    # clock before the first prompt, so the measured latency is
+                    # this session's, never a stale figure (LOG-R24).
+                    self._session_usage = None
+                    self._session_started = time.monotonic()
+                    # The delivery brief (DEL-R40/DEL-E18): the task, the core's
+                    # mandate and budget, then the adapter's own directive — the
+                    # project's commit convention and the report instruction, which
+                    # asks for an intent a newcomer can read. The adapter owns how
+                    # its engine is told to work (section 4.1), so its directive
+                    # becomes part of the engine's text, never the core's mandate.
+                    text = (
+                        f"Start task {task.id}: {task.title}\n"
+                        f"Mandate: {mandate}\nBudget: {budget}\n{self.delivery_directive()}"
                     )
-                )
-                try:
-                    await self._wait_and_commit(
-                        task=task,
-                        budget=budget,
-                        workspace=workspace,
-                        session_done=prompt_task,
-                        attempt=attempt,
+                    prompt_task = asyncio.create_task(
+                        conn.prompt(
+                            session_id=new.session_id,
+                            prompt=[TextContentBlock(type="text", text=text)],
+                        )
                     )
-                except EngineError:
-                    # The engine's session dropped (a ConnectionError) before
-                    # _wait_and_commit finalized; its work may still be
-                    # committed in the tree. The engine's own commit subjects
-                    # still need normalization, or the delivery's PR is blocked
-                    # by its own commits check (issue #227/#304). Normalize,
-                    # then re-raise so the core still sees the failure.
-                    self._normalize_engine_subjects(workspace)
-                    raise
-                # The engine committed its own logical steps; its subjects are
-                # not validated by the rescue-commit fix (#185/#204), so a
-                # lowercase or over-long subject the engine wrote directly would
-                # still fail the delivery's commits CI check and block its own
-                # PR. Normalize them before handing the head back to the core,
-                # which pushes and opens the PR (issue #227).
-                return self._normalize_engine_subjects(workspace)
+                    try:
+                        await self._wait_and_commit(
+                            task=task,
+                            budget=budget,
+                            workspace=workspace,
+                            session_done=prompt_task,
+                            attempt=attempt,
+                        )
+                    except EngineError:
+                        # The engine's session dropped (a ConnectionError) before
+                        # _wait_and_commit finalized; its work may still be
+                        # committed in the tree. The engine's own commit subjects
+                        # still need normalization, or the delivery's PR is blocked
+                        # by its own commits check (issue #227/#304). Normalize,
+                        # then re-raise so the core still sees the failure.
+                        self._normalize_engine_subjects(workspace)
+                        raise
+                    # The engine committed its own logical steps; its subjects are
+                    # not validated by the rescue-commit fix (#185/#204), so a
+                    # lowercase or over-long subject the engine wrote directly would
+                    # still fail the delivery's commits CI check and block its own
+                    # PR. Normalize them before handing the head back to the core,
+                    # which pushes and opens the PR (issue #227).
+                    return self._normalize_engine_subjects(workspace)
+            finally:
+                self._remove_scratch()
 
         return asyncio.run(_deliver())
 
@@ -1255,6 +1333,7 @@ class OpenCodeApcAdapter(AcpAdapter):
         event_sink: Callable[[dict[str, object]], None] | None = None,
         model: str | None = None,
         engine_env: Mapping[str, str] | None = None,
+        scratch_root: Path | None = None,
     ) -> None:
         """Bind the adapter to the OpenCode command and the pinned version."""
         super().__init__(
@@ -1265,6 +1344,7 @@ class OpenCodeApcAdapter(AcpAdapter):
             event_sink=event_sink,
             model=model,
             engine_env=engine_env,
+            scratch_root=scratch_root,
         )
 
 
@@ -1283,6 +1363,7 @@ class HermesApcAdapter(AcpAdapter):
         event_sink: Callable[[dict[str, object]], None] | None = None,
         model: str | None = None,
         engine_env: Mapping[str, str] | None = None,
+        scratch_root: Path | None = None,
     ) -> None:
         """Bind the adapter to the Hermes ACP command and the pinned version."""
         super().__init__(
@@ -1292,6 +1373,7 @@ class HermesApcAdapter(AcpAdapter):
             event_sink=event_sink,
             model=model,
             engine_env=engine_env,
+            scratch_root=scratch_root,
         )
 
 
