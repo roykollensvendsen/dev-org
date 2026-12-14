@@ -1447,6 +1447,114 @@ def test_two_deliveries_run_side_by_side_in_their_own_worktrees(
     assert (worktrees_root / branches[1]).exists()  # the other delivery is untouched
 
 
+def test_a_retry_clears_a_clean_stale_folder_that_holds_the_branch(
+    tmp_path: pathlib.Path,
+) -> None:
+    """t-GH-822 AC1: a clean, unlocked holder of the branch is released and the delivery goes on.
+
+    An earlier run left the issue's branch checked out in a working folder that
+    is not the runner's own: an old engine run's checkout under a hand-made
+    tree. Git then refuses ``git worktree add`` with "already used by
+    worktree", so the retry used to end at once with no attempt on every try
+    (#726). When that folder is clean and no live process holds it (it is not
+    ``git worktree lock``-ed), the delivery must remove the stale folder, keep
+    the branch and its commits, and deliver normally.
+    """
+    workspace, worktrees_root = _worktree_repo(tmp_path)
+    branch = delivery_branch("GH-726", "improve the docs")
+    stale = tmp_path / "old-engine-run"
+    # An earlier run left the branch checked out in an old folder of this shared repo.
+    _git(workspace, "worktree", "add", "-b", branch, str(stale))
+    _git(workspace, "worktree", "lock", str(stale))
+    _git(workspace, "worktree", "unlock", str(stale))  # not held by a live process
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    result = runner.deliver(external_id="GH-726")
+
+    # The delivery went on: a PR opened on the delivery's own branch.
+    assert result["pr"] == "PR-1"
+    assert str(result["branch"]) == branch
+    # The stale folder was removed, and the branch and its commits were kept.
+    assert not stale.exists()
+    assert _git_out(workspace, "rev-parse", "--verify", f"refs/heads/{branch}").strip() != ""
+    assert (worktrees_root / branch).exists()  # the delivery own worktree is in place
+
+
+def test_a_dirty_folder_holding_the_branch_is_left_alone_and_named(
+    tmp_path: pathlib.Path,
+) -> None:
+    """t-GH-822 AC2: a dirty holder is left alone; the refusal names the folder.
+
+    When the folder that holds the branch carries uncommitted changes, it is
+    real work, not a stale checkout: dev-org must not remove it. The delivery
+    leaves the folder alone and refuses, naming the folder and carrying a
+    reason code, so the issue's trace line tells the operator where the branch
+    lives without burning an engine turn on a folder that will not clear.
+    """
+    workspace, worktrees_root = _worktree_repo(tmp_path)
+    branch = delivery_branch("GH-722", "improve the docs")
+    stale = tmp_path / "old-engine-run"
+    _git(workspace, "worktree", "add", "-b", branch, str(stale))
+    # The folder holds real uncommitted work: nothing dev-org may erase.
+    (stale / "docs" / "live-edit.md").write_text("live uncommitted work\n", encoding="utf-8")
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    with pytest.raises(DeliveryError) as caught:
+        runner.deliver(external_id="GH-722")
+
+    # The refusal names the exact folder and a live-holder reason; the folder
+    # and its uncommitted work are untouched, and no delivery worktree appeared.
+    assert str(stale) in str(caught.value)
+    assert caught.value.reason == "branch_held_live"
+    assert (stale / "docs" / "live-edit.md").exists()
+    assert not (worktrees_root / branch).exists()
+
+
+def test_a_locked_folder_holding_the_branch_is_left_alone_and_named(
+    tmp_path: pathlib.Path,
+) -> None:
+    """t-GH-822 AC2: a live (locked) holder is left alone; the refusal names the folder.
+
+    ``git worktree lock`` is git's own signal that a live process owns the
+    folder: it tells dev-org not to prune or remove it. A holder that is
+    locked is left alone, and the refusal names the folder and why, so the
+    issue's line points the operator at the folder a live process holds.
+    """
+    workspace, worktrees_root = _worktree_repo(tmp_path)
+    branch = delivery_branch("GH-715", "improve the docs")
+    stale = tmp_path / "old-engine-run"
+    _git(workspace, "worktree", "add", "-b", branch, str(stale))
+    _git(workspace, "worktree", "lock", "--reason", "a live session works here", str(stale))
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=FakeGateway(board=FakeBoard(title="Improve the docs"), git=FakeGit()),
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+    )
+    with pytest.raises(DeliveryError) as caught:
+        runner.deliver(external_id="GH-715")
+
+    # The refusal names the folder and the live-holder reason; the folder stays.
+    assert str(stale) in str(caught.value)
+    assert caught.value.reason == "branch_held_live"
+    assert stale.exists()
+    assert not (worktrees_root / branch).exists()
+
+
 def test_a_worktree_never_blocks_another_delivery_when_its_branch_is_aborted(
     tmp_path: pathlib.Path,
 ) -> None:
