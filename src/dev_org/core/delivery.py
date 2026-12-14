@@ -1793,10 +1793,82 @@ class DeliveryRunner:
         exists = self._git_at(self.workspace, "branch", "--list", branch).strip()
         base = "origin/main" if self._git_at(self.workspace, "remote").strip() else "main"
         if exists:
+            # An earlier run may have left the branch checked out in a working
+            # folder other than this runner's own (an old engine run's checkout,
+            # a hand-made tree): git then refuses ``worktree add`` with "already
+            # used by worktree", and the delivery used to end at once with no
+            # attempt (#726). Clear a stale holder when it is safe to, so the
+            # delivery goes on instead of stopping on every retry.
+            self._clear_stale_branch_holder(branch=branch, target=worktree, listed=listed)
             self._git_at(self.workspace, "worktree", "add", str(worktree), branch)
         else:
             self._git_at(self.workspace, "worktree", "add", "-b", branch, str(worktree), base)
         self._active_worktree = worktree
+
+    def _clear_stale_branch_holder(self, *, branch: str, target: pathlib.Path, listed: str) -> None:
+        """Remove a worktree that checks out ``branch`` elsewhere, when it is safe.
+
+        A branch is already used by at most one worktree, so there is at most
+        one holder besides this runner's own ``target``. When that holder is
+        clean (no uncommitted changes) and not locked (no live process), the
+        runner removes the holder's worktree — which keeps the branch and every
+        commit it carries — and the delivery proceeds exactly as if the branch
+        were free. A holder that is locked or dirty is a folder another process
+        or a person is using: the runner leaves it alone and refuses, naming
+        the folder and the reason in the message, so the issue's trace line
+        tells the operator where the branch lives and why dev-org did not touch
+        it. A holder whose folder is gone is pruned (its registry entry only),
+        so nothing of value is ever removed.
+        """
+        for entry in _worktree_entries(listed):
+            if str(entry["branch"]) != f"refs/heads/{branch}":
+                continue
+            holder = pathlib.Path(str(entry["path"]))
+            if holder == target:
+                continue  # this runner's own worktree; already handled elsewhere
+            self._release_or_refuse_held_branch(holder=holder, branch=branch, locked=bool(entry["locked"]))
+
+    def _release_or_refuse_held_branch(self, *, holder: pathlib.Path, branch: str, locked: bool) -> None:
+        """Release a stale branch-holder worktree, or refuse when it is in use.
+
+        ``locked`` is git's own "in use / do not touch" signal (``git worktree
+        lock``), so a locked holder is refused at once. The shared ``workspace``
+        is this delivery's own base checkout; it is never "stale" even when a
+        previous run left it on the delivery branch, so a holder at that path is
+        refused, never removed. A holder whose folder no longer exists is pruned
+        rather than removed — there is no tree left to own, only a stale
+        registry entry. A holder with uncommitted changes is refused, never
+        discarded. Only a clean, existing, unlocked holder elsewhere is removed,
+        and removing its worktree keeps the branch and its commits (a shared
+        ref in this repository).
+        """
+        if locked:
+            self._refuse_held_branch(holder, branch, why="a live process has it locked (git worktree lock)")
+        if holder == self.workspace:
+            self._refuse_held_branch(holder, branch, why="it is dev-org's own shared checkout")
+        if not holder.exists():
+            self._git_at(self.workspace, "worktree", "prune")
+            return
+        if self._git_at(holder, "status", "--porcelain").strip():
+            self._refuse_held_branch(holder, branch, why="it holds uncommitted changes")
+        self._git_at(self.workspace, "worktree", "remove", str(holder))
+
+    @staticmethod
+    def _refuse_held_branch(holder: pathlib.Path, branch: str, *, why: str) -> None:
+        """Refuse a delivery whose branch a live working folder holds.
+
+        The folder is doing real work or belongs to a live process, so dev-org
+        must not remove it. The message names the folder and the reason, so the
+        issue's trace line tells the operator exactly where the branch lives;
+        the reason code tells the loop this is not a failure a retry could pass
+        while the folder stands (it is left alone, never hammered).
+        """
+        message = (
+            f"branch {branch} is checked out in working folder {holder}; "
+            f"{why}, so dev-org leaves it alone. Finish or release the work "
+            "there, then retry."
+        )
+        raise DeliveryError(message, reason="branch_held_live")
 
     def _apply_delivery_identity(self) -> None:
         """Configure this tree's git identity to dev-org's (GIT-R9).
@@ -2845,6 +2917,40 @@ def issue_slug(raw: str) -> str:
         kept.append(word)
         length += extra
     return "-".join(kept)
+
+
+def _worktree_entries(listed: str) -> list[dict[str, object]]:
+    """Parse ``git worktree list --porcelain`` into one record per worktree.
+
+    Each record carries the worktree's ``path``, the ``branch`` it checks out
+    (``""`` when it stands detached, so it cannot hold a delivery branch), and
+    two flags a delivery reads when deciding whether a worktree is safe to
+    clear: ``locked`` (``git worktree lock`` -- the folder is in use by a live
+    process and must not be touched) and ``prunable`` (the folder is gone and
+    only a stale registry entry remains). Unrelated progress or data lines are
+    ignored, so the parser is stable across git versions.
+    """
+    entries: list[dict[str, object]] = []
+    current: dict[str, object] = {}
+    for line in listed.splitlines():
+        if line.startswith("worktree "):
+            if current:
+                entries.append(current)
+            current = {
+                "path": pathlib.Path(line[len("worktree ") :].strip()),
+                "branch": "",
+                "locked": False,
+                "prunable": False,
+            }
+        elif line.startswith("branch "):
+            current["branch"] = line[len("branch ") :].strip()
+        elif line.startswith("locked"):
+            current["locked"] = True
+        elif line.startswith("prunable"):
+            current["prunable"] = True
+    if current:
+        entries.append(current)
+    return entries
 
 
 def is_delivery_branch(name: str) -> bool:
