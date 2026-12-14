@@ -146,10 +146,7 @@ def ensure_delivery_workspace(workspace: pathlib.Path, remote: str) -> bool:
         timeout=300,
     )
     if done.returncode != 0:
-        message = (
-            f"the shared delivery checkout cannot be cloned from {remote}: "
-            f"{done.stderr.strip()[-200:]}"
-        )
+        message = f"the shared delivery checkout cannot be cloned from {remote}: {done.stderr.strip()[-200:]}"
         raise DeliveryError(message)
     return True
 

@@ -815,6 +815,7 @@ def test_a_delivery_failure_before_a_pr_journals_its_reason(
     trace as ``loop.failed``, so the reason survives the delivery process's
     stdout log.
     """
+
     class BrokenRunner(DeliveryRunner):
         def deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
             del external_id, attempt_id
