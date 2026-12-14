@@ -5,11 +5,13 @@ makes (BOARD-R29, BOARD-E16) and renders the slice bodies and comments a
 carried-out split writes (BOARD-E9, BOARD-E10). These tests pin the
 coverage rule -- every criterion and every target rule in exactly one
 part -- and the word-for-word template shapes, against the slice parser
-of BOARD-R4.
+of BOARD-R4. The last section pins the escape from a split: an issue
+whose title is the only count it breaks is shortened instead (t-GH-824).
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
@@ -20,19 +22,24 @@ from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.core.slice_parser import parse_slice, rewrite_after_split
 from dev_org.core.spec_surface import SpecRule, SpecSurface
 from dev_org.core.split import (
+    TITLE_SHORTENED_MARKER,
     PartGroup,
     SplitError,
     SplitPart,
     SplitProposal,
     build_surface_proposal,
+    flag_split_needs,
     labels_for_new_slice,
     newest_proposal,
+    only_the_title_is_long,
     parse_proposal_comment,
     post_timeout_split_note,
     proposal_to_dict,
     render_answered_comment,
     render_proposal_comment,
     render_slice_body,
+    render_title_shortened_comment,
+    shorten_overlong_title,
     split_slice_marker,
     validate_proposal,
 )
@@ -529,3 +536,232 @@ def test_a_part_keeps_the_slice_counts_for_title_and_files():
     )
     with pytest.raises(SplitError, match=r"part 2.*9.*files|part 2.*at most 8"):
         validate_proposal(many_files, issue=16, total_criteria=4, min_parts=2)
+
+
+# -- the title shortening path (t-GH-824) ------------------------------------
+
+#: A title over the 60-character limit of BOARD-R5 (68 characters).
+TITLE_TOO_LONG = "The orders page needs an export that also totals by customer and day"
+
+#: A title within the limit that keeps the meaning (40 characters).
+TITLE_SHORT = "Orders export totals by customer and day"
+
+TITLE_ONLY_BODY = """## Why
+
+Exports cannot be downloaded yet.
+
+## Acceptance criteria
+
+- [ ] The orders page has an Export button that downloads a spreadsheet.
+- [ ] The first row of the file names every column.
+
+## Expected files
+
+- shop/export.py
+- tests/test_export.py
+
+## Depends on
+
+- nothing
+"""
+
+
+class TitleBoard:
+    """An in-memory board for the shortening pass: titles, comments, labels."""
+
+    def __init__(self, *issues: BoardIssue) -> None:
+        """Seed the issues by external id."""
+        self.rows: dict[str, dict[str, object]] = {
+            issue.external_id: {
+                "external_id": issue.external_id,
+                "title": issue.title,
+                "labels": list(issue.labels),
+                "body": issue.body,
+            }
+            for issue in issues
+        }
+        self.comments: dict[str, list[str]] = defaultdict(list)
+        self.writes: list[str] = []
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Return the seeded issue row."""
+        row = dict(self.rows[external_id])
+        row["labels"] = list(row["labels"])  # type: ignore[arg-type]
+        return row
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Record one update and merge the owned fields into the row."""
+        self.writes.append(f"update #{external_id}")
+        self.rows[external_id].update(fields)
+
+    def issue_comments(self, external_id: str) -> list[str]:
+        """Return the seeded comments."""
+        return list(self.comments[external_id])
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Record one comment."""
+        self.writes.append(f"comment #{external_id}")
+        self.comments[external_id].append(body)
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Record one added label, leaving the others alone."""
+        self.writes.append(f"label+ {label} #{external_id}")
+        labels = self.rows[external_id]["labels"]
+        if isinstance(labels, list) and label not in labels:
+            labels.append(label)
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        """Record one removed label, leaving the others alone."""
+        self.writes.append(f"label- {label} #{external_id}")
+        labels = self.rows[external_id]["labels"]
+        if isinstance(labels, list) and label in labels:
+            labels.remove(label)
+
+
+def _title_only_issue(number: int = 24, *, title: str = TITLE_TOO_LONG) -> BoardIssue:
+    """An open delivery whose title is the only count of BOARD-R5 it breaks."""
+    return BoardIssue(
+        external_id=str(number),
+        title=title,
+        labels=frozenset({"type:delivery", "prio:3", "ready"}),
+        body=TITLE_ONLY_BODY,
+    )
+
+
+def test_only_the_title_is_long_reads_the_counts_of_board_r5():
+    assert only_the_title_is_long(title=TITLE_TOO_LONG, body=TITLE_ONLY_BODY) is True
+    assert only_the_title_is_long(title=TITLE_SHORT, body=TITLE_ONLY_BODY) is False
+    # Four criteria are a reason of their own: the title is not the only one.
+    assert only_the_title_is_long(title=TITLE_TOO_LONG, body=E8_BODY) is False
+
+
+def test_shorten_overlong_title_writes_the_record_before_the_change():
+    board = TitleBoard(_title_only_issue())
+    assert shorten_overlong_title(board, "24", shorten=lambda _external_id: TITLE_SHORT) == TITLE_SHORT
+
+    # The comment keeping the old title lands first, so the change can be
+    # undone even when the update that follows it fails.
+    assert board.writes == ["comment #24", "update #24"]
+    assert board.rows["24"]["title"] == TITLE_SHORT
+    assert "needs:split" not in board.rows["24"]["labels"]  # type: ignore[operator]
+    plain = " ".join(board.comments["24"][-1].split())
+    assert "Old title: The orders page needs an export that also totals by customer and day" in plain
+
+
+def test_an_overlong_title_is_shortened_instead_of_flagged():
+    board = TitleBoard(_title_only_issue())
+    flags = flag_split_needs(board, [_title_only_issue()], shorten=lambda _external_id: TITLE_SHORT)
+
+    assert [flag.status for flag in flags] == ["shortened"]
+    assert flags[0].reasons == (
+        f"a title of {len(TITLE_TOO_LONG)} characters (a slice keeps at most {split.MAX_TITLE_CHARS})",
+    )
+    # The new title stands, no needs:split label is set, and no split note asks.
+    assert board.rows["24"]["title"] == TITLE_SHORT  # type: ignore[comparison-overlap]
+    assert "needs:split" not in board.rows["24"]["labels"]  # type: ignore[operator]
+    note = board.comments["24"][-1]
+    assert note.startswith("**Title shortened.**")
+    assert "**Needs you: a split.**" not in note
+    assert note.rstrip().endswith(TITLE_SHORTENED_MARKER)
+    assert all(len(line) <= 80 for line in note.splitlines()), note
+
+
+def test_a_shortened_issue_is_left_alone_at_the_next_look():
+    board = TitleBoard(_title_only_issue())
+    first = flag_split_needs(board, [_title_only_issue()], shorten=lambda _external_id: TITLE_SHORT)
+    assert [flag.status for flag in first] == ["shortened"]
+
+    # The next pass reads the new short title, so nothing more is written.
+    next_look = _title_only_issue(24, title=TITLE_SHORT)
+    assert flag_split_needs(board, [next_look]) == []
+    assert len(board.comments["24"]) == 1
+
+
+def test_render_title_shortened_comment_keeps_the_old_title_and_names_its_kind():
+    comment = render_title_shortened_comment(issue=24, old_title=TITLE_TOO_LONG, new_title=TITLE_SHORT)
+
+    assert comment.startswith("**Title shortened.**")
+    plain = " ".join(comment.split())
+    assert "Old title: The orders page needs an export that also totals by customer and day" in plain
+    assert "New title: Orders export totals by customer and day" in plain
+    assert comment.rstrip().endswith(TITLE_SHORTENED_MARKER)
+    assert all(len(line) <= 80 for line in comment.splitlines()), comment
+
+
+def test_a_title_an_engine_cannot_shorten_is_flagged_as_today():
+    board = TitleBoard(_title_only_issue())
+    flags = flag_split_needs(board, [_title_only_issue()], shorten=lambda _external_id: None)
+
+    assert [flag.status for flag in flags] == ["flagged"]
+    assert "needs:split" in board.rows["24"]["labels"]  # type: ignore[operator]
+    assert board.rows["24"]["title"] == TITLE_TOO_LONG  # type: ignore[comparison-overlap]
+    note = board.comments["24"][-1]
+    assert note.startswith("**Needs you: a split.**")
+    assert f"a title of {len(TITLE_TOO_LONG)} characters" in " ".join(note.split())
+    assert "No split is proposed." in note
+
+
+def test_a_too_long_answer_falls_back_to_the_split_flag():
+    board = TitleBoard(_title_only_issue())
+    flags = flag_split_needs(board, [_title_only_issue()], shorten=lambda _external_id: "e" * 61)
+
+    assert [flag.status for flag in flags] == ["flagged"]
+    assert "needs:split" in board.rows["24"]["labels"]  # type: ignore[operator]
+    assert board.rows["24"]["title"] == TITLE_TOO_LONG  # type: ignore[comparison-overlap]
+
+    empty = TitleBoard(_title_only_issue())
+    empty_flags = flag_split_needs(empty, [_title_only_issue()], shorten=lambda _external_id: "")
+    assert [flag.status for flag in empty_flags] == ["flagged"]
+    assert "needs:split" in empty.rows["24"]["labels"]  # type: ignore[operator]
+
+
+def test_an_issue_larger_than_its_title_alone_is_not_shortened():
+    larger = BoardIssue(
+        external_id="25",
+        title=TITLE_TOO_LONG,
+        labels=frozenset({"type:delivery", "prio:3", "ready"}),
+        body=E8_BODY,
+    )
+    board = TitleBoard(larger)
+    called: list[str] = []
+
+    flags = flag_split_needs(
+        board, [larger], shorten=lambda external_id: called.append(external_id) or TITLE_SHORT
+    )
+
+    assert called == []
+    assert [flag.status for flag in flags] == ["flagged"]
+    assert "needs:split" in board.rows["25"]["labels"]  # type: ignore[operator]
+    assert board.rows["25"]["title"] == TITLE_TOO_LONG  # type: ignore[comparison-overlap]
+
+
+def test_without_a_shorten_callable_a_title_only_issue_is_flagged():
+    board = TitleBoard(_title_only_issue())
+    flags = flag_split_needs(board, [_title_only_issue()])
+
+    assert [flag.status for flag in flags] == ["flagged"]
+    assert "needs:split" in board.rows["24"]["labels"]  # type: ignore[operator]
+
+
+def test_an_operator_asked_split_is_never_shortened():
+    asked = BoardIssue(
+        external_id="26",
+        title=TITLE_TOO_LONG,
+        labels=frozenset({"type:delivery", "prio:3", "ready", "needs:split"}),
+        body=TITLE_ONLY_BODY,
+    )
+    board = TitleBoard(asked)
+    called: list[str] = []
+
+    flags = flag_split_needs(
+        board, [asked], shorten=lambda external_id: called.append(external_id) or TITLE_SHORT
+    )
+
+    # The operator asked for a split; dev-org shortens nothing and never
+    # re-adds the operator's own label.
+    assert called == []
+    assert [flag.status for flag in flags] == ["flagged"]
+    assert board.rows["26"]["labels"].count("needs:split") == 1  # type: ignore[union-attr]
+    assert board.rows["26"]["title"] == TITLE_TOO_LONG  # type: ignore[comparison-overlap]
+    note = board.comments["26"][-1]
+    assert note.startswith("**Needs you: a split.** The operator asked for a split of #26.")

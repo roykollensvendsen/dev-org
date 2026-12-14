@@ -44,7 +44,12 @@ writes the one ``split`` note from the engine session's proposal (a callable
 the caller wires; a stand-in in a test), and :func:`flag_split_needs`
 marks an open delivery too large for one slice -- over a count of BOARD-R5
 -- with ``needs:split`` once, so the selector starts no delivery of it and
-dev-org never asks the same question again. See ADR-DEV-029.
+dev-org never asks the same question again. A title longer than 60
+characters is not a size a split fixes, so when it is the only count an
+issue breaks, :func:`flag_split_needs` asks the engine for a shorter title
+first (:func:`shorten_overlong_title`), keeps the old title in a comment,
+and flags the issue for a split only when no usable title comes back. See
+ADR-DEV-029.
 """
 
 from __future__ import annotations
@@ -88,6 +93,9 @@ MAX_EXPECTED_FILES = 8
 #: The hidden last lines that mark a proposal and its carry-out (BOARD-R23).
 SPLIT_MARKER = "<!-- devorg:split -->"
 ANSWERED_MARKER = "<!-- devorg:answered -->"
+
+#: The hidden last line of a comment that keeps an issue's former title.
+TITLE_SHORTENED_MARKER = "<!-- devorg:title-shortened -->"
 
 _SPLIT_SLICE = re.compile(r"<!-- devorg:split-slice (\d+) part (\d+) -->")
 _JSON_FENCE = re.compile(r"```json\n(.*?)```", re.DOTALL)
@@ -879,7 +887,12 @@ class LargeSlice:
 
 @dataclass(frozen=True)
 class SplitFlag:
-    """What the proactive pass did with one large delivery."""
+    """What the proactive pass did with one large delivery.
+
+    ``status`` is ``flagged`` when the issue is marked for a split,
+    ``proposed`` when its proposal note was written too, and ``shortened``
+    when a title too long on its own was replaced instead.
+    """
 
     external_id: str
     status: str
@@ -1016,6 +1029,7 @@ def flag_split_needs(
     issues: Sequence[BoardIssue],
     *,
     propose: Callable[[str], SplitProposal | None] | None = None,
+    shorten: Callable[[str], str | None] | None = None,
 ) -> list[SplitFlag]:
     """Mark every large open delivery once, writing its proposal note when asked.
 
@@ -1027,9 +1041,13 @@ def flag_split_needs(
     ``propose`` maps an issue's external id string to the engine's proposal
     or ``None``; without one the note still stands, saying ``No split is
     proposed.`` so the offer is remembered even though the operator must then
-    split by hand. A durable marker must always stand, or the operator taking
-    the label off would let dev-org ask the same question again
-    (ADR-DEV-029). Returns one :class:`SplitFlag` per issue it acted on.
+    split by hand. When the title's length is the only count an issue breaks
+    and ``shorten`` is wired, dev-org asks it for a shorter title first and
+    flags no split when one comes back; the issue is flagged exactly as
+    before when the engine cannot shorten it. A durable marker must always
+    stand, or the operator taking the label off would let dev-org ask the
+    same question again (ADR-DEV-029). Returns one :class:`SplitFlag` per
+    issue it acted on.
     """
     offered_ids = {slice_offer.external_id for slice_offer in splits_to_offer(board, issues)}
     flags: list[SplitFlag] = []
@@ -1049,6 +1067,13 @@ def flag_split_needs(
         operator_ask = NEEDS_SPLIT_LABEL in labels
         if not self_flag and not operator_ask:
             continue  # the operator kept it whole; dev-org never offers a split
+        if (
+            self_flag
+            and shorten is not None
+            and _try_shorten_title(board, external_id, title=issue.title, body=issue.body, shorten=shorten)
+        ):
+            flags.append(SplitFlag(external_id=external_id, status="shortened", reasons=reasons))
+            continue
         if self_flag:
             board.add_issue_label(external_id, NEEDS_SPLIT_LABEL)
         paragraph = _operator_ask_paragraph(number) if operator_ask else _offer_paragraph(number, reasons)
@@ -1078,6 +1103,95 @@ def _offer_paragraph(issue: int, reasons: Sequence[str]) -> str:
     """The opening of a proactive split note: the counts the issue breaks."""
     joined = "; ".join(reasons)
     return f"**Needs you: a split.** #{issue} has too much work for one slice to finish: {joined}."
+
+
+def only_the_title_is_long(*, title: str, body: str) -> bool:
+    """Whether the title's length is the only BOARD-R5 count an issue breaks.
+
+    An issue over a count of BOARD-R5 is a large slice. When the title is
+    the only thing over one, a shorter title fixes it, so dev-org asks for
+    one instead of a split (t-GH-824).
+    """
+    return len(title) > MAX_TITLE_CHARS and len(large_slice_reasons(title=title, body=body)) == 1
+
+
+def _try_shorten_title(
+    board: CommentBoard,
+    external_id: str,
+    *,
+    title: str,
+    body: str,
+    shorten: Callable[[str], str | None],
+) -> bool:
+    """Whether the issue's lone overlong title was replaced by a shorter one.
+
+    Only when the title is the one count the issue breaks is a split the
+    wrong answer: the engine's ``shorten`` callable (a stand-in in a test)
+    is asked for a title of at most 60 characters that keeps the meaning,
+    and the change is written only when a usable one comes back. A call
+    that writes nothing returns False, so the caller goes on and flags the
+    issue as before.
+    """
+    if not only_the_title_is_long(title=title, body=body):
+        return False
+    return shorten_overlong_title(board, external_id, shorten=shorten) is not None
+
+
+def shorten_overlong_title(
+    board: CommentBoard,
+    issue_number: str | int,
+    *,
+    shorten: Callable[[str], str | None],
+) -> str | None:
+    """Replace a too-long issue title with the engine's shorter one, or None.
+
+    ``shorten`` maps the issue's external id string to a title of at most
+    60 characters that keeps the meaning, or ``None`` when it cannot make
+    one. A usable answer -- non-empty, within the limit, and a real change
+    -- is written in two parts: first the comment that keeps the old title,
+    so the change can be undone (BOARD-R24), then the new title. Nothing is
+    written, and None is returned, when the answer is missing, still too
+    long, or identical, so the caller falls back to flagging the issue for a
+    split.
+    """
+    number = int(str(issue_number).removeprefix("#"))
+    old_title = str(board.read_issue(str(number)).get("title") or "")
+    if not old_title or len(old_title) <= MAX_TITLE_CHARS:
+        return None
+    candidate = shorten(str(number))
+    if not isinstance(candidate, str):
+        return None
+    new_title = " ".join(candidate.split())
+    if not new_title or len(new_title) > MAX_TITLE_CHARS or new_title == old_title:
+        return None
+    board.add_issue_comment(
+        str(number),
+        render_title_shortened_comment(issue=number, old_title=old_title, new_title=new_title),
+    )
+    board.update_issue(str(number), {"title": new_title})
+    return new_title
+
+
+def render_title_shortened_comment(*, issue: int, old_title: str, new_title: str) -> str:
+    """A comment keeping the issue's former title, so the change can be undone.
+
+    The first paragraph holds the whole message (BOARD-R24), the former and
+    the new title follow, and the hidden last line names the kind. The old
+    title is the record a person reads back to undo the shortening.
+    """
+    lines = _wrap_lines(
+        f"**Title shortened.** The title of #{issue} was the only thing over "
+        "the 60-character limit, so dev-org wrote a shorter one that keeps "
+        "the meaning."
+    )
+    lines.append("")
+    lines.extend(_wrap_lines(f"Old title: {old_title}"))
+    lines.extend(_wrap_lines(f"New title: {new_title}"))
+    lines.append("")
+    lines.extend(_wrap_lines("To undo: edit the title back on the hub."))
+    lines.append("")
+    lines.append(TITLE_SHORTENED_MARKER)
+    return "\n".join(lines) + "\n"
 
 
 def _operator_ask_paragraph(issue: int) -> str:
@@ -1372,6 +1486,7 @@ __all__ = [
     "NEEDS_SPLIT_LABEL",
     "READY_LABEL",
     "SPLIT_MARKER",
+    "TITLE_SHORTENED_MARKER",
     "ApproveResult",
     "LargeSlice",
     "PartGroup",
@@ -1386,6 +1501,7 @@ __all__ = [
     "labels_for_new_slice",
     "large_slice_reasons",
     "newest_proposal",
+    "only_the_title_is_long",
     "parse_proposal_comment",
     "post_timeout_split_note",
     "proposal_from_dict",
@@ -1396,6 +1512,8 @@ __all__ = [
     "render_proposal_comment",
     "render_slice_body",
     "render_timeout_split_note",
+    "render_title_shortened_comment",
+    "shorten_overlong_title",
     "split_slice_marker",
     "splits_to_offer",
     "validate_proposal",
