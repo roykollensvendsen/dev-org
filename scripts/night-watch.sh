@@ -871,6 +871,39 @@ gh_self_heal() {
     return 1
 }
 
+#: Where the watch records the last day it backed the store up, so the daily
+#: backup runs once a day and not on every round (t-GH-276).
+BACKUP_LAST_RUN="${BACKUP_LAST_RUN:-$HOME/.config/dev-org/backup-last-run}"
+#: The command that takes a day's backup, run from ``$DEV_ORG_HOME``; a
+#: regression test can repoint it at a fake so the watch never touches a real
+#: store under test. The date is a seam the same way, so a test can pin the
+#: clock instead of waiting a day.
+BACKUP_CMD="${BACKUP_CMD:-env -u OPENAI_API_KEY uv run dev-org backup}"
+BACKUP_DATE_CMD="${BACKUP_DATE_CMD:-date -u '+%Y-%m-%d'}"
+
+#: Run the store's daily backup, at most once per calendar day (t-GH-276).
+#: ``dev-org backup`` writes a dated dump under the state folder, keeps the
+#: newest seven, and journals a store.backed_up event; a failure writes its
+#: reason to the event trace and to this same night-watch log before the
+#: command returns non-zero. The date marker makes the once-a-day cadence
+#: explicit and idempotent: a watch restarted later the same day does not run
+#: it again. Return 0.
+run_daily_backup() {
+    local today last
+    today=$($BACKUP_DATE_CMD 2>/dev/null || true)
+    [ -n "$today" ] || return 0
+    last=$(cat "$BACKUP_LAST_RUN" 2>/dev/null || true)
+    [ "$today" = "$last" ] && return 0   # this day's backup is already done
+    if (cd "$DEV_ORG_HOME" && timeout 300 bash -c "$BACKUP_CMD" >>"$LOG" 2>&1); then
+        log "store backup stored"
+    else
+        log "store backup failed (reason on the trace and this log)"
+    fi
+    # Mark the date whether it succeeded or not, so a dead store does not
+    # hammer the command every round; the failure is already logged loudly.
+    printf '%s\n' "$today" >"$BACKUP_LAST_RUN"
+}
+
 #: Keep ``gh`` reachable before any board read or merge: probe within a bound, and
 #: on a hang self-heal once (write oauth_token from git-credentials), then retry.
 #: Only an answered ``gh`` lets the loop's board fetch and the watch's merge loop
@@ -1238,6 +1271,10 @@ if [ "${1:-}" = "--health" ]; then
     # health call, not only the loop's own rounds — the health call is the
     # operator's 30-minute window into the rig.
     bounded_child "blockage" check_blockage || blocked=true
+    # The store's daily backup also runs from a health call, so a night when
+    # only the cron-driven check is up still backs the store up once a day
+    # (t-GH-276); the date marker keeps it to once per calendar day.
+    run_daily_backup
 
     now=$(date '+%H:%M')
     loop_pid=$(pgrep -f "$LOOP_PATTERN" | head -1 || echo dead)
@@ -1294,5 +1331,8 @@ while true; do
     # Keep the log bounded: a long night writes a lot, and the trim must keep
     # the same file so the loop's open fd keeps hitting the named log (t-GH-791).
     trim_log
+    # The store's daily backup: once a day, guarded by its date marker so a
+    # restarted watch does not rerun it the same day (t-GH-276).
+    run_daily_backup
     sleep "$INTERVAL"
 done
