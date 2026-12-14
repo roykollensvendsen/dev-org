@@ -13,6 +13,7 @@ step; this file is deterministic and always runs.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import pathlib
 import re
@@ -29,6 +30,7 @@ from dev_org.cli import _loop_event_sink
 from dev_org.commands import health as health_mod
 from dev_org.commands import status as status_mod
 from dev_org.core import delivery as delivery_module
+from dev_org.core import lifecycle
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import (
@@ -3832,3 +3834,33 @@ def test_a_push_replaces_an_old_attempts_branch_and_keeps_it_under_a_tag(tmp_pat
     tags = _git_out(work, "ls-remote", "--tags", "origin").split()
     assert old in tags
     assert any(t.startswith(f"refs/tags/replaced/{branch}/") for t in tags)
+
+
+def _pr_body_gate() -> object:
+    """The real pr-body gate module, loaded from the repository's scripts."""
+    repo = pathlib.Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(repo / "scripts"))
+    try:
+        spec = importlib.util.spec_from_file_location("check_pr_body", repo / "scripts" / "check_pr_body.py")
+        assert spec is not None
+        assert spec.loader is not None
+        gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gate)
+    finally:
+        sys.path.remove(str(repo / "scripts"))
+    return gate
+
+
+@pytest.mark.parametrize("kind", [lifecycle.OUTCOME_PARTIAL, lifecycle.OUTCOME_STOPPED])
+def test_the_needs_line_never_breaks_the_opening_paragraph(kind: str) -> None:
+    """The line that asks the operator for a command ends a sentence.
+
+    The status, needs and written lines form one paragraph, and the pr-body
+    gate refuses a line that ends inside a sentence. On 14 December the
+    "a split" line ended on the bare command, so dev-org's own gate refused
+    every out-of-time draft and no draft pull request was opened.
+    """
+    line = delivery_module._needs_line(AttemptOutcome(kind=kind), "729")  # noqa: SLF001
+    opening = f"Status: partial.\n{line}\nWritten by dev-org on 14 Dec at 21:58 CET.\n"
+    assert line.endswith(".")
+    assert _pr_body_gate().broken_lines(opening) == []  # type: ignore[attr-defined]
