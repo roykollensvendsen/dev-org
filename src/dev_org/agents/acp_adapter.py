@@ -280,6 +280,14 @@ class AcpAdapter:
         # server, structurally unable to touch the operator's sessions.
         env.pop("TMUX", None)
         env["TMUX_TMPDIR"] = tempfile.mkdtemp(prefix="dev-org-engine-tmux-")
+        # On 2026-12-14 a delivery engine opened pull request #881 itself,
+        # through the owner's own GitHub login, outside dev-org's gates. The
+        # engine writes code; only dev-org speaks to GitHub. Point the GitHub
+        # command line at an empty settings folder and carry no token, so any
+        # ``gh`` the model runs is not logged in.
+        for name in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN"):
+            env.pop(name, None)
+        env["GH_CONFIG_DIR"] = tempfile.mkdtemp(prefix="dev-org-engine-gh-")
         return env
 
     @asynccontextmanager

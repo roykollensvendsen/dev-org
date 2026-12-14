@@ -18,6 +18,7 @@ process starts and no provider is called (DEL-R38).
 from __future__ import annotations
 
 import asyncio
+import pathlib
 from contextlib import asynccontextmanager
 
 import pytest
@@ -58,7 +59,7 @@ def test_default_engine_environment_never_carries_an_ambient_credential(
     adapter = _adapter(model="engy/deepseek-v4-flash-0731")
     env = adapter._engine_environment()  # noqa: SLF001 - direct contract test
     assert "OPENAI_API_KEY" not in env
-    assert set(env) == {OWNER_ENV, "TMUX_TMPDIR"}
+    assert set(env) == {OWNER_ENV, "TMUX_TMPDIR", "GH_CONFIG_DIR"}
 
 
 def test_the_engine_environment_can_never_reach_the_operators_tmux_server() -> None:
@@ -82,6 +83,25 @@ def test_the_engine_environment_can_never_reach_the_operators_tmux_server() -> N
         assert tmpdir.startswith("/")
         assert "dev-org-engine-tmux-" in tmpdir
         assert tmpdir != "socketdir1"  # never the operator's socket dir
+
+
+def test_the_engine_cannot_use_the_owners_github_login() -> None:
+    """The engine's ``gh`` is never logged in as the owner.
+
+    On 2026-12-14 a delivery engine opened pull request #881 itself through
+    the owner's GitHub login, outside dev-org's gates. The engine env carries
+    no GitHub token and points ``GH_CONFIG_DIR`` at an empty folder of its own.
+    """
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setenv("GH_TOKEN", "ghp_owner")
+        monkeypatch.setenv("GITHUB_TOKEN", "ghp_owner")
+        adapter = _adapter(model="engy/deepseek-v4-flash-0731")
+        env = adapter._engine_environment()  # noqa: SLF001 - direct contract test
+        assert "GH_TOKEN" not in env
+        assert "GITHUB_TOKEN" not in env
+        folder = pathlib.Path(env["GH_CONFIG_DIR"])
+        assert folder.is_dir()
+        assert list(folder.iterdir()) == []
 
 
 def test_the_settings_can_name_openai_as_the_platform_key() -> None:
