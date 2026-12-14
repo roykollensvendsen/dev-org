@@ -908,9 +908,14 @@ advance_rig() {
     [ "$old" != "$new" ] || return 0             # already current
     # A dirty tree is not fast-forwardable: leave it alone, and report the
     # divergence once (a marker keeps it off the rotating log).
-    if [ -n "$(git -C "$DEV_ORG_HOME" status --porcelain 2>/dev/null || printf '')" ]; then
+    # Untracked files never block a fast-forward that does not touch them (git
+    # itself refuses when one would be overwritten), so only tracked changes count:
+    # on 14.12 a stray settings backup held the rig back for half an hour.
+    local dirty
+    dirty=$(git -C "$DEV_ORG_HOME" status --porcelain --untracked-files=no 2>/dev/null || printf '')
+    if [ -n "$dirty" ]; then
         if [ ! -f "$RIG_DIVERGED_MARKER" ]; then
-            log "rig diverged from main: operator decides"
+            log "rig diverged from main: operator decides (uncommitted: $(printf '%s' "$dirty" | head -3 | tr '\n' ' '))"
             printf 'dirty\n' >"$RIG_DIVERGED_MARKER"
         fi
         return 0
