@@ -211,6 +211,12 @@ def the_operators_loop_is_left_alone(
     config = root / "config" / "dev-org"
     config.mkdir(parents=True)
     monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    # A delivery runs its checks with DEVORG_STATE_DIR naming the attempt's
+    # sandbox, and that setting wins over XDG_STATE_HOME. Left alone, every
+    # test of a delivery's check shared one state folder and 34 of them
+    # failed, while the same tests passed anywhere else (14 December).
+    # Removing it lets XDG_STATE_HOME above decide, as it does everywhere else.
+    monkeypatch.delenv(forms.STATE_DIR_ENV, raising=False)
     # A subprocess finds its config folder from the environment, not from the
     # patched constants below, so point it at the test's own folder too.
     monkeypatch.setenv(forms.CONFIG_DIR_ENV, str(config))
