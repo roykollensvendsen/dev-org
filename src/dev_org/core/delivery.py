@@ -164,6 +164,15 @@ PARTIAL_RELEASE_ATTEMPTS = 3
 #: open for long: three attempts at one second each.
 PARTIAL_RELEASE_BACKOFF_S = 1
 
+#: How long an issue whose attempt ended by starting again from main is held
+#: before the loop may pick it (t-GH-799 AC3). One hour: a re-pick sooner
+#: would only repeat a branch that did not apply, while the hold releases the
+#: moment something changed -- origin/main moved, or a person fixed the branch
+#: -- which the held check reads off the repository itself. The night after
+#: 13 December re-picked #347, #407 and #664 within minutes and burned up to
+#: 30 minutes of engine each time on the same un-applying branch.
+BRANCH_RETRY_HOLD_S = 60 * 60
+
 
 @runtime_checkable
 class DeliveryGateway(Protocol):
@@ -413,7 +422,19 @@ class ReviewGateway(Protocol):
 
 
 class DeliveryError(RuntimeError):
-    """The delivery did not complete; the message says where it stopped."""
+    """The delivery did not complete; the message says where it stopped.
+
+    ``reason`` is the failure's code the loop reads off the exception
+    (t-GH-752): a code in the loop's deterministic set parks the issue with a
+    named ``loop.parked``, a transient code earns a retry, and ``None`` (the
+    default) leaves the failure exactly as it was before. Only a delivery that
+    wants the loop to tell one failure from another names it.
+    """
+
+    def __init__(self, message: str, *, reason: str | None = None) -> None:
+        """Bind the message and the optional reason code the loop may read."""
+        super().__init__(message)
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -548,6 +569,27 @@ def run_check(
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
+#: The ref-name prefix of the kept branches that preserve a delivery branch
+#: whose work did not apply to main (t-GH-799). The prefix ``kept/`` can never
+#: name a delivery branch of GIT-E8 (those start ``devorg/``), so a kept branch
+#: is never pushed, deleted or guarded as if it were one of dev-org's own.
+_KEPT_BRANCH_PREFIX = "kept/"
+
+
+@dataclass(frozen=True)
+class _KeptBranch:
+    """One delivery branch's preserved work, kept when it did not apply to main.
+
+    ``name`` is the ``kept/<branch>-<moment>`` ref a person reads to recover
+    the work; ``created_at`` is the moment (epoch seconds) the delivery
+    restarted from main, so the hour hold of t-GH-799 AC3 can judge age off
+    the ref name alone, with no other bookkeeping.
+    """
+
+    name: str
+    created_at: int
+
+
 class DeliveryRunner:
     """Run one issue through a real engine to a real PR."""
 
@@ -646,6 +688,15 @@ class DeliveryRunner:
         self.event_sink = event_sink
         self._now = now if now is not None else lambda: datetime.now(UTC)
         self.operator_login = operator_login
+        #: Whether the last rebase attempt actually rewrote the branch (t-GH-799):
+        #: only a real rebase is a catch-up the trace records as ``attempt.caught_up``,
+        #: so an already-up-to-date branch (or a first delivery) says nothing.
+        self._last_rebase_happened = False
+        #: Whether this delivery's catch-up had to move the branch onto origin/main
+        #: because the earlier branch did not apply (t-GH-799 AC1). When true, a
+        #: preserved stash of an aborted attempt is left for the person: the line
+        #: of work that did not apply must not be carried onto main.
+        self._started_fresh_after_conflict = False
 
     def _emit(self, record: dict[str, object]) -> None:
         """Send one trace record to the event sink, best-effort.
@@ -1579,23 +1630,38 @@ class DeliveryRunner:
         than by resetting local main, which would destroy uncommitted
         changes.
 
+        An issue whose earlier attempt ended by starting again from main is
+        held for an hour (t-GH-799 AC3): the hold runs before the worktree
+        is created, so a re-pick within the hour refuses without touching
+        any checkout, and nothing lingers behind.
+
         In worktree mode, after the fresh tree exists and the guard has
         passed, any work a previous aborted attempt of the same issue
         preserved is reapplied back into the tree (t-GH-459): the new
         session builds on what the earlier one already did instead of
-        starting from origin/main. ``task``, ``attempt`` and ``external_id``
-        give that event its run identity.
+        starting from origin/main. The reapply is skipped when this
+        delivery's catch-up just started the branch again from main (the
+        earlier branch did not apply): that line of work is kept on its kept
+        branch, never carried onto main. ``task``, ``attempt`` and
+        ``external_id`` give that event its run identity.
         """
         if self.worktrees_root is not None:
+            self._refuse_while_held(branch=branch, external_id=external_id)
             self._ensure_worktree(branch)
-            self._catch_up_with_main(branch=branch)
-            if task is not None and attempt is not None and external_id is not None:
+            self._catch_up_with_main(branch=branch, task=task, attempt=attempt, external_id=external_id)
+            if (
+                not self._started_fresh_after_conflict
+                and task is not None
+                and attempt is not None
+                and external_id is not None
+            ):
                 self._reapply_preserved_work(
                     branch=branch, task=task, attempt=attempt, external_id=external_id
                 )
         else:
+            self._refuse_while_held(branch=branch, external_id=external_id)
             self._ensure_shared_workspace(branch)
-            self._catch_up_with_main(branch=branch)
+            self._catch_up_with_main(branch=branch, task=task, attempt=attempt, external_id=external_id)
         # Every commit the engine makes in this tree must be authored and
         # committed by dev-org's GitHub identity, whatever the host machine
         # has configured (GIT-R9): configured before the engine runs, so a
@@ -1947,22 +2013,187 @@ class DeliveryRunner:
             message = f"rebase of {branch} onto main conflicted; documented, not force-resolved: {detail}"
             raise DeliveryError(message)
 
-    def _catch_up_with_main(self, *, branch: str) -> None:
+    def _catch_up_with_main(
+        self,
+        *,
+        branch: str,
+        task: Task | None = None,
+        attempt: Attempt | None = None,
+        external_id: str | None = None,
+    ) -> None:
         """Bring an existing delivery branch up to main before the engine starts.
 
         A branch from an earlier attempt can be days old. The engine and its
         tests would then run that old code, which may lack later safety
         fixes: on 11.12 an attempt on a branch from the day before wrote
-        test rows into the operator's log. A clean rebase is done now; a
-        conflict is left for the rebase after the engine, which reports it,
-        so the engine still gets its chance to finish the work.
+        test rows into the operator's log. A clean rebase is done now and
+        the trace records it as ``attempt.caught_up``: the earlier work was
+        reused onto main.
+
+        A conflict is no longer left for the rebase after the engine, which
+        used to end the delivery with a result-1 failure after a full engine
+        turn (13 December: #347, #407 and #664 cycled like this, t-GH-799).
+        Instead the delivery keeps the branch's work as a kept branch, moves
+        the branch onto origin/main, and starts again from main; the trace
+        records it as ``attempt.restarted`` naming the kept branch, so the
+        trace always says which of the two happened. ``task``, ``attempt``
+        and ``external_id`` give the trace events their run identity; when
+        they are absent (a test calling this prep step directly) nothing is
+        journaled.
         """
         detail = self._try_rebase_onto_main()
-        if detail:
-            print(f"{branch} could not catch up with main before the engine: {detail}", file=sys.stderr)  # noqa: T201
+        if not detail:
+            if (
+                self._last_rebase_happened
+                and task is not None
+                and attempt is not None
+                and external_id is not None
+            ):
+                self._emit(
+                    {
+                        "event_type": "attempt.caught_up",
+                        "task_id": task.id,
+                        "attempt_id": attempt.id,
+                        "external_id": external_id,
+                        "source": "dev-org",
+                        "occurred_at": self._now().isoformat(),
+                        "payload": {"branch": branch, "issue": external_id},
+                    }
+                )
+            return
+        kept = self._keep_conflicted_branch_work(branch=branch)
+        self._reset_branch_onto_main()
+        self._started_fresh_after_conflict = True
+        if task is not None and attempt is not None and external_id is not None:
+            self._emit(
+                {
+                    "event_type": "attempt.restarted",
+                    "task_id": task.id,
+                    "attempt_id": attempt.id,
+                    "external_id": external_id,
+                    "source": "dev-org",
+                    "occurred_at": self._now().isoformat(),
+                    "payload": {"branch": branch, "issue": external_id, "kept": kept},
+                }
+            )
+        print(  # noqa: T201
+            f"{branch} could not catch up with main before the engine; "
+            f"its work is kept on {kept}, and the delivery starts again from "
+            f"main (conflict: {detail})",
+            file=sys.stderr,
+        )
+
+    def _refuse_while_held(self, *, branch: str, external_id: str | None = None) -> None:
+        """Refuse a re-pick whose fresh start is less than an hour old (t-GH-799 AC3).
+
+        When a delivery had to start again from main because its earlier
+        branch did not apply, and that attempt then ended, the issue must not
+        be picked again in the same hour unless something changed. The kept
+        branch records when; the repository records whether anything changed.
+        When the newest kept branch for this issue is less than
+        ``BRANCH_RETRY_HOLD_S`` old and the delivery branch still sits
+        exactly on origin/main -- main has not moved, and a person has not
+        fixed the branch -- the pick is refused here, before the engine (and
+        before any worktree is created), so the loop cannot burn another
+        engine turn on the same un-applying work within the hour.
+
+        The refusal releases itself as soon as the hold's own condition
+        stops holding: origin/main moved under the branch, or the branch was
+        moved (a person's fix), either of which makes the branch differ from
+        origin/main. The reason code the refusal carries tells the loop this
+        is one of the deterministic failures a retry would only repeat.
+        """
+        kept = self._newest_kept_branch(branch=branch)
+        if kept is None:
+            return
+        if self._now().timestamp() - kept.created_at > BRANCH_RETRY_HOLD_S:
+            return
+        if not self._git("remote").strip():
+            return  # a local working copy (a test) has no main to move under it
+        self._git("fetch", "origin")
+        base = self._git("rev-parse", "origin/main").strip()
+        head = self._git("rev-parse", branch).strip()
+        if head != base:
+            return  # something changed: main moved, or the branch was fixed
+        message = (
+            f"the earlier branch for {external_id or branch} did not apply to "
+            "main and the delivery started again from main less than an hour "
+            f"ago; the issue is held until main moves or the branch is fixed "
+            f"(the work that did not apply is kept on {kept.name})."
+        )
+        raise DeliveryError(message, reason="branch_did_not_apply")
+
+    def _newest_kept_branch(self, *, branch: str) -> _KeptBranch | None:
+        """The newest kept branch preserving this delivery's earlier work, or None.
+
+        Scans the shared repository's local branches for the
+        ``kept/<base>-<moment>`` names the conflict path writes (t-GH-799),
+        where ``<base>`` is the issue's own branch without its ``devorg/``
+        prefix and ``<moment>`` the UTC time the delivery restarted from main.
+        The newest is decided by that moment, read back off the name, so the
+        hour hold needs no other bookkeeping. Returns None when no kept
+        branch exists for this delivery.
+        """
+        base = branch.removeprefix("devorg/")
+        listed = self._git("branch", "--list", f"{_KEPT_BRANCH_PREFIX}{base}-*").strip()
+        kept: list[_KeptBranch] = []
+        for name in (line.strip() for line in listed.splitlines() if line.strip()):
+            match = re.search(r"-(\d{8}T\d{6}Z)$", name)
+            if match is None:
+                continue
+            moment = datetime.strptime(match.group(1), "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+            kept.append(_KeptBranch(name=name, created_at=int(moment.timestamp())))
+        if not kept:
+            return None
+        return max(kept, key=lambda item: item.created_at)
+
+    def _keep_conflicted_branch_work(self, *, branch: str) -> str:
+        """Keep the branch's conflicted work under a kept branch; return its name.
+
+        t-GH-799 AC1: when an earlier attempt's branch cannot be brought up
+        to date with main, the delivery keeps that branch's work as a kept
+        branch -- ``kept/<base>-<moment>`` pointing at the branch's head --
+        and starts again from main, instead of ending. The kept branch is an
+        ordinary local ref: never pushed, never removed by the runner, so a
+        person or the next attempt reads the work that did not apply from it.
+        Uncommitted work on the branch refuses the keep rather than being
+        silently discarded, exactly like the unfinished-work guard (issue
+        #176).
+        """
+        status = self._git("status", "--porcelain").strip()
+        if status:
+            message = (
+                f"branch {branch} has uncommitted work that cannot be carried "
+                "onto main; refusing to start again from main over it. Commit, "
+                "keep or discard the work by hand, then retry."
+            )
+            raise DeliveryError(message)
+        base = branch.removeprefix("devorg/")
+        moment = self._now().strftime("%Y%m%dT%H%M%SZ")
+        name = f"{_KEPT_BRANCH_PREFIX}{base}-{moment}"
+        self._git("branch", name, branch)
+        return name
+
+    def _reset_branch_onto_main(self) -> None:
+        """Move the delivery branch onto origin/main so the engine starts fresh.
+
+        t-GH-799 AC1: after the conflicted work is kept, the branch itself is
+        reset to origin/main -- the exact base a delivery always rebases onto
+        (issue #173) -- so this attempt really starts from main, never from
+        the stale base that did not apply.
+        """
+        base = "origin/main" if self._git("remote").strip() else "main"
+        self._git("reset", "--hard", base)
 
     def _try_rebase_onto_main(self) -> str:
-        """Rebase the active branch onto origin/main when behind; the conflict, or ``""``."""
+        """Rebase the active branch onto origin/main when behind; the conflict, or ``""``.
+
+        Record on ``self._last_rebase_happened`` whether a rebase actually
+        rewrote the branch, so the caller can tell a real catch-up (the
+        earlier work was reused onto main, t-GH-799) from a branch that was
+        already up to date or a first delivery.
+        """
+        self._last_rebase_happened = False
         if not self._git("remote").strip():
             return ""  # a local working copy (a test) has no main to move under it
         self._git("fetch", "origin")
@@ -1989,6 +2220,7 @@ class DeliveryRunner:
         if done.returncode != 0:
             self._git("rebase", "--abort")
             return done.stderr.strip()[-200:] or "conflict"
+        self._last_rebase_happened = True
         return ""
 
     def _push(self, *, branch: str) -> None:
