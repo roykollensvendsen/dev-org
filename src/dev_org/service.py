@@ -80,6 +80,7 @@ from dev_org.core.delivery import (
     make_policy,
 )
 from dev_org.core.escalation import (
+    EscalationDecision,
     EscalationPolicy,
     EscalationProbe,
     EscalationState,
@@ -1023,9 +1024,10 @@ def _loop_escalate(repo: str) -> Callable[[], str]:
     escalation policy decide whether a stuck-repair session may start now.
     One session runs at a time, within a daily cap and a time budget; a spent
     subscription budget is reported, not retried. What the session needs from
-    a person reaches the operator as one notice naming the action. The step
-    is best-effort and anonymous to the loop (ADR-DEV-012): a fact that
-    cannot be read means that case is not stuck, so the loop never stops.
+    a person reaches the operator as one notice naming the action, written to
+    the same trace the operator reads. The step is best-effort and anonymous
+    to the loop (ADR-DEV-012): a fact that cannot be read means that case is
+    not stuck, so the loop never stops.
     """
     del repo  # the trace and the config drive the read, not the repository's name
 
@@ -1040,9 +1042,41 @@ def _loop_escalate(repo: str) -> Callable[[], str]:
             usage_ok=lambda: budget is None or budget > 0,
             now=lambda: datetime.now(UTC),
         )
-        return escalator.decide(probe).outcome
+        decision = escalator.decide(probe)
+        _escalation_notice(decision)
+        return decision.outcome
 
     return _step
+
+
+def _escalation_notice(decision: EscalationDecision) -> None:
+    """Write the one operator notice the decision carries, best-effort.
+
+    DEL-R59's "one notice naming the action" reaches the operator through the
+    same trace ``dev-org log`` and the health view read, so a person is told
+    once what to do — that a stuck-repair session started, that one is already
+    running, that the daily cap or the subscription budget holds a fresh one
+    back (the cause then stays for a person). Only a decision that carries a
+    notice writes one; a quiet ``not_stuck`` look writes nothing. A trace write
+    failure never fails the loop, like every observation write.
+    """
+    if not decision.notice:
+        return
+    record = {
+        "event_type": "escalation.notice",
+        "task_id": "",
+        "title": "stuck-repair",
+        "source": "dev-org-loop",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {"notice": decision.notice, "outcome": decision.outcome, "case": decision.case},
+    }
+    try:
+        trace = CONFIG_DIR / "follow.jsonl"
+        trace.parent.mkdir(parents=True, exist_ok=True)
+        with trace.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record) + "\n")
+    except OSError:
+        return
 
 
 def _escalation_probe() -> EscalationProbe:
