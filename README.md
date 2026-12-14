@@ -382,6 +382,22 @@ start the loop with:
   dev-org start
 ```
 
+`dev-org backup` keeps the durable store's history safe: it writes a dated
+dump under the state folder, keeps the newest seven, deletes the older ones,
+and journals a `store.backed_up` event naming the file and its size. The
+night watch runs it once a day. The database password never reaches a tool's
+command line; it is carried in a mode 600 password file. Its surface:
+
+```console
+$ dev-org backup --help
+usage: dev-org backup [-h]
+
+Run one backup of the durable store and keep the newest seven dumps.
+
+options:
+  -h, --help  show this help message and exit
+```
+
 `dev-org log` is the log page: the log is the only record of what dev-org
 did, and this is its printed form. Every event is one line of at most 80
 columns in four columns — time, issue, a word from the closed catalogue,
