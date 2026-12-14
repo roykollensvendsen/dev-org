@@ -449,6 +449,27 @@ def test_a_self_delivered_pr_body_always_ends_with_its_closes_line(workspace: pa
     assert body.rstrip().endswith("Closes #208")
 
 
+@pytest.mark.parametrize("external_id", ["GH-77", "77", "#77"])
+def test_the_closes_line_is_the_bare_number_for_every_id_form(
+    workspace: pathlib.Path, external_id: str
+) -> None:
+    """GH-832: the body's last line reads Closes #<n> whatever the id's prefix.
+
+    A merged pull request only closes its issue when the reference is the
+    bare GitHub form ``Closes #<n>``. The ``GH-<n>`` spelling the loop used
+    to hand a delivery closes nothing, so its issue stayed open and the loop
+    delivered it again. The body normalises the id to its bare number; this
+    pins the last line for every accepted input form, not only the one that
+    was tested.
+    """
+    runner, git = _make_runner(workspace)
+
+    runner.deliver(external_id=external_id)
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert body.rstrip().endswith("Closes #77")
+
+
 def test_the_pr_body_reports_measured_verification(workspace: pathlib.Path) -> None:
     """The "how verified" section is measured, never invented.
 
