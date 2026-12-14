@@ -133,8 +133,9 @@ def _spawn_fake(captured: dict[str, object]):
         env: dict[str, str] | None = None,
         cwd: str | None = None,
     ):
-        del to_client, command, args, cwd
+        del to_client, command, args
         captured["env"] = env
+        captured["cwd"] = cwd
 
         class FakeConn:
             async def initialize(self, protocol_version: int = 1) -> None:
@@ -175,3 +176,118 @@ def test_the_spawned_session_receives_the_settings_key_and_not_a_foreign_one(
     assert env["ENGY_API_KEY"] == "sk-engy-settings"
     assert env[OWNER_ENV].isdigit()
     assert "OPENAI_API_KEY" not in env
+
+
+# --------------------------------------------------------------------------
+# t-GH-823: the engine starts in, and keeps its scratch in, the attempt's own
+# work folder under the state — never in /tmp — and the folder is removed when
+# the attempt ends.
+# --------------------------------------------------------------------------
+
+
+def _spawn_fake_scratch(captured: dict[str, object]):
+    """An async-context fake for ``spawn_agent_process`` recording env and cwd.
+
+    The scratch test must prove both that the engine process starts in the
+    attempt's work folder and that its ``TMPDIR`` points at it, without
+    starting a real engine (DEL-R38).
+    """
+
+    @asynccontextmanager
+    async def fake_spawn(
+        to_client: object,
+        command: str,
+        *args: str,
+        env: dict[str, str] | None = None,
+        cwd: str | None = None,
+    ):
+        del to_client, command, args
+        captured["env"] = env
+        captured["cwd"] = cwd
+
+        class FakeConn:
+            async def initialize(self, protocol_version: int = 1) -> None:
+                del protocol_version
+
+        yield FakeConn(), object()
+
+    return fake_spawn
+
+
+def test_the_engine_starts_inside_the_attempt_work_folder_and_tmpdir_points_there(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """The spawned engine runs in, and writes TMPDIR to, the work folder (t-GH-823).
+
+    The adapter is given the work folder (the settings' ``[project] scratch_dir``
+    under the state). Its process starts in the attempt's subfolder there, and
+    ``TMPDIR`` names that same subfolder, so nothing the engine writes transiently
+    lands in /tmp (which lives in memory on the rig).
+    """
+    captured: dict[str, object] = {}
+    monkeypatch.setattr("dev_org.agents.acp_adapter.spawn_agent_process", _spawn_fake_scratch(captured))
+    adapter = _adapter(model="engy/deepseek-v4-flash-0731", scratch_root=tmp_path)
+    adapter._scratch = adapter._make_scratch(_task())  # noqa: SLF001 - direct contract test
+    assert adapter._scratch is not None  # noqa: SLF001
+    assert adapter._scratch.is_dir()  # noqa: SLF001
+    assert (adapter._scratch / ".owner").is_file()  # noqa: SLF001
+
+    async def _open() -> None:
+        async with adapter._connection() as conn:  # noqa: SLF001 - direct contract test
+            del conn
+
+    asyncio.run(_open())
+
+    env = captured["env"]
+    assert isinstance(env, dict)
+    scratch = str(adapter._scratch)  # noqa: SLF001 - direct contract test
+    assert captured["cwd"] == scratch
+    assert env["TMPDIR"] == scratch
+    assert (tmp_path / adapter._scratch_name("t-GH-823")).exists()  # noqa: SLF001
+    adapter._remove_scratch()  # noqa: SLF001
+    assert not pathlib.Path(scratch).exists()
+
+
+def _task() -> object:
+    """A minimal task object the adapter reads only its id from."""
+    return _TaskStub(task_id="t-GH-823", title="Each attempt removes its own scratch")
+
+
+class _TaskStub:
+    """A task stand-in with the two fields the adapter reads."""
+
+    def __init__(self, *, task_id: str, title: str) -> None:
+        self.id = task_id
+        self.title = title
+
+
+def test_scratch_is_removed_when_an_attempt_ends_without_a_configured_root(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The attempt's scratch folder is gone once the adapter ends the attempt.
+
+    The adapter creates one subfolder per attempt under the work folder and
+    removes it in the attempt's own cleanup (t-GH-823 AC1), so nothing the
+    engine wrote transiently is left to fill the disk. Here the folder created
+    for the attempt is removed; only the root remains.
+    """
+    adapter = _adapter(scratch_root=tmp_path)
+    scratch = adapter._make_scratch(_task())  # noqa: SLF001
+    assert scratch is not None
+    (scratch / "opencode-ls.log").write_text("x", encoding="utf-8")
+    assert (scratch / "opencode-ls.log").exists()
+    adapter._remove_scratch()  # noqa: SLF001
+    assert not scratch.exists()
+    assert tmp_path.exists()  # the work folder itself survives
+
+
+def test_an_adapter_with_no_work_folder_leaves_no_scratch_and_no_tmpdir() -> None:
+    """An adapter without a work folder makes no attempt scratch and no TMPDIR.
+
+    The fallback keeps an older caller working: no attempt folder is created
+    and the engine environment carries no TMPDIR override.
+    """
+    adapter = _adapter()
+    assert adapter._make_scratch(_task()) is None  # noqa: SLF001
+    env = adapter._engine_environment()  # noqa: SLF001
+    assert "TMPDIR" not in env
