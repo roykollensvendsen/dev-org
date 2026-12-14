@@ -226,13 +226,24 @@ Pages cite these by number, for example "(P2)".
 - **P15. Commands never ask.** `--dry-run` shows what would happen and
   `--yes` does it. What only the owner may do is never done by `--yes`; it
   waits in what needs the owner (P5).
+- **P16. A key never surprises.** Tab moves forward and Shift+Tab back
+  through the same set, the tabs of one screen or its tables, never to
+  another level. A filter key steps forward and the same key with Shift
+  steps back, and every key can be typed without AltGr on a Norwegian
+  keyboard. The cursor is always on something the owner can see. Enter
+  opens the row it is on, or says there is nothing to open. The keys for the
+  main views show on every screen, and so do the filters that are on, with
+  the one key that clears them all. A step that would be refused says why
+  before the key is pressed, not after.
 
-P11 to P15 come from the design draft of the terminal view, worked out with
+P11 to P16 come from the design draft of the terminal view, worked out with
 the owner on 13 December 2026:
 [draft 4, with its screens](https://claude.ai/artifact/VRxLd4bEV2k8Pt6Yy1F2S5).
-The draft is not a contract. The owner will try a manual demo of it against
-made-up data, and the draft changes with what that shows. Its screens become
-examples on a page here only when a slice builds them. The decision behind
+The draft is not a contract. On 13 and 14 December the owner tried a manual
+demo of it against made-up data. P16 is what the demo taught: the first
+version moved between parts of the screen where the owner expected to go
+back, and some keys did nothing. Its screens become examples on a page here
+only when a slice builds them. The decision behind
 it is [ADR-DEV-030](../decisions/ADR-DEV-030-project-hubs-under-a-parent-org.md).
 
 The pages are written the same way. Sentences average under twenty words,
@@ -283,6 +294,7 @@ the owner settled it so, the table says when.
 | 3 December | Much work at once, also on rented machines, for more than one project. | DEL-R15, OD-GEN-8, OD-BOX-2 as settled on 13 December: one hub per project under a parent. |
 | 13 December | Many other projects; hundreds of machines; nothing stops when the laptop does; hubs, sessions and groups easy to move, to places the owner chooses. | OD-BOX-2, OD-LOG-6, DEL-R57, DEL-R60, DEL-R61. |
 | 13 December | Agents and scripts can do what a person does in the terminal view, through commands and an MCP server. | P14, P15. |
+| 14 December | The terminal view works as the demo showed: keys go back where the owner expects. | P16. |
 
 A wish that is not in the frozen version waits for the next one.
 
