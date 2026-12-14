@@ -124,6 +124,7 @@ from dev_org.reconcilers import (
     WorktreeWithoutDeliveryReconciler,
 )
 from dev_org.state import PostgresOperationJournal, forms, generations
+from dev_org.state import replica as _replica
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
@@ -458,6 +459,24 @@ def log_store(place: str | pathlib.Path | None = None) -> FileLogStore:
     refused at the operator's place by the store itself.
     """
     return FileLogStore(place)
+
+
+def hub_log_store(
+    place: str | pathlib.Path, *, clock: Callable[[], datetime]
+) -> FileLogStore | _replica.ReplicaLog:
+    """The hub's log store, with its second copy when one is given (DEL-R60).
+
+    The store the hub's loop writes, wrapped so every event also lands in
+    the second place the ``DEVORG_LOG_REPLICA`` setting names, the moment
+    it is written. Without the setting, the plain store is returned; the
+    clock is the caller's (the loop's or the seam's), so the recorded
+    times stay deterministic under the GEN-R44 clock seam.
+    """
+    store = FileLogStore(place, clock=clock)
+    replica = os.environ.get(_replica.REPLICA_ENV, "").strip()
+    if replica:
+        return _replica.ReplicaLog(store, replica)
+    return store
 
 
 def _loop_event_sink(
@@ -4143,7 +4162,7 @@ def _start_once_seamed(
     github = GitHubDirAdapter(github_dir, clock)
     engine = ScriptedEngine(script, clock)
     log_place = os.environ.get("DEVORG_LOG_DIR", "").strip() or str(state_dir / "log")
-    log = FileLogStore(log_place, clock=clock.now)
+    log = hub_log_store(log_place, clock=clock.now)
     project = board.project_name() or "example/shop"
     workspace = pathlib.Path(args.workspace).expanduser() if getattr(args, "workspace", None) else None
     attempts = _load_attempts(state_dir)
@@ -5205,7 +5224,7 @@ def _end_attempt_stopped(
     board_dir = os.environ.get(BOARD_DIR_ENV, "").strip()
     project = "example/shop"
     log_place = os.environ.get("DEVORG_LOG_DIR", "").strip() or str(state_dir / "log")
-    log = FileLogStore(log_place, clock=clock.now)
+    log = hub_log_store(log_place, clock=clock.now)
     if board_dir:
         board = BoardDirAdapter(board_dir, clock)
         try:
