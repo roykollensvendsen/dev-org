@@ -2241,7 +2241,7 @@ class DeliveryRunner:
         appended last and unconditionally, so a template or a long title can
         never drop it and a merged PR always closes the issue it delivered
         (issue #244). Any other delivery is a draft: it ends with
-        ``Part of #<issue>, which stays open.`` and deliberately carries no
+        ``Part of #<issue>`` (after a line saying the issue stays open) and deliberately carries no
         ``Closes`` line, so merging it never closes the issue it did not
         finish (GIT-R16).
         """
@@ -3323,7 +3323,10 @@ def _checked_text(verification: dict[str, object], verified_head: str) -> str:
     budget = verification.get("budget_s")
     tail_raw = raw[0].get("tail") if raw and isinstance(raw[0], dict) else None
     if isinstance(tail_raw, list) and tail_raw:
-        lines.extend(f"  {line!s}" for line in tail_raw)
+        # The checks' own output goes in a code block: its lines end anywhere,
+        # and as plain text they broke the body's own line rule, so a draft
+        # whose checks failed was refused before it could open (14 December).
+        lines.extend(["", "```text", *(f"{line!s}" for line in tail_raw), "```", ""])
     if budget:
         lines.append(f"Verification bound: {budget}s (derived from the suite's measured duration).")
     return "\n".join(lines)
@@ -3337,7 +3340,10 @@ def _part_of_line(external_id: str) -> str:
     no closing word at all.
     """
     number = external_id.removeprefix("GH-").removeprefix("#")
-    return f"Part of #{number}, which stays open."
+    # The pull request rules accept the line only as it stands: "Part of #N"
+    # and nothing after it. With ", which stays open." added, every draft was
+    # refused from 13 December, when dev-org began checking its own bodies.
+    return f"This change does not finish the issue, which stays open.\n\nPart of #{number}"
 
 
 def _added_ranges(diff: str) -> list[tuple[int, int]]:
