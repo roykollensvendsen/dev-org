@@ -1,0 +1,42 @@
+# The terminal view module
+
+Read this file, the repository's [AGENTS.md](../../../AGENTS.md) above it, and
+[SPEC.md](SPEC.md) beside it. You should not need the rest of the repository.
+
+## What it is for
+
+`dev-org top` follows dev-org in a terminal: the hub's overview, its board,
+one issue and one session, moved between by keys. It is the pilot module of
+[ADR-DEV-036](../../../decisions/ADR-DEV-036-modules-own-their-folder.md):
+a module owns a folder with its code, tests, rules and this file.
+
+## What is here
+
+- `model.py`: where the view stands (level, cursor, filters), with no drawing.
+- `health.py`: when a machine or the hub counts as short of room or stalled.
+- `app.py`: drawing each screen and answering each key, as pure functions.
+- `command.py`: the command itself; reads the documents and runs the loop.
+  `dev_org/commands/top.py` only hands it to the command line.
+- `tests/`: the module's tests, and `tests/snapshots/` with its recorded screens.
+
+## What it may use
+
+- `dev_org.cli_view` and `dev_org.cli_shell`, for widths, colour and output.
+- `dev_org.commands.status` and `dev_org.commands.places`, only to read the
+  documents their `--json` prints.
+- `dev_org.state.forms`, only for the folder dev-org keeps its state in.
+
+Nothing else in dev-org may be imported here. Nothing outside this folder
+imports it, except `dev_org/commands/top.py`. A change to what the view reads
+is a change to the documents' contract, and belongs to another issue.
+
+## How to run its tests
+
+```
+uv run pytest src/dev_org/tui
+uv run ruff check src/dev_org/tui
+uv run mypy src/dev_org/tui
+```
+
+They run in a few seconds. Set `UPDATE_SNAPSHOTS=1` to record the screens
+anew, then read the difference before you commit it.
