@@ -23,8 +23,9 @@ import pytest
 
 from dev_org.agents.protocol import DeliveryPartialError
 from dev_org.core import delivery as delivery_mod
+from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.labels import NEEDS_RETRY_LABEL, NEEDS_SPLIT_LABEL, PARTIAL_LABEL
+from dev_org.core.labels import NEEDS_RETRY_LABEL, NEEDS_SPLIT_LABEL, PARTIAL_LABEL, READY_LABEL
 from dev_org.core.lifecycle import OUTCOME_PARTIAL
 
 
@@ -217,6 +218,39 @@ def test_a_failed_check_draft_stays_open_and_the_retry_continues_it(
     kinds = [event.get("event_type") for event in events]
     assert "draft.kept_for_retry" in kinds
     assert "delivery.partial_released" not in kinds
+
+
+def test_the_board_re_picks_a_retry_issue_past_its_open_draft() -> None:
+    """AC1: ``needs:retry`` opens the pick past an open PR and branch.
+
+    The retained draft stays open on its branch, so the board sees an open
+    pull request and an existing branch — the two gates that make an ordinary
+    issue unpickable. The ``needs:retry`` mark is the one exception: the open
+    pull request is dev-org's own to continue, so the loop re-picks the issue
+    instead of skipping it, and the retry carries the same branch and pull
+    request.
+    """
+    labels = (READY_LABEL, "type:delivery", NEEDS_RETRY_LABEL)
+    retry_pickable = BoardIssue(
+        external_id="GH-94",
+        title="Improve the docs",
+        labels=frozenset(labels),
+        has_open_pr=True,
+        has_branch=True,
+        body="## Expected files\n- src/board.py\n",
+    )
+    assert eligible(retry_pickable) is None
+
+    # Without the retry mark the same state is, as always, unpickable.
+    not_retrying = BoardIssue(
+        external_id="GH-95",
+        title="Improve the docs",
+        labels=frozenset((READY_LABEL, "type:delivery")),
+        has_open_pr=True,
+        has_branch=True,
+        body="## Expected files\n- src/board.py\n",
+    )
+    assert eligible(not_retrying) is not None
 
 
 def test_a_partial_budget_draft_is_still_released(workspace: pathlib.Path) -> None:
