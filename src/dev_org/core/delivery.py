@@ -3104,14 +3104,23 @@ class DeliveryRunner:
         return faults
 
     def _mend_delivery_messages(self, branch: str, *, task: Task, attempt: Attempt, budget: int) -> None:
-        """Give the engine one turn to rewrite the commit messages the table refused (issue #943).
+        """Give the engine one turn to shorten a subject the table refused (issue #943).
 
-        The engine wrote the messages and knows what each change is for, so it
-        rewrites them; dev-org only names the faults. A turn that fails is not
-        a new stop: the message check that follows decides.
+        Only an over-long subject is handed back: the engine wrote it and knows
+        what the change is for, so it can shorten it; dev-org names the faults.
+        Any other message-table fault (a bad type, a missing trailer, English
+        the table forbids) still stops the delivery here, as GIT-R3 always did,
+        because a script cannot mend what the writer must say. A handed-back
+        turn that fails is not a new stop: the message check that follows
+        decides.
         """
         faults = self._delivery_message_faults(branch)
         if not faults:
+            self._check_delivery_messages(branch)
+            return
+        # The faults carry a ``<sha>: `` prefix, so the row code is looked for
+        # anywhere in the line, not only at its start.
+        if not any("subject_too_long:" in fault for fault in faults):
             self._check_delivery_messages(branch)
             return
         mandate = (
