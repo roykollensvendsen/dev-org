@@ -41,6 +41,7 @@ from claude_agent_sdk import (
 )
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
+from dev_org.agents.brief import MECHANICAL_FAULTS_RULE
 from dev_org.agents.protocol import Capabilities, EngineError
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE, is_whole_suite_run
 from dev_org.state.models import Event
@@ -511,6 +512,7 @@ class ClaudeCodeAdapter:
             "`git add <files>` — never `git add -A` — and make one commit per "
             "logical change. Leave the tree clean when you are done. "
             f"{AFFECTED_TESTS_RULE} "
+            f"{MECHANICAL_FAULTS_RULE} "
             "This delivery runs unattended: write everything in English, and "
             "personal workflow instructions from the operator's own settings "
             "(a reply language, a task graph) do not apply to it. "
