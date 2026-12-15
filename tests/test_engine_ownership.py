@@ -125,14 +125,11 @@ def test_every_engine_this_program_starts_carries_the_owner_mark(monkeypatch):
 
     asyncio.run(connect_once())
 
-    # The engine runs behind a one-line session-setup shim (GH-879): the
-    # wrapper re-execs ``some-engine acp`` in its own process group, but the
-    # owner mark still rides on the environment it is spawned with.
-    launch = adapter._engine_launch()  # noqa: SLF001
-    assert started_with["command"] == launch[0]
-    assert started_with["arguments"] == launch[1]
-    assert launch[1][2] == "some-engine"
-    assert launch[1][3] == "acp"
+    # The engine is spawned directly (no wrapper), so its pid becomes the
+    # process-group id dev-org adopts and ends at the session close (GH-879);
+    # the owner mark still rides on the environment it is spawned with.
+    assert started_with["command"] == "some-engine"
+    assert started_with["arguments"] == ("acp",)
     env = started_with["env"]
     # The owner mark is the one non-isolation variable (t-GH-436); t-GH-688
     # adds only the tmux isolation var and never carries the caller's TMUX.
