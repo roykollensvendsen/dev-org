@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -114,6 +115,54 @@ def deliver_on_chosen_engine(
     return outcome
 
 
+#: The trace lifecycle markers that put a delivery's engine session to rest
+#: (t-GH-878). A delivery is "still writing code" while its own marker in the
+#: shared follow trace is still open (``session.started``/``loop.picked``); a
+#: closed one means the engine has returned and the delivery has only its local
+#: checks or its push left, which a graceful restart adopts through the new
+#: loop rather than waiting for (issue #406 and the durable lease protect it).
+#: Mirrors the fatal-lifecycle reading in :func:`delivery.live_engine_session_from_trace`.
+_RESTART_CLOSE_MARKERS = frozenset({"session.ended", "loop.delivered", "loop.failed", "delivery.finished"})
+
+
+def _loop_writing_code(issue: service.BoardIssue) -> bool:
+    """Whether the delivery for ``issue`` is still writing code, read from the trace.
+
+    The ``writing_code`` contract the loop asks during a restart (t-GH-878):
+    a lane is still writing while its engine session in the shared follow
+    trace is open, so the restart must wait for it. Once the trace shows the
+    engine has returned (a closing lifecycle marker for that delivery), only
+    its local checks or its push is left, and the new loop adopts it rather
+    than holding the restart open. The probe is conservative: an unreadable
+    trace, or one whose newest marker for the delivery is still open, reports
+    "still writing", so a live engine is never cut (the out-of-scope
+    ``running deliveries are never interrupted`` guarantee).
+    """
+    task = f"t-GH-{issue.external_id}"
+    newest_open: str | None = None
+    try:
+        with service.CONFIG_DIR.joinpath("follow.jsonl").open(encoding="utf-8") as handle:
+            for line in handle:
+                if not line.strip():
+                    continue
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(record, dict) or record.get("task_id") != task:
+                    continue
+                event_type = record.get("event_type")
+                if isinstance(event_type, str):
+                    newest_open = event_type
+    except OSError:
+        return True
+    # No record at all for this delivery (or it cannot be read): stay
+    # conservative and keep waiting for it.
+    if newest_open is None:
+        return True
+    return newest_open not in _RESTART_CLOSE_MARKERS
+
+
 def work(args: argparse.Namespace) -> int:
     """Choose the next clear issue from the board and deliver it.
 
@@ -197,6 +246,7 @@ def work(args: argparse.Namespace) -> int:
         blockage_check=service._loop_blockage_check(args.repo),
         propose_splits=service._loop_propose_splits(args.repo),
         escalate=service._loop_escalate(args.repo),
+        writing_code=_loop_writing_code,
     )
     if getattr(args, "loop", False):
         return _run_loop(args, loop)

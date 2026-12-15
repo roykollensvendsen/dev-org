@@ -2558,15 +2558,33 @@ def _event_insight(event: Event) -> str:
     if event.event_type == "loop.delivered":
         work = DeliveryWork.from_dict(payload.get("work") if isinstance(payload.get("work"), dict) else {})
         line = delivery_work_line(work)
-        if line and line != "work unknown":
-            return f"delivered {line}"
-        return "delivered"
+        return f"delivered {line}" if line and line != "work unknown" else "delivered"
     if event.event_type == "session.started":
         return "session started"
+    if event.event_type == "loop.restart_wait":
+        return _restart_wait_insight(payload)
     text = payload.get("text")
     if isinstance(text, str) and text.strip():
         return f"{text.strip()[:120]}"
     return ""
+
+
+def _restart_wait_insight(payload: dict[str, object]) -> str:
+    """The ``loop.restart_wait`` insight: the deliveries still waited for.
+
+    A graceful restart waits for a still-writing delivery (t-GH-878); the
+    insight names the deliveries it waits for and since how long, so the live
+    follow view is not a silent idle while a lane runs on.
+    """
+    waiting = payload.get("waiting")
+    waited = payload.get("waited_for_s")
+    when = f" ({waited}s)" if isinstance(waited, int) else ""
+    names = (
+        ", ".join(f"#{number}" for number in waiting)
+        if isinstance(waiting, list) and waiting
+        else "the running delivery"
+    )
+    return f"restart waits for {names} to stop writing; {when}"
 
 
 def _follow_context(
