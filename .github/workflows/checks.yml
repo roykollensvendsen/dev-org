@@ -229,18 +229,44 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
 
-  # The full suite is split into a fixed number of groups, one job per group,
-  # and one aggregate job carries the `checks (3.14)` name branch protection
-  # and the night watch already wait on. Splitting multiplies the cores the
-  # suite uses; the repository is public so the extra group jobs cost nothing.
-  # The group count here is fixed because slice 2 computes it from the suite's
-  # size (epic #654); this slice only proves the split and the aggregate work.
+  # A fixed list of groups goes stale as the suite grows, so the group count
+  # comes from the task itself: this small job reads the committed durations,
+  # computes how many groups keep each job near a target wall-clock time, and
+  # caps the count so one pull request cannot take the account's job slots
+  # from the loop's other lanes. The two controls are named settings here (the
+  # target time and the ceiling) that the script reads from the environment.
+  # When the durations file is missing the script falls back to a single group
+  # and logs it, so the suite never runs in zero groups. The job is gated like
+  # the group jobs so a docs-only change does not pay for it.
+  groups:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: changes
+    if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
+    env:
+      CI_TARGET_PER_GROUP_MIN: 3   # one group should take about this long
+      CI_MAX_GROUPS: 4             # ceiling, so one PR cannot take every slot
+    outputs:
+      count: ${{ steps.plan.outputs.count }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: How many groups the measured suite needs
+        id: plan
+        run: python scripts/ci_groups.py
+
+  # The full suite is split into a computed number of groups (one job per
+  # group), and one aggregate job carries the `checks (3.14)` name branch
+  # protection and the night watch already wait on. Splitting multiplies the
+  # cores the suite uses; the repository is public so the extra group jobs cost
+  # nothing. The planning job above supplies the group count from the suite's
+  # measured size, so the list cannot go stale as the suite grows.
   checks:
     runs-on: ubuntu-latest
     # 30 minutes gives a whole group's run room on the default runner; a
     # single full run measured about twelve minutes serially before the split.
     timeout-minutes: 30
-    needs: changes
+    needs: [changes, groups]
     # The job runs only when something that can affect running code changed,
     # or on a push to main; a docs-only change skips it entirely and the
     # aggregate job below runs the few document-reading tests instead.
@@ -249,7 +275,7 @@ jobs:
       fail-fast: false           # one group failing should not hide the others
       matrix:
         python: ["3.14"]         # every version pyproject.toml claims to support
-        group: [1, 2, 3, 4]      # a fixed split of the suite by duration
+        group: ${{ fromJSON(needs.groups.outputs.matrix) }}
     services:
       # The durable-store evidence (t-GH-166) runs against a disposable
       # database, never the operational devorg. A reachable server makes the
@@ -306,13 +332,15 @@ jobs:
         # Grouping is by each test's measured duration in the committed
         # `.test_durations` file, so every group takes a like time; a test new
         # to the file is assumed average and still runs in some group. The
-        # suite still runs shuffled and parallel within the group (the
-        # `-p randomly` and `-n auto` additions), and the seed is printed for a
-        # replay. Coverage is dropped here because per-group coverage is
-        # partial and meaningless until the runs are combined (slice 4).
+        # split count is the same number the planning job fed the matrix, so a
+        # group always lies within it. The suite still runs shuffled and
+        # parallel within the group (the `-p randomly` and `-n auto`
+        # additions), and the seed is printed for a replay. Coverage is dropped
+        # here because per-group coverage is partial and meaningless until the
+        # runs are combined (slice 4).
         env:
           PYTEST_ADDOPTS: -p no:cacheprovider --strict-markers -n auto -p randomly
-          DEVORG_TEST_SPLITS: 4
+          DEVORG_TEST_SPLITS: ${{ needs.groups.outputs.count }}
           DEVORG_TEST_GROUP: ${{ matrix.group }}
         run: uv run dev-org check
 
@@ -326,16 +354,20 @@ jobs:
     name: checks (3.14)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [changes, checks]
+    needs: [changes, groups, checks]
     # `always()` (not the default) so a failed or cancelled group does not just
     # skip this job: skipping would report nothing, and the required-check
     # page treats that as passing. It must run and turn red instead.
     if: always()
     steps:
       - name: A failed or cancelled group turns this gate red
-        if: needs.checks.result == 'failure' || needs.checks.result == 'cancelled'
+        # The planning job that hands the groups their matrix is watched too,
+        # so a failure there cannot slip through under a skipped `checks`
+        # matrix. The docs-only skip of the planning job is the one accepted
+        # skip, exactly as it is for the group jobs.
+        if: needs.checks.result == 'failure' || needs.checks.result == 'cancelled' || needs.groups.result == 'failure' || needs.groups.result == 'cancelled'
         run: |
-          echo "::error::a test group failed or was cancelled; this aggregate gate is red so the change cannot merge"
+          echo "::error::a test group or the group planner failed or was cancelled; this aggregate gate is red so the change cannot merge"
           exit 1
       # A docs-only change still must not smuggle in a letter English never
       # uses, and the few tests that read documents (README, AGENTS.md, the
