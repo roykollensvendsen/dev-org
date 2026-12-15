@@ -178,7 +178,11 @@ def scratch_pause_reason(scratch_root: pathlib.Path | None = None) -> str | None
         ("/tmp", pathlib.Path("/tmp")),  # noqa: S108 - tmp is the mount compared here
     )
     for name, path in mounts:
-        _, free = directory_usage(path)
+        total, free = directory_usage(path)
+        # A folder not made yet reads (0, 0): that is no measure, not a full
+        # disk, and it must never pause the loop for good.
+        if total <= 0:
+            continue
         if 0 <= free < SCRATCH_MIN_FREE_BYTES:
             gib = SCRATCH_MIN_FREE_BYTES / (1024 * 1024 * 1024)
             return f"{name} has less than {gib:g} GB free; pausing instead of starting a delivery"

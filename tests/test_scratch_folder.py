@@ -199,3 +199,12 @@ def test_the_loop_pause_reason_uses_the_work_folder(
     monkeypatch.setattr(service_module, "_scratch_dir", lambda: tmp_path)
     monkeypatch.setattr(service_module, "scratch_pause_reason", lambda root: f"blocked on {root}")
     assert service_module._loop_disk_pause_reason() == f"blocked on {tmp_path}"  # noqa: SLF001
+
+
+def test_a_work_folder_not_made_yet_does_not_pause_the_loop(tmp_path: pathlib.Path) -> None:
+    """A missing work folder is no measure of the disk, so the loop goes on.
+
+    The disk reading of a folder that does not exist is (0, 0). Read as
+    "0 bytes free" it paused every delivery on a fresh machine for good.
+    """
+    assert delivery_module.scratch_pause_reason(tmp_path / "not-made-yet") is None
