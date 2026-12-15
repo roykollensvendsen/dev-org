@@ -4549,6 +4549,12 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
         print(f"dev-org deliver: {error}")  # noqa: T201
         return 1
     print(f"dev-org deliver: {result['external_id']} -> PR #{result['pr']} on {result['branch']}")  # noqa: T201
+    if result.get("draft"):
+        # An unfinished attempt ends as a draft that is closed at once, and its
+        # issue stays open for the next attempt. Holding the claim would refuse
+        # that attempt for the lease's whole hour as "already started by another
+        # worker", as it did for #868 and #778 on 15 December (t-GH-950).
+        journal.release(claim_key)
     if _delivered is not None:
         _delivered(result)
     return 0
