@@ -18,6 +18,7 @@ from types import SimpleNamespace
 
 import pytest  # noqa: TC002 - only the annotation uses pytest in this file
 
+from dev_org import service as service_module
 from dev_org.agents.acp_adapter import AcpAdapter
 from dev_org.core import delivery as delivery_module
 from dev_org.state import forms
@@ -169,3 +170,32 @@ def test_the_adapter_nests_an_attempts_scratch_in_the_work_folder() -> None:
         assert scratch.name == adapter._scratch_name("t-GH-42")  # noqa: SLF001
         adapter._remove_scratch()  # noqa: SLF001
         assert not scratch.exists()
+
+
+# --------------------------------------------------------------------------
+# The settings read: the work folder comes from [project] scratch_dir, and the
+# service-level pause gate reads the same disk rule the loop and doctor use.
+# --------------------------------------------------------------------------
+
+
+def test_scratch_dir_reads_the_settings_setting_when_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The work folder is the settings' [project] scratch_dir, expanded from ~."""
+    monkeypatch.setattr(service_module, "_project_settings", lambda: {"scratch_dir": "~/custom/scratch"})
+    resolved = service_module._scratch_dir()  # noqa: SLF001
+    assert resolved == pathlib.Path("~/custom/scratch").expanduser()
+    assert str(resolved).startswith(str(pathlib.Path.home()))
+
+
+def test_scratch_dir_defaults_under_the_state_when_not_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With no [project] scratch_dir, the work folder is the state's work/scratch."""
+    monkeypatch.setattr(service_module, "_project_settings", dict)
+    assert service_module._scratch_dir() == forms.scratch_dir()  # noqa: SLF001
+
+
+def test_the_loop_pause_reason_uses_the_work_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """The service's loop pause reason follows the disk gate on the work folder."""
+    monkeypatch.setattr(service_module, "_scratch_dir", lambda: tmp_path)
+    monkeypatch.setattr(service_module, "scratch_pause_reason", lambda root: f"blocked on {root}")
+    assert service_module._loop_disk_pause_reason() == f"blocked on {tmp_path}"  # noqa: SLF001
