@@ -21,6 +21,7 @@ import subprocess
 
 import pytest
 
+from dev_org.agents.protocol import DeliveryPartialError
 from dev_org.core import delivery as delivery_mod
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.core.labels import NEEDS_RETRY_LABEL, NEEDS_SPLIT_LABEL, PARTIAL_LABEL
@@ -173,6 +174,10 @@ class FailingCheckEngine:
         _git(where, "commit", "-m", f"feat: Apply fix {self._n}")
         return _git_out(where, "rev-parse", "HEAD").strip()
 
+    def session_usage(self) -> object | None:
+        """A stand-in engine reports no usage."""
+        return None
+
 
 def test_a_failed_check_draft_stays_open_and_the_retry_continues_it(
     workspace: pathlib.Path,
@@ -232,10 +237,14 @@ def test_a_partial_budget_draft_is_still_released(workspace: pathlib.Path) -> No
         ) -> str:
             del task, attempt, mandate, budget, workspace
             head = "partial-head-sha"
-            raise delivery_mod.DeliveryPartialError(
+            raise DeliveryPartialError(
                 head,
                 reason="ran out of time before the issue was complete",
             )
+
+        def session_usage(self) -> object | None:
+            """A stand-in engine reports no usage."""
+            return None
 
     runner = DeliveryRunner(
         workspace=workspace,
@@ -336,3 +345,58 @@ def test_a_continued_draft_that_passes_loses_its_retry_mark(workspace: pathlib.P
     assert second["continued"] is True
     assert second["retained_for_retry"] is False
     assert NEEDS_RETRY_LABEL not in gateway.git.issue_labels
+
+
+def test_a_continued_draft_is_brought_up_to_date_with_main(
+    workspace: pathlib.Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """AC1: the retry carries the first attempt's work on top of a moved main.
+
+    Main gains a commit between the two attempts. The retry must neither drop
+    the first attempt's work nor build on the old main: the head it starts
+    from holds both, so the kept draft is brought up to date with main.
+    """
+    # A bare origin stands in for GitHub, so the catch-up has a main to follow.
+    origin = tmp_path_factory.mktemp("origin") / "origin.git"
+    _git(workspace, "init", "--bare", "-b", "main", str(origin))
+    _git(workspace, "remote", "add", "origin", str(origin))
+    _git(workspace, "push", "origin", "main")
+    engine = FailingCheckEngine()
+    gateway = RetainingGateway()
+
+    def run_once() -> dict[str, object]:
+        runner = DeliveryRunner(
+            workspace=workspace,
+            gateway=gateway,
+            engine=engine,
+            engine_budget_s=30,
+            verify_commands=FAILING_CHECK,
+        )
+        return runner.deliver(external_id="GH-77")
+
+    first = run_once()
+    # Main moves on at origin while the draft waits for its retry.
+    side = tmp_path_factory.mktemp("main-side") / "tree"
+    _git(workspace, "clone", "-b", "main", str(origin), str(side))
+    _git(side, "config", "user.email", "test@dev-org.local")
+    _git(side, "config", "user.name", "dev-org test")
+    (side / "docs" / "later.md").write_text("Landed on main later.\n")
+    _git(side, "add", "docs")
+    _git(side, "commit", "-m", "docs: Land a later change on main")
+    _git(side, "push", "origin", "main")
+    main_later = _git_out(side, "rev-parse", "HEAD").strip()
+
+    second = run_once()
+
+    start = engine.seen_heads[1]
+    assert second["pr"] == first["pr"]
+    # Main's later commit is under the retry's start: the draft caught up.
+    merged = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", main_later, start],
+        cwd=workspace,
+        check=False,
+    )
+    assert merged.returncode == 0, f"main's {main_later} is not under the retry's start {start}"
+    # The first attempt's work is carried on top (a rebase rewrites its id, not its content).
+    assert _git_out(workspace, "show", f"{start}:docs/fix-1.md") == "Fix number 1.\n"
+    assert start != main_later
