@@ -48,6 +48,62 @@ _FAILED_CONCLUSIONS = frozenset({"failure", "timed_out", "cancelled", "action_re
 #: `dev-org check` accept it; the body states why, for whoever reads the log.
 _REGENERATE_COMMIT = "fix: Rewrite the script-generated files from main after a conflict"
 
+#: GitHub lists at most this many files in one comparison; a longer one is
+#: treated as unreadable, so no path is dropped from a conflict by mistake.
+_COMPARE_FILE_CAP = 300
+
+#: How many rebase steps a conflict repair walks before it gives up.
+_REBASE_STEP_LIMIT = 500
+
+
+def _git_in(folder: str, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run one git command in a checkout and return the finished process."""
+    git = shutil.which("git")
+    if git is None:
+        msg = "git is not installed"
+        raise RuntimeError(msg)
+    env = {**os.environ, "GIT_EDITOR": "true"}
+    return subprocess.run(  # noqa: S603 - git with our own arguments
+        [git, "-C", folder, *args],
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+        env=env,
+    )
+
+
+def rebase_taking_main(folder: str, generated: frozenset[str], base: str = "origin/main") -> None:
+    """Rebase the checked-out branch onto ``base``, taking main's generated files.
+
+    Each step that stops on a conflict is resolved only when every conflicted
+    path is in ``generated``: those take the side already on ``base`` (the
+    script rewrites them afterwards). A stop in any other path aborts the
+    rebase and raises, so hand-written code is never resolved here (t-GH-868).
+    """
+    if _git_in(folder, "rebase", base).returncode == 0:
+        return
+    for _step in range(_REBASE_STEP_LIMIT):
+        listed = _git_in(folder, "diff", "--name-only", "--diff-filter=U")
+        conflicted = {line.strip() for line in listed.stdout.splitlines() if line.strip()}
+        if not conflicted or not conflicted <= generated:
+            _git_in(folder, "rebase", "--abort")
+            hand = ", ".join(sorted(conflicted - generated)) or "an unreadable step"
+            msg = f"the rebase stopped in a file no script writes: {hand}"
+            raise RuntimeError(msg)
+        for path in sorted(conflicted):
+            _git_in(folder, "checkout", "--ours", "--", path)
+            _git_in(folder, "add", "--", path)
+        if _git_in(folder, "diff", "--cached", "--quiet").returncode == 0:
+            done = _git_in(folder, "rebase", "--skip")
+        else:
+            done = _git_in(folder, "rebase", "--continue")
+        if done.returncode == 0:
+            return
+    _git_in(folder, "rebase", "--abort")
+    msg = "the rebase did not finish within its step limit"
+    raise RuntimeError(msg)
+
 
 def export_work_v1(raw_issues: list[dict[str, Any]]) -> dict[str, Any]:
     """Shape GitHub API issue rows into the dev-org.work.v1 export format.
@@ -1201,6 +1257,14 @@ mutation($project: ID!, $text: String!) {
             return None
         if not paths:
             return None
+        # A conflict can arise only in a file both sides changed since they
+        # parted; narrowing to those keeps a code PR whose one clash is in a
+        # generated file repairable. An unreadable comparison keeps every path.
+        both = self._changed_on_main_since(data, paths)
+        if both is not None:
+            paths = [path for path in paths if path in both]
+            if not paths:
+                return None
         main_files = self._main_file_names()
         removed = tuple(path for path in paths if path not in main_files)
         generated = tuple(path for path in paths if path in self._generated_files())
@@ -1209,6 +1273,35 @@ mutation($project: ID!, $text: String!) {
             "generated": generated,
             "removed": removed,
         }
+
+    def _changed_on_main_since(self, data: JSON, paths: list[str]) -> frozenset[str] | None:
+        """The PR's paths main changed since the PR's branch parted from it.
+
+        Read from GitHub's compare view (merge base to main), so no clone is
+        needed per pass. None when the comparison cannot be read or is too
+        large to list in full, and the caller then keeps every path.
+        """
+        head = str((data.get("head") or {}).get("sha") or "")
+        base_ref = str((data.get("base") or {}).get("ref") or "main")
+        if not head:
+            return None
+        try:
+            parted = self._api("GET", f"/repos/{self.repo}/compare/{base_ref}...{head}")
+            merge_base = str((parted.get("merge_base_commit") or {}).get("sha") or "")
+            if not merge_base:
+                return None
+            moved = self._api("GET", f"/repos/{self.repo}/compare/{merge_base}...{base_ref}")
+        except Exception:  # noqa: BLE001 - an unreadable comparison keeps every path
+            return None
+        files = moved.get("files")
+        if not isinstance(files, list) or len(files) >= _COMPARE_FILE_CAP:
+            return None
+        changed: set[str] = set()
+        for item in files:
+            if isinstance(item, dict):
+                changed.add(str(item.get("filename") or ""))
+                changed.add(str(item.get("previous_filename") or ""))
+        return frozenset(path for path in paths if path in changed)
 
     def _generated_files(self) -> frozenset[str]:
         """The scene's generated-file registry, so the gateway is not its own judge.
@@ -1289,19 +1382,18 @@ mutation($project: ID!, $text: String!) {
             self._run_git("clone", "--no-checkout", remote, folder)
             self._run_git_in(folder, "fetch", "origin", branch)
             self._run_git_in(folder, "checkout", "-b", branch, f"origin/{branch}")
-            # A conflict that is only in generated files is repaired by taking
-            # main's version of each and letting the script regenerate it: the
+            # A conflict that is only in generated files is repaired by
+            # rebasing onto main, taking main's version of each generated file
+            # wherever a step stops, and letting the script regenerate it: the
             # branch's read of those files becomes the machine's, never a hand
-            # peace-keeping merge (t-GH-868 AC1).
-            for path in paths:
-                self._run_git_in(folder, "restore", "--source=origin/main", "--", path)
+            # resolution (t-GH-868 AC1). A stop in any other file aborts.
+            rebase_taking_main(folder, frozenset(paths))
             for command in commands:
                 self._run_shell_in(folder, command)
-            if not self._git_dirty_in(folder):
-                return list(paths)
-            self._run_git_in(folder, "add", "-A")
-            self._run_git_in(folder, "commit", "-m", _REGENERATE_COMMIT)
-            self._run_git_in(folder, "push", "origin", branch)
+            if self._git_dirty_in(folder):
+                self._run_git_in(folder, "add", "-A")
+                self._run_git_in(folder, "commit", "-m", _REGENERATE_COMMIT)
+            self._run_git_in(folder, "push", "--force-with-lease", "origin", branch)
         return list(paths)
 
     def _authed_remote(self) -> str:
