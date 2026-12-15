@@ -34,6 +34,7 @@ from acp.client.connection import Client, InitialSessionConfigOption2, TextConte
 from acp.stdio import spawn_agent_process
 
 from dev_org.agents.protocol import (
+    OWNER_ENV,
     Capabilities,
     DeliveryPartialError,
     EngineError,
@@ -170,14 +171,6 @@ class _Client(Client):
     async def terminal_output(self, session_id: str, terminal_id: str, **kwargs: Any) -> Any: ...
     async def wait_for_terminal_exit(self, session_id: str, terminal_id: str, **kwargs: Any) -> Any: ...
     async def write_text_file(self, session_id: str, path: str, content: str, **kwargs: Any) -> Any: ...
-
-
-#: The mark every engine process this program starts carries in its environment:
-#: the id of the process that started it. The start-up clean-up stops an engine
-#: only when it carries this mark and that starter is gone. An engine somebody
-#: else started (the operator's own session in another terminal) has no mark,
-#: so it is never ours to stop.
-OWNER_ENV = "DEVORG_OWNER_PID"
 
 
 class AcpAdapter:

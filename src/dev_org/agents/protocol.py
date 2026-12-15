@@ -14,6 +14,14 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 if TYPE_CHECKING:
     from dev_org.state.models import Attempt, Checkpoint, Event, Task
 
+#: The mark every engine process this program starts carries in its
+#: environment: the id of the process that started it (t-GH-879). Part of the
+#: adapter contract, so the core can tell an engine-started process from one a
+#: person started by hand — it may end the first, never the second. A process
+#: that carries the mark whose starter is gone is a leftover a past session
+#: left running; the delivery's own check and the doctor name and end it.
+OWNER_ENV = "DEVORG_OWNER_PID"
+
 
 @dataclass(frozen=True)
 class SessionUsage:
@@ -135,4 +143,11 @@ class AgentAdapter(Protocol):
         ...
 
 
-__all__ = ["AgentAdapter", "Capabilities", "EngineError", "ModelUnknownError", "SessionUsage"]
+__all__ = [
+    "OWNER_ENV",
+    "AgentAdapter",
+    "Capabilities",
+    "EngineError",
+    "ModelUnknownError",
+    "SessionUsage",
+]
