@@ -26,7 +26,8 @@ a module owns a folder with its code, tests, rules and this file.
   documents their `--json` prints.
 - `dev_org.state.forms`, only for the folder dev-org keeps its state in.
 
-Nothing else in dev-org may be imported here. Nothing outside this folder
+Nothing else in dev-org may be imported here: [module.toml](module.toml) lists
+these, and `tests/test_architecture.py` refuses an import it does not name. Nothing outside this folder
 imports it, except `dev_org/commands/top.py`. A change to what the view reads
 is a change to the documents' contract, and belongs to another issue.
 
