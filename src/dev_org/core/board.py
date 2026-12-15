@@ -508,7 +508,7 @@ def slice_reasons(  # noqa: C901 - one list of independent gates
     An empty list means the issue is a slice: one type label, one priority
     for a delivery, ``ready`` from the operator, no ``needs:`` label, no
     fault from the parser, every dependency closed as completed, and no open
-    pull request or branch. A ``needs:retry`` issue (ADR-DEV-033b) is the one
+    pull request or branch. A ``needs:retry`` issue (t-GH-942) is the one
     exception the open-draft and open-branch gates allow: its open pull
     request is dev-org's own to continue, so the loop re-picks it to carry
     the same branch and pull request toward a fix. A label outside the table
