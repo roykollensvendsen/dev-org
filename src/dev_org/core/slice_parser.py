@@ -49,6 +49,69 @@ class Criterion:
     text: str
 
 
+_BACKTICKED = re.compile(r"`([^`]+)`")
+
+
+def _is_path_like(token: str) -> bool:
+    """Whether one backticked span reads as a file path rather than a text.
+
+    A path travels with a dot or a slash (``dev-org-specification.md``,
+    ``skills/x/SKILL.md``); a section, a heading or a rule's name never
+    does (``## Cohesion``, ``GIT-R15``). Spaces make a span a phrase, never
+    a path, so ``the five rules`` cannot be mistaken for a file.
+    """
+    if "/" in token or " " in token.strip():
+        return "/" in token
+    parts = token.split(".")
+    return bool(parts[1:]) and not any(part == "" for part in parts)
+
+
+@dataclass(frozen=True)
+class DocCriterion:
+    """The file and exact text a documentation criterion says the file must hold.
+
+    ``path`` is the file, relative to the repository root, and ``text`` is
+    the section, the heading or the rule's name the criterion requires
+    ``path`` to hold (t-GH-989).
+    """
+
+    path: str
+    text: str
+
+
+def parse_doc_criterion(
+    text: str,
+    *,
+    expected_files: Collection[str] = (),
+) -> DocCriterion | None:
+    """Read a documentation criterion as its file and text, or None.
+
+    A documentation criterion is one that names a file and the text that
+    file must hold -- a section, a heading or a rule's name -- both written
+    in backticks. Such a criterion has no test for dev-org to run, so a
+    delivery reads whether the branch added that text to that file instead
+    of looking up a named test (t-GH-989).
+
+    Matching is deliberately strict, so a code criterion is never taken for
+    one. The text must name exactly one file -- a backticked span that is
+    one of the issue's expected files, or that reads as a path -- and
+    exactly one other backticked span, the text it must hold. Anything else
+    (no path, no text, more than one of either) is not a documentation
+    criterion and returns None.
+    """
+    spans = [span.strip() for span in _BACKTICKED.findall(text) if span.strip()]
+    files: list[str] = []
+    texts: list[str] = []
+    for span in spans:
+        if span in expected_files or _is_path_like(span):
+            files.append(span)
+        else:
+            texts.append(span)
+    if len(files) != 1 or len(texts) != 1:
+        return None
+    return DocCriterion(path=files[0], text=texts[0])
+
+
 @dataclass(frozen=True)
 class SliceForm:
     """What the parser reads from one issue body."""
@@ -629,12 +692,14 @@ __all__ = [
     "SPLIT_INTO_HEADING",
     "TYPE_LABELS",
     "Criterion",
+    "DocCriterion",
     "Fault",
     "ParsedSlice",
     "SliceForm",
     "criteria_numbers_text",
     "moved_line",
     "parse_body",
+    "parse_doc_criterion",
     "parse_issue",
     "parse_slice",
     "rewrite_after_split",
