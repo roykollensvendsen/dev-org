@@ -15,6 +15,7 @@ in production and in a test, and the view's words come from
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from dataclasses import dataclass
@@ -538,9 +539,17 @@ def status(args: argparse.Namespace) -> int:
     ``devorg`` session, TMUX-R13): it reads the trace only from where it last
     stopped, redraws the view in place on its own cadence, and never starts a
     fresh ``dev-org status`` every round (t-GH-769).
+
+    With ``--json`` the same view model prints as one ``dev-org.view.v1``
+    document (P14), for scripts and agents.
     """
     if getattr(args, "watch", None):
         return _watch()
+    if getattr(args, "json", False):
+        # The document carries no refusal line, so the long trace is not read.
+        overview = read_overview([])
+        cli_shell.result(json.dumps(overview_document(overview)))
+        return 0
     del args
     lines, show_hint = _overview_lines(service._read_trace_records(service.CONFIG_DIR / "follow.jsonl"))
     if show_hint:
@@ -550,14 +559,49 @@ def status(args: argparse.Namespace) -> int:
     return 0
 
 
-def _overview_lines(trace_records: list[dict[str, object]]) -> tuple[list[str], bool]:
-    """The status rows and whether to hint that nothing runs and nothing is ready.
+@dataclass(frozen=True)
+class Overview:
+    """The overview's view model: what was read, sorted into its blocks.
 
-    Shared by the one-shot command and the ``--watch`` loop, so both draw the
-    same screen. ``trace_records`` is the trace the caller already read — whole
-    for a one-shot, only-new for a refresh — so the expensive 147k-line trace
-    read is the caller's choice (t-GH-769).
+    The text lines and the ``dev-org.view.v1`` document are both drawn from
+    this one object (P14), so a script and a person read the same facts.
     """
+
+    now: datetime
+    repo: str
+    loop: cli_view.Loop
+    sources: list[cli_view.Source]
+    blocks: dict[str, list[Entry]]
+    ready: list[Entry]
+    waiting: list[Entry]
+    view: _View
+    trace_records: list[dict[str, object]]
+
+    @property
+    def board_ok(self) -> bool:
+        """Whether the board answered this read."""
+        return self.sources[0].state is cli_view.SourceState.OK
+
+    @property
+    def log_ok(self) -> bool:
+        """Whether the durable log answered this read."""
+        return self.sources[1].state is cli_view.SourceState.OK
+
+    @property
+    def picked(self) -> str | None:
+        """The issue the next pick takes, or None when nothing is ready."""
+        return self.view.picked
+
+    def today_counts(self) -> tuple[int, int]:
+        """How many failed and how many ended partial today."""
+        now = self.now
+        failed = sum(1 for e in self.blocks["next"] if e[2] == "failed" and _ended_today(e[1], now))
+        partial = sum(1 for e in self.blocks["needs_you"] if e[2] == "split" and _ended_today(e[1], now))
+        return failed, partial
+
+
+def read_overview(trace_records: list[dict[str, object]]) -> Overview:
+    """Read the board and the log once and sort every open issue into a block."""
     now = _now()
     repo = "roykollensvendsen/dev-org"
     board_ok, board_error = True, ""
@@ -569,22 +613,46 @@ def _overview_lines(trace_records: list[dict[str, object]]) -> tuple[list[str], 
     log_ok = store is not None
     loop = _loop_state(board_ok=board_ok)
     sources = _sources(board_ok=board_ok, log_ok=log_ok, board_error=board_error, now=now)
-
     blocks = _classify(issues, store, now=now)
     ready, waiting = _order_blocks(blocks)
     picked = ready[0][0].external_id if ready else None
-    needs = len(blocks["needs_you"])
     view = _View(
         now=now, width=cli_view.view_width(), ascii_marks=cli_view.ascii_marks(), picked=picked, store=store
     )
+    return Overview(
+        now=now,
+        repo=repo,
+        loop=loop,
+        sources=sources,
+        blocks=blocks,
+        ready=ready,
+        waiting=waiting,
+        view=view,
+        trace_records=trace_records,
+    )
 
-    today_failed = sum(1 for e in blocks["next"] if e[2] == "failed" and _ended_today(e[1], now))
-    today_partial = sum(1 for e in blocks["needs_you"] if e[2] == "split" and _ended_today(e[1], now))
 
-    lines = [cli_view.alarm(needs, loop=loop, sources=sources, complete=board_ok and log_ok, now=now)]
-    lines.append(cli_view.read_line(repo, now))
-    lines.extend(cli_view.header(loop, sources, now=now))
-    if not log_ok:
+def _overview_lines(trace_records: list[dict[str, object]]) -> tuple[list[str], bool]:
+    """The status rows and whether to hint that nothing runs and nothing is ready.
+
+    Shared by the one-shot command and the ``--watch`` loop, so both draw the
+    same screen. ``trace_records`` is the trace the caller already read — whole
+    for a one-shot, only-new for a refresh — so the expensive 147k-line trace
+    read is the caller's choice (t-GH-769).
+    """
+    overview = read_overview(trace_records)
+    return overview_lines(overview), (not overview.blocks["running"] and overview.picked is None)
+
+
+def overview_lines(overview: Overview) -> list[str]:
+    """The overview as a person reads it, drawn from the view model."""
+    now, blocks, view = overview.now, overview.blocks, overview.view
+    needs = len(blocks["needs_you"])
+    complete = overview.board_ok and overview.log_ok
+    lines = [cli_view.alarm(needs, loop=overview.loop, sources=overview.sources, complete=complete, now=now)]
+    lines.append(cli_view.read_line(overview.repo, now))
+    lines.extend(cli_view.header(overview.loop, overview.sources, now=now))
+    if not overview.log_ok:
         # The durable log cannot be read, so the delivery facts below are from
         # the sources that could answer, never the live log. The alarm on line
         # 1 already names it loudly; this banner names the cause and the check
@@ -594,9 +662,11 @@ def _overview_lines(trace_records: list[dict[str, object]]) -> tuple[list[str], 
                 note="the delivery rows below are what the other sources could say, not the live log"
             )
         )
+    today_failed, today_partial = overview.today_counts()
     lines.append("")
     lines.extend(_block("RUNNING", f"{len(blocks['running'])} of {AT_ONCE}", blocks["running"], view))
     lines.extend(_block("CHECKING", str(len(blocks["checking"])), blocks["checking"], view))
+    ready, waiting = overview.ready, overview.waiting
     lines.extend(_block("NEXT", f"{len(ready)} ready, {len(waiting)} waiting", blocks["next"], view))
     lines.extend(
         _block(
@@ -607,14 +677,81 @@ def _overview_lines(trace_records: list[dict[str, object]]) -> tuple[list[str], 
         )
     )
     lines.append("")
-    lines.extend(_block("NEEDS YOU", str(needs), blocks["needs_you"], view, needs_you=True))
+    lines.extend(needs_you_lines(overview))
 
     # The most recent refused delivery, read from the same trace the health
     # view reads (t-GH-615): after a quiet night the operator sees the cause
     # and the exact next step, not a vanished log line.
-    lines.extend(_refusal_lines(view, records=trace_records))
+    lines.extend(_refusal_lines(view, records=overview.trace_records))
+    return lines
 
-    return lines, (not blocks["running"] and picked is None)
+
+def needs_you_lines(overview: Overview) -> list[str]:
+    """The NEEDS YOU block alone: what waits on the operator, each with its command."""
+    entries = overview.blocks["needs_you"]
+    return _block("NEEDS YOU", str(len(entries)), entries, overview.view, needs_you=True)
+
+
+# --------------------------------------------------------------------------
+# The machine form: the same view model as one dev-org.view.v1 document
+# --------------------------------------------------------------------------
+
+
+def entry_document(entry: Entry, overview: Overview) -> dict[str, object]:
+    """One issue of a block as the document names it."""
+    issue, attempt, state = entry
+    item: dict[str, object] = {
+        "issue": int(issue.external_id),
+        "title": issue.title,
+        "state": _mark_of(state),
+        "detail": state,
+        "started_at": cli_view.moment_iso(attempt.started_at if attempt is not None else None),
+    }
+    if state in ("question", "stopped", "split"):
+        item["asks"] = _needs_you_fact(state)
+        item["commands"] = _needs_you_commands(issue, state)
+    if state in ("running", "quiet"):
+        _live, lane, agent, node, model, pr = _lane_facts(overview.view.store, attempt)
+        item["where"] = {"lane": lane, "agent": agent, "node": node, "model": model, "pr": pr}
+    return item
+
+
+def needs_body(overview: Overview) -> dict[str, object]:
+    """The facts of the needs view: every item that waits on the operator."""
+    items = [entry_document(entry, overview) for entry in overview.blocks["needs_you"]]
+    return {"count": len(items), "complete": overview.board_ok and overview.log_ok, "items": items}
+
+
+def overview_document(overview: Overview) -> dict[str, object]:
+    """The overview as one ``dev-org.view.v1`` document (P14)."""
+    blocks = overview.blocks
+    today_failed, today_partial = overview.today_counts()
+
+    def items(name: str) -> list[dict[str, object]]:
+        return [entry_document(entry, overview) for entry in blocks[name]]
+
+    body: dict[str, object] = {
+        "project": overview.repo,
+        "loop": {
+            "state": overview.loop.state,
+            "at": cli_view.moment_iso(overview.loop.at),
+            "cause": overview.loop.cause,
+        },
+        "sources": [cli_view.source_document(source, now=overview.now) for source in overview.sources],
+        "blocks": {
+            "running": {"at_once": AT_ONCE, "items": items("running")},
+            "checking": {"items": items("checking")},
+            "next": {
+                "ready": len(overview.ready),
+                "waiting": len(overview.waiting),
+                "picked": int(overview.picked) if overview.picked else None,
+                "items": items("next"),
+            },
+            "today": {"failed": today_failed, "partial": today_partial, "items": items("today")},
+        },
+        "needs_you": needs_body(overview),
+    }
+    return cli_view.view_document("status", read_at=overview.now, body=body)
 
 
 def _watch() -> int:
@@ -687,4 +824,14 @@ def needs_you_count() -> int:
     return len(blocks["needs_you"])
 
 
-__all__ = ["needs_you_count", "status"]
+__all__ = [
+    "Overview",
+    "entry_document",
+    "needs_body",
+    "needs_you_count",
+    "needs_you_lines",
+    "overview_document",
+    "overview_lines",
+    "read_overview",
+    "status",
+]

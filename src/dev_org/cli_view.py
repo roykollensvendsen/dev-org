@@ -26,7 +26,7 @@ import os
 import sys
 import unicodedata
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -452,6 +452,44 @@ class Loop:
     cause: str | None = None
 
 
+# --------------------------------------------------------------------------
+# The machine form: every read view as one versioned JSON document (P14)
+# --------------------------------------------------------------------------
+
+#: The one format every read view's ``--json`` carries (P14, P7). A field is
+#: only ever added under this name; a change that removes or renames one
+#: takes the next version.
+VIEW_FORMAT = "dev-org.view.v1"
+
+
+def view_document(view: str, *, read_at: datetime, body: Mapping[str, object]) -> dict[str, object]:
+    """One read view as a ``dev-org.view.v1`` document.
+
+    ``view`` names the screen (``status``, ``needs``, ``places``); ``body``
+    is the view model's own facts, the same ones its text lines are drawn
+    from. The format and the view lead, so a reader can tell the shape before
+    it reads further.
+    """
+    return {"format": VIEW_FORMAT, "view": view, "read_at": moment_iso(read_at), **body}
+
+
+def moment_iso(moment: datetime | None) -> str | None:
+    """A moment in a view document: ISO 8601 in UTC, or None when unknown."""
+    if moment is None:
+        return None
+    return moment.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def source_document(source: Source, *, now: datetime) -> dict[str, object]:
+    """One source of a view as the document names it: its state and why."""
+    return {
+        "name": source.name,
+        "state": str(source.effective_state(now=now)),
+        "read_at": moment_iso(source.read_at),
+        "reason": source.reason,
+    }
+
+
 def source_lines(source: Source, *, now: datetime | None = None) -> list[str]:
     """The header lines of one source that is not ok; an ok one is silent.
 
@@ -641,6 +679,7 @@ __all__ = [
     "QUIET_AFTER",
     "STALE_AFTER",
     "STANDARD_WIDTH",
+    "VIEW_FORMAT",
     "Loop",
     "Mark",
     "Source",
@@ -667,15 +706,18 @@ __all__ = [
     "loop_lines",
     "mark",
     "mark_for",
+    "moment_iso",
     "moment_short",
     "names_utf8",
     "needed_count",
     "paint",
     "read_line",
+    "source_document",
     "source_lines",
     "state_label",
     "state_word",
     "unknown",
+    "view_document",
     "view_width",
     "wrap",
     "zone_name",
