@@ -509,7 +509,7 @@ def holding_claims(issues: list[BoardIssue], live: set[str]) -> list[HoldingClai
             continue
         if not issue.has_open_pr and not issue.has_branch:
             continue
-        files = board_core.expected_files(issue.body)
+        files = board_core.claimed_files(issue)
         if not files:
             continue
         holder = f"PR #{issue.external_id}" if issue.has_open_pr else f"branch #{issue.external_id}"
