@@ -40,6 +40,7 @@ from dev_org.agents.protocol import (
     SessionUsage,
 )
 from dev_org.agents.session_steer import SessionSteer
+from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
 from dev_org.state import forms
 from dev_org.state.models import Event
 
@@ -575,6 +576,7 @@ class AcpAdapter:
             "words. Stage only the files of the current step with "
             "`git add <files>` — never `git add -A` — and make one commit per "
             "logical change. Leave the tree clean when you are done. "
+            f"{AFFECTED_TESTS_RULE} "
             "When the work is complete, write the delivery's report to "
             "`.devorg/report.json` in the workspace: a JSON object with "
             '`"schema": "dev-org.engine-report.v1"` and four keys — `intent` '
