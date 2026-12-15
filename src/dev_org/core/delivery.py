@@ -31,7 +31,7 @@ import tempfile
 import time
 import uuid
 import xml.etree.ElementTree as ET
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -310,6 +310,34 @@ CHECK_MARGIN_S = 2 * 60
 #: hold, so the engine cannot spend every minute of its budget and so strand
 #: the very checks that decide the delivery.
 CHECK_RESERVE_FALLBACK_S = 10 * 60
+
+#: The trace event that records how long one delivery's local checks took
+#: (t-GH-931); the newest one is the "last measured time" the next delivery keeps.
+CHECKS_MEASURED_EVENT = "delivery.checks_measured"
+
+
+def last_check_time_from(lines: Iterable[str]) -> int | None:
+    """The newest measured check time among trace lines, or None when there is none.
+
+    Lines that are not JSON, or not a ``delivery.checks_measured`` record with
+    a whole, non-negative number of seconds, are skipped rather than trusted.
+    """
+    found: int | None = None
+    for line in lines:
+        if CHECKS_MEASURED_EVENT not in line:
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("event_type") != CHECKS_MEASURED_EVENT:
+            continue
+        payload = record.get("payload")
+        seconds = payload.get("checks_time_s") if isinstance(payload, dict) else None
+        if isinstance(seconds, int) and not isinstance(seconds, bool) and seconds >= 0:
+            found = seconds
+    return found
+
 
 #: The GitHub identity every delivery commit and every merge carries
 #: (GIT-R9, GIT-R21). dev-org is a GitHub App installation whose token
@@ -1164,6 +1192,37 @@ class DeliveryRunner:
             }
         )
 
+    def _record_checks_measured(
+        self, *, task: Task, attempt: Attempt, external_id: str, verification: dict[str, object]
+    ) -> None:
+        """Journal how long the local checks took, so the next delivery can keep that time.
+
+        t-GH-931: the next delivery's caller reads the newest of these records
+        (``last_check_time_from``) and withholds that time plus the margin from
+        the engine. Nothing is journaled when no check ran.
+        """
+        raw = verification.get("results")
+        if not isinstance(raw, list):
+            return
+        elapsed = [
+            item["elapsed_s"]
+            for item in raw
+            if isinstance(item, dict) and isinstance(item.get("elapsed_s"), int)
+        ]
+        if not elapsed:
+            return
+        self._emit(
+            {
+                "event_type": CHECKS_MEASURED_EVENT,
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {"checks_time_s": sum(elapsed)},
+            }
+        )
+
     # -- the delivery ------------------------------------------------------
 
     def deliver(
@@ -1385,6 +1444,9 @@ class DeliveryRunner:
         self._push(branch=branch)
         verified_head = self._head(branch=branch)
         verification = self._verify(branch=branch)
+        self._record_checks_measured(
+            task=task, attempt=attempt, external_id=external_id, verification=verification
+        )
         # A partial delivery is always a draft: it must not look finished or
         # merge like one. A failed dev-org check also gives a draft (issue
         # #251): the work is not verified, so it must not be promoted as done.
