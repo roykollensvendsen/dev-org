@@ -40,6 +40,10 @@ NEEDS_HUMAN_LABEL = "needs:human"
 #: Ran out of time. Must be split before more work runs.
 NEEDS_SPLIT_LABEL = "needs:split"
 
+#: A draft that failed its checks but can be fixed. The issue is re-picked
+#: to continue the same branch and pull request (t-GH-942).
+NEEDS_RETRY_LABEL = "needs:retry"
+
 #: Unfinished work kept as a draft. Never merged as it is.
 PARTIAL_LABEL = "partial"
 
@@ -62,6 +66,10 @@ LABELS = (
     LabelSpec(READY_LABEL, "The operator's go: the loop may pick this slice."),
     LabelSpec(NEEDS_HUMAN_LABEL, "Waits for the operator. dev-org's newest note says what is asked."),
     LabelSpec(NEEDS_SPLIT_LABEL, "Ran out of time. Must be split before more work runs."),
+    LabelSpec(
+        NEEDS_RETRY_LABEL,
+        "Failed its checks. The next attempt continues the same draft.",
+    ),
     LabelSpec(PARTIAL_LABEL, "Unfinished work kept as a draft. Never merged as it is."),
 )
 
@@ -126,6 +134,7 @@ __all__ = [
     "KNOWN_LABELS",
     "LABELS",
     "NEEDS_HUMAN_LABEL",
+    "NEEDS_RETRY_LABEL",
     "NEEDS_SPLIT_LABEL",
     "PARTIAL_LABEL",
     "PRIORITY_LABELS",

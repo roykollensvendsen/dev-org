@@ -257,6 +257,7 @@ How to read it: the body is shown indented by four spaces; the issue holds it wi
 | `ready` | The operator's go: the loop may pick this slice. | the operator; dev-org only on the slices of a split the operator approved | needed for a pick |
 | `needs:human` | Waits for the operator. dev-org's newest note says what is asked. | dev-org when it asks; the operator, to hold an issue back | never picked while set; card in `Needs you` |
 | `needs:split` | Ran out of time. Must be split before more work runs. | dev-org, on its draft pull request; the operator, on an issue, to ask for a split (BOARD-R49) | never picked while set; card in `Needs you` |
+| `needs:retry` | Failed its checks. The next attempt continues the same draft. | dev-org, on an issue whose draft it keeps | picked to continue its own draft |
 | `partial` | Unfinished work kept as a draft. Never merged as it is. | dev-org, on a pull request only | stops the merge (DEL-R21) |
 | `area:<name>` | the writer's own words | the writer | nothing; it only informs (OD-BOARD-11) |
 
