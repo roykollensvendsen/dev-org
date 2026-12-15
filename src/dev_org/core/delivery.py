@@ -41,6 +41,7 @@ from zoneinfo import ZoneInfo
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.core import keep
+from dev_org.core import processes as proc
 from dev_org.core.comments import render_done_comment
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
@@ -1305,7 +1306,7 @@ class DeliveryRunner:
         self._check_delivery_messages(branch)
         self._push(branch=branch)
         verified_head = self._head(branch=branch)
-        verification = self._verify(branch=branch)
+        verification = self._verify(branch=branch, external_id=external_id)
         # A partial delivery is always a draft: it must not look finished or
         # merge like one. A failed dev-org check also gives a draft (issue
         # #251): the work is not verified, so it must not be promoted as done.
@@ -2806,7 +2807,41 @@ class DeliveryRunner:
         detail = f"the delivery's commit messages fail the message table ({len(faults)} fault(s))"
         raise DeliveryError(detail)
 
-    def _verify(self, *, branch: str) -> dict[str, object]:
+    def _end_leftover_processes_in_folder(self, external_id: str) -> None:
+        """End engine processes left running in the delivery's folder (t-GH-879).
+
+        On 14 December an engine left its ``uv run dev-org check`` running in
+        a delivery folder after the delivery's session ended; it then ran on
+        its own for 25 minutes, halving both that run and the delivery's own
+        check and writing the same result file. Before dev-org runs its own
+        check here, it ends any engine-started process still in the delivery
+        folder, so a leftover can no longer outlast its session or double up
+        with the real check. Only a process that carries the engine's owner
+        mark is ended: a process a person started by hand has no mark and is
+        never dev-org's to stop. One trace event names each process ended, so
+        the follow stream shows the clean-up as it happened; best-effort like
+        every runner event.
+        """
+        leftovers = [info for info in proc.processes_with_cwd(self._active_dir()) if info.owner is not None]
+        if not leftovers:
+            return
+        for info in leftovers:
+            proc.kill(info.pid)
+        self._emit(
+            {
+                "event_type": "delivery.reaped_processes",
+                "task_id": f"t-{external_id}",
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {
+                    "folder": str(self._active_dir()),
+                    "processes": [{"pid": info.pid, "command": info.command} for info in leftovers],
+                },
+            }
+        )
+
+    def _verify(self, *, branch: str, external_id: str = "") -> dict[str, object]:
         """Run the project's own documented checks on the branch; measured.
 
         Each command in ``verify_commands`` runs in the workspace with the
@@ -2820,6 +2855,7 @@ class DeliveryRunner:
         reported alongside each result the way the result tail is, so a
         check that comes near it is visible, not silent.
         """
+        self._end_leftover_processes_in_folder(external_id)
         results: list[dict[str, object]] = []
         # Every check runs with the attempt's own dev-org home (#647): a test
         # that runs ``dev-org stop`` or writes ``follow.jsonl`` reaches the
