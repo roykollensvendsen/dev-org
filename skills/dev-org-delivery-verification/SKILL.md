@@ -17,6 +17,17 @@ different, aborted delivery. Lint is necessary, never sufficient.
 The system specification and work protocol are authoritative; this skill is
 the verification checklist.
 
+## While an engine works: only the affected tests
+
+An engine (the coding agent writing a delivery's change) checks itself
+while it works, but must run only the tests for the files you changed:
+their own test files and tests that name the changed module, with lint and
+type checks on those files; never the whole suite or `dev-org check`, which
+dev-org runs after the engine stops, and CI runs again on the PR.
+On 15.12 whole-suite runs, about five minutes each, took most of four
+deliveries' time (issue #959). The full gate below is for the delivery as a
+whole, after the engine stops, or for a hand-built PR.
+
 ## The gate that catches what lint misses
 
 Run **all** of these before opening or updating a PR, in the delivery
