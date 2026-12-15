@@ -40,6 +40,33 @@ Run them after the last edit, not before it. A file edited after the format
 gate ran will fail in continuous integration, which is the cheapest possible
 way to learn that the gates are not a ritual performed once.
 
+## The split test suite
+
+In CI the whole suite runs, but split over a fixed number of jobs (issue #839),
+each taking one group of the tests. Grouping is by each test's recorded
+duration, so the jobs take a like time and the merge gate is the slowest of
+them. The per-test durations live in the committed `.test_durations` file at
+the repository root.
+
+A group is selected by pytest-split through two environment variables that
+`dev-org check` reads (`DEVORG_TEST_SPLITS` and `DEVORG_TEST_GROUP`); the
+workflow sets them per job. A test with no entry in the durations file is
+assumed to take the average and still runs, in some group — a new test is
+never left unrun.
+
+Refresh the durations after a change that materially shifts how long large
+parts of the suite take (a new heavy module, a much faster fixture). Run once,
+serially or in parallel, and commit the file it writes:
+
+<!-- not run: it rewrites the tracked durations file, a side effect a test must not have -->
+```
+uv run pytest --store-durations --durations-path .test_durations
+```
+
+A stale file only imbalances the groups; it never drops a test. Keep the file
+in the repository and update it in its own change, not inside a delivery that
+edits code.
+
 ## How a change is made
 
 1. **Decide before you build.** A choice that costs more to reverse than to
