@@ -690,12 +690,11 @@ def _is_credential_path(text: str) -> bool:
 
 #: Words that point a command at the operator's real files rather than a test's
 #: own: the home folder in any spelling, and the folders the keys live in (t-GH-960).
+#: A bare ``/home/`` is not one: every delivery's own working folder sits under it.
 _OPERATOR_PLACES = (
     "~",
     "$home",
     "${home}",
-    "/home/",
-    "/root/",
     ".config/dev-org",
     ".claude/",
     "home()",
