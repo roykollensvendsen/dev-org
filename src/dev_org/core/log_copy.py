@@ -101,12 +101,18 @@ class CopiedLogStore(FileLogStore):
         """
         try:
             store = _read(self.store_path)
-            copy = _read(self.copy_path)
-            if not store.startswith(copy):
-                _warn(f"the log copy at {self.copy_path} does not match the store; it was left unchanged")
-                return False
-            if len(store) > len(copy):
-                _append_bytes(self.copy_path, store[len(copy) :])
+            self.copy.mkdir(parents=True, exist_ok=True)
+            with self.copy_path.open("a+b") as handle:
+                # Compare and append under one lock, so two writers never both add a tail.
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                handle.seek(0)
+                copy = _whole_lines(handle.read())
+                if not store.startswith(copy):
+                    _warn(f"the log copy at {self.copy_path} does not match the store; it was left unchanged")
+                    return False
+                if len(store) > len(copy):
+                    handle.write(store[len(copy) :])
+                    handle.flush()
         except OSError as error:
             _warn(f"the log copy at {self.copy_path} cannot be written ({error.strerror or error})")
             return False
