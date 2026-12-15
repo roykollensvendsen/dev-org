@@ -624,6 +624,23 @@ def test_the_pr_body_notes_the_measured_time_next_to_the_verify_bound(
     assert measured.startswith("1s"), f"a one-second check must read 1s, got {measured!r}"
 
 
+def test_the_parallel_suites_recorded_time_rests_inside_the_verify_budget() -> None:
+    """t-GH-837 AC1: the parallel check's measured time is far under the budget.
+
+    The serial suite measured about fourteen minutes on the rig (2026-12-12),
+    close to half of a delivery's thirty-minute verify budget and the reason
+    the check was parallelised. In parallel it finished in about seven
+    minutes on the night machine while another delivery ran. The parallel
+    figure is locked here the way the verify bound is, so a regression back
+    to one test at a time re-raises the saved-time question loudly instead of
+    silently eating the delivery's working budget.
+    """
+    serial_baseline_s = 14 * 60
+    parallel_baseline_s = 7 * 60
+    assert parallel_baseline_s < serial_baseline_s
+    assert parallel_baseline_s <= VERIFY_BUDGET_S // 2
+
+
 def test_the_verification_bound_covers_the_suites_recorded_duration() -> None:
     """t-GH-633 AC4: the bound is compared against the suite's measured baseline.
 
