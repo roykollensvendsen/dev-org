@@ -84,6 +84,19 @@ def test_each_group_makes_dev_org_check_run_only_its_share() -> None:
     assert "PYTEST_ADDOPTS" in job
 
 
+def test_each_group_runs_in_parallel_and_no_group_cancels_the_others() -> None:
+    """The avoid hiding a failure; a failing group must not stop the rest.
+
+    The groups fan out over xdist workers and shuffle the suite, and the strategy
+    never fails fast, so one broken group cannot cancel or hide another — the two
+    properties that keep a multi-group run from collapsing into one failure.
+    """
+    job = _job("checks")
+    assert "fail-fast: false" in job
+    assert "-n auto" in job
+    assert "-p randomly" in job
+
+
 def test_one_aggregate_job_carries_the_check_name_branch_protection_waits_on() -> None:
     """The `checks (3.14)` name is produced once, by the aggregate job."""
     aggregate = _job("checks-final")
