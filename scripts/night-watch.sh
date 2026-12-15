@@ -65,6 +65,17 @@ REPO="roykollensvendsen/dev-org"
 #: measures or restarts the loop from the operator's working copy.
 DEV_ORG_HOME="${DEV_ORG_HOME:-/home/roy/dev-org}"
 WORKTREE_BASE="${WORKTREE_BASE:-/tmp/opencode}"   # one clone per PR, rebased there
+#: The operator's config folder (DEL-R28), where the delivery pin lives. It
+#: resolves the same way the loop's ``forms.config_dir()`` does; the watch reads
+#: it in bash so it and the loop agree on which dev-org commit the deliveries
+#: run (t-GH-852). The pin file itself is a bare commit SHA, one line.
+CONFIG_DIR_D="${CONFIG_DIR_D:-$HOME/.config/dev-org}"
+PIN_FILE="${PIN_FILE:-$CONFIG_DIR_D/pin}"
+#: Where the watch records the newest ``main`` a trial delivery has already run
+#: on, so a failed trial is not burnt through again in a tight loop (t-GH-852,
+#: ADR-DEV-034): a failed trial keeps the old pin and is retried only when
+#: ``main`` moves to a commit that is not this one.
+PIN_TRIED_FILE="${PIN_TRIED_FILE:-$CONFIG_DIR_D/pin-tried}"
 #: The origin rebase_branch clones and pushes the PR branch to. Overridable so
 #: the regression tests run the exact rebase against a throwaway local repo
 #: instead of the live GitHub remote (issue #598).
@@ -922,25 +933,42 @@ ensure_gh_healthy() {
 #: removed when the rig next advances cleanly.
 RIG_DIVERGED_MARKER="${RIG_DIVERGED_MARKER:-$HOME/.config/dev-org/rig-diverged}"
 
-#: Advance the rig's checkout to origin/main by a fast-forward only (t-GH-657):
-#: each pass fetches origin main in the rig, and when the rig's current branch
-#: is an ancestor of origin/main it is advanced with ``git merge --ff-only``, so
-#: a merged fix reaches the running loop the same round — the existing
-#: ``loop_code_advanced`` then restarts the loop gracefully at the cycle
-#: boundary. Never resets, rebases or merges anything that is not a fast-forward:
-#: a rig whose HEAD is not an ancestor of origin/main (it has commits of its
-#: own) or whose tree is dirty is left alone and logged once as "rig diverged
-#: from main: operator decides". The rig is never advanced while BLOCKED.md
-#: exists, and the advance is a separate step from the loop restart (issue
-#: #589/loop_code_advanced): a rig advanced during a live delivery still waits
-#: for the cycle boundary. Returns 0.
+#: Advance the rig's checkout to the delivery pin (t-GH-852), or to origin/main
+#: when unpinned (t-GH-657): each pass fetches origin main in the rig, and when
+#: the rig's current branch is an ancestor of the *target* it is advanced with
+#: ``git merge --ff-only``, so a merged fix reaches the running loop the same
+#: round. The target is the pinned known-good dev-org commit when a pin is set,
+#: else ``origin/main`` (the old behaviour, kept for unpinned rigs). When a pin
+#: is set the rig is never advanced past it on its own: adopting a newer main is
+#: ``delivery_pin_step``'s trial, never a plain fast-forward. Never resets,
+#: rebases or merges anything that is not a fast-forward: a rig whose HEAD is
+#: not an ancestor of the target (it has commits of its own) or whose tree is
+#: dirty is left alone and logged once as "rig diverged from main: operator
+#: decides". The rig is never advanced while BLOCKED.md exists, and the advance
+#: is a separate step from the loop restart (issue #589/loop_code_advanced): a
+#: rig advanced during a live delivery still waits for the cycle boundary.
+#: Returns 0.
+pin_target() {
+    # The pinned commit when the operator has chosen one and it exists on main;
+    # else origin/main (the unpinned fall-back).
+    local pin
+    pin=$(cat "$PIN_FILE" 2>/dev/null | tr -d '[:space:]')
+    if [ -n "$pin" ] && git -C "$DEV_ORG_HOME" cat-file -e "$pin" 2>/dev/null; then
+        printf '%s' "$pin"
+        return 0
+    fi
+    printf '%s' "refs/remotes/origin/main"
+    return 0
+}
+
 advance_rig() {
     [ -f "$BLOCKED_FILE" ] && return 0   # never advance while blocked
-    local old new
+    local old new target
     (cd "$DEV_ORG_HOME" && git fetch -q origin main 2>>"$LOG") || return 0
     old=$(git -C "$DEV_ORG_HOME" rev-parse HEAD 2>/dev/null || true)
-    new=$(git -C "$DEV_ORG_HOME" rev-parse refs/remotes/origin/main 2>/dev/null || true)
-    [ -n "$old" ] && [ -n "$new" ] || return 0   # no resolvable HEAD/main
+    target=$(pin_target)
+    new=$(git -C "$DEV_ORG_HOME" rev-parse "$target" 2>/dev/null || true)
+    [ -n "$old" ] && [ -n "$new" ] || return 0   # no resolvable HEAD/target
     [ "$old" != "$new" ] || return 0             # already current
     # A dirty tree is not fast-forwardable: leave it alone, and report the
     # divergence once (a marker keeps it off the rotating log).
@@ -956,20 +984,137 @@ advance_rig() {
         fi
         return 0
     fi
-    # A rig branch that is not an ancestor of origin/main has commits of its
+    # A rig branch that is not an ancestor of the target has commits of its
     # own and cannot be fast-forwarded: leave it, and report once.
-    if ! git -C "$DEV_ORG_HOME" merge-base --is-ancestor HEAD refs/remotes/origin/main 2>/dev/null; then
+    if ! git -C "$DEV_ORG_HOME" merge-base --is-ancestor HEAD "$target" 2>/dev/null; then
         if [ ! -f "$RIG_DIVERGED_MARKER" ]; then
             log "rig diverged from main: operator decides"
             printf 'diverged\n' >"$RIG_DIVERGED_MARKER"
         fi
         return 0
     fi
-    if (cd "$DEV_ORG_HOME" && git merge --ff-only refs/remotes/origin/main 2>>"$LOG"); then
+    if (cd "$DEV_ORG_HOME" && git merge --ff-only "$target" 2>>"$LOG"); then
         log "rig advanced $old -> $new"
         rm -f "$RIG_DIVERGED_MARKER"
     fi
     return 0
+}
+
+#: Whether a pull request on the new dev-org main, opened by the trial delivery,
+#: has every required check green and a CLEAN merge state (t-GH-852, AC2). The
+#: trial may only move the pin when its delivery actually opened a pull request
+#: whose checks pass; anything else — no PR, a still-pending or failing check, a
+#: dirty merge state — is a failed trial. Best-effort: an unanswerable gh is a
+#: failed trial, never a false adoption. ``$pr`` is the pull request number.
+trial_pr_is_green() {
+    local pr="$1"
+    [ -n "$pr" ] || return 1
+    local state checks
+    state=$(timeout "$GH_PROBE_TIMEOUT_S" gh pr view "$pr" -R "$REPO" --json mergeStateStatus \
+        --jq '.mergeStateStatus' 2>/dev/null)
+    [ "$state" = "CLEAN" ] || return 1
+    # All checks green is the whole-suite gate of ADR-DEV-033: a green PR is a
+    # green suite, so a passing trial is a spread over the whole codebase.
+    if timeout "$GH_PROBE_TIMEOUT_S" gh pr checks "$pr" -R "$REPO" >/dev/null 2>&1; then
+        return 0
+    fi
+    return 1
+}
+
+#: The newest dev-org main commit, fetched already, short form (t-GH-852).
+pin_main_short() {
+    git -C "$DEV_ORG_HOME" rev-parse --short refs/remotes/origin/main 2>/dev/null || printf 'unknown'
+}
+
+#: The one known-good trial step (t-GH-852, ADR-DEV-034): when `main` has moved
+#: past the pin and this exact main was not already tried, run one trial
+#: delivery on it. Only a trial whose pull request checks pass writes the new pin
+#: and so lets a later ``advance_rig`` bring the rig onto it. A failed trial
+#: keeps the old pin, records the main it failed on (so it is not burnt through
+#: again on the *same* main) and journals why to the trace; the next change to
+#: main is the next chance to prove. Returns 0.
+pin_decision() {
+    local pin tried main short
+    pin=$(cat "$PIN_FILE" 2>/dev/null | tr -d '[:space:]')
+    tried=$(cat "$PIN_TRIED_FILE" 2>/dev/null | tr -d '[:space:]')
+    [ -n "$pin" ] || return 0   # unpinned rigs keep their old behaviour
+    # Never run a trial over a live delivery: the trial moves the rig checkout,
+    # and two deliveries in flight on it risk corrupting each other's work. The
+    # next round retries once the live session has gone (the same guard the
+    # loop restart uses).
+    if live_delivery_running; then
+        log "pin: trial waits for a live delivery session"
+        return 0
+    fi
+    main=$(git -C "$DEV_ORG_HOME" rev-parse refs/remotes/origin/main 2>/dev/null || true)
+    [ -n "$main" ] || return 0
+    [ "$main" != "$pin" ] || return 0        # on the pin: nothing to adopt
+    [ "$main" != "$tried" ] || return 0      # this main already failed: wait for the next change
+    short=$(pin_main_short)
+    # One trial delivery on the new main. It must run against the *new* code,
+    # so the rig is pointed at it for a single delivery under a fresh loop, and
+    # the resulting pull request's checks decide adoption.
+    log "pin: main moved past the pin ($(printf '%s' "$pin" | cut -c1-12) -> $short); running one trial delivery"
+    if run_pin_trial "$main" "$short"; then
+        _write_pin "$main"
+        _journal_pin "pin.moved" "the trial delivery's pull request passed; the pin moves to $short"
+        log "pin: trial delivery passed; delivery pin moved to $short"
+    else
+        printf '%s\n' "$main" >"$PIN_TRIED_FILE"
+        _journal_pin "pin.trial_failed" "keeping the delivery pin; a trial on $short failed"
+        log "pin: trial delivery failed on $short; keeping the pin"
+    fi
+    return 0
+}
+
+#: Write the pin file atomically (t-GH-852), the bash mirror of service._write_pinned_code.
+_write_pin() {
+    local sha="$1"
+    mkdir -p "$(dirname "$PIN_FILE")"
+    printf '%s\n' "$sha" >"$PIN_FILE.tmp" && mv "$PIN_FILE.tmp" "$PIN_FILE"
+}
+
+#: Journal one pin event to the follow trace via the loop's own service function,
+#: best-effort (t-GH-852, AC3: a failed trial writes why to the trace).
+_journal_pin() {
+    local event_type="$1" payload="$2"
+    (cd "$DEV_ORG_HOME" && timeout 30 env -u OPENAI_API_KEY uv run python - "$event_type" "$payload" <<'PY') 2>/dev/null
+import sys
+from dev_org import service
+service._journal_pin_event(sys.argv[1], {"trace": sys.argv[2]})
+PY
+}
+
+#: Run one trial delivery on the new main and return only when its pull request
+#: is green. The rig is checked out at the new main for the delivery (the trial
+#: must prove the *new* code delivers), then restored to the pinned commit. A
+#: green pull request (trial_pr_is_green) means the new version is proven.
+run_pin_trial() {
+    # A trial is a real delivery: it needs the loop's selection and delivery
+    # machinery, so dev-org runs a single `--loop --max-cycles 1` pass against a
+    # checkout on the candidate main. The checkout is moved here and restored
+    # after, so no live delivery is ever run on unproven code for more than the
+    # one trial delivery. The opened pull request is read off the follow trace
+    # (the delivery's own ``pr.opened`` event), not stdout.
+    local main="$1" short="$2" pr
+    (cd "$DEV_ORG_HOME" \
+        && git fetch -q origin main 2>>"$LOG" \
+        && git reset -q --hard "$main") || return 1
+    (cd "$DEV_ORG_HOME" && timeout 900 env -u OPENAI_API_KEY uv run dev-org work --loop --max-cycles 1 --interval 0 >>"$LOG" 2>&1)
+    # Restore the rig to the pin regardless of the trial's outcome.
+    (cd "$DEV_ORG_HOME" && git reset -q --hard "$(cat "$PIN_FILE" 2>/dev/null | tr -d '[:space:]')" 2>>"$LOG" || true)
+    # The newest pr.opened the trial's delivery journaled, a bare number.
+    pr=$(tail -c 400000 "$LOOP_EVENTS" 2>/dev/null \
+        | grep '"event_type": *"pr.opened"' \
+        | tail -1 \
+        | sed -n 's/.*"pr": *\([0-9]*\).*/\1/p' || true)
+    [ -n "$pr" ] || return 1
+    if trial_pr_is_green "$pr"; then
+        _journal_pin "pin.trial" "trial delivery on $short opened PR #$pr with green checks"
+        return 0
+    fi
+    _journal_pin "pin.trial" "trial delivery on $short opened PR #$pr whose checks are not green"
+    return 1
 }
 
 #: Grow and restart the delivery loop: if it is not running, start it (never
@@ -1246,11 +1391,15 @@ if [ "${1:-}" = "--health" ]; then
     else
         log "watch was dead; this run takes over"
     fi
-    # Advance the rig to origin/main (fetch + ff-only, never a reset/rebase)
+    # Advance the rig to the delivery pin (or origin/main when unpinned)
     # before the loop-health check, so a merged fix that arrived since the last
     # round is what ``loop_code_advanced`` measures when it decides whether to
-    # restart. The advance and the restart are separate steps (t-GH-657).
+    # restart. The advance and the restart are separate steps (t-GH-657). Then
+    # the pin's own trial step runs before the loop-health check, so a trial
+    # delivery never leaves the rig on unproven code for the health check to see
+    # (t-GH-852).
     advance_rig
+    pin_decision
     ensure_loop_healthy
     # gh must answer within a bound before any board read; a hang here is
     # self-healed (oauth_token from git-credentials) or written as a BLOCKED
@@ -1305,11 +1454,13 @@ while true; do
     # running watch never reads a changed file line-by-line.
     dedupe_watch
     re_exec_if_replaced
-    # Advance the rig to origin/main (fetch + ff-only) each round — never a
-    # reset or rebase, never while BLOCKED, and always as a separate step from
-    # the loop restart (t-GH-657). Only then does the rest of the round measure
-    # the code the running loop should run.
+    # Advance the rig to the delivery pin (or origin/main when unpinned) each
+    # round — never a reset or rebase, never while BLOCKED, and always as a
+    # separate step from the loop restart (t-GH-657). The pin's trial step then
+    # runs before the loop-health check, so a trial delivery never leaves the rig
+    # on unproven code for ``loop_code_advanced`` to see (t-GH-852).
     advance_rig
+    pin_decision
     ensure_loop_healthy
     # A merge pass fault-silent past the bound (while not blocked, with open
     # non-draft PRs) restarts the watch itself: silence is a fault the same
