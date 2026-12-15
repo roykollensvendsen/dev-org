@@ -3761,18 +3761,26 @@ def _checked_text(verification: dict[str, object], verified_head: str) -> str:
     with no documented checks is reported as such -- dev-org invents no
     local pass (GIT-R13). The budget each check ran under is named alongside
     the results, so a check that comes near (or outruns) its bound reads as a
-    number rather than a silent near-miss (t-GH-633).
+    number rather than a silent near-miss (t-GH-633). The measured time of the
+    run is written next to the bound, so a reader sees how much of the budget
+    the check actually took (t-GH-837).
     """
     raw = verification.get("results")
     if not isinstance(raw, list) or not raw:
         return "Local checks: not run."
     lines: list[str] = []
+    elapsed_s: int | None = None
     for item in raw:
         if not isinstance(item, dict):
             continue
         command = str(item.get("command") or "")
         status = "passed" if item.get("passed") else "FAILED"
-        lines.append(f"- Local checks at {verified_head[:7]}: `{command}`: {status}.")
+        elapsed = item.get("elapsed_s")
+        if isinstance(elapsed, int) and elapsed >= 0:
+            elapsed_s = elapsed
+            lines.append(f"- Local checks at {verified_head[:7]}: `{command}`: {status} ({elapsed}s).")
+        else:
+            lines.append(f"- Local checks at {verified_head[:7]}: `{command}`: {status}.")
     budget = verification.get("budget_s")
     tail_raw = raw[0].get("tail") if raw and isinstance(raw[0], dict) else None
     if isinstance(tail_raw, list) and tail_raw:
@@ -3781,7 +3789,8 @@ def _checked_text(verification: dict[str, object], verified_head: str) -> str:
         # whose checks failed was refused before it could open (14 December).
         lines.extend(["", "```text", *(f"{line!s}" for line in tail_raw), "```", ""])
     if budget:
-        lines.append(f"Verification bound: {budget}s (derived from the suite's measured duration).")
+        measured = f" This run measured {elapsed_s}s." if elapsed_s is not None else ""
+        lines.append(f"Verification bound: {budget}s (derived from the suite's measured duration).{measured}")
     return "\n".join(lines)
 
 
