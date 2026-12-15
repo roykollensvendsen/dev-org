@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING
 import _pg
 import pytest
 
-from dev_org import service, settings
+from dev_org import loop_control, service, settings
 from dev_org.core import merge as merge_core
 from dev_org.core.log import KEPT_FILENAME, LOG_DIR_ENV, STORE_FILENAME, operator_place
 from dev_org.state import forms
@@ -277,7 +277,7 @@ def the_operators_loop_is_left_alone(
     # A subprocess finds its config folder from the environment, not from the
     # patched constants below, so point it at the test's own folder too.
     monkeypatch.setenv(forms.CONFIG_DIR_ENV, str(config))
-    monkeypatch.setattr(service, "STOP_MARKER", forms.loop_stop_path(state / "dev-org"))
+    monkeypatch.setattr(loop_control, "STOP_MARKER", forms.loop_stop_path(state / "dev-org"))
     monkeypatch.setattr(service, "CONFIG_DIR", config)
     # Paths built from CONFIG_DIR at import keep the operator's folder unless
     # they move with it: the settings file was read from the operator's own

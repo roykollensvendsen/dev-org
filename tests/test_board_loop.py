@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, service
+from dev_org import cli, loop_control, service
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import (
     BoardIssue,
@@ -941,7 +941,7 @@ def test_interrupt_writes_a_marker_the_loop_stops_on_and_then_consumes(monkeypat
     ``_loop_stop_marker`` stops at the next boundary; ``work --loop`` consumes
     the marker so the request stops the loop once (issue #225).
     """
-    monkeypatch.setattr(cli, "STOP_MARKER", tmp_path / "loop-stop")
+    monkeypatch.setattr(loop_control, "STOP_MARKER", tmp_path / "loop-stop")
 
     # 1. dev-org interrupt writes the request.
     assert cli.interrupt(argparse.Namespace()) == 0
@@ -953,7 +953,7 @@ def test_interrupt_writes_a_marker_the_loop_stops_on_and_then_consumes(monkeypat
         fetch=lambda: [issue("13", labels=("type:delivery",))],
         deliver=recorded.deliver,
         on_event=recorded.on_event,
-        stop_requested=cli._loop_stop_marker(),  # noqa: SLF001 - the loop-wide marker surface
+        stop_requested=loop_control._loop_stop_marker(),  # noqa: SLF001 - the loop-wide marker surface
     )
     assert loop.run(max_cycles=3, sleep=lambda _s: None, interval_s=60) == 0
     assert recorded.started == []
@@ -962,7 +962,7 @@ def test_interrupt_writes_a_marker_the_loop_stops_on_and_then_consumes(monkeypat
     assert stopping == [{"deliveries": 0, "cycles": 0, "requested_by": "dev-org interrupt"}]
 
     # 3. work --loop consumes the marker so a fresh start is not stopped.
-    cli._consume_stop_marker()  # noqa: SLF001 - the loop-wide marker surface
+    loop_control._consume_stop_marker()  # noqa: SLF001 - the loop-wide marker surface
     assert not (tmp_path / "loop-stop").exists()
 
 
@@ -2459,7 +2459,7 @@ def test_an_authorless_legacy_marker_stops_the_loop_as_author_unknown(tmp_path):
     """
     marker = tmp_path / "loop-stop"
     marker.write_text("", encoding="utf-8")  # the legacy empty write
-    stop_requested = service._marker_author_caller(marker)  # noqa: SLF001 - the marker read surface
+    stop_requested = loop_control._marker_author_caller(marker)  # noqa: SLF001 - the marker read surface
     recorded = Recorded()
     loop = BoardLoop(
         fetch=lambda: [issue("1", labels=("type:delivery",))],
@@ -2501,7 +2501,7 @@ def test_work_loop_says_so_when_the_marker_stopped_it(monkeypatch, capsys) -> No
     def deliver_while_a_stop_is_asked(*_args: object, **_kwargs: object) -> int:
         # A marker that is there at start-up is repaired as stale; this one
         # arrives mid-delivery, as `dev-org stop` (or a stray test) writes it.
-        service.write_loop_stop_request()  # the test's own marker (conftest moves it)
+        loop_control.write_loop_stop_request()  # the test's own marker (conftest moves it)
         return 0
 
     monkeypatch.setattr(cli, "_run_delivery", deliver_while_a_stop_is_asked)
@@ -2511,7 +2511,7 @@ def test_work_loop_says_so_when_the_marker_stopped_it(monkeypatch, capsys) -> No
 
     out = capsys.readouterr().out
     assert "graceful stop requested" in out
-    assert not service.STOP_MARKER.exists()  # consumed: one request stops the loop once
+    assert not loop_control.STOP_MARKER.exists()  # consumed: one request stops the loop once
     assert code == 0
 
 

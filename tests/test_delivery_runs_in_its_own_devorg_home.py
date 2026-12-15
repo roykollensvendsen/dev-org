@@ -87,7 +87,10 @@ def test_a_subprocess_resolves_config_dir_like_every_other_folder(operator: path
     Before #647 it was ``Path.home()``-based in every process, so a check's
     subprocess wrote the operator's ``follow.jsonl`` whatever it was told.
     """
-    probe = "from dev_org import service; print(service.CONFIG_DIR); print(service.STOP_MARKER)"
+    probe = (
+        "from dev_org import loop_control, service; "
+        "print(service.CONFIG_DIR); print(loop_control.STOP_MARKER)"
+    )
     env = dict(os.environ)
     done = subprocess.run([sys.executable, "-c", probe], env=env, capture_output=True, text=True, check=True)
     assert done.stdout.split() == [

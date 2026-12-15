@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import loop_control, service
 
 if TYPE_CHECKING:
     import argparse
@@ -28,4 +28,4 @@ def start(args: argparse.Namespace) -> int:
     """
     if getattr(args, "once", False):
         return service.start_once(args)
-    return service.start_loop(args)
+    return loop_control.start_loop(args)
