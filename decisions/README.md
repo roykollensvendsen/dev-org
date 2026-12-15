@@ -59,6 +59,7 @@ decision nobody writes down.
 | [ADR-DEV-031](ADR-DEV-031-shorten-a-long-title-instead-of-splitting.md) | An over-long title is shortened through an engine seam, and split only when the engine cannot | Accepted |
 | [ADR-DEV-032](ADR-DEV-032-stale-partial-draft-release-bound.md) | A stale partial draft is released after a no-advancement bound | Accepted |
 | [ADR-DEV-033](ADR-DEV-033-merge-gate-runs-the-whole-suite.md) | The merge gate runs the whole suite; speed comes from parallelism, never from selecting tests | Accepted |
+| [ADR-DEV-034](ADR-DEV-034-pinned-known-good-delivery.md) | Deliveries run a pinned known-good dev-org, adopted only after a green trial delivery | Accepted |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing
