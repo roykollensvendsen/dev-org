@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service
 from dev_org.core import delivery as delivery_core
-from dev_org.core import record
+from dev_org.core import keep, record
 from dev_org.core import tmux_sessions as tmux_core
 from dev_org.state import forms, generations
 
@@ -528,7 +528,40 @@ def _merge_legacy(found: str, note: str | None) -> str:
     return f"{found}; {note}" if note else found
 
 
-# --------------------------------------------------------------------------
+def _kept_note() -> Row | None:
+    """A note naming what dev-org keeps aside and how much space it takes (t-GH-873).
+
+    Every folder dev-org removed is kept whole under the state keep tree for
+    seven days; a row names them and the space they take, so an operator can see
+    and reclaim the kept work (never delete it unseen). None when nothing is kept.
+    """
+    state = generations.state_dir()
+    items = keep.list_kept(state)
+    if not items:
+        return None
+    words = "folder is" if len(items) == 1 else "folders are"
+    total = keep.total_bytes(items)
+    shown = ", ".join(str(item.path.name) for item in items)
+    return Row(
+        "kept",
+        "note",
+        f"{len(items)} kept {words} waiting their seven days in the state folder; "
+        f"{_human_bytes(total)} taken: {shown}",
+    )
+
+
+#: One thousand twenty-four: the block of each human-size step.
+_KIB = 1024
+
+
+def _human_bytes(size: int) -> str:
+    """A byte count in a short human form: B, KiB, MiB or GiB."""
+    value = float(size)
+    for suffix in ("B", "KiB", "MiB", "GiB"):
+        if value < _KIB or suffix == "GiB":
+            return f"{int(value) if suffix == 'B' else round(value, 1)} {suffix}"
+        value /= _KIB
+    return f"{size} B"# --------------------------------------------------------------------------
 # The view: the rows in the page's columns, the generations after them
 # --------------------------------------------------------------------------
 
@@ -583,9 +616,14 @@ def doctor(args: argparse.Namespace) -> int:
 
     note_rows = [row for row in rows if row.state == "note"]
     note_count = len(note_rows) + 1  # the isolation note follows on every call (DEL-R31)
+    kept = _kept_note()
+    if kept is not None:
+        note_count += 1
 
     ordered = [row for row in rows if row.state != "MISSING"]
     ordered.append(Row(*ISOLATION_NOTE))
+    if kept is not None:
+        ordered.append(kept)
     ordered.extend(missing)
     state_width = max(len(row.state) for row in ordered) + STATE_PAD
 
