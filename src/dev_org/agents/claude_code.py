@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import pathlib
+import re
 import shutil
 import subprocess
 import uuid
@@ -444,6 +445,9 @@ class ClaudeCodeAdapter:
         """
         if tool_name not in _READ_TOOLS:
             return False
+        if tool_name == "Bash":
+            command = tool_input.get("command")
+            return isinstance(command, str) and _command_reads_credential(command)
         return any(_is_credential_path(target) for target in _read_targets(tool_input))
 
     def _reject_credential_read(self, transcript: list[ResultMessage]) -> None:
@@ -460,9 +464,6 @@ class ClaudeCodeAdapter:
             for denial in denials:
                 if _is_credential_path(str(denial)):
                     raise EngineError(_CREDENTIAL_REFUSAL + str(denial) + ")")
-            content = getattr(message, "result", "") or ""
-            if content and _is_credential_path(content):
-                raise EngineError(_CREDENTIAL_REFUSAL + content + ")")
 
     def _delivery_options(self, *, cwd: str, session_id: str) -> ClaudeAgentOptions:
         """The SDK options for one delivery turn (AC2: unattended, no credentials).
@@ -685,6 +686,50 @@ def _is_credential_path(text: str) -> bool:
     """
     lower = text.lower()
     return any(token in lower for token in CREDENTIAL_FILES)
+
+
+#: Words that point a command at the operator's real files rather than a test's
+#: own: the home folder in any spelling, and the folders the keys live in (t-GH-960).
+_OPERATOR_PLACES = (
+    "~",
+    "$home",
+    "${home}",
+    "/home/",
+    "/root/",
+    ".config/dev-org",
+    ".claude/",
+    "home()",
+    "expanduser",
+)
+
+#: The credential basenames as one regular-expression alternative.
+_CREDENTIAL_NAMES = "|".join(re.escape(name) for name in sorted(CREDENTIAL_FILES))
+
+#: A command that reads or copies the file it is given, directly on a credential.
+_READ_VERB = re.compile(
+    r"(?:^|[\s;|&(])(?:cat|less|more|head|tail|cp|mv|scp|rsync|base64|xxd|od|strings|source|tar|zip)"
+    r"\s[^\n;|&]*?(?:" + _CREDENTIAL_NAMES + r")"
+)
+
+#: Input redirected from a credential file (``< keys.env``).
+_READ_REDIRECT = re.compile(r"<\s*[\"']?\S*(?:" + _CREDENTIAL_NAMES + r")")
+
+
+def _command_reads_credential(command: str) -> bool:
+    """Whether a shell command reads a credential file, not merely names one (t-GH-960).
+
+    A command is refused when it names a credential file and either points at the
+    operator's own folders, or reads the file directly (``cat keys.env``,
+    ``< keys.env``). A command that only writes the name into a test, where the
+    file sits in the test's own folder, is allowed: on 15 December the old
+    substring match stopped the very delivery that kept tests away from the keys.
+    """
+    if not _is_credential_path(command):
+        return False
+    lower = command.lower()
+    if any(place in lower for place in _OPERATOR_PLACES):
+        return True
+    return bool(_READ_VERB.search(lower) or _READ_REDIRECT.search(lower))
 
 
 def _prompt_text(content: object) -> str:
