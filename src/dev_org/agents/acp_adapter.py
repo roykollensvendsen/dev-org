@@ -27,7 +27,7 @@ import uuid
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from acp.client.connection import Client, InitialSessionConfigOption2, TextContentBlock  # type: ignore[attr-defined]  # SDK does not export these in __all__
 from acp.stdio import spawn_agent_process
@@ -81,6 +81,22 @@ _MODEL_UNKNOWN_MARKERS = (
     "invalid model",
     "no such model",
 )
+
+#: The exact words used to ask the engine once more for a missing report
+#: (t-GH-951/t-GH-963). The engine writes the report file into its own
+#: workspace and leaves it untracked for the delivery to read and remove.
+REPORT_REMINDER: Final = (
+    "You have not written the delivery's report yet. Write `.devorg/report.json` "
+    'in the workspace now: a JSON object with `"schema": "dev-org.engine-report.v1"`, '
+    "`intent` and `changed` (plain English sentences), `weak_points`, and "
+    "`criteria` (a map from each acceptance criterion's number to the full "
+    "`path::test` name that proves it). Do not commit it, and change nothing else."
+)
+
+
+def _report_written(workspace: str) -> bool:
+    """Whether the engine left its report where the delivery reads it (t-GH-951)."""
+    return (Path(workspace) / ".devorg" / "report.json").is_file()
 
 
 class _Client(Client):
@@ -432,6 +448,50 @@ class AcpAdapter:
             self._raise_if_model_unknown(error)
             raise
 
+    async def _remind_report_if_missing(
+        self, task: Task, conn: ClientSideConnection, session_id: str, workspace: str
+    ) -> None:
+        """Ask once more, in the same session, when the turn left no report.
+
+        The delivery reads ``.devorg/report.json`` to tie the passed checks to
+        the criteria; a finished turn that leaves it off became a closed draft
+        on 15 December (t-GH-951). So a successful turn that wrote no report
+        gets one reminder on the same engine session, while the engine still
+        holds the context, and the trace records that it was sent. The report
+        is never committed: it stays untracked for the delivery to read and
+        remove.
+        """
+        if _report_written(workspace):
+            return
+        self._record_report_reminder(task)
+        await conn.prompt(session_id=session_id, prompt=[TextContentBlock(type="text", text=REPORT_REMINDER)])
+
+    def _record_report_reminder(self, task: Task) -> None:
+        """Journal that the engine was asked once more for its report.
+
+        The reminder lands on the trace and the durable event sink as a
+        ``task.progress`` record (the source the delivery reads); the human
+        log line is skipped for task progress, as it is for every progress
+        event (LOG-R16). It carries the task's real identifiers so the trace
+        never names an invented scope.
+        """
+        observed_at = datetime.now(UTC)
+        self._record_event(
+            {
+                "event_type": "task.progress",
+                "task_id": task.id,
+                "title": task.title,
+                "organization_id": task.organization_id,
+                "project_id": task.project_id,
+                "source": self.engine_name,
+                "occurred_at": observed_at.isoformat(),
+                "payload": {
+                    "report_reminder": True,
+                    "agent_reported": True,
+                },
+            }
+        )
+
     # -- AgentAdapter contract -------------------------------------------
 
     def start_work(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> None:
@@ -544,6 +604,11 @@ class AcpAdapter:
                         # then re-raise so the core still sees the failure.
                         self._normalize_engine_subjects(workspace)
                         raise
+                    # The delivery finished its turn in time. If the engine left
+                    # no report, ask once more in this same session while it still
+                    # holds the context (t-GH-963); a finished turn that writes the
+                    # report first is never asked twice.
+                    await self._remind_report_if_missing(task, conn, new.session_id, workspace)
                     # The engine committed its own logical steps; its subjects are
                     # not validated by the rescue-commit fix (#185/#204), so a
                     # lowercase or over-long subject the engine wrote directly would
