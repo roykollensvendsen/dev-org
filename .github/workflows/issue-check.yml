@@ -1,0 +1,55 @@
+name: issue-check
+
+# Checks an issue the moment it is written, edited or labelled, so a malformed
+# body never waits for the loop's next look at the board. The grammar the loop
+# reads can be broken without anyone noticing until then, and a broken body can
+# even carry the `ready` label. This workflow runs the same write-path check
+# `dev-org issue-check` performs and, when the body fails, drops `ready` and
+# writes one comment that lists every fault, editing that same comment on later
+# edits and removing it once the body follows the grammar. It needs no secret
+# beyond the repository token and touches only the issue that raised it.
+#
+# The script only ever removes the `ready` label and only writes its own
+# `<!-- issue-check -->` comments, so it never re-fires one of these triggers:
+# removing a label raises `unlabeled` (not listened to) and comment edits raise
+# `issue_comment` events (not listened to). A run therefore cannot loop.
+on:
+  issues:
+    types: [opened, edited, labeled]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the repository for its grammar and script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install dev-org with uv
+        # Pinned to the same setup-uv commit the main checks workflow uses.
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+          python-version: "3.14"
+
+      # The script imports dev-org's grammar parser, which pulls the packaged
+      # project in; --all-extras makes the store-pg dependency available so the
+      # import chain resolves, exactly as the main checks workflow installs it.
+      - run: uv sync --locked --all-extras
+
+      - name: Judge the issue body and keep the board in step
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          # The labels the event carried, joined for the script so it knows
+          # whether `ready` was present; it only ever removes that one label.
+          ISSUE_LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+        run: |
+          uv run python scripts/issue_check_comment.py
