@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
+from dev_org.core import keep
 from dev_org.core.comments import render_done_comment
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
@@ -2032,11 +2033,13 @@ class DeliveryRunner:
         """Remove the delivery's worktree after its PR merges or the issue is abandoned.
 
         A merged or abandoned branch no longer needs a working tree; leaving it
-        would accumulate stale checkouts under ``worktrees_root``. Removing the
-        worktree also deletes the now-redundant local branch ref, whose history
-        is fully preserved on ``origin``. Uncommitted work is never discarded: a
-        worktree that still has uncommitted changes is reported instead of being
-        force-removed. This is best-effort and idempotent.
+        would accumulate stale checkouts under ``worktrees_root``. The folder is
+        never destroyed outright: it is moved whole under the state keep tree
+        (``keep/``) first, and git's registration is pruned (t-GH-873), so a
+        careless removal can never lose the work for good. Uncommitted work is
+        never discarded: a worktree that still has uncommitted changes is
+        reported instead of being force-removed. A trace event names what was
+        kept and the command that restores it. Best-effort and idempotent.
         """
         if self.worktrees_root is None:
             return
@@ -2052,7 +2055,10 @@ class DeliveryRunner:
                 "Resume and finish the work, or discard the branch, then retry."
             )
             raise DeliveryError(message)
-        self._git_at(self.workspace, "worktree", "remove", str(worktree))
+        kept = keep.move_folder_aside(worktree, self.worktrees_root.parent)
+        self._git_at(self.workspace, "worktree", "prune")
+        keep.purge_expired(self.worktrees_root.parent)
+        self._emit(keep.trace_payload_from_folder(worktree, kept))
         self._active_worktree = None
 
     def _preserve_aborted_worktree(
