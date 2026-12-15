@@ -42,17 +42,21 @@ way to learn that the gates are not a ritual performed once.
 
 ## The split test suite
 
-In CI the whole suite runs, but split over a fixed number of jobs (issue #839),
-each taking one group of the tests. Grouping is by each test's recorded
-duration, so the jobs take a like time and the merge gate is the slowest of
-them. The per-test durations live in the committed `.test_durations` file at
-the repository root.
+In CI the whole suite runs, split over one job per group of the tests. The
+number of groups is not a fixed list: a planning job reads the same measured
+durations the split balances on, works out how many groups keep each job near
+a target time (three minutes) and caps the count (four) so one pull request
+cannot take the account's job allowance, then passes the matrix on. Missing or
+unreadable durations fall back to a single group, never zero. Grouping is by
+each test's recorded duration, so the jobs take a like time and the merge gate
+is the slowest of them. The per-test durations live in the committed
+`.test_durations` file at the repository root.
 
 A group is selected by pytest-split through two environment variables that
 `dev-org check` reads (`DEVORG_TEST_SPLITS` and `DEVORG_TEST_GROUP`); the
-workflow sets them per job. A test with no entry in the durations file is
-assumed to take the average and still runs, in some group — a new test is
-never left unrun.
+workflow sets them per job, the split count coming from the same planning job.
+A test with no entry in the durations file is assumed to take the average and
+still runs, in some group — a new test is never left unrun.
 
 Refresh the durations after a change that materially shifts how long large
 parts of the suite take (a new heavy module, a much faster fixture). Run once,
