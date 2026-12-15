@@ -139,11 +139,10 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
         "see_also": ("dev-org doctor",),
     },
     "init": {
-        "purpose": "map the repo, CI, board, and resources; establish project links",
-        "examples": ("dev-org init",),
-        "exit": "5 not built yet",
-        "see_also": ("dev-org doctor", "dev-org check"),
-        "not_built": True,
+        "purpose": "set up a hub for one project, with its own log store and a copy of it",
+        "examples": ("dev-org init --hub <owner/name>",),
+        "exit": "0 hub is ready; 1 another project is already set up or the name is wrong",
+        "see_also": ("dev-org doctor", "dev-org reconstruct"),
     },
 }  # fmt: skip
 
