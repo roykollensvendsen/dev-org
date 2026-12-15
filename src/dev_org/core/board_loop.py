@@ -88,6 +88,12 @@ not count against their issues (DEL-R14). The pause ends after
 :data:`CHECKS_BROKEN_RECOVERY_S` passes or when the owner starts the loop
 again. Checking that the test passes on the main branch's GitHub checks is
 deliberately out of scope for this first version.
+
+An issue that keeps ending unfinished is asked for a split on that evidence
+(t-GH-909): before a pick the loop runs a caller-wired flag, so an issue
+whose own deliveries ended as an unfinished draft twice in a row is marked
+``needs:split``, loses its ready label, and is asked for a split — the third
+delivery dev-org might otherwise have spent is not started.
 """
 
 from __future__ import annotations
@@ -273,6 +279,7 @@ class BoardLoop:
         merge_pass: Callable[[], object] | None = None,
         blockage_check: Callable[[], bool] | None = None,
         propose_splits: Callable[[], object] | None = None,
+        flag_unfinished: Callable[[], object] | None = None,
         probe_engine: Callable[[str], bool] | None = None,
         escalate: Callable[[], object] | None = None,
         clock: Callable[[], float] | None = None,
@@ -384,6 +391,14 @@ class BoardLoop:
         best-effort: it runs once per cycle and a raising pass is journaled,
         never a reason the loop stops picking or delivering.
 
+        ``flag_unfinished`` is the loop's own evidence-based split step
+        (t-GH-909): a plain callable the caller wires to the split module's
+        repeated-unfinished flag, so an issue whose own deliveries ended as an
+        unfinished draft twice in a row gets ``needs:split``, its ready label
+        taken off, and one ``split`` note — instead of being picked a third
+        time. It is anonymous and best-effort like ``propose_splits``, and
+        runs before a pick so the marking stops the third start.
+
         ``probe_engine`` is the loop's own engine-health question (t-GH-754):
         given an engine's name it answers whether that engine responds now.
         When deliveries fail in a row on one engine the loop stops starting
@@ -441,6 +456,7 @@ class BoardLoop:
         #: runs once per cycle and a raising pass is journaled, never a reason
         #: the loop stops picking or delivering.
         self.propose_splits = propose_splits
+        self.flag_unfinished = flag_unfinished
         self.probe_engine = probe_engine
         #: The loop's own stuck-detection step (DEL-R59, t-GH-729): a plain
         #: callable the caller wires to the escalation policy, so dev-org
@@ -1092,6 +1108,7 @@ class BoardLoop:
         failure, never a silent loop exit. The issue has been attempted, so it
         is still returned; it was picked, and its files were released.
         """
+        self._run_flag_unfinished()
         candidates, chosen = self._select_candidate()
         if candidates is None:  # the look failed closed; leave it silent
             return None
@@ -1260,6 +1277,7 @@ class BoardLoop:
         self._run_merge_pass()
         self._run_blockage_check()
         self._run_propose_splits()
+        self._run_flag_unfinished()
         self._run_escalate()
         candidates, chosen = self._select_candidate()
         if candidates is None:  # the look failed closed; leave it silent
@@ -1361,6 +1379,26 @@ class BoardLoop:
             self._emit("loop.split_proposal_failed", {"error": str(error)})
         else:
             self._emit("loop.split_proposal", {"flags": str(result)})
+
+    def _run_flag_unfinished(self) -> None:
+        """Run the caller's evidence-based split flag once per cycle, best-effort.
+
+        t-GH-909: dev-org asks for a split on its own when the evidence shows
+        it -- an issue whose deliveries ended as an unfinished draft twice in
+        a row gets needs:split, its ready label off, and one split note, so
+        the loop does not pick it a third time. The step is anonymous to the
+        core (ADR-DEV-012) and a raising step is journaled and the cycle
+        carries on: marking a split is a board question, never a reason the
+        loop cannot pick or deliver.
+        """
+        if self.flag_unfinished is None:
+            return
+        try:
+            result = self.flag_unfinished()
+        except Exception as error:  # noqa: BLE001 - a failed mark must not stop the loop
+            self._emit("loop.unfinished_split_failed", {"error": str(error)})
+        else:
+            self._emit("loop.unfinished_split", {"flags": str(result)})
 
     def _run_escalate(self) -> None:
         """Run the caller's stuck-detection step once per cycle, best-effort.
