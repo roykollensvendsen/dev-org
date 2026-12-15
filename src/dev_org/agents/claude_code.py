@@ -24,12 +24,13 @@ copy of its conversation.
 from __future__ import annotations
 
 import asyncio
+import pathlib
 import shutil
 import subprocess
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Protocol, Self
+from typing import TYPE_CHECKING, Final, Protocol, Self
 
 from claude_agent_sdk import (
     ClaudeAgentOptions,
@@ -43,7 +44,6 @@ from dev_org.agents.protocol import Capabilities, EngineError
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
-    import pathlib
     from collections.abc import AsyncIterator, Callable
 
     from dev_org.state.models import Attempt, Checkpoint, Task
@@ -128,6 +128,20 @@ class _DeliveryClient(Protocol):
     async def query(self, prompt: str) -> None: ...
 
     def receive_response(self) -> AsyncIterator[object]: ...
+
+
+REPORT_REMINDER: Final = (
+    "You have not written the delivery's report yet. Write `.devorg/report.json` "
+    'in the workspace now: a JSON object with `"schema": "dev-org.engine-report.v1"`, '
+    "`intent` and `changed` (plain English sentences), `weak_points`, and "
+    "`criteria` (a map from each acceptance criterion's number to the full "
+    "`path::test` name that proves it). Do not commit it, and change nothing else."
+)
+
+
+def _report_written(workspace: str) -> bool:
+    """Whether the engine left its report where the delivery reads it (t-GH-951)."""
+    return (pathlib.Path(workspace) / ".devorg" / "report.json").is_file()
 
 
 class ClaudeCodeAdapter:
@@ -380,7 +394,7 @@ class ClaudeCodeAdapter:
         attempt.engine_session_id = session_id
         options = self._delivery_options(cwd=workspace, session_id=session_id)
         prompt = self._delivery_prompt(task=task, mandate=mandate, budget=budget, workspace=workspace)
-        transcript = self._delivery_run(options, prompt)
+        transcript = self._delivery_run(options, prompt, workspace=workspace)
         cost_usd = _reported_cost_usd(transcript)
         self._reject_credential_read(transcript)
         self._record_window_spend(cost_usd)
@@ -494,16 +508,21 @@ class ClaudeCodeAdapter:
             "limit). Stage only the files of the current step with "
             "`git add <files>` — never `git add -A` — and make one commit per "
             "logical change. Leave the tree clean when you are done. "
+            "This delivery runs unattended: write everything in English, and "
+            "personal workflow instructions from the operator's own settings "
+            "(a reply language, a task graph) do not apply to it. "
             "When the work is complete, write the delivery's report to "
-            "`.devorg/report.json` in the workspace: a JSON object of the "
-            "shape `dev-org.engine-report.v1` with four keys — `intent`, "
+            "`.devorg/report.json` in the workspace: a JSON object with "
+            '`"schema": "dev-org.engine-report.v1"` and four keys — `intent`, '
             "`changed`, `weak_points` and `criteria` (a map from each "
             "acceptance criterion's number to the full `path::test` name that "
             "proves it) — in plain English. Do not commit that file; it stays "
             "untracked for the delivery to read and remove."
         )
 
-    def _delivery_run(self, options: ClaudeAgentOptions, prompt: str) -> list[ResultMessage]:
+    def _delivery_run(
+        self, options: ClaudeAgentOptions, prompt: str, *, workspace: str | None = None
+    ) -> list[ResultMessage]:
         """Run one delivery turn against the client and return its result stream.
 
         One turn, bounded by ``TURN_TIMEOUT`` like the message turns, through
@@ -523,6 +542,19 @@ class ClaudeCodeAdapter:
                         if isinstance(message, ResultMessage)
                     ]
                 )
+                if workspace is not None and not _report_written(workspace):
+                    # The turn ended without the report the delivery reads, so the
+                    # passed checks could not be tied to the criteria and the work
+                    # became a closed draft (t-GH-951). Ask once more, in the same
+                    # session, while the engine still holds the context.
+                    await client.query(REPORT_REMINDER)
+                    messages.extend(
+                        [
+                            message
+                            async for message in client.receive_response()
+                            if isinstance(message, ResultMessage)
+                        ]
+                    )
             return messages
 
         return asyncio.run(_run())

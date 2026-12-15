@@ -126,11 +126,14 @@ def workspace(tmp_path: pathlib.Path) -> pathlib.Path:
     return root
 
 
-def _commit_work(where: pathlib.Path) -> None:
-    """Simulate the engine's own commit: a change the delivery produced."""
+def _commit_work(where: pathlib.Path, *, report: bool = True) -> None:
+    """Simulate the engine's own commit, and the report it leaves untracked."""
     (where / "proof.txt").write_text("proof\n", encoding="utf-8")
     _git(where, "add", "proof.txt")
     _git(where, "commit", "-q", "-m", "feat: Deliver the issue")
+    if report:
+        (where / ".devorg").mkdir(exist_ok=True)
+        (where / ".devorg" / "report.json").write_text('{"schema": "dev-org.engine-report.v1"}')
 
 
 def _attempt(task_id: str) -> Attempt:
@@ -271,7 +274,7 @@ def test_delivery_refused_when_the_windows_budget_is_spent(
         budget_per_window=1.00,
         spend_ledger=ledger,
         now=lambda: now,
-        client_factory=_fake_factory(results=[_result(cost=0.5)]),
+        client_factory=_fake_factory(results=[_result(cost=0.5)], commit=lambda: _commit_work(workspace)),
     )
     head = open_adapter.deliver_issue(
         task=_task(),
@@ -288,3 +291,62 @@ def test_delivery_refused_when_the_windows_budget_is_spent(
 def test_window_is_the_settings_five_hours() -> None:
     """The window the budget caps is the five hours a delivery's settings name."""
     assert CLAUDE_CODE_WINDOW == 5 * 60 * 60
+
+
+def test_a_turn_without_a_report_is_asked_once_more(workspace: pathlib.Path) -> None:
+    """A delivery turn that leaves no report gets one reminder in the same session (t-GH-951).
+
+    On 15 December the engine passed every check on two issues but wrote no
+    report, so both became closed drafts. The stand-in writes the report only
+    when reminded, and the delivery then finds it.
+    """
+    holder: dict[str, FakeClaudeClient] = {}
+
+    def write_report_on_second_turn() -> None:
+        client = holder["client"]
+        if client.queries == 1:
+            _commit_work(workspace, report=False)
+        else:
+            (workspace / ".devorg").mkdir(exist_ok=True)
+            (workspace / ".devorg" / "report.json").write_text('{"schema": "dev-org.engine-report.v1"}')
+
+    def factory(options: object) -> FakeClaudeClient:
+        client = FakeClaudeClient(options, results=[_result()], commit=write_report_on_second_turn)
+        holder["client"] = client
+        return client
+
+    adapter = ClaudeCodeAdapter(client_factory=factory)
+    adapter.deliver_issue(
+        task=_task(), attempt=_attempt("t-GH-1"), mandate="Fix it.", budget="1800s", workspace=str(workspace)
+    )
+    client = holder["client"]
+    assert client.queries == 2
+    assert "report" in client.prompt
+    assert (workspace / ".devorg" / "report.json").is_file()
+
+
+def test_a_turn_that_left_its_report_is_not_asked_again(workspace: pathlib.Path) -> None:
+    """A report written in the first turn means no second turn."""
+    holder: dict[str, FakeClaudeClient] = {}
+
+    def commit_and_report() -> None:
+        _commit_work(workspace)
+
+    def factory(options: object) -> FakeClaudeClient:
+        client = FakeClaudeClient(options, results=[_result()], commit=commit_and_report)
+        holder["client"] = client
+        return client
+
+    adapter = ClaudeCodeAdapter(client_factory=factory)
+    adapter.deliver_issue(
+        task=_task(), attempt=_attempt("t-GH-1"), mandate="Fix it.", budget="1800s", workspace=str(workspace)
+    )
+    assert holder["client"].queries == 1
+
+
+def test_the_brief_names_the_report_schema_and_an_unattended_english_run() -> None:
+    """The brief names the `schema` key the reader requires, and the run's terms."""
+    directive = ClaudeCodeAdapter(client_factory=_fake_factory()).delivery_directive()
+    assert '"schema": "dev-org.engine-report.v1"' in directive
+    assert "unattended" in directive
+    assert "English" in directive

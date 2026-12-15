@@ -576,8 +576,8 @@ class AcpAdapter:
             "`git add <files>` — never `git add -A` — and make one commit per "
             "logical change. Leave the tree clean when you are done. "
             "When the work is complete, write the delivery's report to "
-            "`.devorg/report.json` in the workspace: a JSON object of the "
-            "shape `dev-org.engine-report.v1` with four keys — `intent` "
+            "`.devorg/report.json` in the workspace: a JSON object with "
+            '`"schema": "dev-org.engine-report.v1"` and four keys — `intent` '
             "(two to five plain sentences: what this change is for and where "
             "it stood before. Write the intent for someone who does not know "
             "the code, and explain any word a newcomer would not know), "
