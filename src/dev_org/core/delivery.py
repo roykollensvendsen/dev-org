@@ -299,6 +299,18 @@ _OSLO_TZ = ZoneInfo("Europe/Oslo")
 #: slow session start, so a delivery finishes instead of timing out.
 ENGINE_BUDGET_S = 30 * 60
 
+#: The margin kept for the local checks beyond their last measured time when a
+#: delivery withholds the checks' time from the engine (t-GH-931). Two minutes
+#: covers the checks' warm-up and the delivery's own finish-up after the engine
+#: stops, so the checks never start on a clock that is already spent.
+CHECK_MARGIN_S = 2 * 60
+
+#: The time kept for the local checks when no measured check time exists yet
+#: (t-GH-931). Before the first delivery measures the suite, ten minutes is the
+#: hold, so the engine cannot spend every minute of its budget and so strand
+#: the very checks that decide the delivery.
+CHECK_RESERVE_FALLBACK_S = 10 * 60
+
 #: The GitHub identity every delivery commit and every merge carries
 #: (GIT-R9, GIT-R21). dev-org is a GitHub App installation whose token
 #: performs the push and the merge; the commits it creates must carry the
@@ -798,6 +810,7 @@ class DeliveryRunner:
         engine_budget_s: int = ENGINE_BUDGET_S,
         verify_commands: tuple[str, ...] = (),
         verify_budget_s: int = VERIFY_BUDGET_S,
+        last_check_time_s: int | None = None,
         worktrees_root: pathlib.Path | None = None,
         event_sink: Callable[[dict[str, object]], None] | None = None,
         engine_name: str | None = None,
@@ -831,7 +844,12 @@ class DeliveryRunner:
         measured duration (t-GH-633) and defaults to the documented
         ``VERIFY_BUDGET_S``, so a check that outgrows the suite's strictest
         bound still completes instead of being silently timed out.
-        ``engine_name`` and
+        ``last_check_time_s`` is the local checks' last measured duration,
+        supplied by the caller who has the measurements (t-GH-931); the runner
+        withholds ``last_check_time_s`` plus a two-minute margin from the
+        engine's working budget so the checks always have wall-clock time to
+        run, and keeps the documented ten-minute fallback when no measurement
+        has been taken yet. ``engine_name`` and
         ``model`` are the delivery's own record of the engine and the model
         (GIT-R7): dev-org writes them as trailers onto every delivery commit
         from its own record, never from the engine's say-so.
@@ -883,6 +901,10 @@ class DeliveryRunner:
         self.engine_budget_s = engine_budget_s
         self.verify_commands = verify_commands
         self.verify_budget_s = verify_budget_s
+        #: The local checks' last measured duration (t-GH-931): None means no
+        #: measurement has been taken yet, so the engine's reserve falls back to
+        #: the documented ten minutes rather than a guessed check time.
+        self.last_check_time_s = last_check_time_s
         self.event_sink = event_sink
         self._now = now if now is not None else lambda: datetime.now(UTC)
         self.operator_login = operator_login
@@ -1092,6 +1114,56 @@ class DeliveryRunner:
             return ""
         return review_mandate_amendment(reviews, operator_login=self.operator_login)
 
+    def _checks_reserve_s(self) -> int:
+        """The time withheld from the engine so the local checks always run.
+
+        t-GH-931: a delivery must end the engine's session before the checks'
+        time is spent, or the engine can work right up to its own budget and
+        leave the checks -- the very step that decides the delivery -- none.
+        When a measured check time exists, the reserve is that time plus the
+        two-minute margin; with none yet, the documented ten minutes are kept.
+        """
+        if self.last_check_time_s is not None and self.last_check_time_s >= 0:
+            return self.last_check_time_s + CHECK_MARGIN_S
+        return CHECK_RESERVE_FALLBACK_S
+
+    def _engine_work_budget_s(self) -> int:
+        """The engine's working budget: the delivery budget minus the checks' reserve.
+
+        The engine may work only until its own budget leaves the checks that
+        decide the delivery their measured time plus the margin (t-GH-931). At
+        least one second is always kept so an engine gets a chance to commit
+        anything at all, however mis-sized the numbers a caller supplied.
+        """
+        return max(1, self.engine_budget_s - self._checks_reserve_s())
+
+    def _record_checks_time_reserve(self, *, task: Task, attempt: Attempt, external_id: str) -> None:
+        """Journal the engine's working budget and why it is smaller than the delivery's.
+
+        t-GH-931: the trace names both the checks' last measured time and the
+        two-minute margin, so a reader sees that the engine stopped early to
+        leave the checks their time rather than spending the whole delivery
+        budget. The record is best-effort like every delivery event; it never
+        changes the delivery. ``checks_time_s`` is None when nothing has been
+        measured yet, and ``reserved_s`` then reads the ten-minute fallback.
+        """
+        self._emit(
+            {
+                "event_type": "delivery.checks_time_reserved",
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {
+                    "checks_time_s": self.last_check_time_s,
+                    "margin_s": CHECK_MARGIN_S,
+                    "reserved_s": self._checks_reserve_s(),
+                    "engine_budget_s": self._engine_work_budget_s(),
+                },
+            }
+        )
+
     # -- the delivery ------------------------------------------------------
 
     def deliver(
@@ -1251,11 +1323,18 @@ class DeliveryRunner:
             mandate = f"{body}{directive}"
             if review_amendment:
                 mandate = f"{mandate}\n\n{review_amendment}"
+            # The engine works only within a budget that leaves the local
+            # checks their measured time plus a margin (t-GH-931), so a
+            # session that ignores its own deadline still stops in time for
+            # the checks that decide the delivery. The trace names both
+            # numbers before the engine starts.
+            engine_budget = self._engine_work_budget_s()
+            self._record_checks_time_reserve(task=task, attempt=attempt, external_id=external_id)
             commit = self.engine.deliver_issue(
                 task=task,
                 attempt=attempt,
                 mandate=mandate,
-                budget=f"{self.engine_budget_s}s",
+                budget=f"{engine_budget}s",
                 workspace=str(self._active_dir()),
             )
         except DeliveryPartialError as partial:
