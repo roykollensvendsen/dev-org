@@ -480,7 +480,7 @@ def test_wait_and_commit_rescues_work_when_the_budget_runs_out(tmp_path) -> None
         asyncio.run(scenario())
     result = caught.value.commit
     assert result  # a commit sha: the adapter rescued the work at the budget end
-    assert "out of time" in caught.value.reason
+    assert "local checks" in caught.value.reason  # the reason names the time kept for the checks
     # The engine's file is committed, not left behind.
     status = subprocess.run(
         ["git", "status", "--porcelain"], cwd=tmp_path, capture_output=True, text=True, check=False
@@ -508,8 +508,9 @@ def test_leftover_message_is_the_fixed_git_e10_commit(tmp_path) -> None:
     GIT-R8: when an attempt ends with changes the engine did not commit,
     dev-org commits them under the fixed message of GIT-E10, staging only the
     files the engine was seen to touch (DEL-R13). The subject ends with the
-    branch's slug and names no issue; the body states the reason (`ran out of
-    its 30 minutes` for a budget expiry, `ended in time` otherwise), the issue
+    branch's slug and names no issue; the body states the reason (`stopped so
+    that the local checks could run` for a budget expiry, `ended in time`
+    otherwise), the issue
     and the file list. The old subject-from-title (a `feat: Deliver <id>:
     <title>` cut to fit) is gone, so a long title can never overflow the
     72-char limit or leak the issue identifier into the subject (issues #204,
@@ -581,7 +582,10 @@ def test_leftover_message_is_the_fixed_git_e10_commit(tmp_path) -> None:
         assert "on issue #204" in full
         assert "- src/" in full
         assert "dev-org wrote this message; no model did." in full
-        expected_reason = "ran out of its 30 minutes" if budget_reached_path else "ended in time"
+        if budget_reached_path:
+            expected_reason = "stopped so that the local checks could run"
+        else:
+            expected_reason = "ended in time"
         assert expected_reason in full
         # dev-org judges no type and writes no model's words into the message.
         assert "Deliver" not in full.splitlines()[0]
