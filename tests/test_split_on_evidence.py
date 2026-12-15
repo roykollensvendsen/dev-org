@@ -20,15 +20,13 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue as slice_issue
 
-from dev_org import service
-from dev_org.core import comments, split
+from dev_org.commands import evidence_split
+from dev_org.core import comments, slice_parser, split_evidence
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.split import (
-    SPLIT_MARKER,
+from dev_org.core.split import SPLIT_MARKER, SplitPart, SplitProposal
+from dev_org.core.split_evidence import (
     UNFINISHED_IN_A_ROW,
     AttemptEnding,
-    SplitPart,
-    SplitProposal,
     flag_split_on_evidence,
     split_unfinished_reasons,
 )
@@ -110,7 +108,7 @@ def _flag_hook(monkeypatch) -> None:
             board_.add_issue_comment(str(issue), body)
         return comments.PostResult(posted=True, kind="split", body=body)
 
-    monkeypatch.setattr(split, "post_split_note", fake_post)
+    monkeypatch.setattr(split_evidence, "post_split_note", fake_post)
 
 
 def test_unfinished_twice_is_evidence_but_once_or_a_finish_is_not():
@@ -242,51 +240,59 @@ def test_a_proposal_rides_on_the_note_when_the_producer_gives_one(monkeypatch):
 
 
 def test_the_loop_runs_the_evidence_step_before_a_pick():
-    """AC1: the loop's evidence step runs each cycle, so the third pick stops.
+    """AC1: the loop's split step runs the evidence flag each cycle, before a pick.
 
-    The flag (a callable the caller wires) is run once per cycle, before the
-    board is re-read and a candidate chosen; a raising flag is journaled and
-    the cycle carries on, exactly like the size-based split step.
+    The caller hands the loop one split step that runs the size step and then
+    the evidence step, so the marking lands before a candidate is chosen.
     """
     calls: list[str] = []
 
-    def flag_unfinished() -> str:
-        calls.append("flag")
-        return "flagged #91"
+    def size_step() -> str:
+        calls.append("size")
+        return "no large slice"
+
+    def evidence_step() -> str:
+        calls.append("evidence")
+        return "#91 flagged"
 
     events: list[str] = []
     loop = BoardLoop(
         fetch=list,
         deliver=lambda issue: str(issue.external_id),
-        flag_unfinished=flag_unfinished,
+        propose_splits=evidence_split.both_split_steps(size_step, evidence_step),
         on_event=lambda kind, payload: events.append(f"{kind}:{payload.get('flags', '')}"),
     )
-    loop.run_once()
-    assert calls == ["flag"]
-    assert any(event.startswith("loop.unfinished_split:flag") for event in events)
+    loop.run(max_cycles=1, interval_s=0)
+    assert calls == ["size", "evidence"]
+    assert "loop.split_proposal:no large slice; #91 flagged" in events
 
 
-def test_a_raising_evidence_step_is_journaled_and_the_cycle_carries_on():
-    """A failing evidence step never stops the loop (ADR-DEV-012 best-effort).
+def test_a_raising_size_step_still_runs_the_evidence_step_and_is_journaled():
+    """A failing split step never stops the loop, nor skips the evidence step.
 
-    Like the merge pass and the size-based split step, a raise is journaled
-    as ``loop.unfinished_split_failed`` and the look still runs, so a broken
-    evidence read cannot halt the whole queue.
+    The size step raises; the evidence step still runs, and the raise reaches
+    the loop, which journals it as ``loop.split_proposal_failed``.
     """
+    calls: list[str] = []
 
-    def flag_unfinished() -> str:
-        message = "the trace is unreadable"
+    def size_step() -> str:
+        message = "the board is unreadable"
         raise RuntimeError(message)
+
+    def evidence_step() -> str:
+        calls.append("evidence")
+        return "no issue ended unfinished twice"
 
     events: list[str] = []
     loop = BoardLoop(
         fetch=list,
         deliver=lambda issue: str(issue.external_id),
-        flag_unfinished=flag_unfinished,
+        propose_splits=evidence_split.both_split_steps(size_step, evidence_step),
         on_event=lambda kind, _: events.append(kind),
     )
-    loop.run_once()
-    assert any(event == "loop.unfinished_split_failed" for event in events)
+    loop.run(max_cycles=1, interval_s=0)
+    assert calls == ["evidence"]
+    assert "loop.split_proposal_failed" in events
 
 
 def test_a_criterion_needing_a_second_machine_is_an_owner_run_part(monkeypatch):
@@ -317,10 +323,11 @@ def test_a_criterion_needing_a_second_machine_is_an_owner_run_part(monkeypatch):
     note = board.comments["91"][-1]
     assert "An owner-run part: criteria 2." in note
     assert "still unmet in the last draft: criterion 1 and 2" in note
-    assert split.owner_run_criteria(split.parse_slice(str(board.issues["91"]["body"])).criteria) == (2,)
+    criteria = slice_parser.parse_slice(str(board.issues["91"]["body"])).criteria
+    assert split_evidence.owner_run_criteria(criteria) == (2,)
 
 
-def test_the_trace_counts_drafts_as_unfinished_and_skips_early_failures(monkeypatch, tmp_path):
+def test_the_trace_counts_drafts_as_unfinished_and_skips_early_failures(tmp_path):
     """AC1: a failure before any pull request neither counts nor breaks a run.
 
     Two draft endings with a crash between them are still two unfinished in a
@@ -342,8 +349,7 @@ def test_the_trace_counts_drafts_as_unfinished_and_skips_early_failures(monkeypa
         )
         + "\n"
     )
-    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
-    endings = service._delivery_ending_evidence()  # noqa: SLF001 - the trace reader is the seam under test
+    endings = evidence_split.delivery_ending_evidence(trace)
     assert [e.finished for e in endings["5"]] == [True]
     assert [e.finished for e in endings["7"]] == [False, False]
     assert split_unfinished_reasons(endings["7"])
