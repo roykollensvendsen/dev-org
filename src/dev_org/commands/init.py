@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
 from dev_org.cli_shell import not_built
+from dev_org.hub_init import hub_init
 
 if TYPE_CHECKING:
     import argparse
@@ -31,7 +31,7 @@ def init(args: argparse.Namespace) -> int:
     if not hub:
         del args  # the rest of init (the startup contract) stays not built
         raise not_built("init")
-    return service.hub_init(
+    return hub_init(
         hub,
         project=getattr(args, "project", "") or "",
         engine=getattr(args, "engine", "") or "opencode",
