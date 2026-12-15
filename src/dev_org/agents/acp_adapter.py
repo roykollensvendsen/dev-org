@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess as sp
 import sys
 import tempfile
@@ -136,6 +137,21 @@ class _Client(Client):
     async def terminal_output(self, session_id: str, terminal_id: str, **kwargs: Any) -> Any: ...
     async def wait_for_terminal_exit(self, session_id: str, terminal_id: str, **kwargs: Any) -> Any: ...
     async def write_text_file(self, session_id: str, path: str, content: str, **kwargs: Any) -> Any: ...
+
+
+def _end_process_group(pgid: int) -> None:
+    """Kill every process left in an engine session's group; gone is fine.
+
+    The session ends when its connection closes, whatever ended it (the
+    engine finished, its time ran out, or it crashed); everything the engine
+    started in its own group dies with it, so no child outlives the session
+    (t-GH-879). ``OSError`` covers a group already gone or one a test may not
+    touch, and either way yields the same clean result.
+    """
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except OSError:
+        return
 
 
 class AcpAdapter:
@@ -308,24 +324,57 @@ class AcpAdapter:
         The engine process runs with the own dev-org home of the attempt
         this adapter last started (#647), and starts in that attempt's own
         scratch folder under the work folder (t-GH-823), never in ``/tmp``.
+        Everything the engine starts during the session runs in one process
+        group dev-org ends when the session ends (t-GH-879): the SDK's own
+        shutdown stops only the engine process, leaving the checks and
+        child commands a model ran still alive to outlive the session, so
+        this tears down the whole group the engine led.
         """
         cwd = self._scratch
         if cwd is None:
             cwd = Path("/tmp/opencode")  # fallback for an older caller with no work folder
         if cwd is not None:
             cwd.mkdir(parents=True, exist_ok=True)
-        async with spawn_agent_process(
-            _Client(),
-            self.command,
-            *self.acp_args,
-            env=self._engine_environment(),
-            cwd=str(cwd) if cwd is not None else None,
-        ) as (
-            conn,
-            _process,
-        ):
-            await conn.initialize(protocol_version=1)
-            yield conn
+        engine_pgid: int | None = None
+        try:
+            async with spawn_agent_process(
+                _Client(),
+                self.command,
+                *self.acp_args,
+                env=self._engine_environment(),
+                cwd=str(cwd) if cwd is not None else None,
+            ) as (
+                conn,
+                process,
+            ):
+                engine_pid = getattr(process, "pid", None)
+                engine_pgid = self._adopt_engine_group(engine_pid) if isinstance(engine_pid, int) else None
+                await conn.initialize(protocol_version=1)
+                yield conn
+        finally:
+            if engine_pgid is not None:
+                _end_process_group(engine_pgid)
+
+    @staticmethod
+    def _adopt_engine_group(pid: int) -> int | None:
+        """Put an engine process in a process group of its own, or None.
+
+        The SDK spawns the engine without a session of its own, so it starts
+        in dev-org's group. Moving it to a group of its own (its pid is its
+        group id) means everything it later starts shares that group, which
+        dev-org ends with the session. A process that is already its own
+        leader (or that cannot be moved) keeps whatever group it has, and its
+        pid is still that group's id, so the group is ended the same way.
+        ``None`` when the process is gone or its pid is not a group id: then
+        there is no group to end (t-GH-879).
+        """
+        with suppress(OSError):
+            os.setpgid(pid, pid)  # already its own leader or gone; the pid may name its group
+        try:
+            group = os.getpgid(pid)
+        except OSError:
+            return None
+        return pid if group == pid else None
 
     @staticmethod
     def _scratch_name(task_id: str) -> str:
