@@ -1,0 +1,12 @@
+[7mtop  dev-org › board › #744 › session[0m
+[34m●[0m1  [93m?[0m1  [31m✗[0m1  [32m✓[0m0 today  loop running
+
+[1msession of #744[0m
+lane     lane-1
+agent    claude
+node     srv-1
+model    opus
+pr       801
+
+[1m= dev-org session 744[0m[90m (the same on its own)[0m
+[93mesc[0m back  [93mr[0m read again  [93mq[0m quit

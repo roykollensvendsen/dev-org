@@ -1,0 +1,13 @@
+[top  dev-org]
+●1  ?1  ✗1  ✓0 today  loop running
+
+─ Project hubs ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+project hub                         lanes                   flow today                                      you
+● dev-org                           1/4                     ○2 ●1 ✗1 ✓0                                     ?1
+
+─ Places ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+place                               lanes busy                          spent of cap
+hub                                 1/4                                 $9.10 of $20
+
+= dev-org status (the same on its own)
+enter open board  ↑↓ pick  r read again  q quit

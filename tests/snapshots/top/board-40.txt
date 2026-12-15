@@ -1,0 +1,11 @@
+[7mtop  dev-org › board[0m
+[34m●[0m1  [93m?[0m1  [31m✗[0m1  [32m✓[0m0 today  loop running
+
+# issue            state   why here
+[7m1 #756 tmux only…  ✗ fail… failed[0m
+2 #763 A failed d… ? need… a split p…
+3 #744 Retry afte… ● runn… running
+4 #762 Watch move… [90m○[0m ready ready
+
+[1m= dev-org status[0m[90m (the same on its own)[0m
+enter  esc  ↑↓  r  q

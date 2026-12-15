@@ -1,0 +1,12 @@
+[top  dev-org › board › #744 › session]
+●1  ?1  ✗1  ✓0 today  loop running
+
+session of #744
+lane     lane-1
+agent    claude
+node     srv-1
+model    opus
+pr       801
+
+= dev-org session 744 (the same on its…
+esc back  r read again  q quit
