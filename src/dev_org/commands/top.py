@@ -9,15 +9,21 @@ and ``q`` quits. Off a terminal it prints the overview once and returns.
 from __future__ import annotations
 
 import os
+import platform
+import shutil
 import sys
+import tempfile
 import termios
 import tty
+from dataclasses import replace
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
+from dev_org.state import forms
 from dev_org.tui import app
 
 if TYPE_CHECKING:
@@ -43,6 +49,44 @@ def read_documents() -> tuple[dict[str, object], dict[str, object]]:
     return _status.overview_document(overview), _places.places_document(overview, found)
 
 
+_GB = 1024**3
+
+
+def _free_gb(path: Path) -> float | None:
+    """Free space under a folder in GB, or None when it cannot be read."""
+    try:
+        return round(shutil.disk_usage(path).free / _GB, 1)
+    except OSError:
+        return None
+
+
+def free_memory_gb(meminfo: Path = Path("/proc/meminfo")) -> float | None:
+    """Memory the kernel can still hand out, in GB, or None off Linux."""
+    try:
+        for line in meminfo.read_text(encoding="utf-8").splitlines():
+            if line.startswith("MemAvailable:"):
+                return round(int(line.split()[1]) * 1024 / _GB, 1)
+    except OSError, ValueError, IndexError:
+        return None
+    return None
+
+
+def read_health() -> dict[str, object]:
+    """The health document: this machine's free /tmp, disk and memory.
+
+    The disk is the one dev-org keeps its state on. The hub's last merge and
+    failed streak are not read here yet; the view leaves them out until then.
+    """
+    machine = {
+        "name": platform.node() or "this machine",
+        "tmp_gb": _free_gb(Path(tempfile.gettempdir())),
+        "disk_gb": _free_gb(forms.state_dir()),
+        "mem_gb": free_memory_gb(),
+    }
+    now = datetime.now().astimezone()
+    return cli_view.view_document("health", read_at=now, body={"hub": {}, "machines": [machine]})
+
+
 def _read_key() -> str:
     data = os.read(sys.stdin.fileno(), 8)
     return _KEYS.get(data, data.decode("utf-8", "replace"))
@@ -51,7 +95,7 @@ def _read_key() -> str:
 def run(read: Callable[[], tuple[dict[str, object], dict[str, object]]], *, rows: int, columns: int) -> int:
     """The interactive loop: draw, read one key, move, until ``q``."""
     status, places = read()
-    top = app.Top(status=status, places=places)
+    top = app.Top(status=status, places=places, health=read_health())
     fd = sys.stdin.fileno()
     saved = termios.tcgetattr(fd)
     pen = app.Pen(width=columns, colour=cli_view.colour_allowed(), ascii_marks=cli_view.ascii_marks())
@@ -65,7 +109,7 @@ def run(read: Callable[[], tuple[dict[str, object], dict[str, object]]], *, rows
             key = _read_key()
             if key == "r":
                 status, places = read()
-                top = app.Top(status=status, places=places, depth=top.depth, rows=top.rows)
+                top = replace(top, status=status, places=places, health=read_health())
                 continue
             top = app.press(top, key)
     finally:
@@ -87,7 +131,7 @@ def top(args: argparse.Namespace) -> int:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         status, places = read_documents()
         pen = app.Pen(width=width, colour=False, ascii_marks=cli_view.ascii_marks())
-        for line in app.draw(app.Top(status=status, places=places), pen):
+        for line in app.draw(app.Top(status=status, places=places, health=read_health()), pen):
             cli_shell.result(line)
         return 0
     size = os.get_terminal_size()
