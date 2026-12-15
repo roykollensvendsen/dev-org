@@ -3293,9 +3293,13 @@ class NonCompliantEngine:
         """Commit a subject the message table refuses (lowercase after the type)."""
         del task, attempt, mandate, budget
         where = pathlib.Path(workspace)
-        (where / "docs" / "bad-subject.md").write_text("work\n")
-        _git(where, "add", "docs/bad-subject.md")
-        _git(where, "commit", "-m", "docs: fix a typoed subject")
+        work = where / "docs" / "bad-subject.md"
+        # Since #943 the runner hands a refused message back for one more turn;
+        # this engine leaves it as it is, so the refusal still stands.
+        if not work.exists():
+            work.write_text("work\n")
+            _git(where, "add", "docs/bad-subject.md")
+            _git(where, "commit", "-m", "docs: fix a typoed subject")
         return _git_out(where, "rev-parse", "HEAD").strip()
 
 
