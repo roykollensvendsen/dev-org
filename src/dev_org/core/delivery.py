@@ -363,6 +363,16 @@ PARTIAL_RELEASE_ATTEMPTS = 3
 #: budget expiry does today.
 RETRY_ATTEMPTS_BEFORE_RELEASE = 3
 
+#: The git-notes ref that carries a retained draft's failed checks into the
+#: next attempt (t-GH-863, AC2). A failed-check draft is kept open on its
+#: branch, and the next pick must tell its engine which checks and tests failed
+#: so it fixes those first. The summary is stored as a git note keyed to the
+#: retained branch head, read and consumed once at the next ``deliver`` entry
+#: (before the branch is rebased onto main, so the keyed head still holds),
+#: and rewritten when the next failed draft is retained. The ``devorg-retry``
+#: namespace keeps it apart from any other note category in the shared repo.
+RETRY_NOTE_REF = "refs/notes/devorg-retry"
+
 #: How long the core sleeps between partial-release attempts (t-GH-606). A short
 #: bounded pause lets a flaky network or API answer clear before the next try,
 #: while the small bound keeps a persistent outage from holding the delivery
@@ -1153,6 +1163,15 @@ class DeliveryRunner:
         self._issue_number = _issue_number(external_id)
 
         branch = self._branch_for(task, issue)
+        # A retry of a retained failed-check draft must tell its engine which
+        # checks and tests failed last time (t-GH-863, AC2). The retained
+        # attempt left that summary as a git note on the branch head; it is
+        # read here, before the branch is rebased onto main (the rebase
+        # rewrites the head), and consumed once so a later unrelated pick is
+        # never told to fix a stale failure.
+        retry_amendment = self._read_retry_note(branch)
+        if retry_amendment:
+            self._clear_retry_note(branch)
         # The unfinished-work guard runs inside _ensure_clean_workspace,
         # before any checkout or reset (issue #176). Any now-preserved work
         # of an earlier aborted attempt is reapplied into the fresh tree after
@@ -1187,6 +1206,7 @@ class DeliveryRunner:
                 attempt=attempt,
                 branch=branch,
                 review_amendment=self._review_amendment(branch),
+                retry_amendment=retry_amendment,
             )
         except DeliveryError as error:
             reason = str(error)
@@ -1226,7 +1246,7 @@ class DeliveryRunner:
         )
         return result
 
-    def _run_attempt(  # noqa: PLR0913 - the attempt's five delivery fields plus the branch and the review amendment
+    def _run_attempt(  # noqa: PLR0913 - the attempt's five delivery fields plus the branch and the two amendments
         self,
         *,
         external_id: str,
@@ -1236,6 +1256,7 @@ class DeliveryRunner:
         attempt: Attempt,
         branch: str,
         review_amendment: str = "",
+        retry_amendment: str = "",
     ) -> dict[str, object]:
         """One attempt: run the engine, then rebase, verify, and open the PR.
 
@@ -1252,14 +1273,15 @@ class DeliveryRunner:
         operator's request-for-changes, already composed by ``deliver`` from
         the delivery's own pull request (GIT-R28); it is appended to the
         mandate so the engine answers the review on the same branch.
+        ``retry_amendment`` is the failed-checks note a retained draft left
+        (t-GH-863, AC2); it is appended so a retry's engine fixes the checks
+        and tests that failed last time before anything else.
         """
         partial_reason = ""
         try:
-            body = str(issue.get("body") or "")
-            directive = self.architecture_directive()
-            mandate = f"{body}{directive}"
-            if review_amendment:
-                mandate = f"{mandate}\n\n{review_amendment}"
+            parts = [str(issue.get("body") or ""), self.architecture_directive()]
+            parts.extend(f"\n\n{text}" for text in (review_amendment, retry_amendment) if text)
+            mandate = "".join(parts)
             commit = self.engine.deliver_issue(
                 task=task,
                 attempt=attempt,
@@ -1413,6 +1435,7 @@ class DeliveryRunner:
                 task=task,
                 attempt=attempt,
                 branch=branch,
+                verification=verification,
             ):
                 retained_for_retry = True
             else:
@@ -1618,7 +1641,7 @@ class DeliveryRunner:
             }
         )
 
-    def _retain_failed_check_draft(
+    def _retain_failed_check_draft(  # noqa: PLR0913 - the retention's issue, outcome and run identity plus the branch and its verification
         self,
         *,
         external_id: str,
@@ -1626,6 +1649,7 @@ class DeliveryRunner:
         task: Task,
         attempt: Attempt,
         branch: str,
+        verification: dict[str, object],
     ) -> bool:
         """Whether a draft that failed its checks is kept open for a retry.
 
@@ -1646,7 +1670,9 @@ class DeliveryRunner:
         attempt kept its draft and counts it. The first kept draft (no label
         yet) counts one, and the issue is released on the third kept draft in
         a row. A ``needs:split`` issue is never retained here, because a split
-        is a different, terminal decision.
+        is a different, terminal decision. When the draft is retained, the
+        failed checks are written as a note on the branch head so the next
+        attempt's engine is told to fix them first (AC2).
 
         Returns True when the draft is retained; False when it should follow
         the terminal release path. Best-effort and anonymous (ADR-DEV-012):
@@ -1666,6 +1692,10 @@ class DeliveryRunner:
             return False
         # The draft is kept open; the ending event reports it kept, not released.
         self._draft_kept = True
+        # The retry's engine must read which checks failed (AC2): leave that
+        # summary as a note on the branch head, so the next pick amends its
+        # mandate with it before the branch is rebased. Best-effort.
+        self._write_retry_note(branch, retry_failure_note(verification))
         self._mark_for_continuation(
             external_id=external_id,
             task=task,
@@ -3222,6 +3252,65 @@ class DeliveryRunner:
         """
         return self._active_worktree or self.workspace
 
+    def _read_retry_note(self, branch: str) -> str:
+        """The failed checks a retained draft left for this branch's retry, or "".
+
+        t-GH-863 (AC2): when a failed-check draft was kept open, its summary
+        was written as a git note on the retained branch head. The next
+        attempt reads it from the shared repository so its engine is told
+        which checks and tests failed and asked to fix those first. The note
+        is keyed to the branch's *current* head, so it is read only at entry,
+        before the branch is rebased onto main; a missing or unreadable note
+        reads empty and amends nothing. The check runs against the shared
+        repository directly (``self.workspace``), never the active tree, which
+        is not prepared yet at delivery entry.
+        """
+        command = ["notes", "--ref", RETRY_NOTE_REF, "show", branch]
+        done = subprocess.run(  # noqa: S603 - git with our own arguments
+            [self._git_bin(), *command],
+            cwd=self.workspace,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        if done.returncode != 0:
+            return ""
+        return done.stdout.strip()
+
+    def _write_retry_note(self, branch: str, text: str) -> None:
+        """Write (or replace) a retained draft's failed-checks note for ``branch``.
+
+        Best-effort: a failed pick should never fail the delivery, so a note
+        that cannot be written is left alone and the retry simply proceeds
+        without the amendment. The note keys to the branch's head in the
+        shared repository (``self.workspace``), so it reads back the same way
+        wherever the next attempt runs.
+        """
+        if not text:
+            return
+        try:
+            self._git_at(
+                self.workspace,
+                "notes",
+                "--ref",
+                RETRY_NOTE_REF,
+                "add",
+                "-f",
+                "-m",
+                text,
+                branch,
+            )
+        except DeliveryError:
+            return
+
+    def _clear_retry_note(self, branch: str) -> None:
+        """Remove a consumed retry note so a later pick is never misled (best-effort)."""
+        try:
+            self._git_at(self.workspace, "notes", "--ref", RETRY_NOTE_REF, "remove", branch)
+        except DeliveryError:
+            return
+
     @staticmethod
     def _git_bin() -> str:
         """The git executable's absolute path (S607: no partial path)."""
@@ -3823,6 +3912,40 @@ def review_mandate_amendment(
                 location = f"{path}:{line}" if path and line is not None else path or ""
                 lines.append(f"- {location} {text}" if location else f"- {text}")
     return "\n".join(line for line in lines if line)
+
+
+def retry_failure_note(verification: dict[str, object]) -> str:
+    """The mandate text a retained draft adds so the retry fixes its checks.
+
+    t-GH-863 (AC2): when a failed-check draft is kept open, the next attempt's
+    engine is told which local checks failed last time and asked to fix those
+    first instead of starting the whole change again. The text names each
+    failed check command and its output tail (which carries pytest's
+    ``FAILED path::test`` lines), so the retry reads exactly the checks it
+    must fix. A verification with no failed check (or none) produces no text:
+    such a draft is not retained, so nothing amends the next attempt.
+    """
+    raw = verification.get("results")
+    if not isinstance(raw, list):
+        return ""
+    failed = [item for item in raw if isinstance(item, dict) and not bool(item.get("passed"))]
+    if not failed:
+        return ""
+    lines = [
+        (
+            "The previous attempt's local checks failed; fix those checks and "
+            "the tests they name before anything else:"
+        ),
+        "",
+    ]
+    for item in failed:
+        command = str(item.get("command") or "?")
+        lines.append(f"- Check `{command}` failed.")
+        tail = item.get("tail")
+        if isinstance(tail, list) and tail:
+            text = "\n  ".join(f"{line!s}" for line in tail)
+            lines.append(f"  Its output:\n  {text}")
+    return "\n".join(lines)
 
 
 def _approval_names(approved_by: tuple[str, ...], *, status_only: bool) -> str:

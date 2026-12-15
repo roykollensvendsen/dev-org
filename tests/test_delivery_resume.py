@@ -146,11 +146,20 @@ class FakeGateway:
 
 
 class FakeEngine:
-    """An engine double: commits to the working copy and returns the sha."""
+    """An engine double: commits to the working copy and returns the sha.
+
+    Records the last mandate it received, so a test can assert what the
+    engine was asked (AC2: a retry's mandate names the failed checks).
+    """
+
+    def __init__(self) -> None:
+        """Start with no received mandate."""
+        self.last_mandate: str = ""
 
     def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
         """Write a small change and commit it, returning the sha."""
-        del task, attempt, mandate, budget
+        del task, attempt, budget
+        self.last_mandate = mandate
         where = pathlib.Path(workspace)
         marker = where / "docs" / "delivery-proof.md"
         if not marker.exists():
@@ -322,6 +331,43 @@ def test_a_draft_conflicted_into_main_is_released_not_retained(workspace: pathli
     assert gateway.git.tags[0][1] == branch
     kept = [e for e in events if e.get("event_type") == "draft.kept_for_retry"]
     assert kept == []
+
+
+def test_a_second_attempts_mandate_names_the_failed_checks_first(workspace: pathlib.Path) -> None:
+    """AC2: a retained draft's retry is told which checks failed last time.
+
+    The engine of a retry of a failed-check draft must read the checks and
+    tests that failed, and be asked to fix those first, so it does not start
+    the whole change again. The first attempt retains the draft and records
+    its failing check as a note; the second attempt's mandate carries that
+    note before the issue body's own words.
+    """
+    gateway = FakeGateway(FakeBoard(title="Improve the docs"))
+    first = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=FakeEngine(),
+        engine_budget_s=30,
+        verify_commands=_fail_check(),
+    )
+    first_result = first.deliver(external_id="GH-77")
+    assert first_result["retained_for_retry"] is True
+
+    second_engine = FakeEngine()
+    second = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=second_engine,
+        engine_budget_s=30,
+        verify_commands=_fail_check(),
+    )
+    second_engine.last_mandate = ""
+    second.deliver(external_id="GH-77")
+
+    # The retry's mandate names the check that failed and asks to fix it first.
+    assert "local checks failed" in second_engine.last_mandate
+    assert "python -c 'raise SystemExit(1)'" in second_engine.last_mandate
+    assert "fix those checks" in second_engine.last_mandate
 
 
 # -- the selector gate ------------------------------------------------------
