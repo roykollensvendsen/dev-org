@@ -1,0 +1,9 @@
+[top  dev-org › board]
+●1  ?0  ✗1  ✓0 today  loop running
+
+#    issue                             state            why here
+>    #745 Rebuild on the rented box    ● running        running
+
+filter: l trajrl›tee-h07   0 clears
+= dev-org status (the same on its own)
+enter open  esc back  ↑↓ pick  p/P project  l/L place  0 clear  r read  q quit
