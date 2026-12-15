@@ -53,14 +53,11 @@ def _junit_runs(test_name: str, *, outcomes: tuple[str, ...]) -> str:
     for index, outcome in enumerate(outcomes):
         failure = '<failure message="red"/>' if outcome == "failed" else ""
         cases.append(
-            f'<testcase classname="tests.test_evidence" '
-            f'name="{test_name}[{index}]">{failure}</testcase>'
+            f'<testcase classname="tests.test_evidence" name="{test_name}[{index}]">{failure}</testcase>'
         )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
-        '<testsuites><testsuite name="tests">'
-        + "".join(cases)
-        + "</testsuite></testsuites>"
+        '<testsuites><testsuite name="tests">' + "".join(cases) + "</testsuite></testsuites>"
     )
 
 
