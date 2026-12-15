@@ -11,6 +11,39 @@ from dev_org.core.limits import LimitsError
 if TYPE_CHECKING:
     import argparse
 
+    from dev_org.core.limits import Limits
+
+
+def _disk_has_room() -> bool:
+    """Clean dead attempts' scratch, and say whether the loop may start.
+
+    At start the loop removes scratch a dead attempt left behind, and pauses
+    instead of starting if the work folder's disk or /tmp is too full
+    (t-GH-823 AC2/AC3): the engine starts and the checks write under the
+    work folder, so a full mount must stop work before it spends a budget.
+    """
+    service._loop_startup_cleanup()
+    pause = service._loop_disk_pause_reason()
+    if pause is not None:
+        print(f"dev-org work: {pause}")  # noqa: T201
+        return False
+    return True
+
+
+def _ready_limits() -> Limits | None:
+    """The settings' loop limits, or None when the loop must not start.
+
+    A disk too full to start on (t-GH-823) and a bad settings file (DEL-R11,
+    AC2) both stop the loop before the first look, each with its reason.
+    """
+    if not _disk_has_room():
+        return None
+    try:
+        return service._load_limits()
+    except LimitsError as error:
+        print(f"dev-org work: {error}")  # noqa: T201
+        return None
+
 
 def work(args: argparse.Namespace) -> int:
     """Choose the next clear issue from the board and deliver it.
@@ -38,25 +71,13 @@ def work(args: argparse.Namespace) -> int:
     # with its description before the first look (never an area: label).
     service._ensure_loop_labels(args.repo)
 
-    # At start the loop removes scratch a dead attempt left behind, and pauses
-    # instead of starting if the work folder's disk or /tmp is too full
-    # (t-GH-823 AC2/AC3): the engine starts and the checks write under the
-    # work folder, so a full mount must stop work before it spends a budget.
-    service._loop_startup_cleanup()
-    pause = service._loop_disk_pause_reason()
-    if pause is not None:
-        print(f"dev-org work: {pause}")  # noqa: T201
-        return 1
-
     # The loops' own rhythm and width come from the settings' ``[limits]``
     # table (DEL-R11): the look interval and the number of deliveries that run
     # at once are configurable, and an absent line keeps the table default. An
     # explicit ``--interval`` or ``--max-concurrent`` overrides the settings;
     # a bad settings file stops the loop before the first look (AC2).
-    try:
-        loop_limits = service._load_limits()
-    except LimitsError as error:
-        print(f"dev-org work: {error}")  # noqa: T201
+    loop_limits = _ready_limits()
+    if loop_limits is None:
         return 1
     effective_interval = (
         args.interval if getattr(args, "interval", None) is not None else loop_limits.look_every_s
