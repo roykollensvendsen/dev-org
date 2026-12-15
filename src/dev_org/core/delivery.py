@@ -753,6 +753,28 @@ def _string_lines(value: object) -> tuple[str, ...]:
     return tuple(line for item in value if isinstance(item, str) if (line := item.strip()))
 
 
+def _junit_result_for(name: str, results: Mapping[str, str] | None) -> str | None:
+    """One test's aggregate result from the checks' JUnit names, or None.
+
+    A parametrized test runs once per value and its runs are stored under
+    the bare name plus the value in brackets (``name[0]``, ``name[1]``),
+    while the engine's report names only the bare test, so an exact lookup
+    misses every run. When the bare name is not itself a key, the matching
+    runs are read and combined: every run passing is ``passed``, any run
+    failing is ``failed``, and a name matching no run is None (the checks
+    name no run of it).
+    """
+    if results is None or not name:
+        return None
+    exact = results.get(name)
+    if exact is not None:
+        return exact
+    runs = [result for key, result in results.items() if key.startswith(f"{name}[")]
+    if not runs:
+        return None
+    return "failed" if "failed" in runs else "passed"
+
+
 #: How long the reaping of a timed-out check may take once its group is
 #: killed; only a process that left the group could still hold its pipes.
 _REAP_GRACE_S = 30
@@ -2122,7 +2144,7 @@ class DeliveryRunner:
             changed = False
             if named is not None:
                 if junit is not None:
-                    result = junit.get(named.rsplit("::", 1)[-1])
+                    result = _junit_result_for(named.rsplit("::", 1)[-1], junit)
                 changed = self._test_changed_on_branch(branch, named)
             evidence.append(
                 criterion_evidence(
