@@ -416,7 +416,7 @@ def _add_option(parser: argparse.ArgumentParser, option: Option) -> None:
     if option.action == "store_true":
         kwargs["action"] = "store_true"
     else:
-        kwargs["default"] = option.default
+        kwargs["default"] = option.default() if callable(option.default) else option.default
         if option.kind == "float":
             kwargs["type"] = float
     if option.dest:

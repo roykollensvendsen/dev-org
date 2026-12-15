@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from dev_org import hub_repo
+
 PROG = "dev-org"
 
 
@@ -87,8 +89,9 @@ COMMAND_HELP: dict[str, str] = {
     "workload": "show workload by role and by agent from the durable log",
 }
 
-#: The default GitHub repository deliveries run against.
-_REPO_DEFAULT = "roykollensvendsen/dev-org"
+#: The default GitHub repository deliveries run against: the hub's own project
+#: from the settings, read when the parser is built (t-GH-912).
+_REPO_DEFAULT = hub_repo.hub_repository
 
 _REPO = Option(
     ("--repo",),
