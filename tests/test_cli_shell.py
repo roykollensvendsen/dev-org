@@ -264,15 +264,10 @@ def test_an_unknown_command_names_the_nearest(capsys: pytest.CaptureFixture[str]
 
 def test_a_not_built_command_exits_five(capsys: pytest.CaptureFixture[str]) -> None:
     """CLI-R32: the specification names it, this generation lacks it."""
-
-    def handler(_args: object) -> int:
-        command = "say"
-        raise not_built(command)
-
-    assert cli_shell.run(handler, None) == Exit.NOT_BUILT
+    assert cli.main(["init"]) == Exit.NOT_BUILT
     captured = capsys.readouterr()
     assert captured.err.splitlines() == [
-        'error: "say" is not built yet',
+        'error: "init" is not built yet',
         "  why:  the specification names it; this generation does not have it",
         "  next: dev-org --help",
     ]
@@ -282,7 +277,7 @@ def test_the_json_codes_are_the_ones_the_page_names() -> None:
     """CLI-R6: every exit has its --json code, and the extra 1-codes exist."""
     assert {Code.USAGE, Code.UNREACHABLE, Code.NOT_ALLOWED, Code.NOT_BUILT} <= set(Code)
     assert {Code.FAILED, Code.WRONG_STATE, Code.NO_SUCH_ISSUE} <= set(Code)
-    assert not_built("say").code == Code.NOT_BUILT
+    assert not_built("init").code == Code.NOT_BUILT
     assert usage("x").code == Code.USAGE
     assert unreachable("x").code == Code.UNREACHABLE
     assert not_allowed("x").code == Code.NOT_ALLOWED
