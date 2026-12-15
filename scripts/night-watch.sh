@@ -341,6 +341,11 @@ MERGED_PR_TIMEOUT_S="${MERGED_PR_TIMEOUT_S:-30}"
 #: a manual kill is exactly this case.
 RESTART_WAIT_BOUND_S="${RESTART_WAIT_BOUND_S:-1200}"    # 20 minutes suggested
 LOOP_CODE_STATE="${LOOP_CODE_STATE:-$HOME/.config/dev-org/loop-code-state}"
+#: How long a forced loop kill lets a graceful SIGTERM stop settle before the
+#: SIGKILL fallback (t-GH-1016). A delivery that is mid-edit uses this grant to
+#: commit or stash its work, write its end to the trace and release its claim
+#: before it is forced; a loop with nothing live exits within it almost at once.
+KILL_GRACE_S="${KILL_GRACE_S:-5}"
 
 #: Whether the merge range ``$1..$2`` changed anything the running loop
 #: executes (DEL-R58). Only a path in ``RESTART_PATHS_REGEX`` — the program's
@@ -501,7 +506,22 @@ loop_restart_overdue() {
 #: would match the watch command itself when the pattern overlaps. Shared by
 #: the stuck-loop kill and the refusing code-advance kill so both take the
 #: same process down (issue #597).
+#:
+#: The stop is graceful first (t-GH-1016): a loop that ends a delivery by
+#: signal must still let that delivery commit or stash its work, write its
+#: end to the trace and release its claim, so a restart never loses a live
+#: delivery's work or leaves its issue claimed. ``dev-org work --loop`` routes
+#: SIGTERM to a boundary stop that finishes an in-flight delivery before the
+#: loop exits; only a loop still alive after the graceful grant is then forced
+#: with SIGKILL.
 kill_loop_processes() {
+    local p
+    for p in $(pgrep -f "python.*dev-org work --loop"); do kill -TERM "$p" 2>/dev/null; done
+    for p in $(pgrep -f "uv run dev-org work --loop"); do kill -TERM "$p" 2>/dev/null; done
+    # One short grant for the graceful stop to finish at its cycle boundary,
+    # then force. A loop with no live delivery stops at once; one mid-delivery
+    # uses the grant to end the attempt cleanly before the SIGKILL fallback.
+    sleep "$KILL_GRACE_S"
     for p in $(pgrep -f "python.*dev-org work --loop"); do kill -9 "$p" 2>/dev/null; done
     for p in $(pgrep -f "uv run dev-org work --loop"); do kill -9 "$p" 2>/dev/null; done
 }
@@ -1156,17 +1176,27 @@ start_loop() {
 }
 
 #: Start a fresh loop, but never over a live delivery. When a delivery session
-#: (a follow/tmux process still carrying the ``devorg-t-GH-<n>`` tag) is
-#: working, a restart must wait for it: starting a fresh loop while the
+#: is working, a restart must wait for it: starting a fresh loop while the
 #: delivery is mid-work kills the engine session, leaves the branch dirty, and
 #: the next attempt refuses to start over it — one more blocked issue (Dec
-#: 2026: 383, 384, minutes apart). The wait is logged as its own event so the
-#: morning report can say exactly "restart waited for GH-383"; the next round
-#: retries the check once the live session has gone. A genuinely dead loop with
-#: no live session restarts as before.
+#: 2026: 383, 384, minutes apart). A session counts as live by either signal
+#: (t-GH-1016): the recorded engine session in the trace (``live_trace_session``,
+#: the authoritative liveness — its engine can run as a separate process that
+#: outlives the loop), or a delivery process tag a follow/tmux view still
+#: carries (``live_delivery_issue``). Waiting on both means a restart never
+#: starts a fresh loop over an engine that is still mid-work (15 December,
+#: GH-957: the watch saw the delivery as finished from its rendered view while
+#: the engine was still editing, then cut it). The wait is logged as its own
+#: event so the morning report can say exactly "restart waited for GH-383"; the
+#: next round retries the check once the live session has gone. A genuinely
+#: dead loop with no live session restarts as before.
 start_loop_without_stepping_on_live_delivery() {
-    local live
+    local live session
     live=$(live_delivery_issue | paste -sd " " -)
+    session=$(live_trace_session)
+    if [ -n "$session" ]; then
+        live="${live:+$live }$session"
+    fi
     if [ -n "$live" ]; then
         log "restart waited for $live: delivery session live; not starting a fresh loop over it"
         return
