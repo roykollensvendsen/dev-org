@@ -55,6 +55,7 @@ from dev_org.core.lifecycle import (
     attempt_outcome,
     criterion_evidence,
 )
+from dev_org.core.module_scope import module_brief, refuse_strays
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
@@ -1383,7 +1384,7 @@ class DeliveryRunner:
         partial_reason = ""
         try:
             body = str(issue.get("body") or "")
-            directive = self.architecture_directive()
+            directive = self.architecture_directive() + module_brief(issue)
             mandate = f"{body}{directive}"
             if review_amendment:
                 mandate = f"{mandate}\n\n{review_amendment}"
@@ -1426,8 +1427,7 @@ class DeliveryRunner:
         # its own words for the PR body — the intent, what changed and the
         # reviewer's points come from here and nowhere else (GIT-R13) — then
         # removes the file so it is never committed.
-        # The engine has produced a commit (or reached its budget); the delivery's
-        # step is now the work phase until the branch is opened (t-GH-851).
+        # The engine has committed (or ran out of budget): the work step (t-GH-851).
         self._step = "work"
         report = self._read_engine_report()
         # Main may have moved while the engine worked; dev-org rebases its own
@@ -1444,11 +1444,11 @@ class DeliveryRunner:
         # the delivery with one line per fault and opens nothing, so the
         # engine (or the next attempt) reads the faults and rewrites, and
         # nothing is pushed.
-        # A changelog hand edit the engine made is taken out before the trailers
-        # are written and the message table runs, so the changelog check never
-        # refuses dev-org's own pull request (t-GH-868 AC2), and the revert
-        # commit carries the same delivery trailers as the rest of the branch.
+        # A changelog hand edit is taken out before the trailers and message
+        # table, so the changelog check never refuses dev-org's own pull request
+        # (t-GH-868 AC2). A module agent's files must stay in its folder (#1029).
         self._expunge_changelog_edits(branch)
+        refuse_strays(issue, self._changed_paths(branch), error=DeliveryError)
         self._ensure_delivery_trailers(branch)
         # A message fault is mended, not fatal (issue #943): the engine gets
         # the faults back once and rewrites the messages; only a fault that
