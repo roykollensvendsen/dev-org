@@ -134,6 +134,12 @@ _SUITE_DIR = os.path.realpath(Path.cwd())
 #: hook below and emptied by the fixture that fails the test.
 OPERATOR_WRITES: list[str] = []
 
+#: What a test read in the operator's folders, filled by the audit hook below
+#: and emptied by the fixture that fails the test (DEL-R62). A read carries
+#: no mode, so it cannot be refused on the spot; it is recorded instead and
+#: the fixture that runs just before every test fails it by name.
+OPERATOR_READS: list[str] = []
+
 #: The audit events that change a file or folder (``open`` is checked for a
 #: write mode separately).
 _CHANGING_EVENTS = frozenset(
@@ -186,6 +192,36 @@ def _refuse_operator_writes(event: str, args: tuple[object, ...]) -> None:
 sys.addaudithook(_refuse_operator_writes)
 
 
+def _record_operator_reads(event: str, args: tuple[object, ...]) -> None:
+    """Audit hook: record any file a test opens for reading in the operator's folders.
+
+    DEL-R62: a test may read its own settings, never the operator's. A read
+    cannot be stopped without breaking the code under test, so the suite
+    records the file and the per-test fixture fails the test at its end,
+    naming the test and the file. Only a plain read is recorded: a write is
+    the write hook's to block, and a path in the suite's own working copy,
+    sandbox or scratch is never an operator folder.
+    """
+    if event != "open":
+        return
+    path, mode, flags = args
+    writes = bool(mode and any(c in str(mode) for c in "wax+")) or bool(
+        isinstance(flags, int) and flags & _WRITE_FLAGS
+    )
+    if writes:
+        return  # a change is the write hook's job
+    if not isinstance(path, (str, bytes, os.PathLike)):
+        return
+    text = os.fsdecode(path)
+    if text.startswith(_SUITE_DIR + os.sep) or text == _SUITE_DIR:
+        return  # the suite's own working copy, sandbox or scratch
+    if in_operator_folder(text):
+        OPERATOR_READS.append(f"read {text}")
+
+
+sys.addaudithook(_record_operator_reads)
+
+
 #: A database address nothing listens on (port 9 is closed), used in place of
 #: the hub's default so no test reaches the operator's live database.
 _REFUSED_HUB_DSN = "host=127.0.0.1 port=9 dbname=devorg_tests_never connect_timeout=1"
@@ -193,9 +229,11 @@ _REFUSED_HUB_DSN = "host=127.0.0.1 port=9 dbname=devorg_tests_never connect_time
 
 @pytest.fixture(autouse=True)
 def the_operators_loop_is_left_alone(
-    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[Path]:
-    """Give every test its own dev-org folders, and fail one that writes the operator's.
+    """Give every test its own dev-org folders, and fail one that reaches the operator's.
 
     The suite runs inside a delivery, next to the live ``work --loop``. Its
     stop marker, its trace and its state folder are module constants fixed
@@ -203,8 +241,9 @@ def the_operators_loop_is_left_alone(
     without replacing them wrote the live loop's ``loop-stop`` and
     ``follow.jsonl`` and stopped the loop. Each test now gets a state and a
     config folder of its own (``XDG_STATE_HOME`` too, so a subprocess moves
-    with it); the audit hook refuses and the fixture fails any write that
-    still reaches the operator's folders. The value is the test's own root.
+    with it); the audit hook refuses a write and records a read, and the
+    fixture fails any write that still reaches the operator's folders and
+    any read of them (DEL-R62). The value is the test's own root.
     """
     root = tmp_path_factory.mktemp("dev-org-home")
     state = root / "state"
@@ -236,6 +275,7 @@ def the_operators_loop_is_left_alone(
     # asks for its own with ``pg_test_dsn``.
     monkeypatch.setattr(service, "DEFAULT_HUB_DSN", _REFUSED_HUB_DSN)
     OPERATOR_WRITES.clear()
+    OPERATOR_READS.clear()
     yield root
     reached = list(OPERATOR_WRITES)
     OPERATOR_WRITES.clear()
@@ -243,6 +283,13 @@ def the_operators_loop_is_left_alone(
         pytest.fail(
             "this test changed the operator's dev-org folders, where the live loop reads its "
             "stop marker and writes its trace: " + "; ".join(reached)
+        )
+    read = list(OPERATOR_READS)
+    OPERATOR_READS.clear()
+    if read:
+        pytest.fail(
+            f"{request.node.name} read the operator's dev-org folders, which a test may never: "
+            + "; ".join(read)
         )
 
 
