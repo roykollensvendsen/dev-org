@@ -2,10 +2,11 @@
 ●1  ?1  ✗1  ✓0 today  loop running
 
 #    issue                             state            why here
->    #756 tmux only on request         ✗ failed         failed
+>1    #756 tmux only on request         ✗ failed         failed
 2    #763 A failed delivery says why   ? needs you      a split proposal wai…
 3    #744 Retry after the engine clos… ● running        running
 4    #762 Watch moves the rig          ○ ready          ready
 
+filter: none   0 clears
 = dev-org status (the same on its own)
-enter open issue  esc back  ↑↓ pick  r read again  q quit
+enter open  esc back  ↑↓ pick  p/P project  l/L place  0 clear  r read  q quit

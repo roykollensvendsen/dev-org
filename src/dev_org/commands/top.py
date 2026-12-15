@@ -1,9 +1,7 @@
-"""``dev-org top``: the terminal view, four levels to move between (issue #956).
+"""``dev-org top``: the terminal view, four levels to move between (issues #956, #957).
 
-It reads the same view model as ``dev-org status --json`` and ``dev-org
-places --json`` and hands both documents to :mod:`dev_org.tui.app`, which
-draws them. Enter goes one level in, Esc one level out, ``r`` reads again
-and ``q`` quits. Off a terminal it prints the overview once and returns.
+It hands the documents of ``dev-org status --json`` and ``dev-org places --json`` to
+:mod:`dev_org.tui.app`, which draws them and answers each key; off a terminal it prints them once.
 """
 
 from __future__ import annotations
@@ -24,7 +22,7 @@ from dev_org import cli_shell, cli_view
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
 from dev_org.state import forms
-from dev_org.tui import app
+from dev_org.tui import app, model
 
 if TYPE_CHECKING:
     import argparse
@@ -34,6 +32,8 @@ if TYPE_CHECKING:
 _KEYS = {
     b"\r": "enter",
     b"\n": "enter",
+    b"\t": "tab",
+    b"\x1b[Z": "shift-tab",
     b"\x1b": "esc",
     b"\x1b[A": "up",
     b"\x1b[B": "down",
@@ -74,8 +74,8 @@ def free_memory_gb(meminfo: Path = Path("/proc/meminfo")) -> float | None:
 def read_health() -> dict[str, object]:
     """The health document: this machine's free /tmp, disk and memory.
 
-    The disk is the one dev-org keeps its state on. The hub's last merge and
-    failed streak are not read here yet; the view leaves them out until then.
+    The disk is the one dev-org keeps its state on; the hub's last merge and
+    failed streak are not read here yet, so the view leaves them out.
     """
     machine = {
         "name": platform.node() or "this machine",
@@ -95,7 +95,7 @@ def _read_key() -> str:
 def run(read: Callable[[], tuple[dict[str, object], dict[str, object]]], *, rows: int, columns: int) -> int:
     """The interactive loop: draw, read one key, move, until ``q``."""
     status, places = read()
-    top = app.Top(status=status, places=places, health=read_health())
+    top = model.Top(status=status, places=places, health=read_health())
     fd = sys.stdin.fileno()
     saved = termios.tcgetattr(fd)
     pen = app.Pen(width=columns, colour=cli_view.colour_allowed(), ascii_marks=cli_view.ascii_marks())
@@ -131,7 +131,7 @@ def top(args: argparse.Namespace) -> int:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         status, places = read_documents()
         pen = app.Pen(width=width, colour=False, ascii_marks=cli_view.ascii_marks())
-        for line in app.draw(app.Top(status=status, places=places, health=read_health()), pen):
+        for line in app.draw(model.Top(status=status, places=places, health=read_health()), pen):
             cli_shell.result(line)
         return 0
     size = os.get_terminal_size()
