@@ -390,3 +390,24 @@ jobs:
           tests/test_acceptance_references.py
         name: Documents stay English and the reading tests still pass
         if: needs.changes.outputs.code != 'true'
+      # On the code path the suite split among the group jobs could hide a test
+      # that runs in no group (or two): every group passes while the aggregate
+      # count shrinks. Each group re-collects only its own share, so no single
+      # job can see the others. This final gate re-collects the whole suite and
+      # every group under one fixed seed and asserts the sum of the groups
+      # equals the serial count — the check that proves no test ran nowhere (or
+      # twice). It also prints the command that replays a failing group.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.code == 'true'
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        if: needs.changes.outputs.code == 'true'
+        with:
+          enable-cache: true
+          version: "0.12.13"
+      - run: uv sync --locked --all-extras
+        if: needs.changes.outputs.code == 'true'
+      - name: The groups cover every serial test exactly once
+        if: needs.changes.outputs.code == 'true'
+        env:
+          CI_GROUP_COUNT: ${{ needs.groups.outputs.count }}
+        run: uv run python scripts/ci_replay_check.py
