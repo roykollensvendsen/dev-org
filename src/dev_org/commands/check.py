@@ -98,7 +98,14 @@ def check(args: argparse.Namespace) -> int:
             # it, "pytest --randomly-seed=N" has no N. Echo just that line so
             # the CI log and a delivery's report carry it (t-GH-836).
             seed_line = _captured_seed(result.stdout)
-            if seed_line:
+            replay = _group_replay(seed_line)
+            if replay:
+                # In a group the seed alone cannot be rerun: the splits and the
+                # group number decide which tests ran. Print one command that
+                # carries all three, so a cited failing group replays exactly
+                # (t-GH-841).
+                print(replay)  # noqa: T201
+            elif seed_line:
                 print(seed_line)  # noqa: T201
         print("All checks passed!")  # noqa: T201
         return 0
@@ -142,18 +149,50 @@ def _test_workers() -> int:
     return max(1, (os.cpu_count() or 2) // 2)
 
 
-def _split_args() -> str:
-    """pytest-split's group selection, or nothing when no group is named.
+def _split_identity() -> tuple[int, int] | None:
+    """The named group as ``(splits, group)``, or None when no group is named.
 
     CI runs the whole suite across a fixed number of jobs behind one aggregate
     check (#839); each job names a group with DEVORG_TEST_SPLITS and
     DEVORG_TEST_GROUP, so a job runs only its share of the tests by their
     measured durations. Both must be set and the group must lie within the
-    splits; a nonsensical pair is ignored, which runs the whole suite and so
-    never silently drops a test the way a half-applied split would.
+    splits; a nonsensical pair counts as no group at all, which runs the whole
+    suite and so never silently drops a test the way a half-applied split
+    would.
     """
     splits = os.environ.get("DEVORG_TEST_SPLITS", "").strip()
     group = os.environ.get("DEVORG_TEST_GROUP", "").strip()
     if splits.isdigit() and group.isdigit() and int(splits) > 0 and 1 <= int(group) <= int(splits):
-        return f"--splits {splits} --group {group}"
-    return ""
+        return int(splits), int(group)
+    return None
+
+
+def _split_args() -> str:
+    """pytest-split's group selection, or nothing when no group is named."""
+    identity = _split_identity()
+    if identity is None:
+        return ""
+    splits, group = identity
+    return f"--splits {splits} --group {group}"
+
+
+def _group_replay(seed_line: str) -> str:
+    """One command that reruns a group with the same split, group and seed.
+
+    The seed alone is not enough to replay a failing group: the split and the
+    group decide which tests ran. When CI named a group (t-GH-841), this turns
+    the captured ``Using --randomly-seed=N`` line into the full command; with
+    no group or no seed it returns nothing so the bare seed line prints instead.
+    """
+    identity = _split_identity()
+    if identity is None or not seed_line:
+        return ""
+    splits, group = identity
+    if "=" not in seed_line:
+        return ""
+    seed = seed_line.split("=", 1)[1].strip()
+    return (
+        f"replay group {group} of {splits}: "
+        f"uv run pytest --splits {splits} --group {group} "
+        f"-p randomly --randomly-seed={seed}"
+    )

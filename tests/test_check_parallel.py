@@ -61,3 +61,33 @@ def test_a_senseless_split_pair_is_ignored_not_half_applied(monkeypatch: pytest.
     monkeypatch.setenv("DEVORG_TEST_SPLITS", "zero")
     monkeypatch.setenv("DEVORG_TEST_GROUP", "3")
     assert check._split_args() == ""  # noqa: SLF001
+
+
+def test_a_named_group_prints_a_full_replay_command(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The check turns a group's seed into the command that replays it.
+
+    A seed alone cannot rerun a failing group: the splits and the group decide
+    which tests ran. So when CI names a group, the check prints one command
+    that carries the split, the group and the seed together (t-GH-841).
+    """
+    monkeypatch.setenv("DEVORG_TEST_SPLITS", "4")
+    monkeypatch.setenv("DEVORG_TEST_GROUP", "3")
+    replay = check._group_replay("Using --randomly-seed=1234567")  # noqa: SLF001
+    assert "--splits 4 --group 3" in replay
+    assert "group 3 of 4" in replay
+    assert "--randomly-seed=1234567" in replay
+    assert "-p randomly" in replay
+
+
+def test_no_group_prints_no_replay_command(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without a named group the plain seed line stands alone."""
+    monkeypatch.delenv("DEVORG_TEST_SPLITS", raising=False)
+    monkeypatch.delenv("DEVORG_TEST_GROUP", raising=False)
+    assert check._group_replay("Using --randomly-seed=1234567") == ""  # noqa: SLF001
+
+
+def test_a_seedless_run_prints_no_replay_command(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No seed means there is nothing to replay, so nothing is printed."""
+    monkeypatch.setenv("DEVORG_TEST_SPLITS", "4")
+    monkeypatch.setenv("DEVORG_TEST_GROUP", "3")
+    assert check._group_replay("") == ""  # noqa: SLF001
