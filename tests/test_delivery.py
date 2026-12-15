@@ -601,6 +601,29 @@ def test_the_verification_bound_is_reported_in_the_deliver_outcome(
     assert body.index("Verification bound") > body.index("How it was checked")
 
 
+def test_the_pr_body_notes_the_measured_time_next_to_the_verify_bound(
+    workspace: pathlib.Path,
+) -> None:
+    """t-GH-837: the check's measured time sits next to the verify bound.
+
+    The parallel check's measured duration must be visible next to the bound
+    it ran under, so a reader sees how much of the budget the suite actually
+    took, not just the ceiling. ``sleep 1`` guarantees a non-zero measured
+    time, and the same project gate that fills the bound fills the measured
+    figure, so the two cannot drift apart.
+    """
+    runner, git = _make_runner(workspace, verify_commands=("sleep 1",))
+
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    assert "`sleep 1`: passed" in body
+    measured_line = next(line for line in body.splitlines() if "This run measured" in line)
+    assert f"Verification bound: {VERIFY_BUDGET_S}s" in measured_line
+    measured = measured_line.split("This run measured ", 1)[1]
+    assert measured.startswith("1s"), f"a one-second check must read 1s, got {measured!r}"
+
+
 def test_the_verification_bound_covers_the_suites_recorded_duration() -> None:
     """t-GH-633 AC4: the bound is compared against the suite's measured baseline.
 
