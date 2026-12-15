@@ -853,3 +853,58 @@ def test_a_delivery_failure_before_a_pr_journals_its_reason(
     assert ended
     assert "engine could not deliver" in ended[-1]["payload"]["reason"]
     assert ended[-1]["payload"]["pr"] is None
+
+
+def _run_with_result(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, journal: OperationJournal, *, draft: bool
+) -> int:
+    """Run the real ``_run_delivery`` with a runner that opens a PR, draft or not."""
+
+    class OpeningRunner(DeliveryRunner):
+        def deliver(self, **_: object) -> dict[str, object]:
+            return {"external_id": "GH-78", "pr": "PR-9", "branch": "devorg/78-x", "draft": draft}
+
+    class HybridAdapter(FakeGit, FakeBoard):
+        pass
+
+    pem = tmp_path / "dev-org-app.pem"
+    pem.write_text("pem")
+    monkeypatch.setattr(cli, "PEM_FILE", pem)
+    keys = tmp_path / "keys.env"
+    keys.write_text("TEST_API_KEY=sk-test\n", encoding="utf-8")
+    monkeypatch.setattr(cli, "KEYS_FILE", keys)
+    monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
+    monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
+    monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
+    monkeypatch.setattr(cli, "OpenCodeApcAdapter", staticmethod(lambda **_: object()))
+    monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
+    monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
+    monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda **_: None))
+    monkeypatch.setattr(cli, "_record_session_start", staticmethod(lambda _start: None))
+    monkeypatch.setattr(cli, "DeliveryRunner", OpeningRunner)
+    args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
+    return cli._run_delivery(args, external_id="GH-78")  # noqa: SLF001 - direct test of the entry
+
+
+def test_an_unfinished_draft_gives_the_lease_back_for_the_next_attempt(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A delivery that ends as a draft releases its claim (t-GH-950).
+
+    On 15 December the next attempt at #868 and #778 was refused for an hour as
+    "already started by another worker": the closed draft's own claim.
+    """
+    journal = OperationJournal()
+    assert _run_with_result(tmp_path, monkeypatch, journal, draft=True) == 0
+    _, claim = _delivery_lease(external_id="GH-78", run_token=_tok("next"))
+    assert journal.claim(claim) is True
+
+
+def test_a_finished_pull_request_keeps_its_lease(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A ready pull request keeps the claim, so no second delivery starts beside it."""
+    journal = OperationJournal()
+    assert _run_with_result(tmp_path, monkeypatch, journal, draft=False) == 0
+    _, claim = _delivery_lease(external_id="GH-78", run_token=_tok("next"))
+    assert journal.claim(claim) is False
