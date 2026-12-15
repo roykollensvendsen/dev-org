@@ -37,10 +37,12 @@ concrete adapter.
 
 from __future__ import annotations
 
+import shutil
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -130,13 +132,10 @@ def _replace(src: Path, target: Path) -> None:
     """
     try:
         src.replace(target)
-        return
     except OSError:
-        pass
-    import shutil
-
-    shutil.copytree(src, target)
-    shutil.rmtree(src, ignore_errors=True)
+        # A cross-filesystem move: keep the folder by copying and removing the source.
+        shutil.copytree(src, target)
+        shutil.rmtree(src, ignore_errors=True)
 
 
 def purge_expired(state_root: Path | str, now: datetime | None = None) -> list[Path]:
@@ -159,8 +158,6 @@ def purge_expired(state_root: Path | str, now: datetime | None = None) -> list[P
         except ValueError:
             continue  # not a day folder dev-org made; leave it alone
         if day_stamp < cutoff:
-            import shutil
-
             shutil.rmtree(day, ignore_errors=True)
             removed.append(day)
     return removed
@@ -171,7 +168,7 @@ class KeptItem:
     """One kept folder a doctor row can name and size."""
 
     path: Path
-    bytes: int  # noqa: A003 - the attribute is the folder's size in bytes
+    bytes: int
 
 
 def list_kept(state_root: Path | str) -> list[KeptItem]:
@@ -228,7 +225,7 @@ def restore_command(kept_path: Path | str, original_name: str | None = None) -> 
     folder's own name is restored in place (the caller names the destination).
     """
     kept = str(kept_path)
-    target = original_name if original_name else str(Path(kept_path).name)
+    target = original_name or str(Path(kept_path).name)
     return f"mv {kept} {target}"
 
 
@@ -273,6 +270,24 @@ def trace_payload(
     }
 
 
+def trace_payload_from_folder(what: str | Path, kept: str | Path) -> dict[str, object]:
+    """The trace event for a folder kept aside: what, where, and the restore command.
+
+    ``what`` is the working path the folder was removed from; ``kept`` the
+    place it now waits. The command that restores it is
+    ``mv <kept> <what>``, so a reader -- a morning report or ``dev-org doctor``
+    -- can bring the folder back whole.
+    """
+    command = restore_command(kept, str(what))
+    return trace_payload(
+        kind="folder",
+        what=str(what),
+        kept=str(kept),
+        restored_by="dev-org",
+        command=command,
+    )
+
+
 def guarded_folder_removal(
     src: Path | str,
     state_root: Path | str,
@@ -291,23 +306,13 @@ def guarded_folder_removal(
     """
     kept = move_folder_aside(src, state_root, when)
     purge_expired(state_root, now)
-    original = str(Path(src).resolve())
-    command = restore_command(kept, original)
-    emit(
-        trace_payload(
-            kind="folder",
-            what=original,
-            kept=str(kept),
-            restored_by="dev-org",
-            command=command,
-        )
-    )
+    emit(trace_payload_from_folder(src, kept))
     return kept
 
 
 __all__ = [
-    "KEEP_RETENTION_DAYS",
     "KEEP_DIRNAME",
+    "KEEP_RETENTION_DAYS",
     "PARTIAL_PREFIX",
     "REPLACED_PREFIX",
     "KeepRecord",
@@ -322,4 +327,5 @@ __all__ = [
     "restore_command",
     "total_bytes",
     "trace_payload",
+    "trace_payload_from_folder",
 ]
