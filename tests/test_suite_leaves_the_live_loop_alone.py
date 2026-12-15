@@ -1,17 +1,24 @@
-"""The suite never writes the live loop's stop marker or trace (night deaths of 10-11 Dec).
+"""The suite never reads or writes the operator's live folders (10-11 Dec reads, DEL-R62).
 
 Every delivery runs this suite on the machine where ``dev-org work --loop``
 runs. Two ``dev-org stop`` tests wrote the operator's real
 ``~/.local/state/dev-org/loop-stop``; the live loop read it at its next
 boundary, let its lanes finish and exited cleanly (``EXIT=0``) with no line
 saying why. The ``work`` tests also appended fake ``t-GH-1``/``t-GH-2``
-events to the real ``follow.jsonl``. These tests pin the guard in
-``conftest.py`` that gives each test its own folders and refuses the rest.
+events to the real ``follow.jsonl``. On the night of 13 to 14 December two
+more tests read the operator's own settings, so the local checks failed for
+every delivery while GitHub's passed. These tests pin the guard in
+``conftest.py`` that gives each test its own folders and refuses or records
+the rest (DEL-R62).
 """
 
 from __future__ import annotations
 
 import os
+import pathlib
+import subprocess
+import sys
+import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -116,3 +123,78 @@ def test_a_delivery_scratch_inside_the_state_folder_is_the_suites_own(
 
     assert not conftest.in_operator_folder(scratch / "pytest-of-roy" / "a.txt")
     assert conftest.in_operator_folder(state / "loop-stop")
+
+
+def _write_a_settings_file(folder: pathlib.Path) -> pathlib.Path:
+    """A settings file in ``folder``, written before the folder is an operator's."""
+    folder.mkdir(parents=True, exist_ok=True)
+    settings = folder / "config.toml"
+    settings.write_text("merge = true\n", encoding="utf-8")
+    return settings
+
+
+def test_a_read_of_an_operator_file_is_recorded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """The audit hook records a plain read of the operator's folders (DEL-R62).
+
+    A read cannot be refused on the spot without breaking the code under
+    test, so it is recorded and the per-test fixture fails the test at its
+    end with the test's and the file's names. The settings file is written
+    before the folders move (so the write is not refused), and read after
+    they move (so the read is recorded). A stand-in folder plays the
+    operator's here, so the proof never touches the real one.
+    """
+    settings = _write_a_settings_file(tmp_path / "operator-config")
+    monkeypatch.setattr(conftest, "OPERATOR_FOLDERS", (os.path.realpath(settings.parent),))
+    assert settings.read_text(encoding="utf-8") == "merge = true\n"
+    assert [str(settings)] == conftest.OPERATOR_READS
+    conftest.OPERATOR_READS.clear()  # this test expected it; do not fail on teardown
+
+
+def test_a_read_outside_the_operators_folders_is_not_recorded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """A test's own settings file is not the operator's, so reading it is fine."""
+    own = _write_a_settings_file(tmp_path / "my-config")
+    monkeypatch.setattr(conftest, "OPERATOR_FOLDERS", (os.path.realpath(tmp_path / "operator-config"),))
+    own.read_text(encoding="utf-8")
+    assert conftest.OPERATOR_READS == []
+
+
+def test_a_read_of_the_operators_folder_fails_the_suite_by_name(
+    tmp_path: pathlib.Path,
+) -> None:
+    """A child suite whose one test reads an operator file fails on that read.
+
+    The child is written under ``tests/`` so the conftest applies to it, and
+    removed again afterwards, so a clean checkout stays clean. It points the
+    operator folders at a stand-in so it never reads the real ones, and the
+    failure must name both the child test and the file it read (DEL-R62).
+    """
+    reader = [
+        "from __future__ import annotations",
+        "import pathlib, conftest, pytest",
+        "def test_reads_the_operators_settings(monkeypatch, tmp_path):",
+        "    stand_in = pathlib.Path('__CONFIG__')",
+        "    settings = stand_in / 'config.toml'",
+        "    monkeypatch.setattr(conftest, 'OPERATOR_FOLDERS', (str(stand_in),))",
+        "    assert settings.read_text(encoding='utf-8') == 'merge = true\\n'",
+    ]
+    child = Path(__file__).resolve().parent / f"_operator_read_proof_{uuid.uuid4().hex}_tmp.py"
+    settings = _write_a_settings_file(tmp_path / "operator-read-stand-in")
+    child.write_text("\n".join(reader).replace("__CONFIG__", str(settings.parent)), encoding="utf-8")
+    try:
+        done = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:randomly", str(child)],
+            cwd=Path(__file__).resolve().parent.parent,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        child.unlink(missing_ok=True)  # standalone, so unlink (not rmdir) is enough
+    report = done.stdout + done.stderr
+    assert done.returncode != 0, report
+    assert f"{child.name}::test_reads_the_operators_settings read the operator's" in report, report
+    assert "operator-read-stand-in/config.toml" in report, report
