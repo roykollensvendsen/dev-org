@@ -1,0 +1,14 @@
+# The modules the terminal view may import (ADR-DEV-036, issue #1028).
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed here; the module's own parts are always allowed.
+# A listed name also allows the modules below it.
+
+[module]
+name = "dev_org.tui"
+uses = [
+    "dev_org.cli_shell",
+    "dev_org.cli_view",
+    "dev_org.commands.places",
+    "dev_org.commands.status",
+    "dev_org.state.forms",
+]
