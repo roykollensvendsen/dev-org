@@ -388,6 +388,12 @@ and journals a `store.backed_up` event naming the file and its size. The
 night watch runs it once a day. The database password never reaches a tool's
 command line; it is carried in a mode 600 password file. Its surface:
 
+The durable log's connection string is read from a mode-600 settings file,
+`~/.config/dev-org/store.dsn`, exactly as `DEVORG_PG_DSN` would carry it; it
+never has to be written in dev-org's source. With no connection string set the
+log store is marked down and `dev-org doctor` names the file and the command
+that writes and secures it.
+
 ```console
 $ dev-org backup --help
 usage: dev-org backup [-h]
