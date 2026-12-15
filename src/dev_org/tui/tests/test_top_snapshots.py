@@ -2,7 +2,7 @@
 
 Each screen is rendered at 40, 80 and 120 columns, in colour and with
 ``NO_COLOR``, and compared with the snapshot checked in under
-``tests/snapshots/top``. Set ``UPDATE_SNAPSHOTS=1`` to write them anew.
+``snapshots/top`` beside this file. Set ``UPDATE_SNAPSHOTS=1`` to write them anew.
 """
 
 from __future__ import annotations
