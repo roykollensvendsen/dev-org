@@ -56,6 +56,10 @@ if TYPE_CHECKING:
 #: the window; the delivery budget (engine_budget) is far below this.
 _LEASE_TTL_S = 60 * 60  # 1 hour
 
+#: The name of the database-wide lock that schema setup holds, so stores that
+#: open at the same moment set the schema up one at a time (issue #964).
+SCHEMA_SETUP_LOCK = "devorg_schema_setup"
+
 
 class PostgresStore:
     """The Store contract backed by PostgreSQL.
@@ -90,8 +94,17 @@ class PostgresStore:
     # -- schema ------------------------------------------------------------
 
     def _ensure_schema(self) -> None:
-        """Create the tables if they do not exist (idempotent)."""
+        """Create the tables if they do not exist (idempotent), one process at a time.
+
+        Without a lock, two processes opening a store in the same second
+        replaced the event trigger's function at once, and one failed with
+        "tuple concurrently updated" (issue #964). The setup now first takes
+        a database-wide lock that its own transaction holds until the commit
+        below (or a rollback), so the second process waits, sets up after
+        the first, and both go on.
+        """
         with self.conn.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (SCHEMA_SETUP_LOCK,))
             cur.execute(
                 """
                 CREATE TABLE IF NOT EXISTS devorg_tasks (
