@@ -79,10 +79,19 @@ def test_a_code_criterion_with_no_named_text_is_not_a_documentation_criterion() 
     assert parse_doc_criterion("the cart total includes shipping") is None
 
 
+def test_a_source_file_and_a_name_stay_a_code_criterion() -> None:
+    """A source file and a function name is a code criterion, not a document.
+
+    ``src/cart.py`` is a path but not a document, so a criterion asking it
+    to expose ``total`` is still proved by the test the engine names.
+    """
+    assert parse_doc_criterion("`src/cart.py` exposes `total`", expected_files=["src/cart.py"]) is None
+
+
 def test_an_ambiguous_criterion_is_not_a_documentation_criterion() -> None:
     """Two files or two texts are ambiguous and read as no documentation criterion.
 
-    ``a `` A criterion that names more than one file, or more than one text,
+    A criterion that names more than one file, or more than one text,
     does not say exactly what one file must hold, so it is left alone rather
     than guessed at.
     """

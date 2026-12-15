@@ -66,6 +66,23 @@ def _is_path_like(token: str) -> bool:
     return bool(parts[1:]) and not any(part == "" for part in parts)
 
 
+_DOCUMENT_SUFFIXES = frozenset({".md", ".rst", ".txt", ".adoc"})
+
+
+def _is_document(path: str) -> bool:
+    """Whether ``path`` names a document rather than a source file.
+
+    Only a document is judged by its text: a Markdown, reStructuredText,
+    AsciiDoc or plain-text file, or a bare name such as ``CONTEXT``. A
+    source file such as ``src/x.py`` stays a code criterion, so the test
+    named for it still decides (t-GH-989).
+    """
+    name = path.rsplit("/", 1)[-1]
+    if "." not in name:
+        return True
+    return "." + name.rsplit(".", 1)[-1].lower() in _DOCUMENT_SUFFIXES
+
+
 @dataclass(frozen=True)
 class DocCriterion:
     """The file and exact text a documentation criterion says the file must hold.
@@ -103,7 +120,7 @@ def parse_doc_criterion(
     files: list[str] = []
     texts: list[str] = []
     for span in spans:
-        if span in expected_files or _is_path_like(span):
+        if (span in expected_files or _is_path_like(span)) and _is_document(span):
             files.append(span)
         else:
             texts.append(span)
