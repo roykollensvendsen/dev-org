@@ -238,17 +238,41 @@ def _press_filter(top: Top, key: str) -> Top | None:
     ``p`` and ``P`` step the project filter around, ``l`` and ``L`` the place
     filter, and ``0`` clears every filter. Returns None for any other key.
     """
+    # A changed filter puts the board's cursor back on its first row, so the
+    # cursor never points past the rows the narrowed board still shows.
+    first = _with_row(top.rows, 1, 0)
     if key in ("p", "P"):
         step = 1 if key == "p" else -1
-        return replace(top, project_filter=_cycle(top.project_filter, projects_of(top), step))
+        chosen = _cycle(top.project_filter, projects_of(top), step)
+        return replace(top, project_filter=chosen, rows=first, note="")
     if key in ("l", "L"):
         step = 1 if key == "l" else -1
-        return replace(top, place_filter=_cycle(top.place_filter, places_of(top), step))
+        chosen = _cycle(top.place_filter, places_of(top), step)
+        return replace(top, place_filter=chosen, rows=first, note="")
     if key == "0":
         if top.project_filter is None and top.place_filter is None:
             return replace(top, note="no filter is on")
-        return replace(top, project_filter=None, place_filter=None, note="filters cleared")
+        return replace(top, project_filter=None, place_filter=None, rows=first, note="filters cleared")
     return None
+
+
+def _open(top: Top) -> Top:
+    """The top after Enter: one level in, or a note saying there is nothing to open.
+
+    Enter on a row of the overview's places table opens the board narrowed to
+    that place, so the picked row is what opens.
+    """
+    if top.depth >= len(LEVELS) - 1:
+        return replace(top, note="nothing to open")
+    if top.level == "overview" and top.target == 1:
+        names = places_of(top)
+        if not names:
+            return replace(top, note="no place to open")
+        place = names[_clamp_row(top.rows[0], len(names))]
+        return replace(top, depth=1, place_filter=place, rows=_with_row(top.rows, 1, 0), note="")
+    if top.depth == 1 and picked_issue(top) is None:
+        return replace(top, note="no issue on the board to open")
+    return replace(top, depth=top.depth + 1, note="")
 
 
 def press(top: Top, key: str) -> Top:
@@ -261,12 +285,7 @@ def press(top: Top, key: str) -> Top:
     elif (filtered := _press_filter(top, key)) is not None:
         result = filtered
     elif key == "enter":
-        if top.depth >= len(LEVELS) - 1:
-            result = replace(top, note="nothing to open")
-        elif top.depth == 1 and picked_issue(top) is None:
-            result = replace(top, note="no issue on the board to open")
-        else:
-            result = replace(top, depth=top.depth + 1, note="")
+        result = _open(top)
     elif key == "esc" and top.depth > 0:
         result = replace(top, depth=top.depth - 1, note="")
     elif key in ("tab", "shift-tab"):
@@ -365,7 +384,7 @@ def _overview(top: Top, pen: Pen) -> list[str]:
     row = _columns(
         [("● " + project(top), 3), (f"{counts['running']}/{at_once}", 2), (flow, 4), (you, 1)], pen
     )
-    lines.append(pen.lit(row) if pen.colour and top.target == 0 else row)
+    lines.append(_cursor(row, pen) if top.target == 0 else row)
     lines.append("")
     lines.append(_section("Places", pen))
     lines.append(_columns([("place", 3), ("lanes busy", 3), ("spent of cap", 4)], pen))
@@ -380,7 +399,7 @@ def _overview(top: Top, pen: Pen) -> list[str]:
         )
         busy = f"{lanes.get('busy') or 0}" + (f"/{lanes['at_once']}" if lanes.get("at_once") else "")
         cells = _columns([(str(place.get("name")), 3), (busy, 3), (money, 4)], pen)
-        lines.append(pen.lit(cells) if pen.colour and top.target == 1 and index == top.rows[0] else cells)
+        lines.append(_cursor(cells, pen) if top.target == 1 and index == top.rows[0] else cells)
     return lines
 
 
@@ -437,6 +456,11 @@ def _session(top: Top, pen: Pen) -> list[str]:
 
 
 SCREENS = {"overview": _overview, "board": _board, "issue": _issue, "session": _session}
+
+
+def _cursor(row: str, pen: Pen) -> str:
+    """A row the cursor is on: lit in colour, or led by ``>`` without, as on the board."""
+    return pen.lit(row) if pen.colour else _fit(">" + row, pen.width)
 
 
 def key_bar(top: Top, pen: Pen) -> str:
