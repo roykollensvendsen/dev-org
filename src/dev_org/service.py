@@ -78,6 +78,7 @@ from dev_org.core.delivery import (
     delivery_identity,
     ensure_delivery_workspace,
     is_delivery_branch,
+    last_check_time_from,
     live_engine_session_from_trace,
     make_policy,
     scratch_pause_reason,
@@ -1287,6 +1288,27 @@ def _delivery_work_measure(
         return measured.to_dict()
 
     return measure
+
+
+#: How much of the trace's end is read for the checks' last measured time: the
+#: trace grows to many megabytes, and the newest record is near its end.
+_CHECK_TIME_TAIL_BYTES = 8 * 1024 * 1024
+
+
+def _last_check_time(trace: pathlib.Path) -> int | None:
+    """The local checks' last measured time from the end of the trace, or None (t-GH-931).
+
+    None (nothing measured, or an unreadable trace) makes the runner keep its
+    ten-minute fallback for the checks.
+    """
+    try:
+        with trace.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, handle.tell() - _CHECK_TIME_TAIL_BYTES))
+            tail = handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return None
+    return last_check_time_from(tail.splitlines())
 
 
 def _delivery_event_sink(
@@ -4451,6 +4473,9 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
         model=chosen_model,
         engine_budget_s=_limits.attempt_time_s,
         verify_budget_s=_limits.local_checks_time_s,
+        # The checks' last measured time is withheld from the engine, so its
+        # session ends in time for the checks to run (t-GH-931).
+        last_check_time_s=_last_check_time(CONFIG_DIR / "follow.jsonl"),
         verify_commands=(DELIVERY_VERIFY_COMMAND,),
         worktrees_root=worktrees_root,
         event_sink=_delivery_event_sink(durable=durable_sink),
