@@ -1035,20 +1035,61 @@ mutation($project: ID!, $text: String!) {
         self._run_gh(["pr", "merge", "--rebase", "--delete-branch", pr, "--repo", self.repo])
         return self._base_sha("main")
 
-    def delete_remote_branch(self, branch: str) -> None:
-        """Delete one branch on the remote (best effort after a merge).
+    def delete_remote_branch(self, branch: str) -> str | None:
+        """Delete one branch on the remote, keeping its head first (t-GH-873).
 
         The rebase merge already deletes its branch when the repository is
         set up for it; this is the explicit fallback for a branch a merge or
         a person left behind, so a finished delivery never leaves dead weight
-        on the remote (GIT-R25). A branch that is already gone is left alone.
+        on the remote (GIT-R25). The branch's head is kept under a
+        ``replaced/`` tag before the delete, and the delete is refused when
+        that tag cannot be written, so no branch dev-org deletes is lost for
+        good (the owner's first rule). Returns the tag that kept the head, or
+        None when the branch was already gone; the caller names it in its trace
+        event. A branch that is already gone is left alone.
         """
+        kept = self._keep_branch_head(branch, prefix="replaced")
+        if kept is None:
+            return None  # the branch is already gone; nothing to keep or delete
         try:
             self._run_gh(["api", "--method", "DELETE", f"/repos/{self.repo}/git/refs/heads/{branch}"])
         except RuntimeError as error:
-            if "404" not in str(error) and "not found" not in str(error).lower():
-                raise
-            # the branch is already gone; nothing to clean up
+            if "404" in str(error) or "not found" in str(error).lower():
+                # the branch disappeared after being kept; the tag still points at it
+                return kept
+            raise
+        return kept
+
+    def _keep_branch_head(self, branch: str, *, prefix: str) -> str | None:
+        """Keep a branch's head under a ``prefix/`` tag; refuse to lose it.
+
+        This is the one guard every branch delete and force-push goes through
+        (the owner's first rule, t-GH-873): the branch's head is read and kept
+        as a lightweight tag on origin under ``prefix/<branch>/<utc>`` *before*
+        any destroy, and a destroy a caller means to perform is refused when
+        the tag cannot be written. Returns the tag name, or None when the
+        branch is already gone (nothing was lost, so nothing is kept). Raises
+        when the branch exists but its head cannot be kept, so a caller must
+        not go on to destroy it.
+        """
+        sha = self._branch_head_sha(branch)
+        if sha is None:
+            return None
+        tag = f"{prefix}/{branch}/{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
+        self._create_tag_if_absent(tag, sha=sha)
+        return tag
+
+    def _branch_head_sha(self, branch: str) -> str | None:
+        """The head sha of one branch, or None when the branch does not exist."""
+        try:
+            data = self._api("GET", f"/repos/{self.repo}/git/ref/heads/{branch}")
+        except RuntimeError as error:
+            if "404" in str(error) or "not found" in str(error).lower():
+                return None
+            raise
+        obj = data.get("object") or {}
+        sha = obj.get("sha")
+        return str(sha) if isinstance(sha, str) else None
 
     def main_head_sha(self) -> str:
         """The current head of main."""
