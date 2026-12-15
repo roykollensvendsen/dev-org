@@ -24,6 +24,9 @@ from __future__ import annotations
 
 import pathlib
 import subprocess
+from typing import Any
+
+import pytest
 
 from dev_org.core.delivery import (
     _CHANGELOG_EXPUNGE_SUBJECT,
@@ -38,9 +41,10 @@ from dev_org.core.merge import (
     MergePolicy,
     MergeService,
     PullRequest,
+    _conflict_facts,
     classify_conflict,
 )
-from dev_org.gateway.github import GitHubAdapter
+from dev_org.gateway.github import GitHubAdapter, rebase_taking_main
 
 #: A branch only dev-org's own record opens (delivery_branch's pattern).
 OWN_BRANCH = "devorg-t-GH-11-fix"
@@ -153,13 +157,13 @@ def test_classify_passes_over_when_nothing_generated_or_removed() -> None:
 # -- the merge pass --------------------------------------------------------
 
 
-def _pass(gateway: FakeConflictGateway) -> tuple[MergeDecision, list[dict[str, object]]]:
+def _pass(gateway: FakeConflictGateway) -> tuple[MergeDecision, list[dict[str, Any]]]:
     service = MergeService(
         gateway=gateway,  # type: ignore[arg-type]
         policy=MergePolicy(require_branch_protection=False),
         shadow_rounds=0,
     )
-    events: list[dict[str, object]] = []
+    events: list[dict[str, Any]] = []
     service.on_event = lambda event_type, payload: events.append({"type": event_type, "payload": payload})
     decision = service.run_once([_pr()])
     return decision, events
@@ -331,7 +335,7 @@ def _runner_with_a_hand_changelog_edit() -> tuple[DeliveryRunner, str, str]:
     return runner, main_content, branch
 
 
-def _empty_gateway() -> object:
+def _empty_gateway() -> Any:
     """A do-nothing gateway whose read of an issue names only a title."""
 
     class _Empty:
@@ -351,3 +355,76 @@ def _git_out(where: pathlib.Path, *args: str) -> str:
     done = subprocess.run(["git", *args], cwd=where, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
     return done.stdout
+
+
+# -- AC1 in git: the repair rebases onto main and takes main's generated file --
+
+
+def _diverged_repo(tmp_path: pathlib.Path, *, branch_touches: str) -> pathlib.Path:
+    """A repository whose branch and main both changed ``spec/README.md``."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    _git(repo, "config", "user.email", "t@example.org")
+    _git(repo, "config", "user.name", "t")
+    (repo / "spec").mkdir()
+    (repo / "spec" / "README.md").write_text("rules: 1\n")
+    (repo / "code.py").write_text("x = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "base")
+    _git(repo, "checkout", "-b", "work")
+    (repo / "spec" / "README.md").write_text("rules: 2\n")
+    if branch_touches == "code.py":
+        (repo / "code.py").write_text("x = 2\n")
+    (repo / "new.py").write_text("y = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "work")
+    _git(repo, "checkout", "main")
+    (repo / "spec" / "README.md").write_text("rules: 3\n")
+    (repo / "code.py").write_text("x = 3\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "main moved")
+    _git(repo, "checkout", "work")
+    return repo
+
+
+def test_rebase_taking_main_resolves_a_generated_only_conflict(tmp_path: pathlib.Path) -> None:
+    repo = _diverged_repo(tmp_path, branch_touches="new.py")
+    rebase_taking_main(str(repo), frozenset({"spec/README.md"}), base="main")
+    # The branch now sits on main, keeps its own work, and carries main's
+    # generated file for the script to rewrite.
+    assert _git_out(repo, "merge-base", "HEAD", "main").strip() == _git_out(repo, "rev-parse", "main").strip()
+    assert (repo / "spec" / "README.md").read_text() == "rules: 3\n"
+    assert (repo / "new.py").read_text() == "y = 1\n"
+
+
+def test_rebase_taking_main_refuses_a_conflict_in_hand_written_code(tmp_path: pathlib.Path) -> None:
+    repo = _diverged_repo(tmp_path, branch_touches="code.py")
+    before = _git_out(repo, "rev-parse", "HEAD")
+    with pytest.raises(RuntimeError, match=r"code\.py"):
+        rebase_taking_main(str(repo), frozenset({"spec/README.md"}), base="main")
+    # The rebase was aborted: the branch is untouched.
+    assert _git_out(repo, "rev-parse", "HEAD") == before
+
+
+def test_pr_conflict_narrows_to_files_both_sides_changed(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter = GitHubAdapter(app_id=1, private_key_path="/nonexistent", repo="o/r")
+    replies: dict[str, dict[str, Any]] = {
+        "/repos/o/r/pulls/7": {
+            "mergeable": False,
+            "mergeable_state": "dirty",
+            "head": {"sha": "h"},
+            "base": {"ref": "main"},
+        },
+        "/repos/o/r/compare/main...h": {"merge_base_commit": {"sha": "b"}},
+        "/repos/o/r/compare/b...main": {"files": [{"filename": "spec/README.md"}]},
+    }
+    monkeypatch.setattr(adapter, "_api", lambda _method, path, body=None: replies[path])  # noqa: ARG005
+    monkeypatch.setattr(adapter, "pr_files", lambda pr: ["src/feature.py", "spec/README.md"])  # noqa: ARG005
+    monkeypatch.setattr(adapter, "_main_file_names", lambda: frozenset({"spec/README.md", "src/feature.py"}))
+    facts = adapter.pr_conflict(pr="7")
+    assert facts is not None
+    # The code file only the PR changed cannot conflict, so the conflict is
+    # generated-only and the merge pass regenerates it.
+    assert facts["conflicting"] == ("spec/README.md",)
+    assert classify_conflict(**_conflict_facts(facts)).action == "regenerate"
