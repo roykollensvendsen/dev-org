@@ -238,7 +238,20 @@ def test_off_a_terminal_top_still_prints_a_hub_and_command(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(top_command, "read_documents", lambda: (_status(), _places()))
+    monkeypatch.setattr(top_command, "read_health", _health)
     assert top_command.top(argparse.Namespace()) == 0
     out = capsys.readouterr().out
     assert "Project hubs" in out
     assert "= dev-org status" in out
+
+
+def test_the_live_view_reads_this_machines_free_room(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(top_command.forms, "state_dir", lambda: tmp_path)
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal: 16000000 kB\nMemAvailable: 1048576 kB\n", encoding="utf-8")
+    assert top_command.free_memory_gb(meminfo) == 1.0
+    assert top_command.free_memory_gb(tmp_path / "missing") is None
+    document = top_command.read_health()
+    [machine] = health.machines(document)
+    assert machine.disk_gb is not None
+    assert machine.tmp_gb is not None
