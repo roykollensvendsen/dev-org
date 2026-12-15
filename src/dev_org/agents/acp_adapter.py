@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any, Final
 from acp.client.connection import Client, InitialSessionConfigOption2, TextContentBlock  # type: ignore[attr-defined]  # SDK does not export these in __all__
 from acp.stdio import spawn_agent_process
 
+from dev_org.agents.brief import MECHANICAL_FAULTS_RULE
 from dev_org.agents.protocol import (
     OWNER_ENV,
     Capabilities,
@@ -684,6 +685,7 @@ class AcpAdapter:
             "`git add <files>` — never `git add -A` — and make one commit per "
             "logical change. Leave the tree clean when you are done. "
             f"{AFFECTED_TESTS_RULE} "
+            f"{MECHANICAL_FAULTS_RULE} "
             "When the work is complete, write the delivery's report to "
             "`.devorg/report.json` in the workspace: a JSON object with "
             '`"schema": "dev-org.engine-report.v1"` and four keys — `intent` '
