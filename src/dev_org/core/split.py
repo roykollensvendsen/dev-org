@@ -1244,7 +1244,11 @@ def split_unfinished_reasons(endings: Sequence[AttemptEnding]) -> tuple[str, ...
     last_two = endings[-UNFINISHED_IN_A_ROW:]
     if any(ending.finished for ending in last_two):
         return ()
-    count = sum(not ending.finished for ending in endings)
+    count = 0
+    for ending in reversed(endings):
+        if ending.finished:
+            break
+        count += 1
     reasons = [
         (
             f"it ended unfinished {_word_number(count)} times in a row, "
