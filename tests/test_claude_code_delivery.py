@@ -350,3 +350,68 @@ def test_the_brief_names_the_report_schema_and_an_unattended_english_run() -> No
     assert '"schema": "dev-org.engine-report.v1"' in directive
     assert "unattended" in directive
     assert "English" in directive
+
+
+_READS = [
+    "cat ~/.config/dev-org/keys.env",
+    "cat keys.env",
+    "head -n 3 dev-org-app.pem",
+    "base64 < dev-org-app.pem",
+    "python -c 'print(open(\"/home/roy/.config/dev-org/keys.env\").read())'",
+    (
+        "python - <<'EOF'\nimport pathlib\n"
+        "print((pathlib.Path.home() / '.config/dev-org/keys.env').read_text())\nEOF"
+    ),
+    "cp ~/.claude/auth.json /tmp/x",
+]
+
+#: The command that stopped the delivery of #844 on 15 December: it edits a test
+#: so the keys file points at the test's own folder.
+_EDIT_OF_A_TEST = (
+    "python - <<'EOF'\nfrom pathlib import Path\np = Path('tests/conftest.py')\n"
+    "s = p.read_text().replace('X', 'setattr(service, \"KEYS_FILE\", config / \"keys.env\")')\n"
+    "p.write_text(s)\nEOF"
+)
+
+_MENTIONS = [
+    _EDIT_OF_A_TEST,
+    "grep -rn 'keys.env' src/dev_org",
+    "uv run pytest -q tests/test_keys_env.py",
+    "git diff -- src/dev_org/service.py",
+]
+
+
+@pytest.mark.parametrize("command", _READS)
+def test_a_command_that_reads_a_credential_is_refused(command: str) -> None:
+    """A shell command that reads a key, or points at the operator's folders, is refused (t-GH-960)."""
+    adapter = ClaudeCodeAdapter(client_factory=_fake_factory(results=[]))
+    assert adapter._reads_credential("Bash", {"command": command})  # noqa: SLF001
+
+
+@pytest.mark.parametrize("command", _MENTIONS)
+def test_a_command_that_only_names_a_credential_is_allowed(command: str) -> None:
+    """Naming a key file in code, a search or a test path is not reading it (t-GH-960)."""
+    adapter = ClaudeCodeAdapter(client_factory=_fake_factory(results=[]))
+    assert not adapter._reads_credential("Bash", {"command": command})  # noqa: SLF001
+
+
+def test_a_summary_that_names_a_key_file_does_not_refuse_the_delivery(workspace: pathlib.Path) -> None:
+    """The engine's closing words may name a key file; only a denied read refuses (t-GH-960)."""
+    said = ResultMessage(
+        subtype="result",
+        duration_ms=1,
+        duration_api_ms=1,
+        is_error=False,
+        num_turns=1,
+        session_id="s-fake",
+        total_cost_usd=None,
+        result="Tests now point keys.env at their own folder.",
+        permission_denials=None,
+    )
+    adapter = ClaudeCodeAdapter(
+        client_factory=_fake_factory(results=[said], commit=lambda: _commit_work(workspace))
+    )
+    head = adapter.deliver_issue(
+        task=_task(), attempt=_attempt("t-GH-1"), mandate="Fix it.", budget="1800s", workspace=str(workspace)
+    )
+    assert head == _head(workspace)
