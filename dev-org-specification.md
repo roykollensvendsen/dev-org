@@ -1,6 +1,6 @@
 # dev-org – system specification
 
-**Version 0.50 · 15 December 2026 · Implementation specification for the MVP**
+**Version 0.51 · 15 December 2026 · Implementation specification for the MVP**
 
 ## How this specification is organised
 
@@ -187,7 +187,7 @@ Many agents must be able to work on one codebase at once without colliding, and 
 
 **MOD-R4. Checks run what a change touched.** While an agent works, it runs its module's tests; continuous integration runs the tests of the modules a change touched and of those that use them. The full suite still runs before a merge to main (ADR-DEV-033).
 
-**MOD-R5. Complexity may only fall.** Each source file's length and its number of switched-off complexity limits are recorded; a change may lower them and never raise them, and a new file stays under 800 lines (issue #1022).
+**MOD-R5. Complexity may only fall.** Each source file's length and its number of switched-off complexity limits are compared with the main the change started from. The switched-off limits may never rise. A file may gain lines only while it stays at or under 800; a file already past 800 may only shrink (issue #1022, issue #1064).
 
 **MOD-R6. Experts are started for the modules in work, and they talk through contracts.** An agent that needs something from another module asks that module's expert, started on demand from the module's agent file, specification and code, and stopped when idle. It does not read the other module's code; when it must, the trace records it, so a leaking boundary shows. A question that needs a change in the other module, or in the contract between them, becomes an issue for that module or for the manager (MOD-R3). The manager of a subsystem starts and stops the experts for the modules in work and assigns the issues between them, filling the maintainer role of section 3.4.
 
