@@ -397,6 +397,19 @@ class DeliveryGateway(Protocol):
         """
         ...
 
+    def record_actual_files(self, external_id: str, files: object) -> None:
+        """Record what a delivery actually changed in the issue (t-GH-544).
+
+        After a delivery opens or updates its pull request the runner knows
+        the files its branch changed, and writes them into the issue as the
+        ``## Actual files`` section so an overlap check reads the truth, not
+        the pre-work guess. The write replaces an older section and leaves
+        ``## Expected files`` as written. Best effort: a failure must never
+        end the delivery, so the runner calls this and logs a miss, and the
+        gateway is free to do nothing.
+        """
+        ...
+
 
 @runtime_checkable
 class PrDraftGateway(Protocol):
@@ -1378,6 +1391,12 @@ class DeliveryRunner:
                 },
             }
         )
+        # The delivery's pull request is open; dev-org records what its branch
+        # actually changed into the issue so an overlap check reads the truth
+        # instead of the pre-work guess (t-GH-544). This is best-effort by
+        # explicit mandate: reading the diff or writing the issue never ends
+        # the delivery, only a failed write is logged.
+        self._write_actual_files(external_id=external_id, branch=branch)
         # A partial (draft) delivery must not leave its own issue unpickable:
         # the draft PR sets ``has_open_pr`` on the board, so without a release
         # the loop would never reach this issue again and the half-done work
@@ -1435,6 +1454,35 @@ class DeliveryRunner:
         self.gateway.remove_pr_labels(pr, (LABEL_PARTIAL, LABEL_NEEDS_SPLIT))
         self.gateway.mark_pr_ready(pr)
         return True
+
+    def _write_actual_files(self, *, external_id: str, branch: str) -> None:
+        """Record what the branch actually changed into the issue, best-effort.
+
+        After a delivery opens or updates its pull request, the files the
+        branch actually changed are the truth an overlap check must read
+        (t-GH-544). This hands those files to the gateway's
+        :meth:`record_actual_files`, which writes them into the issue as the
+        ``## Actual files`` section. Reading the diff (``_changed_paths``) is
+        itself best-effort, and the write never ends the delivery: a gateway
+        that cannot record, or a write that fails, is logged as an event and
+        skipped, never raised.
+        """
+        try:
+            files = self._changed_paths(branch)
+            record = getattr(self.gateway, "record_actual_files", None)
+            if callable(record):
+                record(external_id, files)
+        except Exception as error:  # noqa: BLE001 - a failed record never ends a delivery
+            self._emit(
+                {
+                    "event_type": "delivery.actual_files_failed",
+                    "task_id": f"t-{external_id}",
+                    "external_id": external_id,
+                    "source": "dev-org",
+                    "occurred_at": datetime.now(UTC).isoformat(),
+                    "payload": {"branch": branch, "error": str(error)},
+                }
+            )
 
     def _release_partial_if_capable(  # noqa: PLR0913 - the release's five facts plus the run identity
         self,

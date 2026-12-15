@@ -187,9 +187,18 @@ def set_actual_files(body: str, files: object) -> str:
     ``files`` is a sequence of file path strings; each becomes its own
     bullet. With no files the section is dropped, so a delivery that changed
     nothing leaves no stale claim. The function is pure: it returns the new
-    body and never rewrites the issue itself.
+    body and never rewrites the issue itself. Idempotent: a body that already
+    lists exactly these files is returned unchanged, so a delivery that opens
+    or updates its pull request repeatedly never rewrites a stable issue.
     """
     names = sorted({str(f) for f in files if str(f).strip()})
+    wanted = frozenset(names)
+    # Idempotent: a body that already lists exactly these files is returned
+    # unchanged, so a later delivery that changed nothing (or re-runs with the
+    # same recorded files) never rewrites the issue. Equality is on the file
+    # set, not the formatting, so a stable section is left exactly as written.
+    if actual_files(body) == wanted:
+        return body
     lines = body.splitlines()
     kept: list[str] = []
     skipping = False

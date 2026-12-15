@@ -13,6 +13,7 @@ import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from dev_org.core.board import set_actual_files
 from dev_org.gateway.protocol import MergeAdapter, PartialReleaseAdapter
 from dev_org.policy.engine import MERGE
 
@@ -336,3 +337,21 @@ class GatewayService:
     def update_status(self, *, external_id: str, fields: dict[str, object]) -> None:
         """Update only the owned fields of an issue, preserving user priority."""
         self.board.update_issue(external_id, fields)
+
+    def record_actual_files(self, external_id: str, files: object) -> None:
+        """Write the files a delivery actually changed into the issue (t-GH-544).
+
+        The runner calls this after a delivery opens or updates its pull
+        request, naming the files its branch changed. They are written into
+        the issue's own body as a ``## Actual files`` section, replacing an
+        older one and leaving ``## Expected files`` as written, so the overlap
+        check between lanes reads the truth, not the pre-work guess. Reads the
+        issue, recomposes the body through the shared pure writer, and updates
+        the issue; a failure anywhere is the runner's to log, and this method
+        has no side effect on the delivery itself.
+        """
+        current = self.board.read_issue(external_id)
+        body = str(current.get("body") or "")
+        updated = set_actual_files(body, files)
+        if updated != body:
+            self.board.update_issue(external_id, {"body": updated})

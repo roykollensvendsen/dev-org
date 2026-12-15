@@ -31,7 +31,7 @@ from dev_org.commands import health as health_mod
 from dev_org.commands import status as status_mod
 from dev_org.core import delivery as delivery_module
 from dev_org.core import lifecycle
-from dev_org.core.board import BoardIssue
+from dev_org.core.board import BoardIssue, actual_files, expected_files, set_actual_files
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import (
     LABEL_NEEDS_SPLIT,
@@ -111,9 +111,10 @@ class FakeGit:
 class FakeBoard:
     """A board double with one issue."""
 
-    def __init__(self, *, title: str) -> None:
+    def __init__(self, *, title: str, body: str = "Improve the docs.") -> None:
         """Start with one issue."""
         self.title = title
+        self.body = body
 
     def fetch_changes(self) -> list[dict[str, object]]:
         """No changes; reads go through read_issue."""
@@ -121,11 +122,13 @@ class FakeBoard:
 
     def read_issue(self, external_id: str) -> dict[str, object]:
         """Return the issue's fields."""
-        return {"external_id": external_id, "title": self.title, "body": "Improve the docs."}
+        return {"external_id": external_id, "title": self.title, "body": self.body}
 
     def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
-        """Record the board update (unused by the runner)."""
-        del external_id, fields
+        """Record the board update in the double's own body."""
+        del external_id
+        if "body" in fields:
+            self.body = str(fields["body"])
 
 
 class LabeledBoard(FakeBoard):
@@ -183,6 +186,12 @@ class FakeGateway:
     def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
         """Update the issue through the board double."""
         self.board.update_issue(external_id, fields)
+
+    def record_actual_files(self, external_id: str, files: object) -> None:
+        """Mirror the gateway service: recompose the body and write it."""
+        current = self.board.read_issue(external_id)
+        body = set_actual_files(str(current.get("body") or ""), files)
+        self.board.update_issue(external_id, {"body": body})
 
 
 class FakeEngine:
@@ -3950,3 +3959,40 @@ def test_the_intent_drops_the_jargon_the_gate_refuses() -> None:
         assert not pattern.search(plain), plain
     assert "`" not in plain
     assert "the delivery rules" in plain
+
+
+def test_a_delivery_records_its_actual_files_in_the_issue(workspace: pathlib.Path) -> None:
+    """AC1: after opening a PR, the issue's body lists the files it changed.
+
+    The FakeEngine writes ``docs/delivery-proof.md`` and commits it, so the
+    delivery's branch actually changes that one file. The runner must write
+    it into the issue as a ``## Actual files`` section so an overlap check
+    between lanes reads the truth, not the pre-work guess.
+    """
+    runner, _git = _make_runner(workspace)
+
+    runner.deliver(external_id="GH-77")
+
+    body = runner.gateway.board.body  # type: ignore[attr-defined]
+    # The FakeBoard started with "Improve the docs."; the delivery wrote the
+    # one file its branch changed as a new ``## Actual files`` section.
+    assert actual_files(body) == frozenset({"docs/delivery-proof.md"})
+    assert expected_files(body) == frozenset()
+
+
+def test_a_failed_actual_files_write_never_ends_the_delivery(workspace: pathlib.Path) -> None:
+    """The record is best-effort: a failing gateway does not fail the delivery.
+
+    The write must be logged, never raised, so a gateway that cannot record
+    the files still delivers successfully.
+    """
+    runner, _git = _make_runner(workspace)
+
+    def _boom(*_args: object, **_kwargs: object) -> None:
+        msg = "the write failed"
+        raise RuntimeError(msg)
+
+    runner.gateway.record_actual_files = _boom  # type: ignore[attr-defined]
+
+    result = runner.deliver(external_id="GH-77")
+    assert result["pr"] == "PR-1"  # the delivery still opened its PR
