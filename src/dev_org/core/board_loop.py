@@ -110,6 +110,13 @@ from dev_org.core.board import (
 )
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.delivery import DeliveryRefusedError
+from dev_org.core.limits import (
+    DeliveryRequirements,
+    MachineResources,
+    Placement,
+    capacity_lanes,
+    places,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -267,6 +274,8 @@ class BoardLoop:
         held_issues: Callable[[], Mapping[str, str]] | None = None,
         check_checkout: Callable[[], CheckoutStatus | None] | None = None,
         max_concurrent: int = 2,
+        capacity: Callable[[], MachineResources] | None = None,
+        requirements: DeliveryRequirements | None = None,
         post_delivery: Callable[[object], object] | None = None,
         measure_delivery: Callable[[BoardIssue], object] | None = None,
         tmux_tick: Callable[[], None] | None = None,
@@ -428,6 +437,26 @@ class BoardLoop:
         self.held_issues = held_issues
         self.check_checkout = check_checkout
         self.max_concurrent = max_concurrent
+        #: The caller's machine measurement (t-GH-352): a callable that
+        #: returns the machine's cores, free memory and free disk as
+        #: :class:`MachineResources`. ``None`` (the default) means the loop
+        #: never limits its lanes by the machine and runs up to
+        #: ``max_concurrent`` as before. The measurement itself lives outside
+        #: the core (ADR-DEV-011); the loop knows only the counts.
+        self.capacity = capacity
+        #: The minimum resources one delivery needs at once (t-GH-352). A
+        #: caller that knows what one delivery on its machines really needs
+        #: supplies these; the default floor is one test worker and half a
+        #: gigabyte of memory and of disk.
+        self.requirements = requirements or DeliveryRequirements.defaults()
+        #: The last measured machine placement (t-GH-352), or None before the
+        #: first measurement. The loop measures once at start and again before
+        #: each pick, so a machine that fills up mid-run stops starting lanes.
+        self._placement: Placement | None = None
+        #: The last measured machine resources (t-GH-352), kept so a
+        #: ``loop.no_place`` event can name how much of the short resource is
+        #: free. None before the first measurement, like ``_placement``.
+        self._capacity_resources: MachineResources | None = None
         self.post_delivery = post_delivery
         self.measure_delivery = measure_delivery
         self.tmux_tick = tmux_tick
@@ -1193,11 +1222,17 @@ class BoardLoop:
         self._refuse_stale_checkout()
         if self.reconcile is not None:
             self.reconcile(dry_run)
+        # At start the loop measures the machine once (t-GH-352): a machine
+        # too small for two binds the lanes below ``running_at_once`` before
+        # any look, so the loop's start line names the count it will run as
+        # the effective at-once number (the tighter of the machine's places
+        # and the configured count).
+        self._measure_capacity()
         if self.log is not None and not dry_run:
             self.log.recover()
             self.log.started(
                 interval_s=int(interval_s),
-                running_at_once=self.max_concurrent,
+                running_at_once=self._lanes(),
                 started_by="dev-org",
             )
         deliveries = 0
@@ -1268,6 +1303,17 @@ class BoardLoop:
             self._write_idle(candidates)
             self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
             return 0
+        # Before this pick the loop measures the machine again (t-GH-352): a
+        # machine too small for two, or one that filled up while deliveries
+        # ran, binds the lanes below ``max_concurrent``. When the configured
+        # count is not the tightest bound and the machine is already full,
+        # the pick finds no free place: it starts nothing, writes
+        # ``loop.no_place`` naming the short resource and how much is free,
+        # and leaves the issue ready for the next look (AC2).
+        self._measure_capacity()
+        if self._machine_binds() and len(self._threads) >= self._lanes():
+            self._emit_no_place(chosen)
+            return 0
         if len(self._threads) >= self.max_concurrent:
             self._emit(
                 "loop.skipped",
@@ -1285,6 +1331,79 @@ class BoardLoop:
         number, files = self._record_pick(chosen, lane=lane)
         self._start_lane(lane, chosen, number=number, files=files)
         return 1
+
+    def _measure_capacity(self) -> Placement | None:
+        """Measure the machine afresh and return its placement, or None when no machine is wired.
+
+        The caller's ``capacity`` callable answers the machine's cores, free
+        memory and free disk; the core turns those counts into a
+        :class:`Placement` with the pure :func:`places` (t-GH-352). A raising
+        or absent measurement is treated as no measurement: the loop keeps
+        its last known placement, and a loop with no machine to measure runs
+        up to ``max_concurrent`` as before.
+        """
+        if self.capacity is None:
+            return None
+        try:
+            resources = self.capacity()
+        except Exception:  # noqa: BLE001 - a failed measurement never fails the loop
+            return self._placement
+        if not isinstance(resources, MachineResources):
+            return self._placement
+        self._capacity_resources = resources
+        self._placement = places(resources, self.requirements)
+        return self._placement
+
+    def _lanes(self) -> int:
+        """The lanes the loop opens: the machine's places, capped, at least one.
+
+        The loop delivers at most ``min(max_concurrent, places)`` at once,
+        never fewer than one (t-GH-352): a machine that fits one delivery
+        still runs its one lane rather than none. With no machine measured
+        this is ``max_concurrent`` — the loop opens its configured window.
+        """
+        placement = self._placement
+        if placement is None:
+            return self.max_concurrent
+        return capacity_lanes(placement, self.max_concurrent)
+
+    def _machine_binds(self) -> bool:
+        """Whether the machine, not the configured count, is the tightest bound.
+
+        True only when a machine is measured and its places cap the lanes
+        below ``max_concurrent``: then a full window is a *resource* full,
+        reported as ``loop.no_place``, rather than the ordinary configured
+        full the existing skip line reports.
+        """
+        placement = self._placement
+        return placement is not None and placement.places < self.max_concurrent
+
+    def _emit_no_place(self, chosen: BoardIssue) -> None:
+        """Write ``loop.no_place`` for a pick with no free place on the machine.
+
+        Names the short resource and how much of it is free, so the operator
+        sees on the trace which resource set the count and where the machine
+        stands. The issue is not recorded as started, so it stays ready for
+        the next look (t-GH-352 AC2).
+        """
+        placement = self._placement
+        limiting = "cores" if placement is None else placement.limiting
+        resources = self._capacity_resources
+        if resources is None or limiting == "cores":
+            free = resources.cores if resources is not None else self._lanes()
+        elif limiting == "memory":
+            free = resources.free_memory_bytes
+        else:
+            free = resources.free_disk_bytes
+        self._emit(
+            "loop.no_place",
+            {
+                "external_id": chosen.external_id,
+                "title": chosen.title,
+                "limiting": limiting,
+                "free": free,
+            },
+        )
 
     def _tick_tmux(self) -> None:
         """Run the caller-wired tmux reconcile once per cycle, best-effort.
