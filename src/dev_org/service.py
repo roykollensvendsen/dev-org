@@ -486,6 +486,7 @@ _LOGGED_PROJECT = "roykollensvendsen/dev-org"
 _LOG_EVENT_MAP: dict[str, str] = {
     "loop.picked": "delivery.picked",
     "loop.failed": "delivery.finished",
+    "delivery.ended": "delivery.finished",
     "pr.opened": "pr.opened",
     "pr.checks": "pr.checks",
     "pr.merged": "pr.merged",
@@ -554,6 +555,41 @@ def _log_record_for(record: dict[str, object]) -> LogRecord | None:  # noqa: C90
             occurred_at=at,
             text=title,
             details=(f"why: priority {priority}, ready, depends on nothing open",),
+        )
+    if target == "delivery.finished" and event_type == "delivery.ended":
+        # The delivery's own one ``delivery.ended`` line (t-GH-851): every way a
+        # delivery ended is journaled here in plain words, carrying the step, the
+        # reason, the attempt and the PR (or that none was opened). The log page
+        # draws it as one ``delivery.finished`` line naming the reason and, when
+        # there is a pull request, that PR — so the watch shows that the delivery
+        # gave up and, when it got further, what it left.
+        reason = payload.get("reason")
+        if not isinstance(reason, str) or not reason:
+            reason = "delivery ended"
+        pr = payload.get("pr")
+        step = payload.get("step")
+        attempt = payload.get("attempt")
+        details: list[str] = []
+        if isinstance(pr, int):
+            details.append(f"pull request #{pr}")
+        if isinstance(step, str) and step:
+            details.append(f"stopped at {step}")
+        return make_record(
+            "delivery.finished",
+            _LOGGED_PROJECT,
+            {
+                "outcome": "done" if payload.get("pr_opened") is True or pr is not None else "failed",
+                "reason": reason,
+                "duration_s": None,
+                "used": {"engine_s": None, "tokens": None, "money": None},
+                "kept": None,
+                "next": None,
+            },
+            issue=issue,
+            attempt=int(attempt) if isinstance(attempt, int) else None,
+            occurred_at=at,
+            details=tuple(details),
+            claimed=("used",),
         )
     if target == "delivery.finished":
         reason = payload.get("reason")
@@ -3900,21 +3936,29 @@ def _journal_delivery_ended(
     shared checkout, a runner failure, a lease held by another worker — used to
     reach only the delivery process's stdout, which the night watch's rotated
     log lost (2026-12-13: #754 and #284 died with result 1 and nothing said
-    why; on 2026-12-14 the same silence hid the lost checkout). The entry
-    journals the reason as the same ``loop.failed`` record the loop itself
-    writes, so ``follow`` and the watch show it; ``why`` and ``next_step`` ride
-    along when the failure is one an operator can act on (the t-GH-615
-    diagnosis shape).
+    why; on 2026-12-14 the same silence hid the lost checkout). Today the
+    entry writes the reason as the same ``delivery.ended`` event the runner
+    writes for an in-run end (t-GH-851), so every way a delivery ends names
+    the step, the reason and that no pull request was opened, and ``follow``
+    shows it as one line. ``why`` and ``next_step`` ride along when the
+    failure is one an operator can act on (the t-GH-615 diagnosis shape).
     """
     number = str(external_id or "").removeprefix("GH-")
     task_id = f"t-GH-{number}" if number else ""
-    payload: dict[str, object] = {"external_id": external_id, "error": reason}
+    payload: dict[str, object] = {
+        "issue": external_id,
+        "attempt": 1,
+        "step": "start",
+        "reason": reason,
+        "pr": None,
+        "pr_opened": False,
+    }
     if why is not None:
         payload["why"] = why
     if next_step is not None:
         payload["next"] = next_step
     record: dict[str, object] = {
-        "event_type": "loop.failed",
+        "event_type": "delivery.ended",
         "task_id": task_id,
         "title": external_id,
         "source": "dev-org-loop",
@@ -3977,7 +4021,12 @@ def _refused_exit(refusal: DeliveryRefusedError) -> int:
     return 1
 
 
-def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns every refusal before the run
+def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns every refusal before the run
+    args: argparse.Namespace,
+    *,
+    external_id: str,
+    _delivered: Callable[[dict[str, object]], None] | None = None,
+) -> int:
     """Shared delivery setup and run; the exit code."""
     # The delivery/merge/publish surface is the operator's hub mandate (issue
     # #211): a session or node context that attempts it is refused before any
@@ -4254,11 +4303,10 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         # retryable on the board (a genuine retry, not a concurrent duplicate).
         journal.release(claim_key)
         cause = str(error)
-        # A delivery that ends without a pull request writes its reason to the
-        # trace here, so follow, status and the watch see it even when the
-        # delivery process's own stdout was lost (t-GH-848: on 2026-12-14 the
-        # lost checkout ended every delivery with a line that reached nobody).
-        _journal_delivery_ended(external_id, cause)
+        # The runner itself writes the one ``delivery.ended`` event on this path
+        # (t-GH-851), so the reason reaches follow and the watch even when the
+        # delivery process's own stdout was lost; nothing extra is journaled here
+        # to avoid a second ending line. Only the operator's shell output follows.
         if cause.lower().startswith("model unknown"):
             # CLI-R7: what is wrong, the cause, and one step. The model is
             # the one thing the operator can change for the next run.
@@ -4273,13 +4321,15 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         # A failure that is not a DeliveryError (e.g. a gateway RuntimeError
         # on open_pr) must still release the durable lease, or the issue is
         # stuck on the board — a retry is refused as "already started by
-        # another worker" (issue #190). Release, surface, and fail. The reason
-        # is journaled so the trace keeps it past the stdout log.
+        # another worker" (issue #190). Release, surface, and fail. The runner
+        # wrote ``delivery.ended`` for this end, so the trace keeps it past the
+        # stdout log; only the operator's line follows here.
         journal.release(claim_key)
-        _journal_delivery_ended(external_id, str(error))
         print(f"dev-org deliver: {error}")  # noqa: T201
         return 1
     print(f"dev-org deliver: {result['external_id']} -> PR #{result['pr']} on {result['branch']}")  # noqa: T201
+    if _delivered is not None:
+        _delivered(result)
     return 0
 
 
@@ -4748,7 +4798,16 @@ def _start_once_default(args: argparse.Namespace) -> int:
     print("dev-org start: the loop looked once and stopped")  # noqa: T201
 
     def deliver(issue: BoardIssue) -> object:
-        return _run_delivery(args, external_id=f"GH-{issue.external_id}")
+        # The loop's ``loop.delivered`` names the pull request when one was
+        # opened (t-GH-851 AC3): return the runner's result so the loop reads
+        # the PR off it, while ``_run_delivery`` keeps its exit-code contract.
+        holder: list[object] = []
+
+        def _capture(result: dict[str, object]) -> None:
+            holder.append(result)
+
+        code = _run_delivery(args, external_id=f"GH-{issue.external_id}", _delivered=_capture)
+        return holder[0] if holder else code
 
     # The number of deliveries that run at once is a ``[limits]`` setting
     # (DEL-R11); an explicit ``--max-concurrent`` overrides it, and a bad
