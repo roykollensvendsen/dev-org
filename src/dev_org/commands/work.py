@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, service
+from dev_org.commands import evidence_split
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.limits import LimitsError
 
@@ -244,8 +245,9 @@ def work(args: argparse.Namespace) -> int:
         tmux_tick=service._tmux_tick,
         merge_pass=service._loop_merge_pass(args.repo),
         blockage_check=service._loop_blockage_check(args.repo),
-        propose_splits=service._loop_propose_splits(args.repo),
-        flag_unfinished=service._loop_flag_unfinished(args.repo),
+        propose_splits=evidence_split.both_split_steps(
+            service._loop_propose_splits(args.repo), evidence_split.loop_flag_unfinished(args.repo)
+        ),
         escalate=service._loop_escalate(args.repo),
         writing_code=_loop_writing_code,
     )

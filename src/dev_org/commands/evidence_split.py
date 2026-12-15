@@ -1,0 +1,102 @@
+"""Wire the evidence split step into the work loop (t-GH-909).
+
+The core decides when an issue that ended unfinished twice is asked for a
+split (:mod:`dev_org.core.split_evidence`); this module reads the delivery
+trace and the board for it, as :mod:`dev_org.service` does for the
+count-based split step. It sits outside the service so that file does not
+grow, and the loop sees one anonymous split step that runs both.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from dev_org import service
+from dev_org.core import split_evidence
+from dev_org.gateway.github import GitHubAdapter
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Callable
+
+
+def loop_flag_unfinished(repo: str) -> Callable[[], str]:
+    """The loop's evidence-based split step: ask after two unfinished ends.
+
+    Each round, before a pick, dev-org reads its own trace for how each open
+    delivery has ended. An issue whose last two deliveries both ended
+    unfinished -- the work still in a draft -- gets ``needs:split``, its
+    ready label taken off, and one ``split`` note, so the loop does not pick
+    it a third time. A missing App credential skips the step with a
+    one-line reason; an unreadable board raises, and the loop journals it.
+    """
+
+    def _pass() -> str:
+        app_id = service._read_key("GITHUB_APP_ID")
+        if not app_id or not service.PEM_FILE.exists():
+            return "evidence split skipped: the GitHub App id or key is missing"
+        adapter = GitHubAdapter(app_id=int(app_id), private_key_path=service.PEM_FILE, repo=repo)
+        issues = service._fetch_open_issues(repo)
+        flags = split_evidence.flag_split_on_evidence(adapter, issues, endings=delivery_ending_evidence())
+        if not flags:
+            return "no issue ended unfinished twice"
+        return "; ".join(f"#{flag.external_id} {flag.status}" for flag in flags)
+
+    return _pass
+
+
+def delivery_ending_evidence(
+    trace: pathlib.Path | None = None,
+) -> dict[str, list[split_evidence.AttemptEnding]]:
+    """How each issue's deliveries ended, read from dev-org's own trace.
+
+    Reads every ``delivery.ended`` record (the one event every way a delivery
+    can end reaches) and, newest last, builds one ending per issue. An ending
+    is unfinished when the delivery left the work in a draft or a partial;
+    the record may also name the criteria still unmet (``unmet``) and those
+    only the owner can reach (``owner_run``). It is finished when it opened a
+    ready pull request; a failure before any pull request is skipped, as it
+    says nothing about size.
+    """
+    records = service._read_trace_records(trace or service.CONFIG_DIR / "follow.jsonl")
+    endings: dict[str, list[split_evidence.AttemptEnding]] = {}
+    for record in records:
+        external_id = str(record.get("external_id") or "")
+        if record.get("event_type") != "delivery.ended" or not external_id.isdigit():
+            continue
+        payload = record.get("payload")
+        facts = payload if isinstance(payload, dict) else {}
+        unfinished = bool(facts.get("draft")) or bool(facts.get("partial"))
+        if not unfinished and not facts.get("pr_opened"):
+            continue
+        ending = split_evidence.AttemptEnding(
+            finished=not unfinished, unmet=_ints(facts.get("unmet")), owner_run=_ints(facts.get("owner_run"))
+        )
+        endings.setdefault(external_id, []).append(ending)
+    return endings
+
+
+def _ints(value: object) -> tuple[int, ...]:
+    """A JSON list of ints; anything else reads as empty."""
+    if not isinstance(value, list):
+        return ()
+    return tuple(item for item in value if isinstance(item, int))
+
+
+def both_split_steps(
+    size_step: Callable[[], object], evidence_step: Callable[[], object]
+) -> Callable[[], str]:
+    """One split step for the loop that runs the size step, then the evidence step.
+
+    The evidence step runs even when the size step raises; the first raise
+    then reaches the loop, which journals it and carries on.
+    """
+
+    def _pass() -> str:
+        try:
+            size = size_step()
+        finally:
+            evidence = evidence_step()
+        return f"{size}; {evidence}"
+
+    return _pass
