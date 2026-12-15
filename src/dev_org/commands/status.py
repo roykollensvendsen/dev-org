@@ -212,6 +212,23 @@ def _lane_facts(
     return live, lane, agent, node, model, pr
 
 
+def _settle(store: Store | None, attempt: Attempt, *, now: datetime) -> tuple[Attempt, bool]:
+    """A running attempt as it really stands, and whether its session answers.
+
+    An attempt past its claim whose session does not answer is written as
+    ended ("died, no ending recorded", GH-990). When the log cannot say (no
+    store, or no events recorded), it answers while its claim holds.
+    """
+    if store is None:
+        return attempt, True
+    try:
+        events = store.events_for_attempt(attempt.id)
+    except Exception:  # noqa: BLE001 - an unreadable log keeps the historical reading
+        return attempt, True
+    answers = service.attempt_answers(events, now) if events else service.attempt_claim_live(attempt, now)
+    return service.settle_dead_attempt(store, attempt, now=now, answers=answers), answers
+
+
 # --------------------------------------------------------------------------
 # The classification: every open issue that is not an epic in one block
 # --------------------------------------------------------------------------
@@ -247,8 +264,13 @@ def _classify(issues: list[BoardIssue], store: Store | None, *, now: datetime) -
         if kind is not None:
             blocks["needs_you"].append((issue, attempt, kind))
         elif attempt is not None and attempt.status == "running":
+            attempt, answers = _settle(store, attempt, now=now)
+            if attempt.status != "running":
+                # Past its claim with nothing alive: written as ended (GH-990).
+                blocks["next"].append((issue, attempt, "died"))
+                continue
             live, _lane, _agent, _node, _model, _pr = _lane_facts(store, attempt)
-            if not live:
+            if not live or not service.attempt_running(attempt, now=now, answers=answers):
                 # A stale session a restart left behind: the newest lifecycle
                 # marker closed it, so it is not a running lane (t-GH-607). It
                 # waits in NEXT for a pick, never counted as running capacity.
@@ -366,6 +388,8 @@ def _mark_of(state: str) -> str:
         return "needs you"
     if state == "stale":
         return "waiting"
+    if state == "died":
+        return "failed"
     return state
 
 
@@ -496,6 +520,8 @@ def _state_line(issue: BoardIssue, attempt: Attempt | None, state: str, view: _V
         return _in_flight_line(attempt, state, now=view.now)
     if state == "stale":
         return "stale session: not a running lane, left by a restart"
+    if state == "died":
+        return service.DIED_NO_ENDING
     if state in ("running", "quiet"):
         _live, lane, agent, node, model, pr = _lane_facts(view.store, attempt)
         return _in_flight_line(
