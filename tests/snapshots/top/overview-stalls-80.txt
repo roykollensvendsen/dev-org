@@ -3,12 +3,13 @@
 
 ─ Project hubs ─────────────────────────────────────────────────────────────────
 project hub             lanes           flow today                      you
-[● dev-org               0/4             ○1 ●0 ✗2 ✓0                     —]
+>● dev-org               0/4             ○1 ●0 ✗2 ✓0                     —
   4 failed in a row · ⏸ loop paused
 
 ─ Places ───────────────────────────────────────────────────────────────────────
 place                   lanes busy              spent of cap
 remote›srv-1            1/2                     $2.00 of $20
 
+filter: none   0 clears
 = dev-org status (the same on its own)
-enter open board  ↑↓ pick  r read again  q quit
+enter open  ↑↓ pick  ⇥⇧⇥ move  p/P project  l/L place  0 clear  r read  q quit

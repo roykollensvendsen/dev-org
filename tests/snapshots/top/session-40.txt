@@ -8,5 +8,6 @@ node     srv-1
 model    opus
 pr       801
 
+[36mfilter: none   0 clears[0m
 [1m= dev-org session 744[0m[90m (the same on its…[0m
-[93mesc[0m back  [93mr[0m read again  [93mq[0m quit
+esc  p/P  l/L  0  r  q
