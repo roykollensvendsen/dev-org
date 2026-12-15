@@ -35,6 +35,27 @@ def test_the_group_job_runs_every_group_of_a_fixed_split() -> None:
     assert "DEVORG_TEST_GROUP: ${{ matrix.group }}" in job
 
 
+def test_the_split_reads_a_committed_durations_file() -> None:
+    """The balance the split needs comes from a measured, committed file.
+
+    The group jobs run `dev-org check` with pytest-split enabled; the split
+    would still work without the durations file (pytest-split assumes an
+    average for an unknown test), but the balance that makes the groups equal
+    comes from the measured file. Keeping it in the repository and the plugin
+    in the dev tooling is what this test pins.
+    """
+    assert (ROOT / ".test_durations").is_file()
+    pyproject = (ROOT / "pyproject.toml").read_text()
+    assert "pytest-split" in pyproject
+
+
+def test_the_guide_says_how_to_refresh_the_durations_file() -> None:
+    """A contributor must be able to re-measure when the suite's shape shifts."""
+    guide = (ROOT / "CONTRIBUTING.md").read_text()
+    assert ".test_durations" in guide
+    assert "--store-durations" in guide
+
+
 def test_each_group_makes_dev_org_check_run_only_its_share() -> None:
     """The delivered check command runs, limited to the named group."""
     job = _job("checks")
