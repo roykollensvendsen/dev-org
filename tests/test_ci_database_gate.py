@@ -44,6 +44,18 @@ def test_the_backup_tests_get_the_service_container() -> None:
     assert "DEVORG_PG_CONTAINER" in _checks_job()
 
 
+def test_the_suite_runs_shuffled_with_a_replayable_seed() -> None:
+    """The whole suite runs randomly and prints the seed for a replay.
+
+    A test that passes only because an earlier one left state behind fails here,
+    and the exact run is replayable as ``pytest --randomly-seed=N`` (t-GH-836).
+    """
+    job = _checks_job()
+    assert "-p randomly" in job
+    assert "-n auto" in job
+    assert "PYTEST_ADDOPTS" in job
+
+
 def test_the_deferred_list_no_longer_waits_for_the_lockfile() -> None:
     """The lockfile is committed and used, so that deferred row is done."""
     deferred = (ROOT / "decisions/deferred.md").read_text()
