@@ -81,6 +81,26 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             item.add_marker(skip)
 
 
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Print the pytest-randomly seed on the controller, so it lands in the log.
+
+    pytest-randomly shuffles the suite and reports its seed through the report
+    header; ``-q`` (which the CI step and ``dev-org check`` run) suppresses that
+    header, so the seed never reached the log and a failure could not be
+    replayed. The seed is printed here, before any test, on the controller
+    alone (a worker carries ``workerinput``), so a shuffle that fails in a run
+    is reproducible as ``pytest --randomly-seed=N`` (t-GH-836).
+    """
+    if getattr(session.config, "option", None) is None:
+        return
+    if hasattr(session.config, "workerinput"):
+        return  # each worker reads the controller's seed; only the controller prints
+    seed = getattr(session.config.option, "randomly_seed", None)
+    if seed is None:
+        return  # pytest-randomly not active (e.g. a docs-only subset); nothing to replay
+    print(f"\nUsing --randomly-seed={seed}")  # noqa: T201
+
+
 @pytest.fixture(autouse=True)
 def the_machine_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Fail a test that reaches a helper which changes the machine, instead of letting it.

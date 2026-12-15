@@ -86,6 +86,13 @@ def check(args: argparse.Namespace) -> int:
                     why=f"the gate `{gate}` exited {result.returncode}",
                     next_step="read the gate's output above",
                 )
+            # A captured gate's output is discarded on success, but the seed the
+            # suite prints is what replays a shuffle that later fails: without
+            # it, "pytest --randomly-seed=N" has no N. Echo just that line so
+            # the CI log and a delivery's report carry it (t-GH-836).
+            seed_line = _captured_seed(result.stdout)
+            if seed_line:
+                print(seed_line)  # noqa: T201
         print("All checks passed!")  # noqa: T201
         return 0
     finally:
@@ -96,6 +103,15 @@ def check(args: argparse.Namespace) -> int:
 #: How many lines of a failed gate's output the check prints: enough for
 #: pytest's short summary of failed tests, small enough for a PR body.
 _FAILURE_LINES = 40
+
+
+def _captured_seed(stdout: str) -> str:
+    """The ``Using --randomly-seed=N`` line a passed pytest gate would hide."""
+    for line in stdout.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("Using --randomly-seed="):
+            return stripped
+    return ""
 
 
 def _failure_text(gate: str, stdout: str, stderr: str) -> str:
