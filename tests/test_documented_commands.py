@@ -59,6 +59,34 @@ REPO_LIVE = "roykollensvendsen/dev-org"
 COMMAND_TIMEOUT_S = 180.0
 
 
+# A Unix socket's path holds at most 107 bytes, and tmux puts its socket at
+# <TMUX_TMPDIR>/tmux-<uid>/default. A delivery's checks set TMPDIR deep inside
+# its own work folder (t-GH-823), so under a long branch name the throwaway
+# server's socket ran past the limit and `dev-org attach` failed with "File
+# name too long" (15 December). tmux gets its own short folder instead: it
+# holds one socket, and it is removed when the test ends.
+_SOCKET_PATH_MAX = 107
+
+
+def _short_tmux_dir() -> tempfile.TemporaryDirectory[str]:
+    return tempfile.TemporaryDirectory(prefix="dt-", dir="/tmp")
+
+
+def test_the_throwaway_tmux_socket_fits_under_a_long_scratch_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    deep = tmp_path / ("x" * 120)
+    deep.mkdir()
+    monkeypatch.setenv("TMPDIR", str(deep))
+    tempfile.tempdir = None
+    try:
+        with _short_tmux_dir() as tmux_dir:
+            socket = str(pathlib.Path(tmux_dir) / "tmux-4294967295" / "default")
+            assert len(socket.encode()) <= _SOCKET_PATH_MAX
+    finally:
+        tempfile.tempdir = None
+
+
 def _kill_process_group(pid: int) -> None:
     """Kill `pid`'s whole process group, ignoring a group that is already gone.
 
@@ -200,7 +228,7 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
         )
     )
     if isolated:
-        with tempfile.TemporaryDirectory() as isolated_home:
+        with tempfile.TemporaryDirectory() as isolated_home, _short_tmux_dir() as tmux_dir:
             # `dev-org tmux` talks to the tmux server on the default socket
             # (/tmp/tmux-<uid>/default), which is shared by every process of
             # this user — including the operator's own tmux and a live
@@ -214,7 +242,7 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
             # names that server's socket, which tmux prefers over TMUX_TMPDIR.
             # Left in place it would send `tmux --apply` back to the shared
             # server, where it removes the sessions of deliveries in flight.
-            env = {**os.environ, "HOME": isolated_home, "TMUX_TMPDIR": isolated_home}
+            env = {**os.environ, "HOME": isolated_home, "TMUX_TMPDIR": tmux_dir}
             # A delivery's own sandbox sets DEVORG_*_DIR outright (they win over
             # XDG). The documented command under test must reach its own fresh
             # state folder and never the operator's (issue #216), so drop them.
