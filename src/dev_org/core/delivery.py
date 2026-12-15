@@ -1312,10 +1312,12 @@ class DeliveryRunner:
             )
         except DeliveryError as error:
             reason = str(error)
+            tag_note = self._keep_partial_tag(branch=branch, external_id=external_id)
             note = self._preserve_aborted_worktree(
                 branch=branch, task=task, attempt=attempt, external_id=external_id
             )
             self._emit_delivery_ended(external_id, reason=reason, step=self._step, pr=None, attempt=attempt)
+            note = " ".join(part for part in (tag_note, note) if part)
             if note:
                 message = f"{error} {note}"
                 raise DeliveryError(message) from None
@@ -1328,6 +1330,7 @@ class DeliveryRunner:
             # crash, and the delivery is re-raised as a plain DeliveryError so
             # the loop journals ``loop.failed`` and leaves the issue on the board.
             reason = f"the delivery ended without a completed PR: {error}"
+            self._keep_partial_tag(branch=branch, external_id=external_id)
             self._preserve_aborted_worktree(
                 branch=branch, task=task, attempt=attempt, external_id=external_id
             )
@@ -1440,7 +1443,10 @@ class DeliveryRunner:
         # engine (or the next attempt) reads the faults and rewrites, and
         # nothing is pushed.
         self._ensure_delivery_trailers(branch)
-        self._check_delivery_messages(branch)
+        # A message fault is mended, not fatal (issue #943): the engine gets
+        # the faults back once and rewrites the messages; only a fault that
+        # survives that one turn stops here.
+        self._mend_delivery_messages(branch, task=task, attempt=attempt, budget=engine_budget)
         self._push(branch=branch)
         verified_head = self._head(branch=branch)
         verification = self._verify(branch=branch)
@@ -1484,7 +1490,17 @@ class DeliveryRunner:
         # misplaced heading, no Made by: line, a tool's signature, a Risk part
         # the rules dropped) is refused here, before any pull request opens, so
         # a faulty body is never sent to GitHub.
-        self._check_pr_body(body=body)
+        body = self._mended_pr_body(
+            body,
+            external_id=external_id,
+            branch=branch,
+            title=title,
+            verification=verification,
+            verified_head=verified_head,
+            outcome=outcome,
+            task=task,
+            attempt=attempt,
+        )
         pr_number = self.gateway.open_pr(
             actor=DEV_ORG_ACTOR,
             task_id=task.id,
@@ -1924,12 +1940,68 @@ class DeliveryRunner:
         sent to GitHub. A fault prints one stderr line per problem and raises
         here, before anything opens.
         """
+        faults = self._pr_body_faults(body)
+        if not faults:
+            return
+        for line in faults:
+            print(line, file=sys.stderr)  # noqa: T201
+        detail = "the pull request body fails the pr-body check"
+        raise DeliveryError(detail)
+
+    def _mended_pr_body(  # noqa: PLR0913 - the body's evidence fields plus the run identity
+        self,
+        body: str,
+        *,
+        external_id: str,
+        branch: str,
+        title: str,
+        verification: dict[str, object],
+        verified_head: str,
+        outcome: AttemptOutcome,
+        task: Task,
+        attempt: Attempt,
+    ) -> str:
+        """A pull request body built from dev-org's own record alone (issue #943).
+
+        The engine's own words are what a script cannot vouch for, so a body
+        the pr-body check refused is rebuilt without them: the issue title,
+        the commits and the checks. A body that passes is returned as it
+        is; a rebuilt body that still fails refuses the delivery.
+        """
+        if not self._pr_body_faults(body):
+            return body
+        self._emit(
+            {
+                "event_type": "pr_body.rebuilt",
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {"branch": branch, "reason": "the engine's words failed the pr-body check"},
+            }
+        )
+        rebuilt = self._pr_body(
+            external_id=external_id,
+            branch=branch,
+            title=title,
+            report=None,
+            verification=verification,
+            verified_head=verified_head,
+            outcome=outcome,
+            budget_s=self.engine_budget_s,
+        )
+        self._check_pr_body(body=rebuilt)
+        return rebuilt
+
+    def _pr_body_faults(self, body: str) -> list[str]:
+        """The pr-body check's fault lines for ``body``; empty when it passes."""
         checkout = self._active_dir()
         script = checkout / "scripts" / "check_pr_body.py"
         if not script.exists():
             # The gate can only run where the host project carries it; without
             # the script there is nothing to run, so nothing is refused.
-            return
+            return []
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as handle:
             handle.write(body)
             file = handle.name
@@ -1946,12 +2018,9 @@ class DeliveryRunner:
             with suppress(OSError):
                 pathlib.Path(file).unlink()
         if done.returncode == 0:
-            return
-        for line in done.stdout.splitlines() + done.stderr.splitlines():
-            if line.strip():
-                print(line, file=sys.stderr)  # noqa: T201
-        detail = "the pull request body fails the pr-body check"
-        raise DeliveryError(detail)
+            return []
+        lines = [line for line in done.stdout.splitlines() + done.stderr.splitlines() if line.strip()]
+        return lines or ["the pr-body check refused the body"]
 
     def _read_engine_report(self) -> EngineReport | None:
         """The engine's report (GIT-R27), or None for no report.
@@ -2864,6 +2933,11 @@ class DeliveryRunner:
                     git_bin,
                     "filter-branch",
                     "-f",
+                    "--prune-empty",
+                    # A tool's cache folder is never part of a change (issue
+                    # #943): it is taken out of every delivery commit here.
+                    "--index-filter",
+                    _CACHE_FILTER,
                     "--msg-filter",
                     f"{sys.executable} {script}",
                     "--",
@@ -2929,6 +3003,16 @@ class DeliveryRunner:
         (before anything is pushed) so the engine or the next attempt reads
         the faults and rewrites the message. A clean range is silent.
         """
+        faults = self._delivery_message_faults(branch)
+        if not faults:
+            return
+        for fault in faults:
+            print(fault, file=sys.stderr)  # noqa: T201
+        detail = f"the delivery's commit messages fail the message table ({len(faults)} fault(s))"
+        raise DeliveryError(detail)
+
+    def _delivery_message_faults(self, branch: str) -> list[str]:
+        """Each message-table fault on the delivery commits, one line per fault."""
         base = "origin/main" if self._git("remote").strip() else "main"
         shas = self._git("log", "--format=%H", f"{base}..{branch}").splitlines()
         faults: list[str] = []
@@ -2940,12 +3024,69 @@ class DeliveryRunner:
                 f"{sha[:8]}: {fault}"
                 for fault in message_faults(message, changed_lines=changed_lines, file_names=tuple(names))
             )
+        return faults
+
+    def _mend_delivery_messages(self, branch: str, *, task: Task, attempt: Attempt, budget: int) -> None:
+        """Give the engine one turn to rewrite the commit messages the table refused (issue #943).
+
+        The engine wrote the messages and knows what each change is for, so it
+        rewrites them; dev-org only names the faults. A turn that fails is not
+        a new stop: the message check that follows decides.
+        """
+        faults = self._delivery_message_faults(branch)
         if not faults:
+            self._check_delivery_messages(branch)
             return
-        for fault in faults:
-            print(fault, file=sys.stderr)  # noqa: T201
-        detail = f"the delivery's commit messages fail the message table ({len(faults)} fault(s))"
-        raise DeliveryError(detail)
+        mandate = (
+            "The commit messages on this branch fail dev-org's message table. "
+            "Rewrite only the messages (git rebase with reword, or git commit "
+            "--amend for the last one); change no file. Keep every subject at "
+            f"most {_SUBJECT_LIMIT} characters. The faults:\n" + "\n".join(faults)
+        )
+        self._emit(
+            {
+                "event_type": "commit_messages.handed_back",
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": task.external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {"faults": faults},
+            }
+        )
+        with suppress(EngineError):
+            self.engine.deliver_issue(
+                task=task,
+                attempt=attempt,
+                mandate=mandate,
+                budget=f"{budget}s",
+                workspace=str(self._active_dir()),
+            )
+        self._ensure_delivery_trailers(branch)
+        self._check_delivery_messages(branch)
+
+    def _keep_partial_tag(self, *, branch: str, external_id: str) -> str:
+        """Tag the branch's committed work under ``partial/`` before its tree goes (issue #943).
+
+        Every stop removes the delivery's working copy; a commit only the
+        removed tree pointed at would be lost but for a person's hand. The
+        tag lives in the shared repository and, best-effort, on origin. A
+        branch with no commits of its own needs no tag; returns a note, or "".
+        """
+        try:
+            base = "origin/main" if self._git_at(self.workspace, "remote").strip() else "main"
+            ahead = self._git_at(self.workspace, "rev-list", "--count", f"{base}..{branch}").strip()
+            if not ahead or int(ahead) == 0:
+                return ""
+            moment = self._now().astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+            tag = f"partial/{external_id}/{moment}"
+            self._git_at(self.workspace, "tag", tag, branch)
+        except DeliveryError, ValueError:
+            return ""
+        with suppress(DeliveryError):
+            if self._git_at(self.workspace, "remote").strip():
+                self._git_at(self.workspace, "push", "origin", f"refs/tags/{tag}")
+        return f"committed work kept as tag {tag}."
 
     def _verify(self, *, branch: str) -> dict[str, object]:
         """Run the project's own documented checks on the branch; measured.
@@ -3533,6 +3674,11 @@ _CHANGELOG_RE = re.compile(r"^(changelog|changes|history|news)(\.[^/]*)?$", re.I
 #: The message table's stated limits (spec/surfaces/commits-and-pull-requests.md).
 _SLUG_LIMIT = 30  # a branch slug, and a body-triggering change, are both 30
 _SUBJECT_LIMIT = 72  # characters a subject may be at most
+#: Folders a tool writes while it runs; dev-org takes them out of every delivery commit (issue #943).
+NEVER_STAGED = (".mypy_cache", ".pytest_cache", ".ruff_cache", "__pycache__")
+_CACHE_FILTER = "git rm -r -q --cached --ignore-unmatch -- " + " ".join(
+    f"'*{name}/*'" for name in NEVER_STAGED
+)
 _LINE_LIMIT = 100  # characters any line may be at most
 _BODY_FIRST = 2  # the index where a message's body starts once subject and blank line are past
 _BODY_LINES = 30  # a change this large must carry a body
