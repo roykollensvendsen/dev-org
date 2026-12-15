@@ -64,6 +64,12 @@ Also check, whatever the conflict:
    to a branch of its own (`rescue/<issue>`) and open one pull request per
    issue, ending with `Closes #<issue>` and saying which draft or branch it
    rescues and how it was checked.
+6. Ask GitHub to merge it the moment it is green, in the same step:
+   `gh pr merge <n> --auto --rebase --delete-branch`. Close the draft it
+   replaces at once, pointing to it. Do not leave a green rescue waiting
+   for your next look: on 15 December three green rescues sat for up to an
+   hour while the supervisor did other work. Skip this only for a change to
+   continuous integration itself, which waits for the owner.
 
 ## What dev-org should do itself
 
