@@ -109,3 +109,19 @@ database.
   the profile gate lives at the entry composition root, not in the core.
 - Issues #211 (this), #210 (the normative text this implements), #208/#209 (the
   dispatch/communication primitives), #198 (epic).
+
+## Update (t-GH-270): the connection string lives in a mode-600 settings file
+
+Where the hub's DSN came from changed: a hard-coded `DEFAULT_HUB_DSN` with a
+readable password sat in `src/dev_org/profile.py`, and the same default sat in
+the test suite. On a rented cloud machine a password everyone can read is a
+real opening, so the default is gone. The store connection string is now
+resolved by `service._store_dsn()` in this order: an explicit `DEVORG_PG_DSN`
+in the environment (what CI and the durable-store tests set), then a mode-600
+settings file named in `dev_org.state.forms` (`~/.config/dev-org/store.dsn`).
+With neither set the store is simply unreachable — `doctor` and the views name
+the missing file and the command that writes it, and the store helpers return
+the same "down" fallback as an unreachable server. A settings-file connection
+string another user can read is refused with the same advice. The profile gate
+(`hub_credentialed`) is unchanged: it still opens the store only to a context
+with an explicit DSN or to the bare hub shell; only the DSN's *source* changed.
