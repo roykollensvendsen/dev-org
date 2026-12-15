@@ -17,149 +17,31 @@ lines, so snapshot tests render every screen without a terminal.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from dev_org import cli_view
 from dev_org.tui import health as health_view
+from dev_org.tui import model
+from dev_org.tui.model import (
+    LEVELS,
+    MACHINES,
+    SCREEN_TARGETS,
+    Key,
+    Top,
+    board_items,
+    on_pause_row,
+    pause,
+    picked_issue,
+    places_of,
+    project,
+    projects_of,
+)
 
-#: The four levels, outermost first.
-LEVELS = ("overview", "board", "issue", "session")
-
-#: The machine screen, reached one level in from the overview's health line.
-MACHINES = "machines"
-
-#: The blocks of the status document, in the order the board lists them.
-BOARD_BLOCKS = ("running", "checking", "next", "today")
-
-#: The order of attention on the board: what needs a hand comes first.
-ATTENTION = {"failed": 0, "needs you": 1, "quiet": 2, "partial": 3}
-
-
-@dataclass(frozen=True)
-class Key:
-    """One key on the key bar: what to press, what it does, the command behind it."""
-
-    key: str
-    does: str
-    command: str
-
-
-@dataclass(frozen=True)
-class Top:
-    """Where the operator stands: the level, and the row picked on each level."""
-
-    status: dict[str, object]
-    places: dict[str, object]
-    health: dict[str, object] = field(default_factory=dict)
-    depth: int = 0
-    screen: str | None = None
-    rows: tuple[int, ...] = (0, 0, 0, 0)
-    machines_row: int = 0
-    note: str = ""
-    quit: bool = field(default=False)
-
-    @property
-    def level(self) -> str:
-        """The name of the level the operator stands on, the machine screen included."""
-        return self.screen or LEVELS[self.depth]
-
-
-# -------------------------------------------------------------- the model
-
-
-def _body(document: dict[str, object]) -> dict[str, object]:
-    body = document.get("body", document)
-    return body if isinstance(body, dict) else {}
-
-
-def _dict(value: object) -> dict[str, object]:
-    return value if isinstance(value, dict) else {}
-
-
-def _list(value: object) -> list[dict[str, object]]:
-    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
-
-
-def project(top: Top) -> str:
-    """The project the status document is about."""
-    return str(_body(top.status).get("project") or "dev-org")
-
-
-def board_items(top: Top) -> list[dict[str, object]]:
-    """Every issue the status document names, needing a hand first, then by block."""
-    blocks = _dict(_body(top.status).get("blocks"))
-    seen: dict[object, dict[str, object]] = {}
-    for name in BOARD_BLOCKS:
-        for item in _list(_dict(blocks.get(name)).get("items")):
-            seen.setdefault(item.get("issue"), item)
-    for item in _list(_dict(_body(top.status).get("needs_you")).get("items")):
-        seen[item.get("issue")] = item
-    order = list(seen.values())
-    return sorted(order, key=lambda item: ATTENTION.get(str(item.get("state")), 9))
-
-
-def pause(top: Top) -> tuple[str, str] | None:
-    """Why the loop paused itself and what frees it, or None when it runs.
-
-    The health document names the pause; the status document's own loop
-    state counts too, so a pause shows even before health is read.
-    """
-    hub = health_view.hub_health(top.health)
-    if hub.paused:
-        return hub.pause, hub.pause_frees
-    loop = _dict(_body(top.status).get("loop"))
-    if loop.get("state") == "paused":
-        return str(loop.get("cause") or "the loop paused itself"), ""
-    return None
-
-
-def _pause_rows(top: Top) -> int:
-    """How many rows the board's flow holds before its issues: one for a pause."""
-    return 1 if pause(top) else 0
-
-
-def picked_issue(top: Top) -> dict[str, object] | None:
-    """The issue picked on the board, which the inner levels show.
-
-    A paused loop holds the board's first row, so the pause is picked first
-    and no issue is picked while it is.
-    """
-    items = board_items(top)
-    index = top.rows[1] - _pause_rows(top)
-    if not items or index < 0:
-        return None
-    return items[min(index, len(items) - 1)]
-
-
-def on_pause_row(top: Top) -> bool:
-    """Whether the board's picked row is the loop's pause."""
-    return top.level == "board" and _pause_rows(top) == 1 and top.rows[1] == 0
-
-
-def _counts(top: Top) -> dict[str, int]:
-    counts = {"running": 0, "needs you": 0, "failed": 0, "done": 0}
-    for item in board_items(top):
-        state = str(item.get("state"))
-        if state in counts:
-            counts[state] += 1
-    blocks = _dict(_body(top.status).get("blocks"))
-    today = _dict(blocks.get("today"))
-    counts["failed"] = max(counts["failed"], int(str(today.get("failed") or 0)))
-    return counts
-
+__all__ = ["LEVELS", "MACHINES", "Key", "Pen", "Top", "board_items", "draw", "key_bar", "keys_of", "press"]
+__all__ += ["picked_issue"]
 
 # -------------------------------------------------------------- the keys
-
-
-def _overview_rows() -> tuple[str, ...]:
-    """The rows the overview can stand on: the hub, then the stalls under it."""
-    return ("hub", "health")
-
-
-def _machines(top: Top) -> list[health_view.Machine]:
-    """The machines to show in the machine screen, short of room first."""
-    return health_view.machines(top.health)
 
 
 def command_of(top: Top) -> str:
@@ -182,23 +64,31 @@ def keys_of(top: Top) -> list[Key]:
     if top.level == MACHINES:
         keys.append(Key("esc", "back", command_of(replace(top, screen=None))))
         keys.append(Key("↑↓", "pick", command_of(top)))
-    elif top.depth < len(LEVELS) - 1:
-        if top.depth == 0:
-            if top.rows[0] == 1:
-                keys.append(Key("enter", "open machines", command_of(replace(top, screen=MACHINES))))
-            else:
-                keys.append(Key("enter", "open board", command_of(replace(top, depth=1))))
-        elif on_pause_row(top):
-            keys.append(Key("enter", "open machines", command_of(replace(top, screen=MACHINES))))
-            keys.append(Key("esc", "back", command_of(replace(top, depth=top.depth - 1))))
-        else:
-            inner = replace(top, depth=top.depth + 1)
-            keys.append(Key("enter", f"open {inner.level}", command_of(inner)))
-            keys.append(Key("esc", "back", command_of(replace(top, depth=top.depth - 1))))
     else:
-        keys.append(Key("esc", "back", command_of(replace(top, depth=top.depth - 1))))
-    if top.level in ("overview", "board"):
-        keys.append(Key("↑↓", "pick", command_of(top)))
+        if top.depth < len(LEVELS) - 1:
+            if top.depth == 0:
+                if top.target == 1:
+                    keys.append(Key("enter", "open board", command_of(replace(top, depth=1))))
+                elif top.rows[0] == 1:
+                    keys.append(Key("enter", "open machines", command_of(replace(top, screen=MACHINES))))
+                else:
+                    keys.append(Key("enter", "open board", command_of(replace(top, depth=1))))
+            elif on_pause_row(top):
+                keys.append(Key("enter", "open machines", command_of(replace(top, screen=MACHINES))))
+                keys.append(Key("esc", "back", command_of(replace(top, depth=top.depth - 1))))
+            else:
+                inner = replace(top, depth=top.depth + 1)
+                keys.append(Key("enter", f"open {inner.level}", command_of(inner)))
+                keys.append(Key("esc", "back", command_of(replace(top, depth=top.depth - 1))))
+        else:
+            keys.append(Key("esc", "back", command_of(replace(top, depth=top.depth - 1))))
+        if top.level in ("overview", "board"):
+            keys.append(Key("↑↓", "pick", command_of(top)))
+    if top.level == "overview":
+        keys.append(Key("⇥⇧⇥", "move table", command_of(top)))
+    keys.append(Key("p/P", "project", command_of(top)))
+    keys.append(Key("l/L", "place", command_of(top)))
+    keys.append(Key("0", "clear", command_of(top)))
     keys.append(Key("r", "read again", command_of(top)))
     keys.append(Key("q", "quit", "exit"))
     return keys
@@ -210,49 +100,116 @@ def _press_machines(top: Top, key: str) -> Top:
         return replace(top, screen=None, note="")
     if key in ("up", "down", "k", "j"):
         step = -1 if key in ("up", "k") else 1
-        size = len(_machines(top))
+        size = len(model.machines(top))
         row = max(0, min(top.machines_row + step, max(size - 1, 0)))
         return replace(top, machines_row=row)
     return top
 
 
 def _move_pick(top: Top, key: str) -> Top:
-    """Move the picked row one step on the board or the overview."""
+    """Move the picked row one step on the active table of the board or overview."""
     step = -1 if key in ("up", "k") else 1
-    size = len(board_items(top)) + _pause_rows(top) if top.level == "board" else len(_overview_rows())
+    if top.level == "board":
+        size = len(board_items(top)) + model.pause_rows(top)
+        rows = list(top.rows)
+        rows[1] = max(0, min(rows[1] + step, max(size - 1, 0)))
+        return replace(top, rows=tuple(rows))
+    if top.level == "overview" and top.depth == 0:
+        size = len(places_of(top)) if top.target == 1 else len(model.overview_rows())
+        rows = list(top.rows)
+        rows[0] = max(0, min(rows[0] + step, max(size - 1, 0)))
+        return replace(top, rows=tuple(rows))
+    return top
+
+
+def _cycle(current: str | None, order: list[str], step: int) -> str | None:
+    """The filter value one step around a list that starts with ``None``."""
+    values: list[str | None] = [None, *order]
+    if current not in values:
+        return None
+    return values[(values.index(current) + step) % len(values)]
+
+
+def _move_table(top: Top, key: str) -> Top:
+    """The top after Tab or Shift+Tab: on the next table, still on this level.
+
+    The picked row is clamped to the table Tab moved onto, so the cursor lands
+    on a visible row and never points to a row the new table lacks.
+    """
+    step = 1 if key == "tab" else -1
+    target = (top.target + step) % len(SCREEN_TARGETS[top.level])
+    size = len(places_of(top)) if target == 1 else len(model.overview_rows())
     rows = list(top.rows)
-    rows[top.depth] = max(0, min(rows[top.depth] + step, max(size - 1, 0)))
-    return replace(top, rows=tuple(rows))
+    rows[0] = model.clamp_row(rows[0], size)
+    return replace(top, target=target, rows=tuple(rows), note="")
+
+
+def _press_filter(top: Top, key: str) -> Top | None:
+    """The top with the filter changed by ``p``/``P``/``l``/``L``/``0``, or None.
+
+    ``p`` and ``P`` step the project filter, ``l`` and ``L`` the place filter,
+    and ``0`` clears every filter. A change puts the board's cursor on its
+    first row, so it never points past the rows the narrowed board still shows.
+    """
+    first = list(top.rows)
+    first[1] = 0
+    if key in ("p", "P"):
+        step = 1 if key == "p" else -1
+        chosen = _cycle(top.project_filter, projects_of(top), step)
+        return replace(top, project_filter=chosen, rows=tuple(first), note="")
+    if key in ("l", "L"):
+        step = 1 if key == "l" else -1
+        chosen = _cycle(top.place_filter, places_of(top), step)
+        return replace(top, place_filter=chosen, rows=tuple(first), note="")
+    if key == "0":
+        if top.project_filter is None and top.place_filter is None:
+            return replace(top, note="no filter is on")
+        return replace(top, project_filter=None, place_filter=None, rows=tuple(first), note="filters cleared")
+    return None
+
+
+def _open_place(top: Top) -> Top:
+    """The board narrowed to the place picked on the overview's places table."""
+    names = places_of(top)
+    if not names:
+        return replace(top, note="no place to open")
+    rows = list(top.rows)
+    rows[1] = 0
+    place = names[model.clamp_row(top.rows[0], len(names))]
+    return replace(top, depth=1, place_filter=place, rows=tuple(rows), note="")
 
 
 def _press_enter(top: Top) -> Top:
-    """Open one level in: the board from the hub, the machines from the stalls or a pause."""
-    if top.depth == 0:
-        if top.rows[0] == 1:
-            return replace(top, screen=MACHINES, machines_row=0, note="")
-        return replace(top, depth=1, note="")
-    if on_pause_row(top):
+    """Open one level in, or say there is nothing to open on the deepest level."""
+    if top.depth >= len(LEVELS) - 1:
+        return replace(top, note="nothing to open")
+    if top.level == "overview" and top.target == 1:
+        return _open_place(top)
+    if (top.depth == 0 and top.rows[0] == 1) or on_pause_row(top):
         return replace(top, screen=MACHINES, machines_row=0, note="")
-    if top.depth < len(LEVELS) - 1:
-        if top.depth == 1 and picked_issue(top) is None:
-            return replace(top, note="no issue on the board to open")
-        return replace(top, depth=top.depth + 1, note="")
-    return top
+    if top.depth == 1 and picked_issue(top) is None:
+        return replace(top, note="no issue on the board to open")
+    return replace(top, depth=top.depth + 1, note="")
 
 
 def press(top: Top, key: str) -> Top:
     """The position after one key; a key the screen does not name changes nothing."""
+    result = top
     if key in ("q", "ctrl-c"):
-        return replace(top, quit=True)
-    if top.level == MACHINES:
-        return _press_machines(top, key)
-    if key == "enter":
-        return _press_enter(top)
-    if key == "esc" and top.depth > 0:
-        return replace(top, depth=top.depth - 1, note="")
-    if key in ("up", "down", "k", "j") and top.level in ("overview", "board"):
-        return _move_pick(top, key)
-    return top
+        result = replace(top, quit=True)
+    elif top.level == MACHINES:
+        result = _press_machines(top, key)
+    elif (filtered := _press_filter(top, key)) is not None:
+        result = filtered
+    elif key == "enter":
+        result = _press_enter(top)
+    elif key == "esc" and top.depth > 0:
+        result = replace(top, depth=top.depth - 1, note="")
+    elif key in ("up", "down", "k", "j"):
+        result = _move_pick(top, key)
+    elif key in ("tab", "shift-tab") and len(SCREEN_TARGETS[top.level]) > 1:
+        result = _move_table(top, key)
+    return result
 
 
 # -------------------------------------------------------------- drawing
@@ -317,8 +274,8 @@ def _path(top: Top, pen: Pen) -> str:
 
 
 def _summary(top: Top, pen: Pen) -> str:
-    counts = _counts(top)
-    loop = _dict(_body(top.status).get("loop"))
+    counts = model.counts(top)
+    loop = model.as_dict(model.body(top.status).get("loop"))
     parts = [
         pen.mark("running", word=False) + str(counts["running"]),
         pen.mark("needs you", word=False) + str(counts["needs you"]),
@@ -377,7 +334,7 @@ def _stalks_line(top: Top, pen: Pen) -> str:
     if paused:
         parts.append(pen.paint("⏸ loop paused", "red"))
     if not parts:
-        machines = _machines(top)
+        machines = model.machines(top)
         if machines:
             return f"  room to work · {len(machines)} machines"
         return "  no stalls reported"
@@ -385,34 +342,36 @@ def _stalks_line(top: Top, pen: Pen) -> str:
 
 
 def _overview(top: Top, pen: Pen) -> list[str]:
-    counts = _counts(top)
+    counts = model.counts(top)
     lines = [_section("Project hubs", pen)]
     lines.append(_columns([("project hub", 3), ("lanes", 2), ("flow today", 4), ("you", 1)], pen))
-    blocks = _dict(_body(top.status).get("blocks"))
-    at_once = _dict(blocks.get("running")).get("at_once") or "?"
-    ready = _dict(blocks.get("next")).get("ready") or 0
+    blocks = model.as_dict(model.body(top.status).get("blocks"))
+    at_once = model.as_dict(blocks.get("running")).get("at_once") or "?"
+    ready = model.as_dict(blocks.get("next")).get("ready") or 0
     flow = f"○{ready} ●{counts['running']} ✗{counts['failed']} ✓{counts['done']}"
     you = f"?{counts['needs you']}" if counts["needs you"] else "—"
     hub_row = _columns(
         [("● " + project(top), 3), (f"{counts['running']}/{at_once}", 2), (flow, 4), (you, 1)], pen
     )
-    hub_line = pen.lit(hub_row) if top.rows[0] == 0 else hub_row
-    lines.append(hub_line)
+    on_project = top.target == 0
+    lines.append(_cursor(hub_row, pen) if on_project and top.rows[0] == 0 else hub_row)
     stalls = _stalks_line(top, pen)
-    lines.append(pen.lit(stalls) if top.rows[0] == 1 else stalls)
+    lines.append(_cursor(stalls, pen) if on_project and top.rows[0] == 1 else stalls)
     lines.append("")
     lines.append(_section("Places", pen))
     lines.append(_columns([("place", 3), ("lanes busy", 3), ("spent of cap", 4)], pen))
-    for place in _list(_body(top.places).get("places")):
-        lanes = _dict(place.get("lanes"))
-        spend = _dict(place.get("spend"))
+    on_places = top.target == 1
+    for index, place in enumerate(model.as_list(model.body(top.places).get("places"))):
+        lanes = model.as_dict(place.get("lanes"))
+        spend = model.as_dict(place.get("spend"))
         spent = spend.get("spent_usd")
         cap = spend.get("cap_usd")
         money = ("unknown" if spent is None else f"${float(str(spent)):.2f}") + (
             f" of ${float(str(cap)):.0f}" if cap is not None else ""
         )
         busy = f"{lanes.get('busy') or 0}" + (f"/{lanes['at_once']}" if lanes.get("at_once") else "")
-        lines.append(_columns([(str(place.get("name")), 3), (busy, 3), (money, 4)], pen))
+        row = _columns([(str(place.get("name")), 3), (busy, 3), (money, 4)], pen)
+        lines.append(_cursor(row, pen) if on_places and index == top.rows[0] else row)
     return lines
 
 
@@ -433,7 +392,7 @@ def _board(top: Top, pen: Pen) -> list[str]:
     lines = [_columns([("#", 1), ("issue", 6), ("state", 3), ("why here", 4)], pen)]
     lines.extend(_pause_row(top, pen))
     items = board_items(top)
-    offset = _pause_rows(top)
+    offset = model.pause_rows(top)
     if not items:
         return [*lines, "  nothing on the board"]
     for index, item in enumerate(items):
@@ -451,7 +410,7 @@ def _board(top: Top, pen: Pen) -> list[str]:
         ]
         row = _columns(cells, pen)
         if index + offset == top.rows[1]:
-            lines.append(pen.lit(row) if pen.colour else ">" + row[1:])
+            lines.append(_cursor(row, pen))
         else:
             lines.append(row.replace(plain_mark, pen.mark(state), 1) if pen.colour else row)
     return lines
@@ -474,7 +433,7 @@ def _issue(top: Top, pen: Pen) -> list[str]:
 
 def _session(top: Top, pen: Pen) -> list[str]:
     item = picked_issue(top)
-    where = _dict(item.get("where")) if item else {}
+    where = model.as_dict(item.get("where")) if item else {}
     if not where:
         return ["  no session runs for this issue now"]
     lines = [pen.bold(_fit(f"session of #{item.get('issue') if item else '?'}", pen.width))]
@@ -485,7 +444,7 @@ def _session(top: Top, pen: Pen) -> list[str]:
 
 def _machines_screen(top: Top, pen: Pen) -> list[str]:
     """Every machine's free room: /tmp, disk and memory, the short ones first."""
-    machines = _machines(top)
+    machines = model.machines(top)
     lines = [_columns([("machine", 2), ("free /tmp", 2), ("free disk", 2), ("free mem", 2)], pen)]
     if not machines:
         return [*lines, "  no machines reported by the health document"]
@@ -519,6 +478,11 @@ SCREENS = {
 }
 
 
+def _cursor(row: str, pen: Pen) -> str:
+    """A row the cursor is on: lit in colour, or led by ``>`` without."""
+    return pen.lit(row) if pen.colour else _fit(">" + row, pen.width)
+
+
 def key_bar(top: Top, pen: Pen) -> str:
     """The key bar: every key this screen answers to, the key lit and its effect."""
     parts = [f"{pen.paint(key.key, 'yellow')} {key.does}" for key in keys_of(top)]
@@ -531,6 +495,17 @@ def key_bar(top: Top, pen: Pen) -> str:
     return _fit("  ".join(key.key for key in keys_of(top)), pen.width)
 
 
+def _filters(top: Top, pen: Pen) -> str:
+    """The filters that are on, and what clears them, named on every screen."""
+    bits = []
+    if top.project_filter is not None:
+        bits.append(f"p {top.project_filter}")
+    if top.place_filter is not None:
+        bits.append(f"l {top.place_filter}")
+    label = _fit("filter: " + (" · ".join(bits) if bits else "none"), pen.width)
+    return pen.paint(label + _fit("   0 clears", max(1, pen.width - len(label))), "cyan")
+
+
 def draw(top: Top, pen: Pen) -> list[str]:
     """The whole screen, top to bottom: path, summary, the level, command line, key bar."""
     lines = [_path(top, pen), _fit(_summary(top, pen), pen.width * 12), ""]
@@ -538,6 +513,7 @@ def draw(top: Top, pen: Pen) -> list[str]:
     lines.append("")
     if top.note:
         lines.append(_fit(top.note, pen.width))
+    lines.append(_filters(top, pen))
     same = f"= {command_of(top)}"
     lines.append(
         pen.bold(_fit(same, pen.width))

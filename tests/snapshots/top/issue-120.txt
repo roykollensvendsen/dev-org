@@ -5,5 +5,6 @@
 state    [34m●[0m running
 detail running
 
+[36mfilter: none   0 clears[0m
 [1m= dev-org show 744[0m[90m (the same on its own)[0m
-[93menter[0m open session  [93mesc[0m back  [93mr[0m read again  [93mq[0m quit
+[93menter[0m open session  [93mesc[0m back  [93mp/P[0m project  [93ml/L[0m place  [93m0[0m clear  [93mr[0m read again  [93mq[0m quit

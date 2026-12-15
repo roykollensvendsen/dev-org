@@ -5,5 +5,6 @@
 state    ● running
 detail running
 
+filter: none   0 clears
 = dev-org show 744 (the same on its own)
-enter open session  esc back  r read again  q quit
+enter open session  esc back  p/P project  l/L place  0 clear  r read again  q quit

@@ -7,5 +7,6 @@
 3    #744 Retry after the engine clos… [34m●[0m running        running
 4    #762 Watch moves the rig          [90m○[0m ready          ready
 
+[36mfilter: none   0 clears[0m
 [1m= dev-org status[0m[90m (the same on its own)[0m
-[93menter[0m open issue  [93mesc[0m back  [93m↑↓[0m pick  [93mr[0m read again  [93mq[0m quit
+[93menter[0m open  [93mesc[0m back  [93m↑↓[0m pick  [93mp/P[0m project  [93ml/L[0m place  [93m0[0m clear  [93mr[0m read  [93mq[0m quit

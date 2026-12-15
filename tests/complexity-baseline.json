@@ -808,11 +808,15 @@
     "off": 0
   },
   "src/dev_org/tui/app.py": {
-    "lines": 547,
+    "lines": 523,
     "off": 0
   },
   "src/dev_org/tui/health.py": {
     "lines": 154,
+    "off": 0
+  },
+  "src/dev_org/tui/model.py": {
+    "lines": 205,
     "off": 0
   },
   "src/dev_org/voice/__init__.py": {
