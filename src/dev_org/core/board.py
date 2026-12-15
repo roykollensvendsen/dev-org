@@ -17,6 +17,7 @@ does not use priority labels still works.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -92,6 +93,46 @@ def dependency_states(
         str(number): "open" if str(number) in open_numbers else closed.get(str(number), "completed")
         for number in parse_issue(body).depends_on
     }
+
+
+#: GitHub's closing keywords followed by a bare ``#N`` in the same
+#: repository: "Closes #12", "fixes: #12", "Resolved #12". A bare mention
+#: ("see #12", "Part of #12") does not match, so it never holds an issue.
+_CLOSING_REFERENCE = re.compile(
+    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+#(\d+)\b",
+    re.IGNORECASE,
+)
+
+
+def closed_by_body(body: str) -> frozenset[str]:
+    """The issue numbers a pull request body says it closes.
+
+    Reads the closing keywords GitHub itself honours, each followed by a
+    ``#N`` in the same repository. An issue merely mentioned is not counted.
+    """
+    return frozenset(_CLOSING_REFERENCE.findall(str(body or "")))
+
+
+def issues_held_by_open_prs(
+    prs: collections.abc.Iterable[collections.abc.Mapping[str, object]],
+    *,
+    branch_issue: collections.abc.Callable[[str], str],
+) -> frozenset[str]:
+    """Every issue number some open pull request holds, whatever its branch.
+
+    An open pull request holds the issue its delivery branch names (read by
+    ``branch_issue``, which returns "" for a branch that names none) and every
+    issue its body says it closes. On
+    15 December the loop looked only for its own branch, missed a rescue that
+    closed the issue from another branch, and delivered it twice (issue #1011).
+    """
+    held: set[str] = set()
+    for pr in prs:
+        number = branch_issue(str(pr.get("headRefName") or ""))
+        if number:
+            held.add(number)
+        held |= closed_by_body(str(pr.get("body") or ""))
+    return frozenset(held)
 
 
 def open_dependencies(issue: BoardIssue) -> frozenset[str]:
@@ -618,6 +659,7 @@ __all__ = [
     "READY_LABEL",
     "AttemptText",
     "BoardIssue",
+    "closed_by_body",
     "declared_files",
     "dependency_states",
     "edit_notice",
@@ -628,6 +670,7 @@ __all__ = [
     "has_expected_files",
     "held_reason",
     "inherited_priorities",
+    "issues_held_by_open_prs",
     "open_dependencies",
     "overlap_partners",
     "pick",
