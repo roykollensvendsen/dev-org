@@ -1,0 +1,13 @@
+[top  dev-org › board]
+●3  ?0  ✗1  ✓0 today  loop running
+
+#    issue                             state            why here
+>1    #756 tmux only on request         ✗ failed         failed
+2    #744 Retry after the engine clos… ● running        running
+3    #745 Rebuild on the rented box    ● running        running
+4    #746 Pack a release               ● running        running
+5    #762 Watch moves the rig          ○ ready          ready
+
+filter: p dev-org   0 clears
+= dev-org status (the same on its own)
+enter open  esc back  ↑↓ pick  p/P project  l/L place  0 clear  r read  q quit
