@@ -373,8 +373,16 @@ _EDIT_OF_A_TEST = (
     "p.write_text(s)\nEOF"
 )
 
+#: The command that stopped the delivery of #943: it works in the delivery's own
+#: folder, under the home folder, and its script names ``.env`` as a file never to stage.
+_EDIT_IN_THE_WORKSPACE = (
+    "cd /home/roy/.local/state/dev-org/work/devorg/943-mend; python3 - <<'EOF'\n"
+    "NEVER_STAGE = ('.env', 'keys.env')\nEOF"
+)
+
 _MENTIONS = [
     _EDIT_OF_A_TEST,
+    _EDIT_IN_THE_WORKSPACE,
     "grep -rn 'keys.env' src/dev_org",
     "uv run pytest -q tests/test_keys_env.py",
     "git diff -- src/dev_org/service.py",
