@@ -53,8 +53,9 @@ from dev_org.core.lifecycle import (
     CriterionEvidence,
     attempt_outcome,
     criterion_evidence,
+    doc_criterion_evidence,
 )
-from dev_org.core.slice_parser import parse_slice
+from dev_org.core.slice_parser import parse_doc_criterion, parse_slice
 from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state import forms
@@ -2105,9 +2106,11 @@ class DeliveryRunner:
         read from the checks' JUnit file, and whether the branch changed a
         line inside it from the branch's own diff.
         """
-        criteria = parse_slice(str(issue.get("body") or "")).criteria
+        body = str(issue.get("body") or "")
+        criteria = parse_slice(body).criteria
         if not criteria:
             return ()
+        expected_files = parse_slice(body).expected_files
         raw_results = verification.get("results", [])
         checks_passed = (
             bool(raw_results)
@@ -2117,6 +2120,21 @@ class DeliveryRunner:
         junit = self._read_junit_results()
         evidence: list[CriterionEvidence] = []
         for criterion in criteria:
+            doc = parse_doc_criterion(criterion.text, expected_files=expected_files)
+            if doc is not None:
+                evidence.append(
+                    doc_criterion_evidence(
+                        criterion.n,
+                        criterion.text,
+                        report_present=report is not None,
+                        path=doc.path,
+                        required_text=doc.text,
+                        present=self._holds_text(doc.path, doc.text),
+                        added_on_branch=self._text_added_on_branch(branch, doc.path, doc.text),
+                        local_checks_passed=checks_passed,
+                    )
+                )
+                continue
             named = (report.criteria if report is not None else {}).get(str(criterion.n)) or None
             result: str | None = None
             changed = False
@@ -2162,6 +2180,39 @@ class DeliveryRunner:
         return any(
             not (range_end < start or range_start > end) for range_start, range_end in _added_ranges(diff)
         )
+
+    def _holds_text(self, path: str, text: str) -> bool:
+        """Whether the branch's ``path`` holds ``text`` anywhere in it.
+
+        Read from the branch's own working tree, so a documentation
+        criterion that asks a file to hold a section, a heading or a rule's
+        name is judged against the file as the delivery leaves it (t-GH-989).
+        """
+        try:
+            content = (self._active_dir() / path).read_text(encoding="utf-8")
+        except OSError:
+            return False
+        return text in content
+
+    def _text_added_on_branch(self, branch: str, path: str, text: str) -> bool:
+        """Whether ``branch``'s diff adds a line holding ``text`` to ``path``.
+
+        A documentation criterion asks that a file gain a section, a heading
+        or a rule's name; the text must be added by this branch, never just
+        stand unchanged already, mirroring how a test must be changed on the
+        branch to prove the delivery (t-GH-989, GIT-R14).
+        """
+        base = "origin/main" if self._git("remote").strip() else "main"
+        try:
+            diff = self._git("diff", "--unified=0", f"{base}...{branch}", "--", path)
+        except DeliveryError:
+            return False
+        added = [
+            line[1:]
+            for line in diff.splitlines()
+            if line.startswith("+") and not line.startswith("+++")
+        ]
+        return text in "\n".join(added)
 
     def _ensure_clean_workspace(
         self,
