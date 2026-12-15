@@ -1,1 +1,0 @@
-{"event_type": "loop.refused", "task_id": "", "title": "", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:35.857694+00:00", "payload": {"reason": "stale_checkout", "head": "abc1234", "needed": "def5678"}}

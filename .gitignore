@@ -25,3 +25,4 @@ scripts/.mutate-recovery.json
 # Written for a moment by a test while it runs; never committed.
 tests/_guard_worker_proof_tmp.py
 .mypy_cache/
+.pytest-basetemp/

@@ -1,4 +1,0 @@
-[project]
-model = "engy/test-model"
-[limits]
-attempt_time = "5m"
