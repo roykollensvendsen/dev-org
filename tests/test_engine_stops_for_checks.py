@@ -14,6 +14,7 @@ result is what decides the delivery.
 from __future__ import annotations
 
 import asyncio
+import json
 import pathlib
 import subprocess
 
@@ -28,7 +29,14 @@ from tests.test_delivery import (
 
 from dev_org.agents.acp_adapter import AcpAdapter
 from dev_org.agents.protocol import DeliveryPartialError
-from dev_org.core.delivery import CHECK_MARGIN_S, CHECK_RESERVE_FALLBACK_S, DeliveryRunner
+from dev_org.core.delivery import (
+    CHECK_MARGIN_S,
+    CHECK_RESERVE_FALLBACK_S,
+    CHECKS_MEASURED_EVENT,
+    DeliveryRunner,
+    last_check_time_from,
+)
+from dev_org.service import _last_check_time
 from dev_org.state.models import Task
 
 
@@ -295,3 +303,58 @@ def test_a_failing_check_makes_the_stopped_early_delivery_a_draft(
     branch = next(iter(git.bodies))
     body = git.bodies[branch]
     assert "Closes #77" not in body  # a red check must not close the issue
+
+
+def test_the_checks_measured_time_is_journaled_for_the_next_delivery(
+    workspace: pathlib.Path,
+) -> None:
+    """AC1: a delivery records how long its checks took, and that is the next delivery's reserve.
+
+    The "last measured time" must come from somewhere real: each delivery
+    journals its checks' time, and the newest such record in the trace is what
+    the next delivery withholds from its engine.
+    """
+    events: list[dict[str, object]] = []
+    runner, _git_double = _recording_runner(
+        workspace,
+        engine_budget_s=1800,
+        last_check_time_s=None,
+        events=events,
+        verify_commands=("python -c 'raise SystemExit(0)'",),
+    )
+
+    runner.deliver(external_id="GH-77")
+
+    measured = [record for record in events if record.get("event_type") == CHECKS_MEASURED_EVENT]
+    assert len(measured) == 1
+    payload = measured[0]["payload"]
+    assert isinstance(payload, dict)
+    seconds = payload["checks_time_s"]
+    assert isinstance(seconds, int)
+    assert seconds >= 0
+    lines = [json.dumps(record) for record in events]
+    assert last_check_time_from(lines) == seconds
+
+
+def test_the_newest_measured_time_wins_and_bad_lines_are_skipped() -> None:
+    """AC1: the reserve reads the newest measurement, and nothing at all when none exists."""
+
+    def line(seconds: object) -> str:
+        return json.dumps({"event_type": CHECKS_MEASURED_EVENT, "payload": {"checks_time_s": seconds}})
+
+    assert last_check_time_from([]) is None
+    assert last_check_time_from(["not json", line("400"), line(-1)]) is None
+    assert last_check_time_from([line(300), "{broken", line(420), '{"event_type": "pr.opened"}']) == 420
+
+
+def test_the_service_reads_the_last_measured_time_from_the_trace_end(tmp_path: pathlib.Path) -> None:
+    """AC1: the caller hands the runner the trace's newest check time, or None without a trace."""
+    trace = tmp_path / "follow.jsonl"
+    assert _last_check_time(trace) is None
+    records = [
+        {"event_type": CHECKS_MEASURED_EVENT, "payload": {"checks_time_s": 380}},
+        {"event_type": "pr.opened", "payload": {}},
+        {"event_type": CHECKS_MEASURED_EVENT, "payload": {"checks_time_s": 412}},
+    ]
+    trace.write_text("".join(json.dumps(record) + "\n" for record in records))
+    assert _last_check_time(trace) == 412
