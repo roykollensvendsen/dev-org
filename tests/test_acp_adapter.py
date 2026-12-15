@@ -20,10 +20,21 @@ from __future__ import annotations
 import asyncio
 import pathlib
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
 import pytest
 
 from dev_org.agents.acp_adapter import OWNER_ENV, AcpAdapter, OpenCodeApcAdapter
+
+
+def _fake_process() -> SimpleNamespace:
+    """A stand-in engine process whose pid belongs to no process group.
+
+    The adapter reads ``process.pid`` to end the engine's process group when
+    the connection closes (GH-879); a pid that names no group makes that
+    best-effort kill a harmless no-op, so no real process is touched.
+    """
+    return SimpleNamespace(pid=99999999)
 
 
 def _adapter(**kwargs: object) -> AcpAdapter:
@@ -141,7 +152,7 @@ def _spawn_fake(captured: dict[str, object]):
             async def initialize(self, protocol_version: int = 1) -> None:
                 del protocol_version
 
-        yield FakeConn(), object()
+        yield FakeConn(), _fake_process()
 
     return fake_spawn
 
@@ -209,7 +220,7 @@ def _spawn_fake_scratch(captured: dict[str, object]):
             async def initialize(self, protocol_version: int = 1) -> None:
                 del protocol_version
 
-        yield FakeConn(), object()
+        yield FakeConn(), _fake_process()
 
     return fake_spawn
 

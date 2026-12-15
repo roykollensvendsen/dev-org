@@ -15,6 +15,7 @@ stopped.
 import asyncio
 import os
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
 import pytest
 
@@ -113,7 +114,7 @@ def test_every_engine_this_program_starts_carries_the_owner_mark(monkeypatch):
     @asynccontextmanager
     async def started(_client, command, *arguments, env=None, cwd=None):
         started_with.update(command=command, arguments=arguments, env=dict(env or {}), cwd=cwd)
-        yield Connected(), None
+        yield Connected(), SimpleNamespace(pid=99999999)
 
     monkeypatch.setattr(acp_adapter, "spawn_agent_process", started)
     adapter = AcpAdapter(command="some-engine", acp_args=("acp",))
@@ -124,7 +125,14 @@ def test_every_engine_this_program_starts_carries_the_owner_mark(monkeypatch):
 
     asyncio.run(connect_once())
 
-    assert started_with["command"] == "some-engine"
+    # The engine runs behind a one-line session-setup shim (GH-879): the
+    # wrapper re-execs ``some-engine acp`` in its own process group, but the
+    # owner mark still rides on the environment it is spawned with.
+    launch = adapter._engine_launch()  # noqa: SLF001
+    assert started_with["command"] == launch[0]
+    assert started_with["arguments"] == launch[1]
+    assert launch[1][2] == "some-engine"
+    assert launch[1][3] == "acp"
     env = started_with["env"]
     # The owner mark is the one non-isolation variable (t-GH-436); t-GH-688
     # adds only the tmux isolation var and never carries the caller's TMUX.

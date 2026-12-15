@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess as sp
 import sys
 import tempfile
@@ -81,6 +82,23 @@ _MODEL_UNKNOWN_MARKERS = (
     "invalid model",
     "no such model",
 )
+
+
+#: The grace, in seconds, dev-org gives an engine process group to heed a
+#: SIGTERM before it escalates to SIGKILL (GH-879). The engine and everything
+#: it started (a ``dev-org check`` it ran, a ``uv`` child) must be gone before
+#: the delivery moves on, so a short bounded wait then a hard kill guarantees
+#: nothing the engine started outlives its session.
+_ENGINE_GROUP_GRACE_S = 2
+
+#: The one-line program that precedes every engine in its own process group.
+#: The ACP SDK spawns the engine with no new session of its own, so everything
+#: the engine starts would otherwise share dev-org's process group and survive
+#: the engine's death. This wrapper calls ``setsid()`` -- making the engine the
+#: leader of its own session and process group -- then re-execs the real engine,
+#: so dev-org can later end that whole group with one kill (GH-879). It runs
+#: ``sys.executable -c <this> <engine> <acp-args>``.
+_SETUP_SESSION = "import os,sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])"
 
 
 class _Client(Client):
@@ -316,24 +334,63 @@ class AcpAdapter:
         The engine process runs with the own dev-org home of the attempt
         this adapter last started (#647), and starts in that attempt's own
         scratch folder under the work folder (t-GH-823), never in ``/tmp``.
+        It runs in its own process group, and when this connection closes
+        (the session ended, or its time ran out) the whole group is ended,
+        so nothing the engine started outlives its session (GH-879).
         """
         cwd = self._scratch
         if cwd is None:
             cwd = Path("/tmp/opencode")  # fallback for an older caller with no work folder
         if cwd is not None:
             cwd.mkdir(parents=True, exist_ok=True)
+        launch_command, launch_args = self._engine_launch()
         async with spawn_agent_process(
             _Client(),
-            self.command,
-            *self.acp_args,
+            launch_command,
+            *launch_args,
             env=self._engine_environment(),
             cwd=str(cwd) if cwd is not None else None,
         ) as (
             conn,
-            _process,
+            process,
         ):
             await conn.initialize(protocol_version=1)
-            yield conn
+            try:
+                yield conn
+            finally:
+                # The engine's session is over -- it finished, its time ran
+                # out, or it failed. End the whole process group so no child
+                # it started (a check it ran, a uv command) is left running.
+                self._end_engine_group(process.pid)
+
+    def _engine_launch(self) -> tuple[str, tuple[str, ...]]:
+        """The command tuple that spawns the engine in its own process group.
+
+        ``spawn_agent_process`` builds ``create_subprocess_exec(command, *args)``
+        with no new session, so the engine would share dev-org's process group.
+        This returns ``sys.executable -c <setsid shim> <engine> <acp-args>``: the
+        shim calls ``setsid()`` (making the engine a session and process-group
+        leader) and then re-execs the real engine on the same stdio, so the
+        ACP transport is unchanged and dev-org can end the whole group later.
+        """
+        return (sys.executable, ("-c", _SETUP_SESSION, self.command, *self.acp_args))
+
+    @staticmethod
+    def _end_engine_group(pid: int) -> None:
+        """End an engine's process group and everything in it; best-effort.
+
+        The group's leader is the engine itself (a ``setsid`` session leader),
+        so its whole group id is its pid; a SIGTERM then, after a short grace,
+        a SIGKILL takes every child it started with it. A group already gone
+        is fine, so the delivery never fails on this.
+        """
+        for signal_number in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(pid, signal_number)
+            except (ProcessLookupError, PermissionError, OSError):
+                return  # the group is gone, or not ours to end
+            if signal_number == signal.SIGTERM:
+                time.sleep(_ENGINE_GROUP_GRACE_S)
 
     @staticmethod
     def _scratch_name(task_id: str) -> str:
