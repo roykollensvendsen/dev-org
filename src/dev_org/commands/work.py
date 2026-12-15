@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import argparse
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, service
@@ -9,7 +11,7 @@ from dev_org.core.delivery import DeliveryError
 from dev_org.core.limits import LimitsError
 
 if TYPE_CHECKING:
-    import argparse
+    from collections.abc import Callable
 
     from dev_org.core.limits import Limits
 
@@ -43,6 +45,73 @@ def _ready_limits() -> Limits | None:
     except LimitsError as error:
         print(f"dev-org work: {error}")  # noqa: T201
         return None
+
+
+def _today() -> str:
+    """Today's date on this machine, the day a Claude Code attempt counts on."""
+    return datetime.now().astimezone().date().isoformat()
+
+
+def choose_lane_engine(
+    args: argparse.Namespace,
+    issue: service.BoardIssue,
+    *,
+    on_event: Callable[[str, dict[str, object]], None],
+    today: str | None = None,
+) -> argparse.Namespace:
+    """A copy of the arguments with this issue's engine, its choice traced.
+
+    The trace's ``loop.engine_chosen`` names the engine and why it was chosen,
+    including when the Claude Code cap sent the issue back to the configured one.
+    """
+    choice = service.loop_engine_choice(
+        issue=str(issue.external_id),
+        labels=issue.labels,
+        configured=service._configured_engine(args),
+        ledger=service._engine_attempts_ledger(),
+        cap=service._claude_code_attempts_per_day(),
+        today=today or _today(),
+    )
+    on_event(
+        "loop.engine_chosen",
+        {"external_id": issue.external_id, "title": issue.title, "engine": choice.engine, "why": choice.why},
+    )
+    return argparse.Namespace(**{**vars(args), "engine": choice.engine})
+
+
+def deliver_on_chosen_engine(
+    args: argparse.Namespace,
+    issue: service.BoardIssue,
+    *,
+    on_event: Callable[[str, dict[str, object]], None],
+    today: str | None = None,
+) -> object:
+    """Deliver one issue on the engine chosen for it, and keep how it ended.
+
+    The loop's ``loop.delivered`` names the pull request when one was opened
+    (t-GH-851 AC3), so this returns the runner's result when there is one,
+    else its exit code. The ending goes to the engine ledger, where the next
+    choice for this issue and the daily Claude Code count read it (t-GH-941).
+    """
+    holder: list[object] = []
+
+    def _capture(result: dict[str, object]) -> None:
+        holder.append(result)
+
+    day = today or _today()
+    # Lanes run at once, so each gets its own copy of the arguments rather
+    # than a shared engine field.
+    lane_args = choose_lane_engine(args, issue, on_event=on_event, today=day)
+    code = service._run_delivery(lane_args, external_id=f"GH-{issue.external_id}", _delivered=_capture)
+    outcome = holder[0] if holder else code
+    service.record_engine_attempt(
+        service._engine_attempts_ledger(),
+        issue=str(issue.external_id),
+        engine=str(lane_args.engine),
+        outcome=service.attempt_ending(outcome),
+        day=day,
+    )
+    return outcome
 
 
 def work(args: argparse.Namespace) -> int:
@@ -110,23 +179,14 @@ def work(args: argparse.Namespace) -> int:
             ) from error
 
     def deliver(issue: service.BoardIssue) -> object:
-        # The loop's ``loop.delivered`` names the pull request when one was
-        # opened (t-GH-851 AC3): the closure returns the runner's result so the
-        # loop can read the PR off it. ``_run_delivery`` still returns its
-        # exit code (the command surface relies on it); the callback is how
-        # the closure gets the result without changing that contract.
-        holder: list[object] = []
+        return deliver_on_chosen_engine(args, issue, on_event=on_event)
 
-        def _capture(result: dict[str, object]) -> None:
-            holder.append(result)
-
-        code = service._run_delivery(args, external_id=f"GH-{issue.external_id}", _delivered=_capture)
-        return holder[0] if holder else code
+    on_event = service._loop_event_sink()
 
     loop = service.BoardLoop(
         fetch=fetch,
         deliver=deliver,
-        on_event=service._loop_event_sink(),
+        on_event=on_event,
         stop_requested=service._loop_stop_marker(),
         reconcile=service._reconcile_hook(args.repo),
         check_checkout=service.checkout_staleness,
