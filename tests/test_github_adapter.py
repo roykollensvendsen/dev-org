@@ -307,10 +307,32 @@ def test_merge_pr_merges_by_rebase_with_no_merge_commit_and_deletes_the_branch(m
 
 
 def test_delete_remote_branch_calls_the_refs_endpoint(monkeypatch):
-    """The merged branch is deleted through gh's DELETE, and a 404 is fine."""
+    """The merged branch's head is kept first, then deleted through gh's DELETE.
+
+    The head is read and held under a ``replaced/`` tag before the branch is
+    removed (t-GH-873), so no branch dev-org deletes is lost for good; then
+    the branch is deleted through gh's DELETE, and a 404 on the delete is fine.
+    """
     _wire_gh(monkeypatch)
     adapter, commands = _gh_adapter()
-    adapter.delete_remote_branch("devorg-t-GH-77-fix")
+    api_calls: list[tuple[str, str, dict[str, object]]] = []
+
+    def fake_api(method, path, **kwargs):
+        api_calls.append((method, path, kwargs.get("body") or {}))
+        if method == "GET" and path.endswith("/git/ref/heads/devorg-t-GH-77-fix"):
+            return {"object": {"sha": "head-sha-77"}}
+        if method == "POST" and "/git/refs" in path:
+            return {}
+        why = f"unexpected {method} {path}"
+        raise RuntimeError(why)
+
+    monkeypatch.setattr(adapter, "_api", fake_api)
+    tag = adapter.delete_remote_branch("devorg-t-GH-77-fix")
+    assert tag.startswith("replaced/devorg-t-GH-77-fix/")
+    created = [body["ref"] for m, p, body in api_calls if m == "POST"]
+    assert created
+    assert created[0] == f"refs/tags/{tag}"
+    assert any(m == "GET" and "/git/ref/heads/" in p for m, p, _ in api_calls)
     (command,) = commands
     assert command[1:6] == [
         "api",
@@ -318,6 +340,53 @@ def test_delete_remote_branch_calls_the_refs_endpoint(monkeypatch):
         "DELETE",
         "/repos/owner/repo/git/refs/heads/devorg-t-GH-77-fix",
     ]
+
+
+def test_delete_remote_branch_refuses_when_the_head_cannot_be_kept(monkeypatch):
+    """A delete is refused when the head cannot be kept under a tag.
+
+    The guard's whole point (t-GH-873) is that a careless caller cannot delete
+    a branch dev-org cannot first preserve. When the head read succeeds but the
+    tag write fails, the branch is never put up for deletion: the error
+    propagates before any DELETE runs.
+    """
+    _wire_gh(monkeypatch)
+    adapter, commands = _gh_adapter()
+    api_calls: list[tuple[str, str]] = []
+
+    def fake_api(method, path, **kwargs):
+        del kwargs
+        api_calls.append((method, path))
+        if method == "GET" and path.endswith("/git/ref/heads/devorg-t-GH-77-fix"):
+            return {"object": {"sha": "head-sha-77"}}
+        if method == "POST" and "/git/refs" in path:
+            why = "HTTP 422: the tag cannot be written"
+            raise RuntimeError(why)
+        why = f"unexpected {method} {path}"
+        raise RuntimeError(why)
+
+    monkeypatch.setattr(adapter, "_api", fake_api)
+    with pytest.raises(RuntimeError):
+        adapter.delete_remote_branch("devorg-t-GH-77-fix")
+    assert not commands  # the delete never ran
+
+
+def test_delete_remote_branch_leaves_a_gone_branch_alone(monkeypatch):
+    """A branch that is already gone is left alone, and keeps nothing."""
+    _wire_gh(monkeypatch)
+    adapter, commands = _gh_adapter()
+
+    def fake_api(method, path, **kwargs):
+        del kwargs
+        if method == "GET" and path.endswith("/git/ref/heads/devorg-t-GH-77-fix"):
+            why = "HTTP 404: the branch is gone"
+            raise RuntimeError(why)
+        why = f"unexpected {method} {path}"
+        raise RuntimeError(why)
+
+    monkeypatch.setattr(adapter, "_api", fake_api)
+    assert adapter.delete_remote_branch("devorg-t-GH-77-fix") is None
+    assert not commands  # nothing to delete either
 
 
 def test_pr_reviews_shape_status_only_and_line_comments(monkeypatch):
