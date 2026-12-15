@@ -4166,16 +4166,22 @@ _SESSION_CLOSE_MARKERS = frozenset({"session.ended", "loop.delivered", "loop.fai
 _SESSION_MARKERS = _SESSION_OPEN_MARKERS | _SESSION_CLOSE_MARKERS
 
 
-def _trace_tail_bytes(path: pathlib.Path) -> str:
-    """The tail of a trace file, enough past sessions to decide liveness."""
+def _trace_lines(path: pathlib.Path) -> list[str]:
+    """The trace file's lines, newest last, or [] when it cannot be read.
+
+    Reads the whole trace so liveness is decided from the newest lifecycle
+    marker *anywhere* in it, not from a fixed tail: a long-running delivery
+    journals enough ``task.progress`` that its opening ``session.started`` /
+    ``loop.picked`` can fall out of any bounded tail window, and a watcher that
+    then read only the tail saw no open session and cut the delivery mid-work
+    (15 December, GH-957). Best-effort: an unreadable or malformed file yields
+    [] and the caller falls back to its process guard, never a false session.
+    """
     try:
         with path.open("r", encoding="utf-8", errors="replace") as handle:
-            handle.seek(0, os.SEEK_END)
-            size = handle.tell()
-            handle.seek(max(0, size - 64 * 1024))
-            return handle.read()
+            return handle.read().splitlines()
     except OSError:
-        return ""
+        return []
 
 
 def _newest_lifecycle_marker(trace: pathlib.Path) -> dict[str, object] | None:
@@ -4187,6 +4193,9 @@ def _newest_lifecycle_marker(trace: pathlib.Path) -> dict[str, object] | None:
     ``occurred_at``, with the line's position as the tiebreak within one
     second, so a recently written marker never loses to an older one with an
     imprecise timestamp; ties resolve to the later (physically newer) line.
+    The whole trace is read (see :func:`_trace_lines`), so a delivery whose
+    opening marker sits behind a long run of its own progress is still seen as
+    open — a live engine is never misread as finished because it wrote a lot.
     Returns a dict naming the newest marker's event type, task id, attempt id,
     and its occurred-at epoch; None when the trace is unreadable or records no
     lifecycle marker at all.
@@ -4194,7 +4203,7 @@ def _newest_lifecycle_marker(trace: pathlib.Path) -> dict[str, object] | None:
     newest: dict[str, object] | None = None
     newest_epoch = -1
     newest_line = -1
-    for line_no, raw in enumerate(_trace_tail_bytes(trace).splitlines()):
+    for line_no, raw in enumerate(_trace_lines(trace)):
         record = json.loads(raw) if raw.strip().startswith("{") else None
         if not isinstance(record, dict):
             continue
