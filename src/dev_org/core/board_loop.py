@@ -997,6 +997,28 @@ class BoardLoop:
         self._engine_streak.clear()
         self._engine_resumes_at.clear()
 
+    def _account_retained_draft(self, external_id: str, result: object) -> None:
+        """Name a delivery whose draft was kept open for a retry (t-GH-863).
+
+        When the runner returns ``retained_for_retry``, the failed-check draft
+        was not closed: it stays open on its own branch and the issue is
+        re-picked to continue the same pull request (ADR-DEV-033b). The loop
+        writes one ``loop.draft_retained`` event naming the branch and pull
+        request, so the trace says the work continues instead of restarting.
+        """
+        if not isinstance(result, dict):
+            return
+        if not result.get("retained_for_retry"):
+            return
+        payload: dict[str, object] = {"external_id": external_id}
+        pr = result.get("pr")
+        branch = result.get("branch")
+        if pr is not None:
+            payload["pr"] = pr
+        if branch is not None:
+            payload["branch"] = branch
+        self._emit("loop.draft_retained", payload)
+
     def _probe_engine(self, engine: str) -> bool:
         """Ask the caller whether ``engine`` answers now; False when unsure."""
         if self.probe_engine is None:
@@ -1092,6 +1114,9 @@ class BoardLoop:
             if work is not None:
                 payload["work"] = work
             self._emit("loop.delivered", payload)
+            # A delivery whose failed-check draft was kept open continues on
+            # the same branch; the trace says so (t-GH-863, ADR-DEV-033b).
+            self._account_retained_draft(chosen.external_id, result)
             # A delivery that succeeded breaks any engine failure streak and
             # any checks-broken streak: it answered, so a later failure starts
             # over from one (t-GH-754; t-GH-846, DEL-R64).
@@ -1404,6 +1429,9 @@ class BoardLoop:
                 if work is not None:
                     payload["work"] = work
                 self._emit("loop.delivered", payload)
+                # A failed-check draft kept open continues on the same branch;
+                # the trace says so (t-GH-863, ADR-DEV-033b).
+                self._account_retained_draft(chosen.external_id, result)
                 # A delivery that succeeded breaks any engine failure streak
                 # and any checks-broken streak (t-GH-754; t-GH-846, DEL-R64).
                 self._reset_engine_health()

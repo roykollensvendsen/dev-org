@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,
+    NEEDS_RETRY_LABEL,
     NEEDS_SPLIT_LABEL,
     READY_LABEL,
     TYPE_EPIC_LABEL,
@@ -483,17 +484,23 @@ def slice_reasons(  # noqa: C901 - one list of independent gates
         reasons.append("edited by someone else")
     if "needs:human" in issue.labels:
         reasons.append("it needs a human decision")
-    if "needs:split" in issue.labels:
+    # A ``needs:retry`` issue's open draft is dev-org's own to continue
+    # (ADR-DEV-033b): the branch and pull request that would otherwise hold
+    # it are exactly the work the next pick reuses, so they are not reasons
+    # to wait. A ``needs:split`` issue still must wait, and its stale draft
+    # must be closed before it is split.
+    if NEEDS_SPLIT_LABEL in issue.labels:
         reasons.append("it must be split first")
+    retrying = NEEDS_RETRY_LABEL in issue.labels
     for number in parsed.depends_on:
         state = issue.dependencies.get(str(number))
         if state == "open":
             reasons.append(f"waits for #{number} to merge")
         elif state == "not_planned":
             reasons.append(f"#{number} closed, not done")
-    if issue.has_open_pr:
+    if issue.has_open_pr and not retrying:
         reasons.append("it already has an open PR")
-    if issue.has_branch:
+    if issue.has_branch and not retrying:
         reasons.append("a branch already exists for it")
     return reasons
 
