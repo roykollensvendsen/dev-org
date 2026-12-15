@@ -23,6 +23,7 @@ import asyncio
 import os
 import pathlib
 import subprocess as sp
+import time
 from contextlib import asynccontextmanager, suppress
 
 import pytest  # noqa: TC002 - only the test annotations use pytest here
@@ -87,6 +88,16 @@ def _spawn_real_engine(command: str, pid_file: pathlib.Path):
     return captured, fake_spawn
 
 
+def _gone_within(pid: int, *, limit_s: float = 5.0) -> bool:
+    """Whether ``pid`` is gone within ``limit_s``: a process told to stop takes a moment."""
+    deadline = time.monotonic() + limit_s
+    while time.monotonic() < deadline:
+        if not _still_running(pid):
+            return True
+        time.sleep(0.05)
+    return not _still_running(pid)
+
+
 def _still_running(pid: int) -> bool:
     """Whether a process still has a live (non-zombie) kernel state."""
     try:
@@ -126,8 +137,8 @@ def test_a_child_the_engine_started_does_not_outlive_the_session(
     try:
         child_pid = int(child_pid_file.read_text().strip())
         # Both the engine and its long child are dead now the session ended.
-        assert not _still_running(engine_pid)
-        assert not _still_running(child_pid)
+        assert _gone_within(engine_pid)
+        assert _gone_within(child_pid)
     finally:
         # Never leave a stand-in engine running if the session's reap failed.
         _end_process_group(engine_pid)
