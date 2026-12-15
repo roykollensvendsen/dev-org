@@ -222,7 +222,21 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "health": (),
-    "init": (),
+    "init": (
+        Option(("--hub",), "the folder to set one project hub up in (the hub's own two dev-org folders)"),
+        Option(
+            ("--project",),
+            "the one project the hub serves, as owner/name; stored in the [project] repository setting",
+        ),
+        Option(
+            ("--engine",),
+            "the engine the hub's deliveries run with by default (stored in [project]) (t-GH-911)",
+        ),
+        Option(
+            ("--model",),
+            "the model the hub's deliveries run with by default (stored in [project]) (t-GH-911)",
+        ),
+    ),
     "model": (
         Option(
             ("--node",),
