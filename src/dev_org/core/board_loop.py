@@ -784,6 +784,14 @@ class BoardLoop:
         if number is not None:
             self._running_issues.append(number)
         payload: dict[str, object] = {"external_id": chosen.external_id, "title": chosen.title}
+        # The pick names the attempt's ordinal and how the previous attempt
+        # ended this run, so the watch and ``dev-org status`` tell a retry from
+        # a new start (t-GH-851 AC3). ``attempt`` is the failed-requests count
+        # plus one; ``previous_ended`` is the last failure reason when the issue
+        # was tried earlier this run, or ``new`` for a first pick.
+        previous = self._failure_reasons.get(chosen.external_id, [])
+        payload["attempt"] = self._failed_attempts.get(chosen.external_id, 0) + 1
+        payload["previous_ended"] = previous[-1] if previous else "new"
         if lane is not None:
             payload["lane"] = lane
         self._emit("loop.picked", payload)
@@ -1076,6 +1084,10 @@ class BoardLoop:
                 "result": str(result),
                 "post": post,
             }
+            if isinstance(result, dict):
+                pr = result.get("pr")
+                if pr is not None:
+                    payload["pr"] = pr  # the loop.delivered event names the PR (t-GH-851 AC3)
             work = self._measure_work(chosen)
             if work is not None:
                 payload["work"] = work
@@ -1384,6 +1396,10 @@ class BoardLoop:
                     "result": str(result),
                     "post": post,
                 }
+                if isinstance(result, dict):
+                    pr = result.get("pr")
+                    if pr is not None:
+                        payload["pr"] = pr  # the loop.delivered event names the PR (t-GH-851 AC3)
                 work = self._measure_work(chosen)
                 if work is not None:
                     payload["work"] = work

@@ -79,7 +79,18 @@ def work(args: argparse.Namespace) -> int:
             ) from error
 
     def deliver(issue: service.BoardIssue) -> object:
-        return service._run_delivery(args, external_id=f"GH-{issue.external_id}")
+        # The loop's ``loop.delivered`` names the pull request when one was
+        # opened (t-GH-851 AC3): the closure returns the runner's result so the
+        # loop can read the PR off it. ``_run_delivery`` still returns its
+        # exit code (the command surface relies on it); the callback is how
+        # the closure gets the result without changing that contract.
+        holder: list[object] = []
+
+        def _capture(result: dict[str, object]) -> None:
+            holder.append(result)
+
+        code = service._run_delivery(args, external_id=f"GH-{issue.external_id}", _delivered=_capture)
+        return holder[0] if holder else code
 
     loop = service.BoardLoop(
         fetch=fetch,
