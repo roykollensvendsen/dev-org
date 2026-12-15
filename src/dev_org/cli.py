@@ -342,6 +342,10 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
     "issue-check": ("issue", {"nargs": "?", "help": "the issue number whose grammar to check"}),
     "show": ("issue", {"nargs": "?", "help": "the issue number to show or read"}),
     "transcript": ("issue", {"nargs": "?", "help": "the issue number to show or read"}),
+    "follow": (
+        "issue",
+        {"nargs": "?", "help": "the issue to wait on with --until <state>"},
+    ),
     "log": (
         "issue",
         {"nargs": "?", "help": "the issue number whose events to show (the whole log when absent)"},
@@ -398,6 +402,7 @@ def _workflow_epilog() -> str:
         "  pick    dev-org work --dry-run        (dry run: the shape of the choice)\n"
         "  pick    dev-org work                  (choose the next clear issue and deliver it)\n"
         "  watch   dev-org follow                (live event stream)\n"
+        "  wait    dev-org follow --json --until merged 13  (ends when #13 merges)\n"
         "  watch   dev-org tmux                  (work view as a tmux group)\n"
         '  steer   dev-org steer --task t-GH-77 --text "..."   (into a live delivery)\n'
         "  review  dev-org session --task t-GH-77  (read a delivery's transcript)\n"

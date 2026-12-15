@@ -195,7 +195,16 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "follow": (
         _TASK,
         Option(("--since",), "look back starting at this ISO time (e.g. 2026-12-01T09:00:00)"),
-        Option(("--until",), "look back up to this ISO time"),
+        Option(
+            ("--until",),
+            "look back up to this ISO time; or, with an issue, wait until it is in "
+            "this state (merged, closed, done, failed, ...): exit 0 there, 1 if it ends elsewhere",
+        ),
+        Option(
+            ("--json",),
+            "print the events as dev-org.event.v1 records, one per line",
+            action="store_true",
+        ),
         Option(
             ("--watch",),
             "keep refreshing on this interval (seconds); 0 runs once",
