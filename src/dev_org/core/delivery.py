@@ -397,7 +397,7 @@ class DeliveryGateway(Protocol):
         """
         ...
 
-    def record_actual_files(self, external_id: str, files: object) -> None:
+    def record_actual_files(self, external_id: str, files: Sequence[str]) -> None:
         """Record what a delivery actually changed in the issue (t-GH-544).
 
         After a delivery opens or updates its pull request the runner knows

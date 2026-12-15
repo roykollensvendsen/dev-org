@@ -18,7 +18,7 @@ from dev_org.gateway.protocol import MergeAdapter, PartialReleaseAdapter
 from dev_org.policy.engine import MERGE
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
 
     from dev_org.gateway.protocol import BoardAdapter, GitPrAdapter
     from dev_org.policy.engine import PolicyEngine
@@ -338,7 +338,7 @@ class GatewayService:
         """Update only the owned fields of an issue, preserving user priority."""
         self.board.update_issue(external_id, fields)
 
-    def record_actual_files(self, external_id: str, files: object) -> None:
+    def record_actual_files(self, external_id: str, files: Sequence[str]) -> None:
         """Write the files a delivery actually changed into the issue (t-GH-544).
 
         The runner calls this after a delivery opens or updates its pull

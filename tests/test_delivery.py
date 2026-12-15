@@ -20,8 +20,12 @@ import re
 import subprocess
 import sys
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 from dev_org import cli
 from dev_org.agents.acp_adapter import AcpAdapter
@@ -187,7 +191,7 @@ class FakeGateway:
         """Update the issue through the board double."""
         self.board.update_issue(external_id, fields)
 
-    def record_actual_files(self, external_id: str, files: object) -> None:
+    def record_actual_files(self, external_id: str, files: Sequence[str]) -> None:
         """Mirror the gateway service: recompose the body and write it."""
         current = self.board.read_issue(external_id)
         body = set_actual_files(str(current.get("body") or ""), files)
@@ -3980,7 +3984,9 @@ def test_a_delivery_records_its_actual_files_in_the_issue(workspace: pathlib.Pat
     assert expected_files(body) == frozenset()
 
 
-def test_a_failed_actual_files_write_never_ends_the_delivery(workspace: pathlib.Path) -> None:
+def test_a_failed_actual_files_write_never_ends_the_delivery(
+    workspace: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The record is best-effort: a failing gateway does not fail the delivery.
 
     The write must be logged, never raised, so a gateway that cannot record
@@ -3988,11 +3994,11 @@ def test_a_failed_actual_files_write_never_ends_the_delivery(workspace: pathlib.
     """
     runner, _git = _make_runner(workspace)
 
-    def _boom(*_args: object, **_kwargs: object) -> None:
+    def _boom(_: str, __: object) -> None:
         msg = "the write failed"
         raise RuntimeError(msg)
 
-    runner.gateway.record_actual_files = _boom  # type: ignore[attr-defined]
+    monkeypatch.setattr(runner.gateway, "record_actual_files", _boom)  # type: ignore[attr-defined]
 
     result = runner.deliver(external_id="GH-77")
     assert result["pr"] == "PR-1"  # the delivery still opened its PR

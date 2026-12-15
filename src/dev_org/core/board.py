@@ -175,7 +175,7 @@ def actual_files(body: str) -> frozenset[str]:
     return _listing_under(body, ACTUAL_FILES_MARKER)
 
 
-def set_actual_files(body: str, files: object) -> str:
+def set_actual_files(body: str, files: collections.abc.Iterable[str]) -> str:
     """A body whose "Actual files" section lists ``files``, replacing an old one.
 
     The section dev-org writes when a delivery opens or updates its pull
