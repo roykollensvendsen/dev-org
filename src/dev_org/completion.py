@@ -73,6 +73,7 @@ COMMAND_HELP: dict[str, str] = {
     "send": "send a low-level message to a session or role",
     "needs": "what waits on you, each item with the command that answers it",
     "places": "where work runs: each place, lanes busy, spend against the cap",
+    "top": "follow dev-org in a terminal view: overview, board, issue, session",
     "show": "one issue: state, attempts, pull request, checks, what it waits for",
     "start": "start the loop; --once: one look at the board, then stop",
     "status": "what runs, what is next, what needs you",
@@ -372,6 +373,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--json",), "print what needs you as one dev-org.view.v1 document", action="store_true"),
     ),
     "places": (Option(("--json",), "print the places as one dev-org.view.v1 document", action="store_true"),),
+    "top": (),
     "show": (
         _NARROW,
         _REPO,

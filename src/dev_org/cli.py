@@ -63,6 +63,7 @@ from dev_org.commands import steer as _steer
 from dev_org.commands import stop as _stop
 from dev_org.commands import thread as _thread
 from dev_org.commands import tmux as _tmux
+from dev_org.commands import top as _top
 from dev_org.commands import transcript as _transcript
 from dev_org.commands import update as _update
 from dev_org.commands import work as _work
@@ -119,6 +120,7 @@ COMMANDS: tuple[str, ...] = (
     "status",
     "steer",
     "stop",
+    "top",
     "thread",
     "tmux",
     "transcript",
@@ -171,6 +173,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "status": _status.status,
     "steer": _steer.steer,
     "stop": _stop.stop,
+    "top": _top.top,
     "thread": _thread.thread,
     "tmux": _tmux.tmux,
     "transcript": _transcript.transcript,
@@ -222,6 +225,7 @@ start = _start.start
 status = _status.status
 steer = _steer.steer
 stop = _stop.stop
+top = _top.top
 thread = _thread.thread
 tmux = _tmux.tmux
 update = _update.update
