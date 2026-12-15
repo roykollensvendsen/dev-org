@@ -1,0 +1,13 @@
+[7mtop  dev-org[0m
+[34m●[0m1  [93m?[0m1  [31m✗[0m1  [32m✓[0m0 today  loop running
+
+[34m─ Project hubs ─────────────────────────[0m
+project hub lanes   flow today      you
+[7m● dev-org   1/4     ○2 ●1 ✗1 ✓0     ?1[0m
+
+[34m─ Places ───────────────────────────────[0m
+place       lanes busy  spent of cap
+hub         1/4         $9.10 of $20
+
+[1m= dev-org status[0m[90m (the same on its own)[0m
+[93menter[0m open  [93m↑↓[0m pick  [93mr[0m read  [93mq[0m quit

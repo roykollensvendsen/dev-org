@@ -1,0 +1,9 @@
+[top  dev-org › board › #744]
+●1  ?1  ✗1  ✓0 today  loop running
+
+#744 Retry after the engine closed
+state    ● running
+detail running
+
+= dev-org show 744 (the same on its own)
+enter open  esc back  r read  q quit
