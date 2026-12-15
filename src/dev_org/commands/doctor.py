@@ -413,9 +413,30 @@ def _check_checks() -> Row:
 
 
 def _check_log() -> Row:
-    """The log: the durable store answers."""
+    """The log: the durable store answers, or the missing connection is named.
+
+    A missing connection string is a finding, not "the log store cannot be
+    reached": the row names the mode 600 settings file that should hold it and
+    the exact command that writes and secures it (t-GH-270), so the operator is
+    told how to fix it instead of just seeing the store down. A file readable
+    by others is refused with the same advice, because the password it holds
+    must never be readable by other users.
+    """
     if service._durable_store(read_only=True) is not None:
         return Row("log", "ok", "the log store answers")
+    info = service._store_dsn()
+    if info.reason is not None:
+        path = _home_path(forms.store_dsn_file())
+        return Row(
+            "log",
+            "MISSING",
+            info.reason,
+            fix=(
+                "write your store connection string into it (one line, as DEVORG_PG_DSN would), "
+                "then make it yours only, then:"
+            ),
+            command=service.STORE_DSN_WRITE.format(file=path),
+        )
     return Row(
         "log",
         "MISSING",
