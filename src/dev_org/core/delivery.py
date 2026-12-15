@@ -1348,7 +1348,7 @@ class DeliveryRunner:
         )
         return result
 
-    def _run_attempt(  # noqa: PLR0913 - the attempt's five delivery fields plus the branch and the review amendment
+    def _run_attempt(  # noqa: PLR0913, PLR0915 - the attempt's five delivery fields plus the branch and the review amendment
         self,
         *,
         external_id: str,
