@@ -42,6 +42,7 @@ from claude_agent_sdk import (
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
 from dev_org.agents.brief import MECHANICAL_FAULTS_RULE
+from dev_org.agents.claude_stderr import StderrTail
 from dev_org.agents.protocol import Capabilities, EngineError
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE, is_whole_suite_run
 from dev_org.state.models import Event
@@ -185,6 +186,7 @@ class ClaudeCodeAdapter:
         self.spend_ledger = spend_ledger
         self.window_s = window_s
         self.client_factory = client_factory or ClaudeSDKClient
+        self.stderr_tail = StderrTail()  # the turn's last error lines (t-GH-1057)
         self._now = now if now is not None else lambda: datetime.now(UTC)
 
     # -- capability report ----------------------------------------------
@@ -481,6 +483,7 @@ class ClaudeCodeAdapter:
             permission_mode="acceptEdits",
             setting_sources=["user", "project", "local"],
             can_use_tool=self._can_use_tool,
+            stderr=self.stderr_tail.keep,
         )
 
     def _delivery_prompt(self, *, task: Task, mandate: str, budget: str, workspace: str) -> str:
@@ -528,12 +531,9 @@ class ClaudeCodeAdapter:
     def _delivery_run(
         self, options: ClaudeAgentOptions, prompt: str, *, workspace: str | None = None
     ) -> list[ResultMessage]:
-        """Run one delivery turn against the client and return its result stream.
+        """Run one delivery turn through the factory's client; return its results.
 
-        One turn, bounded by ``TURN_TIMEOUT`` like the message turns, through
-        whatever client the factory builds — the real ``ClaudeSDKClient`` in
-        production, or a stand-in under test. The result messages carry the
-        transcript the credential scan reads and the cost the window ledger records.
+        Results carry the transcript and the cost; a failure carries its error lines.
         """
 
         async def _run() -> list[ResultMessage]:
@@ -562,7 +562,7 @@ class ClaudeCodeAdapter:
                     )
             return messages
 
-        return asyncio.run(_run())
+        return self.stderr_tail.run(lambda: asyncio.run(_run()))
 
     def _delivery_head(self, workspace: str) -> str:
         """The delivery's produced head commit in ``workspace``.
