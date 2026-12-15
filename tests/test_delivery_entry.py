@@ -30,6 +30,7 @@ from dev_org.core import delivery as _delivery
 from dev_org.core.delivery import DeliveryError, DeliveryRefusedError, DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.state import forms
+from dev_org.state.models import Attempt
 
 
 def _run_delivery_exit(args: argparse.Namespace, *, external_id: str) -> int:
@@ -514,8 +515,10 @@ def test_an_unknown_model_is_reported_with_model_unknown_as_the_cause(
     """A provider that does not know the model ends the delivery, clearly."""
 
     class UnknownModelRunner(DeliveryRunner):
-        def deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
-            del external_id, attempt_id
+        def deliver(
+            self, *, external_id: str, attempt_id: str | None = None, attempt_number: int | None = None
+        ) -> dict[str, object]:
+            del external_id, attempt_id, attempt_number
             cause = "model unknown: the provider does not know the model 'ergo-1.0'"
             raise DeliveryError(cause)
 
@@ -782,9 +785,9 @@ def test_a_clone_failure_of_the_shared_checkout_journals_the_reason(
     """AC2: a delivery that cannot recreate its checkout ends with its reason traced.
 
     When the clone itself fails (the source is unreachable), the delivery ends
-    before the engine starts; the entry journals the cause as ``loop.failed``
-    so follow, status and health show it, instead of the cause living only on
-    a stdout log the watch rotates away.
+    before the engine starts; the entry journals the cause as a
+    ``delivery.ended`` event (t-GH-851) so follow, status and health show it,
+    instead of the cause living only on a stdout log the watch rotates away.
     """
     args, _, _ = _entry(
         monkeypatch,
@@ -800,10 +803,11 @@ def test_a_clone_failure_of_the_shared_checkout_journals_the_reason(
     assert cli._run_delivery(args, external_id="GH-77") == 1  # noqa: SLF001 - entry test
 
     records = [json.loads(line) for line in (service.CONFIG_DIR / "follow.jsonl").read_text().splitlines()]
-    failed = [r for r in records if r["event_type"] == "loop.failed"]
-    assert failed, "a delivery that ends before the engine must journal its reason"
-    assert "cannot be cloned" in failed[-1]["payload"]["error"]
-    assert failed[-1]["task_id"] == "t-GH-77"
+    ended = [r for r in records if r["event_type"] == "delivery.ended"]
+    assert ended, "a delivery that ends before the engine must journal its reason"
+    assert "cannot be cloned" in ended[-1]["payload"]["reason"]
+    assert ended[-1]["task_id"] == "t-GH-77"
+    assert ended[-1]["payload"]["pr"] is None  # no pull request was opened
 
 
 def test_a_delivery_failure_before_a_pr_journals_its_reason(
@@ -817,9 +821,21 @@ def test_a_delivery_failure_before_a_pr_journals_its_reason(
     """
 
     class BrokenRunner(DeliveryRunner):
-        def deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
-            del external_id, attempt_id
+        def deliver(
+            self, *, external_id: str, attempt_id: str | None = None, attempt_number: int | None = None
+        ) -> dict[str, object]:
+            # The real runner writes its one ``delivery.ended`` before it gives
+            # up; this stub mirrors that contract so the entry's trace reflects
+            # what a real failed delivery leaves behind (t-GH-851).
+            del attempt_number
             message = "the engine could not deliver: a test failure"
+            self._emit_delivery_ended(
+                external_id,
+                reason=message,
+                step="work",
+                pr=None,
+                attempt=Attempt(id=attempt_id or "a-stub", task_id=f"t-{external_id}"),
+            )
             raise DeliveryError(message)
 
     args, _, _ = _entry(
@@ -833,6 +849,7 @@ def test_a_delivery_failure_before_a_pr_journals_its_reason(
     assert cli._run_delivery(args, external_id="GH-77") == 1  # noqa: SLF001 - entry test
 
     records = [json.loads(line) for line in (service.CONFIG_DIR / "follow.jsonl").read_text().splitlines()]
-    failed = [r for r in records if r["event_type"] == "loop.failed"]
-    assert failed
-    assert "engine could not deliver" in failed[-1]["payload"]["error"]
+    ended = [r for r in records if r["event_type"] == "delivery.ended"]
+    assert ended
+    assert "engine could not deliver" in ended[-1]["payload"]["reason"]
+    assert ended[-1]["payload"]["pr"] is None
