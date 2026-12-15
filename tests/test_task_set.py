@@ -210,6 +210,13 @@ def test_a_pass_runs_the_program_on_the_fixtures_seams_and_counts_it(tmp_path):
                 16: ("OPEN", ("type:delivery", "needs:split")),
                 17: ("CLOSED", ()),
             }
+            def put(path, value):
+                # Write to a sibling and move it into place, so the pass loop's
+                # poller never reads a board file mid-truncate (t-GH-836).
+                tmp = path + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as handle:
+                    json.dump(value, handle)
+                os.replace(tmp, path)
             cards = {}
             for issue, (state, labels) in ends.items():
                 path = os.path.join(board, "issues", f"{issue}.json")
@@ -217,8 +224,7 @@ def test_a_pass_runs_the_program_on_the_fixtures_seams_and_counts_it(tmp_path):
                     data = json.load(handle)
                 data["state"] = state
                 data["labels"] = [{"id": f"lab-{i}", "name": n} for i, n in enumerate(labels)]
-                with open(path, "w", encoding="utf-8") as handle:
-                    json.dump(data, handle)
+                put(path, data)
                 cards[str(issue)] = {
                     "column": "Done" if state == "CLOSED" else "Needs you",
                     "now": "",
@@ -227,8 +233,7 @@ def test_a_pass_runs_the_program_on_the_fixtures_seams_and_counts_it(tmp_path):
             with open(project_path, encoding="utf-8") as handle:
                 project = json.load(handle)
             project["cards"] = cards
-            with open(project_path, "w", encoding="utf-8") as handle:
-                json.dump(project, handle)
+            put(project_path, project)
             """
         ),
     )
