@@ -49,16 +49,17 @@ OPERATIONAL_DBNAME = "devorg"
 #: DROP TABLE, or DROP DATABASE must never reach.
 PROTECTED_DBNAMES = frozenset({OPERATIONAL_DBNAME, "postgres", "template0", "template1"})
 
-#: The default base DSN for the durable-store evidence. It names the server
-#: (host, port, credentials) but its ``dbname`` is the operational one; the
-#: provisioning below always swaps it for a disposable test database, so this
-#: default is never connected to directly.
-DEFAULT_BASE_DSN = "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
 
+def base_dsn() -> str | None:
+    """The configured base DSN: the server the test evidence runs against.
 
-def base_dsn() -> str:
-    """The configured base DSN: the server the test evidence runs against."""
-    return os.environ.get("DEVORG_PG_DSN", DEFAULT_BASE_DSN)
+    None when no connection string is set, so the durable-store tests skip
+    instead of guessing a local default (t-GH-270). The suite takes its
+    connection string from the environment CI sets (``DEVORG_PG_DSN``); no
+    connection string with a password lives in the test source.
+    """
+    dsn = os.environ.get("DEVORG_PG_DSN", "").strip()
+    return dsn or None
 
 
 def dbname_of(dsn: str) -> str:
@@ -127,21 +128,31 @@ def create_disposable_dsn() -> str | None:
 
     Created from the base DSN's server with a fresh, unique test-database
     name; the database is never the operational ``devorg``. ``None`` is
-    returned when the server is unreachable so the caller skips, exactly as
-    the durable-store tests skip without a database — but only when no base
-    DSN was configured explicitly and CI is not set. With ``DEVORG_PG_DSN``
-    set, or whenever ``CI`` is set, a provisioning failure raises
-    ``ProvisioningError`` instead of silently skipping, so a required
-    database integration job (CI) fails visibly. The name never collides
-    with a previous or a parallel worker run. The caller owns teardown
-    (drop_disposable_dsn).
+    returned when no connection string is set or the server is unreachable so
+    the caller skips, exactly as the durable-store tests skip without a
+    database — but only when no base DSN was configured explicitly and CI is
+    not set. With ``DEVORG_PG_DSN`` set, or whenever ``CI`` is set, a
+    provisioning failure raises ``ProvisioningError`` instead of silently
+    skipping, so a required database integration job (CI) fails visibly (and,
+    with ``CI`` set and no connection string at all, not silently). The name
+    never collides with a previous or a parallel worker run. The caller owns
+    teardown (drop_disposable_dsn).
     """
+    base = base_dsn()
+    if base is None:
+        # No connection string configured: without CI the durable-store tests
+        # skip exactly as they always have; in CI a required lane must not
+        # silently drop its evidence (t-GH-257, t-GH-270).
+        if os.environ.get("CI"):
+            msg = "required database integration could not be provisioned: no connection string is set"
+            raise ProvisioningError(msg) from None
+        return None
     name = f"devorg_test_{os.getpid()}_{secrets.token_hex(3)}"
     # CREATE DATABASE cannot run inside a transaction block, so the admin
     # connection is autocommitting. It connects to the server's ``postgres``
     # database, never the operational one, and only creates the disposable DB.
     try:
-        with psycopg.connect(_with_dbname(base_dsn(), "postgres"), autocommit=True) as conn:
+        with psycopg.connect(_with_dbname(base, "postgres"), autocommit=True) as conn:
             conn.execute(f'CREATE DATABASE "{name}"')
     except Exception as error:  # noqa: BLE001 - any failure to reach the server
         # In an explicit integration lane (DEVORG_PG_DSN set) or in CI the
@@ -153,7 +164,7 @@ def create_disposable_dsn() -> str | None:
             msg = f"required database integration could not be provisioned: {error}"
             raise ProvisioningError(msg) from None
         return None
-    return _with_dbname(base_dsn(), name)
+    return _with_dbname(base, name)
 
 
 def drop_disposable_dsn(dsn: str) -> None:
