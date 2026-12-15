@@ -7,7 +7,7 @@ older than an hour, three failed deliveries in a row, a paused loop, and free
 space under 2 GB in /tmp or memory or under 10 GB on disk), that the overview
 draws them under the hub's line, and that the machine screen lists the machines
 short of room first. A rendered screen is compared with the snapshot under
-``tests/snapshots/top``; set ``UPDATE_SNAPSHOTS=1`` to write them anew.
+``snapshots/top`` beside this file; set ``UPDATE_SNAPSHOTS=1`` to write them anew.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 from dev_org import cli_view
+from dev_org.state import forms
 from dev_org.tui import app, health
 from dev_org.tui import command as top_command
 
@@ -246,7 +247,7 @@ def test_off_a_terminal_top_still_prints_a_hub_and_command(
 
 
 def test_the_live_view_reads_this_machines_free_room(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(top_command.forms, "state_dir", lambda: tmp_path)
+    monkeypatch.setattr(forms, "state_dir", lambda: tmp_path)
     meminfo = tmp_path / "meminfo"
     meminfo.write_text("MemTotal: 16000000 kB\nMemAvailable: 1048576 kB\n", encoding="utf-8")
     assert top_command.free_memory_gb(meminfo) == 1.0
