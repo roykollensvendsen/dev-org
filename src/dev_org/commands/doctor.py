@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service
 from dev_org.core import delivery as delivery_core
-from dev_org.core import record
+from dev_org.core import keep, record
 from dev_org.core import tmux_sessions as tmux_core
 from dev_org.state import forms, generations
 
@@ -543,6 +543,42 @@ def _merge_legacy(found: str, note: str | None) -> str:
     return f"{found}; {note}" if note else found
 
 
+def _kept_note() -> Row | None:
+    """A note naming what dev-org keeps aside and how much space it takes (t-GH-873).
+
+    Every folder dev-org removed is kept whole under the state keep tree for
+    seven days; a row names them and the space they take, so an operator can see
+    and reclaim the kept work (never delete it unseen). None when nothing is kept.
+    """
+    state = generations.state_dir()
+    items = keep.list_kept(state)
+    if not items:
+        return None
+    words = "folder is" if len(items) == 1 else "folders are"
+    total = keep.total_bytes(items)
+    shown = ", ".join(str(item.path.name) for item in items)
+    return Row(
+        "kept",
+        "note",
+        f"{len(items)} kept {words} waiting their seven days in the state folder; "
+        f"{_human_bytes(total)} taken: {shown}",
+    )
+
+
+#: One thousand twenty-four: the block of each human-size step.
+_KIB = 1024
+
+
+def _human_bytes(size: int) -> str:
+    """A byte count in a short human form: B, KiB, MiB or GiB."""
+    value = float(size)
+    for suffix in ("B", "KiB", "MiB", "GiB"):
+        if value < _KIB or suffix == "GiB":
+            return f"{int(value) if suffix == 'B' else round(value, 1)} {suffix}"
+        value /= _KIB
+    return f"{size} B"
+
+
 # --------------------------------------------------------------------------
 # The view: the rows in the page's columns, the generations after them
 # --------------------------------------------------------------------------
@@ -601,13 +637,17 @@ def doctor(args: argparse.Namespace) -> int:
     # MISSING check — a full work folder or /tmp may pause the loop, but it is
     # not a missing delivery prerequisite in doctor's required set.
     disk_row = _check_scratch_disk()
-    # the isolation note follows on every call (DEL-R31)
-    note_count = len(note_rows) + 1 + (1 if disk_row is not None else 0)
+    # the folders dev-org keeps aside are a note an operator should see and
+    # reclaim, never something deleted unseen (t-GH-873).
+    kept = _kept_note()
+    note_count = len(note_rows) + 1 + (1 if disk_row is not None else 0) + (1 if kept is not None else 0)
 
     ordered = [row for row in rows if row.state != "MISSING"]
     ordered.append(Row(*ISOLATION_NOTE))
     if disk_row is not None:
         ordered.append(disk_row)
+    if kept is not None:
+        ordered.append(kept)
     ordered.extend(missing)
     state_width = max(len(row.state) for row in ordered) + STATE_PAD
 
