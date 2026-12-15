@@ -1,9 +1,8 @@
 # Module map: how the large files split, slice by slice
 
 The owner decided on 15 December that dev-org's code is split into modules,
-each owning one folder and one responsibility (ADR-DEV-036, the planned
-section 3.5 of the specification; neither is on main when this note is
-written, so the note follows the decision as issue #1046 states it). This
+each owning one folder and one responsibility (ADR-DEV-036 and section 3.5
+of the specification, rules MOD-R1 to MOD-R6). This
 note is the plan for that split. It moves no code; the slices it lists do.
 
 It was made from the import graph of `src/dev_org` on main at commit
