@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
-from dev_org.core import keep
+from dev_org.core import draft_retry, keep
 from dev_org.core import processes as proc
 from dev_org.core.comments import render_done_comment
 from dev_org.core.junit_results import junit_result_for
@@ -1283,6 +1283,9 @@ class DeliveryRunner:
         # the guard, so the next attempt builds on it instead of starting from
         # origin/main (t-GH-459, the progress requirements).
         self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)
+        # A draft kept open for this retry (issue #942) is continued, and the trace says so.
+        ids = (task.id, attempt.id, external_id)
+        draft_retry.note_continued(self.gateway, self._git, self._emit, branch=branch, ids=ids)
         # The attempt's ordinal, read after the workspace is ready so the count
         # of prior preserved work this issue left behind (kept branches and
         # stashes the runner can see) is accurate (t-GH-851).
@@ -1542,17 +1545,15 @@ class DeliveryRunner:
                 },
             }
         )
-        # A partial (draft) delivery must not leave its own issue unpickable:
-        # the draft PR sets ``has_open_pr`` on the board, so without a release
-        # the loop would never reach this issue again and the half-done work
-        # would freeze (t-GH-488, BH3). Preserve it as a tag on origin and close
-        # the draft, so the issue becomes eligible and the next pick re-picks it.
-        # The green-draft path (a complete, verified delivery) is never released
-        # here; it leaves draft through its own promotion. Best-effort: a
-        # gateway without the release operation, or a failed release, logs the
-        # partial and still returns the delivery (the merge gate holds the
-        # release as the backstop, so the issue still gets released there).
-        if draft:
+        # A partial draft is tagged on origin and closed, so its issue is picked
+        # again instead of freezing behind ``has_open_pr`` (t-GH-488, BH3).
+        # A draft whose checks failed stays open instead: the retry continues it (issue #942).
+        # Best-effort: a failed release logs the partial and still returns.
+        if draft and draft_retry.stays_open(outcome.kind):
+            self._draft_kept = True
+            ids = (task.id, attempt.id, external_id)
+            draft_retry.keep_open(self._emit, ids=ids, branch=branch, pr=pr_number, head_sha=verified_head)
+        elif draft:
             self._release_partial_if_capable(
                 external_id=external_id,
                 pr=pr_number,
@@ -2243,8 +2244,7 @@ class DeliveryRunner:
         if existing:
             self._git("checkout", branch)
         else:
-            base = "origin/main" if self._git("remote").strip() else "main"
-            self._git("checkout", "-b", branch, base)
+            self._git("checkout", "-b", branch, draft_retry.branch_base(self._git, branch))
 
     def _ensure_worktree(self, branch: str) -> None:
         """Create or reuse the delivery's own git worktree for ``branch``.
@@ -2283,7 +2283,6 @@ class DeliveryRunner:
         # out anywhere else before creating anything.
         self._check_no_aborted_work(branch)
         exists = self._git_at(self.workspace, "branch", "--list", branch).strip()
-        base = "origin/main" if self._git_at(self.workspace, "remote").strip() else "main"
         if exists:
             # An earlier run may have left the branch checked out in a working
             # folder other than this runner's own (an old engine run's checkout,
@@ -2294,6 +2293,7 @@ class DeliveryRunner:
             self._clear_stale_branch_holder(branch=branch, target=worktree, listed=listed)
             self._git_at(self.workspace, "worktree", "add", str(worktree), branch)
         else:
+            base = draft_retry.branch_base(lambda *args: self._git_at(self.workspace, *args), branch)
             self._git_at(self.workspace, "worktree", "add", "-b", branch, str(worktree), base)
         self._active_worktree = worktree
 
