@@ -22,6 +22,8 @@ import tempfile
 import threading
 import time
 
+from dev_org import service
+from dev_org.commands import flow as flow_cmd
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.limits import (
@@ -246,6 +248,51 @@ def test_the_machine_measurement_lives_outside_the_core_and_returns_counts() -> 
         assert resources.cores >= 1
         # A non-existent tmp folder reports no free space rather than claiming it.
         assert resources.free_disk_bytes >= 0
+
+
+def test_dev_org_flow_names_the_lane_count_and_the_tightest_resource(monkeypatch) -> None:
+    """``dev-org flow`` names the count and which resource set it (AC1).
+
+    The command measures the machine and the configured at-once count and
+    writes the effective lane count and the tightest resource onto the flow
+    report's parallelism row, so ``at once`` says how many lanes and why.
+    The machine is a stand-in, so the flow view's read is deterministic.
+    """
+    report: dict[str, object] = {"parallelism": {"currently_running": 1, "max_concurrent": 1}}
+
+    monkeypatch.setattr(flow_cmd.service, "_capacity_measure", lambda: _SMALL)
+
+    class _Limits:
+        running_at_once = 2
+
+    monkeypatch.setattr(flow_cmd.service, "_load_limits", _Limits)
+
+    flow_cmd._name_the_machine_capacity(report)  # noqa: SLF001 - the report helper under test
+    parallel = report["parallelism"]
+    assert parallel["limit"] == 1  # one place on the machine caps two configured lanes
+    assert parallel["limiting"] == "cores"
+
+
+def test_the_work_start_line_names_the_lane_count_and_the_tightest_resource(
+    monkeypatch, capsys
+) -> None:
+    """The loop start line names the count and which resource set it (AC1).
+
+    dev-org work's start line prints the machine's effective lane count and
+    the resource that decided it after it names the version it runs, so a
+    human at the console sees why the loop opens one lane not two.
+    """
+    monkeypatch.setattr(service, "_capacity_measure", lambda: _SMALL)
+
+    class _Limits:
+        running_at_once = 2
+
+    monkeypatch.setattr(service, "_load_limits", _Limits)
+
+    service._print_capacity_line()  # noqa: SLF001 - the start-line helper under test
+    out = capsys.readouterr().out
+    assert "at most 1 at once" in out
+    assert "cores" in out
 
 
 
