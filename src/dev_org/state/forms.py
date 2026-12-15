@@ -61,6 +61,18 @@ LEGACY_WORKTREES_DIR = Path.home() / ".local" / "share" / "dev-org" / "worktrees
 SANDBOX_DIRNAME = ".devorg-sandbox"
 
 
+def store_dsn_file() -> Path:
+    """The file holding the log store's connection string, yours only (t-GH-270).
+
+    One line: the connection string the durable log connects with, exactly as
+    ``DEVORG_PG_DSN`` would carry it. The file is mode 600, readable and
+    writable by the owner only, because it holds a password; a readable-by-others
+    file is refused. It is named here so every generation reads the same one
+    place and a password never needs to appear in dev-org's source (GEN-R37).
+    """
+    return config_dir() / "store.dsn"
+
+
 def config_dir() -> Path:
     """The folder dev-org keeps what the operator gave it in (DEL-R28).
 
@@ -272,5 +284,6 @@ __all__ = [
     "repos_dir",
     "scratch_dir",
     "state_dir",
+    "store_dsn_file",
     "work_dir",
 ]
