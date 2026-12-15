@@ -10,29 +10,31 @@ too many returns ``PLR0911``, too many statements ``PLR0915``; ``PLR0917``,
 the argument-count split, counts too). On 15 December those comments appeared
 138 times (76/23/18/12/9).
 
-``tests/complexity-baseline.json`` records both numbers for every file today.
-The real-repository test below compares the live source against that record
-and fails when a change raises either number for any file, names the file and
-both numbers, and refuses a brand-new file over 800 lines. When a change
-lowers a number (a gain), the same test tells the delivery to lower the
-baseline to match, so the gain is kept as the new floor. Whole-file
+Each changed file is compared with itself on the main the branch started
+from (``git merge-base HEAD origin/main``), not with one shared record
+(t-GH-1044). A shared record had to be edited by every change that shrank a
+file, so two pull requests that each passed could break main together, as on
+15 December. The test fails when a change raises either number for a file,
+names the file and both numbers, and refuses a brand-new file over 800 lines.
+A fall is simply kept: the next branch starts from it. Whole-file
 ``per-file-ignores`` in ``pyproject.toml`` are not counted: they are a
-deliberate, coarse off-switch for a whole file, not a per-line suppression,
-and this ratchet targets the per-line kind the delivery can slip in silently.
+deliberate, coarse off-switch for a whole file, not a per-line suppression.
 """
 
 from __future__ import annotations
 
-import json
 import pathlib
 import re
+import subprocess
+
+import pytest
 
 #: The repository root: the folder above this test file.
 ROOT = pathlib.Path(__file__).parent.parent
-#: The application source the ratchet guards; the tests are not part of it.
-WAREHOUSE = ROOT / "src" / "dev_org"
-#: The file beside this test that records the two numbers per file.
-BASELINE = pathlib.Path(__file__).parent / "complexity-baseline.json"
+#: The application source the ratchet guards, relative to the root.
+SCOPE = "src/dev_org"
+#: The names main may have, tried in order, to find where a branch started.
+MAINLINES = ("origin/main", "main")
 #: The longest a brand-new source file may be before the ratchet stops it.
 NEW_FILE_LINE_CAP = 800
 
@@ -42,12 +44,9 @@ COMPLEXITY_CODES = frozenset({"C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915"
 #: The marker that switches a rule off for one source line, and the codes after it.
 _NOQA_RE = re.compile(r"# noqa:?\s*([^#\n]*)")
 
-#: The problem kinds the comparator reports, with the fix they demand.
+#: The problem kinds the comparator reports.
 _RISE = "rise"  # a number got worse: the delivery is refused
 _NEW_OVER = "new-over"  # a brand-new file is over the length cap: refused
-_NEW = "new"  # a brand-new file under the cap: record it in the baseline
-_FALL = "fall"  # a number got better: lower the baseline to keep the gain
-_REMOVED = "removed"  # a file left the source: drop its baseline row
 
 
 def codes_on_line(line: str) -> list[str]:
@@ -64,35 +63,62 @@ def codes_on_line(line: str) -> list[str]:
     return [token.strip() for token in re.split(r"[, ]+", segment) if token.strip()]
 
 
-def count_switched_off(path: pathlib.Path) -> int:
-    """How many switched-off complexity limits a source file carries."""
-    count = 0
-    for line in path.read_text(encoding="utf-8").splitlines():
-        for code in codes_on_line(line):
-            if code in COMPLEXITY_CODES:
-                count += 1
-    return count
+def count_switched_off(text: str) -> int:
+    """How many switched-off complexity limits a source text carries."""
+    return sum(1 for line in text.splitlines() for code in codes_on_line(line) if code in COMPLEXITY_CODES)
 
 
-def measure_tree(root: pathlib.Path = WAREHOUSE) -> dict[str, tuple[int, int]]:
-    """Every source file as relative path -> (line count, switched-off limits).
+def measure_text(text: str) -> tuple[int, int]:
+    """A source text as (line count, switched-off limits); lines as ``wc -l`` counts."""
+    return text.count("\n"), count_switched_off(text)
 
-    The line count is the number of newlines, which is what ``wc -l`` reports
-    and what the supervisor's snapshot of the biggest file matched. Files are
-    sorted so the baseline is stable across runs.
+
+def _git(root: pathlib.Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run git in ``root`` and return the finished process, never raising."""
+    return subprocess.run(
+        ["git", *args],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def base_of(root: pathlib.Path, mainline: tuple[str, ...] = MAINLINES) -> str | None:
+    """The commit on main the branch started from, or None when none is known."""
+    for ref in mainline:
+        done = _git(root, "merge-base", "HEAD", ref)
+        if done.returncode == 0 and done.stdout.strip():
+            return done.stdout.strip()
+    return None
+
+
+def changed_files(root: pathlib.Path, base: str, scope: str = SCOPE) -> list[str]:
+    """The source files under ``scope`` that differ from ``base``, new ones included."""
+    diffed = _git(root, "diff", "--name-only", base, "--", scope).stdout.split()
+    untracked = _git(root, "ls-files", "--others", "--exclude-standard", "--", scope).stdout.split()
+    return sorted(
+        path for path in set(diffed) | set(untracked) if path.endswith(".py") and (root / path).is_file()
+    )
+
+
+def compare_with_base(
+    root: pathlib.Path, base: str, cap: int = NEW_FILE_LINE_CAP, scope: str = SCOPE
+) -> list[tuple[str, str, str, tuple[int, int], tuple[int, int]]]:
+    """The problems of each changed file against the same file on ``base``.
+
+    Each changed file is measured now and as it stood on the main the branch
+    started from, so the comparison never depends on what another pull
+    request did to a shared record.
     """
-    measured: dict[str, tuple[int, int]] = {}
-    for path in sorted(root.rglob("*.py")):
-        relative = path.relative_to(ROOT).as_posix()
-        lines = path.read_text(encoding="utf-8").count("\n")
-        measured[relative] = (lines, count_switched_off(path))
-    return measured
-
-
-def load_baseline(root: pathlib.Path = BASELINE) -> dict[str, tuple[int, int]]:
-    """The recorded measures, read from the JSON file beside this test."""
-    raw = json.loads(root.read_text(encoding="utf-8"))
-    return {path: (int(entry["lines"]), int(entry["off"])) for path, entry in raw.items()}
+    current: dict[str, tuple[int, int]] = {}
+    recorded: dict[str, tuple[int, int]] = {}
+    for path in changed_files(root, base, scope):
+        current[path] = measure_text((root / path).read_text(encoding="utf-8"))
+        before = _git(root, "show", f"{base}:{path}")
+        if before.returncode == 0:
+            recorded[path] = measure_text(before.stdout)
+    return compare(current, recorded, cap)
 
 
 def compare(
@@ -100,27 +126,23 @@ def compare(
     baseline: dict[str, tuple[int, int]],
     cap: int = NEW_FILE_LINE_CAP,
 ) -> list[tuple[str, str, str, tuple[int, int], tuple[int, int]]]:
-    """The problems between the live source and the recorded baseline.
+    """The problems between the measured files and their measures on the base.
 
-    Each problem is a tuple ``(kind, relative path, port, baseline, current)``
-    so a caller can name the file and both numbers. ``port`` is ``"lines"`` or
-    ``"off"`` for a rise or a fall; an empty string for a whole-file problem.
+    Each problem is a tuple ``(kind, relative path, port, base, current)`` so
+    a caller can name the file and both numbers. ``port`` is ``"lines"`` or
+    ``"off"`` for a rise; an empty string for a whole-file problem. A fall is
+    a gain and needs nothing: the next branch measures against it.
     """
     problems: list[tuple[str, str, str, tuple[int, int], tuple[int, int]]] = []
     for path, current_pair in current.items():
         if path not in baseline:
-            kind = _NEW_OVER if current_pair[0] > cap else _NEW
-            problems.append((kind, path, "", (0, 0), current_pair))
+            if current_pair[0] > cap:
+                problems.append((_NEW_OVER, path, "", (0, 0), current_pair))
             continue
         recorded = baseline[path]
         for port, (now, before) in enumerate(zip(current_pair, recorded, strict=True)):
             if now > before:
                 problems.append((_RISE, path, ("lines", "off")[port], recorded, current_pair))
-            elif now < before:
-                problems.append((_FALL, path, ("lines", "off")[port], recorded, current_pair))
-    problems.extend(
-        (_REMOVED, path, "", baseline[path], (0, 0)) for path in sorted(set(baseline) - set(current))
-    )
     return problems
 
 
@@ -143,15 +165,6 @@ def describe(problems: list[tuple[str, str, str, tuple[int, int], tuple[int, int
             lines.append(
                 f"{path} is new and has {now[0]} lines, more than the {NEW_FILE_LINE_CAP} cap; split it"
             )
-        elif kind == _NEW:
-            lines.append(f"{path} is new; record its lines and off count in the baseline")
-        elif kind == _FALL:
-            lines.append(
-                f"{path} {port} fell from {_port_value(port, before)} to "
-                f"{_port_value(port, now)}; lower the baseline to keep the gain"
-            )
-        elif kind == _REMOVED:
-            lines.append(f"{path} is gone; remove its row from the baseline")
     return "\n".join(lines)
 
 
@@ -164,22 +177,6 @@ def test_a_rise_in_lines_or_switched_off_limits_is_refused() -> None:
     assert [p[1] for p in rises] == ["a.py", "b.py"]
     assert [p[2] for p in rises] == ["lines", "off"]
     assert "rose" in describe(rises)
-
-
-def test_a_fall_tells_the_delivery_to_lower_the_baseline() -> None:
-    """AC2: a number that falls is reported as a call to lower the baseline.
-
-    A gain is worthless unless it is kept, so the test says to write the lower
-    number into the record; the synthetic fall looks exactly like one a
-    delivery produces before it updates the baseline.
-    """
-    baseline = {"a.py": (10, 2)}
-    current = {"a.py": (8, 1)}
-    falls = [p for p in compare(current, baseline) if p[0] == _FALL]
-    assert [p[2] for p in falls] == ["lines", "off"]
-    message = describe(falls)
-    assert "fell" in message
-    assert "lower the baseline" in message
 
 
 def test_a_new_file_over_the_length_cap_is_refused() -> None:
@@ -206,23 +203,89 @@ def test_a_refusal_names_the_file_and_both_numbers() -> None:
     assert "5" in message  # the current and recorded switched-off counts
 
 
-# -- the real repository, against the recorded baseline ----------------------
+# -- two branches in a throwaway repository ----------------------------------
 
 
-def test_the_source_stays_at_or_below_the_recorded_baseline() -> None:
-    """AC1: the live source is measured and held to the baseline file.
+def _commit(repo: pathlib.Path, files: dict[str, str], message: str) -> None:
+    for name, text in files.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", message, "--no-verify")
+
+
+def _lines(count: int, off: int = 0) -> str:
+    plain = [f"x{i} = {i}\n" for i in range(count - off)]
+    noqa = [f"def f{i}(): ...  # noqa: C901\n" for i in range(off)]
+    return "".join(plain + noqa)
+
+
+@pytest.fixture
+def repo(tmp_path: pathlib.Path) -> pathlib.Path:
+    """A repository whose main holds two source files, a.py and b.py."""
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _commit(tmp_path, {f"{SCOPE}/a.py": _lines(10), f"{SCOPE}/b.py": _lines(10)}, "start")
+    return tmp_path
+
+
+def _branch(repo: pathlib.Path, name: str, files: dict[str, str]) -> list[tuple[str, ...]]:
+    """Make a branch from main with ``files`` and return its ratchet problems."""
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "checkout", "-q", "-b", name)
+    _commit(repo, files, name)
+    base = base_of(repo, ("main",))
+    assert base is not None
+    return [problem[:3] for problem in compare_with_base(repo, base)]
+
+
+def _merge(repo: pathlib.Path, branch: str) -> None:
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-edit", branch)
+
+
+def test_two_branches_that_shrink_different_files_never_break_each_other(repo: pathlib.Path) -> None:
+    """AC2: each branch shrinks a different file; both pass alone and merged."""
+    assert _branch(repo, "shrink-a", {f"{SCOPE}/a.py": _lines(5)}) == []
+    assert _branch(repo, "shrink-b", {f"{SCOPE}/b.py": _lines(6)}) == []
+    _git(repo, "checkout", "-q", "main")
+    _merge(repo, "shrink-a")
+    _merge(repo, "shrink-b")
+    assert _git(repo, "status", "--porcelain").stdout == ""  # no shared file to collide in
+    _git(repo, "checkout", "-q", "-b", "after")
+    _commit(repo, {f"{SCOPE}/a.py": _lines(5) + "y = 1\n"}, "grow a past its new floor")
+    base = base_of(repo, ("main",))
+    assert base is not None
+    assert [p[:3] for p in compare_with_base(repo, base)] == [(_RISE, f"{SCOPE}/a.py", "lines")]
+
+
+def test_a_branch_that_grows_a_file_is_refused_while_the_other_shrinks(repo: pathlib.Path) -> None:
+    """AC2: one branch grows a.py and is refused; the other shrinks b.py and passes."""
+    grown = _branch(repo, "grow-a", {f"{SCOPE}/a.py": _lines(12, off=1)})
+    assert grown == [(_RISE, f"{SCOPE}/a.py", "lines"), (_RISE, f"{SCOPE}/a.py", "off")]
+    assert _branch(repo, "shrink-b", {f"{SCOPE}/b.py": _lines(4)}) == []
+
+
+def test_a_brand_new_file_is_held_to_the_length_cap(repo: pathlib.Path) -> None:
+    """AC2: a new file has no base to compare with, so only the cap applies."""
+    problems = _branch(repo, "new", {f"{SCOPE}/c.py": _lines(NEW_FILE_LINE_CAP + 1)})
+    assert problems == [(_NEW_OVER, f"{SCOPE}/c.py", "")]
+
+
+# -- the real repository, against the main it started from -------------------
+
+
+def test_the_changed_source_stays_at_or_below_the_main_it_started_from() -> None:
+    """AC2: every changed source file is held to its measure on the branch's base.
 
     A change that raises any file's line count or switched-off limit, or adds a
-    file over 800 lines, fails and names the file and both numbers; a change
-    that lowers a number asks the delivery to lower the baseline so the gain
-    is kept. The baseline file equals today's source, so a source that has not
-    drifted produces no problems.
+    file over 800 lines, fails and names the file and both numbers. Without a
+    main to compare with (a checkout with no history), there is nothing to
+    measure against, so the test is skipped rather than guessed.
     """
-    current = measure_tree()
-    recorded = load_baseline()
-    problems = compare(current, recorded)
-    assert not problems, (
-        "the source drifted from the recorded baseline; update tests/complexity-baseline.json "
-        "to match your change if it only lowered these (a gain to be kept), and undo any "
-        "measure that rose:\n" + describe(problems)
+    base = base_of(ROOT)
+    if base is None:
+        pytest.skip("no main to find the branch's base; fetch main to run the ratchet")
+    problems = compare_with_base(ROOT, base)
+    assert not problems, "a change raised a measure above the main it started from; undo it:\n" + describe(
+        problems
     )

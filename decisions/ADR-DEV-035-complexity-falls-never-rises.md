@@ -76,3 +76,16 @@ of the source.
   `[limits]` reading (t-GH-696) and the linter's own complexity rules.
 - The baseline and its test live at `tests/complexity-baseline.json` and
   `tests/test_complexity_ratchet.py`.
+
+## Amended 2026-12-15 (t-GH-1044)
+
+The shared record `tests/complexity-baseline.json` is gone. Main does not
+require a branch to be up to date before a merge, and every change that
+shrank a file had to edit that one record, so on 15 December two pull
+requests that each passed broke main together through it. The test now
+compares each changed file under `src/dev_org` with the same file on the main
+the branch started from (`git merge-base HEAD origin/main`). A rise is still
+refused and named, a new file over 800 lines is still refused, and a fall
+needs no edit: the next branch starts from it. Two pull requests can no longer
+break each other through the ratchet, because neither touches a shared file
+for it. A checkout with no main to compare with skips the test.
