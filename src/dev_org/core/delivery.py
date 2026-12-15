@@ -2208,9 +2208,7 @@ class DeliveryRunner:
         except DeliveryError:
             return False
         added = [
-            line[1:]
-            for line in diff.splitlines()
-            if line.startswith("+") and not line.startswith("+++")
+            line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++")
         ]
         return text in "\n".join(added)
 
