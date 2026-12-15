@@ -25,6 +25,7 @@ import subprocess
 import pytest
 
 from dev_org import cli, service
+from dev_org import settings as operator_settings
 from dev_org.cli import _delivery_lease
 from dev_org.core import delivery as _delivery
 from dev_org.core.delivery import DeliveryError, DeliveryRefusedError, DeliveryRunner, make_policy
@@ -334,6 +335,7 @@ def test_a_non_delivery_error_releases_the_lease_so_a_retry_can_run(
     keys = tmp_path / "keys.env"
     keys.write_text("TEST_API_KEY=sk-test\n", encoding="utf-8")
     monkeypatch.setattr(cli, "KEYS_FILE", keys)
+    monkeypatch.setattr(operator_settings, "KEYS_FILE", cli.KEYS_FILE)
     app_id = "1234"
     monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: app_id))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
@@ -422,6 +424,7 @@ def _entry(  # noqa: PLR0913 - the entry's fixed doubles plus settings: model, o
     keys = tmp_path / "keys.env"
     keys.write_text(keys_content or "", encoding="utf-8")
     monkeypatch.setattr(cli, "KEYS_FILE", keys)
+    monkeypatch.setattr(operator_settings, "KEYS_FILE", cli.KEYS_FILE)
 
     class HybridAdapter(FakeGit, FakeBoard):
         pass
@@ -442,6 +445,7 @@ def _entry(  # noqa: PLR0913 - the entry's fixed doubles plus settings: model, o
     if settings_model is not None:
         settings.write_text(f'[project]\nmodel = "{settings_model}"\n')
     monkeypatch.setattr(cli, "PROJECT_SETTINGS_FILE", settings)
+    monkeypatch.setattr(operator_settings, "PROJECT_SETTINGS_FILE", cli.PROJECT_SETTINGS_FILE)
     if runner is not None:
         monkeypatch.setattr(cli, "DeliveryRunner", runner)
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
@@ -873,6 +877,7 @@ def _run_with_result(
     keys = tmp_path / "keys.env"
     keys.write_text("TEST_API_KEY=sk-test\n", encoding="utf-8")
     monkeypatch.setattr(cli, "KEYS_FILE", keys)
+    monkeypatch.setattr(operator_settings, "KEYS_FILE", cli.KEYS_FILE)
     monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
     monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))

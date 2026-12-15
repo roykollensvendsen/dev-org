@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli, service
+from dev_org import settings as operator_settings
 from dev_org.core import limits
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.gateway.service import OperationJournal
@@ -156,6 +157,7 @@ def test_a_settings_file_that_cannot_be_read_names_the_file(
     unreadable = tmp_path / "config.toml"
     unreadable.mkdir()  # a directory cannot be read as text -> an OSError
     monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", unreadable)
+    monkeypatch.setattr(operator_settings, "PROJECT_SETTINGS_FILE", service.PROJECT_SETTINGS_FILE)
     with pytest.raises(limits.LimitsError) as caught:
         service._load_limits()  # noqa: SLF001 - direct service test
     assert str(unreadable) in str(caught.value)
@@ -173,6 +175,7 @@ def test_a_missing_settings_file_means_the_defaults(
     """
     missing = tmp_path / "config.toml"
     monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", missing)
+    monkeypatch.setattr(operator_settings, "PROJECT_SETTINGS_FILE", service.PROJECT_SETTINGS_FILE)
     loaded = service._load_limits()  # noqa: SLF001 - direct service test
     assert loaded.attempt_time_s == 30 * 60
     assert loaded.look_every_s == 60
@@ -191,6 +194,7 @@ def test_the_work_command_starts_nothing_and_exits_one_on_a_bad_file(
     settings = tmp_path / "config.toml"
     settings.write_text('[limits]\nattempt_timee = "5m"\n', encoding="utf-8")
     monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", settings)
+    monkeypatch.setattr(operator_settings, "PROJECT_SETTINGS_FILE", service.PROJECT_SETTINGS_FILE)
     monkeypatch.setattr(service, "_ensure_loop_labels", lambda _repo: None)
 
     args = argparse.Namespace(
@@ -220,6 +224,7 @@ def test_a_temporary_settings_folder_with_attempt_time_gives_that_budget(
     settings = tmp_path / "config.toml"
     settings.write_text('[limits]\nattempt_time = "5m"\n', encoding="utf-8")
     monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", settings)
+    monkeypatch.setattr(operator_settings, "PROJECT_SETTINGS_FILE", service.PROJECT_SETTINGS_FILE)
     loaded = service._load_limits()  # noqa: SLF001 - direct service test
     assert loaded.attempt_time_s == 300
 
@@ -239,6 +244,7 @@ def test_the_delivery_runner_is_given_the_attempt_time_from_the_settings(
         encoding="utf-8",
     )
     monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", settings)
+    monkeypatch.setattr(operator_settings, "PROJECT_SETTINGS_FILE", service.PROJECT_SETTINGS_FILE)
 
     recorded: dict[str, object] = {}
 
@@ -289,3 +295,4 @@ def _wire_delivery_entry(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
     keys = tmp_path / "keys.env"
     keys.write_text("ENGY_API_KEY=sk-engy\n", encoding="utf-8")
     monkeypatch.setattr(service, "KEYS_FILE", keys)
+    monkeypatch.setattr(operator_settings, "KEYS_FILE", service.KEYS_FILE)

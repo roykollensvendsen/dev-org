@@ -1067,7 +1067,7 @@ pin_decision() {
     return 0
 }
 
-#: Write the pin file atomically (t-GH-852), the bash mirror of service._write_pinned_code.
+#: Write the pin file atomically (t-GH-852), the bash mirror of settings._write_pinned_code.
 _write_pin() {
     local sha="$1"
     mkdir -p "$(dirname "$PIN_FILE")"

@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING
 import _pg
 import pytest
 
-from dev_org import service
+from dev_org import service, settings
 from dev_org.core import merge as merge_core
 from dev_org.core.log import KEPT_FILENAME, LOG_DIR_ENV, STORE_FILENAME, operator_place
 from dev_org.state import forms
@@ -282,8 +282,13 @@ def the_operators_loop_is_left_alone(
     # Paths built from CONFIG_DIR at import keep the operator's folder unless
     # they move with it: the settings file was read from the operator's own
     # config.toml, so three loop tests passed or failed by that file (t-GH-844).
-    for name in ("KEYS_FILE", "PEM_FILE", "PROJECT_SETTINGS_FILE", "PIN_FILE", "_FOLLOW_CURSOR"):
+    for name in ("KEYS_FILE", "PEM_FILE", "PROJECT_SETTINGS_FILE", "_FOLLOW_CURSOR"):
         monkeypatch.setattr(service, name, config / getattr(service, name).name)
+    # The settings readers moved to their own module (issue #1038) and read
+    # these paths from there, so the same paths move there too.
+    for name in ("KEYS_FILE", "PEM_FILE", "PROJECT_SETTINGS_FILE", "PIN_FILE"):
+        monkeypatch.setattr(settings, name, config / getattr(settings, name).name)
+    monkeypatch.setattr(settings, "CONFIG_DIR", config)
     # The merge service's state file is fixed at import too. Left alone, a test
     # read the operator's live merge state ("shadow rounds 3/3", merging
     # armed), so the suite failed on the operator's machine and passed in CI,

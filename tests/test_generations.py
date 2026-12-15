@@ -14,7 +14,7 @@ import re
 
 import pytest
 
-from dev_org import cli, service
+from dev_org import cli, service, settings
 from dev_org.commands import doctor
 from dev_org.core import record
 from dev_org.core.board_loop import CheckoutStatus
@@ -35,9 +35,11 @@ def _settings_in_place(
     config = tmp_path / "config.toml"
     config.write_text('[project]\nmodel = "engy/test-model"\n', encoding="utf-8")
     monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", config)
+    monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", service.PROJECT_SETTINGS_FILE)
     keys = tmp_path / "keys.env"
     keys.write_text(f"{key}\n", encoding="utf-8")
     monkeypatch.setattr(service, "KEYS_FILE", keys)
+    monkeypatch.setattr(settings, "KEYS_FILE", service.KEYS_FILE)
 
 
 def _block(marker: str, fence: str) -> str:
