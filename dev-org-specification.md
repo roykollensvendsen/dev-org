@@ -1,6 +1,6 @@
 # dev-org – system specification
 
-**Version 0.48 · 14 December 2026 · Implementation specification for the MVP**
+**Version 0.49 · 15 December 2026 · Implementation specification for the MVP**
 
 ## How this specification is organised
 
@@ -605,6 +605,33 @@ The specification is a buildable artifact: a qualified reader shall be able to p
 Generational comparison is versioned. Each generation records the specification version it was built from, the baseline generation it was compared against, and the measured deltas. A generation that cannot be built from its recorded specification version, or that loses to its baseline on any mandatory invariant, is not activated; the current generation continues under the previous valid specification version.
 
 The specification's own readability and completeness are part of the bootstrap contract: any change that would prevent a qualified reader from producing a working instance from the specification is a normative change and is rejected without a buildable demo of the next generation. Acceptance test A84 exercises the generation record and the mandatory-invariant gate.
+
+### 9.6 What running dev-org taught: five rules for new work
+
+Two weeks of running dev-org around the clock produced dozens of fixes, each made where the fault showed. Read together, most of them come from five rules this specification did not state, so every new part met the same faults again. The rules below bind every new part and every change to an old one. Each rule names the faults that taught it and the open issues that bring today's code up to it; when those issues are closed, the list is emptied, never the rule.
+
+**RUN-R1. A rule a machine can check is mended by a machine before it can refuse finished work.** When a check on form (a title's length, a body's layout, a criterion's link to a test, a word in the wrong language) can say exactly what is wrong, a script mends it, or the engine is told and asked again, before the work is thrown away. A refusal over form is allowed only for a fault no script can mend, and it names the fault. Faults that taught it: a title one character too long ended a finished delivery until dev-org shortened it itself (issue #824); the credential guard refused work that only mentioned a secret's name (issue #960); a criterion could not find a test that runs once per value, and refused a delivery whose tests passed (issue #976). New work: every new check ships with its mender, or with the exact message that lets the engine mend it, and a test that a mendable fault does not end the delivery. Open issues: issue #943, issue #944, issue #976.
+
+**RUN-R2. No exit path, including a crash or a refusal, loses work or keeps a claim.** Every way a delivery can end (success, failed checks, a refusal, a timeout, a killed engine, a dead loop) leaves its work where the next attempt finds it, and gives back its claim on the issue. The rule follows crash-only design: there is no separate clean shutdown to rely on, so recovery is the normal start. Faults that taught it: an unfinished draft kept its claim and blocked the issue (issue #950); an engine ended without its report, and the work it had done was not read (issue #951, issue #963); a draft whose checks failed was closed, so the retry began again from nothing (issue #942). New work: a new exit path is added together with a test that kills the delivery on it and shows the work kept and the claim released. Open issues: issue #942, issue #945, issue #863, issue #963, issue #879, issue #830.
+
+**RUN-R3. Local checks run in the same isolated setting as continuous integration.** A check that passes on the machine and fails in continuous integration, or the other way round, wastes a whole attempt. The local run uses the same clean environment, the same order and parallelism, and nothing from the owner's own folders. Faults that taught it: tests failed under a long branch name that only the delivery's worktree had (issue #935); processes starting together raced to set up the database (issue #964); a takeover test passed alone and failed when the machine was busy (issue #969); an engine ran the whole suite itself and ran out of time (issue #959). New work: a new check or test runs in the shared isolated runner first, and a test that reads the owner's folders, the clock, or the order of other tests fails. Open issues: issue #844, issue #842.
+
+**RUN-R4. Every delivery, by hand too, goes through the one scheduler.** The loop is the only place that claims an issue, starts an attempt, and merges its pull request. A session that rescues or delivers by hand hands its pull request to the same scheduler, so nothing waits on a person looking again. Faults that taught it: three rescue pull requests opened by hand sat green for up to an hour because nothing merged them, and the drafts they replaced stayed open beside them (issue #982). New work: a new way to start or finish a delivery is a request to the scheduler, never a second scheduler. Open issues: issue #982, issue #420, issue #729.
+
+**RUN-R5. Every contract between two parts is a versioned schema with a test on each side.** The engine's report, a read view's output, the event log, and the link from a criterion to its test are contracts. Each has a named, versioned schema, a test in the part that writes it, and a test in the part that reads it. Faults that taught it: engines left reports the delivery could not read, or none at all (issue #951, issue #963); a criterion named a test in a form the checker did not expect (issue #976). New work: a new contract starts with its schema and both tests, and a change to it raises the version and keeps the reader of the old one working. Open issues: issue #291, issue #779, issue #963.
+
+#### Foundations
+
+The five rules are not new ideas; they apply established bodies of knowledge, and a new design says which of them it follows:
+
+- **Flow and queues:** work waits least when queues are short and visible (Reinertsen, *The Principles of Product Development Flow*, 2009). RUN-R4.
+- **The theory of constraints:** the system goes as fast as its one bottleneck, so the scheduler sees all work (Goldratt, *The Goal*, 1984). RUN-R4.
+- **Crash-only software:** the only way to stop is to crash, and the only way to start is to recover (Candea and Fox, "Crash-Only Software", HotOS 2003). RUN-R2.
+- **Lease-based distributed systems:** a claim is a lease that runs out unless renewed (Gray and Cheriton, "Leases", SOSP 1989). RUN-R2.
+- **Mistake-proofing (poka-yoke):** a fault a device can catch is caught and corrected at the source (Shingo, *Zero Quality Control*, 1986). RUN-R1.
+- **Hermetic builds:** a build or test depends only on declared inputs, so it gives the same answer everywhere (Google, *Software Engineering at Google*, 2020, chapter 18). RUN-R3.
+- **Contract tests:** each side of an interface tests the shared contract (Fowler, "ContractTest", 2011; consumer-driven contracts, Robinson 2006). RUN-R5.
+- **Delivery metrics:** lead time, deployment frequency, change failure rate and time to restore show whether the rules work (Forsgren, Humble and Kim, *Accelerate*, 2018). All five, measured per section 8.3.
 
 ## 10. MVP decisions
 
