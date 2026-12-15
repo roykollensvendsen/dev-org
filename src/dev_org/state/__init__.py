@@ -14,9 +14,22 @@ from dev_org.state.models import (
 )
 from dev_org.state.operation_journal import PostgresOperationJournal
 from dev_org.state.pg_store import PostgresStore
+from dev_org.state.replica import (
+    REPLICA_DIRNAME,
+    REPLICA_FILENAME,
+    LogReplica,
+    ReplicaCopyError,
+    hub_manifest_path,
+    read_hub_manifest,
+    replica_dir,
+    replica_path,
+    write_hub_manifest,
+)
 from dev_org.state.store import InMemoryStore, Store
 
 __all__ = [
+    "REPLICA_DIRNAME",
+    "REPLICA_FILENAME",
     "STORE_TABLES",
     "Attempt",
     "BackupError",
@@ -29,12 +42,19 @@ __all__ = [
     "InMemoryStore",
     "KnowledgeRecord",
     "LogExporter",
+    "LogReplica",
     "Message",
     "MessageInbox",
     "PostgresOperationJournal",
     "PostgresStore",
+    "ReplicaCopyError",
     "Reservation",
     "RestoreResult",
     "Store",
     "Task",
+    "hub_manifest_path",
+    "read_hub_manifest",
+    "replica_dir",
+    "replica_path",
+    "write_hub_manifest",
 ]
