@@ -1,0 +1,2 @@
+{"event_type": "loop.picked", "task_id": "t-GH-1", "title": "issue 1", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:35.698513+00:00", "payload": {"external_id": "1", "title": "issue 1", "attempt": 1, "previous_ended": "new"}}
+{"event_type": "loop.delivered", "task_id": "t-GH-1", "title": "", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:35.699372+00:00", "payload": {"external_id": "1", "result": "0", "post": null}}

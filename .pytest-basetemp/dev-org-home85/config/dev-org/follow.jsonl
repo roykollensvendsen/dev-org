@@ -1,0 +1,12 @@
+{"event_type": "loop.merge", "task_id": "", "title": "", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:36.245295+00:00", "payload": {"pass": "merge skipped: the GitHub App id or key is missing"}}
+{"event_type": "loop.blockage", "task_id": "", "title": "", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:36.312538+00:00", "payload": {"blocked": false}}
+{"event_type": "loop.split_proposal", "task_id": "", "title": "", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:36.312692+00:00", "payload": {"flags": "split proposal skipped: the GitHub App id or key is missing"}}
+{"event_type": "loop.escalation", "task_id": "", "title": "", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:36.367976+00:00", "payload": {"outcome": "not_stuck"}}
+{"event_type": "loop.picked", "task_id": "t-GH-1", "title": "issue 1", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:36.368447+00:00", "payload": {"external_id": "1", "title": "issue 1", "attempt": 1, "previous_ended": "new", "lane": "a"}}
+{"event_type": "loop.merge", "task_id": "", "title": "", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:36.369503+00:00", "payload": {"pass": "merge skipped: the GitHub App id or key is missing"}}
+{"event_type": "loop.delivered", "task_id": "t-GH-1", "title": "", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:36.370214+00:00", "payload": {"external_id": "1", "lane": "a", "result": "0", "post": null}}
+{"event_type": "loop.blockage", "task_id": "", "title": "", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:36.428141+00:00", "payload": {"blocked": false}}
+{"event_type": "loop.split_proposal", "task_id": "", "title": "", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:36.428301+00:00", "payload": {"flags": "split proposal skipped: the GitHub App id or key is missing"}}
+{"event_type": "loop.escalation", "task_id": "", "title": "", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:36.483316+00:00", "payload": {"outcome": "not_stuck"}}
+{"event_type": "loop.no_eligible", "task_id": "", "title": "", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:36.483479+00:00", "payload": {"open": []}}
+{"event_type": "loop.stopping", "task_id": "", "title": "", "source": "dev-org-loop", "occurred_at": "2026-12-15T09:03:36.483625+00:00", "payload": {"deliveries": 1, "cycles": 2, "requested_by": "dev-org stop"}}

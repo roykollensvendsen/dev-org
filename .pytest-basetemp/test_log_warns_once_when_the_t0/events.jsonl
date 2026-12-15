@@ -1,0 +1,2 @@
+{"schema": "dev-org.event.v1", "seq": 1, "event_id": "ev-45cf4a0d63b7", "event_type": "delivery.picked", "occurred_at": "2026-12-15T09:03:36Z", "recorded_at": "2026-12-15T09:03:36Z", "project": "example/shop", "issue": 11, "attempt": null, "source": "dev-org", "claimed": [], "causation_id": null, "payload": {"title": "The cart total includes shipping", "priority": 1, "reason": "highest_priority"}, "ids": {"task": "t-GH-11", "attempt": null, "session": null}, "word": "picked", "text": "The cart total includes shipping", "details": []}
+{"seq": 2, "event_ty
