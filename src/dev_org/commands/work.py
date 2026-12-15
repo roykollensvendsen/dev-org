@@ -240,6 +240,7 @@ def work(args: argparse.Namespace) -> int:
         reconcile=service._reconcile_hook(args.repo),
         check_checkout=service.checkout_staleness,
         max_concurrent=effective_concurrent,
+        capacity=service._capacity_measure,
         measure_delivery=service._delivery_work_measure(args.repo),
         tmux_tick=service._tmux_tick,
         merge_pass=service._loop_merge_pass(args.repo),
@@ -277,6 +278,10 @@ def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
     # pinned known-good commit, or the running checkout's HEAD when unpinned,
     # so a human at the console can tell which dev-org code this loop runs.
     print(f"dev-org work: loop starting on {service._pin_startup_line()}")  # noqa: T201
+    # The start line also names how many lanes the machine allows (t-GH-352):
+    # a machine too small for two caps the count below ``running_at_once``,
+    # and the resource set names which measured resource decided it.
+    service._print_capacity_line()
     try:
         delivered = loop.run(max_cycles=args.max_cycles, interval_s=args.interval)
     except service.CheckoutStaleError as error:

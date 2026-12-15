@@ -37,6 +37,36 @@ def _section(report: Mapping[str, object], key: str) -> Mapping[str, object]:
     return {}
 
 
+def _name_the_machine_capacity(report: dict[str, object]) -> None:
+    """Name the loop's capacity on the report: the lanes and the tightest resource.
+
+    t-GH-352 AC1: ``dev-org flow`` names how many lanes the loop runs and
+    which resource set that count. The count is the machine's places (its
+    cores and its free memory and disk under the work and scratch folders)
+    capped by the configured at-once number, never fewer than one. The
+    machine is measured here in the command (the caller's job, ADR-DEV-011),
+    so the flow view itself stays a pure read of the log; a machine that
+    cannot be measured names nothing, and the row keeps its default.
+    """
+    try:
+        resources = service._capacity_measure()
+        limits = service._load_limits()
+    except Exception:  # noqa: BLE001 - an unmeasurable machine stays unlabelled
+        return
+    from dev_org.core.limits import (  # noqa: PLC0415 - measured at call time by this CLI seam
+        DeliveryRequirements,
+        capacity_lanes,
+        places,
+    )
+
+    placement = places(resources, DeliveryRequirements.defaults())
+    limit = capacity_lanes(placement, limits.running_at_once)
+    parallelism = report.setdefault("parallelism", {})
+    if isinstance(parallelism, dict):
+        parallelism["limit"] = limit
+        parallelism["limiting"] = placement.limiting
+
+
 def flow(args: argparse.Namespace) -> int:
     """Report throughput from the durable event log (t-GH-258, epic #198).
 
@@ -61,6 +91,7 @@ def flow(args: argparse.Namespace) -> int:
     now = datetime.now(UTC)
     since = _read_since(args, now=now)
     report = view.report(since=since)
+    _name_the_machine_capacity(report)
     read_at = now
     report["schema"] = "dev-org.flow.v1"
     report["read_at"] = read_at.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -208,7 +239,12 @@ def _six_rows(report: Mapping[str, object]) -> list[str]:
         f"now {queue.get('In progress', 0)} running, {queue.get('Waiting', 0)} waiting, "
         f"{queue.get('Ready', 0)} ready, {queue.get('Completed', 0)} done"
     )
-    c = f"at once at most {parallel.get('max_concurrent', 0)} of {parallel.get('limit', 2)} running"
+    limited = f", limited by the {parallel['limiting']}" if parallel.get("limiting") else ""
+    limit = parallel.get("limit")
+    c = (
+        f"at once at most {parallel.get('max_concurrent', 0)} of "
+        f"{limit if limit is not None else 2} running{limited}"
+    )
     d = f"conflicts {conflicts.get('count', 0)}"
     e = (
         f"checks {_dl(ci.get('median_seconds'))}, waiting {ci.get('currently_waiting', 0)}; "

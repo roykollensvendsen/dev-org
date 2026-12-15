@@ -95,7 +95,7 @@ from dev_org.core.escalation import (
     standing_alarm_case,
 )
 from dev_org.core.labels import ensure as ensure_labels
-from dev_org.core.limits import Limits, LimitsError
+from dev_org.core.limits import Limits, LimitsError, MachineResources
 from dev_org.core.limits import parse_limits as limits_parse_limits
 from dev_org.core.log import (
     DeliveryWork,
@@ -141,6 +141,7 @@ from dev_org.reconcilers import (
     StoreLockReconciler,
     WorktreeWithoutDeliveryReconciler,
 )
+from dev_org.runtime import capacity as _capacity
 from dev_org.state import PostgresOperationJournal, forms, generations
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.pg_store import PostgresStore
@@ -3777,6 +3778,47 @@ def _load_limits() -> Limits:
         reason = f"cannot be read: {error}"
         raise LimitsError(key, reason, file=str(PROJECT_SETTINGS_FILE)) from error
     return limits_parse_limits(text, file=str(PROJECT_SETTINGS_FILE))
+
+
+def _capacity_measure() -> MachineResources:
+    """Measure the machine the loop runs on: cores, free memory, free disk.
+
+    t-GH-352: the loop counts the places the machine has — its cores and the
+    free memory and disk under the working-copy and temporary folders — so a
+    machine too small for two runs fewer lanes. Measuring the machine is a
+    concrete step that lives in ``dev_org.runtime.capacity`` (ADR-DEV-011,
+    ADR-DEV-012), never in the core; this seam is the composition root that
+    points it at the folders the deliveries actually use: the working copies
+    live under the work folder and the checks' scratch under the scratch
+    folder.
+    """
+    return _capacity.measure(work_dir=forms.work_dir(), tmp_dir=_scratch_dir())
+
+
+def _print_capacity_line() -> None:
+    """Print the loop's start-line capacity: the lanes and which resource set them.
+
+    t-GH-352 AC1: the loop's start line names the count it will run and which
+    resource set it. The count is the machine's places (its cores and its
+    free memory and disk under the work and scratch folders) capped by the
+    configured at-once number and never fewer than one; the limiting resource
+    is the tightest of cores, memory and disk. A machine it cannot measure
+    (the measurement itself raises) prints nothing, so a machine with no
+    readable view still starts its configured lanes.
+    """
+    try:
+        resources = _capacity_measure()
+    except Exception:  # noqa: BLE001 - an unmeasurable machine stays unlabelled
+        return
+    from dev_org.core.limits import (  # noqa: PLC0415 - measured at call time by this CLI seam
+        DeliveryRequirements,
+        capacity_lanes,
+        places,
+    )
+
+    placement = places(resources, DeliveryRequirements.defaults())
+    lanes = capacity_lanes(placement, _load_limits().running_at_once)
+    print(f"dev-org work: at most {lanes} at once, decided by the machine's {placement.limiting}")  # noqa: T201
 
 
 def _scratch_dir() -> pathlib.Path:
