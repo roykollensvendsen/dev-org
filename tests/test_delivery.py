@@ -282,6 +282,34 @@ def test_a_delivery_reads_runs_commits_and_opens_one_pr(workspace: pathlib.Path)
     assert len(git.prs) == 1  # one PR, not two
 
 
+def test_the_checks_get_tmpdir_inside_the_attempt_work_folder(
+    workspace: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    """The checks run with TMPDIR inside the attempt's work folder (t-GH-823 AC1).
+
+    A check writes its own temporary files where its environment points
+    TMPDIR. That must be a subfolder of the configured work folder, never /tmp
+    on the rig, and it is removed once the checks are done.
+    """
+    scratch_root = tmp_path / "scratch"
+    out = tmp_path / "out.txt"
+    probe = f"python -c \"import os; open({str(out)!r},'w').write(os.environ['TMPDIR'])\""
+    runner, _git = _make_runner(workspace, verify_commands=(probe,))
+    runner.scratch_root = scratch_root  # the work folder under test
+    active = tmp_path / "branch-tree"
+    active.mkdir(parents=True)
+    runner._active_worktree = active  # noqa: SLF001 - the seam under test
+
+    result = runner._verify(branch="devorg/77-x")  # noqa: SLF001 - the seam under test
+
+    assert result["results"]
+    tmpdir = pathlib.Path(out.read_text())
+    assert str(tmpdir).startswith(str(scratch_root))
+    assert scratch_root in tmpdir.parents
+    # the checks' scratch folder is gone once verification finishes
+    assert not any(p.is_dir() for p in scratch_root.iterdir())
+
+
 def test_a_delivery_branch_starts_from_origin_main_not_stale_local_main(
     workspace: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
