@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+from typing import Any, cast
 
 import pytest
 from tests.test_delivery import FakeBoard, FakeGateway, FakeGit, _git, _git_out
@@ -72,6 +73,10 @@ class StandInEngine:
         self.intent = intent
         self.mandates: list[str] = []
 
+    def session_usage(self) -> object | None:
+        """A stand-in engine measures no usage."""
+        return None
+
     def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
         """First turn: commit; a later turn rewords the subject when asked to."""
         del task, attempt, budget
@@ -107,7 +112,7 @@ class StandInEngine:
 class FailingOpenGateway(FakeGateway):
     """A gateway whose pull request call fails, a stop after the checks."""
 
-    def open_pr(self, **_fields: object) -> str:  # type: ignore[override]
+    def open_pr(self, **_fields: object) -> str:
         """Fail as a dropped network call would."""
         reason = "the network dropped the pull request call"
         raise ConnectionError(reason)
@@ -134,11 +139,8 @@ STOP_REASONS = ("engine-error", "message-fault", "body-refused", "gateway-error"
 def test_every_stop_keeps_its_work_under_a_partial_tag(tmp_path: pathlib.Path, stop: str) -> None:
     check = ALWAYS_REFUSING_CHECK if stop == "body-refused" else None
     workspace, worktrees = _repo(tmp_path, check_script=check)
-    engine = StandInEngine(
-        fail=stop == "engine-error", subject=LONG_SUBJECT if stop == "message-fault" else None
-    )
-    if engine.subject is None:
-        engine.subject = "docs: Prove the delivery keeps its work"
+    subject = LONG_SUBJECT if stop == "message-fault" else "docs: Prove the delivery keeps its work"
+    engine = StandInEngine(fail=stop == "engine-error", subject=subject)
     gateway = None
     if stop == "gateway-error":
         gateway = FailingOpenGateway(board=FakeBoard(title="Mend mechanical faults"), git=FakeGit())
@@ -210,7 +212,7 @@ def test_a_refused_body_is_rebuilt_from_dev_orgs_own_record(tmp_path: pathlib.Pa
 @pytest.mark.parametrize(
     "directive",
     [
-        lambda: ClaudeCodeAdapter(client_factory=lambda _options: None).delivery_directive(),
+        lambda: ClaudeCodeAdapter(client_factory=lambda _options: cast("Any", None)).delivery_directive(),
         lambda: AcpAdapter(command="fake-acp", version="test").delivery_directive(),
     ],
     ids=["claude-code", "acp"],
