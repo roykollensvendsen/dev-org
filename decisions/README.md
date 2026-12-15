@@ -61,6 +61,7 @@ decision nobody writes down.
 | [ADR-DEV-033](ADR-DEV-033-merge-gate-runs-the-whole-suite.md) | The merge gate runs the whole suite; speed comes from parallelism, never from selecting tests | Accepted |
 | [ADR-DEV-034](ADR-DEV-034-pinned-known-good-delivery.md) | Deliveries run a pinned known-good dev-org, adopted only after a green trial delivery | Accepted |
 | [ADR-DEV-035](ADR-DEV-035-complexity-falls-never-rises.md) | Complexity and file length may fall but never rise, held by a recorded baseline | Accepted |
+| [ADR-DEV-036](ADR-DEV-036-modules-own-their-folder.md) | A module owns its folder (code, tests, specification, agent file), and an agent works inside one | Accepted |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing
