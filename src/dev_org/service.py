@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import psycopg
 
-from dev_org import cli_shell, cli_view
+from dev_org import cli_shell, cli_view, hub_repo
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
@@ -1157,9 +1157,8 @@ def _escalation_has_mergeable() -> bool:
     if not app_id or not PEM_FILE.exists():
         return False
     try:
-        adapter = GitHubAdapter(
-            app_id=int(app_id), private_key_path=PEM_FILE, repo="roykollensvendsen/dev-org"
-        )
+        repo = hub_repo.hub_repository()
+        adapter = GitHubAdapter(app_id=int(app_id), private_key_path=PEM_FILE, repo=repo)
         snapshots = _loop_merge_snapshots(adapter)
     except Exception:  # noqa: BLE001 - an unreadable board means no mergeable-now verdict
         return False
@@ -1424,7 +1423,7 @@ def _branch_has_pr(branch: str) -> bool:
     if gh is None:
         return True  # no way to check: do not discard anything
     probe = subprocess.run(  # noqa: S603 - gh with our own arguments
-        [gh, "pr", "list", "-R", "roykollensvendsen/dev-org", "--head", branch, "--json", "number"],
+        [gh, "pr", "list", "-R", hub_repo.hub_repository(), "--head", branch, "--json", "number"],
         capture_output=True,
         text=True,
         check=False,
