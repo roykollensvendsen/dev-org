@@ -113,7 +113,7 @@ anything above it.
 | loop-wiring | src/dev_org/loop_wiring/ | Builds the board loop with its sinks, merge pass, escalation and tmux tick. | board-loop, merge, split, views, log, sinks, loop-control, attempts, workspace, board-read, github-gateway, settings | test_board_loop.py, test_generations.py |
 | voice | src/dev_org/voice/ | Answers the voice plugin's questions in short spoken text. | none | test_voice_say.py, test_voice_look.py, test_voice_steer.py, test_voice_news.py |
 | service | src/dev_org/service.py | Offers the entry facade the commands, REST and MCP call. | attempts, loop-wiring, loop-control, follow, steer, settings, engine-registry, board-read, sinks, workspace, delivery, log, state | test_a77_rest_mcp_equivalence.py, test_cli_*.py |
-| status-commands | src/dev_org/commands/status/ | Gathers and renders status, health and show. | service, views, board, log, state | test_cli_status.py, test_health.py, test_cli_show.py, test_top_health.py |
+| status-commands | src/dev_org/commands/status/ | Gathers and renders status, health and show. | service, views, board, log, state | test_cli_status.py, test_health.py, test_cli_show.py |
 | doctor | src/dev_org/commands/doctor/ | Diagnoses the machine and prints what to fix. | service, workspace, settings, state | test_doctor*.py |
 
 Where the modules sit inside the large files:

@@ -231,15 +231,10 @@ Pages cite these by number, for example "(P2)".
 - **P15. Commands never ask.** `--dry-run` shows what would happen and
   `--yes` does it. What only the owner may do is never done by `--yes`; it
   waits in what needs the owner (P5).
-- **P16. A key never surprises.** Tab moves forward and Shift+Tab back
-  through the same set, the tabs of one screen or its tables, never to
-  another level. A filter key steps forward and the same key with Shift
-  steps back, and every key can be typed without AltGr on a Norwegian
-  keyboard. The cursor is always on something the owner can see. Enter
-  opens the row it is on, or says there is nothing to open. The keys for the
-  main views show on every screen, and so do the filters that are on, with
-  the one key that clears them all. A step that would be refused says why
-  before the key is pressed, not after.
+- **P16. The terminal view's own rules.** How `dev-org top` behaves,
+  its keys included, is written in
+  [the view's own specification](../src/dev_org/tui/SPEC.md), beside its
+  code (ADR-DEV-036).
 
 P11 to P16 come from the design draft of the terminal view, worked out with
 the owner on 13 December 2026:
