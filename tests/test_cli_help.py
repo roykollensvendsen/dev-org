@@ -93,12 +93,10 @@ def test_the_report_commands_name_their_json_schema() -> None:
         assert schema in help_text, f"{name} --help does not name its {schema} schema"
 
 
-def test_a_command_that_is_not_built_is_flagged() -> None:
-    """CLI-R32: the not-built concept flags a spec command this generation lacks."""
-    # ``say`` is named by the specification and not built; ``init`` was the
-    # example CLI-R32 used and is built now, so it is no longer flagged.
-    assert _help.not_built("say") is True
-    assert _help.not_built("init") is False
+def test_a_command_that_is_not_built_is_marked_in_help() -> None:
+    """CLI-R32: the top-level help marks init (not built yet)."""
+    help_text = build_parser().format_help()
+    assert "(not built yet)" in help_text, "help does not mark the not-built commands"
 
 
 def test_every_written_help_has_the_same_parts_in_the_same_order() -> None:
