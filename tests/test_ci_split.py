@@ -23,16 +23,36 @@ def _job(key: str) -> str:
     return match.group(1)
 
 
-def test_the_group_job_runs_every_group_of_a_fixed_split() -> None:
-    """The matrix names a contiguous group count that the check actually uses."""
+def test_the_matrix_group_count_comes_from_the_planning_job() -> None:
+    """The matrix takes its group count from the planning job, never a list.
+
+    The suite's measured size decides how many groups run. The planning job
+    hands the matrix to the group job with fromJSON, and the same count reaches
+    the split the check runs, so a group always lies within the splits.
+    """
     job = _job("checks")
-    groups = [int(n) for n in re.findall(r"group: \[([\d,\s]+)\]", job)[0].split(",")]
-    assert groups == list(range(1, len(groups) + 1)), groups
-    # The same count must reach the check a job runs, so a group cannot be
-    # added to the matrix without the split count following it.
-    count = len(groups)
-    assert f"DEVORG_TEST_SPLITS: {count}" in job
+    assert "group: ${{ fromJSON(needs.groups.outputs.matrix) }}" in job
     assert "DEVORG_TEST_GROUP: ${{ matrix.group }}" in job
+    assert "DEVORG_TEST_SPLITS: ${{ needs.groups.outputs.count }}" in job
+    assert "group: [1, 2, 3, 4]" not in job
+
+
+def test_the_planning_job_reads_durations_and_names_each_setting() -> None:
+    """A dedicated job runs the counter and exposes both named controls.
+
+    The target time and the ceiling are the two named settings, so whoever
+    tunes CI changes one line each. The job must run the counter script; the
+    script's own arithmetic and its one-group fallback are pinned elsewhere.
+    """
+    planner = _job("groups")
+    assert "python scripts/ci_groups.py" in planner
+    assert "CI_TARGET_PER_GROUP_MIN" in planner
+    assert "CI_MAX_GROUPS" in planner
+    assert "outputs:" in planner
+    assert "count: ${{ steps.plan.outputs.count }}" in planner
+    assert "matrix: ${{ steps.plan.outputs.matrix }}" in planner
+    # The planner is gated like the group jobs, so a docs-only change skips it.
+    assert "needs.changes.outputs.code" in planner
 
 
 def test_the_split_reads_a_committed_durations_file() -> None:
@@ -73,7 +93,7 @@ def test_one_aggregate_job_carries_the_check_name_branch_protection_waits_on() -
 def test_the_aggregate_depends_on_the_whole_group_job() -> None:
     """The gate waits on every group, so no group can silently stay missing."""
     aggregate = _job("checks-final")
-    assert re.search(r"^    needs: \[changes, checks\]$", aggregate, re.MULTILINE)
+    assert re.search(r"^    needs: \[changes, groups, checks\]$", aggregate, re.MULTILINE)
 
 
 def test_the_aggregate_yields_to_no_group_except_a_clean_or_docs_skip() -> None:
@@ -81,11 +101,16 @@ def test_the_aggregate_yields_to_no_group_except_a_clean_or_docs_skip() -> None:
 
     GitHub collapses the whole group matrix into one result, so a single failed
     or cancelled group is enough to fail the aggregate's explicit check. The
-    only result the gate tolerates besides a full success is a whole-run skip,
-    which is the docs-only path where the group jobs are rightly skipped.
+    planner that supplies the matrix is watched the same way, so a planner
+    failure cannot slip through a skipped matrix. The only result the gate
+    tolerates besides a full success is a whole-run skip, which is the
+    docs-only path where the group jobs are rightly skipped.
     """
     aggregate = _job("checks-final")
     assert re.search(
         r"needs\.checks\.result == 'failure' \|\| needs\.checks\.result == 'cancelled'", aggregate
+    )
+    assert re.search(
+        r"needs\.groups\.result == 'failure' \|\| needs\.groups\.result == 'cancelled'", aggregate
     )
     assert "if: always()" in aggregate
