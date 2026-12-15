@@ -1,0 +1,26 @@
+# dev-org top: a demo on made-up data
+
+This is the reference for the real `dev-org top`. The owner tried it on 13 and 14 December 2026 and said it works well. Build the real view to look and behave like this: the same layout, colours, marks, key bar and levels. The real view reads dev-org's own data instead of made-up data. The screenshots in `shots/` show it at 120 columns. This prototype is kept as it was written and is not held to the repository's lint.
+
+A hands-on demo of the planned terminal interface, for trying it out before it is built.
+Nothing here talks to dev-org, GitHub or any machine; every action changes made-up state
+and shows the command the real tool would run.
+
+Run it in any terminal (gnome-terminal or a tmux pane; resize to see it adapt):
+
+    uv run docs/design/tui-demo/demo.py
+
+Things to try:
+
+- `1`-`6`: org, places, needs you, follow, moves, versions. The top line shows them, with the one you are on lit. `?` lists every key.
+- In needs you: `a`/`n` approve or decline; on a failed attempt `r` retries, `h` gives a hint, `s` splits.
+- `Enter` / `Esc`: zoom org -> project -> issue -> session, and back.
+- `Tab` inside a project: Now, Board, Flow, History, Where, Settings; `Shift+Tab` goes back. On the org page they move between the two tables.
+- `M` anywhere: move a session, a group, a hub or the whole org. In the dialog `Tab`
+  changes what is moved, `t` the target, `d` is a dry run, `y` moves.
+- On places (`2`): `x` makes the selected place stop answering, `u` brings it back.
+  Then look at the org (`1`) and follow (`4`).
+- `p`/`P`, `l`/`L`, `!`: filter on the next or previous project, the next or previous place (`@` works too), or show only what needs attention. `0` clears every filter.
+- `+` / `-`: speed the made-up clock up or down (`-` to zero pauses it).
+- Bottlenecks: the org page has a "Not picked" line under the hubs, with how many issues the loop passes over for each reason (yellow: waits for you) and how long a lane has stood free (red after 30 minutes). In a project, the Flow tab lists the reasons; Enter shows the issues behind one, and Enter again opens an issue.
+- Stalls: the hubs table has a "last merge" column, red after an hour, with how many deliveries in a row failed (red from three) and ⏸ when the loop paused itself. A paused hub shows a red PAUSED line above "Not picked", and its Flow tab puts the pause first with what frees it; Enter there opens the machines, where free /tmp, disk and memory turn red when low.
