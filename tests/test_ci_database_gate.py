@@ -49,11 +49,17 @@ def test_the_suite_runs_shuffled_with_a_replayable_seed() -> None:
 
     A test that passes only because an earlier one left state behind fails here,
     and the exact run is replayable as ``pytest --randomly-seed=N`` (t-GH-836).
+    The CI step runs pytest with ``-q``, whose report header would hide the
+    seed, so the suite's own conftest prints the seed and this test keeps both
+    the workflow's shuffle flags and that hook present.
     """
     job = _checks_job()
     assert "-p randomly" in job
     assert "-n auto" in job
     assert "PYTEST_ADDOPTS" in job
+    conftest = (ROOT / "tests/conftest.py").read_text()
+    assert "def pytest_sessionstart(" in conftest
+    assert "randomly-seed" in conftest
 
 
 def test_the_deferred_list_no_longer_waits_for_the_lockfile() -> None:

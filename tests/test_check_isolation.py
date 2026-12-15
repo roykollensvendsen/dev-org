@@ -239,6 +239,31 @@ def test_check_writes_the_local_check_results_as_junit(tmp_path, monkeypatch) ->
     assert "mkdir -p .devorg" in pytest_gate
 
 
+def test_check_passes_the_suite_seed_through_its_green_output(monkeypatch, capsys) -> None:
+    """A green check prints the shuffle seed, so the log can replay a failure.
+
+    `dev-org check` captures each gate's output and prints only the verdict, so
+    the seed pytest-randomly prints would vanish from the CI log even though a
+    run that later fails is replayed as ``pytest --randomly-seed=N``. A green
+    run now echoes that one line (t-GH-836).
+    """
+
+    def fake_run(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        seed = (
+            ""
+            if not (kwargs.get("shell") and args and "pytest" in str(args[0]))
+            else ("Using --randomly-seed=123456789\n")
+        )
+        return subprocess.CompletedProcess(args, 0, seed, "")
+
+    monkeypatch.setattr("dev_org.commands.check.subprocess.run", fake_run)
+    monkeypatch.setattr("dev_org.commands.check.os.environ", {})  # the run is never "inside pytest"
+
+    args = type("Args", (), {"command": "check"})()
+    assert cli.check(args) == 0
+    assert "Using --randomly-seed=123456789" in capsys.readouterr().out
+
+
 def test_check_never_clobbers_a_chosen_hooks_path(tmp_path, monkeypatch) -> None:
     """A user's own hooks path is respected, not overwritten."""
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True, capture_output=True)
