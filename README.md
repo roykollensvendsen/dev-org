@@ -510,6 +510,27 @@ Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
 4 not allowed, 5 not built yet.
 ```
 
+To follow dev-org in a terminal view instead, run `dev-org top`. It opens the
+overview of the project hubs; Enter goes one level in (board, one issue, one
+session) and Esc goes back out, and a key bar names every key. Its surface:
+
+```console
+$ dev-org top --help
+usage: dev-org top [-h]
+
+Follow dev-org in a terminal view: overview, board, issue, session.
+
+Enter opens the picked row one level in and Esc goes back out; the path
+stands on the top line and a key bar on every screen names each key and
+the command it runs. Off a terminal it prints the overview once.
+
+options:
+  -h, --help  show this help message and exit
+
+Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
+4 not allowed, 5 not built yet.
+```
+
 `dev-org reconstruct` restores an operator's scrollback: it re-appends
 events from the temporary trace into the durable log. The durable event log
 is append-only — a DELETE is refused at the storage layer (issue #154) — so
