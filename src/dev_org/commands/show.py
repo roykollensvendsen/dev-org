@@ -25,7 +25,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, service
+from dev_org import cli_shell, cli_view, service, settings
 from dev_org.commands import status as _status
 from dev_org.commands.ready_check import _read_one_issue
 from dev_org.core import board as board_core
@@ -845,8 +845,8 @@ def _board_row(repo: str, number: str) -> dict[str, object] | None:
             return _local_board(repo.removeprefix("local:")).read_issue(number)
         except KeyError:
             return None
-    app_id = service._read_key("GITHUB_APP_ID")
-    if not app_id or not service.PEM_FILE.exists():
+    app_id = settings.read_key("GITHUB_APP_ID")
+    if not app_id or not settings.PEM_FILE.exists():
         raise cli_shell.unreachable(
             "the GitHub board cannot be read",
             why="no GitHub App credentials are set up here",
@@ -854,7 +854,7 @@ def _board_row(repo: str, number: str) -> dict[str, object] | None:
         )
     from dev_org.gateway.github import GitHubAdapter  # noqa: PLC0415 - composition edge
 
-    adapter = GitHubAdapter(app_id=int(app_id), private_key_path=service.PEM_FILE, repo=repo)
+    adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
     try:
         return adapter.read_issue(number)
     except Exception as error:

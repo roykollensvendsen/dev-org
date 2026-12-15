@@ -7,7 +7,7 @@ import json
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, service
+from dev_org import cli_shell, service, settings
 from dev_org.commands import evidence_split
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.limits import LimitsError
@@ -43,7 +43,7 @@ def _ready_limits() -> Limits | None:
     if not _disk_has_room():
         return None
     try:
-        return service._load_limits()
+        return settings.load_limits()
     except LimitsError as error:
         print(f"dev-org work: {error}")  # noqa: T201
         return None

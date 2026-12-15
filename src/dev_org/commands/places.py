@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, service
+from dev_org import cli_shell, cli_view, settings
 from dev_org.commands import status as _status
 
 if TYPE_CHECKING:
@@ -71,9 +71,9 @@ def hub_spend(now: datetime) -> Spend:
     Read from the spend ledger the adapter keeps (one ``<iso> <usd>`` line per
     delivery). An unreadable ledger is an unknown spend, never zero.
     """
-    cap = service._claude_code_budget()
+    cap = settings.claude_code_budget()
     try:
-        lines = service._claude_spend_ledger().read_text(encoding="utf-8").splitlines()
+        lines = settings.claude_spend_ledger().read_text(encoding="utf-8").splitlines()
     except FileNotFoundError:
         return Spend(spent_usd=0.0, cap_usd=cap)
     except OSError:

@@ -19,7 +19,7 @@ import jsonschema
 import pytest
 from tests.test_cli_status import NOW, story_env  # noqa: F401 - the held board, log and clock
 
-from dev_org import cli, cli_view
+from dev_org import cli, cli_view, settings
 from dev_org.commands import places as places_module
 from dev_org.commands import show as show_module
 from dev_org.commands import status as status_module
@@ -40,8 +40,8 @@ def validator() -> jsonschema.Draft202012Validator:
 def no_spend_ledger(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Path:
     """A spend ledger of the test's own, with a cap of 20 USD a window."""
     ledger = tmp_path / "claude-code-spend.log"
-    monkeypatch.setattr(places_module.service, "_claude_spend_ledger", lambda: ledger)
-    monkeypatch.setattr(places_module.service, "_claude_code_budget", lambda: 20.0)
+    monkeypatch.setattr(settings, "claude_spend_ledger", lambda: ledger)
+    monkeypatch.setattr(settings, "claude_code_budget", lambda: 20.0)
     return ledger
 
 

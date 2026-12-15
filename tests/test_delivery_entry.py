@@ -24,7 +24,7 @@ import subprocess
 
 import pytest
 
-from dev_org import cli, service
+from dev_org import cli, service, settings
 from dev_org.cli import _delivery_lease
 from dev_org.core import delivery as _delivery
 from dev_org.core.delivery import DeliveryError, DeliveryRefusedError, DeliveryRunner, make_policy
@@ -328,14 +328,14 @@ def test_a_non_delivery_error_releases_the_lease_so_a_retry_can_run(
     # Point _run_delivery at deterministic doubles.
     pem = tmp_path / "dev-org-app.pem"
     pem.write_text("pem")
-    monkeypatch.setattr(cli, "PEM_FILE", pem)
+    monkeypatch.setattr(settings, "PEM_FILE", pem)
     # The entry also needs a present engine platform key before it will reach
     # the runner (t-GH-436); the model is "test/model", so its key is TEST_API_KEY.
     keys = tmp_path / "keys.env"
     keys.write_text("TEST_API_KEY=sk-test\n", encoding="utf-8")
-    monkeypatch.setattr(cli, "KEYS_FILE", keys)
+    monkeypatch.setattr(settings, "KEYS_FILE", keys)
     app_id = "1234"
-    monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: app_id))
+    monkeypatch.setattr(settings, "read_key", staticmethod(lambda _name: app_id))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
     monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
     monkeypatch.setattr(cli, "OpenCodeApcAdapter", staticmethod(lambda **_: object()))
@@ -412,8 +412,8 @@ def _entry(  # noqa: PLR0913 - the entry's fixed doubles plus settings: model, o
     captured: dict[str, object] = {}
     pem = tmp_path / "dev-org-app.pem"
     pem.write_text("pem")
-    monkeypatch.setattr(cli, "PEM_FILE", pem)
-    monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
+    monkeypatch.setattr(settings, "PEM_FILE", pem)
+    monkeypatch.setattr(settings, "read_key", staticmethod(lambda _name: "1234"))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(OperationJournal))
     # The engine platform key comes from dev-org's own keys.env (t-GH-436), so
     # point the entry at a temporary one. The default carries the settings'
@@ -421,7 +421,7 @@ def _entry(  # noqa: PLR0913 - the entry's fixed doubles plus settings: model, o
     # refusal passes its own keys.env without it.
     keys = tmp_path / "keys.env"
     keys.write_text(keys_content or "", encoding="utf-8")
-    monkeypatch.setattr(cli, "KEYS_FILE", keys)
+    monkeypatch.setattr(settings, "KEYS_FILE", keys)
 
     class HybridAdapter(FakeGit, FakeBoard):
         pass
@@ -438,16 +438,16 @@ def _entry(  # noqa: PLR0913 - the entry's fixed doubles plus settings: model, o
     monkeypatch.setattr(
         cli, "_record_session_start", staticmethod(lambda start: captured.update(start=start))
     )
-    settings = tmp_path / "config.toml"
+    settings_file = tmp_path / "config.toml"
     if settings_model is not None:
-        settings.write_text(f'[project]\nmodel = "{settings_model}"\n')
-    monkeypatch.setattr(cli, "PROJECT_SETTINGS_FILE", settings)
+        settings_file.write_text(f'[project]\nmodel = "{settings_model}"\n')
+    monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", settings_file)
     if runner is not None:
         monkeypatch.setattr(cli, "DeliveryRunner", runner)
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
     if explicit_model is not None:
         args.model = explicit_model
-    return args, captured, settings
+    return args, captured, settings_file
 
 
 def test_a_delivery_runs_the_model_the_project_settings_name(
@@ -869,11 +869,11 @@ def _run_with_result(
 
     pem = tmp_path / "dev-org-app.pem"
     pem.write_text("pem")
-    monkeypatch.setattr(cli, "PEM_FILE", pem)
+    monkeypatch.setattr(settings, "PEM_FILE", pem)
     keys = tmp_path / "keys.env"
     keys.write_text("TEST_API_KEY=sk-test\n", encoding="utf-8")
-    monkeypatch.setattr(cli, "KEYS_FILE", keys)
-    monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
+    monkeypatch.setattr(settings, "KEYS_FILE", keys)
+    monkeypatch.setattr(settings, "read_key", staticmethod(lambda _name: "1234"))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
     monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
     monkeypatch.setattr(cli, "OpenCodeApcAdapter", staticmethod(lambda **_: object()))

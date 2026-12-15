@@ -20,7 +20,7 @@ import pathlib
 
 import pytest
 
-from dev_org import service
+from dev_org import service, settings
 
 
 @pytest.fixture
@@ -33,8 +33,8 @@ def operator(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathlib
     """
     config = tmp_path / "config"
     config.mkdir()
-    monkeypatch.setattr(service, "CONFIG_DIR", config)
-    monkeypatch.setattr(service, "PIN_FILE", config / "pin")
+    monkeypatch.setattr(settings, "CONFIG_DIR", config)
+    monkeypatch.setattr(settings, "PIN_FILE", config / "pin")
     return config
 
 
@@ -50,7 +50,7 @@ def _read_pin(operator: pathlib.Path) -> str | None:
 def test_the_pin_is_read_from_the_operators_settings(operator: pathlib.Path) -> None:
     """AC1: the pinned version is recorded in the operator's settings file."""
     (operator / "pin").write_text("0123456789abcdef\n", encoding="utf-8")
-    assert service._pinned_code() == "0123456789abcdef"  # noqa: SLF001 - the pin read contract
+    assert settings.pinned_code() == "0123456789abcdef"
 
 
 def test_an_absent_pin_means_unpinned(operator: pathlib.Path) -> None:
@@ -61,14 +61,14 @@ def test_an_absent_pin_means_unpinned(operator: pathlib.Path) -> None:
     value from the operator's own settings.
     """
     assert operator is not None  # the fixture has isolated the settings folder
-    assert service._pinned_code() is None  # noqa: SLF001 - the documented absent-pin default
+    assert settings.pinned_code() is None
 
 
 def test_a_written_pin_lands_in_the_operators_settings(operator: pathlib.Path) -> None:
     """AC1: the pin write records the chosen commit, readable back."""
-    service._write_pinned_code("fedcba9876543210")  # noqa: SLF001 - the pin write contract
+    settings.write_pinned_code("fedcba9876543210")
     assert _read_pin(operator) == "fedcba9876543210"
-    assert service._pinned_code() == "fedcba9876543210"  # noqa: SLF001 - the pin read contract
+    assert settings.pinned_code() == "fedcba9876543210"
 
 
 def test_the_loop_start_names_the_pinned_version(operator: pathlib.Path) -> None:
@@ -84,13 +84,13 @@ def test_the_loop_start_names_the_pinned_version(operator: pathlib.Path) -> None
 
 def test_a_newer_main_triggers_a_trial() -> None:
     """AC2: when main moves past the pin, the watch runs one trial delivery."""
-    assert service._pin_decision(pinned="a" * 40, main="b" * 40, tried=None) == "trial"  # noqa: SLF001
+    assert settings.pin_decision(pinned="a" * 40, main="b" * 40, tried=None) == "trial"
 
 
 def test_main_that_is_the_pin_needs_no_trial() -> None:
     """AC2: a main that already equals the pin is the known-good version."""
     sha = "a" * 40
-    assert service._pin_decision(pinned=sha, main=sha, tried=None) == "on_pin"  # noqa: SLF001
+    assert settings.pin_decision(pinned=sha, main=sha, tried=None) == "on_pin"
 
 
 def test_a_pass_after_the_trial_then_moves_the_pin(operator: pathlib.Path) -> None:
@@ -102,10 +102,10 @@ def test_a_pass_after_the_trial_then_moves_the_pin(operator: pathlib.Path) -> No
     """
     old, new = "a" * 40, "b" * 40
     (operator / "pin").write_text(old + "\n", encoding="utf-8")
-    assert service._pin_decision(pinned=old, main=new, tried=None) == "trial"  # noqa: SLF001
-    service._write_pinned_code(new)  # noqa: SLF001 - records the green trial's new main
-    assert service._pinned_code() == new  # noqa: SLF001
-    assert service._pin_decision(pinned=new, main=new, tried=None) == "on_pin"  # noqa: SLF001
+    assert settings.pin_decision(pinned=old, main=new, tried=None) == "trial"
+    settings.write_pinned_code(new)
+    assert settings.pinned_code() == new
+    assert settings.pin_decision(pinned=new, main=new, tried=None) == "on_pin"
 
 
 def test_a_failed_trial_keeps_the_old_pin_and_is_not_retried() -> None:
@@ -116,7 +116,7 @@ def test_a_failed_trial_keeps_the_old_pin_and_is_not_retried() -> None:
     version through again in a tight loop.
     """
     old, new = "a" * 40, "b" * 40
-    assert service._pin_decision(pinned=old, main=new, tried=new) == "keep"  # noqa: SLF001
+    assert settings.pin_decision(pinned=old, main=new, tried=new) == "keep"
 
 
 def test_a_failed_trial_is_retried_at_the_next_change_to_main() -> None:
@@ -126,8 +126,8 @@ def test_a_failed_trial_is_retried_at_the_next_change_to_main() -> None:
     fresh even though the earlier one failed.
     """
     old, failed, later = "a" * 40, "b" * 40, "c" * 40
-    assert service._pin_decision(pinned=old, main=failed, tried=failed) == "keep"  # noqa: SLF001
-    assert service._pin_decision(pinned=old, main=later, tried=failed) == "trial"  # noqa: SLF001
+    assert settings.pin_decision(pinned=old, main=failed, tried=failed) == "keep"
+    assert settings.pin_decision(pinned=old, main=later, tried=failed) == "trial"
 
 
 def test_a_failed_trial_has_its_reason_journaled_with_the_old_pin(
@@ -141,9 +141,9 @@ def test_a_failed_trial_has_its_reason_journaled_with_the_old_pin(
     """
     old, new = "a" * 40, "b" * 40
     (operator / "pin").write_text(old + "\n", encoding="utf-8")
-    reason = service._pin_trial_reason(old, new, "failed")  # noqa: SLF001
+    reason = settings.pin_trial_reason(old, new, "failed")
 
-    service._journal_pin_event("pin.trial_failed", {"trace": reason})  # noqa: SLF001
+    settings.journal_pin_event("pin.trial_failed", {"trace": reason})
 
     trace = (operator / "follow.jsonl").read_text(encoding="utf-8")
     record = json.loads(trace.strip())
@@ -160,8 +160,8 @@ def test_a_failed_trial_write_never_raises(
     Like every observation write (A28), a journal failure is absorbed, never a
     reason the pin decision stops.
     """
-    monkeypatch.setattr(service, "CONFIG_DIR", pathlib.Path("/nonexistent-ghost-dir"))
-    service._journal_pin_event("pin.trial_failed", {"trace": "why"})  # noqa: SLF001
+    monkeypatch.setattr(settings, "CONFIG_DIR", pathlib.Path("/nonexistent-ghost-dir"))
+    settings.journal_pin_event("pin.trial_failed", {"trace": "why"})
 
 
 def test_unpinned_rigs_are_not_forced_to_trial() -> None:
@@ -170,4 +170,4 @@ def test_unpinned_rigs_are_not_forced_to_trial() -> None:
     An unpinned rig keeps its old advance-to-main behaviour, so the change does
     not disturb an existing deployment mid-flight.
     """
-    assert service._pin_decision(pinned=None, main="b" * 40, tried=None) == "keep"  # noqa: SLF001
+    assert settings.pin_decision(pinned=None, main="b" * 40, tried=None) == "keep"

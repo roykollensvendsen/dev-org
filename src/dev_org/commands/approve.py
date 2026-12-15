@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import service, settings
 from dev_org.cli_shell import failed, issue_arg, unreachable, wrong_state
 from dev_org.core.split import ApproveResult, SplitBoard, SplitError, carry_out_split
 
@@ -33,12 +33,12 @@ def _board_for(repo: str) -> SplitBoard | None:
     """
     if repo.startswith("local:"):
         return None
-    app_id = service._read_key("GITHUB_APP_ID")
-    if not app_id or not service.PEM_FILE.exists():
+    app_id = settings.read_key("GITHUB_APP_ID")
+    if not app_id or not settings.PEM_FILE.exists():
         return None
     from dev_org.gateway.github import GitHubAdapter  # noqa: PLC0415 - composition edge
 
-    adapter: GitHubAdapter = GitHubAdapter(app_id=int(app_id), private_key_path=service.PEM_FILE, repo=repo)
+    adapter: GitHubAdapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
     return adapter
 
 

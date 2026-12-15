@@ -11,7 +11,7 @@ operator can change them without a new version (DEL-R11). The acceptance:
 - AC3 — a temporary settings folder with ``attempt_time = "5m"`` shows an
   attempt given 5 minutes.
 
-The pure parsing lives in ``core.limits``; ``service._load_limits`` owns the
+The pure parsing lives in ``core.limits``; ``settings.load_limits`` owns the
 file read (ADR-DEV-012: the core never reaches into the filesystem). The
 delivery wires ``attempt_time`` into the attempt's engine budget.
 """
@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, service
+from dev_org import cli, service, settings
 from dev_org.core import limits
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.gateway.service import OperationJournal
@@ -155,9 +155,9 @@ def test_a_settings_file_that_cannot_be_read_names_the_file(
     """An unreadable settings file is refused at the service boundary (AC2)."""
     unreadable = tmp_path / "config.toml"
     unreadable.mkdir()  # a directory cannot be read as text -> an OSError
-    monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", unreadable)
+    monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", unreadable)
     with pytest.raises(limits.LimitsError) as caught:
-        service._load_limits()  # noqa: SLF001 - direct service test
+        settings.load_limits()
     assert str(unreadable) in str(caught.value)
     assert "cannot be read" in str(caught.value)
 
@@ -172,8 +172,8 @@ def test_a_missing_settings_file_means_the_defaults(
     (DEL-R11's absent line), not as an unreadable one.
     """
     missing = tmp_path / "config.toml"
-    monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", missing)
-    loaded = service._load_limits()  # noqa: SLF001 - direct service test
+    monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", missing)
+    loaded = settings.load_limits()
     assert loaded.attempt_time_s == 30 * 60
     assert loaded.look_every_s == 60
 
@@ -188,9 +188,9 @@ def test_the_work_command_starts_nothing_and_exits_one_on_a_bad_file(
     nothing is started. The loop's label step is the only side effect before
     the read, so it is set aside for the test.
     """
-    settings = tmp_path / "config.toml"
-    settings.write_text('[limits]\nattempt_timee = "5m"\n', encoding="utf-8")
-    monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", settings)
+    settings_file = tmp_path / "config.toml"
+    settings_file.write_text('[limits]\nattempt_timee = "5m"\n', encoding="utf-8")
+    monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", settings_file)
     monkeypatch.setattr(service, "_ensure_loop_labels", lambda _repo: None)
 
     args = argparse.Namespace(
@@ -205,22 +205,22 @@ def test_the_work_command_starts_nothing_and_exits_one_on_a_bad_file(
 
     assert code == 1
     out = capsys.readouterr().out
-    assert str(settings) in out  # the refusal names the file
+    assert str(settings_file) in out  # the refusal names the file
     assert "attempt_timee" in out  # ... and the key
     assert "line 2" in out  # ... and the line
 
 
-# -- AC3: attempt_time = "5m" in a temporary settings folder -----------------
+# -- AC3: attempt_time = "5m" in a temporary settings_file folder -----------------
 
 
 def test_a_temporary_settings_folder_with_attempt_time_gives_that_budget(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:
     """``attempt_time = "5m"`` in a temp settings folder gives the attempt 300 s."""
-    settings = tmp_path / "config.toml"
-    settings.write_text('[limits]\nattempt_time = "5m"\n', encoding="utf-8")
-    monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", settings)
-    loaded = service._load_limits()  # noqa: SLF001 - direct service test
+    settings_file = tmp_path / "config.toml"
+    settings_file.write_text('[limits]\nattempt_time = "5m"\n', encoding="utf-8")
+    monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", settings_file)
+    loaded = settings.load_limits()
     assert loaded.attempt_time_s == 300
 
 
@@ -233,12 +233,12 @@ def test_the_delivery_runner_is_given_the_attempt_time_from_the_settings(
     ``DeliveryRunner.engine_budget_s``, so an attempt in a settings folder that
     names ``attempt_time = "5m"`` is given five minutes.
     """
-    settings = tmp_path / "config.toml"
-    settings.write_text(
+    settings_file = tmp_path / "config.toml"
+    settings_file.write_text(
         '[project]\nmodel = "engy/test-model"\n[limits]\nattempt_time = "5m"\n',
         encoding="utf-8",
     )
-    monkeypatch.setattr(service, "PROJECT_SETTINGS_FILE", settings)
+    monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", settings_file)
 
     recorded: dict[str, object] = {}
 
@@ -268,8 +268,8 @@ def _wire_delivery_entry(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
     """Point the delivery entry's outside world at doubles (t-GH-615, t-GH-436)."""
     pem = tmp_path / "dev-org-app.pem"
     pem.write_text("pem")
-    monkeypatch.setattr(service, "PEM_FILE", pem)
-    monkeypatch.setattr(service, "_read_key", staticmethod(lambda _name: "1234"))
+    monkeypatch.setattr(settings, "PEM_FILE", pem)
+    monkeypatch.setattr(settings, "read_key", staticmethod(lambda _name: "1234"))
 
     class DummyAdapter:
         """The minimal delivery gateway surface the entry touches."""
@@ -288,4 +288,4 @@ def _wire_delivery_entry(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
     )
     keys = tmp_path / "keys.env"
     keys.write_text("ENGY_API_KEY=sk-engy\n", encoding="utf-8")
-    monkeypatch.setattr(service, "KEYS_FILE", keys)
+    monkeypatch.setattr(settings, "KEYS_FILE", keys)
