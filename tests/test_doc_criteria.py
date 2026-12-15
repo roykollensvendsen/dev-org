@@ -252,8 +252,7 @@ def test_a_documentation_criterion_counts_as_met_when_the_text_is_added(
     git = FakeGit()
     gateway = FakeGateway(
         board=DocBoard(
-            body="## Acceptance criteria\n"
-            "- [ ] the `docs/README.md` gains a `## Architecture` heading\n"
+            body="## Acceptance criteria\n- [ ] the `docs/README.md` gains a `## Architecture` heading\n"
         ),
         git=git,
     )
@@ -289,8 +288,7 @@ def test_a_documentation_criterion_whose_text_is_missing_is_not_met(
     git = FakeGit()
     gateway = FakeGateway(
         board=DocBoard(
-            body="## Acceptance criteria\n"
-            "- [ ] the `docs/README.md` gains a `## Architecture` heading\n"
+            body="## Acceptance criteria\n- [ ] the `docs/README.md` gains a `## Architecture` heading\n"
         ),
         git=git,
     )
