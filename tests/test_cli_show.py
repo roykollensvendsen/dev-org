@@ -720,6 +720,47 @@ def test_doctor_makes_the_checks_del_e2_names_in_their_order(
     assert names == [name for name, _ in ROWS_ALL_OK] + ["isolation"]
 
 
+def test_doctor_warns_when_the_work_folder_or_tmp_is_over_80_percent_full(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """t-GH-823 AC3: doctor shows a scratch note when a mount is too full.
+
+    When the work folder's disk or /tmp is more than 80 % full, doctor
+    publishes a ``scratch`` note that names the mount and the loop's pause
+    rule. The disk probe is stood in for so the test is deterministic on any
+    host; the note is a note, never a missing prerequisite, so it does not
+    change the exit code.
+    """
+    disk = doctor_module.Row(
+        "scratch",
+        "note",
+        "work folder is more than 80 % full; the loop pauses when it has less than 2 GB free",
+    )
+    monkeypatch.setattr(doctor_module, "_check_scratch_disk", lambda: disk)
+
+    assert cli.main(["doctor"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "all 14 in place, 2 notes"  # the isolation note plus this one
+    assert any(" work folder is more than 80 % full" in line for line in lines)
+    # The note sits between the ok rows and the generation lines.
+    assert any(
+        " work folder is more than 80 % full" in line and line.lstrip().startswith("scratch")
+        for line in lines
+    )
+
+
+def test_doctor_is_silent_about_disk_when_it_has_room(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """t-GH-823 AC3: no scratch note and one note (isolation) when there is room."""
+    monkeypatch.setattr(doctor_module, "_check_scratch_disk", lambda: None)
+
+    assert cli.main(["doctor"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "all 14 in place, 1 note"
+    assert not any(line.startswith("  scratch") for line in lines)
+
+
 def test_doctor_rows_hold_name_state_and_found_in_the_page_columns(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
