@@ -2869,9 +2869,7 @@ class DeliveryRunner:
             judged_names: tuple[str, ...] = tuple(names)
             if _is_changelog_expunge(message):
                 judged_names = tuple(
-                    name
-                    for name in names
-                    if not _CHANGELOG_RE.match(pathlib.PurePosixPath(name).name)
+                    name for name in names if not _CHANGELOG_RE.match(pathlib.PurePosixPath(name).name)
                 )
             faults.extend(
                 f"{sha[:8]}: {fault}"

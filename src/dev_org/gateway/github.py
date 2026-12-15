@@ -1104,6 +1104,7 @@ mutation($project: ID!, $text: String!) {
         return self._base_sha("main")
 
     _PARTIAL_RELEASE_ATTEMPTS = 3  # t-GH-606: bounded retries before the issue is stranded
+
     def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
         """Preserve a partial delivery's work and release its issue (BH3, BL5).
 
@@ -1189,9 +1190,10 @@ mutation($project: ID!, $text: String!) {
         """
         pr_num = str(pr)
         data = self._api("GET", f"/repos/{self.repo}/pulls/{pr_num}")
-        if data.get("mergeable") is not False or "dirty" not in str(
-            data.get("mergeable_state") or ""
-        ).lower():
+        if (
+            data.get("mergeable") is not False
+            or "dirty" not in str(data.get("mergeable_state") or "").lower()
+        ):
             return None
         try:
             paths = self.pr_files(pr=pr_num)
@@ -1232,10 +1234,8 @@ mutation($project: ID!, $text: String!) {
             return frozenset()
         collected: set[str] = set()
         try:
-            tree = self._api(
-                "GET", f"/repos/{self.repo}/git/trees/{base}?recursive=1"
-            )
-            for entry in (tree.get("tree") or []):
+            tree = self._api("GET", f"/repos/{self.repo}/git/trees/{base}?recursive=1")
+            for entry in tree.get("tree") or []:
                 path = entry.get("path") if isinstance(entry, dict) else None
                 if path and entry.get("type") == "blob":
                     collected.add(str(path))
