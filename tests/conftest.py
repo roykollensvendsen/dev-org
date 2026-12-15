@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -150,6 +151,13 @@ OPERATOR_FOLDERS = tuple(
 #: leaving it, which the resolution below still catches.
 _SUITE_DIR = os.path.realpath(Path.cwd())
 
+#: The suite's own temporary folder. A delivery runs its checks with the
+#: temporary folder set to its own scratch under the work folder (t-GH-823),
+#: which lies inside the operator's state folder; that scratch is the suite's,
+#: like its working copy, never the live loop's. Without this every check in
+#: a delivery failed at start on 15 December.
+_SUITE_TMP = os.path.realpath(tempfile.gettempdir())
+
 #: What a test tried to change in the operator's folders, filled by the audit
 #: hook below and emptied by the fixture that fails the test.
 OPERATOR_WRITES: list[str] = []
@@ -173,7 +181,18 @@ def in_operator_folder(path: object) -> bool:
         return False
     if resolved == _SUITE_DIR or resolved.startswith(_SUITE_DIR + os.sep):
         return False  # the suite's own working copy, sandbox or scratch, never the live loop's
-    return any(resolved == folder or resolved.startswith(folder + os.sep) for folder in OPERATOR_FOLDERS)
+    for folder in OPERATOR_FOLDERS:
+        if not (resolved == folder or resolved.startswith(folder + os.sep)):
+            continue
+        # The suite's own temporary folder inside an operator folder is the
+        # delivery's scratch, not the live loop's; but an operator folder that
+        # lies inside the temporary folder (a test's stand-in) is the more
+        # specific one and still refuses.
+        in_suite_tmp = resolved == _SUITE_TMP or resolved.startswith(_SUITE_TMP + os.sep)
+        if in_suite_tmp and _SUITE_TMP.startswith(folder + os.sep):
+            continue
+        return True
+    return False
 
 
 def _refuse_operator_writes(event: str, args: tuple[object, ...]) -> None:

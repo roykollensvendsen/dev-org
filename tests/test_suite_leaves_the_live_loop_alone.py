@@ -96,3 +96,23 @@ def test_a_path_in_the_suites_own_working_dir_is_never_an_operator_folder(
     # A path that climbs out of the working directory into the protected
     # folder above still is one, so the live folder stays protected.
     assert conftest.in_operator_folder(Path("..") / "loop-stop")
+
+
+def test_a_delivery_scratch_inside_the_state_folder_is_the_suites_own(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """The delivery's scratch is the suite's temporary folder, so writing there is allowed.
+
+    A delivery runs its checks with the temporary folder in its own scratch
+    under the operator's state folder (t-GH-823). On 15 December the guard
+    refused that folder and every delivery's check failed at start. The rest
+    of the state folder, such as the loop's stop marker, still refuses.
+    """
+    state = tmp_path / "operator-state"
+    scratch = state / "work" / "scratch" / "attempt-checks"
+    scratch.mkdir(parents=True)
+    monkeypatch.setattr(conftest, "OPERATOR_FOLDERS", (os.path.realpath(state),))
+    monkeypatch.setattr(conftest, "_SUITE_TMP", os.path.realpath(scratch))
+
+    assert not conftest.in_operator_folder(scratch / "pytest-of-roy" / "a.txt")
+    assert conftest.in_operator_folder(state / "loop-stop")
