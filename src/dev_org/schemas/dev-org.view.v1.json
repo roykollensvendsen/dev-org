@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dev-org.view.v1",
+  "title": "One dev-org read view as JSON",
+  "description": "The one format every read view's --json carries (P14). A field may be added under this version; removing or renaming one takes dev-org.view.v2.",
+  "type": "object",
+  "required": ["format", "view"],
+  "properties": {
+    "format": {"const": "dev-org.view.v1"},
+    "view": {"enum": ["status", "issue", "needs", "places"]}
+  },
+  "allOf": [
+    {"if": {"properties": {"view": {"const": "status"}}}, "then": {"$ref": "#/$defs/status"}},
+    {"if": {"properties": {"view": {"const": "issue"}}}, "then": {"$ref": "#/$defs/issue"}},
+    {"if": {"properties": {"view": {"const": "needs"}}}, "then": {"$ref": "#/$defs/needs"}},
+    {"if": {"properties": {"view": {"const": "places"}}}, "then": {"$ref": "#/$defs/places"}}
+  ],
+  "$defs": {
+    "moment": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*Z$"},
+    "item": {
+      "type": "object",
+      "required": ["issue", "title", "state", "detail", "started_at"],
+      "properties": {
+        "issue": {"type": "integer"},
+        "title": {"type": "string"},
+        "state": {"type": "string"},
+        "detail": {"type": "string"},
+        "started_at": {"$ref": "#/$defs/moment"},
+        "asks": {"type": "string"},
+        "commands": {"type": "array", "items": {"type": "string"}},
+        "where": {
+          "type": "object",
+          "required": ["lane", "agent", "node", "model", "pr"],
+          "properties": {
+            "lane": {"type": ["string", "null"]},
+            "agent": {"type": ["string", "null"]},
+            "node": {"type": ["string", "null"]},
+            "model": {"type": ["string", "null"]},
+            "pr": {"type": ["string", "null"]}
+          }
+        }
+      }
+    },
+    "items": {"type": "array", "items": {"$ref": "#/$defs/item"}},
+    "needs_body": {
+      "type": "object",
+      "required": ["count", "complete", "items"],
+      "properties": {
+        "count": {"type": "integer", "minimum": 0},
+        "complete": {"type": "boolean"},
+        "items": {"$ref": "#/$defs/items"}
+      }
+    },
+    "status": {
+      "required": ["read_at", "project", "loop", "sources", "blocks", "needs_you"],
+      "properties": {
+        "read_at": {"$ref": "#/$defs/moment"},
+        "project": {"type": "string"},
+        "loop": {
+          "type": "object",
+          "required": ["state", "at", "cause"],
+          "properties": {
+            "state": {"type": "string"},
+            "at": {"$ref": "#/$defs/moment"},
+            "cause": {"type": ["string", "null"]}
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "state", "read_at", "reason"],
+            "properties": {
+              "name": {"type": "string"},
+              "state": {"enum": ["ok", "stale", "unreachable"]},
+              "read_at": {"$ref": "#/$defs/moment"},
+              "reason": {"type": ["string", "null"]}
+            }
+          }
+        },
+        "blocks": {
+          "type": "object",
+          "required": ["running", "checking", "next", "today"],
+          "properties": {
+            "running": {
+              "type": "object",
+              "required": ["at_once", "items"],
+              "properties": {"at_once": {"type": "integer"}, "items": {"$ref": "#/$defs/items"}}
+            },
+            "checking": {
+              "type": "object",
+              "required": ["items"],
+              "properties": {"items": {"$ref": "#/$defs/items"}}
+            },
+            "next": {
+              "type": "object",
+              "required": ["ready", "waiting", "picked", "items"],
+              "properties": {
+                "ready": {"type": "integer"},
+                "waiting": {"type": "integer"},
+                "picked": {"type": ["integer", "null"]},
+                "items": {"$ref": "#/$defs/items"}
+              }
+            },
+            "today": {
+              "type": "object",
+              "required": ["failed", "partial", "items"],
+              "properties": {
+                "failed": {"type": "integer"},
+                "partial": {"type": "integer"},
+                "items": {"$ref": "#/$defs/items"}
+              }
+            }
+          }
+        },
+        "needs_you": {"$ref": "#/$defs/needs_body"}
+      }
+    },
+    "needs": {
+      "allOf": [{"$ref": "#/$defs/needs_body"}],
+      "required": ["read_at", "project"],
+      "properties": {"read_at": {"$ref": "#/$defs/moment"}, "project": {"type": "string"}}
+    },
+    "issue": {
+      "description": "The dev-org.issue.v1 object of BOARD-R41, with the view's format named beside it.",
+      "required": ["schema", "issue"],
+      "properties": {
+        "schema": {"const": "dev-org.issue.v1"},
+        "issue": {"type": "integer"}
+      }
+    },
+    "places": {
+      "required": ["read_at", "project", "places"],
+      "properties": {
+        "read_at": {"$ref": "#/$defs/moment"},
+        "project": {"type": "string"},
+        "places": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["name", "lanes", "issues", "spend"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^(hub|[^›]+›[^›]+)$"},
+              "lanes": {
+                "type": "object",
+                "required": ["busy", "at_once"],
+                "properties": {
+                  "busy": {"type": "integer", "minimum": 0},
+                  "at_once": {"type": ["integer", "null"]}
+                }
+              },
+              "issues": {"type": "array", "items": {"type": "integer"}},
+              "spend": {
+                "type": "object",
+                "required": ["spent_usd", "cap_usd", "window_hours"],
+                "properties": {
+                  "spent_usd": {"type": ["number", "null"]},
+                  "cap_usd": {"type": ["number", "null"]},
+                  "window_hours": {"type": "integer"}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

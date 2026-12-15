@@ -696,14 +696,24 @@ def _json_show(args: argparse.Namespace) -> int:
     row = _board_row(repo, number)
     if row is None:
         absent = {"schema": "dev-org.issue.v1", "issue": int(number), "exists": False}
-        print(json.dumps(absent))  # noqa: T201
+        print(json.dumps(_as_view(absent)))  # noqa: T201
         return 1
     obj = show_object(row, issue=int(number), rows=_board_rows(repo))
     pr = _pull_request_member(int(number))
     if pr is not None:
         obj["pull_request"] = pr
-    print(json.dumps(obj))  # noqa: T201
+    print(json.dumps(_as_view(obj)))  # noqa: T201
     return 0
+
+
+def _as_view(obj: dict[str, object]) -> dict[str, object]:
+    """The issue object with the read-view format named beside its own schema (P14).
+
+    ``dev-org.issue.v1`` stays the object's own contract (BOARD-R41); the
+    ``format`` and ``view`` fields only add what every read view's
+    ``--json`` carries, so one reader can tell all four views apart.
+    """
+    return {"format": cli_view.VIEW_FORMAT, "view": "issue", **obj}
 
 
 def _pull_request_member(issue: int) -> dict[str, object] | None:
