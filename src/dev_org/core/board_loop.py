@@ -95,6 +95,7 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core.board import (
@@ -182,6 +183,21 @@ CHECKS_BROKEN_AFTER = 2
 #: another delivery on it; the owner starts it again sooner by restarting.
 CHECKS_BROKEN_RECOVERY_S = 60 * 30
 
+#: How long a graceful restart waits for a delivery that is still writing code
+#: before it restarts at once and adopts the running delivery (t-GH-878). A
+#: restart must not park an idle lane behind one long delivery, so once this
+#: bound passes the loop restarts even with a lane in flight and lets the new
+#: loop adopt that delivery through its durable lease and open branch/PR. The
+#: 10-minute value is the AC3 guarantee that no lane waits longer than this
+#: for a restart.
+RESTART_WAIT_S = 10 * 60
+
+#: How often a graceful restart re-asks whether an in-flight delivery is still
+#: writing code, while it waits (t-GH-878). A bounded step toward the restart
+#: bound: short enough that a delivery finishing its writing phase is adopted
+#: without holding the restart, long enough that the wait does not busy-spin.
+_RESTART_DRAIN_POLL_S = 5
+
 
 @dataclass(frozen=True)
 class CheckoutStatus:
@@ -260,6 +276,7 @@ class BoardLoop:
         probe_engine: Callable[[str], bool] | None = None,
         escalate: Callable[[], object] | None = None,
         clock: Callable[[], float] | None = None,
+        writing_code: Callable[[BoardIssue], bool] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -387,6 +404,19 @@ class BoardLoop:
         ``clock`` is the loop's own monotonic clock (t-GH-754), injectable so
         the 30-minute engine wait can be advanced in a test without real
         sleeping. It defaults to :func:`time.monotonic`.
+
+        ``writing_code`` is the restart-phase contract (t-GH-878): a callable
+        the caller wires to say whether an in-flight delivery is *still
+        writing code*. It receives the issue a lane is delivering and returns
+        True while the delivery is in the code-writing phase, False once it has
+        only its local checks or its push left. A graceful restart asks it for
+        each running lane and waits only for the ones that still write; a lane
+        past writing is left to finish under the new loop, which adopts it
+        through its durable lease and open branch/PR rather than starting it
+        again. It is optional so an embedder without a phase probe keeps the
+        old behaviour (the loop then treats every running lane as still
+        writing), and the restart bound of :data:`RESTART_WAIT_S` still caps
+        the wait either way.
         """
         self.fetch = fetch
         self.deliver = deliver
@@ -419,6 +449,7 @@ class BoardLoop:
         #: the merge pass: it runs once per cycle and a raising step is
         #: journaled, never a reason the loop stops picking or delivering.
         self.escalate = escalate
+        self.writing_code = writing_code
         self._clock = clock if clock is not None else time.monotonic
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
@@ -467,6 +498,11 @@ class BoardLoop:
         #: stays there until it finishes, so at most ``max_concurrent`` deliveries
         #: run at once. The lane names arrive on ``loop.picked``/``loop.delivered``.
         self._threads: dict[str, threading.Thread] = {}
+        #: Lane name -> the issue that lane is delivering (t-GH-878). A graceful
+        #: restart asks :attr:`writing_code` about each in-flight lane, so the
+        #: loop can tell a delivery still writing code from one that only has its
+        #: checks or its push left, and name what it waits for on the trace.
+        self._lane_issues: dict[str, BoardIssue] = {}
         #: The selection round at which each open issue was first seen. The
         #: gap grows with every round the issue waits and is handed to the
         #: selection as its age, so a long-waiting issue is not starved
@@ -1190,9 +1226,18 @@ class BoardLoop:
                     {"deliveries": deliveries, "cycles": cycles, "requested_by": self._stop_source()},
                 )
         finally:
-            # Let every in-flight lane finish before the loop returns, so a
-            # one-cycle run still shows the delivery it started as delivered.
-            self._join_lanes()
+            # A stop that came from the loop-wide marker (the ``dev-org
+            # interrupt``/``stop`` a restart writes) drains only the deliveries
+            # still writing code and then lets the new loop adopt the rest, so
+            # the restart is not parked behind one long delivery (t-GH-878). Any
+            # other stop — a same-process ``request_stop``, a bounded
+            # ``max_cycles`` run — lets every in-flight lane finish before the
+            # loop returns, so a one-cycle run still shows the delivery it
+            # started as delivered.
+            if self._remote_author is not None:
+                self._drain_restart(sleep=sleep, poll=_RESTART_DRAIN_POLL_S)
+            else:
+                self._join_lanes()
             if self.log is not None and not dry_run:
                 self.log.stopped(reason="operator", runs_on=self.log.running_issues)
         return deliveries
@@ -1413,9 +1458,13 @@ class BoardLoop:
                 # Free the lane so the running account and the loop's capacity
                 # check both stop counting this finished delivery (t-GH-463).
                 self._threads.pop(lane, None)
+                # The lane is no longer in flight, so the restart-adoption probe
+                # no longer needs its issue (t-GH-878).
+                self._lane_issues.pop(lane, None)
 
         thread = threading.Thread(target=worker, name=f"dev-org-lane-{lane}", daemon=True)
         self._threads[lane] = thread
+        self._lane_issues[lane] = chosen
         thread.start()
 
     def _join_lanes(self) -> None:
@@ -1423,6 +1472,116 @@ class BoardLoop:
         for lane, thread in list(self._threads.items()):
             thread.join()
             self._threads.pop(lane, None)
+            self._lane_issues.pop(lane, None)
+
+    def _waiting_lanes(self) -> set[str]:
+        """Lanes whose delivery the restart must still wait for (still writing code).
+
+        A delivery that has passed its code-writing phase — only its local
+        checks or its push left — is not waited for: the new loop adopts it
+        through its durable lease and open branch/PR (t-GH-878). Without a
+        ``writing_code`` probe the loop cannot tell the phases apart, so it
+        treats every running lane as still writing, and only the restart bound
+        then caps the wait.
+        """
+        if self.writing_code is None:
+            return set(self._threads)
+        waiting: set[str] = set()
+        for lane, thread in self._threads.items():
+            if not thread.is_alive():
+                continue
+            issue = self._lane_issues.get(lane)
+            if issue is None:
+                continue
+            try:
+                still_writing = bool(self.writing_code(issue))
+            except Exception:  # noqa: BLE001 - an unreadable phase probe must not hang the restart
+                still_writing = True
+            if still_writing:
+                waiting.add(lane)
+        return waiting
+
+    @staticmethod
+    def _lane_numbers(lanes: set[str], issues: Mapping[str, BoardIssue]) -> list[int]:
+        """The issue numbers of the waited lanes, in board order (t-GH-878).
+
+        The restart names on the trace exactly which deliveries it waits for,
+        as their issue numbers, so a reader at the console sees the wait
+        without opening the loop's bookkeeping.
+        """
+        return sorted(
+            (
+                number
+                for issue in (issues.get(lane) for lane in lanes)
+                if issue is not None and (number := _issue_number(issue)) is not None
+            ),
+            key=int,
+        )
+
+    def _drain_restart(
+        self,
+        *,
+        sleep: Callable[[float], None],
+        poll: float,
+    ) -> None:
+        """Wait only for still-writing lanes, then let the new loop adopt the rest.
+
+        A graceful restart (the loop-wide marker of ``dev-org interrupt`` or
+        ``dev-org stop``) must not park an idle lane behind one long delivery,
+        so instead of joining every in-flight lane it:
+
+          - asks :attr:`writing_code` for each lane and waits only for the
+            deliveries that are still writing code (the phase a restart must
+            not cut — t-GH-878 AC2);
+          - adopts a delivery that has passed writing (only its local checks
+            or push left), leaving it to finish under the new loop, which picks
+            it up through its durable lease and open branch/PR rather than
+            starting it again;
+          - gives up once :data:`RESTART_WAIT_S` passes even with a lane still
+            writing, so no lane ever waits longer than that for the restart
+            (AC3). The trace names, throughout, the deliveries it still waits
+            for and since when (AC1).
+        """
+        if not self._threads:
+            return
+        since = datetime.now(UTC).isoformat()
+        started = self._clock()
+        deadline = started + RESTART_WAIT_S
+        last_waiting: set[str] | None = None
+        while self._threads:
+            waiting = self._waiting_lanes()
+            if not waiting:
+                break
+            if waiting != last_waiting:
+                # The set of deliveries the restart still waits for changed (a
+                # lane finished writing or was adopted); the trace names the
+                # current wait and how long it has stood, so it never looks
+                # like a silent idle. ``None`` forces the first write.
+                self._emit(
+                    "loop.restart_wait",
+                    {
+                        "waiting": self._lane_numbers(waiting, self._lane_issues),
+                        "since": since,
+                        "waited_for_s": int(self._clock() - started),
+                        "requested_by": self._stop_source(),
+                    },
+                )
+                last_waiting = waiting
+            if self._clock() >= deadline:
+                break
+            # One bounded step toward the bound, on the lanes we still wait
+            # for. Joining a thread returns as soon as that lane finishes, so a
+            # delivery that stops writing is adopted without holding the full
+            # poll; a run-on lane is re-probed each poll until the bound.
+            lane = next(iter(waiting))
+            thread = self._threads.get(lane)
+            if thread is None:
+                sleep(min(poll, max(0.0, deadline - self._clock())))
+            else:
+                thread.join(timeout=min(poll, max(0.0, deadline - self._clock())))
+        # Every lane still thread-running here (if any) is adopted by the new
+        # loop through its durable lease and open branch/PR; this run no longer
+        # waits on it, so the restart proceeds.
 
     def _write_idle(self, candidates: list[BoardIssue]) -> None:
         """Write the idle line for a look that starts nothing (LOG-R7).
@@ -1574,6 +1733,7 @@ __all__ = [
     "ENGINE_RECOVERY_S",
     "ENGINE_UNHEALTHY_AFTER",
     "PARK_AFTER_ATTEMPTS",
+    "RESTART_WAIT_S",
     "RETRY_HOLD_LOOKS",
     "TRANSIENT_FAILURE_REASONS",
     "BoardLoop",
