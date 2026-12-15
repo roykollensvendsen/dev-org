@@ -43,10 +43,10 @@ from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnkn
 from dev_org.core import keep
 from dev_org.core import processes as proc
 from dev_org.core.comments import render_done_comment
+from dev_org.core.labels import NEEDS_RETRY_LABEL as LABEL_NEEDS_RETRY
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
 from dev_org.core.labels import READY_LABEL as LABEL_READY
-from dev_org.core.labels import NEEDS_RETRY_LABEL as LABEL_NEEDS_RETRY
 from dev_org.core.lifecycle import (
     OUTCOME_FAILED,
     OUTCOME_PARTIAL,
@@ -474,6 +474,21 @@ class PartialReleaseGateway(Protocol):
 
     def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
         """Preserve the PR's head as a tag, close the draft PR, return the tag name."""
+        ...
+
+
+@runtime_checkable
+class IssueLabelRemovalGateway(Protocol):
+    """What taking the retry mark off an issue needs from the gateway (t-GH-942).
+
+    A retry that no longer keeps its draft open (it passed, or it ended in a
+    terminal way) must clear ``needs:retry``, or the board would keep picking
+    an issue whose open pull request is no longer waiting for a fix. A gateway
+    without the step leaves the label for the operator, never failing the run.
+    """
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        """Take one label off an issue, leaving its other labels alone."""
         ...
 
 
@@ -965,6 +980,9 @@ class DeliveryRunner:
         #: so ``delivery.ended`` says so in the same event (t-GH-851 AC1).
         self._draft_released = False
         self._draft_kept = False
+        #: Whether this attempt continues a draft an earlier attempt kept open
+        #: for a retry (the issue carried ``needs:retry`` when read, t-GH-942).
+        self._continuing_draft = False
 
     def _emit(self, record: dict[str, object]) -> None:
         """Send one trace record to the event sink, best-effort.
@@ -1278,12 +1296,27 @@ class DeliveryRunner:
         self._issue_number = _issue_number(external_id)
 
         branch = self._branch_for(task, issue)
+        self._continuing_draft = LABEL_NEEDS_RETRY in _string_lines(issue.get("labels"))
         # The unfinished-work guard runs inside _ensure_clean_workspace,
         # before any checkout or reset (issue #176). Any now-preserved work
         # of an earlier aborted attempt is reapplied into the fresh tree after
         # the guard, so the next attempt builds on it instead of starting from
         # origin/main (t-GH-459, the progress requirements).
         self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)
+        if self._continuing_draft and not self._started_fresh_after_conflict:
+            # The trace says this attempt continues the kept draft on its own
+            # branch, brought up to date with main, rather than starting anew.
+            self._emit(
+                {
+                    "event_type": "attempt.continued_draft",
+                    "task_id": task.id,
+                    "attempt_id": attempt.id,
+                    "external_id": external_id,
+                    "source": "dev-org",
+                    "occurred_at": datetime.now(UTC).isoformat(),
+                    "payload": {"branch": branch, "head": self._git("rev-parse", "HEAD").strip()},
+                }
+            )
         # The attempt's ordinal, read after the workspace is ready so the count
         # of prior preserved work this issue left behind (kept branches and
         # stashes the runner can see) is accurate (t-GH-851).
@@ -1545,8 +1578,8 @@ class DeliveryRunner:
         )
         # A draft is kept open when its own local checks failed: the committed
         # work can be fixed on its own branch, so the issue is re-picked and
-        # the next attempt continues the same pull request (t-GH-942,
-        # ADR-DEV-033b). The draft must not leave the issue unpickable: it is
+        # the next attempt continues the same pull request (t-GH-942).
+        # The draft must not leave the issue unpickable: it is
         # marked ``needs:retry`` so the board's selector ignores the open pull
         # request, and the loop picks it again to be brought up to date with
         # main. Every other draft is a terminal one (a budget expiry, a split
@@ -1583,6 +1616,8 @@ class DeliveryRunner:
                         task=task,
                         attempt=attempt,
                     )
+        if self._continuing_draft and not retained_for_retry:
+            self._clear_retry_mark(external_id=external_id, task=task, attempt=attempt)
         return {
             "task_id": task.id,
             "external_id": external_id,
@@ -1595,6 +1630,7 @@ class DeliveryRunner:
             "outcome": outcome.kind,
             "complete": outcome.complete,
             "retained_for_retry": retained_for_retry,
+            "continued": self._continuing_draft,
             "checks_failed": bool(outcome.checks_failed),
         }
 
@@ -1785,7 +1821,7 @@ class DeliveryRunner:
         A failed local check (t-GH-942, AC1) does not mean the work must be
         thrown away: the draft's committed work can be fixed on its own branch,
         so it is kept open and the issue is re-picked to continue the same pull
-        request, instead of being closed and rewritten from nothing (ADR-DEV-033b).
+        request, instead of being closed and rewritten from nothing.
         Only a draft that is not a failed-check outcome -- a budget expiry or a
         merely-unchecked criterion -- follows the terminal release path. A draft
         whose catch-up just restarted its branch from main (the earlier work
@@ -1828,7 +1864,7 @@ class DeliveryRunner:
 
         A retained failed-check draft stays open on its branch, so the board's
         ``has_open_pr`` is still true; without this label the loop would pass the
-        issue over and the draft would freeze (t-GH-942, ADR-DEV-033b).
+        issue over and the draft would freeze (t-GH-942).
         ``needs:retry`` tells the selector the open pull request is dev-org's own
         to continue, so the next pick reuses the same branch. Best-effort and
         anonymous (ADR-DEV-012): a gateway without the issue-label operation leaves
@@ -1842,6 +1878,30 @@ class DeliveryRunner:
             self._emit(
                 {
                     "event_type": "delivery.continue_mark_failed",
+                    "task_id": task.id,
+                    "attempt_id": attempt.id,
+                    "external_id": external_id,
+                    "source": "dev-org",
+                    "occurred_at": datetime.now(UTC).isoformat(),
+                    "payload": {"error": str(error)},
+                }
+            )
+
+    def _clear_retry_mark(self, *, external_id: str, task: Task, attempt: Attempt) -> None:
+        """Take ``needs:retry`` off an issue whose draft is no longer kept for a retry.
+
+        Once a continued draft passes, or ends in a terminal way, the board must
+        stop picking the issue past its open pull request (t-GH-942). Best-effort:
+        a gateway without the step, or a failed call, is recorded, never fatal.
+        """
+        if not isinstance(self.gateway, IssueLabelRemovalGateway):
+            return
+        try:
+            self.gateway.remove_issue_label(external_id, LABEL_NEEDS_RETRY)
+        except Exception as error:  # noqa: BLE001 - a failed label removal must not fail the delivery
+            self._emit(
+                {
+                    "event_type": "delivery.continue_clear_failed",
                     "task_id": task.id,
                     "attempt_id": attempt.id,
                     "external_id": external_id,
