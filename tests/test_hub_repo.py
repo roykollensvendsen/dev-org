@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import service
+from dev_org import service, settings
 from dev_org.cli import build_parser
 from dev_org.hub_repo import DEFAULT_REPOSITORY, hub_repository
 from dev_org.state.forms import CONFIG_DIR_ENV
@@ -50,8 +50,8 @@ def _record_repositories(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
     pem = tmp_path / "app.pem"
     pem.write_text("not a key", encoding="utf-8")
     monkeypatch.setattr(service, "GitHubAdapter", RecordingAdapter)
-    monkeypatch.setattr(service, "PEM_FILE", pem)
-    monkeypatch.setattr(service, "_read_key", lambda name: "1" if name == "GITHUB_APP_ID" else None)
+    monkeypatch.setattr(settings, "PEM_FILE", pem)
+    monkeypatch.setattr(settings, "read_key", lambda name: "1" if name == "GITHUB_APP_ID" else None)
     monkeypatch.setattr(service, "_loop_merge_snapshots", lambda _adapter: [])
     monkeypatch.setattr("dev_org.service.shutil.which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr("dev_org.service.subprocess.run", fake_run)
