@@ -383,11 +383,15 @@ jobs:
           version: "0.12.13"
       - run: uv sync --locked --all-extras
         if: needs.changes.outputs.code != 'true'
-      - run: uv run pytest -q -p no:cacheprovider \
-          tests/test_english_only.py \
-          tests/test_documented_commands.py \
-          tests/test_documentation.py \
-          tests/test_acceptance_references.py
+      # A block scalar (|), not a plain one: a plain scalar folds each
+      # backslash-newline into "\ ", so pytest got " tests/..." with a
+      # leading space, found no file, and every docs-only change went red.
+      - run: |
+          uv run pytest -q -p no:cacheprovider \
+            tests/test_english_only.py \
+            tests/test_documented_commands.py \
+            tests/test_documentation.py \
+            tests/test_acceptance_references.py
         name: Documents stay English and the reading tests still pass
         if: needs.changes.outputs.code != 'true'
       # On the code path the suite split among the group jobs could hide a test
