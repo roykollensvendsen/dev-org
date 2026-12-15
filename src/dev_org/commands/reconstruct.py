@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import os
+import sys
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import hub_log, service
+from dev_org.core.log_copy import restore_from_copy
 
 if TYPE_CHECKING:
     import argparse
@@ -32,7 +34,8 @@ def reconstruct(args: argparse.Namespace) -> int:
     the operator's durable log even if one ever reaches the live trace.
     """
     service._gate_privileged("reconstruct")
-    del args
+    if getattr(args, "from_copy", False):
+        return reconstruct_from_copy()
     trace = service.CONFIG_DIR / "follow.jsonl"
     # Direct durable-store reach is hub-only (issue #211): without believable
     # hub credentials this operator-recovery action refuses to connect at all.
@@ -72,4 +75,30 @@ def reconstruct(args: argparse.Namespace) -> int:
         f"dev-org reconstruct: appended {appended} event(s) from {total} trace record(s) "
         f"({total - appended} already present, skipped)"
     )
+    return 0
+
+
+def reconstruct_from_copy() -> int:
+    """Write the hub's log store back from its copy (DEL-R60, t-GH-913).
+
+    Only the lines the store lacks are added, so a second run adds nothing.
+    When the store holds a record the copy lacks, nothing changes and the
+    command exits 1. It reads two folders and needs no database credentials.
+    """
+    copy = hub_log.log_copy_place()
+    if copy is None:
+        sys.stderr.write(
+            "dev-org reconstruct: no log copy is set; name one as copy under [log] in the settings\n"
+        )
+        return 1
+    store = service.log_store()
+    copy_path = copy / store.store_path.name
+    added = restore_from_copy(store.store_path, copy_path)
+    if added is None:
+        sys.stderr.write(
+            f"dev-org reconstruct: the store at {store.store_path} holds a record the copy at "
+            f"{copy_path} lacks; nothing was changed\n"
+        )
+        return 1
+    sys.stdout.write(f"dev-org reconstruct: wrote back {added} line(s) from the copy at {copy_path}\n")
     return 0

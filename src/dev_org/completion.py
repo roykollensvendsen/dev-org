@@ -330,7 +330,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     ),
     "next": (),
     "node": (Option(("--node",), "the dispatch node to inspect (local|targon|hippius)"),),
-    "reconstruct": (),
+    "reconstruct": (
+        Option(
+            ("--from-copy",), "write the log store back from its copy", action="store_true", dest="from_copy"
+        ),
+    ),
     "ready-check": (
         Option(
             ("--issue",),
