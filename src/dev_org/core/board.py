@@ -43,6 +43,13 @@ if TYPE_CHECKING:
 #: and review work depends on.
 EXPECTED_FILES_MARKER = "Expected files"
 
+#: The body heading (or line) whose bullet list names the files a delivery
+#: actually changed once it has a pull request open (t-GH-544). Dev-org
+#: writes this after a delivery opens its PR, replacing an older ``## Actual
+#: files`` section and leaving ``## Expected files`` as written, so the
+#: overlap check between lanes reads the truth, not the pre-work guess.
+ACTUAL_FILES_MARKER = "Actual files"
+
 
 @dataclass(frozen=True)
 class BoardIssue:
@@ -126,10 +133,20 @@ def expected_files(body: str) -> frozenset[str]:
     declared", which deliberately overlaps nothing (a delivery without a
     declared surface cannot be guarded yet, issue #335).
     """
+    return _listing_under(body, EXPECTED_FILES_MARKER)
+
+
+def _listing_under(body: str, marker: str) -> frozenset[str]:
+    """The bullet list under one named section heading or line, or empty.
+
+    The marker matches case-insensitively like ``expected_files`` does, so
+    both sections read the same way. A body with no such section, or one
+    with no non-empty bullet, is empty.
+    """
     files: set[str] = set()
     lines = body.splitlines()
     for index, line in enumerate(lines):
-        if EXPECTED_FILES_MARKER.casefold() not in line.casefold():
+        if marker.casefold() not in line.casefold():
             continue
         for bullet in lines[index + 1 :]:
             stripped = bullet.strip()
@@ -145,6 +162,81 @@ def expected_files(body: str) -> frozenset[str]:
                 break
         return frozenset(files)
     return frozenset()
+
+
+def actual_files(body: str) -> frozenset[str]:
+    """The files an issue's "Actual files" list records, or empty.
+
+    The section dev-org writes after a delivery opens its pull request
+    (t-GH-544), read the same way as ``expected_files``. An issue whose body
+    carries no such list is empty: the delivery has not recorded its files
+    yet, so an overlap check must not guess a claim from the empty set.
+    """
+    return _listing_under(body, ACTUAL_FILES_MARKER)
+
+
+def set_actual_files(body: str, files: object) -> str:
+    """A body whose "Actual files" section lists ``files``, replacing an old one.
+
+    The section dev-org writes when a delivery opens or updates its pull
+    request (t-GH-544): the list of files the branch actually changed is
+    recorded under ``ACTUAL_FILES_MARKER`` so the overlap check reads the
+    truth instead of the pre-work guess. An older ``## Actual files`` section
+    is replaced by this one, a newer list always wins, and ``## Expected
+    files`` (and every other part of the body) is left exactly as written.
+    ``files`` is a sequence of file path strings; each becomes its own
+    bullet. With no files the section is dropped, so a delivery that changed
+    nothing leaves no stale claim. The function is pure: it returns the new
+    body and never rewrites the issue itself.
+    """
+    names = sorted({str(f) for f in files if str(f).strip()})
+    lines = body.splitlines()
+    kept: list[str] = []
+    skipping = False
+    for line in lines:
+        if ACTUAL_FILES_MARKER.casefold() in line.casefold():
+            skipping = True
+            continue
+        strip = line.strip()
+        if skipping and (strip.startswith(("-", "*")) or strip == ""):
+            continue  # the old section's bullets and inner blank lines are replaced
+        skipping = False
+        kept.append(line)
+    if not names:
+        return "\n".join(kept).rstrip() + ("\n" if kept else "")
+    section: list[str] = [f"## {ACTUAL_FILES_MARKER}", ""]
+    section.extend(f"- {name}" for name in names)
+    new_section = "\n".join(section)
+    if not kept:
+        return new_section
+    # a blank line separates the new section from what came above it
+    return "\n".join(kept) + "\n\n" + new_section + "\n"
+
+
+def claimed_files(issue: BoardIssue) -> frozenset[str]:
+    """The files an issue claims a lane may not also touch.
+
+    After a delivery opens or updates its pull request, the truth is the
+    files the branch actually changed (t-GH-544): dev-org has written them
+    under ``## Actual files``, and the overlap check must read those rather
+    than the pre-work guess. An issue whose PR is open therefore claims its
+    actual files when those are recorded; one that is open but has no record
+    yet (a PR opened before the record, or a best-effort write that failed)
+    falls back to its expected files, so the gate is never silently weakened.
+    An issue with no open PR (a fresh delivery, or a PR already merged)
+    claims its expected files, the guess written before the work (issue
+    #335).
+    """
+    if issue.has_open_pr:
+        actual = actual_files(issue.body)
+        # Prefer the truth, never lose the claim: a peer whose PR is open but
+        # whose actual files were not recorded yet (a delivery that opened a
+        # PR before this record, or a best-effort write that failed) falls
+        # back to its expected files, so the interference gate is never
+        # silently weakened by an empty record (t-GH-544).
+        if actual:
+            return actual
+    return expected_files(issue.body)
 
 
 def _priority(issue: BoardIssue) -> int:
@@ -197,9 +289,10 @@ def wait_reasons(issue: BoardIssue, *, peers: collections.abc.Iterable[BoardIssu
     readiness gates (the ``ready`` label, open dependencies, expected
     files), the untrusted-text gate (DEL-R39: ``ready`` by anyone but the
     operator or dev-org, or a body edited by anyone else since), the work
-    state (open PR, branch), and the interference gate: an issue whose
-    expected files overlap another open issue's cannot be delivered safely
-    while that peer is in flight, so the peer is named.
+    state (open PR, branch), and the interference gate: an issue whose files
+    (its actual files when a peer's PR is open, else its expected files)
+    overlap another open issue's cannot be delivered safely while that peer
+    is in flight, so the peer is named.
     The reasons are ordered for a person reading them top-down; an empty
     list means the issue is clear to start. ``eligible`` is this list's
     first element, so the selection and the report cannot drift apart.
@@ -255,7 +348,7 @@ def overlap_partners(issue: BoardIssue, peers: collections.abc.Iterable[BoardIss
     open issues that only overlapped its declared files; none of them
     moved, and the mutual freeze kept the whole priority chain stuck).
     """
-    mine = expected_files(issue.body)
+    mine = claimed_files(issue)
     if not mine:
         return []
     return [
@@ -263,7 +356,7 @@ def overlap_partners(issue: BoardIssue, peers: collections.abc.Iterable[BoardIss
         for peer in peers
         if peer.external_id != issue.external_id
         and (peer.has_open_pr or peer.has_branch)
-        and (mine & expected_files(peer.body))
+        and (mine & claimed_files(peer))
     ]
 
 
@@ -353,7 +446,7 @@ def select(
     occupied = [frozenset(files) for files in running_files if files]
 
     def overlaps_running(issue: BoardIssue) -> bool:
-        mine = expected_files(issue.body)
+        mine = claimed_files(issue)
         return any(mine & occupied_set for occupied_set in occupied)
 
     candidates = [issue for issue in issues if eligible(issue) is None]
@@ -441,7 +534,7 @@ def read_slice(issue: BoardIssue, issues: collections.abc.Iterable[BoardIssue] =
 
 
 def declared_files(issue: BoardIssue) -> frozenset[str]:
-    """The expected files the grammar reads from an issue's body."""
+    """The files the grammar reads from an issue's body."""
     return frozenset(parse_issue(issue.body).expected_files)
 
 
@@ -615,9 +708,12 @@ def edit_notice(started: AttemptText, current: BoardIssue) -> dict[str, str] | N
 
 
 __all__ = [
+    "ACTUAL_FILES_MARKER",
     "READY_LABEL",
     "AttemptText",
     "BoardIssue",
+    "actual_files",
+    "claimed_files",
     "declared_files",
     "dependency_states",
     "edit_notice",
@@ -635,6 +731,7 @@ __all__ = [
     "read_slice",
     "ready_reasons",
     "select",
+    "set_actual_files",
     "slice_reasons",
     "wait_reasons",
 ]

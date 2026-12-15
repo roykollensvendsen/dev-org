@@ -12,6 +12,8 @@ import dev_org.core.board as board_module
 from dev_org.core.board import (
     AttemptText,
     BoardIssue,
+    actual_files,
+    claimed_files,
     declared_files,
     edit_notice,
     effective_priority,
@@ -24,6 +26,7 @@ from dev_org.core.board import (
     pick,
     priority_of,
     select,
+    set_actual_files,
     slice_reasons,
     wait_reasons,
 )
@@ -672,3 +675,82 @@ def test_an_edit_notice_is_written_once_and_the_attempt_keeps_its_text():
     notice = edit_notice(started, unready)
     assert notice is not None
     assert notice["next"] == "waiting: not marked ready"
+
+
+def test_actual_files_reads_the_recorded_section():
+    body = "## Expected files\n- src/expected.py\n\n## Actual files\n- src/actual.py\n- tests/test_x.py\n"
+    assert actual_files(body) == frozenset({"src/actual.py", "tests/test_x.py"})
+    assert expected_files(body) == frozenset({"src/expected.py"})
+    assert actual_files("## Expected files\n- src/x.py\n") == frozenset()
+    assert actual_files("A body with no actual files section.") == frozenset()
+
+
+def test_set_actual_files_replaces_an_older_section_and_keeps_expected():
+    body = (
+        "Intro.\n"
+        "## Expected files\n- src/expected.py\n"
+        "\n## Actual files\n- src/old.py\n"
+        "\nA trailing paragraph.\n"
+    )
+    wrote = set_actual_files(body, ["tests/test_x.py", "src/actual.py"])
+    assert actual_files(wrote) == frozenset({"src/actual.py", "tests/test_x.py"})
+    assert expected_files(wrote) == frozenset({"src/expected.py"})
+    assert "src/old.py" not in wrote
+    assert "A trailing paragraph." in wrote
+
+
+def test_set_actual_files_inserts_a_section_when_none_was_there():
+    body = "## Expected files\n- src/expected.py\n"
+    wrote = set_actual_files(body, ["src/actual.py"])
+    assert expected_files(wrote) == frozenset({"src/expected.py"})
+    assert actual_files(wrote) == frozenset({"src/actual.py"})
+
+
+def test_set_actual_files_with_no_files_drops_the_section():
+    body = "## Expected files\n- src/expected.py\n\n## Actual files\n- src/stale.py\n"
+    wrote = set_actual_files(body, [])
+    assert actual_files(wrote) == frozenset()
+    assert "Actual files" not in wrote
+    assert expected_files(wrote) == frozenset({"src/expected.py"})
+
+
+def test_claimed_files_uses_actual_when_a_pr_is_open_else_expected():
+    open_pr = issue(
+        "71",
+        body="## Expected files\n- src/expected.py\n\n## Actual files\n- src/actual.py\n",
+        has_open_pr=True,
+    )
+    no_pr = issue("72", body="## Expected files\n- src/expected.py\n")
+    assert claimed_files(open_pr) == frozenset({"src/actual.py"})
+    assert claimed_files(no_pr) == frozenset({"src/expected.py"})
+
+
+def test_overlap_uses_actual_files_when_the_peer_has_an_open_pull_request():
+    """AC2: two issues whose expected files differ are not run at once.
+
+    Their expected files differ, but once one has an open pull request the
+    overlap check reads its actual files, which overlap the other's work.
+    """
+    peer = issue(
+        "81",
+        body="## Expected files\n- src/expected.py\n\n## Actual files\n- src/shared.py\n",
+        has_open_pr=True,
+        labels=("prio:1",),
+    )
+    candidate = issue(
+        "82",
+        labels=("prio:2",),
+        body="## Expected files\n- src/shared.py\n",
+    )
+    # Expected files differ (src/expected.py vs src/shared.py), but the peer's
+    # open PR records its actual files as overlapping the candidate's expected.
+    assert overlap_partners(candidate, (peer, candidate)) == ["81"]
+    assert wait_reasons(candidate, peers=(peer, candidate)) != []
+    # With no open PR the peer claims only its expected files, so no overlap.
+    peer_without_pr = issue(
+        "81",
+        body="## Expected files\n- src/expected.py\n\n## Actual files\n- src/shared.py\n",
+        has_open_pr=False,
+        labels=("prio:1",),
+    )
+    assert overlap_partners(candidate, (peer_without_pr, candidate)) == []
