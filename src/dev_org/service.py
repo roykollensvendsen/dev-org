@@ -57,6 +57,7 @@ from dev_org.core.board import (
     BoardIssue,
     dependency_states,
     eligible,
+    issues_held_by_open_prs,
     pick,
     slice_reasons,
     wait_reasons,
@@ -3024,7 +3025,7 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
     parsed = {str(issue["number"]): parse_issue(str(issue.get("body") or "")) for issue in issues}
     needed = {str(number) for form in parsed.values() for number in form.depends_on}
     closed = _closed_dependency_states(gh, repo, needed - open_numbers)
-    open_pr_branches = _open_pr_branches(gh, repo)
+    held_by_prs = issues_held_by_open_prs(_open_prs(gh, repo), branch_issue=_branch_issue_number)
     result: list[BoardIssue] = []
     for issue in issues:
         number = str(issue["number"])
@@ -3040,7 +3041,7 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
                 external_id=number,
                 title=str(issue["title"]),
                 labels=labels,
-                has_open_pr=any(_branch_issue_number(branch) == number for branch in open_pr_branches),
+                has_open_pr=number in held_by_prs,
                 body=body,
                 dependencies=dependencies,
             )
@@ -3048,16 +3049,16 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
     return result
 
 
-def _open_pr_branches(gh: str, repo: str) -> set[str]:
-    """The branch of every open pull request on the board, in one read.
+def _open_prs(gh: str, repo: str) -> list[dict[str, object]]:
+    """Every open pull request on the board, with branch and body, in one read.
 
-    Feeds the per-issue ``has_open_pr`` flag of ``_fetch_open_issues``. Where
-    the reader once ran one ``gh pr list --head`` process per open issue (an
-    N+1 that pushed a cold ``dev-org status`` to ~52 s on a full board), this
-    is a single combined call; an issue's flag is then a set lookup against
-    its delivery branch name. Best effort: a failed read or unparsable answer
-    yields an empty set, so the flag simply reads false and the command the
-    board backs never crashes on a PR-list failure.
+    Feeds the per-issue ``has_open_pr`` flag of ``_fetch_open_issues``: an
+    issue is held by the open pull request on its own delivery branch and by
+    any open pull request whose body says it closes the issue (issue #1011).
+    One combined call replaces the old per-issue ``gh pr list --head`` (an
+    N+1 that pushed a cold ``dev-org status`` to ~52 s, issue #527). Best
+    effort: a failed read or unparsable answer yields no pull requests, so
+    the flag reads false and the command the board backs never crashes.
     """
     probe = subprocess.run(  # noqa: S603 - gh with our own arguments
         [
@@ -3071,7 +3072,7 @@ def _open_pr_branches(gh: str, repo: str) -> set[str]:
             "--limit",
             "500",
             "--json",
-            "number,headRefName",
+            "number,headRefName,body",
         ],
         capture_output=True,
         text=True,
@@ -3079,14 +3080,14 @@ def _open_pr_branches(gh: str, repo: str) -> set[str]:
         timeout=30,
     )
     if probe.returncode != 0:
-        return set()
+        return []
     try:
         prs = json.loads(probe.stdout)
     except json.JSONDecodeError:
-        return set()
+        return []
     if not isinstance(prs, list):
-        return set()
-    return {str(pr.get("headRefName")) for pr in prs if isinstance(pr, dict) and pr.get("headRefName")}
+        return []
+    return [pr for pr in prs if isinstance(pr, dict)]
 
 
 def _closed_dependency_states(gh: str, repo: str, numbers: set[str]) -> dict[str, str]:
