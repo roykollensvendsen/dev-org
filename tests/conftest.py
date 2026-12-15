@@ -279,6 +279,11 @@ def the_operators_loop_is_left_alone(
     monkeypatch.setenv(forms.CONFIG_DIR_ENV, str(config))
     monkeypatch.setattr(service, "STOP_MARKER", forms.loop_stop_path(state / "dev-org"))
     monkeypatch.setattr(service, "CONFIG_DIR", config)
+    # Paths built from CONFIG_DIR at import keep the operator's folder unless
+    # they move with it: the settings file was read from the operator's own
+    # config.toml, so three loop tests passed or failed by that file (t-GH-844).
+    for name in ("KEYS_FILE", "PEM_FILE", "PROJECT_SETTINGS_FILE", "PIN_FILE", "_FOLLOW_CURSOR"):
+        monkeypatch.setattr(service, name, config / getattr(service, name).name)
     # The merge service's state file is fixed at import too. Left alone, a test
     # read the operator's live merge state ("shadow rounds 3/3", merging
     # armed), so the suite failed on the operator's machine and passed in CI,
