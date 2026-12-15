@@ -103,7 +103,11 @@ def changed_files(root: pathlib.Path, base: str, scope: str = SCOPE) -> list[str
 
 
 def compare_with_base(
-    root: pathlib.Path, base: str, cap: int = NEW_FILE_LINE_CAP, scope: str = SCOPE
+    root: pathlib.Path,
+    base: str,
+    cap: int = NEW_FILE_LINE_CAP,
+    scope: str = SCOPE,
+    grow_to: int = NEW_FILE_LINE_CAP,
 ) -> list[tuple[str, str, str, tuple[int, int], tuple[int, int]]]:
     """The problems of each changed file against the same file on ``base``.
 
@@ -118,15 +122,20 @@ def compare_with_base(
         before = _git(root, "show", f"{base}:{path}")
         if before.returncode == 0:
             recorded[path] = measure_text(before.stdout)
-    return compare(current, recorded, cap)
+    return compare(current, recorded, cap, grow_to)
 
 
 def compare(
     current: dict[str, tuple[int, int]],
     baseline: dict[str, tuple[int, int]],
     cap: int = NEW_FILE_LINE_CAP,
+    grow_to: int = NEW_FILE_LINE_CAP,
 ) -> list[tuple[str, str, str, tuple[int, int], tuple[int, int]]]:
     """The problems between the measured files and their measures on the base.
+
+    A file may gain lines while it stays at or under ``grow_to`` (t-GH-1064):
+    refusing every added line made almost every delivery fail, small files
+    included. Its switched-off limits may never rise.
 
     Each problem is a tuple ``(kind, relative path, port, base, current)`` so
     a caller can name the file and both numbers. ``port`` is ``"lines"`` or
@@ -141,7 +150,7 @@ def compare(
             continue
         recorded = baseline[path]
         for port, (now, before) in enumerate(zip(current_pair, recorded, strict=True)):
-            if now > before:
+            if now > before and not (port == 0 and now <= grow_to):
                 problems.append((_RISE, path, ("lines", "off")[port], recorded, current_pair))
     return problems
 
@@ -172,7 +181,7 @@ def test_a_rise_in_lines_or_switched_off_limits_is_refused() -> None:
     """AC2: a measure that rises above the baseline is a problem the test refuses."""
     baseline = {"a.py": (10, 1), "b.py": (5, 1)}
     current = {"a.py": (11, 1), "b.py": (5, 3)}
-    problems = compare(current, baseline)
+    problems = compare(current, baseline, grow_to=0)
     rises = [p for p in problems if p[0] == _RISE]
     assert [p[1] for p in rises] == ["a.py", "b.py"]
     assert [p[2] for p in rises] == ["lines", "off"]
@@ -194,7 +203,7 @@ def test_a_refusal_names_the_file_and_both_numbers() -> None:
     """AC1: the message that stops a delivery names the file and both numbers."""
     baseline = {"a.py": (100, 3)}
     current = {"a.py": (120, 5)}
-    rises = [p for p in compare(current, baseline) if p[0] == _RISE]
+    rises = [p for p in compare(current, baseline, grow_to=0) if p[0] == _RISE]
     message = describe(rises)
     assert "a.py" in message
     assert "100" in message
@@ -229,14 +238,14 @@ def repo(tmp_path: pathlib.Path) -> pathlib.Path:
     return tmp_path
 
 
-def _branch(repo: pathlib.Path, name: str, files: dict[str, str]) -> list[tuple[str, ...]]:
+def _branch(repo: pathlib.Path, name: str, files: dict[str, str], grow_to: int = 0) -> list[tuple[str, ...]]:
     """Make a branch from main with ``files`` and return its ratchet problems."""
     _git(repo, "checkout", "-q", "main")
     _git(repo, "checkout", "-q", "-b", name)
     _commit(repo, files, name)
     base = base_of(repo, ("main",))
     assert base is not None
-    return [problem[:3] for problem in compare_with_base(repo, base)]
+    return [problem[:3] for problem in compare_with_base(repo, base, grow_to=grow_to)]
 
 
 def _merge(repo: pathlib.Path, branch: str) -> None:
@@ -255,7 +264,7 @@ def test_two_branches_that_shrink_different_files_never_break_each_other(repo: p
     _commit(repo, {f"{SCOPE}/a.py": _lines(5) + "y = 1\n"}, "grow a past its new floor")
     base = base_of(repo, ("main",))
     assert base is not None
-    assert [p[:3] for p in compare_with_base(repo, base)] == [(_RISE, f"{SCOPE}/a.py", "lines")]
+    assert [p[:3] for p in compare_with_base(repo, base, grow_to=0)] == [(_RISE, f"{SCOPE}/a.py", "lines")]
 
 
 def test_a_branch_that_grows_a_file_is_refused_while_the_other_shrinks(repo: pathlib.Path) -> None:
@@ -289,3 +298,17 @@ def test_the_changed_source_stays_at_or_below_the_main_it_started_from() -> None
     assert not problems, "a change raised a measure above the main it started from; undo it:\n" + describe(
         problems
     )
+
+
+def test_a_file_may_grow_up_to_the_cap_but_not_past_it() -> None:
+    """t-GH-1064: a small file may gain lines; a file past the cap may not grow."""
+    baseline = {"small.py": (24, 0), "large.py": (900, 0), "edge.py": (790, 0)}
+    current = {"small.py": (36, 0), "large.py": (901, 0), "edge.py": (801, 0)}
+    rises = [p[1] for p in compare(current, baseline) if p[0] == _RISE]
+    assert rises == ["large.py", "edge.py"]
+
+
+def test_switched_off_limits_never_rise_even_in_a_small_file() -> None:
+    """t-GH-1064: room to grow is in lines only, never in switched-off limits."""
+    rises = [p[2] for p in compare({"a.py": (20, 1)}, {"a.py": (20, 0)}) if p[0] == _RISE]
+    assert rises == ["off"]
