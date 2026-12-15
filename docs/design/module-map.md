@@ -1,0 +1,286 @@
+# Module map: how the large files split, slice by slice
+
+The owner decided on 15 December that dev-org's code is split into modules,
+each owning one folder and one responsibility (ADR-DEV-036, the planned
+section 3.5 of the specification; neither is on main when this note is
+written, so the note follows the decision as issue #1046 states it). This
+note is the plan for that split. It moves no code; the slices it lists do.
+
+It was made from the import graph of `src/dev_org` on main at commit
+`41513a6`, read with Python's `ast` module (every `import` and
+`from ... import`, counted once per imported name), and from the top-level
+functions and classes of each large file. The layer rules it keeps are
+ADR-DEV-011 (placement follows responsibility) and ADR-DEV-012 (the core
+depends on contracts, never on concrete adapters), as
+`tests/test_architecture.py` enforces them.
+
+`tests/test_module_map.py` reads the tables below: it checks that every
+source file over 800 lines is mapped, that the proposed modules form no
+cycle, and that the slices wait only for slices named here.
+
+## Files over 800 lines
+
+| File | Lines | Goes to module |
+|---|---|---|
+| src/dev_org/service.py | 6580 | settings, follow, steer, board-read, workspace, attempts, loop-control, sinks, loop-wiring, service |
+| src/dev_org/core/delivery.py | 4614 | delivery, workspace, core-common |
+| src/dev_org/core/log.py | 1831 | log |
+| src/dev_org/core/merge.py | 1750 | merge, core-common |
+| src/dev_org/core/board_loop.py | 1745 | board-loop |
+| src/dev_org/voice/say.py | 1654 | voice |
+| src/dev_org/agents/acp_adapter.py | 1517 | acp |
+| src/dev_org/core/split.py | 1508 | split |
+| src/dev_org/gateway/github.py | 1507 | github-gateway |
+| src/dev_org/core/tmux_views.py | 1495 | views |
+| src/dev_org/voice/look.py | 1463 | voice |
+| src/dev_org/core/report.py | 1179 | report |
+| src/dev_org/core/comments.py | 1085 | comments |
+| src/dev_org/commands/health.py | 978 | status-commands |
+| src/dev_org/commands/show.py | 953 | status-commands |
+| src/dev_org/commands/status.py | 945 | status-commands |
+| src/dev_org/core/log_view.py | 858 | views |
+| src/dev_org/commands/doctor.py | 830 | doctor |
+
+## What the import graph shows today
+
+The graph has no cycle (the architecture test refuses one), but it has one
+hub. `service.py` imports 49 dev-org modules and is imported by 45: every
+command module, the REST service and the MCP service. 38 test files import
+it and 20 replace its attributes with `monkeypatch.setattr(service, ...)`.
+Any change to almost anything passes through this one file, which is why
+deliveries collide.
+
+The strongest couplings, counted as imported names per pair:
+
+| From | To | Names | What it is | How the map cuts it |
+|---|---|---|---|---|
+| core/__init__ | core.merge | 17 | re-exports of the merge types | merge becomes a folder with its own `__init__`; callers import from `dev_org.core.merge`, the core package stops re-exporting |
+| service | core.delivery | 16 | the attempt steps build and drive the runner | the attempt path moves to `attempts/`; service keeps only the entry facade |
+| core.iteration_close | core.report | 14 | the iteration report | both land in `core/report/`, so the coupling becomes internal |
+| commands.merge | core.merge | 9 | merge command | unchanged; a command may use a core module |
+| service | core.escalation | 8 | escalation glue around the loop | moves to `loop_wiring/` |
+| core.board_loop | core.board | 8 | board snapshot types | unchanged; the dependency is the right way round |
+| service | core.log | 7 | journal records from service events | moves to `sinks/` |
+| core.tmux_views | core.log_view | 7 | views read the log | both land in `core/views/` |
+| core.report_text | core.report | 7 | text of the report | both land in `core/report/` |
+| service | core.board | 7 | board reads in the loop and attempts | split between `board-read` and `attempts` |
+| gateway.github | core.delivery, core.merge | 2 | `is_delivery_branch`, `GENERATED_FILES` | both constants move to core-common, so the GitHub adapter stops depending on the two largest core files |
+
+Two more couplings are not imports but shared state. The worktree and
+branch housekeeping is written twice: once in `service.py` (listing,
+discarding and removing worktrees, about 220 lines) and once inside
+`DeliveryRunner` (creating, preserving and rebasing them, about 700 lines).
+The map gives both one owner, `core/workspace/`. And the engine choice is
+spread over `service.py` (`choose_engine`, the daily cap, the keys); issue
+#1020 already plans its one owner, the engine registry.
+
+## Proposed modules
+
+Each row is one module. "May use" names the modules it may import; the
+existing small modules it already uses are grouped as `core-common`
+(`labels`, `verdicts`, `slice_parser`, `lifecycle`, `keep`, `processes`,
+`board_states`) and `state` (`dev_org.state`). Layers keep their order:
+state and policy at the bottom, then the core modules, then agents and
+gateway adapters, then the composition (attempts, loop wiring, service) and
+the commands at the top. No core module may use an adapter, settings, or
+anything above it.
+
+| Module | Folder | Responsibility | May use | Tests |
+|---|---|---|---|---|
+| state | src/dev_org/state/ | Keeps dev-org's stored records and folders. | none | test_two_folders.py, test_store*.py |
+| policy | src/dev_org/policy/ | Decides mandates without model calls. | state | test_policy*.py |
+| core-common | src/dev_org/core/ (small files) | Holds the shared labels, verdicts, slice grammar, lifecycle and branch names. | state, policy | test_labels*.py, test_slice_parser*.py |
+| log | src/dev_org/core/log/ | Defines, validates and stores the journal's records. | state, core-common | test_log.py, test_log_exporter.py, test_seams.py |
+| board | src/dev_org/core/board.py | Models the board and its columns. | state, core-common | test_board*.py |
+| workspace | src/dev_org/core/workspace/ | Creates, lists, preserves and removes delivery worktrees and branches. | state, core-common | test_delivery_entry.py, test_dead_attempts.py |
+| comments | src/dev_org/core/comments/ | Writes the comments dev-org leaves on issues. | core-common | test_issue_comments.py, test_not_a_slice.py |
+| delivery | src/dev_org/core/delivery/ | Runs one attempt from a clean workspace to a pull request. | state, policy, core-common, log, workspace, comments, agents-contract | test_delivery*.py, test_mend_mechanical_faults.py, test_engine_stops_for_checks.py |
+| merge | src/dev_org/core/merge/ | Decides when a pull request may merge and resolves its conflicts. | state, policy, core-common | test_merge_gates.py, test_merge_conflicts.py |
+| split | src/dev_org/core/split/ | Proposes and carries out the split of a too-large issue. | core-common, board, comments | test_split.py, test_split_proposal.py, test_approve.py |
+| report | src/dev_org/core/report/ | Builds the iteration report and its text. | log, core-common | test_report.py, test_iteration_report.py, test_defects.py |
+| views | src/dev_org/core/views/ | Renders the log and the tmux windows as text. | log, board, core-common | test_tmux_views.py, test_tmux.py |
+| board-loop | src/dev_org/core/board_loop/ | Picks the next issue, runs lanes and accounts failures. | board, delivery, log, core-common | test_board_loop.py, test_loop_restart_adopts.py |
+| agents-contract | src/dev_org/agents/protocol.py | States what an engine adapter must offer. | state | test_agent_adapter_contract.py |
+| acp | src/dev_org/agents/acp/ | Drives an engine over the agent client protocol. | agents-contract, state | test_acp_adapter.py, test_acp_report_reminder.py |
+| settings | src/dev_org/settings/ | Reads the operator's settings, keys, pin and limits. | state | test_delivery_pin.py, conftest.py fixtures |
+| engine-registry | src/dev_org/agents/registry.py | Lists the engines and how each is built, capped and named. | agents-contract, acp, settings | test_engine_registry.py |
+| github-gateway | src/dev_org/gateway/github/ | Performs board, pull request and branch actions on GitHub. | board, core-common, state | test_board_portability.py, test_board_repair.py, test_nothing_lost.py |
+| board-read | src/dev_org/gateway/board_read/ | Reads open issues, pull requests and dependency states for the loop. | board, core-common, state | test_board_loop.py (patches of `_fetch_open_issues`) |
+| sinks | src/dev_org/sinks/ | Turns loop, delivery and merge events into journal records. | log, state, core-common | test_loop_sink.py, test_log.py |
+| follow | src/dev_org/follow/ | Follows a running delivery and prints its steps. | log, state, settings | test_follow.py, test_follow_until.py |
+| steer | src/dev_org/steer/ | Checks who may steer a session and records the evidence. | log, state, policy | test_steer*.py |
+| loop-control | src/dev_org/loop_control/ | Starts, stops, drains and restarts the loop. | state, log, settings | test_loop_restart_adopts.py, test_restart*.py |
+| attempts | src/dev_org/attempts/ | Starts, advances and finishes the attempts of the seamed path. | delivery, workspace, merge, board, log, sinks, settings, engine-registry, state | test_delivery.py (seam tests), test_attempt_identity.py, test_dead_attempts.py |
+| loop-wiring | src/dev_org/loop_wiring/ | Builds the board loop with its sinks, merge pass, escalation and tmux tick. | board-loop, merge, split, views, log, sinks, loop-control, attempts, workspace, board-read, github-gateway, settings | test_board_loop.py, test_generations.py |
+| voice | src/dev_org/voice/ | Answers the voice plugin's questions in short spoken text. | none | test_voice_say.py, test_voice_look.py, test_voice_steer.py, test_voice_news.py |
+| service | src/dev_org/service.py | Offers the entry facade the commands, REST and MCP call. | attempts, loop-wiring, loop-control, follow, steer, settings, engine-registry, board-read, sinks, workspace, delivery, log, state | test_a77_rest_mcp_equivalence.py, test_cli_*.py |
+| status-commands | src/dev_org/commands/status/ | Gathers and renders status, health and show. | service, views, board, log, state | test_cli_status.py, test_health.py, test_cli_show.py, test_top_health.py |
+| doctor | src/dev_org/commands/doctor/ | Diagnoses the machine and prints what to fix. | service, workspace, settings, state | test_doctor*.py |
+
+Where the modules sit inside the large files:
+
+- **service.py**: `settings` takes `_read_key`, `_project_settings`, the pin
+  functions (`_pinned_code` to `_pin_startup_line`), `_load_limits`,
+  `_engine_model`, `_engine_setting`, `EngineKey`, `_resolve_engine_key` and
+  the `_claude_code_*` budget readers. `engine-registry` takes
+  `EngineChoice`, `choose_engine`, the attempts ledger and
+  `loop_engine_choice`. `follow` takes lines 1700 to 2016 and 2319 to 2937
+  (watch state, cursor, recovery, steps, trace ingest, model map). `steer`
+  takes `_can_steer` to `_in_task_scope`. `board-read` takes `_gh`,
+  `_ensure_loop_labels`, `_fetch_open_issues`, `_open_prs`,
+  `_closed_dependency_states`, `_fetch_local_issues`. `workspace` takes
+  `_delivery_branches` to `_kill_process`. `sinks` takes `log_store`,
+  `_log_record_for`, `_log_store_writer`, `_delivery_event_sink`,
+  `_durable_event_sink`. `loop-control` takes `_loop_stop_marker` to
+  `_install_loop_stop_signals` and `_loop_run_state` to `_end_attempt_stopped`.
+  `attempts` takes `_delivery_lease` to `_run_delivery_followed` and
+  `_issue_records` to `_clean_up`. `loop-wiring` takes `_loop_event_sink` to
+  `_alarm_age` (the escalation glue included), `_compose_reconcilers` and
+  `_apply_tmux_view` to `_record_session_start`. `EntryService` and
+  `_guard_deliverable` stay.
+- **core/delivery.py** becomes the folder `core/delivery/`: `pr_body.py`
+  (`_check_pr_body`, `_mended_pr_body`, `_pr_body_faults`, `_pr_title`,
+  `_pr_body`, `_details_part`, `_commit_subjects`), `messages.py`
+  (trailers, message faults, changelog expunge), `evidence.py` (engine
+  report, JUnit results, criterion evidence, ticked verdicts),
+  `endings.py` (`finish_merged`, `finalize_merged`, partial release, split
+  wait, the ended event), and `runner.py` (`deliver`, `_run_attempt`).
+  The worktree methods (`_ensure_clean_workspace` to `_push`, `issue_slug`,
+  `_worktree_entries`, `ensure_delivery_workspace`, the scratch helpers) go to
+  `workspace`.
+- **core/log.py** becomes `core/log/`: `schema.py` (envelope, `LogRecord`,
+  `make_record`), `usage.py` (usage lines, `DeliveryWork`), `store.py`
+  (`FileLogStore`), `loop_log.py` (`LoopLog`).
+- **core/merge.py** becomes `core/merge/`: `model.py` (status, pull request,
+  policy, state and its store), `conflicts.py` (`classify_conflict`,
+  `ConflictResolutionGateway`), `service.py` (`MergeService`, split into its
+  gate checks and its conflict pass so each file stays under 800 lines).
+- **core/board_loop.py** becomes `core/board_loop/`: `selection.py` (held
+  issues, `_select_candidate`, waiting reasons, the pick record),
+  `accounting.py` (failures, test streaks, broken checks, parking),
+  `lanes.py` (lanes, drain and restart), and `loop.py` (`run`, `_cycle`).
+- **core/split.py** becomes `core/split/`: `proposal.py` (parse, validate,
+  build), `render.py` (the `render_*` functions), `carry_out.py`
+  (`flag_split_needs`, `carry_out_split`).
+- **gateway/github.py** becomes `gateway/github/`: `client.py` (token,
+  REST, GraphQL, git and gh calls), `board.py` (read, place, columns,
+  cards), `pulls.py` (open, list, reviews, merge status, merge),
+  `conflicts.py` (conflict, regenerate, close removed code).
+- **agents/acp_adapter.py** becomes `agents/acp/`: `client.py`
+  (`_Client`), `adapter.py` (`AcpAdapter`), `variants.py` (OpenCode and
+  Hermes). `AcpAdapter` alone is 1251 lines; its own split is decided by
+  slice A2 after A1 has made it readable on its own.
+- **core/tmux_views.py and core/log_view.py** become `core/views/`:
+  `log_view.py`, `needs.py` (facts, needs, next row), `windows.py` (the
+  delivery window and the overview).
+- **core/report.py** becomes `core/report/`, with `report_text.py`,
+  `defects.py`, `proposals.py` and `iteration_close.py` moved beside it.
+- **core/comments.py** becomes `core/comments/`: the done comment and the
+  guidance text apart from the shared sentence helpers.
+- **voice/say.py** splits into `voice/say/` (status, news and steer
+  phrasing); **voice/look.py** into the snapshot data builders and
+  `LookService`. Voice imports nothing outside voice, so these slices
+  collide with no other slice.
+- **commands/status.py, health.py, show.py** become `commands/status/`,
+  each split into what it gathers and how it renders. **commands/doctor.py**
+  becomes `commands/doctor/` with its checks apart from the report.
+
+## Slices in delivery order
+
+Every slice moves one responsibility with no change in behaviour: the full
+suite passes, tests that patched the old place patch the new one, and the
+complexity baseline is lowered to match. "Waits for" names slices from this
+table.
+
+| Slice | Moves | Files | Waits for | Issue |
+|---|---|---|---|---|
+| S0 | Branch names and generated-file names into core-common | core/branches.py (new), core/delivery.py, core/merge.py, gateway/github.py | none | new |
+| S1 | Settings, keys, pin and limits out of the service | settings/, service.py, tests/conftest.py | none | #1038 (change) |
+| S2 | Engine choice into the registry | agents/registry.py, service.py | S1 | #1020 (keep) |
+| S3 | Loop run state, stop marker and restart | loop_control/, service.py, tests/conftest.py | S1 | #1040 (change) |
+| S4 | The follow command | follow/, service.py | S3 | #1039 (keep) |
+| S5 | Steer checks and session scope | steer/, service.py | S4 | new |
+| S6 | Board reads of the loop | gateway/board_read/, service.py, tests patching `_fetch_open_issues` | S5 | new |
+| S7 | Worktree and branch housekeeping of the service | core/workspace/, service.py | S6 | new |
+| S8 | Event sinks into journal records | sinks/, service.py | S7 | new |
+| S9 | The attempts of the seamed path | attempts/, service.py | S2, S7, S8 | new |
+| S10 | The engine run of a delivery | attempts/run.py, service.py | S9 | new |
+| S11 | Loop wiring, escalation glue and tmux tick | loop_wiring/, service.py | S3, S6, S8, S10 | new |
+| D1 | The delivery runner becomes a folder; pull request body leaves it | core/delivery/, core/delivery/pr_body.py | S0 | #1041 (change) |
+| D2 | Commit messages, trailers and changelog expunge | core/delivery/messages.py | D1 | new |
+| D3 | Evidence: engine report, JUnit, criteria | core/delivery/evidence.py | D2 | new |
+| D4 | The runner's worktree handling into workspace | core/workspace/, core/delivery/ | D3, S7 | new |
+| D5 | Attempt endings | core/delivery/endings.py | D4 | new |
+| L1 | The journal's schema and usage lines | core/log/, core/__init__.py | none | new |
+| L2 | The file store and loop log | core/log/store.py, core/log/loop_log.py | L1 | new |
+| M1 | Merge model and conflicts into a folder | core/merge/, core/__init__.py | S0, L1 | new |
+| M2 | Merge service split into gates and conflict pass | core/merge/service.py | M1 | new |
+| B1 | Board loop selection | core/board_loop/ | D5 | new |
+| B2 | Board loop accounting, lanes and restart | core/board_loop/ | B1 | new |
+| P1 | Split proposal and rendering | core/split/ | none | new |
+| P2 | Carrying out a split | core/split/carry_out.py | P1 | new |
+| C1 | Issue comments into a folder | core/comments/ | P2 | new |
+| G1 | GitHub client and board actions | gateway/github/ | S0 | new |
+| G2 | GitHub pull requests and conflicts | gateway/github/pulls.py, gateway/github/conflicts.py | G1 | new |
+| A1 | ACP client and variants out of the adapter | agents/acp/ | S2 | new |
+| A2 | The ACP adapter's own split | agents/acp/adapter.py | A1 | new |
+| V1 | Log and tmux views into a folder | core/views/ | L2 | new |
+| R1 | The iteration report into a folder | core/report/ | L2 | new |
+| VO1 | Voice phrasing | voice/say/ | none | new |
+| VO2 | Voice look data and service | voice/look/ | VO1 | new |
+| K1 | Status, health and show split into gather and render | commands/status/ | V1, S11 | new |
+| K2 | Doctor checks apart from its report | commands/doctor/ | S11, D4 | new |
+
+What becomes of the existing issues:
+
+- **Issue #1038** (settings): keep, but change. Its expected file
+  `settings.py` becomes the folder `settings/`, because ADR-DEV-036 gives
+  each module its own folder; and it leaves the engine choice to issue #1020
+  so the two do not move the same functions.
+- **Issue #1039** (follow): keep as S4. Its folder `follow/` already matches.
+  Add `## Depends on` issue #1040, because both edit `service.py`.
+- **Issue #1040** (loop state): keep, but change `loop_state.py` to the
+  folder `loop_control/`, add the drain and `update_engine` functions that
+  belong to the restart, and depend on issue #1038, because both edit
+  `tests/conftest.py`.
+- **Issue #1041** (pull request body): keep, but change its expected file
+  from `core/pr_body.py` to `core/delivery/pr_body.py`, so the runner
+  becomes the folder it will keep growing into; depend on the issue for S0.
+- **Issue #1020** (engine registry): keep as S2, depend on issue #1038.
+  It is part of epic #481, not epic #1026; it stays there.
+- No issue needs closing. The new slices are opened as children of epic
+  #1026, with this table's order written as `## Depends on`.
+
+## Shared files that make slices collide
+
+- **src/dev_org/service.py**: S1 to S11 all edit it, including the import
+  block at its top. They run one at a time, which is why they form one chain
+  above. The loop already refuses two issues with overlapping expected files.
+- **tests/conftest.py**: it patches `CONFIG_DIR`, `STOP_MARKER`,
+  `PROJECT_SETTINGS_FILE`, `KEYS_FILE` and `DEFAULT_HUB_DSN` on the service,
+  and refuses machine-changing service functions by name. S1 and S3 both
+  move names it patches, so S3 waits for S1; any later slice that moves a
+  refused name (S7, S11) edits it too.
+- **tests/complexity-baseline.json**: every slice lowers it. Two slices
+  merged in the same hour conflict on it every time. The conflict needs no
+  judgement: take main's file and record the baseline again after the
+  rebase. The conflicts-and-rescue skill should name this case.
+- **src/dev_org/core/__init__.py**: it re-exports 17 names from merge and 6
+  from log. L1 and M1 both edit it, so M1 waits for L1.
+- **core/workspace/**: S7 creates it from the service, D4 adds the
+  runner's half. D4 waits for S7.
+- **Command modules**: 45 modules import the service. A slice that moves a
+  name a command uses edits that command too; the slice's expected files
+  must list them, found with `grep -rn "service\.<name>" src tests`.
+
+## Risks
+
+- Moving methods out of `DeliveryRunner`, `BoardLoop`, `MergeService`,
+  `GitHubAdapter` and `AcpAdapter` turns some methods into functions that
+  take the object's state. Tests that replace a method on the instance must
+  follow it. Each class slice should first list those patches.
+- `AcpAdapter` (1251 lines) and the remaining runner core after D5 may
+  still exceed 800 lines; A2 and a later runner slice decide that from the
+  measured size, not from this map.
+- The map is drawn from main at `41513a6`. A slice that starts much later
+  re-reads its line ranges before moving anything.
