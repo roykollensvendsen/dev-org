@@ -1,38 +1,70 @@
-"""The ``reconstruct`` command: re-append trace events into the durable log."""
+"""The ``reconstruct`` command: bring a lost log back from where it was copied.
+
+On a hub (one project, ADR-DEV-030) the log is the project's own, and it is
+copied to a second place as it is written (DEL-R60). We can therefore
+reconstruct that log from the copy: ``reconstruct`` reads the hub manifest,
+rebuilds the hub's file log from its second copy, and never deletes anything
+— reconstruction only adds, and is idempotent (issue #154).
+
+Where no hub is set up, the command falls back to its older, durable-log
+shape: it re-appends trace events from the ``follow.jsonl`` trace into the
+PostgreSQL durable log (issue #154, LOG-R2), restoring or completing the
+operator's scrollback. That path stays for the operator's own setup.
+"""
 
 from __future__ import annotations
 
 import os
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import cli_shell, service
+from dev_org.state import replica
 
 if TYPE_CHECKING:
     import argparse
 
+SUCCESS_TEXT = "dev-org reconstruct: rebuilt the hub's log from its copy ({added} record{s})"
+DURABLE_TEXT = (
+    "dev-org reconstruct: appended {appended} event(s) from {total} trace "
+    "record(s) ({skipped} already present, skipped)"
+)
+
 
 def reconstruct(args: argparse.Namespace) -> int:
-    """Re-append events from the JSONL trace into the durable log (#154).
+    """Rebuild a lost hub log from its second copy, or the durable log's trace.
 
-    Restores or completes an operator's scrollback. The durable event log is
-    append-only (a DELETE is refused at the storage layer), so the only way
-    history returns once lost is by re-reading its source and appending. The
-    trace is re-read and each event appended with a stable id, so the command
-    is idempotent: running it again never duplicates an event already in the
-    log. It never deletes anything; reconstruction only adds.
-
-    It is an operator recovery action (section 3): it only appends to the
-    durable log and never touches the board or the work.
-
-    Only dated records reach the durable projection (t-GH-617). Every genuine
-    loop and delivery event is stamped with its ``occurred_at``; an undated
-    line is an observation or a test journal, not a dated attempt event, and
-    must never be mirrored into the durable store as history. This keeps a
-    constructed-backlog journal (whose records carry no occurrence time) out of
-    the operator's durable log even if one ever reaches the live trace.
+    On a hub, the manifest names the one project, its log store and the place
+    its log is copied to; this command rebuilds the store from that copy,
+    adding only what is missing. Without a hub it appends dated events from
+    the ``follow.jsonl`` trace into the durable log, idempotently, and never
+    deletes anything.
     """
     service._gate_privileged("reconstruct")
     del args
+    manifest = replica.read_hub_manifest(service.CONFIG_DIR)
+    if manifest is not None:
+        return _rebuild_hub_log(manifest)
+    return _durable_trace_reconstruct()
+
+
+def _rebuild_hub_log(manifest: dict[str, str]) -> int:
+    """Bring a hub's file log back from its second copy (DEL-R60).
+
+    The copy is the material the machine that held the log is not here to
+    provide, so reconstruct needs no durable store connection: it re-appends
+    from the copy into the hub's log store, adding only records whose event id
+    is not already there (idempotent, never a delete).
+    """
+    store = service.log_store(manifest["log"])
+    mirror = replica.LogReplica(store, manifest["replica"])
+    added = mirror.rebuild()
+    plural = "s" if added != 1 else ""
+    print(SUCCESS_TEXT.format(added=added, s=plural))  # noqa: T201
+    return int(cli_shell.Exit.OK)
+
+
+def _durable_trace_reconstruct() -> int:
+    """Re-append dated events from the JSONL trace into the durable log (#154)."""
     trace = service.CONFIG_DIR / "follow.jsonl"
     # Direct durable-store reach is hub-only (issue #211): without believable
     # hub credentials this operator-recovery action refuses to connect at all.
@@ -47,12 +79,6 @@ def reconstruct(args: argparse.Namespace) -> int:
         store = service.PostgresStore(conn)
         records = service._read_trace_records(trace)
         events = [
-            # Each trace record names the run identity it describes (or is
-            # task-scoped when it has none); reconstruction preserves that so
-            # an attempt's history is rebuilt under its own attempt (issue
-            # #193), never mixed into the whole task. A record with no task id
-            # or no occurrence time is a non-attempt line (an observation or a
-            # test journal), so it is never mirrored into the durable store.
             service._event_from_trace(
                 r,
                 task_id=str(r.get("task_id") or ""),
@@ -69,7 +95,13 @@ def reconstruct(args: argparse.Namespace) -> int:
     else:
         conn.close()
     print(  # noqa: T201
-        f"dev-org reconstruct: appended {appended} event(s) from {total} trace record(s) "
-        f"({total - appended} already present, skipped)"
+        DURABLE_TEXT.format(
+            appended=appended,
+            total=total,
+            skipped=total - appended,
+        )
     )
-    return 0
+    return int(cli_shell.Exit.OK)
+
+
+__all__ = ["DURABLE_TEXT", "SUCCESS_TEXT", "reconstruct"]
