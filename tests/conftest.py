@@ -244,6 +244,19 @@ sys.addaudithook(_refuse_operator_writes)
 _REFUSED_HUB_DSN = "host=127.0.0.1 port=9 dbname=devorg_tests_never connect_timeout=1"
 
 
+def _write_store_dsn(config: Path, dsn: str) -> None:
+    """Write a mode 600 log-store connection string file in a test's config.
+
+    The durable sinks read the connection string from this settings file when
+    no ``DEVORG_PG_DSN`` is set (t-GH-270); pointing it at a closed port in the
+    test's own config folder keeps a stray sink off the live database. The
+    file is mode 600, as the resolver requires.
+    """
+    path = config / "store.dsn"
+    path.write_text(dsn + "\n", encoding="utf-8")
+    path.chmod(0o600)
+
+
 @pytest.fixture(autouse=True)
 def the_operators_loop_is_left_alone(
     monkeypatch: pytest.MonkeyPatch,
@@ -290,13 +303,13 @@ def the_operators_loop_is_left_alone(
     # and every delivery's local check failed with it.
     monkeypatch.setattr(merge_core, "DEFAULT_STATE_PATH", config / "merge-state.json")
     monkeypatch.delenv("DEVORG_MERGE_STATE", raising=False)
-    # Without DEVORG_PG_DSN the durable sinks fall back to the hub's default
-    # address, which on the operator's machine is the live database: a test
-    # that built a loop wrote made-up events into it, and two test workers
-    # doing so at once collided (#617). The fallback now points at a closed
-    # port, so such a sink is simply not built; a test that wants a database
-    # asks for its own with ``pg_test_dsn``.
-    monkeypatch.setattr(service, "DEFAULT_HUB_DSN", _REFUSED_HUB_DSN)
+    # Without DEVORG_PG_DSN the durable sinks fall back to the hub's settings
+    # file for the connection string, which on the operator's machine is the
+    # live database: a test that built a loop wrote made-up events into it, and
+    # two test workers doing so at once collided (#617). The fallback file now
+    # names a closed port, so such a sink is simply not built; a test that wants
+    # a database asks for its own with ``pg_test_dsn``.
+    _write_store_dsn(config, _REFUSED_HUB_DSN)
     OPERATOR_WRITES.clear()
     OPERATOR_READS.clear()
     _A_TEST_RUNS[0] = True
