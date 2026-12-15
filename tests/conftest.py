@@ -162,6 +162,16 @@ _SUITE_TMP = os.path.realpath(tempfile.gettempdir())
 #: hook below and emptied by the fixture that fails the test.
 OPERATOR_WRITES: list[str] = []
 
+#: What a test read from the operator's folders, filled by the audit hook
+#: below while a test runs, and emptied by the fixture that fails the test
+#: (DEL-R62). A read is recorded, not refused: the test fails on its own
+#: name with the file it opened, however the code under test handles errors.
+OPERATOR_READS: list[str] = []
+
+#: Whether a test is running, so the suite's own guards (which compare the
+#: operator's log before and after the run) may still read their files.
+_A_TEST_RUNS: list[bool] = [False]
+
 #: The audit events that change a file or folder (``open`` is checked for a
 #: write mode separately).
 _CHANGING_EVENTS = frozenset(
@@ -210,7 +220,11 @@ def _refuse_operator_writes(event: str, args: tuple[object, ...]) -> None:
         writes = bool(mode and any(c in str(mode) for c in "wax+")) or bool(
             isinstance(flags, int) and flags & _WRITE_FLAGS
         )
-        targets: tuple[object, ...] = (path,) if writes else ()
+        if not writes:
+            if _A_TEST_RUNS[0] and in_operator_folder(path):
+                OPERATOR_READS.append(os.fsdecode(path))  # type: ignore[arg-type]
+            return
+        targets: tuple[object, ...] = (path,)
     elif event in _CHANGING_EVENTS:
         targets = args[:2]
     else:
@@ -232,7 +246,9 @@ _REFUSED_HUB_DSN = "host=127.0.0.1 port=9 dbname=devorg_tests_never connect_time
 
 @pytest.fixture(autouse=True)
 def the_operators_loop_is_left_alone(
-    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path_factory: pytest.TempPathFactory,
+    request: pytest.FixtureRequest,
 ) -> Iterator[Path]:
     """Give every test its own dev-org folders, and fail one that writes the operator's.
 
@@ -243,7 +259,9 @@ def the_operators_loop_is_left_alone(
     ``follow.jsonl`` and stopped the loop. Each test now gets a state and a
     config folder of its own (``XDG_STATE_HOME`` too, so a subprocess moves
     with it); the audit hook refuses and the fixture fails any write that
-    still reaches the operator's folders. The value is the test's own root.
+    still reaches the operator's folders, and fails a test that reads a file
+    there, naming the test and the file (DEL-R62). The value is the test's
+    own root.
     """
     root = tmp_path_factory.mktemp("dev-org-home")
     state = root / "state"
@@ -275,9 +293,21 @@ def the_operators_loop_is_left_alone(
     # asks for its own with ``pg_test_dsn``.
     monkeypatch.setattr(service, "DEFAULT_HUB_DSN", _REFUSED_HUB_DSN)
     OPERATOR_WRITES.clear()
-    yield root
+    OPERATOR_READS.clear()
+    _A_TEST_RUNS[0] = True
+    try:
+        yield root
+    finally:
+        _A_TEST_RUNS[0] = False
     reached = list(OPERATOR_WRITES)
     OPERATOR_WRITES.clear()
+    read = sorted(set(OPERATOR_READS))
+    OPERATOR_READS.clear()
+    if read:
+        pytest.fail(
+            f"{request.node.nodeid} read the operator's own dev-org folders, so it passes "
+            "or fails by the operator's settings rather than its own (DEL-R62): " + "; ".join(read)
+        )
     if reached:
         pytest.fail(
             "this test changed the operator's dev-org folders, where the live loop reads its "
