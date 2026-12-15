@@ -3072,7 +3072,7 @@ def _open_prs(gh: str, repo: str) -> list[dict[str, object]]:
             "--limit",
             "500",
             "--json",
-            "number,headRefName,body",
+            "number,headRefName,body,isDraft,labels",
         ],
         capture_output=True,
         text=True,
