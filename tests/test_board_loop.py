@@ -1219,6 +1219,7 @@ def test_a_held_top_candidate_advances_the_holder_s_draft_never_a_conflict():
         fetch=lambda: [holder, top, unrelated],
         deliver=recorded.deliver,
         on_event=recorded.on_event,
+        max_concurrent=1,  # one lane, so one start per cycle (t-GH-1070)
     )
 
     deliveries = run_with(loop, sleeps, max_cycles=1)
@@ -1281,6 +1282,7 @@ def test_a_waiting_peer_without_a_claim_never_blocks_the_top_pick():
         fetch=lambda: [waiting, top],
         deliver=recorded.deliver,
         on_event=recorded.on_event,
+        max_concurrent=1,  # one lane, so one start per cycle (t-GH-1070)
     )
 
     deliveries = run_with(loop, sleeps, max_cycles=1)
@@ -2616,6 +2618,7 @@ def test_the_loop_starts_an_unhealthy_engine_again_after_the_wait():
         deliver=deliver,
         on_event=events.on_event,
         clock=lambda: now["t"],
+        max_concurrent=1,  # one lane, so one start per cycle (t-GH-1070)
     )
 
     stopped = loop.run(max_cycles=10, sleep=lambda _s: None, interval_s=60)
@@ -2855,6 +2858,7 @@ def test_the_loop_starts_again_after_the_checks_recovery_wait():
         deliver=deliver,
         on_event=events.on_event,
         clock=lambda: now["t"],
+        max_concurrent=1,  # one lane, so one start per cycle (t-GH-1070)
     )
 
     stopped = loop.run(max_cycles=10, sleep=lambda _s: None, interval_s=60)

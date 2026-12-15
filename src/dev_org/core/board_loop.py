@@ -110,6 +110,7 @@ from dev_org.core.board import (
 )
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.delivery import DeliveryRefusedError
+from dev_org.core.loop_cycle import SplitCadence, fill_free_lanes, sleep_with_tick
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -437,9 +438,8 @@ class BoardLoop:
         #: the caller wires to the split module's proactive flag and
         #: ``needs:split`` proposal notes, so an issue too large for one
         #: delivery is asked for a split before it can time out. Anonymous to
-        #: the core (ADR-DEV-012), and best-effort like the merge pass: it
-        #: runs once per cycle and a raising pass is journaled, never a reason
-        #: the loop stops picking or delivering.
+        #: the core (ADR-DEV-012), best-effort, and at most once per 30 minutes
+        #: (t-GH-1070): the board scan is slow and must not pace the starts.
         self.propose_splits = propose_splits
         self.probe_engine = probe_engine
         #: The loop's own stuck-detection step (DEL-R59, t-GH-729): a plain
@@ -451,6 +451,9 @@ class BoardLoop:
         self.escalate = escalate
         self.writing_code = writing_code
         self._clock = clock if clock is not None else time.monotonic
+        self._split_cadence = SplitCadence(self._clock)
+        #: The open-board peers of the last look, reused to fill more lanes.
+        self._last_peers: list[BoardIssue] = []
         #: The issues whose deliveries this run started, in step with
         #: ``_running_files``: the loop's best account of what is in flight.
         self._running_issues: list[int] = []
@@ -724,6 +727,7 @@ class BoardLoop:
             for issue in issues
             if issue.external_id not in self._started and issue.external_id not in held
         ]
+        self._last_peers = peers
 
         def report_skip(issue: BoardIssue, reason: str) -> None:
             self._emit(
@@ -1214,7 +1218,8 @@ class BoardLoop:
                     break
                 # Pace the periodic re-fetch, except after the last bounded cycle.
                 if max_cycles is None or cycles < max_cycles:
-                    self._sleep_with_tick(sleep, interval_s, tick_interval_s)
+                    tick = None if self.tmux_tick is None else self._tick_tmux
+                    sleep_with_tick(sleep, interval_s, tick_interval_s, tick)
             # A stop is always written down, whenever it was seen: after a
             # cycle, or at the top of the next one when the request arrived
             # during the pause. A stop seen only at the top used to end the
@@ -1243,13 +1248,11 @@ class BoardLoop:
         return deliveries
 
     def _cycle(self) -> int:
-        """One cycle: pick one eligible non-overlapping issue and run it on a free lane.
+        """One cycle: fill every free lane with an eligible non-overlapping issue.
 
-        Returns 1 when the cycle started a delivery, else 0. The selection
-        skips candidates whose files overlap an in-flight lane (issue #335);
-        when every lane is busy, the chosen candidate is skipped with a
-        reason naming the running count, so a full loop refuses a further
-        start loudly instead of silently (AC2).
+        Returns how many deliveries the cycle started (t-GH-1070). The
+        selection skips candidates whose files overlap an in-flight lane
+        (issue #335); a full loop refuses a further start loudly (AC2).
         """
         self._tick_tmux()
         # The loop's own transit steps run before any selection: they keep the
@@ -1281,10 +1284,34 @@ class BoardLoop:
                 },
             )
             return 0
+        return fill_free_lanes(
+            chosen,
+            free_lanes=self.max_concurrent - len(self._threads),
+            has_free_lane=self._can_fill_lane,
+            start=self._start_picked,
+            next_pick=lambda: self._next_pick(candidates),
+        )
+
+    def _can_fill_lane(self) -> bool:
+        """A lane is free and no stop, engine stop or checks pause came up meanwhile."""
+        paused = bool(self._engine_resumes_at) or self._checks_paused_until is not None
+        return len(self._threads) < self.max_concurrent and not paused and not self._stopping()
+
+    def _start_picked(self, chosen: BoardIssue) -> None:
         lane = self._free_lane()
         number, files = self._record_pick(chosen, lane=lane)
         self._start_lane(lane, chosen, number=number, files=files)
-        return 1
+
+    def _next_pick(self, candidates: list[BoardIssue]) -> BoardIssue | None:
+        """Choose once more from this cycle's look, against the lanes now running."""
+        chosen = self.select_fn(
+            [issue for issue in candidates if self._pickable(issue)],
+            running_files=self._running_files,
+            age={key: self._round - first for key, first in self._first_seen.items()},
+            on_skip=lambda _issue, _reason: None,  # the look already named each skip
+            peers=[issue for issue in self._last_peers if issue.external_id not in self._started],
+        )
+        return None if chosen is None or chosen.external_id in self._started else chosen
 
     def _tick_tmux(self) -> None:
         """Run the caller-wired tmux reconcile once per cycle, best-effort.
@@ -1342,18 +1369,15 @@ class BoardLoop:
             self._emit("loop.blockage", {"blocked": bool(blocked)})
 
     def _run_propose_splits(self) -> None:
-        """Run the caller's split-proposal step once per cycle, best-effort.
+        """Run the caller's split-proposal step, at most once per 30 minutes.
 
-        t-GH-755: dev-org asks for a split on its own (BOARD-R52) -- flag an
-        open delivery too large for one slice with ``needs:split`` once and
-        write the ``split`` proposal note -- so an issue that breaks a count
-        of BOARD-R5 is stopped before it runs out of time and again. Like the
-        merge pass and the blockage check, the step is anonymous to the core
-        (ADR-DEV-012) and a raising step is journaled and the cycle carries
-        on: proposing a split is a board question, never a reason the loop
-        cannot pick or deliver.
+        t-GH-755: dev-org flags an open delivery too large for one slice with
+        ``needs:split`` (BOARD-R52). The scan took 3.5 minutes a cycle, so the
+        cycles between skip it (t-GH-1070). A raising step is journaled and
+        the cycle carries on: a split is a board question, never a reason the
+        loop cannot pick or deliver.
         """
-        if self.propose_splits is None:
+        if self.propose_splits is None or not self._split_cadence.due():
             return
         try:
             result = self.propose_splits()
@@ -1380,33 +1404,6 @@ class BoardLoop:
             self._emit("loop.escalation_failed", {"error": str(error)})
         else:
             self._emit("loop.escalation", {"outcome": str(result)})
-
-    def _sleep_with_tick(
-        self,
-        sleep: Callable[[float], None],
-        total: float,
-        tick_interval: float,
-    ) -> None:
-        """Sleep ``total`` seconds, running the ordering tick on its own cadence.
-
-        ``TMUX-R23``/``TMUX-R22`` — the one session stays in order at least
-        every 5 seconds even while the loop sleeps up to ``interval_s`` (60)
-        between board looks. The tick runs at ``tick_interval`` marks through
-        the sleep (never more often than ``total``), and a tick is swallowed on
-        failure so a view never blocks the loop (TMUX-R28). With no tick wired,
-        or a non-positive ``tick_interval`` (``--interval 0``), this is a plain
-        sleep, so a loop that drives no view paces exactly as before and a
-        bounded one-shot run never busy-waits.
-        """
-        if self.tmux_tick is None or tick_interval <= 0:
-            sleep(total)
-            return
-        remaining = total
-        while remaining > 0:
-            self._tick_tmux()
-            step = min(tick_interval, remaining)
-            sleep(step)
-            remaining -= step
 
     def _free_lane(self) -> str:
         """A lane name not currently in flight (``a``, ``b``, ...)."""
