@@ -170,6 +170,19 @@ def test_a_long_subject_is_handed_back_once_and_the_delivery_opens(tmp_path: pat
     assert len(subject) <= 72
 
 
+def test_only_an_over_long_subject_is_handed_back_and_other_faults_stop(tmp_path: pathlib.Path) -> None:
+    workspace, worktrees = _repo(tmp_path)
+    # The subject's fault is the capital letter after the type, not its length:
+    # a script cannot rewrite that, so the delivery stops and is not handed back.
+    engine = StandInEngine(subject="docs: fix a typoed subject")
+    runner, _ = _runner(workspace, worktrees, engine)
+
+    with pytest.raises(DeliveryError, match="fail the message table"):
+        runner.deliver(external_id=ISSUE)
+
+    assert len(engine.mandates) == 1  # not handed back a second time
+
+
 def test_a_cache_folder_is_never_staged_in_a_delivery(tmp_path: pathlib.Path) -> None:
     workspace, worktrees = _repo(tmp_path)
     engine = StandInEngine(cache=True)
