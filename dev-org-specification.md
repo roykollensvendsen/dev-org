@@ -1,6 +1,6 @@
 # dev-org – system specification
 
-**Version 0.49 · 15 December 2026 · Implementation specification for the MVP**
+**Version 0.50 · 15 December 2026 · Implementation specification for the MVP**
 
 ## How this specification is organised
 
@@ -174,6 +174,24 @@ Each module, pack, and recipe must have at least one maintainer role and a deput
 Maintainer is a functional role that qualified agents or humans can fill. The scheduler must assign triage, documentation, compatibility updates, and qualification automatically to an available qualified maintainer, with priority, mandate, and budget. The absence of a particular person must not put the extension or independent work on hold. RFC/ADR is a traceable decision process, not automatically a human approval gate: the maintainer role can decide within standing mandate, also for protected change types that are pre-delegated; only changes outside the base frame require an owner decision.
 
 No single maintainer must permanently be the sole approver or the sole source of operational knowledge. Qualification, test evidence, decisions, and handover notes are stored in the repo/events. When an extension no longer has active ownership or passes required checks, the status must change visibly and use be limited by risk level; this must not block independent modules or projects.
+
+### 3.5 Module folders, agents, and rights
+
+Many agents must be able to work on one codebase at once without colliding, and an agent must be able to work on one part without reading the rest. So the codebase is divided into modules that each behave as if they were their own repository, while staying in one repository until a module has a stable contract and its own releases. The decision and its reasons are ADR-DEV-036; the pilot is the terminal view (epic #1026).
+
+**MOD-R1. A module owns a folder and has one responsibility.** The folder holds the module's code, its tests, its part of this specification and an agent file (`AGENTS.md`) saying what the module is for, what it may use and how to run its tests. The agent file states the module's responsibility in one sentence: one reason for the module to change, as Parnas and the single-responsibility principle put it. A module whose sentence needs an "and" is a candidate to split; a module so small that it must talk to others for most of its work is a candidate to merge. Agent files nest as the folders do, so an agent reads its module's file and those above it. The main specification points to a module's part instead of repeating it.
+
+**MOD-R2. A module declares what it may use.** A short file in the module's folder lists the modules it may import. The architecture tests refuse any other import, any import cycle, and a core that imports a concrete adapter (ADR-DEV-011, ADR-DEV-012).
+
+**MOD-R3. Rights follow the hierarchy.** An agent given a module may change only that module's folder; a delivery that strays is refused before a pull request opens. A change to the contract between modules is a manager's issue, delivered by an agent given the modules on both sides. Continuous integration, the operator's settings and the mandates stay with the owner (section 9.1).
+
+**MOD-R4. Checks run what a change touched.** While an agent works, it runs its module's tests; continuous integration runs the tests of the modules a change touched and of those that use them. The full suite still runs before a merge to main (ADR-DEV-033).
+
+**MOD-R5. Complexity may only fall.** Each source file's length and its number of switched-off complexity limits are recorded; a change may lower them and never raise them, and a new file stays under 800 lines (issue #1022).
+
+**MOD-R6. Experts are started for the modules in work, and they talk through contracts.** An agent that needs something from another module asks that module's expert, started on demand from the module's agent file, specification and code, and stopped when idle. It does not read the other module's code; when it must, the trace records it, so a leaking boundary shows. A question that needs a change in the other module, or in the contract between them, becomes an issue for that module or for the manager (MOD-R3). The manager of a subsystem starts and stops the experts for the modules in work and assigns the issues between them, filling the maintainer role of section 3.4.
+
+Open issues: issue #1022, issue #1027, issue #1028, issue #1029, issue #1030, issue #1032.
 
 ### 3.2 Policy, mandates, and enforcement
 
