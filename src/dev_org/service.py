@@ -124,7 +124,6 @@ from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 from dev_org.profile import (
-    DEFAULT_HUB_DSN,
     ProfileError,
     allowed,
     hub_credentialed,
@@ -343,6 +342,64 @@ def _read_key(name: str) -> str | None:
     except OSError:
         return None
     return None
+
+
+@dataclass(frozen=True)
+class StoreDsn:
+    """The log store's connection string, or the finding when it is not usable.
+
+    ``dsn`` is the connection string, or None when it is not usable; ``reason``
+    says why it is not usable (a missing settings file, one another user can
+    read, or an unreadable one) and is None when the string is in place. The
+    password is never named: a row or refusal names the file and what to write
+    into it, never the string's value (CLI-R24).
+    """
+
+    dsn: str | None = None
+    reason: str | None = None
+
+
+#: The exact command that writes the log store's connection string file and
+#: makes it yours only (t-GH-270). ``{file}`` is the settings file; the
+#: operator pastes their own connection string (the line ``DEVORG_PG_DSN``
+#: would carry) where the placeholder is. The command carries no password from
+#: dev-org's source.
+STORE_DSN_WRITE = "printf '%s\\n' '<your DEVORG_PG_DSN value>' > {file} && chmod 600 {file}"
+
+
+def _store_dsn() -> StoreDsn:  # noqa: PLR0911 - each unusable store state names its own fix
+    """The log store's connection string: the environment's, then a mode 600 file.
+
+    ``DEVORG_PG_DSN`` wins when set — CI and the durable-store tests set it, so
+    an explicit DSN bypasses the file and never needs to live in dev-org's
+    source (t-GH-270). Otherwise the string is read from a mode 600 settings
+    file named in :mod:`dev_org.state.forms`. With neither set the store is
+    simply unreachable: ``dsn`` is None and ``reason`` names the missing file
+    and the way to write it, so ``doctor`` and the views say how to fix it
+    instead of just showing the store down. A file that any other user can read
+    (not mode 600) is refused for the same reason, because the password it holds
+    must never be readable by others.
+    """
+    env = os.environ.get("DEVORG_PG_DSN", "").strip()
+    if env:
+        return StoreDsn(dsn=env)
+    path = forms.store_dsn_file()
+    try:
+        readable = path.is_file()
+        mode = path.stat().st_mode & 0o777 if readable else 0
+    except OSError as error:
+        return StoreDsn(reason=f"{path} cannot be read: {error}")
+    if not readable:
+        return StoreDsn(reason=f"the log store's connection string file is missing: {path}")
+    if mode & 0o077:
+        return StoreDsn(reason=f"the log store's connection string file is readable by others: {path}")
+    try:
+        dsn = path.read_text(encoding="utf-8").strip()
+    except OSError as error:
+        return StoreDsn(reason=f"{path} cannot be read: {error}")
+    if not dsn:
+        return StoreDsn(reason=f"the log store's connection string file is empty: {path}")
+    return StoreDsn(dsn=dsn)
 
 
 def _install_hooks() -> None:
@@ -2087,8 +2144,10 @@ def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
     """
     if not hub_credentialed():
         return None
+    dsn = _store_dsn().dsn
+    if dsn is None:
+        return None  # no connection string set: the store stays down (t-GH-270)
     try:
-        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
         return PostgresStore(conn, read_only=read_only)
     except Exception:  # noqa: BLE001 - no durable log reachable
@@ -2370,8 +2429,10 @@ def _durable_events() -> list[Event] | None:
     """
     if not hub_credentialed():
         return None
+    dsn = _store_dsn().dsn
+    if dsn is None:
+        return None  # no connection string set: the store stays down (t-GH-270)
     try:
-        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
         store = PostgresStore(conn, read_only=True)
     except Exception:  # noqa: BLE001 - no durable log reachable
@@ -2452,8 +2513,10 @@ def _durable_follow_batch(cursor: int | None) -> tuple[list[Event], int, bool] |
     """
     if not hub_credentialed():
         return None  # direct-store reach is hub-only (issue #211)
+    dsn = _store_dsn().dsn
+    if dsn is None:
+        return None  # no connection string set: the store stays down (t-GH-270)
     try:
-        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
         store = PostgresStore(conn, read_only=True)
     except Exception:  # noqa: BLE001 - no durable log reachable
@@ -3542,8 +3605,10 @@ def _durable_event_sink() -> Callable[[dict[str, object]], None] | None:
     """
     if not hub_credentialed():
         return None
+    dsn = _store_dsn().dsn
+    if dsn is None:
+        return None  # no connection string set: the store stays down (t-GH-270)
     try:
-        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
     except Exception:  # noqa: BLE001 - no durable log reachable
         return None
@@ -3917,8 +3982,10 @@ def _durable_operation_journal() -> OperationJournal | PostgresOperationJournal:
     """
     if not hub_credentialed():
         return OperationJournal()
+    dsn = _store_dsn().dsn
+    if dsn is None:
+        return OperationJournal()  # no connection string set (t-GH-270)
     try:
-        dsn = os.environ.get("DEVORG_PG_DSN", DEFAULT_HUB_DSN)
         conn = psycopg.connect(dsn)
         return PostgresOperationJournal(store=PostgresStore(conn))
     except Exception:  # noqa: BLE001 - no durable lease reachable; fall back
@@ -6226,8 +6293,8 @@ def _guard_deliverable(number: int, *, repo: str) -> None:
 
 
 __all__ = [
-    "DEFAULT_HUB_DSN",
     "DEVORG_TMUX_SERVER",
+    "STORE_DSN_WRITE",
     "BoardIssue",
     "BoardKeeper",
     "BoardLoop",
@@ -6248,6 +6315,7 @@ __all__ = [
     "SessionRegistry",
     "SessionSteer",
     "SteerError",
+    "StoreDsn",
     "TmuxSessions",
     "UnknownRoleError",
     "WorkView",

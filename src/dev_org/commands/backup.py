@@ -19,7 +19,6 @@ before touching anything, exactly as the live store reads do (issue #211).
 from __future__ import annotations
 
 import json
-import os
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -50,8 +49,19 @@ _DUMP_PATTERN = "store-%Y%m%d-%H%M%S.dump"
 
 
 def _dsn() -> str:
-    """The durable store's connection string, as every hub command reads it."""
-    return os.environ.get("DEVORG_PG_DSN", service.DEFAULT_HUB_DSN)
+    """The durable store's connection string, as every hub command reads it.
+
+    The connection string comes from the environment or a mode 600 settings
+    file; when neither holds one the store is down and the backup cannot run.
+    """
+    info = service._store_dsn()
+    if info.dsn is None:
+        raise cli_shell.failed(
+            "the log store cannot be reached: no connection string is set",
+            why=info.reason or "the log store has no connection string",
+            next_step="dev-org doctor",
+        )
+    return info.dsn
 
 
 def backup(args: argparse.Namespace) -> int:

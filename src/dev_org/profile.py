@@ -52,12 +52,6 @@ _NODE_TOKEN_ENV = "DEVORG_NODE_TOKEN"  # noqa: S105
 _SESSION_TOKEN_ENV = "DEVORG_SESSION_TOKEN"  # noqa: S105
 _STORE_DSN_ENV = "DEVORG_PG_DSN"
 
-#: The documented default store DSN on the operator's own hub machine (the
-#: pilot's devorg-pg-test container). The hub operator is the one who owns the
-#: durable store; a node or session context carries its own token and never
-#: falls back to this (issue #211). An explicit DEVORG_PG_DSN overrides it.
-DEFAULT_HUB_DSN = "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
-
 
 class ProfileError(Exception):
     """The process's context is unverifiable or outside its mandate.
@@ -87,8 +81,8 @@ def hub_credentialed(env: Mapping[str, str] | None = None) -> bool:
     which keep a node or session context refused:
 
     - an explicit store DSN in the environment (the strongest proof), or
-    - no node/session token at all — the operator's own hub shell, which uses
-      the documented default DSN (:data:`DEFAULT_HUB_DSN`).
+    - no node/session token at all — the operator's own hub shell, which holds
+      no DSN of any other context.
 
     A node or session context always carries its own token (``DEVORG_NODE_TOKEN``
     / ``DEVORG_SESSION_TOKEN``) and never a store DSN, so it is refused here
@@ -178,7 +172,6 @@ def mandate_reason(profile: ContextProfile, command: str) -> str:
 
 
 __all__ = [
-    "DEFAULT_HUB_DSN",
     "PRIVILEGED_COMMANDS",
     "ContextProfile",
     "ProfileError",

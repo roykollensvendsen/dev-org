@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from typing import TYPE_CHECKING
 
 from dev_org import service
@@ -38,8 +37,10 @@ def reconstruct(args: argparse.Namespace) -> int:
     # hub credentials this operator-recovery action refuses to connect at all.
     if not service.hub_credentialed():
         raise service._log_unreadable()
+    dsn = service._store_dsn().dsn
+    if dsn is None:
+        raise service._log_unreadable()  # no connection string set (t-GH-270)
     try:
-        dsn = os.environ.get("DEVORG_PG_DSN", service.DEFAULT_HUB_DSN)
         conn = service.psycopg.connect(dsn)
     except Exception:  # noqa: BLE001 - no durable log reachable
         raise service._log_unreadable() from None
