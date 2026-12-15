@@ -35,6 +35,8 @@ from dev_org.core.board import (
     slice_reasons,
 )
 from dev_org.core.board_loop import (
+    CHECKS_BROKEN_AFTER,
+    CHECKS_BROKEN_RECOVERY_S,
     ENGINE_RECOVERY_S,
     ENGINE_UNHEALTHY_AFTER,
     BoardLoop,
@@ -1551,16 +1553,20 @@ class _ReasonedDeliveryError(RuntimeError):
     failure carries a ``reason`` code such as ``engine_closed``, and the
     loop's own transient set decides which of those a retry may pass. A
     failure that names an ``engine`` also feeds the unhealthy-engine stop
-    (t-GH-754). This stands in for a real delivery whose failure names one of
-    the codes on the engine that ran.
+    (t-GH-754), and a failure that names a ``failed_test`` feeds the
+    checks-broken pause when its reason is ``local_checks_failed`` (t-GH-846).
+    This stands in for a real delivery whose failure names one of the codes on
+    the engine that ran.
     """
 
-    def __init__(self, reason: str, *, engine: str | None = None) -> None:
-        """Bind the reason code and the engine name; the message is the reason."""
+    def __init__(self, reason: str, *, engine: str | None = None, failed_test: str | None = None) -> None:
+        """Bind the reason code, the engine name, and possibly the failing test."""
         super().__init__(reason)
         self.reason = reason
         if engine is not None:
             self.engine = engine
+        if failed_test is not None:
+            self.failed_test = failed_test
 
 
 def _fails_once_then_delivers(*, reason: str, calls: dict[str, object]):
@@ -2663,3 +2669,230 @@ def test_a_successful_probe_starts_an_unhealthy_engine_again():
     assert deliveries >= ENGINE_UNHEALTHY_AFTER + 1  # a delivery started again
     assert len([p for kind, p in events.events if kind == "loop.delivered"]) >= 1
     assert now["t"] < ENGINE_RECOVERY_S  # the probe, not the wait, resumed it
+
+
+# ---------------------------------------------------------------------------
+# t-GH-846 / DEL-R64: two issues failing the local checks with the same test
+# pause the loop (checks_broken)
+# ---------------------------------------------------------------------------
+
+
+def _local_checks_fail(*, test: str) -> Callable[[BoardIssue], str]:
+    """A deliver that always fails the local checks with the given test."""
+
+    def deliver(_chosen: BoardIssue) -> str:
+        msg = "local_checks_failed"
+        raise _ReasonedDeliveryError(msg, failed_test=test)
+
+    return deliver
+
+
+def test_two_local_check_failures_with_the_same_test_pause_the_loop():
+    """AC1: the second same-test failure on a different issue pauses the loop.
+
+    Two different issues in a row fail the local checks with the same failing
+    test; the loop writes ``loop.paused`` with the reason ``checks_broken``
+    and the test's name, and starts no third delivery — at most 2 happen, each
+    with its own issue, and the failing test is named on the event.
+    """
+    now = {"t": 0.0}
+    events = Recorded()
+    calls = {"n": 0}
+
+    def deliver(_chosen: BoardIssue) -> str:
+        calls["n"] += 1
+        msg = "local_checks_failed"
+        raise _ReasonedDeliveryError(msg, failed_test="test_price_has_two_decimals")
+
+    loop = BoardLoop(
+        fetch=lambda: [issue(f"{n}", labels=("type:delivery",)) for n in range(1, 9)],
+        deliver=deliver,
+        on_event=events.on_event,
+        clock=lambda: now["t"],
+    )
+
+    deliveries = loop.run(max_cycles=20, sleep=lambda _s: None, interval_s=60)
+
+    assert deliveries == CHECKS_BROKEN_AFTER  # two in a row, then nothing new
+    assert calls["n"] == CHECKS_BROKEN_AFTER
+    paused = [p for kind, p in events.events if kind == "loop.paused"]
+    assert len(paused) == 1
+    assert paused[0]["reason"] == "checks_broken"
+    assert paused[0]["test"] == "test_price_has_two_decimals"
+    assert paused[0]["resumes"] == 0.0 + CHECKS_BROKEN_RECOVERY_S
+    # Two different issues were attempted, never a third.
+    picked = [p["external_id"] for kind, p in events.events if kind == "loop.picked"]
+    assert len(picked) == CHECKS_BROKEN_AFTER
+    assert len(set(picked)) == CHECKS_BROKEN_AFTER
+    assert not [k for k, _ in events.events if k == "loop.delivered"]
+
+
+def test_two_different_failing_tests_do_not_pause_the_loop():
+    """AC1 (negative): the same test must fail on both issues to pause.
+
+    Two different issues fail the local checks, but on *different* tests; the
+    loop is not paused, because nothing shows the same check is broken in a
+    row — it keeps picking further issues instead.
+    """
+    events = Recorded()
+    calls = {"n": 0}
+    tests = iter(["test_price_has_two_decimals", "test_empty_cart_message"])
+
+    def deliver(_chosen: BoardIssue) -> str:
+        calls["n"] += 1
+        msg = "local_checks_failed"
+        raise _ReasonedDeliveryError(msg, failed_test=next(tests))
+
+    loop = BoardLoop(
+        fetch=lambda: [issue(f"{n}", labels=("type:delivery",)) for n in range(1, 9)],
+        deliver=deliver,
+        on_event=events.on_event,
+        clock=lambda: 0.0,
+    )
+
+    deliveries = loop.run(max_cycles=8, sleep=lambda _s: None, interval_s=60)
+
+    assert calls["n"] == 8  # no pause: the tests differ, so neither ran twice
+    assert deliveries == 8
+    assert not [p for kind, p in events.events if kind == "loop.paused"]
+
+
+def test_the_same_issue_twice_does_not_count_as_two_issues():
+    """AC1 (negative): a single issue re-failing is not the two-issue case.
+
+    The pause needs two *different* issues in a row (DEL-R64). The same issue
+    failing its local checks with the same test twice must not pause the loop,
+    because a retry of one issue is not two issues; a second genuinely
+    different issue is what trips the pause. Proven against the accounting
+    step directly, so the "different issue" guard is pinned regardless of how
+    the run picks, retries, or restarts issues.
+    """
+    events = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("1", labels=("type:delivery",))],
+        deliver=_local_checks_fail(test="test_same"),
+        on_event=events.on_event,
+        clock=lambda: 0.0,
+    )
+
+    # The same issue fails twice with the same test: only one is counted, so
+    # the streak never reaches the two-*different*-issues threshold.
+    loop._account_checks_broken(issue("1"), "test_same")  # noqa: SLF001 - the guard, proved directly
+    loop._account_checks_broken(issue("1"), "test_same")  # noqa: SLF001 - the guard, proved directly
+    assert loop._checks_streak["test_same"] == 1  # noqa: SLF001 - the streak, proved directly
+    assert loop._checks_paused_until is None  # noqa: SLF001 - the paused state, proved directly
+    assert not [p for kind, p in events.events if kind == "loop.paused"]
+
+    # A second, genuinely different issue with the same test trips the pause.
+    loop._account_checks_broken(issue("2"), "test_same")  # noqa: SLF001 - the guard, proved directly
+    assert loop._checks_streak["test_same"] == CHECKS_BROKEN_AFTER  # noqa: SLF001 - the streak, proved directly
+    assert loop._checks_paused_until == CHECKS_BROKEN_RECOVERY_S  # noqa: SLF001 - the paused state, proved directly
+    paused = [p for kind, p in events.events if kind == "loop.paused"]
+    assert len(paused) == 1
+    assert paused[0]["reason"] == "checks_broken"
+    assert paused[0]["test"] == "test_same"
+
+
+def test_a_success_between_failures_resets_the_checks_streak():
+    """AC2 (reset): a delivered issue breaks the run, so two more are needed.
+
+    Issue 2 succeeds between two same-test failures, so the pair is not in a
+    row: the pause waits for two fresh same-test failures after the success.
+    """
+    now = {"t": 0.0}
+    events = Recorded()
+    calls = {"n": 0}
+
+    def deliver(chosen: BoardIssue) -> str:
+        calls["n"] += 1
+        if calls["n"] == 2:
+            return f"PR-{chosen.external_id}"
+        msg = "local_checks_failed"
+        raise _ReasonedDeliveryError(msg, failed_test="test_same")
+
+    loop = BoardLoop(
+        fetch=lambda: [issue(f"{n}", labels=("type:delivery",)) for n in range(1, 9)],
+        deliver=deliver,
+        on_event=events.on_event,
+        clock=lambda: now["t"],
+    )
+
+    deliveries = loop.run(max_cycles=20, sleep=lambda _s: None, interval_s=60)
+
+    # The issue 1 failure before the success is reset by it, so the pause needs
+    # two fresh same-test failures after it (issues 3 and 4): 4 deliveries in
+    # total, not the 3 a non-resetting streak would have stopped at.
+    assert calls["n"] == CHECKS_BROKEN_AFTER + 2
+    assert deliveries == CHECKS_BROKEN_AFTER + 2
+    paused = [p for kind, p in events.events if kind == "loop.paused"]
+    assert len(paused) == 1
+    assert paused[0]["reason"] == "checks_broken"
+    assert len([p for kind, p in events.events if kind == "loop.delivered"]) == 1
+
+
+def test_the_loop_starts_again_after_the_checks_recovery_wait():
+    """AC3: after the 30-minute wait the loop tries a delivery again.
+
+    Two same-test failures pause the loop at ``now + CHECKS_BROKEN_RECOVERY_S``.
+    While the clock is still before that mark nothing new starts; at the mark
+    the loop clears the pause and delivers again on its own. A failure resumed
+    this way is the first of a fresh streak, so a same-test repeat would not
+    pause until the next one after it.
+    """
+    now = {"t": 0.0}
+    calls = {"n": 0}
+    events = Recorded()
+
+    def deliver(chosen: BoardIssue) -> str:
+        calls["n"] += 1
+        if calls["n"] <= CHECKS_BROKEN_AFTER:
+            msg = "local_checks_failed"
+            raise _ReasonedDeliveryError(msg, failed_test="test_same")
+        return f"PR-{chosen.external_id}"
+
+    loop = BoardLoop(
+        fetch=lambda: [issue(f"{n}", labels=("type:delivery",)) for n in range(1, 9)],
+        deliver=deliver,
+        on_event=events.on_event,
+        clock=lambda: now["t"],
+    )
+
+    stopped = loop.run(max_cycles=10, sleep=lambda _s: None, interval_s=60)
+    assert stopped == CHECKS_BROKEN_AFTER  # two same-test failures paused it
+    assert len([p for kind, p in events.events if kind == "loop.paused"]) == 1
+
+    now["t"] = CHECKS_BROKEN_RECOVERY_S - 1.0  # still before the wait ends
+    waiting = loop.run(max_cycles=6, sleep=lambda _s: None, interval_s=60)
+    assert waiting == 0  # nothing new starts before the wait
+
+    now["t"] = CHECKS_BROKEN_RECOVERY_S  # the wait has passed
+    resumed = loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=60)
+    assert resumed == 1  # a delivery starts again on its own
+    assert calls["n"] == CHECKS_BROKEN_AFTER + 1
+
+
+def test_two_checks_failures_do_not_count_against_their_issues():
+    """AC2 (DEL-R14): the two paused failures are not parked with an attempt count.
+
+    ``local_checks_failed`` is not a retry'd or at-once-parked reason, so the
+    two issues are left in ``_started`` with no ``loop.parked`` event and no
+    attempt figure named against them — the pause holds the queue instead of
+    spending each issue's attempts, exactly as DEL-R46 asks for an engine.
+    """
+    events = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue(f"{n}", labels=("type:delivery",)) for n in range(1, 5)],
+        deliver=_local_checks_fail(test="test_same"),
+        on_event=events.on_event,
+        clock=lambda: 0.0,
+    )
+
+    deliveries = loop.run(max_cycles=10, sleep=lambda _s: None, interval_s=60)
+
+    assert deliveries == CHECKS_BROKEN_AFTER
+    # Two failed events, never a park: the failures do not count as attempts
+    # against their issues, so no issue is parked and no third starts.
+    assert len([p for kind, p in events.events if kind == "loop.failed"]) == CHECKS_BROKEN_AFTER
+    assert not [p for kind, p in events.events if kind == "loop.parked"]
+    released = [p["external_id"] for kind, p in events.events if kind == "loop.picked"]
+    assert len(released) == CHECKS_BROKEN_AFTER
