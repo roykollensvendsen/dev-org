@@ -18,3 +18,7 @@ htmlcov/
 scripts/.mutate-recovery.json
 # GitHub App private keys must never be committed.
 *.pem
+
+# Written for a moment by a test while it runs; never committed.
+tests/_guard_worker_proof_tmp.py
+.mypy_cache/
