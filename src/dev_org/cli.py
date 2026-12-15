@@ -44,8 +44,10 @@ from dev_org.commands import login as _login
 from dev_org.commands import merge as _merge
 from dev_org.commands import message as _message
 from dev_org.commands import model as _model
+from dev_org.commands import needs as _needs
 from dev_org.commands import next as _next
 from dev_org.commands import node as _node
+from dev_org.commands import places as _places
 from dev_org.commands import ready_check as _ready_check
 from dev_org.commands import reconstruct as _reconstruct
 from dev_org.commands import restart as _restart
@@ -100,8 +102,10 @@ COMMANDS: tuple[str, ...] = (
     "merge",
     "message",
     "model",
+    "needs",
     "next",
     "node",
+    "places",
     "reconstruct",
     "ready-check",
     "restart",
@@ -150,8 +154,10 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "merge": _merge.merge,
     "message": _message.message,
     "model": _model.model,
+    "needs": _needs.needs,
     "next": _next.next_cmd,
     "node": _node.node,
+    "places": _places.places,
     "reconstruct": _reconstruct.reconstruct,
     "ready-check": _ready_check.ready_check,
     "restart": _restart.restart,
@@ -200,8 +206,10 @@ log = _log.log
 login = _login.login
 message = _message.message
 model = _model.model
+needs = _needs.needs
 next_cmd = _next.next_cmd
 node = _node.node
+places = _places.places
 reconstruct = _reconstruct.reconstruct
 restart = _restart.restart
 roles_cmd = _roles.roles_cmd
