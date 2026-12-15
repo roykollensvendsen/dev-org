@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, cli_view, service
 from dev_org.core import delivery as delivery_core
 from dev_org.core import keep, record
+from dev_org.core import processes as proc
 from dev_org.core import tmux_sessions as tmux_core
 from dev_org.state import forms, generations
 
@@ -565,6 +566,58 @@ def _kept_note() -> Row | None:
     )
 
 
+def _ended_delivery_folders() -> list[pathlib.Path]:
+    """The delivery working folders whose delivery is no longer running.
+
+    A delivery working folder is a git worktree of the default workspace; a
+    folder whose delivery is over but that still has a process inside it is a
+    leak the doctor must surface (t-GH-879). The folders themselves come from
+    ``git worktree list``; a worktree whose owning delivery is gone does not
+    run its own clean-up, so it is exactly here the doctor looks.
+    """
+    if not DEFAULT_WORKSPACE.exists():
+        return []
+    git = shutil.which("git")
+    if git is None:
+        return []
+    probe = _run([git, "-C", str(DEFAULT_WORKSPACE), "worktree", "list", "--porcelain"])
+    if probe is None or probe.returncode != 0:
+        return []
+    return [
+        pathlib.Path(line[len("worktree ") :].strip())
+        for line in probe.stdout.splitlines()
+        if line.startswith("worktree ")
+    ]
+
+
+def _leftover_process_note() -> Row | None:
+    """A note naming engine processes left running in an ended delivery's folder.
+
+    On 14 December an engine left its ``uv run dev-org check`` running in a
+    delivery folder after the session ended; adopted by the system, it ran on
+    alone for 25 minutes. The doctor names such a leak (t-GH-879 AC3): a walk
+    of the delivery folders reports every engine-started process still there
+    whose owner is gone, so an operator can see and end it. A process without
+    the engine's owner mark was started by a person and is out of scope. None
+    when no delivery folder holds one, so doctor reads as before.
+    """
+    found: list[str] = []
+    for folder in _ended_delivery_folders():
+        for info in proc.processes_with_cwd(folder):
+            if info.owner == "":
+                command = f" ({info.command})" if info.command else ""
+                found.append(f"{info.pid}{command} in {folder.name}")
+    if not found:
+        return None
+    shown = ", ".join(found)
+    word = "process" if len(found) == 1 else "processes"
+    return Row(
+        "processes",
+        "note",
+        f"{len(found)} engine {word} still running in a delivery whose session ended: {shown}",
+    )
+
+
 #: One thousand twenty-four: the block of each human-size step.
 _KIB = 1024
 
@@ -640,7 +693,17 @@ def doctor(args: argparse.Namespace) -> int:
     # the folders dev-org keeps aside are a note an operator should see and
     # reclaim, never something deleted unseen (t-GH-873).
     kept = _kept_note()
-    note_count = len(note_rows) + 1 + (1 if disk_row is not None else 0) + (1 if kept is not None else 0)
+    # engine processes left running in an ended delivery's folder are a note
+    # an operator should see and end, never dev-org deleting live work
+    # (t-GH-879 AC3).
+    stale = _leftover_process_note()
+    note_count = (
+        len(note_rows)
+        + 1
+        + (1 if disk_row is not None else 0)
+        + (1 if kept is not None else 0)
+        + (1 if stale is not None else 0)
+    )
 
     ordered = [row for row in rows if row.state != "MISSING"]
     ordered.append(Row(*ISOLATION_NOTE))
@@ -648,6 +711,8 @@ def doctor(args: argparse.Namespace) -> int:
         ordered.append(disk_row)
     if kept is not None:
         ordered.append(kept)
+    if stale is not None:
+        ordered.append(stale)
     ordered.extend(missing)
     state_width = max(len(row.state) for row in ordered) + STATE_PAD
 
