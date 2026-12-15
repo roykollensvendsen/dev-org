@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import uuid
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Final, Protocol, Self
@@ -382,24 +383,20 @@ class ClaudeCodeAdapter:
     def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
         """Run one delivery to completion in ``workspace``; return the commit sha.
 
-        Claude Code commits its own work (it is a CLI engine, like OpenCode),
-        so this adapter starts one delivery turn in ``workspace``, watches the
-        transcript for a refused credential read, records the window spend, and
-        returns the produced head commit. The core never polls git or knows the
-        engine's internals (section 4.1).
-
-        The turn runs with the delivery's permission rules (t-GH-284/AC2): the
-        session works unattended (``acceptEdits`` plus an explicit allow for
-        every non-credential tool) and refuses reading a credential file, so a
-        delivery never stops on a routine permission question and never exposes
-        a subscription key or the GitHub App key.
+        Claude Code commits its own work; the turn runs unattended, refuses a
+        credential read (t-GH-284), and records the window spend (section 4.1).
         """
         self._refuse_if_window_spent()
-        session_id = attempt.engine_session_id or str(uuid.uuid4())
-        attempt.engine_session_id = session_id
-        options = self._delivery_options(cwd=workspace, session_id=session_id)
+        prior, transcript = attempt.engine_session_id, None
         prompt = self._delivery_prompt(task=task, mandate=mandate, budget=budget, workspace=workspace)
-        transcript = self._delivery_run(options, prompt, workspace=workspace)
+        if prior is not None:  # a used id is resumed, never restarted (t-GH-1066)
+            with suppress(EngineError):
+                options = self._delivery_options(cwd=workspace, session_id=prior, resume=True)
+                transcript = self._delivery_run(options, prompt, workspace=workspace)
+        if transcript is None:
+            attempt.engine_session_id = str(uuid.uuid4())
+            options = self._delivery_options(cwd=workspace, session_id=attempt.engine_session_id)
+            transcript = self._delivery_run(options, prompt, workspace=workspace)
         cost_usd = _reported_cost_usd(transcript)
         self._reject_credential_read(transcript)
         self._record_window_spend(cost_usd)
@@ -469,17 +466,18 @@ class ClaudeCodeAdapter:
                 if _is_credential_path(str(denial)):
                     raise EngineError(_CREDENTIAL_REFUSAL + str(denial) + ")")
 
-    def _delivery_options(self, *, cwd: str, session_id: str) -> ClaudeAgentOptions:
+    def _delivery_options(self, *, cwd: str, session_id: str, resume: bool = False) -> ClaudeAgentOptions:
         """The SDK options for one delivery turn (AC2: unattended, no credentials).
 
-        ``acceptEdits`` auto-accepts file edits; the explicit ``can_use_tool``
-        allow/deny policy keeps the rest of the work moving while refusing any
-        credential read. The user's own settings still apply on top.
+        ``acceptEdits`` and the ``can_use_tool`` policy keep the work moving while
+        refusing any credential read. A used session id is resumed: the CLI
+        refuses to start a second session under it (t-GH-1066).
         """
         return ClaudeAgentOptions(
             cwd=cwd,
             cli_path=self.command,
-            session_id=session_id,
+            session_id=None if resume else session_id,
+            resume=session_id if resume else None,
             permission_mode="acceptEdits",
             setting_sources=["user", "project", "local"],
             can_use_tool=self._can_use_tool,

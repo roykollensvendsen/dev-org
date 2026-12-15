@@ -423,3 +423,56 @@ def test_a_summary_that_names_a_key_file_does_not_refuse_the_delivery(workspace:
         task=_task(), attempt=_attempt("t-GH-1"), mandate="Fix it.", budget="1800s", workspace=str(workspace)
     )
     assert head == _head(workspace)
+
+
+# -- a second turn on an attempt continues its session (t-GH-1066) ---------
+#
+# The CLI refuses to start a session under an id it has used ("Session ID ...
+# is already in use"), so a retry or a hand-back that reused the id failed
+# with exit code 1. A used id is now resumed; if that fails, a fresh id starts.
+
+
+def _resume_adapter(
+    workspace: pathlib.Path, seen: list[object], *, fail_resume: bool = False
+) -> ClaudeCodeAdapter:
+    def factory(options: object) -> FakeClaudeClient:
+        seen.append(options)
+        if fail_resume and getattr(options, "resume", None):
+            msg = "No conversation found"
+            raise EngineError(msg)
+        return FakeClaudeClient(options, results=[_result()], commit=lambda: _commit_work(workspace))
+
+    return ClaudeCodeAdapter(client_factory=factory)
+
+
+def _deliver_twice_test(adapter: ClaudeCodeAdapter, attempt: object, workspace: pathlib.Path) -> None:
+    adapter.deliver_issue(task=_task(), attempt=attempt, mandate="m", budget="60s", workspace=str(workspace))  # type: ignore[arg-type]
+
+
+def test_a_first_turn_starts_a_fresh_session(workspace: pathlib.Path) -> None:
+    seen: list[object] = []
+    attempt = _attempt("t-GH-1")
+    attempt.engine_session_id = None
+    _deliver_twice_test(_resume_adapter(workspace, seen), attempt, workspace)
+    assert seen[0].resume is None  # type: ignore[attr-defined]
+    assert seen[0].session_id == attempt.engine_session_id  # type: ignore[attr-defined]
+
+
+def test_a_second_turn_resumes_the_used_session(workspace: pathlib.Path) -> None:
+    seen: list[object] = []
+    attempt = _attempt("t-GH-1")
+    attempt.engine_session_id = "used-id"
+    _deliver_twice_test(_resume_adapter(workspace, seen), attempt, workspace)
+    assert seen[0].resume == "used-id"  # type: ignore[attr-defined]
+    assert seen[0].session_id is None  # type: ignore[attr-defined]
+
+
+def test_a_failed_resume_starts_fresh_under_a_new_id(workspace: pathlib.Path) -> None:
+    seen: list[object] = []
+    attempt = _attempt("t-GH-1")
+    attempt.engine_session_id = "used-id"
+    _deliver_twice_test(_resume_adapter(workspace, seen, fail_resume=True), attempt, workspace)
+    assert len(seen) == 2
+    assert seen[1].resume is None  # type: ignore[attr-defined]
+    assert attempt.engine_session_id not in {None, "used-id"}
+    assert seen[1].session_id == attempt.engine_session_id  # type: ignore[attr-defined]
