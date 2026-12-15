@@ -58,6 +58,19 @@ workflow sets them per job, the split count coming from the same planning job.
 A test with no entry in the durations file is assumed to take the average and
 still runs, in some group — a new test is never left unrun.
 
+Each group runs the suite shuffled and in parallel (`-p randomly` and `-n`),
+and the check prints the seed and the group number, so a failure in one group
+is reproducible locally. A failing log's last lines carry a ready command:
+
+```
+replay group 3 of 4: uv run pytest --splits 4 --group 3 -p randomly --randomly-seed=1234567
+```
+
+The aggregate job that gates the merge re-collects the whole suite and every
+group under one fixed seed and fails unless the groups are a partition of it:
+every serial test in exactly one group, none left unrun and none run twice.
+That is the guard proving a split never silently drops a test.
+
 Refresh the durations after a change that materially shifts how long large
 parts of the suite take (a new heavy module, a much faster fixture). Run once,
 serially or in parallel, and commit the file it writes:
