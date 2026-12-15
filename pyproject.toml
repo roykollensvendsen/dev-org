@@ -47,6 +47,8 @@ version-file = "src/dev_org/_version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/dev_org"]
+# A module's own tests live in its folder (ADR-DEV-036) but are not shipped.
+exclude = ["src/dev_org/*/tests"]
 # py.typed tells a consumer's type checker that these annotations are meant.
 artifacts = ["src/dev_org/py.typed"]
 
@@ -79,6 +81,8 @@ allowed-confusables = ["›"]
 # The scenario modules under tests/backlog/ are test support code written by
 # the same rules as the tests they back, so they share the test ignores.
 "tests/backlog/*" = ["S101", "ANN", "D1", "PLR2004", "INP001", "S603", "S607"]
+# A module's own tests live in its folder (ADR-DEV-036) and follow the same rules.
+"src/dev_org/*/tests/*" = ["S101", "ANN", "D1", "PLR2004", "INP001", "S603", "S607"]
 # The ACP client overrides the SDK's interface, which declares `Any` in its
 # own signatures and methods with more than five arguments; those rules fight
 # the SDK, not our code.
@@ -99,7 +103,9 @@ strict = true
 warn_unused_configs = true
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+# The terminal view keeps its tests in its own folder (ADR-DEV-036); run them
+# alone with `pytest src/dev_org/tui`.
+testpaths = ["tests", "src/dev_org/tui/tests"]
 pythonpath = ["."]
 markers = [
     "live: requires a live rootless Podman and is not run by default CI",
