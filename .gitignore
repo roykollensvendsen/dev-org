@@ -7,6 +7,9 @@
 __pycache__/
 *.py[co]
 .pytest_cache/
+# A test run started with --basetemp=.pytest_tmp leaves its scratch here; left
+# unignored, it made a delivery's tree look like unfinished work (t-GH-909).
+.pytest_tmp/
 .venv/
 *.egg-info/
 dist/
