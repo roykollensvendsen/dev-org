@@ -18,6 +18,7 @@ import os
 import pathlib
 import re
 import subprocess
+import time
 from datetime import UTC, datetime, timedelta
 
 ROOT = pathlib.Path(__file__).parent.parent
@@ -1399,6 +1400,9 @@ def test_a_fresh_watch_retires_a_real_older_generation(tmp_path: pathlib.Path) -
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
+    # Popen returns before the child has its command line; on a busy machine the
+    # watch would then search too early and find nothing (t-GH-969).
+    _wait_for_cmdline(older.pid, str(older_path))
     try:
         harness_dir = tmp_path / "new" / "scripts"
         harness_dir.mkdir(parents=True)
@@ -1891,3 +1895,18 @@ def test_a_merged_pr_merged_before_the_loop_started_does_not_restart(
     lines = done.stdout.splitlines()
     assert "WAITED" in lines  # a pre-loop merge does not restart the loop
     assert "requested=" not in done.stdout
+
+
+def _wait_for_cmdline(pid: int, needle: str, *, limit_s: float = 10.0) -> None:
+    """Wait until process ``pid`` shows ``needle`` in its command line (t-GH-969)."""
+    cmdline = pathlib.Path(f"/proc/{pid}/cmdline")
+    deadline = time.monotonic() + limit_s
+    while time.monotonic() < deadline:
+        try:
+            if needle in cmdline.read_bytes().decode(errors="replace"):
+                return
+        except OSError:
+            pass
+        time.sleep(0.02)
+    msg = f"process {pid} never showed {needle!r} in its command line"
+    raise AssertionError(msg)
