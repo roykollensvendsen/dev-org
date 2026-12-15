@@ -77,6 +77,17 @@ per engine and spans issues; a delivery that succeeds resets the count. The
 loop starts the engine again on its own after ``probe_engine`` answers true or
 after :data:`ENGINE_RECOVERY_S` passes. Choosing another engine instead
 (OD-BOARD-5) is deliberately out of scope.
+
+Broken local checks do the same across the whole queue (t-GH-846, DEL-R64):
+when two different issues in a row fail the local checks with the same failing
+test — the exception names the test in its ``failed_test`` attribute, read like
+``failure_reason`` reads the code — the loop writes ``loop.paused`` with the
+reason ``checks_broken`` and the test's name, and starts no third delivery,
+matching the pause DEL-R46 asks for when the engine fails. The two failures do
+not count against their issues (DEL-R14). The pause ends after
+:data:`CHECKS_BROKEN_RECOVERY_S` passes or when the owner starts the loop
+again. Checking that the test passes on the main branch's GitHub checks is
+deliberately out of scope for this first version.
 """
 
 from __future__ import annotations
@@ -155,6 +166,21 @@ ENGINE_UNHEALTHY_AFTER = 3
 #: long enough to let a transient provider outage pass before the loop spends
 #: another delivery on it.
 ENGINE_RECOVERY_S = 60 * 30
+
+#: How many deliveries failing the local checks with the same failing test in a
+#: row across different issues pause the loop (t-GH-846, DEL-R64). The loop
+#: then writes ``loop.paused`` with the reason ``checks_broken`` and the test's
+#: name and starts no further delivery — it would otherwise spend the whole
+#: queue against a broken local check, as on the 2026-12-14 night when the
+#: local checks failed the same way for 13 deliveries in a row.
+CHECKS_BROKEN_AFTER = 2
+
+#: How long the loop stays paused after two deliveries failed the local checks
+#: with the same failing test (t-GH-846, DEL-R64): 30 minutes, matching the
+#: engine's recovery wait (DEL-R46). A paused loop costs the queue nothing
+#: extra, so the wait lets a broken check get fixed before the loop spends
+#: another delivery on it; the owner starts it again sooner by restarting.
+CHECKS_BROKEN_RECOVERY_S = 60 * 30
 
 
 @dataclass(frozen=True)
@@ -408,6 +434,27 @@ class BoardLoop:
         #: when the streak reached the stop. Missing keys mean the engine is
         #: healthy or already recovered.
         self._engine_resumes_at: dict[str, float] = {}
+        #: How many deliveries failed the local checks with each failing test
+        #: (t-GH-846): the count that, at :data:`CHECKS_BROKEN_AFTER`, pauses
+        #: the loop with ``checks_broken``. Keyed by test name so two broken
+        #: tests are told apart; a delivery that names a different or no test
+        #: clears the streak, so it stays a run of the same test back to back.
+        self._checks_streak: dict[str, int] = {}
+        #: The external id of the last issue that failed the local checks with
+        #: each test (t-GH-846): the pause needs two *different* issues in a
+        #: row (DEL-R64), so the same issue retried after its own failure is
+        #: not counted a second time.
+        self._checks_last_issue: dict[str, str] = {}
+        #: The monotonic time after which a checks-broken pause lifts on its
+        #: own (t-GH-846), or None while the loop is not paused on broken
+        #: checks. Set to ``now + CHECKS_BROKEN_RECOVERY_S`` when two issues
+        #: failed the local checks with the same test; while set, the loop
+        #: starts no new delivery until the time passes or a fresh run starts.
+        self._checks_paused_until: float | None = None
+        #: The failing test that holds the checks-broken pause now, when there
+        #: is one (t-GH-846): named on the ``loop.paused`` event and in the
+        #: skips written while paused, so the stop says what is broken.
+        self._checks_blocking_test: str | None = None
         #: Issues this run has already started; they are never re-picked.
         self._started: set[str] = set()
         #: Declared files of the started deliveries, one frozenset per issue.
@@ -658,6 +705,17 @@ class BoardLoop:
                 report_skip(issue, f"the model engine {blocking!r} is still down")
             return candidates, None
 
+        checks_blocking = self._checks_blocking()
+        if checks_blocking is not None:
+            # The local checks failed the same way for two issues in a row: the
+            # loop paused on broken checks, so it starts nothing new until the
+            # wait passes or the owner restarts it. Each eligible issue waits
+            # with the failing test named, so the stop is visible in the flow
+            # rather than a silent idle (t-GH-846, DEL-R64).
+            for issue in held_filtered:
+                report_skip(issue, f"the local checks are broken on test {checks_blocking!r}")
+            return candidates, None
+
         chosen = self.select_fn(
             candidates,
             running_files=self._running_files,
@@ -827,6 +885,78 @@ class BoardLoop:
                     "loop.engine_unhealthy",
                     {"engine": engine, "in_a_row": streak, "resumes_at": resumes_at},
                 )
+        self._account_failed_test_streak(chosen, error, reason)
+
+    def _account_failed_test_streak(self, chosen: BoardIssue, error: Exception, reason: str | None) -> None:
+        """Count a local-check failure's test toward the checks-broken pause (t-GH-846).
+
+        A delivery that failed the local checks with the test ``failed_test``
+        adds to that test's streak and clears every other test's streak, so the
+        pause needs the same test's failures back to back. A failure that is
+        not the local checks naming a test — a success clears here through its
+        own reset, a differently-failing delivery breaks the run — stores no
+        stale streak, so the last delivery's test never pauses the loop for
+        one it did not actually fail on.
+        """
+        checks_test = failure_failed_test(error)
+        if reason == "local_checks_failed" and checks_test is not None:
+            for other in list(self._checks_streak):
+                if other != checks_test:
+                    self._checks_streak.pop(other, None)
+                    self._checks_last_issue.pop(other, None)
+            self._account_checks_broken(chosen, checks_test)
+        else:
+            self._reset_checks_streak()
+
+    def _account_checks_broken(self, chosen: BoardIssue, failed_test: str) -> None:
+        """Count one local-check failure toward the checks-broken pause (t-GH-846).
+
+        A delivery that failed the local checks with the test ``failed_test``
+        adds to that test's streak, unless the same issue just reported it (a
+        single issue retried after its own failure is not a second *different*
+        issue, DEL-R64). At :data:`CHECKS_BROKEN_AFTER` the loop pauses: it
+        writes ``loop.paused`` with the reason ``checks_broken`` and the test's
+        name and sets :attr:`_checks_paused_until`, so no third delivery starts.
+        The two counted failures do not count against their issues (DEL-R14):
+        the issues are left in ``_started`` exactly as the reason's own rule
+        leaves them — never parked with an attempt count.
+        """
+        if self._checks_last_issue.get(failed_test) == chosen.external_id:
+            # The same issue retried its own failure; not a second issue.
+            self._checks_streak[failed_test] = 1
+            self._checks_last_issue[failed_test] = chosen.external_id
+            return
+        streak = self._checks_streak.get(failed_test, 0) + 1
+        self._checks_streak[failed_test] = streak
+        self._checks_last_issue[failed_test] = chosen.external_id
+        if streak >= CHECKS_BROKEN_AFTER:
+            # Two different issues in a row failed the local checks with the
+            # same test; the loop writes ``LOOP PAUSED`` and starts no third
+            # delivery, exactly as DEL-R46 does for a failing engine. The
+            # pause lifts after CHECKS_BROKEN_RECOVERY_S or when the owner
+            # starts the loop again.
+            self._checks_blocking_test = failed_test
+            self._checks_paused_until = self._clock() + CHECKS_BROKEN_RECOVERY_S
+            self._emit(
+                "loop.paused",
+                {
+                    "reason": "checks_broken",
+                    "test": failed_test,
+                    "resumes": self._checks_paused_until,
+                },
+            )
+
+    def _reset_checks_streak(self) -> None:
+        """A delivery that did not fail the local checks breaks the checks streak.
+
+        The streak is consecutive (t-GH-846, DEL-R64): one delivery that
+        succeeded, or that failed for a different or unnamed test, breaks the
+        run, so the pause needs the same failing test's failures back to back.
+        Called on every successful delivery and on every failure that is not
+        the local checks naming the test being counted.
+        """
+        self._checks_streak.clear()
+        self._checks_last_issue.clear()
 
     def _park(self, chosen: BoardIssue, count: int, lane: str | None) -> None:
         """Park one issue for this run: ``loop.parked`` names attempts and reasons.
@@ -883,6 +1013,26 @@ class BoardLoop:
                 self._engine_resumes_at.pop(engine, None)
         return next(iter(self._engine_resumes_at), None)
 
+    def _checks_blocking(self) -> str | None:
+        """The failing test that blocks new deliveries now, or None when none does.
+
+        t-GH-846 (DEL-R64): when two different issues in a row failed the local
+        checks with the same test, the loop paused until
+        :data:`CHECKS_BROKEN_RECOVERY_S` passes, at which point it clears the
+        pause and lets new deliveries start on their own. A still-paused loop
+        returns the failing test's name so the selection starts nothing new — a
+        check that failed for every issue is presumably still broken.
+        """
+        until = self._checks_paused_until
+        if until is None:
+            return None
+        if self._clock() >= until:
+            self._checks_paused_until = None
+            self._checks_blocking_test = None
+            self._reset_checks_streak()
+            return None
+        return self._checks_blocking_test
+
     def run_once(self) -> BoardIssue | None:
         """One synchronous pass: fetch, choose, deliver. Returns the chosen issue or None.
 
@@ -930,10 +1080,11 @@ class BoardLoop:
             if work is not None:
                 payload["work"] = work
             self._emit("loop.delivered", payload)
-            # A delivery that succeeded breaks any engine failure streak:
-            # the engine answered, so a later failure starts over from one
-            # (t-GH-754, AC2).
+            # A delivery that succeeded breaks any engine failure streak and
+            # any checks-broken streak: it answered, so a later failure starts
+            # over from one (t-GH-754; t-GH-846, DEL-R64).
             self._reset_engine_health()
+            self._reset_checks_streak()
         finally:
             # The delivery is no longer in flight now deliver() has returned,
             # so its declared files stop holding the interference gate.
@@ -1238,8 +1389,9 @@ class BoardLoop:
                     payload["work"] = work
                 self._emit("loop.delivered", payload)
                 # A delivery that succeeded breaks any engine failure streak
-                # (t-GH-754, AC2).
+                # and any checks-broken streak (t-GH-754; t-GH-846, DEL-R64).
                 self._reset_engine_health()
+                self._reset_checks_streak()
             finally:
                 self._release_running(number=number, files=files)
                 # Free the lane so the running account and the loop's capacity
@@ -1374,6 +1526,19 @@ def failure_engine(error: Exception) -> str | None:
     return engine if isinstance(engine, str) and engine else None
 
 
+def failure_failed_test(error: Exception) -> str | None:
+    """The failing local-check test a delivery named, when its exception names one (t-GH-846).
+
+    Like :func:`failure_reason`, the loop reads which local-check test failed
+    off the exception itself — its ``failed_test`` attribute — so it stays
+    unaware of which concrete delivery raised it (ADR-DEV-012). A failure that
+    names no failing test (a bare error, a refusal) cannot be counted, so it
+    never drives the checks-broken pause.
+    """
+    test = getattr(error, "failed_test", None)
+    return test if isinstance(test, str) and test else None
+
+
 def _no_event(event_type: str, payload: dict[str, object]) -> None:
     """Discard loop events when the caller supplied no audit sink."""
     del event_type, payload
@@ -1385,6 +1550,8 @@ def _never_stop() -> str | None:
 
 
 __all__ = [
+    "CHECKS_BROKEN_AFTER",
+    "CHECKS_BROKEN_RECOVERY_S",
     "DEFAULT_INTERVAL_S",
     "DEFAULT_TICK_S",
     "DETERMINISTIC_FAILURE_REASONS",
@@ -1397,5 +1564,6 @@ __all__ = [
     "CheckoutStaleError",
     "CheckoutStatus",
     "failure_engine",
+    "failure_failed_test",
     "failure_reason",
 ]
