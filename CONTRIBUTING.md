@@ -71,6 +71,12 @@ group under one fixed seed and fails unless the groups are a partition of it:
 every serial test in exactly one group, none left unrun and none run twice.
 That is the guard proving a split never silently drops a test.
 
+Coverage stays a whole-suite figure despite the split. Each group collects
+coverage over only its own share of the code, uploads its data file as an
+artifact named for the group, and the aggregate job downloads them all,
+combines the parts, and prints the total again. There is no threshold on the
+figure; it is reported, not enforced.
+
 Refresh the durations after a change that materially shifts how long large
 parts of the suite take (a new heavy module, a much faster fixture). Run once,
 serially or in parallel, and commit the file it writes:
