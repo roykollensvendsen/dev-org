@@ -18,11 +18,16 @@ lines, so snapshot tests render every screen without a terminal.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 
 from dev_org import cli_view
+from dev_org.tui import health as health_view
 
 #: The four levels, outermost first.
 LEVELS = ("overview", "board", "issue", "session")
+
+#: The machine screen, reached one level in from the overview's health line.
+MACHINES = "machines"
 
 #: The blocks of the status document, in the order the board lists them.
 BOARD_BLOCKS = ("running", "checking", "next", "today")
@@ -46,15 +51,18 @@ class Top:
 
     status: dict[str, object]
     places: dict[str, object]
+    health: dict[str, object] = field(default_factory=dict)
     depth: int = 0
+    screen: str | None = None
     rows: tuple[int, ...] = (0, 0, 0, 0)
+    machines_row: int = 0
     note: str = ""
     quit: bool = field(default=False)
 
     @property
     def level(self) -> str:
-        """The name of the level the operator stands on."""
-        return LEVELS[self.depth]
+        """The name of the level the operator stands on, the machine screen included."""
+        return self.screen or LEVELS[self.depth]
 
 
 # -------------------------------------------------------------- the model
@@ -112,8 +120,20 @@ def _counts(top: Top) -> dict[str, int]:
 # -------------------------------------------------------------- the keys
 
 
+def _overview_rows() -> tuple[str, ...]:
+    """The rows the overview can stand on: the hub, then the stalls under it."""
+    return ("hub", "health")
+
+
+def _machines(top: Top) -> list[health_view.Machine]:
+    """The machines to show in the machine screen, short of room first."""
+    return health_view.machines(top.health)
+
+
 def command_of(top: Top) -> str:
     """The command that prints this screen's content on its own."""
+    if top.level == MACHINES:
+        return "dev-org places"
     issue = picked_issue(top)
     number = issue.get("issue") if issue else None
     return {
@@ -127,12 +147,21 @@ def command_of(top: Top) -> str:
 def keys_of(top: Top) -> list[Key]:
     """The keys this screen answers to, each with the command it runs."""
     keys: list[Key] = []
-    if top.depth < len(LEVELS) - 1:
-        inner = replace(top, depth=top.depth + 1)
-        keys.append(Key("enter", f"open {inner.level}", command_of(inner)))
-    if top.depth > 0:
-        outer = replace(top, depth=top.depth - 1)
-        keys.append(Key("esc", "back", command_of(outer)))
+    if top.level == MACHINES:
+        keys.append(Key("esc", "back", command_of(replace(top, screen=None))))
+        keys.append(Key("↑↓", "pick", command_of(top)))
+    elif top.depth < len(LEVELS) - 1:
+        if top.depth == 0:
+            if top.rows[0] == 1:
+                keys.append(Key("enter", "open machines", command_of(replace(top, screen=MACHINES))))
+            else:
+                keys.append(Key("enter", "open board", command_of(replace(top, depth=1))))
+        else:
+            inner = replace(top, depth=top.depth + 1)
+            keys.append(Key("enter", f"open {inner.level}", command_of(inner)))
+            keys.append(Key("esc", "back", command_of(replace(top, depth=top.depth - 1))))
+    else:
+        keys.append(Key("esc", "back", command_of(replace(top, depth=top.depth - 1))))
     if top.level in ("overview", "board"):
         keys.append(Key("↑↓", "pick", command_of(top)))
     keys.append(Key("r", "read again", command_of(top)))
@@ -140,23 +169,52 @@ def keys_of(top: Top) -> list[Key]:
     return keys
 
 
+def _press_machines(top: Top, key: str) -> Top:
+    """On the machine screen: Esc back to the overview, arrows move the pick."""
+    if key == "esc":
+        return replace(top, screen=None, note="")
+    if key in ("up", "down", "k", "j"):
+        step = -1 if key in ("up", "k") else 1
+        size = len(_machines(top))
+        row = max(0, min(top.machines_row + step, max(size - 1, 0)))
+        return replace(top, machines_row=row)
+    return top
+
+
+def _move_pick(top: Top, key: str) -> Top:
+    """Move the picked row one step on the board or the overview."""
+    step = -1 if key in ("up", "k") else 1
+    size = len(board_items(top)) if top.level == "board" else len(_overview_rows())
+    rows = list(top.rows)
+    rows[top.depth] = max(0, min(rows[top.depth] + step, max(size - 1, 0)))
+    return replace(top, rows=tuple(rows))
+
+
+def _press_enter(top: Top) -> Top:
+    """Open one level in: the board from the hub, or the machines from the stalls."""
+    if top.depth == 0:
+        if top.rows[0] == 1:
+            return replace(top, screen=MACHINES, machines_row=0, note="")
+        return replace(top, depth=1, note="")
+    if top.depth < len(LEVELS) - 1:
+        if top.depth == 1 and picked_issue(top) is None:
+            return replace(top, note="no issue on the board to open")
+        return replace(top, depth=top.depth + 1, note="")
+    return top
+
+
 def press(top: Top, key: str) -> Top:
     """The position after one key; a key the screen does not name changes nothing."""
     if key in ("q", "ctrl-c"):
         return replace(top, quit=True)
-    if key == "enter" and top.depth < len(LEVELS) - 1:
-        if top.depth == 1 and picked_issue(top) is None:
-            return replace(top, note="no issue on the board to open")
-        return replace(top, depth=top.depth + 1, note="")
+    if top.level == MACHINES:
+        return _press_machines(top, key)
+    if key == "enter":
+        return _press_enter(top)
     if key == "esc" and top.depth > 0:
         return replace(top, depth=top.depth - 1, note="")
-    if key in ("up", "down", "k", "j"):
-        step = -1 if key in ("up", "k") else 1
-        size = len(board_items(top)) if top.level == "board" else 1
-        rows = list(top.rows)
-        rows[top.depth] = max(0, min(rows[top.depth] + step, max(size - 1, 0)))
-        if top.level == "board":
-            return replace(top, rows=tuple(rows))
+    if key in ("up", "down", "k", "j") and top.level in ("overview", "board"):
+        return _move_pick(top, key)
     return top
 
 
@@ -210,6 +268,9 @@ def _columns(cells: list[tuple[str, int]], pen: Pen) -> str:
 
 
 def _path(top: Top, pen: Pen) -> str:
+    if top.level == MACHINES:
+        trail = f"{project(top)} › machines"
+        return pen.lit(_fit(f"top  {trail}", max(1, pen.width - 2)))
     names = ["hub", "board"]
     issue = picked_issue(top)
     number = issue.get("issue") if issue else "?"
@@ -236,6 +297,57 @@ def _section(title: str, pen: Pen) -> str:
     return pen.paint(f"─ {title} {rule}", "blue")[: pen.width * 12]
 
 
+def _read_at(document: dict[str, object]) -> datetime | None:
+    """The moment a view document was read, when it says so."""
+    raw = document.get("read_at")
+    if not isinstance(raw, str):
+        return None
+    try:
+        return datetime.fromisoformat(raw).astimezone()
+    except ValueError:
+        return None
+
+
+def _merge_ago(minutes: int, *, stall: bool) -> str:
+    """``last merge 5h 02m ago``, or ``no merge ... ago`` once the hour is past."""
+    bound = health_view.LAST_MERGE_RED_MIN
+    ago = f"{minutes // 60}h {minutes % 60:02d}m" if minutes >= bound else f"{minutes}m"
+    prefix = "no merge" if stall else "last merge"
+    return f"{prefix} {ago} ago"
+
+
+def _stalks_line(top: Top, pen: Pen) -> str:
+    """The stalls under the hub's line: when it last merged, the fails and a self-pause.
+
+    Red on the same terms as the organisation view: a last merge older than
+    an hour, three or more failed deliveries in a row, and a loop that paused
+    itself are all red; each fact is grey or absent when the health document
+    does not report it. The self-paused loop also comes from the status
+    document, the source of the loop's own state.
+    """
+    hub = health_view.hub_health(top.health)
+    now = _read_at(top.status) or datetime.now().astimezone()
+    loop = _dict(_body(top.status).get("loop"))
+    paused = hub.paused or loop.get("state") == "paused"
+    parts: list[str] = []
+    minutes = hub.last_merge_min(now=now) if hub.last_merge_at else None
+    if minutes is not None:
+        colour = "red" if hub.last_merge_red(now=now) else "grey"
+        past_hour = minutes >= health_view.LAST_MERGE_RED_MIN
+        parts.append(pen.paint(_merge_ago(minutes, stall=past_hour), colour))
+    if hub.fail_streak:
+        colour = "red" if hub.streak_red else "grey"
+        parts.append(pen.paint(f"{hub.fail_streak} failed in a row", colour))
+    if paused:
+        parts.append(pen.paint("⏸ loop paused", "red"))
+    if not parts:
+        machines = _machines(top)
+        if machines:
+            return f"  room to work · {len(machines)} machines"
+        return "  no stalls reported"
+    return "  " + " · ".join(parts)
+
+
 def _overview(top: Top, pen: Pen) -> list[str]:
     counts = _counts(top)
     lines = [_section("Project hubs", pen)]
@@ -245,10 +357,13 @@ def _overview(top: Top, pen: Pen) -> list[str]:
     ready = _dict(blocks.get("next")).get("ready") or 0
     flow = f"○{ready} ●{counts['running']} ✗{counts['failed']} ✓{counts['done']}"
     you = f"?{counts['needs you']}" if counts["needs you"] else "—"
-    row = _columns(
+    hub_row = _columns(
         [("● " + project(top), 3), (f"{counts['running']}/{at_once}", 2), (flow, 4), (you, 1)], pen
     )
-    lines.append(pen.lit(row) if pen.colour else row)
+    hub_line = pen.lit(hub_row) if top.rows[0] == 0 else hub_row
+    lines.append(hub_line)
+    stalls = _stalks_line(top, pen)
+    lines.append(pen.lit(stalls) if top.rows[0] == 1 else stalls)
     lines.append("")
     lines.append(_section("Places", pen))
     lines.append(_columns([("place", 3), ("lanes busy", 3), ("spent of cap", 4)], pen))
@@ -317,7 +432,40 @@ def _session(top: Top, pen: Pen) -> list[str]:
     return lines
 
 
-SCREENS = {"overview": _overview, "board": _board, "issue": _issue, "session": _session}
+def _machines_screen(top: Top, pen: Pen) -> list[str]:
+    """Every machine's free room: /tmp, disk and memory, the short ones first."""
+    machines = _machines(top)
+    lines = [_columns([("machine", 2), ("free /tmp", 2), ("free disk", 2), ("free mem", 2)], pen)]
+    if not machines:
+        return [*lines, "  no machines reported by the health document"]
+    for index, machine in enumerate(machines):
+        cells = [("● " + machine.name, 2)]
+        for label, value in (("tmp", machine.tmp_gb), ("disk", machine.disk_gb), ("mem", machine.mem_gb)):
+            if value is None:
+                cells.append(("unknown", 2))
+                continue
+            low = {
+                "tmp": health_view.TMP_RED_GB,
+                "disk": health_view.DISK_RED_GB,
+                "mem": health_view.MEM_RED_GB,
+            }[label]
+            text = f"{value:.1f}G"
+            cells.append((pen.paint(text, "red") if value < low else text, 2))
+        row = _columns(cells, pen)
+        if index == top.machines_row:
+            lines.append(pen.lit(row) if pen.colour else ">" + row[1:])
+        else:
+            lines.append(row)
+    return lines
+
+
+SCREENS = {
+    "overview": _overview,
+    "board": _board,
+    "issue": _issue,
+    "session": _session,
+    MACHINES: _machines_screen,
+}
 
 
 def key_bar(top: Top, pen: Pen) -> str:

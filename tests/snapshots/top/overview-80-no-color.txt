@@ -3,7 +3,8 @@
 
 ─ Project hubs ─────────────────────────────────────────────────────────────────
 project hub             lanes           flow today                      you
-● dev-org               1/4             ○2 ●1 ✗1 ✓0                     ?1
+[● dev-org               1/4             ○2 ●1 ✗1 ✓0                     ?1]
+  no stalls reported
 
 ─ Places ───────────────────────────────────────────────────────────────────────
 place                   lanes busy              spent of cap

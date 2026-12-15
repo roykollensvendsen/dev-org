@@ -1,0 +1,9 @@
+[7mtop  dev-org › machines[0m
+[34m●[0m0  [93m?[0m0  [31m✗[0m2  [32m✓[0m0 today  loop paused
+
+machine                       free /tmp                     free disk                     free mem
+[7m● remote›srv-1                [31m0.6G[0m                 [31m6.0G[0m                 [31m1.4G[0m[0m
+● remote›srv-2                8.0G                          40.0G                         12.0G
+
+[1m= dev-org places[0m[90m (the same on its own)[0m
+[93mesc[0m back  [93m↑↓[0m pick  [93mr[0m read again  [93mq[0m quit
