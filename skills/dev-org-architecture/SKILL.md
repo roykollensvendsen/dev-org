@@ -1,7 +1,7 @@
 ---
 name: dev-org-architecture
 description: Evaluate architecture decisions in dev-org before and during a change: which layer owns the decision, whether the core depends only on contracts, whether a new abstraction has real consumers, and when a decision becomes an ADR. Use when a change crosses a module/layer boundary, introduces an adapter, port, or service, moves code between modules, or asks whether a design is well-placed.
-last_reviewed: 2026-12-01 (operator-insight review round, issue #214)
+last_reviewed: 2026-12-15 (run rules of section 9.6, issue #984)
 ---
 
 # Architecture decisions in dev-org
@@ -63,6 +63,21 @@ any answer is unclear:
    never guesses around it.
 4. **Is this a premature port?** A new Protocol, service, or adapter with
    one user is a guess with a name. Either find the second user or wait.
+5. **Which of the five run rules does it meet, and on which foundation?**
+   Section 9.6 of the specification states them (RUN-R1 to RUN-R5). For a
+   new part, answer each, and name the foundation the design follows:
+   - Does a form check mend what a script can mend before it refuses
+     finished work (RUN-R1, mistake-proofing)?
+   - Does every exit, a crash or a refusal too, keep the work and give
+     back the claim (RUN-R2, crash-only and lease-based systems)?
+   - Do its checks run locally in the same isolated setting as continuous
+     integration (RUN-R3, hermetic builds)?
+   - Does it start or finish deliveries only through the one scheduler
+     (RUN-R4, flow and queues, the theory of constraints)?
+   - Is each contract it adds a versioned schema with a test on each side
+     (RUN-R5, contract tests)?
+   - Which delivery metric would show it helped (delivery metrics,
+     section 8.3)?
 
 ## When a decision becomes an ADR
 
