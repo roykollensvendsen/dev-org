@@ -90,6 +90,11 @@ class ReleasingGit:
         del external_id
         self.issue_labels.append(label)
 
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        """Take an issue label off again."""
+        del external_id
+        self.issue_labels = [kept for kept in self.issue_labels if kept != label]
+
 
 class RetainingGateway(delivery_mod.PartialReleaseGateway, delivery_mod.IssueLabelGateway):
     """A gateway double that can release, and whose issues can carry labels.
@@ -111,6 +116,7 @@ class RetainingGateway(delivery_mod.PartialReleaseGateway, delivery_mod.IssueLab
             "external_id": external_id,
             "title": "Improve the docs",
             "body": "## Acceptance criteria\n- [ ] the change is documented\n",
+            "labels": list(self.git.issue_labels),
         }
 
     def open_pr(  # noqa: PLR0913 - mirrors the runner's gateway contract
@@ -136,6 +142,10 @@ class RetainingGateway(delivery_mod.PartialReleaseGateway, delivery_mod.IssueLab
     def add_issue_label(self, external_id: str, label: str) -> None:
         """Route an issue label through the transport double."""
         self.git.add_issue_label(external_id, label)
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        """Route an issue label's removal through the transport double."""
+        self.git.remove_issue_label(external_id, label)
 
 
 class FailingCheckEngine:
@@ -215,10 +225,15 @@ def test_a_partial_budget_draft_is_still_released(workspace: pathlib.Path) -> No
     gateway = RetainingGateway()
 
     class BudgetEngine:
-        def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        """A stand-in engine that always runs out of time."""
+
+        def deliver_issue(
+            self, task: object, attempt: object, mandate: str, budget: str, workspace: str
+        ) -> str:
             del task, attempt, mandate, budget, workspace
+            head = "partial-head-sha"
             raise delivery_mod.DeliveryPartialError(
-                "partial-head-sha",
+                head,
                 reason="ran out of time before the issue was complete",
             )
 
@@ -240,40 +255,84 @@ def test_a_partial_budget_draft_is_still_released(workspace: pathlib.Path) -> No
     assert NEEDS_SPLIT_LABEL in gateway.git.issue_labels
 
 
+FAILING_CHECK = ("python -c 'raise SystemExit(1)'",)
+PASSING_CHECK = ("python -c 'raise SystemExit(0)'",)
+
+
 def test_a_retry_written_engine_starts_from_the_first_attempts_last_commit(
     workspace: pathlib.Path,
 ) -> None:
-    """AC2: a retry continues the same branch, never restarting from main.
+    """AC2: a retry continues the same branch and PR, never restarting from main.
 
     Two deliveries of the same issue with a stand-in engine: the first makes a
-    commit and fails its checks, the second repairs it. Because the failed-check
-    draft was retained, the second attempt runs on the same branch whose head is
-    the first attempt's last commit; it records exactly that head as its
-    starting point, which is not main's head.
+    commit and fails its checks, the second fails again. Because the
+    failed-check draft was retained, the second attempt runs on the same branch
+    whose head is the first attempt's last commit, keeps the same pull request,
+    and its trace says it continued.
     """
     engine = FailingCheckEngine()
+    gateway = RetainingGateway()
+    events: list[dict[str, object]] = []
     main_head = _git_out(workspace, "rev-parse", "HEAD").strip()
 
     def run_once() -> dict[str, object]:
-        gateway = RetainingGateway()
         runner = DeliveryRunner(
             workspace=workspace,
             gateway=gateway,
             engine=engine,
             engine_budget_s=30,
-            verify_commands=("python -c 'raise SystemExit(1)'",),
+            verify_commands=FAILING_CHECK,
+            event_sink=events.append,
         )
         return runner.deliver(external_id="GH-77")
 
     first = run_once()
     second = run_once()
 
-    # The same branch carries both attempts: one pull request for the issue.
+    # The same branch and the same pull request carry both attempts.
     assert second["branch"] == first["branch"]
+    assert second["pr"] == first["pr"]
     first_head = first["verified_head"]
     # The second attempt's engine started from the first attempt's last commit,
-    # not from main: it recorded exactly the first attempt's published head as
-    # its starting point, which is not main's head (AC2).
+    # not from main (AC2).
     assert engine.seen_heads[1] == first_head
     assert engine.seen_heads[1] != main_head
+    assert first["continued"] is False
+    assert second["continued"] is True
     assert second["retained_for_retry"] is True
+    assert gateway.released_calls == 0
+    # The trace says the second attempt continued the kept draft (AC1).
+    continued = [event for event in events if event.get("event_type") == "attempt.continued_draft"]
+    assert len(continued) == 1
+    payload = continued[0]["payload"]
+    assert isinstance(payload, dict)
+    assert payload["head"] == first_head
+    assert payload["branch"] == first["branch"]
+
+
+def test_a_continued_draft_that_passes_loses_its_retry_mark(workspace: pathlib.Path) -> None:
+    """A retry whose checks pass clears ``needs:retry``, so the loop stops picking it.
+
+    Left on, the mark would let the board pick the issue again past its open,
+    now finished, pull request.
+    """
+    engine = FailingCheckEngine()
+    gateway = RetainingGateway()
+
+    def run_once(checks: tuple[str, ...]) -> dict[str, object]:
+        runner = DeliveryRunner(
+            workspace=workspace,
+            gateway=gateway,
+            engine=engine,
+            engine_budget_s=30,
+            verify_commands=checks,
+        )
+        return runner.deliver(external_id="GH-77")
+
+    run_once(FAILING_CHECK)
+    assert gateway.git.issue_labels == [NEEDS_RETRY_LABEL]
+    second = run_once(PASSING_CHECK)
+
+    assert second["continued"] is True
+    assert second["retained_for_retry"] is False
+    assert NEEDS_RETRY_LABEL not in gateway.git.issue_labels
