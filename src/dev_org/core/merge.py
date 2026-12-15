@@ -347,6 +347,7 @@ class MergeDecision:
     action: DecisionAction
     reason: str
     pr: str | None = None
+
     @property
     def armed(self) -> bool:
         """Whether this decision armed auto-merge."""
@@ -1523,9 +1524,7 @@ class MergeService:
                 regenerated_paths = tuple(
                     str(path)
                     for path in (
-                        regenerated
-                        if isinstance(regenerated, (list, tuple, frozenset, set))
-                        else ()
+                        regenerated if isinstance(regenerated, (list, tuple, frozenset, set)) else ()
                     )
                 )
                 message = (
