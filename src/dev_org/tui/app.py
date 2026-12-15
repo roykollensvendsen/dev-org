@@ -99,10 +99,42 @@ def board_items(top: Top) -> list[dict[str, object]]:
     return sorted(order, key=lambda item: ATTENTION.get(str(item.get("state")), 9))
 
 
+def pause(top: Top) -> tuple[str, str] | None:
+    """Why the loop paused itself and what frees it, or None when it runs.
+
+    The health document names the pause; the status document's own loop
+    state counts too, so a pause shows even before health is read.
+    """
+    hub = health_view.hub_health(top.health)
+    if hub.paused:
+        return hub.pause, hub.pause_frees
+    loop = _dict(_body(top.status).get("loop"))
+    if loop.get("state") == "paused":
+        return str(loop.get("cause") or "the loop paused itself"), ""
+    return None
+
+
+def _pause_rows(top: Top) -> int:
+    """How many rows the board's flow holds before its issues: one for a pause."""
+    return 1 if pause(top) else 0
+
+
 def picked_issue(top: Top) -> dict[str, object] | None:
-    """The issue picked on the board, which the inner levels show."""
+    """The issue picked on the board, which the inner levels show.
+
+    A paused loop holds the board's first row, so the pause is picked first
+    and no issue is picked while it is.
+    """
     items = board_items(top)
-    return items[min(top.rows[1], len(items) - 1)] if items else None
+    index = top.rows[1] - _pause_rows(top)
+    if not items or index < 0:
+        return None
+    return items[min(index, len(items) - 1)]
+
+
+def on_pause_row(top: Top) -> bool:
+    """Whether the board's picked row is the loop's pause."""
+    return top.level == "board" and _pause_rows(top) == 1 and top.rows[1] == 0
 
 
 def _counts(top: Top) -> dict[str, int]:
@@ -156,6 +188,9 @@ def keys_of(top: Top) -> list[Key]:
                 keys.append(Key("enter", "open machines", command_of(replace(top, screen=MACHINES))))
             else:
                 keys.append(Key("enter", "open board", command_of(replace(top, depth=1))))
+        elif on_pause_row(top):
+            keys.append(Key("enter", "open machines", command_of(replace(top, screen=MACHINES))))
+            keys.append(Key("esc", "back", command_of(replace(top, depth=top.depth - 1))))
         else:
             inner = replace(top, depth=top.depth + 1)
             keys.append(Key("enter", f"open {inner.level}", command_of(inner)))
@@ -170,7 +205,7 @@ def keys_of(top: Top) -> list[Key]:
 
 
 def _press_machines(top: Top, key: str) -> Top:
-    """On the machine screen: Esc back to the overview, arrows move the pick."""
+    """On the machine screen: Esc back where it was opened, arrows move the pick."""
     if key == "esc":
         return replace(top, screen=None, note="")
     if key in ("up", "down", "k", "j"):
@@ -184,18 +219,20 @@ def _press_machines(top: Top, key: str) -> Top:
 def _move_pick(top: Top, key: str) -> Top:
     """Move the picked row one step on the board or the overview."""
     step = -1 if key in ("up", "k") else 1
-    size = len(board_items(top)) if top.level == "board" else len(_overview_rows())
+    size = len(board_items(top)) + _pause_rows(top) if top.level == "board" else len(_overview_rows())
     rows = list(top.rows)
     rows[top.depth] = max(0, min(rows[top.depth] + step, max(size - 1, 0)))
     return replace(top, rows=tuple(rows))
 
 
 def _press_enter(top: Top) -> Top:
-    """Open one level in: the board from the hub, or the machines from the stalls."""
+    """Open one level in: the board from the hub, the machines from the stalls or a pause."""
     if top.depth == 0:
         if top.rows[0] == 1:
             return replace(top, screen=MACHINES, machines_row=0, note="")
         return replace(top, depth=1, note="")
+    if on_pause_row(top):
+        return replace(top, screen=MACHINES, machines_row=0, note="")
     if top.depth < len(LEVELS) - 1:
         if top.depth == 1 and picked_issue(top) is None:
             return replace(top, note="no issue on the board to open")
@@ -327,8 +364,7 @@ def _stalks_line(top: Top, pen: Pen) -> str:
     """
     hub = health_view.hub_health(top.health)
     now = _read_at(top.status) or datetime.now().astimezone()
-    loop = _dict(_body(top.status).get("loop"))
-    paused = hub.paused or loop.get("state") == "paused"
+    paused = pause(top) is not None
     parts: list[str] = []
     minutes = hub.last_merge_min(now=now) if hub.last_merge_at else None
     if minutes is not None:
@@ -380,9 +416,24 @@ def _overview(top: Top, pen: Pen) -> list[str]:
     return lines
 
 
+def _pause_row(top: Top, pen: Pen) -> list[str]:
+    """The board's first row while the loop paused itself: why, and what frees it."""
+    found = pause(top)
+    if found is None:
+        return []
+    cause, frees = found
+    text = f"⏸ loop paused: {cause}" + (f" · frees: {frees}" if frees else "")
+    row = _columns([("!", 1), (text, 13)], pen)
+    if top.rows[1] == 0:
+        return [pen.lit(row) if pen.colour else ">" + row[1:]]
+    return [pen.paint(row, "red")]
+
+
 def _board(top: Top, pen: Pen) -> list[str]:
     lines = [_columns([("#", 1), ("issue", 6), ("state", 3), ("why here", 4)], pen)]
+    lines.extend(_pause_row(top, pen))
     items = board_items(top)
+    offset = _pause_rows(top)
     if not items:
         return [*lines, "  nothing on the board"]
     for index, item in enumerate(items):
@@ -399,7 +450,7 @@ def _board(top: Top, pen: Pen) -> list[str]:
             (why, 4),
         ]
         row = _columns(cells, pen)
-        if index == top.rows[1]:
+        if index + offset == top.rows[1]:
             lines.append(pen.lit(row) if pen.colour else ">" + row[1:])
         else:
             lines.append(row.replace(plain_mark, pen.mark(state), 1) if pen.colour else row)
