@@ -31,7 +31,7 @@ import tempfile
 import time
 import uuid
 import xml.etree.ElementTree as ET
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -1181,6 +1181,7 @@ class DeliveryRunner:
             )
         except DeliveryError as error:
             reason = str(error)
+            self._keep_partial_work(branch=branch, external_id=external_id, task=task, attempt=attempt)
             note = self._preserve_aborted_worktree(
                 branch=branch, task=task, attempt=attempt, external_id=external_id
             )
@@ -1197,6 +1198,7 @@ class DeliveryRunner:
             # crash, and the delivery is re-raised as a plain DeliveryError so
             # the loop journals ``loop.failed`` and leaves the issue on the board.
             reason = f"the delivery ended without a completed PR: {error}"
+            self._keep_partial_work(branch=branch, external_id=external_id, task=task, attempt=attempt)
             self._preserve_aborted_worktree(
                 branch=branch, task=task, attempt=attempt, external_id=external_id
             )
@@ -1294,6 +1296,10 @@ class DeliveryRunner:
         # may have been rewritten, so the PR records the actual head, not the
         # pre-rebase sha the engine reported (issue #168).
         self._rebase_onto_main(branch=branch)
+        # A cache folder a tool left behind (``.mypy_cache``, ``.pytest_cache``)
+        # is never part of a delivery: dev-org takes it out of every delivery
+        # commit before anything else reads the branch (issue #943).
+        self._drop_cache_folders(branch)
         # GIT-R7/GIT-R3: dev-org writes the delivery trailers (Issue,
         # Attempt, Engine, Model, Session) from its own record onto every
         # delivery commit before the message check, then the whole
@@ -1302,6 +1308,11 @@ class DeliveryRunner:
         # engine (or the next attempt) reads the faults and rewrites, and
         # nothing is pushed.
         self._ensure_delivery_trailers(branch)
+        # A subject over the limit is a fault the engine can mend in one turn:
+        # it is handed back once with the faults named, then checked again
+        # (issue #943). Any other fault, or a second one, still refuses.
+        if self._mend_long_subjects(branch, task=task, attempt=attempt):
+            self._ensure_delivery_trailers(branch)
         self._check_delivery_messages(branch)
         self._push(branch=branch)
         verified_head = self._head(branch=branch)
@@ -1343,7 +1354,22 @@ class DeliveryRunner:
         # misplaced heading, no Made by: line, a tool's signature, a Risk part
         # the rules dropped) is refused here, before any pull request opens, so
         # a faulty body is never sent to GitHub.
-        self._check_pr_body(body=body)
+        body = self._checked_pr_body(
+            body,
+            rebuild=lambda: self._pr_body(
+                external_id=external_id,
+                branch=branch,
+                title=title,
+                report=None,
+                verification=verification,
+                verified_head=verified_head,
+                outcome=outcome,
+                budget_s=self.engine_budget_s,
+            ),
+            task=task,
+            attempt=attempt,
+            branch=branch,
+        )
         pr_number = self.gateway.open_pr(
             actor=DEV_ORG_ACTOR,
             task_id=task.id,
@@ -1773,6 +1799,40 @@ class DeliveryRunner:
 
     # -- git plumbing ------------------------------------------------------
 
+    def _checked_pr_body(
+        self,
+        body: str,
+        *,
+        rebuild: Callable[[], str],
+        task: Task,
+        attempt: Attempt,
+        branch: str,
+    ) -> str:
+        """The body to send: this one, or one rebuilt once if the check refuses it.
+
+        The engine's own words are the part dev-org cannot vouch for, so a
+        refused body is rebuilt once from dev-org's own record alone (the
+        issue, the commits, the checks) and checked again (issue #943). A
+        rebuilt body that still fails refuses the delivery as before.
+        """
+        try:
+            self._check_pr_body(body=body)
+        except DeliveryError:
+            body = rebuild()
+            self._check_pr_body(body=body)
+            self._emit(
+                {
+                    "event_type": "delivery.pr_body_rebuilt",
+                    "task_id": task.id,
+                    "attempt_id": attempt.id,
+                    "external_id": task.external_id,
+                    "source": "dev-org",
+                    "occurred_at": datetime.now(UTC).isoformat(),
+                    "payload": {"branch": branch, "reason": "the engine's report failed the pr-body check"},
+                }
+            )
+        return body
+
     def _check_pr_body(self, *, body: str) -> None:
         """Refuse a pull request body that a fault would block (GIT-R13).
 
@@ -2190,6 +2250,54 @@ class DeliveryRunner:
         keep.purge_expired(self.worktrees_root.parent)
         self._emit(keep.trace_payload_from_folder(worktree, kept))
         self._active_worktree = None
+
+    def _keep_partial_work(self, *, branch: str, external_id: str, task: Task, attempt: Attempt) -> str:
+        """Keep a stopped delivery's commits under a ``partial/`` tag (issue #943).
+
+        Every way an attempt stops without a pull request runs this before
+        its working copy is removed, so the commits the engine made are never
+        reachable only by a branch a later attempt may reset. The tag names the
+        issue and the moment (``partial/<issue>/<utc>``), lives in the shared
+        repository and is pushed to origin when there is one. A branch with no
+        commits of its own keeps nothing. Best-effort: a failure is journalled,
+        never raised, so the stop's own reason is what the caller reports.
+        """
+        try:
+            has_remote = bool(self._git("remote").strip())
+            base = "origin/main" if has_remote else "main"
+            ahead = self._git("rev-list", f"{base}..{branch}").split()
+            if not ahead:
+                return ""
+            tag = keep.keep_tag(keep.PARTIAL_PREFIX, str(self._issue_number or external_id))
+            self._git_at(self.workspace, "tag", tag, ahead[0])
+            if has_remote:
+                with suppress(DeliveryError):
+                    self._git_at(self.workspace, "push", "origin", f"refs/tags/{tag}")
+        except DeliveryError as error:
+            self._emit(
+                {
+                    "event_type": "delivery.partial_keep_failed",
+                    "task_id": task.id,
+                    "attempt_id": attempt.id,
+                    "external_id": external_id,
+                    "source": "dev-org",
+                    "occurred_at": datetime.now(UTC).isoformat(),
+                    "payload": {"branch": branch, "error": str(error)},
+                }
+            )
+            return ""
+        self._emit(
+            {
+                "event_type": "delivery.partial_kept",
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {"branch": branch, "tag": tag, "commit": ahead[0]},
+            }
+        )
+        return tag
 
     def _preserve_aborted_worktree(
         self,
@@ -2779,15 +2887,8 @@ class DeliveryRunner:
             fetch.write(source)
         return fetch.name
 
-    def _check_delivery_messages(self, branch: str) -> None:
-        """Run the whole message table over the delivery commits (GIT-R3).
-
-        Every commit in the delivery range is judged against every row of
-        the machine-checked message table that applies. A row that fails is
-        printed to stderr, one line per fault, and the delivery refuses here
-        (before anything is pushed) so the engine or the next attempt reads
-        the faults and rewrites the message. A clean range is silent.
-        """
+    def _delivery_message_faults(self, branch: str) -> list[str]:
+        """Every message-table fault of the delivery commits, one line each (GIT-R3)."""
         base = "origin/main" if self._git("remote").strip() else "main"
         shas = self._git("log", "--format=%H", f"{base}..{branch}").splitlines()
         faults: list[str] = []
@@ -2799,6 +2900,100 @@ class DeliveryRunner:
                 f"{sha[:8]}: {fault}"
                 for fault in message_faults(message, changed_lines=changed_lines, file_names=tuple(names))
             )
+        return faults
+
+    def _mend_long_subjects(self, branch: str, *, task: Task, attempt: Attempt) -> bool:
+        """Hand a too-long commit subject back to the engine, once (issue #943).
+
+        A subject over the limit is the one message fault a stopped delivery
+        kept hitting with sound code behind it. The engine gets one more turn
+        whose mandate names the faulty commits and asks it to shorten only
+        those subjects. Returns True when the engine took the turn, so the
+        caller writes the trailers again before the full check; a failed turn
+        returns False and the check refuses as before.
+        """
+        faults = [fault for fault in self._delivery_message_faults(branch) if "subject_too_long" in fault]
+        if not faults:
+            return False
+        listed = "\n".join(f"- {fault}" for fault in faults)
+        mandate = (
+            f"The delivery's commits on branch {branch} are done, but these commit subjects are "
+            f"longer than {_SUBJECT_LIMIT} characters:\n{listed}\n\n"
+            f"Rewrite only those subjects to {_SUBJECT_LIMIT} characters or fewer, type included, "
+            "keeping their meaning. Change no file and no other commit; leave the tree clean."
+        )
+        self._emit(
+            {
+                "event_type": "delivery.message_mend",
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": task.external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {"branch": branch, "faults": faults},
+            }
+        )
+        try:
+            self.engine.deliver_issue(
+                task=task,
+                attempt=attempt,
+                mandate=mandate,
+                budget=f"{self.engine_budget_s}s",
+                workspace=str(self._active_dir()),
+            )
+        except EngineError, DeliveryPartialError:
+            return False
+        finally:
+            with suppress(OSError):
+                (self._active_dir() / ".devorg" / "report.json").unlink()
+        return True
+
+    def _drop_cache_folders(self, branch: str) -> None:
+        """Take every cache folder out of the delivery commits (issue #943).
+
+        A tool's cache (:data:`CACHE_FOLDERS`) is never a delivery's work, yet
+        an engine that stages a whole folder can commit one, and the checks
+        then refuse the branch. When any delivery commit carries such a path,
+        the range is rewritten without it; a commit left empty is dropped.
+        """
+        base = "origin/main" if self._git("remote").strip() else "main"
+        names = self._git("log", "--name-only", "--format=", f"{base}..{branch}").splitlines()
+        if not any(_is_cache_path(name) for name in names):
+            return
+        specs = " ".join(f"':(glob)**/{folder}/**'" for folder in CACHE_FOLDERS)
+        index_filter = f"git ls-files -z -- {specs} | xargs -0 -r git rm -q --cached --"
+        done = subprocess.run(  # noqa: S603 - git with our own arguments
+            [
+                self._git_bin(),
+                "filter-branch",
+                "-f",
+                "--prune-empty",
+                "--index-filter",
+                index_filter,
+                "--",
+                f"{base}..{branch}",
+            ],
+            cwd=self._active_dir(),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        if done.returncode != 0:
+            detail = done.stderr.strip()[-200:]
+            message = f"could not take the cache folders out of the delivery: {detail}"
+            raise DeliveryError(message)
+
+    def _check_delivery_messages(self, branch: str) -> None:
+        """Run the whole message table over the delivery commits (GIT-R3).
+
+        Every commit in the delivery range is judged against every row of
+        the machine-checked message table that applies. A row that fails is
+        printed to stderr, one line per fault, and the delivery refuses here
+        (before anything is pushed) so the engine or the next attempt reads
+        the faults and rewrites the message. A clean range is silent.
+        """
+        faults = self._delivery_message_faults(branch)
         if not faults:
             return
         for fault in faults:
@@ -3392,6 +3587,17 @@ _CHANGELOG_RE = re.compile(r"^(changelog|changes|history|news)(\.[^/]*)?$", re.I
 #: The message table's stated limits (spec/surfaces/commits-and-pull-requests.md).
 _SLUG_LIMIT = 30  # a branch slug, and a body-triggering change, are both 30
 _SUBJECT_LIMIT = 72  # characters a subject may be at most
+
+#: The cache folders a tool leaves in a working copy, never part of a delivery
+#: (issue #943). Each engine's brief names them as folders never to stage.
+CACHE_FOLDERS = (".mypy_cache", ".pytest_cache", ".ruff_cache", "__pycache__")
+
+
+def _is_cache_path(name: str) -> bool:
+    """Whether a committed path lies inside one of :data:`CACHE_FOLDERS`."""
+    return any(part in CACHE_FOLDERS for part in pathlib.PurePosixPath(name).parts[:-1])
+
+
 _LINE_LIMIT = 100  # characters any line may be at most
 _BODY_FIRST = 2  # the index where a message's body starts once subject and blank line are past
 _BODY_LINES = 30  # a change this large must carry a body
