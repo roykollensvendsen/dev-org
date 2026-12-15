@@ -297,12 +297,29 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+#: The one line every help text carries about exit codes (CLI-R6, P7): each
+#: code means one thing on every command, so a script can act on it alone.
+EXIT_CODES_HELP = (
+    "Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,\n"
+    "4 not allowed, 5 not built yet."
+)
+
+
 def _subcommand_help(name: str) -> tuple[str, str | None]:
-    """One command's help text and fixed block, with the not-built mark (CLI-R32)."""
+    """One command's help text and fixed block, with the not-built mark (CLI-R32).
+
+    A command whose fixed block names no exit codes of its own gets the one
+    line of :data:`EXIT_CODES_HELP`, so every help says what its code means.
+    """
     help_text = COMMAND_HELP[name]
     if _help.not_built(name):
         help_text = f"{help_text} (not built yet)"
-    return help_text, _help.command_help(name)
+    fixed = _help.command_help(name)
+    if fixed is None:
+        return help_text, EXIT_CODES_HELP
+    if "Exit codes" not in fixed:
+        fixed = f"{fixed}\n{EXIT_CODES_HELP}"
+    return help_text, fixed
 
 
 #: The positionals each command takes, as ``(dest, argparse kwargs)`` — one
@@ -411,7 +428,8 @@ def _workflow_epilog() -> str:
         f"Reports and administration: {_help.REPORTS}\n"
         "Completion:\n"
         '  bash   eval "$(dev-org completion bash)"   (add to ~/.bashrc)\n'
-        "  zsh    source <(dev-org completion zsh)    (add to ~/.zshrc)"
+        "  zsh    source <(dev-org completion zsh)    (add to ~/.zshrc)\n"
+        f"{EXIT_CODES_HELP}"
     )
 
 
