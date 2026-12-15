@@ -16,6 +16,27 @@ the contract tests.
 | Codex | `CodexAdapter` (unmodified CLI over `codex exec --json`) | the user's qualified ChatGPT plan login; no `OPENAI_API_KEY` (A50) |
 | Hermes | `HermesApcAdapter` (ACP stdio server) | the engine's own configured provider access; a documented fourth engine (ADR-DEV-009) |
 
+## Which engine the loop runs for an issue
+
+The loop that works the board runs the configured engine (`engine` in the
+settings, OpenCode by default) for every issue, except when the evidence
+sends the issue to Claude Code (issue #941):
+
+- the issue carries the label `engine:claude-code`, so the operator sent it
+  there directly; or
+- the issue's last attempt with the configured engine ended unfinished,
+  because time ran out or criteria stayed unmet. The next attempt runs on the
+  same issue branch, so it builds on the work that attempt kept. An attempt
+  that failed on a fault shared with other deliveries, such as a refusal
+  before the engine started, is not counted.
+
+Claude Code runs on the operator's subscription, so its loop attempts are
+counted per day against `[claude_code] attempts_per_day` in
+`~/.config/dev-org/config.toml` (3 when not set). At the cap the loop runs
+the configured engine instead. Each choice is traced as `loop.engine_chosen`,
+naming the engine and why it was chosen. The attempts and their endings are
+kept in `engine-attempts.jsonl` in the state folder.
+
 ## Capability report (as enforced, not assumed)
 
 `Capabilities` states one of `supported`, `emulated`, or `unavailable` per
