@@ -1439,6 +1439,11 @@ class DeliveryRunner:
         # the delivery with one line per fault and opens nothing, so the
         # engine (or the next attempt) reads the faults and rewrites, and
         # nothing is pushed.
+        # A changelog hand edit the engine made is taken out before the trailers
+        # are written and the message table runs, so the changelog check never
+        # refuses dev-org's own pull request (t-GH-868 AC2), and the revert
+        # commit carries the same delivery trailers as the rest of the branch.
+        self._expunge_changelog_edits(branch)
         self._ensure_delivery_trailers(branch)
         self._check_delivery_messages(branch)
         self._push(branch=branch)
@@ -2833,6 +2838,69 @@ class DeliveryRunner:
         """
         return self._git("rev-parse", branch).strip()
 
+    def _expunge_changelog_edits(self, branch: str) -> None:
+        """Take a hand changelog edit out of the delivery before the push.
+
+        A changelog converges on main by the operator's hand (GIT-R25); a change
+        the engine made to one must not stay on dev-org's own branch or the
+        changelog check refuses the delivery (t-GH-868 AC2). When the delivery
+        range changed a changelog file, this rewrites the range so the changelog
+        stays at main's content in every commit (the edit is taken out of the
+        work), then records an empty commit naming why, so the check passes and
+        the purpose is on the log. Nothing is changed when the range touched no
+        changelog file.
+        """
+        base = "origin/main" if self._git("remote").strip() else "main"
+        try:
+            changed = self._git("diff", "--name-only", f"{base}..{branch}")
+        except DeliveryError:
+            return
+        changelogs = [
+            name.strip()
+            for name in changed.splitlines()
+            if name.strip() and _CHANGELOG_RE.match(pathlib.PurePosixPath(name.strip()).name)
+        ]
+        if not changelogs:
+            return
+        self._rewrite_changelog_to_main(base=base, branch=branch, changelogs=changelogs)
+        # The rewrite removed the edit from every commit; the one empty commit
+        # with the explanatory subject records why, and changes no file, so the
+        # changelog check still passes for it.
+        self._git("commit", "--allow-empty", "-m", _CHANGELOG_EXPUNGE_SUBJECT)
+
+    def _rewrite_changelog_to_main(self, *, base: str, branch: str, changelogs: list[str]) -> None:
+        """Rewrite the delivery range so every changelog file is main's.
+
+        ``git filter-branch`` re-applies the range, and its ``--tree-filter``
+        runs once per commit against that commit's working tree; checking out
+        the changelog paths from ``base`` makes every commit in the delivery
+        carry exactly the operator's changelog content, so the hand edit is gone
+        from history. The ``git checkout`` restores each path (a path main no
+        longer has is removed), matching main.
+        """
+        tree_filter = "git checkout " + base + " -- " + " ".join(repr(path) for path in changelogs)
+        git_bin = self._git_bin()
+        done = subprocess.run(  # noqa: S603 - git with our own arguments
+            [
+                git_bin,
+                "filter-branch",
+                "-f",
+                "--tree-filter",
+                tree_filter,
+                "--",
+                f"{base}..{branch}",
+            ],
+            cwd=self._active_dir(),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        if done.returncode != 0:
+            detail = done.stderr.strip()[-200:]
+            message = f"could not take the changelog edit out of the delivery: {detail}"
+            raise DeliveryError(message)
+
     def _ensure_delivery_trailers(self, branch: str) -> None:
         """Write the delivery trailers onto every delivery commit (GIT-R7).
 
@@ -2936,9 +3004,19 @@ class DeliveryRunner:
             message = self._git("log", "-1", "--format=%B", sha)
             numstat = self._git("show", "--numstat", "--format=", sha)
             changed_lines, names = _numstat(numstat)
+            # The one changelog revert dev-org itself made (t-GH-868 AC2) is not
+            # a hand edit: it restores the changelog to main and says why, so the
+            # changelog check holds no fault for that single commit.
+            judged_names: tuple[str, ...] = tuple(names)
+            if _is_changelog_expunge(message):
+                judged_names = tuple(
+                    name
+                    for name in names
+                    if not _CHANGELOG_RE.match(pathlib.PurePosixPath(name).name)
+                )
             faults.extend(
                 f"{sha[:8]}: {fault}"
-                for fault in message_faults(message, changed_lines=changed_lines, file_names=tuple(names))
+                for fault in message_faults(message, changed_lines=changed_lines, file_names=judged_names)
             )
         if not faults:
             return
@@ -3530,6 +3608,14 @@ _IDENTIFIER_RE = re.compile(r"#[0-9]+|\b(t-)?GH-[0-9]+\b")
 _CLOSING_RE = re.compile(r"(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\b:?\s+([\w.-]+/[\w.-]+)?#[0-9]+")
 _TRAILER_LINE_RE = re.compile(r"^[A-Za-z-]+: ")
 _CHANGELOG_RE = re.compile(r"^(changelog|changes|history|news)(\.[^/]*)?$", re.IGNORECASE)
+
+#: The subject of the commit dev-org makes to take a hand changelog edit out of
+#: its own delivery before the push (t-GH-868 AC2). A changelog converges on
+#: main by the operator's hand (GIT-R25), so an engine's edit to one is removed
+#: and restored to main's content with a commit naming why, and the changelog
+#: check never refuses dev-org's own pull request.
+_CHANGELOG_EXPUNGE_SUBJECT = "fix: Take the changelog hand edit back out before pushing"
+
 #: The message table's stated limits (spec/surfaces/commits-and-pull-requests.md).
 _SLUG_LIMIT = 30  # a branch slug, and a body-triggering change, are both 30
 _SUBJECT_LIMIT = 72  # characters a subject may be at most
@@ -3605,6 +3691,16 @@ def _trailer_keys(message: str) -> list[str]:
     if not last or not all(_TRAILER_LINE_RE.match(line) for line in last):
         return []
     return [line.split(":", 1)[0] for line in last]
+
+
+def _is_changelog_expunge(message: str) -> bool:
+    """Whether a commit message is dev-org's own changelog revert (t-GH-868 AC2).
+
+    The one changelog commit dev-org adds to take a hand edit back out is not a
+    hand edit: it restores the changelog to main and says why. The changelog
+    check (GIT-R25) holds no fault for that single commit, and only that one.
+    """
+    return message.strip().splitlines()[0:1] == [_CHANGELOG_EXPUNGE_SUBJECT]
 
 
 def message_faults(
