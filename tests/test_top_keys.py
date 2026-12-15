@@ -1,4 +1,4 @@
-""":mod:`dev_org.tui.app` moves within a screen and narrows it (issue #780).
+""":mod:`dev_org.tui.app` moves within a screen and narrows it (issue #957, part of issue #780).
 
 Tab and Shift+Tab move the cursor between the tables of a screen without
 ever changing level, the filters that are on show on every screen (``0``
@@ -145,6 +145,39 @@ def test_enter_opens_or_says_there_is_nothing_to_open_after_tab() -> None:
     deepest = app.press(session, "enter")
     assert deepest.depth == session.depth
     assert deepest.note == "nothing to open"
+
+
+def test_enter_on_a_place_row_opens_the_board_narrowed_to_that_place() -> None:
+    top = app.press(app.press(_top(), "tab"), "down")  # the places table, second row
+    board = app.press(top, "enter")
+    assert board.level == "board"
+    assert board.place_filter == "trajrl›tee-h07"
+    assert [item["issue"] for item in app.board_items(board)] == [745]
+
+
+def test_a_filter_puts_the_board_cursor_back_on_a_visible_row() -> None:
+    board = app.press(_top(), "enter")
+    for _ in range(4):
+        board = app.press(board, "down")  # the last of five issues
+    narrowed = app.press(board, "l")  # hub: three issues, an issue with no place counts as the hub
+    lit = [line for line in app.draw(narrowed, app.Pen(width=80, colour=True)) if "\x1b[7m" in line]
+    assert any("#756" in line for line in lit)
+    assert app.picked_issue(narrowed) == app.board_items(narrowed)[0]
+
+
+@pytest.mark.parametrize("keys", [["tab"], ["tab", "down"], ["tab", "shift-tab"]])
+def test_each_tab_step_renders_the_overview_with_the_cursor_on_a_row(keys: list[str]) -> None:
+    top = _top()
+    for key in keys:
+        top = app.press(top, key)
+    drawn = _lines(top, width=80) + "\n"
+    path = SNAPSHOTS / f"overview-{'-'.join(keys)}.txt"
+    if os.environ.get("UPDATE_SNAPSHOTS"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(drawn, encoding="utf-8")
+    assert drawn == path.read_text(encoding="utf-8")
+    assert top.depth == 0
+    assert sum(line.startswith(">") for line in drawn.splitlines()) == 1  # one cursor row
 
 
 # ---------------------------------------------------------------- filters
