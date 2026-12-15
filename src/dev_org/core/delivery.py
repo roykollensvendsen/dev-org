@@ -764,6 +764,23 @@ class DeliveryRunner:
         #: preserved stash of an aborted attempt is left for the person: the line
         #: of work that did not apply must not be carried onto main.
         self._started_fresh_after_conflict = False
+        #: The step of the delivery this attempt has reached, so the one
+        #: ``delivery.ended`` event every delivery writes names where it stopped
+        #: (``started``, ``work``, ``pushed``, ``verified``, ``opened``). Updated at
+        #: each checkpoint in the attempt; a delivery that fails leaves it at the
+        #: last step it reached, never a claim it got further (t-GH-851).
+        self._step = "started"
+        #: The attempt's own ordinal for this issue (t-GH-851): how many times
+        #: this issue's delivery has been attempted, so ``delivery.ended`` and the
+        #: watch tell a retry from a new start. The caller names it when it knows
+        #: the count (the loop); when it does not, the runner counts the prior
+        #: preserved attempts it can see and defaults to one.
+        self._attempt_number = 1
+        #: Whether a draft this attempt opened was released (closed, work tagged)
+        #: or was kept open (the gateway could not release, or the release failed),
+        #: so ``delivery.ended`` says so in the same event (t-GH-851 AC1).
+        self._draft_released = False
+        self._draft_kept = False
 
     def _emit(self, record: dict[str, object]) -> None:
         """Send one trace record to the event sink, best-effort.
@@ -778,6 +795,83 @@ class DeliveryRunner:
             self.event_sink(record)
         except Exception:  # noqa: BLE001 - a trace write never fails the delivery
             return
+
+    def _emit_delivery_ended(  # noqa: PLR0913 - the one event that names every ending fact (t-GH-851)
+        self,
+        external_id: str,
+        *,
+        reason: str,
+        step: str,
+        pr: object | None,
+        attempt: Attempt,
+        draft: bool = False,
+        partial: bool = False,
+    ) -> None:
+        """Write the one ``delivery.ended`` event of an attempt, best-effort.
+
+        Every way a delivery can end — a PR opened, a draft released or kept,
+        a failure before any PR, a crash — reaches this once (t-GH-851). The
+        event names the step it stopped at, the reason in plain words, the
+        attempt's number and identity, the issue, and the pull request number
+        or ``None`` when none was opened. A draft that this attempt closed
+        (released, its work tagged) or kept open says so in the same event.
+        Like every delivery event the write is best-effort: it never changes
+        the delivery.
+        """
+        payload: dict[str, object] = {
+            "issue": external_id,
+            "attempt": self._attempt_number,
+            "attempt_id": attempt.id,
+            "step": step or self._step,
+            "reason": reason,
+            "pr": pr,
+            "pr_opened": pr is not None,
+            "draft": draft,
+            "partial": partial,
+        }
+        if draft:
+            payload["draft_released"] = bool(self._draft_released)
+            payload["draft_kept"] = bool(self._draft_kept)
+        self._emit(
+            {
+                "event_type": "delivery.ended",
+                "task_id": attempt.task_id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": payload,
+            }
+        )
+
+    def _count_prior_attempts(self, external_id: str, *, branch: str) -> int:
+        """How many prior attempts this issue's delivery has made, or one.
+
+        The attempt number ``delivery.ended`` and the loop read comes from
+        the work an earlier attempt left behind: the ``kept/<base>-*``
+        branches the conflict path keeps and the ``dev-org preserved`` stashes
+        of aborted attempts (t-GH-852). When the runner cannot count them (a
+        test double, a workspace not yet set up), the count defaults to one,
+        so the event always carries a number.
+        """
+        base = branch.removeprefix("devorg/")
+        count = 0
+        try:
+            kept = self._git("branch", "--list", f"kept/{base}-*").strip()
+        except Exception:  # noqa: BLE001 - a count that fails is a count of one
+            kept = ""
+        for _line in kept.splitlines():
+            if _line.strip():
+                count += 1
+        try:
+            stash = self._git("stash", "list").strip()
+        except Exception:  # noqa: BLE001 - a count that fails is a count of one
+            stash = ""
+        marker = f"dev-org preserved {external_id}"
+        for line in stash.splitlines():
+            if marker in line:
+                count += 1
+        return max(count + 1, 1)
 
     def _record_session_usage(self, *, task: Task, attempt: Attempt, external_id: str) -> None:
         """Journal one ``session.usage`` record for the session that just ended.
@@ -869,12 +963,26 @@ class DeliveryRunner:
 
     # -- the delivery ------------------------------------------------------
 
-    def deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
+    def deliver(
+        self,
+        *,
+        external_id: str,
+        attempt_id: str | None = None,
+        attempt_number: int | None = None,
+    ) -> dict[str, object]:
         """Deliver one issue: read it, run the engine, open the PR.
 
         Returns a summary: the task, the branch, the PR number, and the
         commit the engine made. Raises DeliveryError when the engine made
         no commit within the budget (nothing is opened then).
+
+        Every way the delivery can end writes exactly one ``delivery.ended``
+        event (t-GH-851): the step it stopped at, the reason in plain words,
+        the attempt number, and the issue and the pull request number (or
+        that none was opened). A draft this attempt closed or kept says so in
+        that same event, so the watch and ``dev-org status`` tell a retry
+        from a new start and a delivery that gave up from one that opened a
+        PR.
 
         ``attempt_id`` is this run's own identity, distinct from the task id
         and from any earlier attempt of the same issue (issue #193). When the
@@ -882,7 +990,14 @@ class DeliveryRunner:
         session-start trace), every event the engine journals is attributed
         to that run and a later retry or restart cannot mix its history with
         this one. When omitted, the runner mints a fresh identity itself.
+
+        ``attempt_number`` is the attempt's ordinal for this issue, so
+        ``delivery.ended`` can tell a retry from a new start; when the caller
+        omits it the runner counts the prior preserved attempts it can see
+        and defaults to one.
         """
+        if attempt_number is not None:
+            self._attempt_number = attempt_number
         issue = self.gateway.read_issue(external_id)
         title = str(issue.get("title") or external_id)
         task = Task(
@@ -904,6 +1019,11 @@ class DeliveryRunner:
         # the guard, so the next attempt builds on it instead of starting from
         # origin/main (t-GH-459, the progress requirements).
         self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)
+        # The attempt's ordinal, read after the workspace is ready so the count
+        # of prior preserved work this issue left behind (kept branches and
+        # stashes the runner can see) is accurate (t-GH-851).
+        if attempt_number is None:
+            self._attempt_number = self._count_prior_attempts(external_id, branch=branch)
         # The attempt runs below. When it ends without a completed PR and
         # leaves uncommitted work in its own worktree, the runner preserves
         # that work and removes the tree, so an aborted delivery never blocks
@@ -929,9 +1049,11 @@ class DeliveryRunner:
                 review_amendment=self._review_amendment(branch),
             )
         except DeliveryError as error:
+            reason = str(error)
             note = self._preserve_aborted_worktree(
                 branch=branch, task=task, attempt=attempt, external_id=external_id
             )
+            self._emit_delivery_ended(external_id, reason=reason, step=self._step, pr=None, attempt=attempt)
             if note:
                 message = f"{error} {note}"
                 raise DeliveryError(message) from None
@@ -943,11 +1065,25 @@ class DeliveryRunner:
             # the abort's work is preserved and its tree removed just like any
             # crash, and the delivery is re-raised as a plain DeliveryError so
             # the loop journals ``loop.failed`` and leaves the issue on the board.
+            reason = f"the delivery ended without a completed PR: {error}"
             self._preserve_aborted_worktree(
                 branch=branch, task=task, attempt=attempt, external_id=external_id
             )
-            message = f"the delivery ended without a completed PR: {error}"
-            raise DeliveryError(message) from None
+            self._emit_delivery_ended(external_id, reason=reason, step=self._step, pr=None, attempt=attempt)
+            raise DeliveryError(reason) from None
+        # Every delivery that opened a pull request ends with one ``delivery.ended``
+        # naming the PR, the draft state and the attempt (t-GH-851). The separate
+        # ``pr.opened`` and draft events carry the same facts; this one is the single
+        # ending line the watch reads.
+        self._emit_delivery_ended(
+            external_id,
+            reason="opened a pull request" if not result.get("draft") else "opened a draft pull request",
+            step="opened",
+            pr=result.get("pr"),
+            attempt=attempt,
+            draft=bool(result.get("draft")),
+            partial=bool(result.get("partial")),
+        )
         return result
 
     def _run_attempt(  # noqa: PLR0913 - the attempt's five delivery fields plus the branch and the review amendment
@@ -1016,6 +1152,9 @@ class DeliveryRunner:
         # its own words for the PR body — the intent, what changed and the
         # reviewer's points come from here and nowhere else (GIT-R13) — then
         # removes the file so it is never committed.
+        # The engine has produced a commit (or reached its budget); the delivery's
+        # step is now the work phase until the branch is opened (t-GH-851).
+        self._step = "work"
         report = self._read_engine_report()
         # Main may have moved while the engine worked; dev-org rebases its own
         # branch before opening the PR, so the delivery is never left BEHIND.
@@ -1090,6 +1229,7 @@ class DeliveryRunner:
         # looking the same as one that has none (2026-12-10 observation). The
         # record carries the attempt's own run identity and the branch, exactly
         # the facts a reader needs; best-effort like every delivery event.
+        self._step = "opened"
         self._emit(
             {
                 "event_type": "pr.opened",
@@ -1100,7 +1240,9 @@ class DeliveryRunner:
                 "occurred_at": datetime.now(UTC).isoformat(),
                 "payload": {
                     "pr": pr_number,
+                    "issue": external_id,
                     "branch": branch,
+                    "attempt": self._attempt_number,
                     "draft": bool(draft),
                 },
             }
@@ -1195,6 +1337,7 @@ class DeliveryRunner:
         branch, the durable fallback the morning report can point at.
         """
         if not isinstance(self.gateway, PartialReleaseGateway):
+            self._draft_kept = True
             self._emit(
                 {
                     "event_type": "delivery.partial_not_released",
@@ -1225,6 +1368,7 @@ class DeliveryRunner:
                 continue
             break
         if tag:
+            self._draft_released = True
             self._emit(
                 {
                     "event_type": "delivery.partial_released",
@@ -1249,6 +1393,7 @@ class DeliveryRunner:
         # commit reachable on origin under ``branch``. Name that branch as the
         # fallback retrieval point (t-GH-606): it is where a person -- or the
         # morning report -- finds the work without the tag.
+        self._draft_kept = True
         self._emit(
             {
                 "event_type": "delivery.partial_release_failed",
