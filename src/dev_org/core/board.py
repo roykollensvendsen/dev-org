@@ -245,6 +245,10 @@ def wait_reasons(issue: BoardIssue, *, peers: collections.abc.Iterable[BoardIssu
     The reasons are ordered for a person reading them top-down; an empty
     list means the issue is clear to start. ``eligible`` is this list's
     first element, so the selection and the report cannot drift apart.
+    A ``needs:retry`` issue (t-GH-942) is the one exception the open-draft
+    and open-branch gates allow, matching the loop's own ``slice_reasons``:
+    its open pull request is dev-org's own to continue, so the report never
+    disagrees with the loop picking it.
     """
     missing = ready_reasons(issue)
     # DEL-R39: the text reaches the engine only when the go came from the
@@ -271,9 +275,14 @@ def wait_reasons(issue: BoardIssue, *, peers: collections.abc.Iterable[BoardIssu
         missing.insert(0, "it needs a human decision")
     if any(kind in issue.labels for kind in ("area:policy", "area:mandate", "policy", "mandate")):
         missing.insert(0, "it changes policy or mandate, which needs a human decision")
-    if issue.has_open_pr:
+    # A failed-check draft stays open on its branch for a retry (t-GH-942):
+    # the open pull request and branch are dev-org's own to continue, so they
+    # are no reason to hold the issue. The report must agree with the loop's
+    # ``slice_reasons`` pick, which already allows the retry past these gates.
+    retrying = NEEDS_RETRY_LABEL in issue.labels
+    if issue.has_open_pr and not retrying:
         missing.append("it already has an open PR")
-    if issue.has_branch:
+    if issue.has_branch and not retrying:
         missing.append("a branch already exists for it")
     overlapping = overlap_partners(issue, peers)
     if overlapping:
