@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -284,8 +284,68 @@ def _ended_today(attempt: Attempt | None, now: datetime) -> bool:
     """Whether an attempt ended since local midnight (the TODAY block)."""
     if attempt is None or attempt.ended_at is None:
         return False
+    return _is_today(attempt.ended_at, now)
+
+
+def _is_today(moment: datetime, now: datetime) -> bool:
+    """Whether a moment lies since local midnight."""
     midnight = now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
-    return cli_view.local(attempt.ended_at) >= midnight
+    return cli_view.local(moment) >= midnight
+
+
+def _today_endings(
+    store: Store | None, open_numbers: frozenset[str], *, now: datetime
+) -> dict[str, set[str]]:
+    """The issues merged, failed or ended partial today, read from the log (t-GH-991).
+
+    The board lists only open issues, and an issue closes when its pull
+    request merges, so today's merges are read here from every task the log
+    holds: a ``pr.merged`` event today, or a completed newest attempt that
+    ended today on an issue the board no longer lists as open. A newest
+    attempt that failed today counts as failed, and one whose events name a
+    partial outcome today counts as partial. Each issue lands in one count
+    at most, a merge first. An unreadable log answers with no endings.
+    """
+    endings: dict[str, set[str]] = {"merged": set(), "failed": set(), "partial": set()}
+    if store is None:
+        return endings
+    try:
+        for task in store.all_tasks():
+            number = _issue_number(task.id, task.external_id)
+            if number is None:
+                continue
+            kind = _ending_of(store, task.id, number in open_numbers, now=now)
+            if kind is not None:
+                endings[kind].add(number)
+    except Exception:  # noqa: BLE001 - an unreadable log adds nothing to the counts
+        return {"merged": set(), "failed": set(), "partial": set()}
+    endings["failed"] -= endings["merged"]
+    endings["partial"] -= endings["merged"] | endings["failed"]
+    return endings
+
+
+def _ending_of(store: Store, task_id: str, is_open: bool, *, now: datetime) -> str | None:  # noqa: FBT001
+    """How one task ended today: ``merged``, ``failed``, ``partial``, or None."""
+    events = store.events_for_task(task_id)
+    if any(e.event_type == "pr.merged" and _is_today(e.occurred_at, now) for e in events):
+        return "merged"
+    newest: Attempt | None = None
+    for attempt in store.attempts_for_task(task_id):
+        if newest is None or attempt.started_at > newest.started_at:
+            newest = attempt
+    if newest is None or not _ended_today(newest, now):
+        return None
+    if newest.status == "failed":
+        return "failed"
+    partial = any(
+        e.attempt_id == newest.id and isinstance(e.payload, dict) and e.payload.get("outcome") == "partial"
+        for e in events
+    )
+    if partial:
+        return "partial"
+    if newest.status == "completed" and not is_open:
+        return "merged"
+    return None
 
 
 def _has_priority(issue: BoardIssue) -> bool:
@@ -576,6 +636,9 @@ class Overview:
     waiting: list[Entry]
     view: _View
     trace_records: list[dict[str, object]]
+    #: The issues the log says merged, failed or ended partial today, open
+    #: or closed (t-GH-991); the counts of TODAY add the open blocks to these.
+    endings: dict[str, set[str]] = field(default_factory=dict)
 
     @property
     def board_ok(self) -> bool:
@@ -592,12 +655,23 @@ class Overview:
         """The issue the next pick takes, or None when nothing is ready."""
         return self.view.picked
 
-    def today_counts(self) -> tuple[int, int]:
-        """How many failed and how many ended partial today."""
+    def today_counts(self) -> tuple[int, int, int]:
+        """How many deliveries merged, failed and ended partial today, each once.
+
+        The open blocks and the log's endings are joined by issue number, so
+        a merge whose issue closed today counts, and nothing counts twice.
+        """
         now = self.now
-        failed = sum(1 for e in self.blocks["next"] if e[2] == "failed" and _ended_today(e[1], now))
-        partial = sum(1 for e in self.blocks["needs_you"] if e[2] == "split" and _ended_today(e[1], now))
-        return failed, partial
+        merged = {e[0].external_id for e in self.blocks["today"]} | self.endings.get("merged", set())
+        failed = {
+            e[0].external_id for e in self.blocks["next"] if e[2] == "failed" and _ended_today(e[1], now)
+        } | self.endings.get("failed", set())
+        partial = {
+            e[0].external_id for e in self.blocks["needs_you"] if e[2] == "split" and _ended_today(e[1], now)
+        } | self.endings.get("partial", set())
+        failed -= merged
+        partial -= merged | failed
+        return len(merged), len(failed), len(partial)
 
 
 def read_overview(trace_records: list[dict[str, object]]) -> Overview:
@@ -614,6 +688,8 @@ def read_overview(trace_records: list[dict[str, object]]) -> Overview:
     loop = _loop_state(board_ok=board_ok)
     sources = _sources(board_ok=board_ok, log_ok=log_ok, board_error=board_error, now=now)
     blocks = _classify(issues, store, now=now)
+    open_numbers = frozenset(issue.external_id for issue in issues)
+    endings = _today_endings(store, open_numbers, now=now) if board_ok else {}
     ready, waiting = _order_blocks(blocks)
     picked = ready[0][0].external_id if ready else None
     view = _View(
@@ -629,6 +705,7 @@ def read_overview(trace_records: list[dict[str, object]]) -> Overview:
         waiting=waiting,
         view=view,
         trace_records=trace_records,
+        endings=endings,
     )
 
 
@@ -662,7 +739,7 @@ def overview_lines(overview: Overview) -> list[str]:
                 note="the delivery rows below are what the other sources could say, not the live log"
             )
         )
-    today_failed, today_partial = overview.today_counts()
+    today_merged, today_failed, today_partial = overview.today_counts()
     lines.append("")
     lines.extend(_block("RUNNING", f"{len(blocks['running'])} of {AT_ONCE}", blocks["running"], view))
     lines.extend(_block("CHECKING", str(len(blocks["checking"])), blocks["checking"], view))
@@ -671,7 +748,7 @@ def overview_lines(overview: Overview) -> list[str]:
     lines.extend(
         _block(
             "TODAY",
-            f"{len(blocks['today'])} merged, {today_failed} failed, {today_partial} partial",
+            f"{today_merged} merged, {today_failed} failed, {today_partial} partial",
             blocks["today"],
             view,
         )
@@ -725,7 +802,7 @@ def needs_body(overview: Overview) -> dict[str, object]:
 def overview_document(overview: Overview) -> dict[str, object]:
     """The overview as one ``dev-org.view.v1`` document (P14)."""
     blocks = overview.blocks
-    today_failed, today_partial = overview.today_counts()
+    today_merged, today_failed, today_partial = overview.today_counts()
 
     def items(name: str) -> list[dict[str, object]]:
         return [entry_document(entry, overview) for entry in blocks[name]]
@@ -747,7 +824,12 @@ def overview_document(overview: Overview) -> dict[str, object]:
                 "picked": int(overview.picked) if overview.picked else None,
                 "items": items("next"),
             },
-            "today": {"failed": today_failed, "partial": today_partial, "items": items("today")},
+            "today": {
+                "merged": today_merged,
+                "failed": today_failed,
+                "partial": today_partial,
+                "items": items("today"),
+            },
         },
         "needs_you": needs_body(overview),
     }
