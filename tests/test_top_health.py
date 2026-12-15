@@ -156,6 +156,42 @@ def test_enter_on_the_stalls_opens_the_machines() -> None:
     assert app.press(top, "esc").level == "overview"
 
 
+# ------------------------------------------------------------- the board's flow
+
+
+def test_a_pause_is_the_first_row_of_the_flow() -> None:
+    board = app.press(_top(), "enter")  # the hub row opens the board
+    assert board.level == "board"
+    drawn = app.draw(board, app.Pen(width=120, colour=False))
+    header = next(i for i, line in enumerate(drawn) if "why here" in line)
+    first = drawn[header + 1]
+    assert "loop paused" in first
+    assert "scratch is 96 % full" in first
+    assert "dev-org doctor --fix" in first
+    assert app.picked_issue(board) is None
+
+
+def test_enter_on_the_pause_opens_the_machines() -> None:
+    board = app.press(_top(), "enter")
+    assert any(key.key == "enter" and "machines" in key.does for key in app.keys_of(board))
+    machines = app.press(board, "enter")
+    assert machines.level == "machines"
+    # Esc goes back to the board it was opened from.
+    assert app.press(machines, "esc").level == "board"
+
+
+def test_without_a_pause_the_flow_starts_on_an_issue() -> None:
+    status = _status()
+    status["loop"] = {"state": "running", "at": _NOW, "cause": ""}
+    item: dict[str, object] = {"issue": 7, "title": "a slice", "state": "running"}
+    status["blocks"] = {"running": {"at_once": 4, "items": [item]}}
+    top = app.Top(status=status, places=_places(), health=_health(pause="", fail_streak=0))
+    board = app.press(top, "enter")
+    drawn = app.draw(board, app.Pen(width=120, colour=False))
+    assert not any("loop paused" in line for line in drawn)
+    assert app.picked_issue(board) == item
+
+
 # -------------------------------------------------------------- the machine screen
 
 
