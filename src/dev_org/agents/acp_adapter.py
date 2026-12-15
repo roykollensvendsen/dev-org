@@ -707,7 +707,7 @@ class AcpAdapter:
         """
         final_head = git("rev-parse", "HEAD").strip()
         left_work = bool(git("status", "--porcelain").strip())
-        budget_reason = self._budget_reason("30 minutes" if budget_reached else "")
+        budget_reason = self._budget_reason(stops_early=budget_reached)
         if final_head != base_sha:
             self._record_commit(task, workspace, commit_sha=final_head)
             if left_work:
@@ -740,11 +740,12 @@ class AcpAdapter:
         Only a delivery that ran out of its time is partial today (GIT-R8): a
         leftover commit made when the attempt ended in time is carried as a
         normal part of the delivery, not a draft (the ended-in-time work is
-        judged like any other). ``budget_reason`` is the fixed GIT-E10 reason
-        phrasing (``ran out of its 30 minutes``), so the draft's reason and
-        the commit message cannot disagree about what stopped the delivery.
+        judged like any other). ``budget_reason`` is the fixed reason phrasing
+        (``stopped so that the local checks could run``), so the draft's
+        reason and the commit message cannot disagree about what stopped the
+        delivery.
         """
-        return f"{task.id}: ran out of time; {budget_reason}"
+        return f"{task.id}: {budget_reason}"
 
     def _commit_leftover(
         self,
@@ -780,15 +781,17 @@ class AcpAdapter:
         return head
 
     @staticmethod
-    def _budget_reason(minutes: str) -> str:
-        """The fixed GIT-E10 reason phrase, ``minutes`` empty means the attempt ended in time.
+    def _budget_reason(*, stops_early: bool) -> str:
+        """The fixed GIT-E8 reason phrase; ``stops_early`` false means the attempt ended in time.
 
-        GIT-R8: only the reason, numbers, slug and paths change in dev-org's
-        own commit. The reason is ``ran out of its 30 minutes`` when the
-        attempt's budget ran out, else ``ended in time``.
+        t-GH-931: the engine's working budget now withholds the local checks'
+        time, so a session that reaches its deadline stopped to let the checks
+        decide the delivery rather than running out of an unqualified thirty
+        minutes. GIT-R8: only the reason, numbers, slug and paths change in
+        dev-org's own commit.
         """
-        if minutes:
-            return f"ran out of its {minutes}"
+        if stops_early:
+            return "stopped so that the local checks could run"
         return "ended in time"
 
     def _leftover_message(
