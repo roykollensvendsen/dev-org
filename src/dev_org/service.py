@@ -314,6 +314,16 @@ PEM_FILE = CONFIG_DIR / "dev-org-app.pem"
 #: there is no fallback to the engine's own default (DEL-R41).
 PROJECT_SETTINGS_FILE = CONFIG_DIR / "config.toml"
 
+#: The operator's delivery pin (t-GH-852): the commit of dev-org's *own* code
+#: the deliveries run, beside the newest ``main``. It is the known-good version
+#: a merge must prove itself against before the rig adopts it (ADR-DEV-034).
+#: It lives in the operator's settings folder as its own small file (a bare SHA,
+#: one line), so writing the pin never risks a torn ``config.toml`` and the
+#: night watch can read and write it from bash as easily as the loop reads it
+#: from Python. An absent or empty file means "no pin": the running checkout's
+#: own HEAD is the version (the behaviour before this change).
+PIN_FILE = CONFIG_DIR / "pin"
+
 #: The loop-wide graceful-stop marker: `dev-org interrupt` writes it, and a
 #: running `dev-org work --loop` polls it at each cycle boundary so a separate
 #: process can ask the loop to stop between cycles (issue #225). The marker
@@ -3576,6 +3586,119 @@ def _project_settings() -> dict[str, object]:
         return {}
     project = data.get("project")
     return dict(project) if isinstance(project, dict) else {}
+
+
+def _pinned_code() -> str | None:
+    """The pinned dev-org commit the deliveries run, or None when unpinned (t-GH-852).
+
+    Reads the operator's ``pin`` file (a bare commit SHA, one line). An absent,
+    empty, or unreadable file yields ``None``: the caller then treats the
+    running checkout's own HEAD as the version, which is the behaviour the pin
+    replaces. The value is returned verbatim; validating that it exists on the
+    remote is the night watch's job, never a guess here.
+    """
+    try:
+        value = PIN_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return value or None
+
+
+def _write_pinned_code(sha: str) -> None:
+    """Record ``sha`` as the delivery pin, atomically (t-GH-852).
+
+    The night watch calls this after a trial delivery on the new commit opened
+    a pull request whose checks passed. The write is atomic (temp file then
+    rename) so a crash mid-write never leaves a half line the loop or the watch
+    reads as a bad pin. The parent folder is created on demand.
+    """
+    PIN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temporary = PIN_FILE.with_suffix(PIN_FILE.suffix + ".tmp")
+    temporary.write_text(sha + "\n", encoding="utf-8")
+    temporary.replace(PIN_FILE)
+
+
+def _pin_decision(pinned: str | None, main: str | None, tried: str | None) -> str:
+    """The pin action for one night-watch round, as a literal (t-GH-852).
+
+    The pure core of the pin rules (ADR-DEV-034); the tests and the night watch
+    both run it, so they cannot drift. Returns one of:
+
+    - ``"on_pin"`` — ``main`` equals the pinned version, or there is nothing to
+      compare against; the rig already runs the known-good code, do nothing.
+    - ``"trial"`` — ``main`` is newer than the pin and was not already tried;
+      run one trial delivery on it.
+    - ``"keep"`` — a trial on exactly this ``main`` already failed; keep the
+      old pin and wait for the next change to ``main`` (never loop on the same
+      commit).
+    """
+    if not pinned or not main:
+        # A missing pin or main leaves the current checkpoint as the version;
+        # nothing new forces a trial (unpinned rigs keep their old behaviour).
+        return "keep"
+    if main == pinned:
+        return "on_pin"
+    if tried == main:
+        return "keep"
+    return "trial"
+
+
+def _pin_trial_reason(pinned: str | None, main: str | None, outcome: str) -> str:
+    """A plain-English reason a trial delivery ended, for the trace (t-GH-852).
+
+    ``outcome`` is ``"passed"`` or ``"failed"``; a failed trial must say why so
+    the trace and the morning report carry the reason (AC3). Purely descriptive:
+    the decision about what to do next belongs to :func:`_pin_decision`, never
+    to the wording here.
+    """
+    old = pinned or "an unknown pinned commit"
+    new = main or "an unknown newer commit"
+    if outcome == "passed":
+        return f"trial delivery on {new} passed its checks; the delivery pin moves from {old}"
+    return f"trial delivery on {new} failed; keeping the delivery pin on {old}"
+
+
+def _journal_pin_event(event_type: str, payload: dict[str, object]) -> None:
+    """Append one pin event to the follow trace, best-effort (t-GH-852).
+
+    A trial outcome (and why it failed) and a pin move land on the same
+    ``follow.jsonl`` the loop and deliveries write, so the tilsyn and the
+    morning report can say which dev-org version the rig adopted or refused.
+    Like every observation write (A28), a write failure never raises: the
+    pin's own files are the source of truth, the trace only reports them.
+    """
+    trace = CONFIG_DIR / "follow.jsonl"
+    record: dict[str, object] = {
+        "event_type": event_type,
+        "task_id": "",
+        "title": "delivery pin",
+        "source": "dev-org-loop",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": payload,
+    }
+    try:
+        with trace.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record) + "\n")
+    except OSError:
+        return
+
+
+def _pin_startup_line() -> str:
+    """The line the loop names at start: which dev-org version it runs (t-GH-852).
+
+    The pinned commit, or the running checkout's own HEAD when unpinned, as a
+    short sha so a human at the console can check the loop is on the code it
+    should run (AC1: the loop names the pinned version when it starts).
+    """
+    pinned = _pinned_code()
+    if pinned:
+        return pinned[:12]
+    root = _checkout_root()
+    if root is not None:
+        head = _short_sha(root, "HEAD")
+        if head:
+            return head
+    return "unknown-unpinned"
 
 
 def _load_limits() -> Limits:
