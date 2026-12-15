@@ -28,7 +28,6 @@ import subprocess
 import sys
 import threading
 import time
-import tomllib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -36,7 +35,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import psycopg
 
-from dev_org import cli_shell, cli_view, hub_repo
+from dev_org import cli_shell, cli_view, hub_repo, settings
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
@@ -95,8 +94,7 @@ from dev_org.core.escalation import (
     standing_alarm_case,
 )
 from dev_org.core.labels import ensure as ensure_labels
-from dev_org.core.limits import Limits, LimitsError
-from dev_org.core.limits import parse_limits as limits_parse_limits
+from dev_org.core.limits import LimitsError
 from dev_org.core.log import (
     DeliveryWork,
     FileLogStore,
@@ -141,6 +139,14 @@ from dev_org.reconcilers import (
     StoreLockReconciler,
     WorktreeWithoutDeliveryReconciler,
 )
+from dev_org.settings import claude_code_budget as _claude_code_budget
+from dev_org.settings import claude_code_settings as _claude_code_settings
+from dev_org.settings import claude_spend_ledger as _claude_spend_ledger
+from dev_org.settings import engine_model as _engine_model
+from dev_org.settings import load_limits as _load_limits
+from dev_org.settings import project_settings as _project_settings
+from dev_org.settings import resolve_engine_key as _resolve_engine_key
+from dev_org.settings import scratch_dir as _scratch_dir
 from dev_org.state import PostgresOperationJournal, forms, generations
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.pg_store import PostgresStore
@@ -304,28 +310,9 @@ DISPATCH_NODES: tuple[str, ...] = ("local", "targon", "hippius")
 #: until the operator sets this to ``on``; any other value is off.
 REMOTE_DISPATCH_SWITCH = "DEVORG_REMOTE_DISPATCH"
 
-#: dev-org's own config, where the GitHub App id and the repo live. It is the
-#: one config folder of DEL-R28 (``forms.config_dir``), so ``XDG_CONFIG_HOME``
-#: and ``DEVORG_CONFIG_DIR`` move it in a subprocess exactly as they move
-#: everything else (#647): a delivery attempt's checks and engine resolve it
-#: to the attempt's own sandbox, never the operator's folder.
-CONFIG_DIR = forms.config_dir()
-KEYS_FILE = CONFIG_DIR / "keys.env"
-PEM_FILE = CONFIG_DIR / "dev-org-app.pem"
-#: The project settings (DEL-E16): ``[project]`` names the engine, model and
-#: node every attempt runs with. The model there is the one a delivery uses;
-#: there is no fallback to the engine's own default (DEL-R41).
-PROJECT_SETTINGS_FILE = CONFIG_DIR / "config.toml"
-
-#: The operator's delivery pin (t-GH-852): the commit of dev-org's *own* code
-#: the deliveries run, beside the newest ``main``. It is the known-good version
-#: a merge must prove itself against before the rig adopts it (ADR-DEV-034).
-#: It lives in the operator's settings folder as its own small file (a bare SHA,
-#: one line), so writing the pin never risks a torn ``config.toml`` and the
-#: night watch can read and write it from bash as easily as the loop reads it
-#: from Python. An absent or empty file means "no pin": the running checkout's
-#: own HEAD is the version (the behaviour before this change).
-PIN_FILE = CONFIG_DIR / "pin"
+#: dev-org's own config folder, read from the settings (issue #1038); the
+#: follow cursor and trace below live in it.
+CONFIG_DIR = settings.CONFIG_DIR
 
 #: The loop-wide graceful-stop marker: `dev-org interrupt` writes it, and a
 #: running `dev-org work --loop` polls it at each cycle boundary so a separate
@@ -334,17 +321,6 @@ PIN_FILE = CONFIG_DIR / "pin"
 #: requested by any generation is seen by the loop of another, so each can stop
 #: the other's loop (GEN-R37).
 STOP_MARKER = forms.loop_stop_path()
-
-
-def _read_key(name: str) -> str | None:
-    """One ``NAME=value`` line from dev-org's own keys file."""
-    try:
-        for line in KEYS_FILE.read_text().splitlines():
-            if line.startswith(f"{name}="):
-                return line.split("=", 1)[1].strip()
-    except OSError:
-        return None
-    return None
 
 
 def _install_hooks() -> None:
@@ -797,10 +773,10 @@ def _loop_merge_pass(repo: str) -> Callable[[], str]:
     """
 
     def _pass() -> str:
-        app_id = _read_key("GITHUB_APP_ID")
-        if not app_id or not PEM_FILE.exists():
+        app_id = settings.read_key("GITHUB_APP_ID")
+        if not app_id or not settings.PEM_FILE.exists():
             return "merge skipped: the GitHub App id or key is missing"
-        adapter = GitHubAdapter(app_id=int(app_id), private_key_path=PEM_FILE, repo=repo)
+        adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
         gateway = GatewayService(
             board=adapter,
             git=adapter,
@@ -960,10 +936,10 @@ def _loop_propose_splits(repo: str) -> Callable[[], str]:
     """
 
     def _pass() -> str:
-        app_id = _read_key("GITHUB_APP_ID")
-        if not app_id or not PEM_FILE.exists():
+        app_id = settings.read_key("GITHUB_APP_ID")
+        if not app_id or not settings.PEM_FILE.exists():
             return "split proposal skipped: the GitHub App id or key is missing"
-        adapter = GitHubAdapter(app_id=int(app_id), private_key_path=PEM_FILE, repo=repo)
+        adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
         try:
             issues = _fetch_open_issues(repo)
         except Exception as error:  # noqa: BLE001 - an unreadable board must not stop the loop
@@ -1153,12 +1129,12 @@ def _escalation_has_mergeable() -> bool:
     uses; when the credential or the board is absent, it is ``False`` so the
     no-merge case is not raised on a guess. Best-effort, like every loop step.
     """
-    app_id = _read_key("GITHUB_APP_ID")
-    if not app_id or not PEM_FILE.exists():
+    app_id = settings.read_key("GITHUB_APP_ID")
+    if not app_id or not settings.PEM_FILE.exists():
         return False
     try:
         repo = hub_repo.hub_repository()
-        adapter = GitHubAdapter(app_id=int(app_id), private_key_path=PEM_FILE, repo=repo)
+        adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
         snapshots = _loop_merge_snapshots(adapter)
     except Exception:  # noqa: BLE001 - an unreadable board means no mergeable-now verdict
         return False
@@ -1270,14 +1246,14 @@ def _delivery_work_measure(
     """
 
     def measure(issue: object) -> object | None:
-        app_id = _read_key("GITHUB_APP_ID")
-        if not app_id or not PEM_FILE.exists():
+        app_id = settings.read_key("GITHUB_APP_ID")
+        if not app_id or not settings.PEM_FILE.exists():
             return None
 
         def reader(_: object) -> DeliveryWork:
             # The concrete gateway is composed here (ADR-DEV-012); the core
             # measure owns the best-effort contract around the call.
-            adapter = GitHubAdapter(app_id=int(app_id), private_key_path=PEM_FILE, repo=repo)
+            adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
             branch = branch_for_pick(issue)
             pr = adapter.find_pr(branch=branch)
             if pr is None:
@@ -3620,193 +3596,14 @@ def _verb(args: argparse.Namespace) -> str:
     return getattr(args, "command", "deliver") or "deliver"
 
 
-def _project_settings() -> dict[str, object]:
-    """The ``[project]`` table of the project settings, or empty.
-
-    DEL-E16 fixes ``~/.config/dev-org/config.toml`` as the place, with
-    ``engine`` and ``model`` required and ``node`` meaning ``local`` when
-    absent. A missing or unreadable file yields nothing, and the caller
-    decides whether that is a refusal (a delivery needs a model) or
-    acceptable (an observation that has nothing to show).
-    """
-    try:
-        with PROJECT_SETTINGS_FILE.open("rb") as handle:
-            data = tomllib.load(handle)
-    except OSError, tomllib.TOMLDecodeError:
-        return {}
-    project = data.get("project")
-    return dict(project) if isinstance(project, dict) else {}
-
-
-def _pinned_code() -> str | None:
-    """The pinned dev-org commit the deliveries run, or None when unpinned (t-GH-852).
-
-    Reads the operator's ``pin`` file (a bare commit SHA, one line). An absent,
-    empty, or unreadable file yields ``None``: the caller then treats the
-    running checkout's own HEAD as the version, which is the behaviour the pin
-    replaces. The value is returned verbatim; validating that it exists on the
-    remote is the night watch's job, never a guess here.
-    """
-    try:
-        value = PIN_FILE.read_text(encoding="utf-8").strip()
-    except OSError:
-        return None
-    return value or None
-
-
-def _write_pinned_code(sha: str) -> None:
-    """Record ``sha`` as the delivery pin, atomically (t-GH-852).
-
-    The night watch calls this after a trial delivery on the new commit opened
-    a pull request whose checks passed. The write is atomic (temp file then
-    rename) so a crash mid-write never leaves a half line the loop or the watch
-    reads as a bad pin. The parent folder is created on demand.
-    """
-    PIN_FILE.parent.mkdir(parents=True, exist_ok=True)
-    temporary = PIN_FILE.with_suffix(PIN_FILE.suffix + ".tmp")
-    temporary.write_text(sha + "\n", encoding="utf-8")
-    temporary.replace(PIN_FILE)
-
-
-def _pin_decision(pinned: str | None, main: str | None, tried: str | None) -> str:
-    """The pin action for one night-watch round, as a literal (t-GH-852).
-
-    The pure core of the pin rules (ADR-DEV-034); the tests and the night watch
-    both run it, so they cannot drift. Returns one of:
-
-    - ``"on_pin"`` — ``main`` equals the pinned version, or there is nothing to
-      compare against; the rig already runs the known-good code, do nothing.
-    - ``"trial"`` — ``main`` is newer than the pin and was not already tried;
-      run one trial delivery on it.
-    - ``"keep"`` — a trial on exactly this ``main`` already failed; keep the
-      old pin and wait for the next change to ``main`` (never loop on the same
-      commit).
-    """
-    if not pinned or not main:
-        # A missing pin or main leaves the current checkpoint as the version;
-        # nothing new forces a trial (unpinned rigs keep their old behaviour).
-        return "keep"
-    if main == pinned:
-        return "on_pin"
-    if tried == main:
-        return "keep"
-    return "trial"
-
-
-def _pin_trial_reason(pinned: str | None, main: str | None, outcome: str) -> str:
-    """A plain-English reason a trial delivery ended, for the trace (t-GH-852).
-
-    ``outcome`` is ``"passed"`` or ``"failed"``; a failed trial must say why so
-    the trace and the morning report carry the reason (AC3). Purely descriptive:
-    the decision about what to do next belongs to :func:`_pin_decision`, never
-    to the wording here.
-    """
-    old = pinned or "an unknown pinned commit"
-    new = main or "an unknown newer commit"
-    if outcome == "passed":
-        return f"trial delivery on {new} passed its checks; the delivery pin moves from {old}"
-    return f"trial delivery on {new} failed; keeping the delivery pin on {old}"
-
-
-def _journal_pin_event(event_type: str, payload: dict[str, object]) -> None:
-    """Append one pin event to the follow trace, best-effort (t-GH-852).
-
-    A trial outcome (and why it failed) and a pin move land on the same
-    ``follow.jsonl`` the loop and deliveries write, so the tilsyn and the
-    morning report can say which dev-org version the rig adopted or refused.
-    Like every observation write (A28), a write failure never raises: the
-    pin's own files are the source of truth, the trace only reports them.
-    """
-    trace = CONFIG_DIR / "follow.jsonl"
-    record: dict[str, object] = {
-        "event_type": event_type,
-        "task_id": "",
-        "title": "delivery pin",
-        "source": "dev-org-loop",
-        "occurred_at": datetime.now(UTC).isoformat(),
-        "payload": payload,
-    }
-    try:
-        with trace.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record) + "\n")
-    except OSError:
-        return
-
-
 def _pin_startup_line() -> str:
-    """The line the loop names at start: which dev-org version it runs (t-GH-852).
+    """The version the loop names at start; the settings read the pin (t-GH-852)."""
 
-    The pinned commit, or the running checkout's own HEAD when unpinned, as a
-    short sha so a human at the console can check the loop is on the code it
-    should run (AC1: the loop names the pinned version when it starts).
-    """
-    pinned = _pinned_code()
-    if pinned:
-        return pinned[:12]
-    root = _checkout_root()
-    if root is not None:
-        head = _short_sha(root, "HEAD")
-        if head:
-            return head
-    return "unknown-unpinned"
+    def checkout_head() -> str | None:
+        root = _checkout_root()
+        return _short_sha(root, "HEAD") if root is not None else None
 
-
-def _load_limits() -> Limits:
-    """Read the ``[limits]`` table into concrete :class:`Limits`.
-
-    DEL-R11: every limit lives in the ``[limits]`` table of the settings file,
-    an absent line keeps the documented default, and a file that cannot be
-    read, an unknown key or a value that does not parse starts nothing. This
-    seam owns the read (the composition root's job, ADR-DEV-012) and hands the
-    text to the pure :func:`dev_org.core.limits.parse_limits`; an error names
-    the file, line and key and propagates as :class:`LimitsError` for the
-    caller to print and exit 1.
-
-    A settings file that is *absent* is not a refusal: with no file there is
-    no ``[limits]`` table, so every line keeps its default (DEL-R11's absent
-    line). A file that exists but cannot be read — permissions, a directory —
-    is a :class:`LimitsError`, exactly AC2's "a file that cannot be read".
-    """
-    try:
-        text = PROJECT_SETTINGS_FILE.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return limits_parse_limits("", file=str(PROJECT_SETTINGS_FILE))
-    except OSError as error:
-        key = "the settings file"
-        reason = f"cannot be read: {error}"
-        raise LimitsError(key, reason, file=str(PROJECT_SETTINGS_FILE)) from error
-    return limits_parse_limits(text, file=str(PROJECT_SETTINGS_FILE))
-
-
-def _scratch_dir() -> pathlib.Path:
-    """The work folder each delivery attempt keeps its scratch in (t-GH-823).
-
-    The ``[project] scratch_dir`` line of the settings names it; without one,
-    the default is the state folder's ``work/scratch`` of
-    :func:`dev_org.state.forms.scratch_dir`. Either way it is on disk, never
-    in ``/tmp`` (which lives in memory on the rig and filled up on 14
-    December, breaking every delivery's local checks). The composition root
-    owns the read; the folder is passed to whoever makes an attempt's engine
-    or checks so they never pick a temporary folder of their own.
-    """
-    raw = _project_settings().get("scratch_dir")
-    if isinstance(raw, str) and raw.strip():
-        return pathlib.Path(raw).expanduser()
-    return forms.scratch_dir()
-
-
-def _engine_model() -> str | None:
-    """The model the project settings name, or None (DEL-R41).
-
-    The ``[project] model`` line is the model every attempt runs with.
-    There is deliberately no fallback to the engine's own default: a
-    delivery with no model is refused before a session starts, because a
-    silent fallback hides which model spent the money and which one failed.
-    """
-    model = _project_settings().get("model")
-    if isinstance(model, str) and model.strip():
-        return model.strip()
-    return None
+    return settings.pin_startup_line(checkout_head)
 
 
 #: The one engine a delivery may run on, other than the OpenCode default
@@ -3975,70 +3772,6 @@ def loop_engine_choice(  # noqa: PLR0913 - the issue's facts and the ledger's, k
         claude_today=claude_today,
         claude_cap=cap,
     )
-
-
-def _platform_key_name(model: str | None) -> str | None:
-    """The engine platform key's name in keys.env, from a model's provider.
-
-    A model names its engine platform as the part before the first ``/``:
-    ``engy/deepseek-v4-flash-0731`` reads the ``ENGY_API_KEY`` line of
-    dev-org's own ``keys.env`` (ADR-DEV-025, the convention Roy's projects
-    already use for ``CHUTES_API_KEY``, ``TARGON_API_KEY`` and
-    ``ENGY_API_KEY``). A model with no provider (``deepseek-v4-flash``)
-    names no key, so the delivery is refused rather than left to fall back
-    to an ambient credential.
-    """
-    if not model or "/" not in model:
-        return None
-    provider, _, _ = model.partition("/")
-    provider = provider.strip()
-    if not provider:
-        return None
-    token = re.sub(r"[^A-Za-z0-9]+", "_", provider).upper()
-    return f"{token}_API_KEY"
-
-
-@dataclass(frozen=True)
-class EngineKey:
-    """The settings' engine platform key, or the finding when it is not usable.
-
-    ``name`` is the key's name in ``keys.env`` (for example ``ENGY_API_KEY``);
-    ``value`` is the key itself, or None when it is not usable; ``reason``
-    says why it is not usable (``missing``, ``empty``, ``unreadable``, or the
-    model naming no platform) and is None when the key is in place. The value
-    is never printed or logged: a row or refusal names the key's name and its
-    file, never its value (CLI-R24).
-    """
-
-    name: str
-    value: str | None = None
-    reason: str | None = None
-
-
-def _resolve_engine_key(model: str | None) -> EngineKey | None:
-    """The settings' engine platform key for a model, or None when unnamed.
-
-    None when the model names no provider: there is no key to name, and the
-    model's own finding owns that (DEL-R41). Otherwise an :class:`EngineKey`
-    whose ``value`` is set when the key is usable and whose ``reason`` names
-    why it is not when it is not. The file is dev-org's own ``keys.env``, so
-    a delivery never depends on the ambient environment or on opencode's
-    ``auth.json`` (ADR-DEV-025, t-GH-436).
-    """
-    name = _platform_key_name(model)
-    if name is None:
-        return None
-    try:
-        lines = KEYS_FILE.read_text(encoding="utf-8").splitlines()
-    except OSError as error:
-        return EngineKey(name=name, reason=f"{KEYS_FILE} cannot be read: {error}")
-    for line in lines:
-        if line.startswith(f"{name}="):
-            value = line.split("=", 1)[1].strip()
-            if value:
-                return EngineKey(name=name, value=value)
-            return EngineKey(name=name, reason=f"{name} is empty in {KEYS_FILE}")
-    return EngineKey(name=name, reason=f"{name} is missing from {KEYS_FILE}")
 
 
 def _engine_env(model: str | None) -> dict[str, str]:
@@ -4551,7 +4284,7 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
             # why and the next step, not a bare ``loop.failed`` line.
             refusal = DeliveryRefusedError(
                 error=f"{external_id} was not delivered: no model is named",
-                why=f"[project] model is missing from {PROJECT_SETTINGS_FILE}",
+                why=f"[project] model is missing from {settings.PROJECT_SETTINGS_FILE}",
                 next=f"add it there, or run dev-org deliver {number} --model <model>",
                 external_id=external_id,
             )
@@ -4572,7 +4305,7 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
                 refusal = DeliveryRefusedError(
                     error=f"{external_id} was not delivered: the model names no engine platform",
                     why=f"{chosen_model!r} has no provider, so dev-org cannot name an engine key",
-                    next=(f"use a provider/model model, or add a key line to {KEYS_FILE}"),
+                    next=(f"use a provider/model model, or add a key line to {settings.KEYS_FILE}"),
                     external_id=external_id,
                 )
             else:
@@ -4583,26 +4316,26 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
                 # contract); the fallback keeps a refusal a full diagnosis.
                 refusal = DeliveryRefusedError(
                     error=f"{external_id} was not delivered: no engine key is set",
-                    why=engine_key.reason or f"{engine_key.name} is not a usable key in {KEYS_FILE}",
+                    why=engine_key.reason or f"{engine_key.name} is not a usable key in {settings.KEYS_FILE}",
                     next=(
                         f"add {engine_key.name}=<sk-{engine_key.name.removesuffix('_API_KEY').lower()}-...> "
-                        f"to {KEYS_FILE}, or run dev-org doctor"
+                        f"to {settings.KEYS_FILE}, or run dev-org doctor"
                     ),
                     external_id=external_id,
                 )
             return _refuse_delivery(("error", "why", "next"), refusal)
-    app_id = _read_key("GITHUB_APP_ID")
-    if not app_id or not PEM_FILE.exists():
-        names = (("GITHUB_APP_ID", bool(app_id)), (PEM_FILE.name, PEM_FILE.exists()))
+    app_id = settings.read_key("GITHUB_APP_ID")
+    if not app_id or not settings.PEM_FILE.exists():
+        names = (("GITHUB_APP_ID", bool(app_id)), (settings.PEM_FILE.name, settings.PEM_FILE.exists()))
         missing = [name for name, present in names if not present]
         _journal_delivery_ended(external_id, f"the GitHub App credential is missing: {', '.join(missing)}")
         if not app_id:
             print("dev-org deliver: GITHUB_APP_ID is missing from ~/.config/dev-org/keys.env")  # noqa: T201
-        if not PEM_FILE.exists():
+        if not settings.PEM_FILE.exists():
             print("dev-org deliver: dev-org-app.pem is missing from ~/.config/dev-org")  # noqa: T201
         return 1
 
-    adapter = GitHubAdapter(app_id=int(app_id), private_key_path=PEM_FILE, repo=args.repo)
+    adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=args.repo)
     # The delivery's durable lease: one stable claim per issue, acquired at
     # the entry so a concurrent worker or a restart cannot start a second
     # delivery for the same issue (issue #168). The claim is keyed by the
@@ -6529,51 +6262,3 @@ __all__ = [
     "transcript_entries",
     "transcript_supported",
 ]
-
-
-def _claude_code_settings() -> dict[str, object]:
-    """The [claude_code] table of the project settings, or empty.
-
-    DEL-E16's place, ~/.config/dev-org/config.toml, names the Claude Code
-    delivery's own settings: budget_per_window, the dollars the operator's
-    subscription may spend in one five-hour window (t-GH-284, AC2). A missing
-    or unreadable file, or a value that is not a positive number, yields no
-    budget, so Claude Code runs without a cap, as the settings allow.
-    """
-    try:
-        with PROJECT_SETTINGS_FILE.open("rb") as handle:
-            data = tomllib.load(handle)
-    except OSError, tomllib.TOMLDecodeError:
-        return {}
-    section = data.get("claude_code")
-    return dict(section) if isinstance(section, dict) else {}
-
-
-def _claude_code_budget() -> float | None:
-    """The claude_code budget_per_window cap, or None when not named.
-
-    A positive number caps each five-hour window's spend in dollars; anything
-    else is no cap. The adapter enforces the cap from its own spend ledger, so
-    a delivery refuses once the window's recorded cost reaches the budget.
-    """
-    value = _claude_code_settings().get("budget_per_window")
-    # A setting value may be a number or a numeric string; anything else is no cap.
-    if not isinstance(value, (str, int, float)):
-        return None
-    try:
-        amount = float(value)
-    except ValueError:
-        return None
-    return amount if amount > 0 else None
-
-
-def _claude_spend_ledger() -> pathlib.Path:
-    """Where the Claude Code window spend is recorded, for the settings' cap.
-
-    Lives in the shared state folder of DEL-R28, not the config folder: a
-    spend record is durable state, and an operator who backs up or moves the
-    two folders carries the window history too. Each delivery's own cost is
-    kept, so the next delivery in the same window can refuse when the cap is
-    reached.
-    """
-    return forms.state_dir() / "claude-code-spend.log"

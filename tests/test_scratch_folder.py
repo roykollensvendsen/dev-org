@@ -19,6 +19,7 @@ from types import SimpleNamespace
 import pytest  # noqa: TC002 - only the annotation uses pytest in this file
 
 from dev_org import service as service_module
+from dev_org import settings
 from dev_org.agents.acp_adapter import AcpAdapter
 from dev_org.core import delivery as delivery_module
 from dev_org.state import forms
@@ -180,16 +181,16 @@ def test_the_adapter_nests_an_attempts_scratch_in_the_work_folder() -> None:
 
 def test_scratch_dir_reads_the_settings_setting_when_named(monkeypatch: pytest.MonkeyPatch) -> None:
     """The work folder is the settings' [project] scratch_dir, expanded from ~."""
-    monkeypatch.setattr(service_module, "_project_settings", lambda: {"scratch_dir": "~/custom/scratch"})
-    resolved = service_module._scratch_dir()  # noqa: SLF001
+    monkeypatch.setattr(settings, "project_settings", lambda: {"scratch_dir": "~/custom/scratch"})
+    resolved = settings.scratch_dir()
     assert resolved == pathlib.Path("~/custom/scratch").expanduser()
     assert str(resolved).startswith(str(pathlib.Path.home()))
 
 
 def test_scratch_dir_defaults_under_the_state_when_not_named(monkeypatch: pytest.MonkeyPatch) -> None:
     """With no [project] scratch_dir, the work folder is the state's work/scratch."""
-    monkeypatch.setattr(service_module, "_project_settings", dict)
-    assert service_module._scratch_dir() == forms.scratch_dir()  # noqa: SLF001
+    monkeypatch.setattr(settings, "project_settings", dict)
+    assert settings.scratch_dir() == forms.scratch_dir()
 
 
 def test_the_loop_pause_reason_uses_the_work_folder(
