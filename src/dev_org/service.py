@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import psycopg
 
-from dev_org import cli_shell, cli_view, hub_repo
+from dev_org import cli_shell, cli_view, hub_log, hub_repo
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
@@ -481,11 +481,10 @@ def log_store(place: str | pathlib.Path | None = None) -> FileLogStore:
     This composition root (ADR-DEV-013) chooses the concrete store: the
     core contract in :mod:`dev_org.core.log` knows the record shape, the
     closed catalogue and the order, never where the store lives. The
-    place comes from ``place``, else the ``DEVORG_LOG_DIR`` setting,
-    else the operator default. Writers that run under a test are
-    refused at the operator's place by the store itself.
+    place comes from ``place``, else ``DEVORG_LOG_DIR``, else the operator
+    default; a ``[log] copy`` setting copies it as written (DEL-R60).
     """
-    return FileLogStore(place)
+    return hub_log.hub_log_store(place)
 
 
 #: The one project the log store records are written for. The log page shows
