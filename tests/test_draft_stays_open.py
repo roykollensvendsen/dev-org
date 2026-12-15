@@ -1,0 +1,279 @@
+"""A failed-check draft stays open so the next attempt continues it (t-GH-942).
+
+When a delivery's local checks fail, dev-org used to release the draft the
+same way it releases a partial (timeout) draft: preserve the head as a tag,
+close the pull request, and remove the branch claim. The next pick then
+started again from main and the engine wrote the whole change once more,
+throwing away the committed work. A draft whose work only needs a fix should
+instead stay open on its own branch so the loop re-picks the issue and the
+retry carries the same branch and pull request, brought up to date with main.
+
+These tests prove the retention decision in the runner (a failed-check draft
+stays open and its issue becomes pickable again) and, with a stand-in engine,
+that a retry runs on the same branch from the first attempt's last commit,
+never from main (AC1 and AC2).
+"""
+
+from __future__ import annotations
+
+import pathlib
+import subprocess
+
+import pytest
+
+from dev_org.core import delivery as delivery_mod
+from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.labels import NEEDS_RETRY_LABEL, NEEDS_SPLIT_LABEL, PARTIAL_LABEL
+from dev_org.core.lifecycle import OUTCOME_PARTIAL
+
+
+def _git(where: pathlib.Path, *args: str) -> None:
+    """Run git in a working copy; a failure is a test error."""
+    done = subprocess.run(["git", *args], cwd=where, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+
+
+def _git_out(where: pathlib.Path, *args: str) -> str:
+    """Run git in a working copy and return stdout."""
+    done = subprocess.run(["git", *args], cwd=where, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+@pytest.fixture
+def workspace(tmp_path: pathlib.Path) -> pathlib.Path:
+    """A git working copy with one commit on main, ready for a branch."""
+    _git(tmp_path, "init", "-b", "main")
+    _git(tmp_path, "config", "user.email", "test@dev-org.local")
+    _git(tmp_path, "config", "user.name", "dev-org test")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "README.md").write_text("Docs root.\n")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "init")
+    return tmp_path
+
+
+class ReleasingGit:
+    """A Git double that records PRs, releases, and issue labels."""
+
+    def __init__(self) -> None:
+        """Start with no PRs, releases, or issue labels."""
+        self.prs: dict[str, str] = {}
+        self.drafts: dict[str, bool] = {}
+        self.labels: dict[str, list[str]] = {}
+        self.issue_labels: list[str] = []
+        self.released: list[tuple[str, str]] = []
+
+    def open_pr(self, *, branch: str, title: str, body: str, draft: bool, labels: tuple[str, ...]) -> str:
+        """Open one PR per branch; a duplicate returns the existing one."""
+        del title, body
+        existing = self.prs.get(branch)
+        if existing is not None:
+            return existing
+        number = f"PR-{len(self.prs) + 1}"
+        self.prs[branch] = number
+        self.drafts[branch] = draft
+        self.labels[branch] = list(labels)
+        return number
+
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        """Tag the head and close the draft, recording the release."""
+        del head_sha
+        tag = f"partial/{issue}/t{len(self.released) + 1}"
+        self.released.append((tag, branch))
+        # A release removes the branch claim, so the PR is no longer open.
+        self.prs = {b: n for b, n in self.prs.items() if n != pr}
+        return tag
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Record an issue label."""
+        del external_id
+        self.issue_labels.append(label)
+
+
+class RetainingGateway(delivery_mod.PartialReleaseGateway, delivery_mod.IssueLabelGateway):
+    """A gateway double that can release, and whose issues can carry labels.
+
+    It is implemented against the delivery runner's own protocols (the ones
+    the runner checks with ``isinstance``), so the retention decision decides
+    between the two contract paths instead of being hidden by a gateway that
+    lacks one of them.
+    """
+
+    def __init__(self) -> None:
+        """Bind the transport double and the issue's body."""
+        self.git = ReleasingGit()
+        self.released_calls = 0
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Return a slice with one acceptance criterion."""
+        return {
+            "external_id": external_id,
+            "title": "Improve the docs",
+            "body": "## Acceptance criteria\n- [ ] the change is documented\n",
+        }
+
+    def open_pr(  # noqa: PLR0913 - mirrors the runner's gateway contract
+        self,
+        *,
+        actor: str,
+        task_id: str,
+        branch: str,
+        title: str,
+        body: str,
+        draft: bool,
+        labels: tuple[str, ...],
+    ) -> str:
+        """Open a pull request through the transport double."""
+        del actor, task_id
+        return self.git.open_pr(branch=branch, title=title, body=body, draft=draft, labels=labels)
+
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        """Record that the release contract was reached."""
+        self.released_calls += 1
+        return self.git.release_partial_pr(pr=pr, branch=branch, head_sha=head_sha, issue=issue)
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Route an issue label through the transport double."""
+        self.git.add_issue_label(external_id, label)
+
+
+class FailingCheckEngine:
+    """A stand-in engine that records and runs on the branch's current head.
+
+    ``seen_heads`` collects, for every attempt, the commit it started from, so
+    a test can prove that a retry started from the first attempt's last commit
+    rather than from main (AC2). Each attempt writes a fresh file and commits,
+    exactly what a real engine that fixes a failing check would do.
+    """
+
+    def __init__(self) -> None:
+        """Start with no recorded start points."""
+        self.seen_heads: list[str] = []
+        self._n = 0
+
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        """Record the branch head, then commit one more change in the tree."""
+        del task, attempt, mandate, budget
+        where = pathlib.Path(workspace)
+        self._n += 1
+        self.seen_heads.append(_git_out(where, "rev-parse", "HEAD").strip())
+        (where / "docs" / f"fix-{self._n}.md").write_text(f"Fix number {self._n}.\n")
+        _git(where, "add", "docs")
+        _git(where, "commit", "-m", f"feat: Apply fix {self._n}")
+        return _git_out(where, "rev-parse", "HEAD").strip()
+
+
+def test_a_failed_check_draft_stays_open_and_the_retry_continues_it(
+    workspace: pathlib.Path,
+) -> None:
+    """AC1: a failed-check draft is kept, marked for retry, and never released.
+
+    When the local checks fail, the committed work only needs a fix, so the
+    draft stays open on its own branch and the issue is marked ``needs:retry``
+    to tell the loop it may pick the issue again to continue the same pull
+    request. The release contract is never reached, and the trace records the
+    draft kept.
+    """
+    gateway = RetainingGateway()
+    events: list[dict[str, object]] = []
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=FailingCheckEngine(),
+        engine_budget_s=30,
+        verify_commands=("python -c 'raise SystemExit(1)'",),
+        event_sink=events.append,
+    )
+
+    result = runner.deliver(external_id="GH-77")
+
+    branch = str(result["branch"])
+    assert result["draft"] is True
+    assert result["outcome"] == "failed"
+    assert result["retained_for_retry"] is True
+    # The draft stays open: it is a draft on the gateway, and never released.
+    assert gateway.git.drafts[branch] is True
+    assert gateway.released_calls == 0
+    # The issue is marked so the loop re-picks it to continue the draft.
+    assert gateway.git.issue_labels == [NEEDS_RETRY_LABEL]
+    assert PARTIAL_LABEL in gateway.git.labels[branch]
+    # The trace says it continued, not that it was released or restarted.
+    kinds = [event.get("event_type") for event in events]
+    assert "draft.kept_for_retry" in kinds
+    assert "delivery.partial_released" not in kinds
+
+
+def test_a_partial_budget_draft_is_still_released(workspace: pathlib.Path) -> None:
+    """A budget expiry is terminal: it is still released, never retained.
+
+    The retention is only for a draft whose local checks failed. A partial
+    delivery that ran out of time must keep its old behaviour: preserved as a
+    tag, its draft closed, and its issue marked for splitting, so nothing is
+    lost and the work is handed to a split rather than blindly re-picked.
+    """
+    gateway = RetainingGateway()
+
+    class BudgetEngine:
+        def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+            del task, attempt, mandate, budget, workspace
+            raise delivery_mod.DeliveryPartialError(
+                "partial-head-sha",
+                reason="ran out of time before the issue was complete",
+            )
+
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=BudgetEngine(),
+        engine_budget_s=30,
+    )
+
+    result = runner.deliver(external_id="GH-77")
+
+    assert result["draft"] is True
+    assert result["outcome"] == OUTCOME_PARTIAL
+    assert result["retained_for_retry"] is False
+    assert gateway.released_calls == 1
+    # A budget expiry is handed to a split, never marked for a retry.
+    assert NEEDS_RETRY_LABEL not in gateway.git.issue_labels
+    assert NEEDS_SPLIT_LABEL in gateway.git.issue_labels
+
+
+def test_a_retry_written_engine_starts_from_the_first_attempts_last_commit(
+    workspace: pathlib.Path,
+) -> None:
+    """AC2: a retry continues the same branch, never restarting from main.
+
+    Two deliveries of the same issue with a stand-in engine: the first makes a
+    commit and fails its checks, the second repairs it. Because the failed-check
+    draft was retained, the second attempt runs on the same branch whose head is
+    the first attempt's last commit; it records exactly that head as its
+    starting point, which is not main's head.
+    """
+    engine = FailingCheckEngine()
+    main_head = _git_out(workspace, "rev-parse", "HEAD").strip()
+
+    def run_once() -> dict[str, object]:
+        gateway = RetainingGateway()
+        runner = DeliveryRunner(
+            workspace=workspace,
+            gateway=gateway,
+            engine=engine,
+            engine_budget_s=30,
+            verify_commands=("python -c 'raise SystemExit(1)'",),
+        )
+        return runner.deliver(external_id="GH-77")
+
+    first = run_once()
+    second = run_once()
+
+    # The same branch carries both attempts: one pull request for the issue.
+    assert second["branch"] == first["branch"]
+    first_head = first["verified_head"]
+    # The second attempt's engine started from the first attempt's last commit,
+    # not from main: it recorded exactly the first attempt's published head as
+    # its starting point, which is not main's head (AC2).
+    assert engine.seen_heads[1] == first_head
+    assert engine.seen_heads[1] != main_head
+    assert second["retained_for_retry"] is True

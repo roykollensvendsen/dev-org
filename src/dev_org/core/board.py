@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,
+    NEEDS_RETRY_LABEL,
     NEEDS_SPLIT_LABEL,
     READY_LABEL,
     TYPE_EPIC_LABEL,
@@ -507,9 +508,13 @@ def slice_reasons(  # noqa: C901 - one list of independent gates
     An empty list means the issue is a slice: one type label, one priority
     for a delivery, ``ready`` from the operator, no ``needs:`` label, no
     fault from the parser, every dependency closed as completed, and no open
-    pull request or branch. A label outside the table never adds a reason
-    (BOARD-R11); an issue without exactly one type label or a delivery
-    without exactly one priority label waits, never guessed (BOARD-R10).
+    pull request or branch. A ``needs:retry`` issue (ADR-DEV-033b) is the one
+    exception the open-draft and open-branch gates allow: its open pull
+    request is dev-org's own to continue, so the loop re-picks it to carry
+    the same branch and pull request toward a fix. A label outside the table
+    never adds a reason (BOARD-R11); an issue without exactly one type label
+    or a delivery without exactly one priority label waits, never guessed
+    (BOARD-R10).
     """
     types = type_labels(issue.labels)
     if len(types) == 1 and types[0] == "type:epic":
@@ -526,15 +531,16 @@ def slice_reasons(  # noqa: C901 - one list of independent gates
         reasons.append("it needs a human decision")
     if "needs:split" in issue.labels:
         reasons.append("it must be split first")
+    retrying = NEEDS_RETRY_LABEL in issue.labels
     for number in parsed.depends_on:
         state = issue.dependencies.get(str(number))
         if state == "open":
             reasons.append(f"waits for #{number} to merge")
         elif state == "not_planned":
             reasons.append(f"#{number} closed, not done")
-    if issue.has_open_pr:
+    if issue.has_open_pr and not retrying:
         reasons.append("it already has an open PR")
-    if issue.has_branch:
+    if issue.has_branch and not retrying:
         reasons.append("a branch already exists for it")
     return reasons
 
