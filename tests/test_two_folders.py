@@ -77,7 +77,11 @@ def test_doctor_names_old_place_worktrees_as_a_note_not_missing(monkeypatch, tmp
     assert row.name == "leftovers"
     assert row.state == "note"
     assert "2 delivery working copies" in row.found
-    assert str(legacy) in row.found
+    # doctor writes a folder under the home folder as ``~/...``; a delivery's
+    # temporary folder lies under the home folder, so accept that spelling.
+    home = str(Path.home())
+    shown = "~" + str(legacy)[len(home) :] if str(legacy).startswith(home + "/") else str(legacy)
+    assert shown in row.found
     # Both the old-place worktrees are still on disk, untouched.
     assert (legacy / "devorg-t-GH-13-fix").is_dir()
     assert (legacy / "devorg/220-move-the-decimal").is_dir()
