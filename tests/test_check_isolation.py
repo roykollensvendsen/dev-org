@@ -9,11 +9,118 @@ delivery is in flight. This proves that isolation.
 
 from __future__ import annotations
 
+import pathlib
 import subprocess
+import sys
 
 from dev_org import cli
 from dev_org.cli_shell import CliError
 from dev_org.commands.check import _JUNIT_XML
+
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+#: The proof the #642 guards still hold inside a worker process (t-GH-837):
+#: a nested pytest run with `-n` stands each assertion in a real xdist worker,
+#: so a failure says the guard is broken there, not merely in the one process.
+_WORKER_PROOF = r"""
+from __future__ import annotations
+
+import os
+import pathlib
+
+import conftest
+import pytest
+
+from dev_org import service
+from dev_org.core.log import LOG_DIR_ENV
+from dev_org.state import forms
+
+
+def _as_worker() -> None:
+    assert os.environ.get("PYTEST_XDIST_WORKER"), (
+        "this guard proof must run inside a worker process, not the main one"
+    )
+
+
+def test_loop_guard_gives_a_worker_its_own_folders(
+    the_operators_loop_is_left_alone: pathlib.Path
+) -> None:
+    _as_worker()
+    assert service.STOP_MARKER.is_relative_to(the_operators_loop_is_left_alone)
+    assert not conftest.in_operator_folder(str(service.STOP_MARKER))
+    assert not conftest.in_operator_folder(str(forms.state_dir()))
+
+
+def test_log_guard_gives_a_worker_its_own_place() -> None:
+    _as_worker()
+    place = os.environ.get(LOG_DIR_ENV, "")
+    assert place, "the log guard must redirect the log in a worker"
+    assert os.path.isabs(place), f"the log place must be an absolute path, got {place!r}"
+    assert not conftest.in_operator_folder(place)
+
+
+def test_audit_hook_refuses_an_operator_write_in_a_worker(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    _as_worker()
+    stand_in = tmp_path / "operator-state"
+    stand_in.mkdir()
+    monkeypatch.setattr(conftest, "OPERATOR_FOLDERS", (os.path.realpath(stand_in),))
+    marker = stand_in / "loop-stop"
+    with pytest.raises(PermissionError):
+        marker.write_text("", encoding="utf-8")
+    assert not marker.exists()
+    assert [f"open {marker}"] == conftest.OPERATOR_WRITES
+    conftest.OPERATOR_WRITES.clear()  # this is the point of the test, not a teardown fault
+"""
+
+
+def _run_worker_proof(tmp_path: pathlib.Path) -> subprocess.CompletedProcess[str]:
+    """Run the guard proof in a child pytest that uses real xdist workers.
+
+    The proof must be collected under ``tests/`` so the conftest's autouse
+    fixtures and audit hook apply to it, the very things this proves (a file
+    elsewhere on disk would load no conftest and prove nothing). It is written
+    there only for the duration of the child run and removed again, so a clean
+    checkout stays clean.
+    """
+    del tmp_path
+    child = _REPO_ROOT / "tests" / "_guard_worker_proof_tmp.py"
+    child.write_text(_WORKER_PROOF, encoding="utf-8")
+    try:
+        return subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "-n",
+                "2",
+                "-p",
+                "no:cacheprovider",
+                str(child),
+            ],
+            cwd=_REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        child.unlink(missing_ok=True)
+
+
+def test_the_operator_guards_hold_inside_a_worker_process(tmp_path: pathlib.Path) -> None:
+    """The #642 guards fail a test touching operator state even in a worker (t-GH-837 AC3).
+
+    The guards were written for one process, and the check now runs the suite
+    in parallel. Each xdist worker is a fresh process that re-imports the
+    conftest, so the loop, log and audit guards must hold there too. This runs
+    the proof in real workers and asserts they all pass; a guard that leaked
+    the operator's folders into a worker fails one of the three.
+    """
+    done = _run_worker_proof(tmp_path)
+    report = done.stdout + done.stderr
+    assert done.returncode == 0, report
 
 
 def _ran(args: object) -> int:
