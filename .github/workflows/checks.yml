@@ -229,26 +229,27 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
 
+  # The full suite is split into a fixed number of groups, one job per group,
+  # and one aggregate job carries the `checks (3.14)` name branch protection
+  # and the night watch already wait on. Splitting multiplies the cores the
+  # suite uses; the repository is public so the extra group jobs cost nothing.
+  # The group count here is fixed because slice 2 computes it from the suite's
+  # size (epic #654); this slice only proves the split and the aggregate work.
   checks:
     runs-on: ubuntu-latest
-    # The default is 360; the suite runs twice (its own step and the
-    # project's own check), so allow for both full runs plus lint and types.
-    # The suite has grown: test_delivery.py went from 29 to 67 tests for the
-    # branch-and-message slice (t-GH-403), and a single full run now measures
-    # about twelve minutes. Two full runs plus lint and types no longer fit
-    # in fifteen, so 30 minutes gives both runs the room they need without
-    # a failure that is really just the clock.
+    # 30 minutes gives a whole group's run room on the default runner; a
+    # single full run measured about twelve minutes serially before the split.
     timeout-minutes: 30
     needs: changes
-    # The job always runs, so the required `checks (3.14)` status exists on
-    # every PR; only the heavy steps are skipped on a docs-only change. A
-    # push to main always pays for the full suite: main is the last line of
-    # defence, so a docs change whose real gate was missed cannot land
-    # unverified.
+    # The job runs only when something that can affect running code changed,
+    # or on a push to main; a docs-only change skips it entirely and the
+    # aggregate job below runs the few document-reading tests instead.
+    if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
     strategy:
-      fail-fast: false           # one version failing should not hide another
-      matrix:                    # every version pyproject.toml claims to support
-        python: ["3.14"]
+      fail-fast: false           # one group failing should not hide the others
+      matrix:
+        python: ["3.14"]         # every version pyproject.toml claims to support
+        group: [1, 2, 3, 4]      # a fixed split of the suite by duration
     services:
       # The durable-store evidence (t-GH-166) runs against a disposable
       # database, never the operational devorg. A reachable server makes the
@@ -285,23 +286,11 @@ jobs:
       # --locked alone would install only the runtime dependencies and the
       # lint / type / test steps below would find no ruff, mypy or pytest.
       - run: uv sync --locked --all-extras
-      # On a docs-only change nothing that can affect Python code changed, so
-      # lint, types and the suite are skipped; the document-reading tests at
-      # the end are then the only steps that still need to see the change.
-      # A push to main runs every step below regardless (see the matrix's
-      # `if` on the suite steps).
-      - name: Lint and format
-        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
-        run: uv run ruff check . && uv run ruff format --check .
-      - name: Types
-        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
-        run: uv run mypy src
       - name: Let the backup tests use the service's own pg_dump
         # tests/test_backup.py runs pg_dump/pg_restore inside the database
         # container so the tools match the server version. The service
         # container is the only postgres:16 container on this runner; without
         # its name the backup tests would skip even though the database is up.
-        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
         run: |
           name=$(docker ps --filter "ancestor=postgres:16" --format '{{.Names}}' | head -n 1)
           if [ -z "$name" ]; then
@@ -309,35 +298,63 @@ jobs:
             exit 1
           fi
           echo "DEVORG_PG_CONTAINER=$name" >> "$GITHUB_ENV"
-      - name: The project's own check
+      - name: The project's own check for this group
         # dev-org check runs the same fast gates (ruff, format, mypy, pytest)
-        # the individual steps above run, with the database tests against
-        # the postgres service. It is the check a delivery runner invokes,
-        # so CI proves that command itself stays green. The suite runs once,
-        # here: a separate pytest step used to run all of it a second time,
-        # which doubled the wait for every pull request (11 minutes each,
-        # measured 12.12). Coverage is measured and printed through the same
-        # run, with no threshold yet: a number picked before there is data
-        # is a guess with a gate on it. The tests run in parallel, one worker
-        # per core of the runner (#653): a run of one test at a time took
-        # about 11 minutes, and every pull request waits for it. They also run
-        # in a shuffled order (pytest-randomly is always on once installed);
-        # the plugin prints ``Using --randomly-seed=N`` in the log, so a test
-        # that passes only because an earlier one left state behind fails
-        # here, and that exact run is replays as
-        # ``pytest --randomly-seed=N`` (t-GH-836).
-        if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
+        # a delivery runner invokes, so CI proves that command stays green; the
+        # pytest-run gate is limited to this group of the suite by the two
+        # DEVORG_TEST_* variables below, which pytest-split reads (slice #839).
+        # Grouping is by each test's measured duration in the committed
+        # `.test_durations` file, so every group takes a like time; a test new
+        # to the file is assumed average and still runs in some group. The
+        # suite still runs shuffled and parallel within the group (the
+        # `-p randomly` and `-n auto` additions), and the seed is printed for a
+        # replay. Coverage is dropped here because per-group coverage is
+        # partial and meaningless until the runs are combined (slice 4).
         env:
-          PYTEST_ADDOPTS: -p no:cacheprovider --strict-markers --cov -n auto -p randomly
+          PYTEST_ADDOPTS: -p no:cacheprovider --strict-markers -n auto -p randomly
+          DEVORG_TEST_SPLITS: 4
+          DEVORG_TEST_GROUP: ${{ matrix.group }}
         run: uv run dev-org check
+
+  # The aggregate gate: branch protection and the night watch wait on this one
+  # name, so a change is admitted only when every group ran and passed. It
+  # fails whenever a group failed or was cancelled, which is exactly what a
+  # single green check must not hide; a group skipped by the docs-only rule
+  # above is the one accepted skip, and it still feeds the whole suite on the
+  # next code change.
+  checks-final:
+    name: checks (3.14)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [changes, checks]
+    # `always()` (not the default) so a failed or cancelled group does not just
+    # skip this job: skipping would report nothing, and the required-check
+    # page treats that as passing. It must run and turn red instead.
+    if: always()
+    steps:
+      - name: A failed or cancelled group turns this gate red
+        if: needs.checks.result == 'failure' || needs.checks.result == 'cancelled'
+        run: |
+          echo "::error::a test group failed or was cancelled; this aggregate gate is red so the change cannot merge"
+          exit 1
       # A docs-only change still must not smuggle in a letter English never
       # uses, and the few tests that read documents (README, AGENTS.md, the
-      # spec, decisions) still need to see the change they depend on.
-      - name: Documents stay English and the reading tests still pass
+      # spec, decisions) still need to see the change they depend on. The
+      # group jobs above are skipped for a docs-only change, so this is where
+      # those tests run. It is the only step that needs the source on this job.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.code != 'true'
-        run: |
-          uv run pytest -q -p no:cacheprovider \
-            tests/test_english_only.py \
-            tests/test_documented_commands.py \
-            tests/test_documentation.py \
-            tests/test_acceptance_references.py
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        if: needs.changes.outputs.code != 'true'
+        with:
+          enable-cache: true
+          version: "0.12.13"
+      - run: uv sync --locked --all-extras
+        if: needs.changes.outputs.code != 'true'
+      - run: uv run pytest -q -p no:cacheprovider \
+          tests/test_english_only.py \
+          tests/test_documented_commands.py \
+          tests/test_documentation.py \
+          tests/test_acceptance_references.py
+        name: Documents stay English and the reading tests still pass
+        if: needs.changes.outputs.code != 'true'
