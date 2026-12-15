@@ -1,0 +1,122 @@
+"""A script waits on an issue with ``follow --until <state>`` (issue #778, P7, P15).
+
+``dev-org follow --json --until merged 13`` prints the issue's events, one
+``dev-org.event.v1`` object per line, and ends when the issue gets there with
+exit code 0. When the issue ends in another state first, it ends with exit
+code 1 and the error code ``wrong_state``. The logs are stored fixtures: the
+course of one delivery, from picked to merged or to failed.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from dev_org import cli
+from dev_org.commands import follow as follow_command
+from dev_org.core.log import LOG_DIR_ENV, FileLogStore, LogError
+
+if TYPE_CHECKING:
+    import pytest
+
+FIXTURES = Path(__file__).parent / "fixtures" / "follow_until"
+
+
+def _log_from(fixture: str, place: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Put one stored log in a throwaway log place and point dev-org at it."""
+    place.mkdir(parents=True, exist_ok=True)
+    shutil.copy(FIXTURES / f"{fixture}.jsonl", place / "events.jsonl")
+    monkeypatch.setenv(LOG_DIR_ENV, str(place))
+    return place
+
+
+def _objects(text: str) -> list[dict[str, object]]:
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
+def test_a_follow_ends_with_exit_0_when_the_stored_issue_merges(monkeypatch, capsys, tmp_path) -> None:
+    """The stored course ends in a merge: one event per line, exit code 0."""
+    _log_from("merged", tmp_path / "log", monkeypatch)
+    code = cli.main(["follow", "--json", "--until", "merged", "13"])
+    out = capsys.readouterr()
+    assert code == 0
+    events = _objects(out.out)
+    assert [event["event_type"] for event in events] == [
+        "delivery.picked",
+        "delivery.started",
+        "pr.opened",
+        "pr.merged",
+    ]
+    assert all(event["schema"] == "dev-org.event.v1" for event in events)
+    assert "is now" not in out.err  # a wait is not the old name's look
+
+
+def test_a_follow_ends_with_exit_1_when_the_issue_fails_instead(monkeypatch, capsys, tmp_path) -> None:
+    """The stored course ends failed: exit code 1, code wrong_state, events still printed."""
+    _log_from("failed", tmp_path / "log", monkeypatch)
+    code = cli.main(["follow", "--json", "--until", "merged", "13"])
+    out = capsys.readouterr()
+    assert code == 1
+    assert _objects(out.out)[-1]["event_type"] == "delivery.finished"
+    error = json.loads(out.err.strip().splitlines()[-1])
+    assert error["schema"] == "dev-org.error.v1"
+    assert error["code"] == "wrong_state"
+    assert error["exit"] == 1
+
+
+def test_a_follow_keeps_waiting_until_the_merge_reaches_the_log(monkeypatch, capsys, tmp_path) -> None:
+    """The merge arrives while the follow waits: it is printed once, then the follow ends."""
+    place = _log_from("merged", tmp_path / "log", monkeypatch)
+    lines = (place / "events.jsonl").read_text(encoding="utf-8").splitlines(keepends=True)
+    (place / "events.jsonl").write_text("".join(lines[:-1]), encoding="utf-8")
+    looks: list[float] = []
+
+    def merge_arrives(seconds: float) -> None:
+        looks.append(seconds)
+        with (place / "events.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(lines[-1])
+
+    args = cli.build_parser().parse_args(["follow", "--json", "--until", "merged", "13"])
+    code = follow_command.follow_until(args, sleep=merge_arrives)
+    events = _objects(capsys.readouterr().out)
+    assert code == 0
+    assert len(looks) == 1
+    assert [event["seq"] for event in events] == [1, 2, 3, 4]
+
+
+def test_a_follow_until_a_state_without_an_issue_is_typed_wrongly(monkeypatch, capsys, tmp_path) -> None:
+    """A state belongs to one issue: no issue is exit code 2, with the way to type it."""
+    _log_from("merged", tmp_path / "log", monkeypatch)
+    code = cli.main(["follow", "--until", "merged"])
+    out = capsys.readouterr()
+    assert code == 2
+    assert out.out == ""
+    assert "dev-org follow --json --until merged 13" in out.err
+
+
+def test_a_follow_until_a_time_keeps_its_old_meaning(monkeypatch, capsys, tmp_path) -> None:
+    """``--until`` with a time is still the end of the window, not a wait."""
+    _log_from("merged", tmp_path / "log", monkeypatch)
+    code = cli.main(["follow", "--json", "--since", "2026-12-14", "--until", "2026-12-15T09:02:00Z"])
+    out = capsys.readouterr()
+    assert code == 0
+    assert 'is now "log"' in out.err
+    assert [event["seq"] for event in _objects(out.out)] == [1, 2]
+
+
+def test_a_follow_on_an_unreadable_log_exits_3(monkeypatch, capsys, tmp_path) -> None:
+    """A log that cannot be read at the start is exit code 3 (CLI-R6)."""
+    place = _log_from("merged", tmp_path / "log", monkeypatch)
+
+    reason = "the store cannot be read"
+
+    def unreadable(_store: FileLogStore) -> list[object]:
+        raise LogError(reason)
+
+    monkeypatch.setattr(FileLogStore, "read_all", unreadable)
+    assert place.exists()
+    code = cli.main(["follow", "--json", "--until", "merged", "13"])
+    assert code == 3
+    assert json.loads(capsys.readouterr().err.strip().splitlines()[-1])["code"] == "unreachable"

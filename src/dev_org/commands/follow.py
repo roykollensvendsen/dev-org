@@ -10,19 +10,42 @@ its progress (LOG-R16) and repeats fold (LOG-R17).
 The old ``--task t-GH-13`` spelling names the issue, ``--since``/``--until``
 move the window, ``--watch <n>`` means ``--follow`` with its number ignored,
 and ``--cursor`` is accepted, ignored and named in the warning.
+
+``--until`` with a state word and an issue (``follow --json --until merged
+13``) waits instead (P7, P15): it prints the issue's events, one per line,
+and ends when the issue gets there, with exit code 0. When the issue ends
+in another state first, the follow ends with exit code 1 and the code
+``wrong_state``, so a script can act on the code alone. A time for
+``--until`` keeps its old meaning: the end of the window.
 """
 
 from __future__ import annotations
 
 import re
+import time
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell
+from dev_org import cli_shell, service
 from dev_org.commands import log as _log
 from dev_org.commands.help import old_name_warning
+from dev_org.core import log_view
+from dev_org.core.log import LogError
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Callable, Sequence
+
+    from dev_org.core.log import LogRecord
+
+#: The states a follow can wait for: the two end events, and every state
+#: word of the vocabulary (BOARD-R18) that the log page can tell.
+EVENT_STATES: dict[str, str] = {"merged": "pr.merged", "closed": "issue.closed"}
+UNTIL_STATES: tuple[str, ...] = (*EVENT_STATES, *log_view.MARKS)
+
+#: The states an issue stays in until someone acts: a follow that meets one
+#: of them, and is not waiting for it, has nothing more to wait for.
+ENDING_STATES = frozenset({"done", "failed", "partial", "needs you", "waiting"})
 
 
 def follow(args: argparse.Namespace) -> int:
@@ -35,11 +58,13 @@ def follow(args: argparse.Namespace) -> int:
     --watch is the live stream (it means log --follow, its number ignored;
     LOG-R18).
     """
+    until = getattr(args, "until", None)
+    if _state_word(until) is not None:
+        return _until_state(args)
     message = old_name_warning("follow", args)
     if message:
         cli_shell.warning(message)
     issue = _issue_from_task(getattr(args, "task_id", None))
-    until = getattr(args, "until", None)
     watch = getattr(args, "watch", None)
     # The old ``--watch`` means ``--follow`` (LOG-R18, CLI-R33); without it the
     # old one-shot ``follow`` was one refresh, so the plain name is a look, not
@@ -57,3 +82,97 @@ def _issue_from_task(task_id: object) -> int | None:
         return None
     match = re.match(r"^t-GH-(\d+)$", task_id.strip())
     return int(match[1]) if match else None
+
+
+def _state_word(until: object) -> str | None:
+    """The state ``--until`` names, or None when it names a time instead."""
+    if not isinstance(until, str):
+        return None
+    word = until.strip().lower().replace("-", " ")
+    return word if word in UNTIL_STATES else None
+
+
+def _until_state(args: argparse.Namespace) -> int:
+    """Wait until the issue reaches the state ``--until`` names (P7, P15).
+
+    With --json an error is one ``dev-org.error.v1`` object on stderr, as
+    the log page gives it (CLI-R35).
+    """
+    try:
+        return follow_until(args)
+    except cli_shell.CliError as error:
+        if getattr(args, "json", False):
+            _log._error_object(error)
+            return int(error.exit)
+        raise
+
+
+def follow_until(
+    args: argparse.Namespace,
+    *,
+    sleep: Callable[[float], None] | None = None,
+) -> int:
+    """Print the issue's events until it reaches the state, then exit 0.
+
+    The exit code is the whole answer: 0 when the issue got there, 1 with
+    ``wrong_state`` when it ended in another state first (``failed``,
+    ``needs you`` and the others of :data:`ENDING_STATES`), 2 when the
+    command was typed wrongly and 3 when the log cannot be read at the
+    start. A log that goes away while waiting is read again at the next
+    look. Ctrl-C ends the follow, never the work (CLI-R42).
+    """
+    target = _state_word(getattr(args, "until", None))
+    typed = getattr(args, "issue", None)
+    if typed is None and getattr(args, "task_id", None):
+        found = _issue_from_task(args.task_id)
+        typed = str(found) if found is not None else None
+    if target is None or typed is None:
+        raise cli_shell.usage(
+            "--until <state> needs the issue to follow",
+            why="a state belongs to one issue; the whole log has none",
+            next_step="dev-org follow --json --until merged 13",
+        )
+    issue = cli_shell.issue_arg(str(typed), command="follow")
+    as_json = bool(getattr(args, "json", False))
+    sleep = sleep or time.sleep
+    store = service.log_store()
+    try:
+        records = store.read_all()
+    except LogError as error:
+        raise _log._unreadable(store, error) from None
+    last_seq = 0
+    while True:
+        own = [record for record in records if record.issue == issue]
+        for record in own:
+            if record.seq is not None and record.seq > last_seq:
+                cli_shell.result(record.to_json_line() if as_json else _line(record))
+                last_seq = record.seq
+        reached, state = _reached(own, target)
+        if reached:
+            return int(cli_shell.Exit.OK)
+        if state in ENDING_STATES:
+            raise cli_shell.wrong_state(
+                f"#{issue} ended {state}, not {target}",
+                why=f"the follow waited for {target}, and #{issue} stays {state} until someone acts",
+                next_step=f"dev-org log {issue}",
+            )
+        sleep(_log.POLL_S)
+        try:
+            records = store.read_all()
+        except LogError:
+            continue
+
+
+def _reached(records: Sequence[LogRecord], target: str) -> tuple[bool, str]:
+    """Whether the issue has reached ``target``, and its state word now."""
+    state = log_view.issue_state(records, read_at=datetime.now(UTC).astimezone())
+    event = EVENT_STATES.get(target)
+    if event is not None:
+        return any(record.event_type == event for record in records), state
+    return state == target, state
+
+
+def _line(record: LogRecord) -> str:
+    """One event as a plain line: the time, the issue, the word and the text."""
+    text = f"  {record.text}" if record.text else ""
+    return f"{record.occurred_at}  #{record.issue}  {record.word}{text}"
