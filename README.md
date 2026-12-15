@@ -405,6 +405,9 @@ hub credentials are not believable.
 
 options:
   -h, --help  show this help message and exit
+
+Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
+4 not allowed, 5 not built yet.
 ```
 
 `dev-org log` is the log page: the log is the only record of what dev-org
@@ -475,7 +478,8 @@ it never grows the terminal (issue #311). The command's own surface:
 ```console
 $ dev-org follow --help
 usage: dev-org follow [-h] [--task TASK_ID] [--since SINCE] [--until UNTIL]
-                      [--watch WATCH] [--cursor CURSOR]
+                      [--json] [--watch WATCH] [--cursor CURSOR]
+                      [issue]
 
 Show the log page, as the log command draws it (OD-CLI-2, CLI-R33).
 
@@ -486,15 +490,24 @@ the issue whose events to show, --since and --until set the window, and
 --watch is the live stream (it means log --follow, its number ignored;
 LOG-R18).
 
+positional arguments:
+  issue            the issue to wait on with --until <state>
+
 options:
   -h, --help       show this help message and exit
   --task TASK_ID   the task id (e.g. t-GH-77) this command works on
   --since SINCE    look back starting at this ISO time (e.g.
                    2026-12-01T09:00:00)
-  --until UNTIL    look back up to this ISO time
+  --until UNTIL    look back up to this ISO time; or, with an issue, wait
+                   until it is in this state (merged, closed, done, failed,
+                   ...): exit 0 there, 1 if it ends elsewhere
+  --json           print the events as dev-org.event.v1 records, one per line
   --watch WATCH    keep refreshing on this interval (seconds); 0 runs once
   --cursor CURSOR  the reader id whose cursor to continue from (default: the
                    process)
+
+Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
+4 not allowed, 5 not built yet.
 ```
 
 `dev-org reconstruct` restores an operator's scrollback: it re-appends
