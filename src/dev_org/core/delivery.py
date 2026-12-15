@@ -801,6 +801,7 @@ class DeliveryRunner:
         price: ModelPrice | None = None,
         now: Callable[[], datetime] | None = None,
         operator_login: str | None = None,
+        scratch_root: pathlib.Path | None = None,
     ) -> None:
         """Bind the runner to the workspace, gateway, and engine.
 
@@ -860,6 +861,7 @@ class DeliveryRunner:
         """
         self.workspace = workspace
         self.worktrees_root = worktrees_root
+        self.scratch_root = scratch_root if scratch_root is not None else forms.scratch_dir()
         self._active_worktree: pathlib.Path | None = None
         self.gateway = gateway
         self.engine = engine
@@ -2668,44 +2670,72 @@ class DeliveryRunner:
         # that runs ``dev-org stop`` or writes ``follow.jsonl`` reaches the
         # attempt's sandbox, never the live loop's marker or trace. The XDG
         # folders move too, so the code of an old branch, which knows no
-        # dev-org override, stays in the sandbox as well.
+        # dev-org override, stays in the sandbox as well. The checks also get
+        # ``TMPDIR`` inside this attempt's work folder (t-GH-823), so nothing a
+        # check writes transiently lands in /tmp (which lives in memory on the
+        # rig); the folder is removed once the checks are done.
+        tmpdir = self._checks_scratch()
         env = {**os.environ, **forms.check_sandbox(self._active_dir())}
-        for command in self.verify_commands:
-            started = time.monotonic()
-            try:
-                done = run_check(command, cwd=self._active_dir(), env=env, timeout=self.verify_budget_s)
-            except subprocess.TimeoutExpired as timeout:
-                # A check that outran its budget is a failed check, not a crash:
-                # the delivery keeps moving and the PR reports the timeout, so
-                # the loop cannot be stranded by the very bound it sets.
+        if tmpdir is not None:
+            env["TMPDIR"] = str(tmpdir)
+            env["TMP"] = str(tmpdir)
+        try:
+            for command in self.verify_commands:
+                started = time.monotonic()
+                try:
+                    done = run_check(command, cwd=self._active_dir(), env=env, timeout=self.verify_budget_s)
+                except subprocess.TimeoutExpired as timeout:
+                    # A check that outran its budget is a failed check, not a
+                    # crash: the delivery keeps moving and the PR reports the
+                    # timeout, so the loop cannot be stranded by the very bound
+                    # it sets.
+                    elapsed = time.monotonic() - started
+                    results.append(
+                        {
+                            "command": command,
+                            "passed": False,
+                            "timeout": True,
+                            "elapsed_s": round(elapsed),
+                            "budget_s": self.verify_budget_s,
+                            "tail": [f"timed out after {self.verify_budget_s}s ({timeout!r})"],
+                        }
+                    )
+                    continue
                 elapsed = time.monotonic() - started
                 results.append(
                     {
                         "command": command,
-                        "passed": False,
-                        "timeout": True,
+                        "passed": done.returncode == 0,
                         "elapsed_s": round(elapsed),
                         "budget_s": self.verify_budget_s,
-                        "tail": [f"timed out after {self.verify_budget_s}s ({timeout!r})"],
+                        "tail": (done.stdout or done.stderr).strip().splitlines()[-6:],
                     }
                 )
-                continue
-            elapsed = time.monotonic() - started
-            results.append(
-                {
-                    "command": command,
-                    "passed": done.returncode == 0,
-                    "elapsed_s": round(elapsed),
-                    "budget_s": self.verify_budget_s,
-                    "tail": (done.stdout or done.stderr).strip().splitlines()[-6:],
-                }
-            )
+        finally:
+            if tmpdir is not None:
+                shutil.rmtree(tmpdir, ignore_errors=True)
         return {
             "branch": branch,
             "results": results,
             "ran_any": bool(self.verify_commands),
             "budget_s": self.verify_budget_s,
         }
+
+    def _checks_scratch(self) -> pathlib.Path | None:
+        """A per-attempt scratch folder for the checks' own temporary files.
+
+        A subfolder of the work folder (t-GH-823), named by the active branch,
+        so two deliveries never share one and a later clean-up can tell them
+        apart. The checks get ``TMPDIR`` pointing at it, so nothing a check
+        writes transiently lands in /tmp; ``_verify`` removes it once the
+        checks are done. ``None`` when there is no active branch to name it.
+        """
+        if not self.scratch_root or not self._active_dir().name:
+            return None
+        name = self._active_dir().name
+        folder = self.scratch_root / f"{name}-checks"
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
 
     def _pr_title(self, branch: str, *, fallback: str) -> str:
         """The pull request title: the subject of the oldest change commit.

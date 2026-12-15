@@ -4272,6 +4272,9 @@ def _run_delivery(args: argparse.Namespace, *, external_id: str) -> int:  # noqa
         verify_commands=(DELIVERY_VERIFY_COMMAND,),
         worktrees_root=worktrees_root,
         event_sink=_delivery_event_sink(durable=durable_sink),
+        # The work folder of DEL-R28 under the state (a ``[project]`` setting):
+        # the checks write TMPDIR there, and never to /tmp (t-GH-823).
+        scratch_root=_scratch_dir(),
         # The operator's GitHub login is the owner of this repository: a
         # request-for-changes review by that login amends the next attempt so
         # the engine answers the operator on the same branch (GIT-R28).
