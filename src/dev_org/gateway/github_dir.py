@@ -23,6 +23,7 @@ import subprocess
 import tempfile
 from typing import TYPE_CHECKING
 
+from dev_org.core import keep
 from dev_org.gateway.clock import Clock
 
 if TYPE_CHECKING:
@@ -97,12 +98,50 @@ class GitHubDirAdapter:
             raise GitHubDirError(msg)
         return done.stdout.strip()
 
-    def delete_remote_branch(self, branch: str) -> None:
-        """Remove one branch from the bare remote; only a branch dev-org made."""
+    def delete_remote_branch(self, branch: str) -> str | None:
+        """Remove one branch from the bare remote, keeping its head first (t-GH-873).
+
+        The branch's head is read and held under a ``replaced/`` tag in the
+        remote before the branch is removed, and an unreadable or unwritable
+        keep is a refusal, not a silent delete: no branch dev-org removes is
+        lost for good. Returns the tag that kept the head, or None when the
+        branch is already gone. Only a branch dev-org made is removed.
+        """
+        kept = self._keep_head(branch)
         done = _git(["--git-dir", str(self.remote_path), "branch", "-D", branch], cwd=None)
         if done.returncode != 0:
             msg = f"the branch cannot be removed from the remote: {branch}"
             raise GitHubDirError(msg)
+        return kept
+
+    def _keep_head(self, branch: str) -> str | None:
+        """Keep a branch's head under a ``replaced/`` tag, or None when it is gone.
+
+        The head is read from the bare remote and held as a lightweight tag
+        behind the branch, before any destroy; a branch already gone keeps
+        nothing. A keep that cannot be written raises, so the caller refuses
+        to remove the branch.
+        """
+        sha = self._remote_rev(branch)
+        if sha is None:
+            return None
+        tag = keep.keep_tag(keep.REPLACED_PREFIX, branch)
+        made = _git(["--git-dir", str(self.remote_path), "tag", tag, sha], cwd=None)
+        if made.returncode != 0:
+            msg = f"the branch's head cannot be kept under a tag before removal: {branch}"
+            raise GitHubDirError(msg)
+        return tag
+
+    def _remote_rev(self, branch: str) -> str | None:
+        """The head sha of a branch in the bare remote, or None when it is absent."""
+        done = _git(
+            ["--git-dir", str(self.remote_path), "rev-parse", "--verify", f"refs/heads/{branch}"],
+            cwd=None,
+        )
+        if done.returncode != 0:
+            return None
+        value = done.stdout.strip()
+        return value or None
 
     # -- the pull requests ---------------------------------------------------
 
