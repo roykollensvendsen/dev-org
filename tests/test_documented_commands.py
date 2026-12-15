@@ -292,6 +292,15 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
     got_lines = got.splitlines()
     # `dev-org status` and `dev-org next` read the live board, so the issues
     # and counts they name are not deterministic; the shape of the view is.
+    # `dev-org needs` and `dev-org places` read the same live board as
+    # `status`, so their shape is the contract: the block's header first.
+    if command in ("dev-org needs", "dev-org places"):
+        first = got_lines[0] if got_lines else ""
+        header = r"^NEEDS YOU \d+$" if command == "dev-org needs" else r"^PLACES \d+$"
+        assert re.match(header, first), f"`{command}` must open with its count:\n{got}"
+        if command == "dev-org places":
+            assert any(line.startswith("hub ") for line in got_lines), f"`places` must name the hub:\n{got}"
+        return
     if command in ("dev-org status", "dev-org next", "dev-org health"):
         first = got_lines[0] if got_lines else ""
         if command == "dev-org status":
