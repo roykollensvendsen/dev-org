@@ -16,9 +16,22 @@ SUBJECT_LIMIT: Final = 72
 #: Folders a tool writes while it runs; they are never part of a change.
 NEVER_STAGED: Final = (".mypy_cache", ".pytest_cache", ".ruff_cache", "__pycache__")
 
+#: The check that refuses a source file growing past the main it started from (t-GH-1064).
+RATCHET_TEST: Final = "tests/test_complexity_ratchet.py"
+
+#: On 15 December a delivery for #909 passed its own tests but grew five files,
+#: and the ratchet turned its work into a closed draft: the engine never knew.
+GROWTH_RULE: Final = (
+    "A source file may never pass 800 lines, and one already past 800 may not "
+    "grow at all; no file may gain a switched-off lint limit (`noqa`). Put new "
+    "code for a large file in a new small module that the old file only imports "
+    f"and calls. Run `{RATCHET_TEST}` before you finish."
+)
+
 MECHANICAL_FAULTS_RULE: Final = (
     f"Keep every commit subject, type included, at most {SUBJECT_LIMIT} "
     "characters long. Never stage a tool's cache folder: "
     + ", ".join(f"`{name}`" for name in NEVER_STAGED)
-    + "."
+    + ". "
+    + GROWTH_RULE
 )
