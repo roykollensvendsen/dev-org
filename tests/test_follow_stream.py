@@ -77,5 +77,5 @@ def test_durable_events_returns_the_log_in_order(durable, monkeypatch, pg_test_d
 
 def test_durable_events_returns_none_when_unreachable(monkeypatch) -> None:
     """No durable log: the helper returns None so follow falls back honestly."""
-    monkeypatch.setenv("DEVORG_PG_DSN", "host=localhost port=1 dbname=x user=x password=x")
+    monkeypatch.setenv("DEVORG_PG_DSN", "host=127.0.0.1 port=9 dbname=x user=x connect_timeout=1")
     assert cli._durable_events() is None  # noqa: SLF001 - direct helper test
