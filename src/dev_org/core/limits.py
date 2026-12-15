@@ -285,11 +285,122 @@ def _reject_unknown_keys(
         )
 
 
+@final
+@dataclass(frozen=True)
+class MachineResources:
+    """What a machine can hold: cores and the free memory and disk on its folders.
+
+    ``cores`` is the number of processors the loop can run test workers
+    across. ``free_memory_bytes`` is the memory free for one working copy and
+    its suite, and ``free_disk_bytes`` the free disk under the working-copy
+    and temporary folders. These are the *counts* the core consumes (AC3 of
+    t-GH-352): measuring them is the caller's job (``dev_org.runtime.capacity``
+    measures the real machine), never the core's, so a test hands the core a
+    stand-in machine of one core and little disk exactly as it pleases.
+    """
+
+    cores: int
+    free_memory_bytes: int
+    free_disk_bytes: int
+
+
+@final
+@dataclass(frozen=True)
+class DeliveryRequirements:
+    """The named minimum resources one delivery needs at once (t-GH-352).
+
+    ``workers_per_delivery`` is how many test workers one delivery runs
+    (its suite runs those in parallel), ``memory_bytes_per_delivery`` the
+    memory one delivery's engine and suite need, and
+    ``disk_bytes_per_delivery`` the disk one working copy and its scratch
+    fill under the working-copy and temporary folders. Each is a floor: the
+    machine's places are its whole resources divided by these.
+    """
+
+    workers_per_delivery: int
+    memory_bytes_per_delivery: int
+    disk_bytes_per_delivery: int
+
+    @staticmethod
+    def defaults() -> DeliveryRequirements:
+        """The named minimums for a delivery on any machine (t-GH-352).
+
+        The floor one delivery needs: 1 test worker, and half a gigabyte of
+        memory and of disk. A delivery that needs more is a per-machine
+        override the caller supplies; these are the values the loop holds
+        when the operator names none.
+        """
+        return DeliveryRequirements(
+            workers_per_delivery=1,
+            memory_bytes_per_delivery=512 * 1024 * 1024,
+            disk_bytes_per_delivery=512 * 1024 * 1024,
+        )
+
+
+@final
+@dataclass(frozen=True)
+class Placement:
+    """How many deliveries fit at once and which resource set the count.
+
+    ``places`` is the machine's capacity as whole deliveries: the smallest
+    of its cores, memory and disk each divided by that resource's
+    per-delivery minimum (t-GH-352). ``limiting`` names which resource set
+    it — one of ``cores``, ``memory``, ``disk`` — so the loop can say on its
+    start line and on ``loop.no_place`` what actually bounds the machine.
+    """
+
+    places: int
+    limiting: str
+
+
+def places(resources: MachineResources, requirements: DeliveryRequirements) -> Placement:
+    """The deliveries that fit on a machine at once, and the tightest resource.
+
+    Each resource gives how many deliveries it can hold — its total divided
+    by that resource's per-delivery minimum, rounded down — and the machine
+    holds the smallest of the three. ``limiting`` is the resource that set
+    that smallest count (the first that ties), so a machine short on disk
+    names ``disk``, not the cores it has in plenty. A negative or zero
+    count is impossible (every input is a positive count), but the floors
+    keep a divide-by-zero error away by construction.
+    """
+    core_places = resources.cores // requirements.workers_per_delivery
+    memory_places = resources.free_memory_bytes // requirements.memory_bytes_per_delivery
+    disk_places = resources.free_disk_bytes // requirements.disk_bytes_per_delivery
+    count = min(core_places, memory_places, disk_places)
+    if count == core_places:
+        limiting = "cores"
+    elif count == memory_places:
+        limiting = "memory"
+    else:
+        limiting = "disk"
+    return Placement(places=count, limiting=limiting)
+
+
+def capacity_lanes(placement: Placement, running_at_once: int) -> int:
+    """The lanes the loop runs: the machine's places, capped, never fewer than 1.
+
+    The loop delivers at most ``running_at_once`` deliveries at once (DEL-R11,
+    default two), but never more than the machine can hold at once
+    (t-GH-352): on a machine that fits one delivery, two lanes would make
+    both fail instead of one succeeding. The result is the smaller of the
+    machine's places and the configured count, and never fewer than one — a
+    machine too small for its own config still runs one lane rather than
+    none. The caller opens the loop's window to this many lanes.
+    """
+    return max(1, min(placement.places, running_at_once))
+
+
 __all__ = [
     "DEFAULT_LITERALS",
     "DURATION_KEYS",
+    "DeliveryRequirements",
     "Limits",
     "LimitsError",
+    "MachineResources",
+    "Placement",
+    "capacity_lanes",
     "parse_duration",
     "parse_limits",
+    "places",
 ]
