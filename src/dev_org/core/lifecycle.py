@@ -215,6 +215,38 @@ def criterion_evidence(  # noqa: PLR0913 - each flag is one read the caller alre
     return CriterionEvidence(n=n, text=text, evidence=line)
 
 
+def doc_criterion_evidence(  # noqa: PLR0913 - one flag per fact the caller already read (t-GH-989)
+    n: int,
+    text: str,
+    *,
+    report_present: bool,
+    path: str,
+    required_text: str,
+    present: bool,
+    added_on_branch: bool,
+    local_checks_passed: bool,
+) -> CriterionEvidence:
+    """Write the evidence line under a documentation criterion (t-GH-989).
+
+    A documentation criterion has no test to run: it names a file and the
+    text that file must hold -- a section, a heading or a rule's name. The
+    caller has already read whether the branch holds that text in that file
+    and whether it added it. ``Checked:`` needs the branch to hold the text
+    and the local checks to pass as a whole, so an added line is never
+    taken for passed checks; ``Claimed:`` and ``Not met:`` name the file
+    and the text, so the line says exactly what was asked.
+    """
+    if not report_present:
+        line = "Unknown: the engine left no report."
+    elif not (present and added_on_branch):
+        line = f"Not met: `{path}` does not hold `{required_text}`."
+    elif not local_checks_passed:
+        line = f"Claimed: `{path}` holds `{required_text}`; the checks did not."
+    else:
+        line = f"Checked: `{path}` holds `{required_text}`."
+    return CriterionEvidence(n=n, text=text, evidence=line)
+
+
 def _utc_now() -> datetime:
     return datetime.now(UTC)
 
