@@ -15,10 +15,12 @@ out (a second machine, the owner's hands) as an owner-run part of its own.
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue as slice_issue
 
+from dev_org import service
 from dev_org.core import comments, split
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.split import (
@@ -285,3 +287,63 @@ def test_a_raising_evidence_step_is_journaled_and_the_cycle_carries_on():
     )
     loop.run_once()
     assert any(event == "loop.unfinished_split_failed" for event in events)
+
+
+def test_a_criterion_needing_a_second_machine_is_an_owner_run_part(monkeypatch):
+    """AC3: the issue's own words flag a criterion only the owner can run.
+
+    The trace named no owner-run criterion, but criterion 2 needs a second
+    machine, so the note names it as an owner-run part of its own.
+    """
+    board = EvidenceBoard(
+        {
+            "91": {
+                "body": (
+                    "## Acceptance criteria\n\n- [ ] The loop marks it.\n"
+                    "- [ ] A delivery on a second machine reaches the hub.\n\n"
+                ),
+                "labels": ["ready"],
+            }
+        }
+    )
+    _flag_hook(monkeypatch)
+
+    flags = flag_split_on_evidence(
+        board,
+        [_issue("91", labels=("ready",))],
+        endings={"91": [_ending(finished=False), _ending(finished=False, unmet=(1, 2))]},
+    )
+    assert len(flags) == 1
+    note = board.comments["91"][-1]
+    assert "An owner-run part: criteria 2." in note
+    assert "still unmet in the last draft: criterion 1 and 2" in note
+    assert split.owner_run_criteria(split.parse_slice(str(board.issues["91"]["body"])).criteria) == (2,)
+
+
+def test_the_trace_counts_drafts_as_unfinished_and_skips_early_failures(monkeypatch, tmp_path):
+    """AC1: a failure before any pull request neither counts nor breaks a run.
+
+    Two draft endings with a crash between them are still two unfinished in a
+    row; a ready pull request is a finished delivery.
+    """
+
+    def ended(issue: str, **payload: object) -> str:
+        return json.dumps({"event_type": "delivery.ended", "external_id": issue, "payload": payload})
+
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(
+        "\n".join(
+            [
+                ended("5", pr_opened=True, draft=False),
+                ended("7", pr_opened=True, draft=True),
+                ended("7", pr_opened=False, draft=False),
+                ended("7", pr_opened=True, draft=False, partial=True),
+            ]
+        )
+        + "\n"
+    )
+    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    endings = service._delivery_ending_evidence()  # noqa: SLF001 - the trace reader is the seam under test
+    assert [e.finished for e in endings["5"]] == [True]
+    assert [e.finished for e in endings["7"]] == [False, False]
+    assert split_unfinished_reasons(endings["7"])

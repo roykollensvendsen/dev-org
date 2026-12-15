@@ -1019,8 +1019,9 @@ def _delivery_ending_evidence() -> dict[str, list[_split.AttemptEnding]]:
     issue. An ending is unfinished -- ``finished`` False -- when the record's
     delivery left the work in a draft (the attempt ran out of time); the trace
     may also name the criteria still unmet and those only the owner can reach,
-    which the split note then repeats. A record that cannot be read means no
-    ending, so the loop never acts on a guess.
+    which the split note then repeats. An ending is finished when it opened a
+    ready pull request; one that failed before any pull request is neither and
+    is skipped. A record that cannot be read means no ending.
     """
     records = _read_trace_records(CONFIG_DIR / "follow.jsonl")
     endings: dict[str, list[_split.AttemptEnding]] = {}
@@ -1032,11 +1033,15 @@ def _delivery_ending_evidence() -> dict[str, list[_split.AttemptEnding]]:
             continue
         payload = record.get("payload")
         payload_mapping = payload if isinstance(payload, dict) else {}
-        draft = bool(payload_mapping.get("draft"))
+        unfinished = bool(payload_mapping.get("draft")) or bool(payload_mapping.get("partial"))
+        finished = bool(payload_mapping.get("pr_opened")) and not unfinished
+        if not unfinished and not finished:
+            # A failure before any pull request says nothing about size.
+            continue
         unmet = _list_of_ints(payload_mapping.get("unmet"))
         owner_run = _list_of_ints(payload_mapping.get("owner_run"))
         endings.setdefault(external_id, []).append(
-            _split.AttemptEnding(finished=not draft, unmet=unmet, owner_run=owner_run)
+            _split.AttemptEnding(finished=finished, unmet=unmet, owner_run=owner_run)
         )
     return endings
 

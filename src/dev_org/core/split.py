@@ -72,7 +72,7 @@ import functools
 import json
 import re
 import textwrap
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from dev_org.core.comments import MAX_LINE_LENGTH, SPLIT, CommentBoard, PostResult, post_split_note
@@ -1266,6 +1266,28 @@ def split_unfinished_reasons(endings: Sequence[AttemptEnding]) -> tuple[str, ...
     return tuple(reasons)
 
 
+#: Words in a criterion that say it needs something outside the delivery's
+#: own machine -- a second machine, real hardware, or the owner's hands --
+#: so an engine in one workspace can never check it (BOARD-R49).
+_OWNER_RUN_WORDS = re.compile(
+    r"\b(second|another|other|remote|real|physical) (machine|host|computer|device)s?\b"
+    r"|\bowner'?s (own )?(hands?|machine|laptop|phone)\b"
+    r"|\bby hand\b|\bon (real )?hardware\b|\bhardware night\b",
+    re.IGNORECASE,
+)
+
+
+def owner_run_criteria(criteria: Sequence[Criterion]) -> tuple[int, ...]:
+    """The numbers of the open criteria only the owner can carry out.
+
+    A criterion whose own words name a second machine, real hardware or the
+    owner's hands cannot be checked inside the delivery's workspace, so the
+    split note names it as an owner-run part of its own. Ticked criteria are
+    already done and never named.
+    """
+    return tuple(c.n for c in criteria if not c.ticked and _OWNER_RUN_WORDS.search(c.text))
+
+
 def _list_criteria(numbers: Sequence[int]) -> str:
     """A small list of criterion numbers as ``1 and 3`` or ``1, 2 and 3``."""
     names = [str(number) for number in numbers]
@@ -1363,14 +1385,13 @@ def flag_split_on_evidence(
         history = endings.get(external_id)
         if not history:
             continue
-        reasons = split_unfinished_reasons(history)
-        if not reasons:
+        if not split_unfinished_reasons(history):
             continue
         number = int(external_id)
-        owner_run: tuple[int, ...] = ()
-        for ending in history:
-            if not ending.finished and ending.owner_run:
-                owner_run = ending.owner_run
+        owner_run = _owner_run_of(board, external_id, history)
+        if owner_run and not history[-1].owner_run:
+            history = [*history[:-1], replace(history[-1], owner_run=owner_run)]
+        reasons = split_unfinished_reasons(history)
         board.add_issue_label(external_id, NEEDS_SPLIT_LABEL)
         board.remove_issue_label(external_id, READY_LABEL)
         status = _write_evidence_ask(
@@ -1378,6 +1399,15 @@ def flag_split_on_evidence(
         )
         flags.append(SplitFlag(external_id=external_id, status=status, reasons=reasons))
     return flags
+
+
+def _owner_run_of(board: CommentBoard, external_id: str, history: Sequence[AttemptEnding]) -> tuple[int, ...]:
+    """The owner-run criteria: the newest the trace named, else the issue's own words."""
+    for ending in reversed(history):
+        if not ending.finished and ending.owner_run:
+            return ending.owner_run
+    form = parse_slice(str(board.read_issue(str(external_id)).get("body") or ""))
+    return owner_run_criteria(form.criteria)
 
 
 def _write_evidence_ask(  # noqa: PLR0913 - the note's facts plus the producer seam
@@ -1732,6 +1762,7 @@ __all__ = [
     "labels_for_new_slice",
     "large_slice_reasons",
     "newest_proposal",
+    "owner_run_criteria",
     "parse_proposal_comment",
     "post_timeout_split_note",
     "proposal_from_dict",
