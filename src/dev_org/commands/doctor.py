@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, service
+from dev_org import cli_shell, cli_view, service, settings
 from dev_org.core import delivery as delivery_core
 from dev_org.core import keep, record
 from dev_org.core import processes as proc
@@ -246,15 +246,15 @@ def _check_identity() -> Row:
     A credential's place is named, never its value (CLI-R24): the row
     says which file lacks what, never what the file holds.
     """
-    app_id = service._read_key("GITHUB_APP_ID")
-    pem = service.PEM_FILE.exists()
+    app_id = settings.read_key("GITHUB_APP_ID")
+    pem = settings.PEM_FILE.exists()
     if app_id and pem:
         return Row("identity", "ok", "dev-org's own GitHub identity: id and key in place")
     missing: list[str] = []
     if not app_id:
-        missing.append(f"GITHUB_APP_ID is missing from {service.KEYS_FILE}")
+        missing.append(f"GITHUB_APP_ID is missing from {settings.KEYS_FILE}")
     if not pem:
-        missing.append(f"the key file is missing: {service.PEM_FILE}")
+        missing.append(f"the key file is missing: {settings.PEM_FILE}")
     return Row(
         "identity",
         "MISSING",
@@ -377,15 +377,15 @@ def _check_model() -> Row:
     names no key; whether it can run is the delivery's refusal, not a matter
     doctor can rule on here.
     """
-    model = service._engine_model()
+    model = settings.engine_model()
     if not model:
         return Row(
             "model",
             "MISSING",
             "no model is set",
-            fix=f"set [project] model in {service.PROJECT_SETTINGS_FILE}",
+            fix=f"set [project] model in {settings.PROJECT_SETTINGS_FILE}",
         )
-    key = service._resolve_engine_key(model)
+    key = settings.resolve_engine_key(model)
     if key is not None and key.reason is not None:
         # The model's provider does not name a usable key; the row is the
         # enough-in-advance answer (ADR-DEV-025, t-GH-436).
@@ -400,15 +400,15 @@ def _check_model() -> Row:
 
 def _check_checks() -> Row:
     """The project's check command: set, so a delivery can run it."""
-    settings = service._project_settings()
-    command = settings.get("checks") or settings.get("check_command")
+    project = settings.project_settings()
+    command = project.get("checks") or project.get("check_command")
     if isinstance(command, str) and command.strip():
         return Row("checks", "ok", "the project's check command is set")
     return Row(
         "checks",
         "MISSING",
         "the project's check command is not set",
-        fix=f"set it in {service.PROJECT_SETTINGS_FILE}",
+        fix=f"set it in {settings.PROJECT_SETTINGS_FILE}",
     )
 
 

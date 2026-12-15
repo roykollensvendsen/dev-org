@@ -7,7 +7,7 @@ import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import service, settings
 from dev_org.cli_shell import unreachable
 from dev_org.core.merge import (
     MergeDecision,
@@ -95,10 +95,10 @@ def _merge_state_store(args: argparse.Namespace) -> MergeStateStore:
 
 def _merge_adapter(repo: str) -> GitHubAdapter | None:
     """A GitHub adapter for the merge surface, or None without app credentials."""
-    app_id = service._read_key("GITHUB_APP_ID")
-    if not app_id or not service.PEM_FILE.exists():
+    app_id = settings.read_key("GITHUB_APP_ID")
+    if not app_id or not settings.PEM_FILE.exists():
         return None
-    adapter: GitHubAdapter = GitHubAdapter(app_id=int(app_id), private_key_path=service.PEM_FILE, repo=repo)
+    adapter: GitHubAdapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
     return adapter
 
 

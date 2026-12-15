@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 
-from dev_org import cli
+from dev_org import cli, settings
 from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.gateway.service import OperationJournal
 
@@ -110,8 +110,8 @@ def _stub_delivery(monkeypatch, tmp_path) -> dict:
     captured: dict = {}
     pem = tmp_path / "dev-org-app.pem"
     pem.write_text("pem")
-    monkeypatch.setattr(cli, "PEM_FILE", pem)
-    monkeypatch.setattr(cli, "_read_key", staticmethod(lambda _name: "1234"))
+    monkeypatch.setattr(settings, "PEM_FILE", pem)
+    monkeypatch.setattr(settings, "read_key", staticmethod(lambda _name: "1234"))
 
     class _Gateway:
         def __init__(self, **_: object) -> None:
@@ -154,7 +154,7 @@ def _stub_delivery(monkeypatch, tmp_path) -> dict:
     monkeypatch.setattr(
         cli,
         "_resolve_engine_key",
-        staticmethod(lambda _model: cli.EngineKey(name="TEST_API_KEY", value="sk-test")),
+        staticmethod(lambda _model: settings.EngineKey(name="TEST_API_KEY", value="sk-test")),
     )
     return captured
 
