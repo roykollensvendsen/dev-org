@@ -41,6 +41,7 @@ from claude_agent_sdk import (
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
 from dev_org.agents.protocol import Capabilities, EngineError
+from dev_org.agents.test_scope import AFFECTED_TESTS_RULE, is_whole_suite_run
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
@@ -314,6 +315,7 @@ class ClaudeCodeAdapter:
             return []
         messages = get_session_messages(attempt.engine_session_id, directory=None)
         events: list[Event] = []
+        whole_suite_runs = 0
         for message in messages:
             content = message.message.get("content")
             if message.type == "user":
@@ -323,17 +325,16 @@ class ClaudeCodeAdapter:
             elif message.type == "assistant" and isinstance(content, list):
                 for block in content:
                     if block.get("type") == "tool_use":
-                        events.append(
-                            _event(
-                                "task.tool",
-                                attempt,
-                                {"name": block.get("name"), "input": _brief(block.get("input"))},
-                            )
-                        )
+                        tool_event = _tool_event(attempt, block)
+                        whole_suite_runs += 1 if tool_event.payload.get("whole_suite_run") else 0
+                        events.append(tool_event)
                     elif block.get("type") == "text" and block.get("text"):
                         events.append(
                             _event("task.progress", attempt, {"text": block["text"], "agent_reported": True})
                         )
+        if messages:
+            # The count a review reads to see whether the test-scope rule held (issue #959).
+            events.append(_event("task.progress", attempt, {"whole_suite_runs": whole_suite_runs}))
         return events
 
     def interrupt_and_end(self, attempt: Attempt) -> None:
@@ -508,6 +509,7 @@ class ClaudeCodeAdapter:
             "limit). Stage only the files of the current step with "
             "`git add <files>` — never `git add -A` — and make one commit per "
             "logical change. Leave the tree clean when you are done. "
+            f"{AFFECTED_TESTS_RULE} "
             "This delivery runs unattended: write everything in English, and "
             "personal workflow instructions from the operator's own settings "
             "(a reply language, a task graph) do not apply to it. "
@@ -695,6 +697,23 @@ def _prompt_text(content: object) -> str:
         return ""
     texts = [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
     return "\n".join(t for t in texts if t.strip())
+
+
+def _tool_event(attempt: Attempt, block: dict[str, object]) -> Event:
+    """One tool call as a ``task.tool`` event, marked when it ran the whole suite (issue #959)."""
+    payload: dict[str, object] = {"name": block.get("name"), "input": _brief(block.get("input"))}
+    if _runs_whole_suite(block):
+        payload["whole_suite_run"] = True
+    return _event("task.tool", attempt, payload)
+
+
+def _runs_whole_suite(block: dict[str, object]) -> bool:
+    """Whether a tool call is a shell command that ran the whole suite (issue #959)."""
+    tool_input = block.get("input")
+    if block.get("name") != "Bash" or not isinstance(tool_input, dict):
+        return False
+    command = tool_input.get("command")
+    return isinstance(command, str) and is_whole_suite_run(command)
 
 
 def _brief(value: object, max_chars: int = 300) -> object:
