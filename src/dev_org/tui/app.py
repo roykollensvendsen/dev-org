@@ -30,6 +30,14 @@ BOARD_BLOCKS = ("running", "checking", "next", "today")
 #: The order of attention on the board: what needs a hand comes first.
 ATTENTION = {"failed": 0, "needs you": 1, "quiet": 2, "partial": 3}
 
+#: The tables each screen's Tab moves between, innermost single tables last.
+SCREEN_TARGETS = {
+    "overview": ("project", "place"),
+    "board": ("issues",),
+    "issue": ("issue",),
+    "session": ("session",),
+}
+
 
 @dataclass(frozen=True)
 class Key:
@@ -42,7 +50,13 @@ class Key:
 
 @dataclass(frozen=True)
 class Top:
-    """Where the operator stands: the level, and the row picked on each level."""
+    """Where the operator stands: the level, the picked rows, the filter and the table.
+
+    ``rows[level]`` is the row picked on that level; ``rows[0]`` is also the
+    row picked on the overview's places table. ``target`` picks which table of
+    the current screen the cursor is on, and the project and place filters
+    narrow the board, both set with the keys the key bar names.
+    """
 
     status: dict[str, object]
     places: dict[str, object]
@@ -50,6 +64,9 @@ class Top:
     rows: tuple[int, ...] = (0, 0, 0, 0)
     note: str = ""
     quit: bool = field(default=False)
+    target: int = 0
+    project_filter: str | None = None
+    place_filter: str | None = None
 
     @property
     def level(self) -> str:
@@ -78,8 +95,33 @@ def project(top: Top) -> str:
     return str(_body(top.status).get("project") or "dev-org")
 
 
+def places_of(top: Top) -> list[str]:
+    """The names of the places work runs on, hub first, as the places doc lists them."""
+    return [str(place.get("name")) for place in _list(_body(top.places).get("places"))]
+
+
+def projects_of(top: Top) -> list[str]:
+    """The projects the status document is about; one today, a list for later."""
+    return [project(top)]
+
+
+def place_of(item: dict[str, object]) -> str:
+    """The place an issue runs on, from its ``where`` node (the places rule)."""
+    where = _dict(item.get("where"))
+    node = where.get("node")
+    # Deferred so the pure draw module never pulls the service stack in at import.
+    from dev_org.commands import places as _places  # noqa: PLC0415
+
+    return _places.where_of(node if isinstance(node, str) else None)
+
+
 def board_items(top: Top) -> list[dict[str, object]]:
-    """Every issue the status document names, needing a hand first, then by block."""
+    """Every issue the status document names, needing a hand first, then by block.
+
+    The project and place filters narrow the list: a project filter keeps only
+    the issues of that project, and a place filter only those running on that
+    place; an issue with no place is hidden under a place filter.
+    """
     blocks = _dict(_body(top.status).get("blocks"))
     seen: dict[object, dict[str, object]] = {}
     for name in BOARD_BLOCKS:
@@ -88,7 +130,12 @@ def board_items(top: Top) -> list[dict[str, object]]:
     for item in _list(_dict(_body(top.status).get("needs_you")).get("items")):
         seen[item.get("issue")] = item
     order = list(seen.values())
-    return sorted(order, key=lambda item: ATTENTION.get(str(item.get("state")), 9))
+    items = sorted(order, key=lambda item: ATTENTION.get(str(item.get("state")), 9))
+    if top.project_filter is not None:
+        items = [item for item in items if project(top) == top.project_filter]
+    if top.place_filter is not None:
+        items = [item for item in items if place_of(item) == top.place_filter]
+    return items
 
 
 def picked_issue(top: Top) -> dict[str, object] | None:
@@ -135,29 +182,99 @@ def keys_of(top: Top) -> list[Key]:
         keys.append(Key("esc", "back", command_of(outer)))
     if top.level in ("overview", "board"):
         keys.append(Key("↑↓", "pick", command_of(top)))
+    if len(SCREEN_TARGETS[top.level]) > 1:
+        keys.append(Key("⇥⇧⇥", "move table", command_of(top)))
+    keys.append(Key("p/P", "project", command_of(top)))
+    keys.append(Key("l/L", "place", command_of(top)))
+    keys.append(Key("0", "clear", command_of(top)))
     keys.append(Key("r", "read again", command_of(top)))
     keys.append(Key("q", "quit", "exit"))
     return keys
 
 
+def _cycle(current: str | None, order: list[str], step: int) -> str | None:
+    """The filter value one step around a list that starts with ``None``."""
+    values: list[str | None] = [None, *order]
+    if current not in values:
+        return None
+    return values[(values.index(current) + step) % len(values)]
+
+
+def _clamp_row(row: int, size: int) -> int:
+    """A row index kept within a table of ``size`` rows, at least row zero."""
+    return max(0, min(row, max(size - 1, 0)))
+
+
+def _move_row(top: Top, key: str) -> Top | None:
+    """The top with the cursor moved on the active table, or None when still.
+
+    Only the move keys move: on the board it moves the picked issue, and on the
+    overview it moves the picked place when the places table is active.
+    """
+    if key not in ("up", "down", "k", "j"):
+        return None
+    step = -1 if key in ("up", "k") else 1
+    if top.level == "board":
+        size = len(board_items(top))
+        row = _clamp_row(top.rows[1] + step, size)
+        return replace(top, rows=_with_row(top.rows, 1, row))
+    if top.level == "overview" and top.target == 1:
+        size = len(_list(_body(top.places).get("places")))
+        row = _clamp_row(top.rows[0] + step, size)
+        return replace(top, rows=_with_row(top.rows, 0, row))
+    return None
+
+
+def _with_row(rows: tuple[int, ...], index: int, row: int) -> tuple[int, ...]:
+    """A rows tuple with one position set."""
+    updated = list(rows)
+    updated[index] = row
+    return tuple(updated)
+
+
+def _press_filter(top: Top, key: str) -> Top | None:
+    """The top with the filter toggled by ``p``/``P``/``l``/``L``/``0``.
+
+    ``p`` and ``P`` step the project filter around, ``l`` and ``L`` the place
+    filter, and ``0`` clears every filter. Returns None for any other key.
+    """
+    if key in ("p", "P"):
+        step = 1 if key == "p" else -1
+        return replace(top, project_filter=_cycle(top.project_filter, projects_of(top), step))
+    if key in ("l", "L"):
+        step = 1 if key == "l" else -1
+        return replace(top, place_filter=_cycle(top.place_filter, places_of(top), step))
+    if key == "0":
+        if top.project_filter is None and top.place_filter is None:
+            return replace(top, note="no filter is on")
+        return replace(top, project_filter=None, place_filter=None, note="filters cleared")
+    return None
+
+
 def press(top: Top, key: str) -> Top:
     """The position after one key; a key the screen does not name changes nothing."""
+    result = top
     if key in ("q", "ctrl-c"):
-        return replace(top, quit=True)
-    if key == "enter" and top.depth < len(LEVELS) - 1:
-        if top.depth == 1 and picked_issue(top) is None:
-            return replace(top, note="no issue on the board to open")
-        return replace(top, depth=top.depth + 1, note="")
-    if key == "esc" and top.depth > 0:
-        return replace(top, depth=top.depth - 1, note="")
-    if key in ("up", "down", "k", "j"):
-        step = -1 if key in ("up", "k") else 1
-        size = len(board_items(top)) if top.level == "board" else 1
-        rows = list(top.rows)
-        rows[top.depth] = max(0, min(rows[top.depth] + step, max(size - 1, 0)))
-        if top.level == "board":
-            return replace(top, rows=tuple(rows))
-    return top
+        result = replace(top, quit=True)
+    elif (moved := _move_row(top, key)) is not None:
+        result = moved
+    elif (filtered := _press_filter(top, key)) is not None:
+        result = filtered
+    elif key == "enter":
+        if top.depth >= len(LEVELS) - 1:
+            result = replace(top, note="nothing to open")
+        elif top.depth == 1 and picked_issue(top) is None:
+            result = replace(top, note="no issue on the board to open")
+        else:
+            result = replace(top, depth=top.depth + 1, note="")
+    elif key == "esc" and top.depth > 0:
+        result = replace(top, depth=top.depth - 1, note="")
+    elif key in ("tab", "shift-tab"):
+        targets = SCREEN_TARGETS[top.level]
+        if len(targets) > 1:
+            step = 1 if key == "tab" else -1
+            result = replace(top, target=(top.target + step) % len(targets), note="")
+    return result
 
 
 # -------------------------------------------------------------- drawing
@@ -248,11 +365,12 @@ def _overview(top: Top, pen: Pen) -> list[str]:
     row = _columns(
         [("● " + project(top), 3), (f"{counts['running']}/{at_once}", 2), (flow, 4), (you, 1)], pen
     )
-    lines.append(pen.lit(row) if pen.colour else row)
+    lines.append(pen.lit(row) if pen.colour and top.target == 0 else row)
     lines.append("")
     lines.append(_section("Places", pen))
     lines.append(_columns([("place", 3), ("lanes busy", 3), ("spent of cap", 4)], pen))
-    for place in _list(_body(top.places).get("places")):
+    places = _list(_body(top.places).get("places"))
+    for index, place in enumerate(places):
         lanes = _dict(place.get("lanes"))
         spend = _dict(place.get("spend"))
         spent = spend.get("spent_usd")
@@ -261,7 +379,8 @@ def _overview(top: Top, pen: Pen) -> list[str]:
             f" of ${float(str(cap)):.0f}" if cap is not None else ""
         )
         busy = f"{lanes.get('busy') or 0}" + (f"/{lanes['at_once']}" if lanes.get("at_once") else "")
-        lines.append(_columns([(str(place.get("name")), 3), (busy, 3), (money, 4)], pen))
+        cells = _columns([(str(place.get("name")), 3), (busy, 3), (money, 4)], pen)
+        lines.append(pen.lit(cells) if pen.colour and top.target == 1 and index == top.rows[0] else cells)
     return lines
 
 
@@ -332,6 +451,17 @@ def key_bar(top: Top, pen: Pen) -> str:
     return _fit("  ".join(key.key for key in keys_of(top)), pen.width)
 
 
+def _filters(top: Top, pen: Pen) -> str:
+    """The filters that are on, or ``0 clears`` when none are."""
+    bits = []
+    if top.project_filter is not None:
+        bits.append(f"p {top.project_filter}")
+    if top.place_filter is not None:
+        bits.append(f"l {top.place_filter}")
+    label = _fit("filter: " + (" · ".join(bits) if bits else "none"), pen.width)
+    return pen.paint(label + _fit("   0 clears", max(1, pen.width - len(label))), "cyan")
+
+
 def draw(top: Top, pen: Pen) -> list[str]:
     """The whole screen, top to bottom: path, summary, the level, command line, key bar."""
     lines = [_path(top, pen), _fit(_summary(top, pen), pen.width * 12), ""]
@@ -339,6 +469,7 @@ def draw(top: Top, pen: Pen) -> list[str]:
     lines.append("")
     if top.note:
         lines.append(_fit(top.note, pen.width))
+    lines.append(_filters(top, pen))
     same = f"= {command_of(top)}"
     lines.append(
         pen.bold(_fit(same, pen.width))

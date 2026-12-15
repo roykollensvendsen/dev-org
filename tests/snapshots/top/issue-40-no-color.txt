@@ -5,5 +5,6 @@
 state    ● running
 detail running
 
+filter: none   0 clears
 = dev-org show 744 (the same on its own)
-enter open  esc back  r read  q quit
+enter  esc  p/P  l/L  0  r  q

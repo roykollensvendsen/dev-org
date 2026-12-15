@@ -28,6 +28,8 @@ if TYPE_CHECKING:
 _KEYS = {
     b"\r": "enter",
     b"\n": "enter",
+    b"\t": "tab",
+    b"\x1b[Z": "shift-tab",
     b"\x1b": "esc",
     b"\x1b[A": "up",
     b"\x1b[B": "down",

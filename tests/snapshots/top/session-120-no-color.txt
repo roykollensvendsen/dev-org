@@ -8,5 +8,6 @@ node     srv-1
 model    opus
 pr       801
 
+filter: none   0 clears
 = dev-org session 744 (the same on its own)
-esc back  r read again  q quit
+esc back  p/P project  l/L place  0 clear  r read again  q quit
