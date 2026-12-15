@@ -50,6 +50,7 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
+from dev_org.core import keep
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core import split as _split
 from dev_org.core.board import (
@@ -1471,19 +1472,28 @@ def _worktree_live(path: str) -> bool:
 
 
 def _remove_worktree(repo: str, path: str) -> None:
-    """Remove a git worktree; best-effort."""
+    """Remove a git worktree, keeping its folder aside first (best-effort).
+
+    The worktree folder dev-org is about to remove is moved whole under the
+    state keep tree (t-GH-873), so a clean-up can never lose the working copy
+    for good; git's registration is then pruned. A folder that cannot be kept
+    is left where it is, never force-removed. Best-effort and idempotent.
+    """
     git = shutil.which("git")
-    if git is None:
-        return
-    try:
-        subprocess.run(  # noqa: S603 - git with our own arguments
-            [git, "-C", repo, "worktree", "remove", path, "--force"],
-            capture_output=True,
-            check=False,
-            timeout=30,
-        )
-    except OSError:
-        return
+    worktree = pathlib.Path(path)
+    state = forms.state_dir()
+    if git is not None and worktree.is_dir():
+        try:
+            keep.move_folder_aside(worktree, state)
+            subprocess.run(  # noqa: S603 - git with our own arguments
+                [git, "-C", repo, "worktree", "prune"],
+                capture_output=True,
+                check=False,
+                timeout=30,
+            )
+            keep.purge_expired(state)
+        except OSError:
+            return
 
 
 #: Where the kernel shows every process. A test points this at a made-up tree.
