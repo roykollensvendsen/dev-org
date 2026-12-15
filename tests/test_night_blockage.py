@@ -55,6 +55,11 @@ def run_check(tmp_path: pathlib.Path, env_extra: dict[str, str]) -> subprocess.C
         "NIGHT_WATCH_LOG": str(log_file),
         "PATH": "/usr/bin:/bin",
     }
+    # A test never relies on the machine's own processes: without this a live
+    # delivery session matching the worktrees' issue (from a parallel test or
+    # the rig) hid an aborted worktree, so the check wrongly declared healthy
+    # and failed only in a parallel shuffled run (t-GH-836).
+    env.setdefault("LIVE_ISSUE_TAGS", "")
     return subprocess.run(
         ["bash", str(SCRIPT)],
         env=env,
@@ -186,7 +191,10 @@ def test_a_dirty_worktree_with_a_live_delivery_is_not_a_blockage(tmp_path: pathl
         stderr=subprocess.DEVNULL,
     )
     try:
-        result = run_check(tmp_path, {"LOOP_EVENTS": str(trace), "WORKTREES": str(worktrees)})
+        result = run_check(
+            tmp_path,
+            {"LOOP_EVENTS": str(trace), "WORKTREES": str(worktrees), "LIVE_ISSUE_TAGS": "t-GH-7"},
+        )
     finally:
         live.terminate()
         live.wait()
@@ -539,6 +547,10 @@ def run_rescue(tmp_path: pathlib.Path, *, healthy: bool) -> subprocess.Completed
         # Dry run: the rescue lists the machine's real watch processes, so
         # without this a test run retired the operator's live watch.
         "NIGHT_KILL": "0",
+        # A test never relies on the machine's own processes: a live delivery
+        # session matching t-GH-7 (from a parallel test or the rig) hid the
+        # aborted worktree and made the rescue clear a kept notice (t-GH-836).
+        "LIVE_ISSUE_TAGS": "",
     }
     if not healthy:
         # A still-blocked state (an aborted worktree) the check keeps noticing.

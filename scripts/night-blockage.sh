@@ -34,6 +34,13 @@ DISK_FREE_BYTES="${BLOCKED_DISK_FREE_BYTES:-}"
 #: How many consecutive recent deliveries, all failing, before it is a grind
 #: rather than a normal mixed stream.
 GRIND_WINDOW="${GRIND_WINDOW:-30}"
+#: Test hook: issue tags a live delivery session is known to hold, whitespace-
+#: separated and each tagged exactly as the worktrees name it (e.g. "t-GH-383").
+#: Setting it (to any value, including empty) fixes the live-set, so a test
+#: decides deterministically whether a dirty worktree is an in-flight delivery
+#: or an aborted one, regardless of what else runs on the machine (t-GH-836).
+#: Unset, the machine's own processes are scanned as production expects.
+LIVE_ISSUE_TAGS="${LIVE_ISSUE_TAGS:-}"
 
 log() {
     printf '%s %s\n' "$(date '+%H:%M:%S')" "blockage-check: $*" >>"$LOG"
@@ -94,10 +101,22 @@ check() {
                 # work, not a blockage.
                 name=$(basename "$wt")            # devorg-t-GH-383-fix
                 issue_tag="${name%-fix}"          # devorg-t-GH-383
-                # Match the whole issue number: "t-GH-7" must not match a
-                # live session of t-GH-754.
-                if ! pgrep -f "t-${issue_tag#devorg-t-}([^0-9]|$)" >/dev/null 2>&1; then
-                    aborted_count=$((aborted_count + 1))
+                live_issue="${issue_tag#devorg-}"  # t-GH-383
+                if [ "${LIVE_ISSUE_TAGS+x}" = x ]; then
+                    # A test pins the live-set; its value (even empty) is the
+                    # whole truth. The worktree is aborted when its issue is not
+                    # among the tags a live session holds.
+                    live_session=0
+                    for tag in $LIVE_ISSUE_TAGS; do
+                        [ "$tag" = "$live_issue" ] && live_session=1
+                    done
+                    [ "$live_session" = 0 ] && aborted_count=$((aborted_count + 1))
+                else
+                    # Match the whole issue number: "t-GH-7" must not match a
+                    # live session of t-GH-754.
+                    if ! pgrep -f "t-${issue_tag#devorg-t-}([^0-9]|$)" >/dev/null 2>&1; then
+                        aborted_count=$((aborted_count + 1))
+                    fi
                 fi
             fi
         done
