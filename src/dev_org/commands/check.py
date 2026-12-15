@@ -51,7 +51,14 @@ def check(args: argparse.Namespace) -> int:
         # The suite runs in parallel on half the machine's cores (#837), so two
         # deliveries side by side share it; serial, it took 13-15 of a
         # delivery's 30 minutes. DEVORG_TEST_WORKERS overrides the count.
-        gates.append(f"mkdir -p .devorg && uv run pytest -q -n {_test_workers()} --junitxml={_JUNIT_XML}")
+        # CI splits the suite into a fixed number of duration-balanced groups
+        # (pytest-split, #839): when DEVORG_TEST_SPLITS and DEVORG_TEST_GROUP
+        # name a group, the gate runs only that group's share of the tests, so
+        # an aggregate check can still run the whole suite across the jobs.
+        gates.append(
+            "mkdir -p .devorg && uv run pytest -q "
+            f"-n {_test_workers()} {_split_args()} --junitxml={_JUNIT_XML}"
+        )
     trace = service.CONFIG_DIR / "follow.jsonl"
     backup: pathlib.Path | None = None
     had_trace = trace.exists()
@@ -133,3 +140,20 @@ def _test_workers() -> int:
     if named.isdigit() and int(named) > 0:
         return int(named)
     return max(1, (os.cpu_count() or 2) // 2)
+
+
+def _split_args() -> str:
+    """pytest-split's group selection, or nothing when no group is named.
+
+    CI runs the whole suite across a fixed number of jobs behind one aggregate
+    check (#839); each job names a group with DEVORG_TEST_SPLITS and
+    DEVORG_TEST_GROUP, so a job runs only its share of the tests by their
+    measured durations. Both must be set and the group must lie within the
+    splits; a nonsensical pair is ignored, which runs the whole suite and so
+    never silently drops a test the way a half-applied split would.
+    """
+    splits = os.environ.get("DEVORG_TEST_SPLITS", "").strip()
+    group = os.environ.get("DEVORG_TEST_GROUP", "").strip()
+    if splits.isdigit() and group.isdigit() and int(splits) > 0 and 1 <= int(group) <= int(splits):
+        return f"--splits {splits} --group {group}"
+    return ""
