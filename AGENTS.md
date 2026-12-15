@@ -60,6 +60,10 @@ violation is a red test, not a review comment.
 - **A new abstraction needs a documented need and real consumers**
   (specification 3.3): do not create a port, service, or adapter for one
   hypothetical user.
+- **Every path dev-org keeps is defined once, in `dev_org.state.forms`**
+  (GEN-R37): take a folder from `forms.state_dir()`/`forms.config_dir()`
+  rather than working it out from `Path.home()` or an `XDG_*` folder.
+  `tests/test_architecture_folders.py` fails a module that builds one itself.
 
 Ask these questions before every change, and stop if any answer is unclear:
 
