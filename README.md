@@ -157,14 +157,16 @@ the last 5 of 43 entries; for all of them:
 ```
 
 
-`dev-org init` is the engine-independent startup operation described in the
-specification; it is not implemented yet:
+`dev-org init --hub <owner/name>` sets a machine up as the hub for one
+project, with its own log store and a second copy of that log (ADR-DEV-030,
+DEL-R60). Called with no flag, `init` refuses at once with the one built
+path:
 
 ```console
 $ dev-org init
-error: "init" is not built yet
-  why:  the specification names it; this generation does not have it
-  next: dev-org --help
+error: init needs --hub <project>
+  why:  this generation's init is the one way to set a project hub up
+  next: dev-org init --hub <owner/name>
 ```
 
 `dev-org deliver` runs one live delivery: it takes a real issue, has the

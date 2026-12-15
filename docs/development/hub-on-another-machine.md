@@ -12,7 +12,8 @@ off, because a project's hub lives on a machine the owner chose.
 
 ## What one command sets up
 
-```console
+<!-- not run: running it writes a hub manifest into the reader's own config and names a real project -->
+```text
 $ dev-org init --hub <owner/name>
 hub for <owner/name> ready: log .../state/dev-org/log, copy .../state/dev-org/log-replica
 ```
@@ -47,7 +48,8 @@ reconstruct run retries from whatever the copy already holds.
 
 ## Reconstructing from the copy
 
-```console
+<!-- not run: it needs a hub set up first, and the log it rebuilds differs per machine -->
+```text
 $ dev-org reconstruct
 dev-org reconstruct: rebuilt the hub's log from its copy (N records)
 ```
