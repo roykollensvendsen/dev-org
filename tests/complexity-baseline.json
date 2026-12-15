@@ -12,11 +12,15 @@
     "off": 0
   },
   "src/dev_org/agents/acp_adapter.py": {
-    "lines": 1515,
+    "lines": 1517,
+    "off": 0
+  },
+  "src/dev_org/agents/brief.py": {
+    "lines": 24,
     "off": 0
   },
   "src/dev_org/agents/claude_code.py": {
-    "lines": 790,
+    "lines": 792,
     "off": 1
   },
   "src/dev_org/agents/codex_adapter.py": {
@@ -340,8 +344,8 @@
     "off": 0
   },
   "src/dev_org/core/delivery.py": {
-    "lines": 4468,
-    "off": 9
+    "lines": 4614,
+    "off": 10
   },
   "src/dev_org/core/epic.py": {
     "lines": 344,
