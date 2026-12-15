@@ -77,6 +77,12 @@ DEFAULT_SHADOW_ROUNDS = 3
 RiskClass = Literal["low", "medium", "high"]
 RISK_ORDER: dict[str, int] = {"low": 0, "medium": 1, "high": 2}
 
+#: Every action a merge decision can carry, the repair actions of t-GH-868
+#: included, so the decision's literal names every way a pass can end.
+DecisionAction = Literal[
+    "arm", "would_arm", "wait", "skip", "release", "disabled", "regenerate", "close_removed"
+]
+
 #: Labels that mark a change high risk when the risk classifier (t-GH-262) is
 #: not available to the caller. This is a fallback for the merge input, not a
 #: competing classifier: the caller may supply any decided class.
@@ -335,10 +341,12 @@ def stale_draft_bound_from_env() -> int:
 class MergeDecision:
     """The outcome of one merge evaluation."""
 
-    action: Literal["arm", "would_arm", "wait", "skip", "release", "disabled"]
+    #: How this pass answered: the arming/looking/waiting kinds GIT-R26 names,
+    #: the release backstop's ``release``, and the two conflict repairs of
+    #: t-GH-868 (``regenerate`` and ``close_removed``).
+    action: DecisionAction
     reason: str
     pr: str | None = None
-
     @property
     def armed(self) -> bool:
         """Whether this decision armed auto-merge."""
@@ -521,6 +529,151 @@ class MergeGateway(Protocol):
         knows only this contract (ADR-DEV-011/012).
         """
         ...
+
+
+#: The files a script generates and the command that regenerates them, so a
+#: conflict in one can be repaired by taking main's version and running the
+#: script again instead of resolving by hand (t-GH-868 AC1). ``spec/README.md``
+#: holds the rule counts that ``scripts/spec_pages.py`` rewrites. A file
+#: listed here is machine-owned: a person's resolution of it is never needed.
+GENERATED_FILES: Mapping[str, str] = {
+    "spec/README.md": "python scripts/spec_pages.py --write",
+}
+
+
+@dataclass(frozen=True)
+class ConflictKind:
+    """How the conflict under test is repaired, decided by :func:`classify_conflict`.
+
+    ``action`` is one of the three behaviours of t-GH-868: ``regenerate`` when
+    the conflict is only in files a script generates, ``close_removed`` when it
+    touches code main removed or renamed (no hand resolution can save it), and
+    ``pass_over`` when it reaches hand-written code -- which is out of scope and
+    stays a fresh delivery. ``paths`` names the conflicted files behind the
+    decision and ``reason`` is one plain sentence for the trace.
+    """
+
+    action: Literal["regenerate", "close_removed", "pass_over"]
+    paths: tuple[str, ...] = ()
+    reason: str = ""
+
+
+def classify_conflict(
+    *,
+    conflicting: tuple[str, ...],
+    generated: tuple[str, ...] = (),
+    removed: tuple[str, ...] = (),
+) -> ConflictKind:
+    """Decide how a conflicted pull request is repaired from its conflicted paths.
+
+    The repair is deterministic policy, not a model opinion (t-GH-868). A
+    conflict that reaches hand-written code is never resolved by dev-org: it
+    stays a fresh delivery (the ``pass_over`` off-scope rule). When nothing
+    hand-written conflicts, a conflict touching code main removed or renamed is
+    closed under a partial tag -- no resolution can save it -- and a conflict
+    only in files a script generates is repaired by running the script again.
+    ``conflicting`` is every path the rebase could not merge (the other three
+    names are overlapping views of it), ``generated`` the subset that a script
+    generates, ``removed`` the subset that main no longer carries.
+    """
+    handed = tuple(path for path in conflicting if path not in generated)
+    if any(path not in removed for path in handed):
+        return ConflictKind(
+            "pass_over",
+            paths=conflicting,
+            reason="a conflict that reaches hand-written code stays a fresh delivery",
+        )
+    if removed:
+        return ConflictKind(
+            "close_removed",
+            paths=removed,
+            reason=(
+                "a conflict touching code main removed cannot be resolved; "
+                "the PR is closed and the work tagged"
+            ),
+        )
+    if generated:
+        return ConflictKind(
+            "regenerate",
+            paths=generated,
+            reason="the conflict is only in files a script generates, which are regenerated from main",
+        )
+    return ConflictKind(
+        "pass_over",
+        paths=conflicting,
+        reason="a conflict whose paths cannot be classified is passed over for a person",
+    )
+
+
+#: The conflict actions of t-GH-868 that the core may hand a capable gateway.
+#: A ``regenerate`` action repairs the branch on origin; a ``close_removed``
+#: action preserves the head and releases the issue. A gateway without these
+#: leaves every conflicted PR for a person, exactly as the loop did before.
+_CONFLICT_ACTIONS = frozenset({"regenerate", "close_removed"})
+
+
+@runtime_checkable
+class ConflictResolutionGateway(Protocol):
+    """What resolving a merge-conflicted own PR needs from the gateway (t-GH-868).
+
+    Separate from ``MergeGateway``: resolving a conflict is a different mandate
+    from arming a merge. The gateway owns the git and GitHub work -- reading
+    which paths conflict, running a regenerating script against a real checkout,
+    tagging a preserved head and closing a PR. The core decides only the kind of
+    repair (:func:`classify_conflict`) from the facts the gateway reports, so
+    it knows the contract, never how the adapter works (ADR-DEV-011/012).
+    """
+
+    def pr_conflict(self, *, pr: str) -> Mapping[str, object] | None:
+        """The conflicted paths of a dirty PR, or None when unreadable.
+
+        The ``conflicting`` view is every path that could conflict, ``generated``
+        the subset a script generates and ``removed`` the subset main no longer
+        carries, so the core can decide the repair.
+        """
+        ...
+
+    def regenerate_conflict_pr(
+        self, *, pr: str, branch: str, paths: tuple[str, ...], commands: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        """Take main's version of the generated paths, rerun their scripts, push.
+
+        Returns the regenerated paths the trace can name.
+        """
+        ...
+
+    def close_removed_code_pr(
+        self, *, pr: str, branch: str, head_sha: str, issue: str, removed: tuple[str, ...]
+    ) -> str:
+        """Preserve the head under a partial tag, comment, close, and release.
+
+        Returns the tag name.
+        """
+        ...
+
+
+def _conflict_commands(paths: tuple[str, ...]) -> tuple[str, ...]:
+    """The distinct regenerating command for each generated path, in order."""
+    seen: list[str] = []
+    for path in paths:
+        command = GENERATED_FILES.get(path)
+        if command and command not in seen:
+            seen.append(command)
+    return tuple(seen)
+
+
+def _conflict_facts(facts: Mapping[str, object]) -> dict[str, tuple[str, ...]]:
+    """Shape a gateway's conflict report into the classifier's three path views.
+
+    The gateway reports the conflicted paths plus, where it can tell, the subset
+    a script generates and the subset main removed or renamed. A view that is
+    absent or unreadable reads empty, so the classifier judges only what the
+    gateway knew (the ``conflicting`` view always carries every conflicted path).
+    """
+    return {
+        name: tuple(str(path) for path in _as_sequence(facts.get(name)) if str(path))
+        for name in ("conflicting", "generated", "removed")
+    }
 
 
 def make_merge_policy() -> PolicyEngine:
@@ -787,7 +940,7 @@ class MergeService:
             self.store.save(self.state)
             return decision
 
-    def _run_once(  # noqa: C901 - the one-at-a-time state machine is a flat checklist
+    def _run_once(  # noqa: C901, PLR0911, PLR0912 - the one-at-a-time state machine is a flat checklist
         self, prs: Sequence[PullRequest | Mapping[str, object]] | None
     ) -> MergeDecision:
         """The serialized body of one pass."""
@@ -825,6 +978,18 @@ class MergeService:
             released = self._perform_release(pr, decision)
             if released.action == "release":
                 return released
+
+        # A conflicted own PR is not armed either, but it need not be left for a
+        # person either (t-GH-868): the pass classifies each dirty PR's conflict
+        # and, when a capable gateway can repair it, repairs one per pass before
+        # any candidate is armed -- regenerating a conflict that is only in files
+        # a script generates, or closing under a partial tag one that touches
+        # code main removed. A repair that fails is recorded and passed over, so
+        # it never holds the next repair or the arming below on every later pass.
+        for pr, decision in decisions:
+            repair = self._tend_conflict(pr, decision)
+            if repair is not None and repair.action != "skip":
+                return repair
 
         # A candidate whose branch update is refused (GitHub refuses the app's
         # update of a branch that changes a workflow file, PR #735 on 12.12)
@@ -1281,6 +1446,135 @@ class MergeService:
         )
         return MergeDecision("release", message, pr.number)
 
+    @property
+    def _can_resolve_conflict(self) -> bool:
+        """Whether the gateway can classify and repair a merge-conflicted PR.
+
+        Resolving a conflict is git and GitHub work, so it is possible only when
+        the gateway exposes the ``ConflictResolutionGateway`` surface. A gateway
+        without it cannot repair a conflict, and every conflicted PR is passed
+        over for a person, exactly as the loop did before (ADR-DEV-012).
+        """
+        return isinstance(self.gateway, ConflictResolutionGateway)
+
+    def _tend_conflict(self, pr: PullRequest, _decision: MergeDecision) -> MergeDecision | None:
+        """Repair one conflicted own PR, or None when there is nothing to repair.
+
+        Only a dirty (rebase-conflicted) PR that is dev-org's own delivery can
+        be repaired, and only a ready (non-partial) PR is considered -- a draft
+        or partial PR's staleness is the release backstop's business, not this.
+        Returns None when the PR is not a repair candidate, a ``skip`` decision
+        when the gateway lacks the surface or its facts cannot be read or the
+        conflict falls outside the automatic repairs, and the one repair
+        decision of t-GH-868 when it is within them.
+        """
+        if pr.draft or pr.is_partial:
+            return None
+        if not pr.is_own or not self._can_resolve_conflict:
+            return None
+        status = self._merge_status(pr)
+        if status is None or not status.stuck or "conflict" not in status.stuck:
+            return None
+        return self._perform_conflict(pr)
+
+    def _perform_conflict(self, pr: PullRequest) -> MergeDecision:
+        """Classify a conflicted PR's conflict and repair it through the gateway.
+
+        The repair is decided once by :func:`classify_conflict` from the conflicted
+        paths the gateway reports, then performed by one gateway call, and the
+        result -- the regenerated paths or the preservation tag -- is recorded on
+        the trace with the issue the delivery branch names. A gateway that cannot
+        read the facts, or a conflict that reaches hand-written code, is passed
+        over for a person, never repaired; a repair that fails is recorded and
+        passed over so it never holds the pass.
+        """
+        issue = _issue_number_from_branch(pr.branch)
+        try:
+            facts = self._call_gateway("pr_conflict", pr=pr.number)
+        except Exception as error:  # noqa: BLE001 - an unreadable conflict is passed over
+            message = f"conflict of PR #{pr.number} cannot be read: {error}"
+            self.state.last_action = message
+            self._record("merge.conflict_unreadable", {"pr": pr.number}, message)
+            return MergeDecision("skip", message, pr.number)
+        if not isinstance(facts, Mapping):
+            return MergeDecision(
+                "skip",
+                f"the conflict of PR #{pr.number} cannot be classified; passed over for a person",
+                pr.number,
+            )
+        conflict = _conflict_facts(facts)
+        kind = classify_conflict(**conflict)
+        if kind.action not in _CONFLICT_ACTIONS:
+            return MergeDecision(
+                "skip",
+                f"PR #{pr.number}: {kind.reason}",
+                pr.number,
+            )
+        try:
+            if kind.action == "regenerate":
+                commands = _conflict_commands(kind.paths)
+                regenerated = self._call_gateway(
+                    "regenerate_conflict_pr",
+                    pr=pr.number,
+                    branch=pr.branch,
+                    paths=kind.paths,
+                    commands=commands,
+                )
+                regenerated_paths = tuple(
+                    str(path)
+                    for path in (
+                        regenerated
+                        if isinstance(regenerated, (list, tuple, frozenset, set))
+                        else ()
+                    )
+                )
+                message = (
+                    f"regenerated the machine-written conflict of PR #{pr.number} for issue "
+                    f"#{issue}: took main's version and reran the script for "
+                    + (", ".join(regenerated_paths) if regenerated_paths else "the generated files")
+                )
+                event = "merge.conflict_regenerated"
+                payload: dict[str, object] = {
+                    "pr": pr.number,
+                    "branch": pr.branch,
+                    "issue": issue,
+                    "paths": list(regenerated_paths) if regenerated_paths else list(kind.paths),
+                }
+            else:
+                tag = self._call_gateway(
+                    "close_removed_code_pr",
+                    pr=pr.number,
+                    branch=pr.branch,
+                    head_sha=pr.head_sha,
+                    issue=issue,
+                    removed=kind.paths,
+                )
+                tag_name = str(tag or "")
+                message = (
+                    f"closed PR #{pr.number} for issue #{issue} because its conflict "
+                    f"touches code main removed ({', '.join(kind.paths)}); the head is "
+                    f"preserved as {tag_name or '<no tag>'} and the issue is delivered again from main"
+                )
+                event = "merge.conflict_closed_removed"
+                payload = {
+                    "pr": pr.number,
+                    "branch": pr.branch,
+                    "issue": issue,
+                    "removed": list(kind.paths),
+                    "tag": tag_name,
+                }
+        except Exception as error:  # noqa: BLE001 - a failed repair is recorded and passed over
+            message = f"cannot resolve the conflict of PR #{pr.number}: {error}"
+            self.state.last_action = message
+            self._record("merge.conflict_failed", {"pr": pr.number}, message)
+            return MergeDecision("skip", message, pr.number)
+        self.state.last_action = message
+        self._record(event, payload, message)
+        # ``kind.action`` is one of the two repair actions here -- the classifier
+        # passed over every other kind before this point -- so it is a legal
+        # decision action even though the classifier's own literal is wider.
+        return MergeDecision(cast("DecisionAction", kind.action), message, pr.number)
+
     def _call_gateway(self, name: str, **kwargs: object) -> object:
         """Call a gateway method, passing only the keyword arguments it accepts."""
         method = getattr(self.gateway, name)
@@ -1429,11 +1723,14 @@ def _string_map(value: object) -> dict[str, str]:
 __all__ = [
     "DEFAULT_SHADOW_ROUNDS",
     "DEFAULT_STATE_PATH",
+    "GENERATED_FILES",
     "HIGH_RISK_LABELS",
     "IMPLEMENTER_IDENTITIES",
     "MERGE_IDENTITY",
     "PARTIAL_LABELS",
     "RISK_ORDER",
+    "ConflictKind",
+    "ConflictResolutionGateway",
     "MergeDecision",
     "MergeGateway",
     "MergePolicy",
@@ -1443,6 +1740,7 @@ __all__ = [
     "MergedPullRequest",
     "PullRequest",
     "RiskClass",
+    "classify_conflict",
     "higher_risk",
     "make_merge_policy",
     "pull_request_from_mapping",
