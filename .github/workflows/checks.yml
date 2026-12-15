@@ -271,6 +271,12 @@ jobs:
     # or on a push to main; a docs-only change skips it entirely and the
     # aggregate job below runs the few document-reading tests instead.
     if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
+    # The top-level permissions grant only contents read; this job also uploads
+    # each group's coverage as an artifact, which needs write on actions. The
+    # write reaches only the run's own artifact store, never the repository.
+    permissions:
+      contents: read
+      actions: write
     strategy:
       fail-fast: false           # one group failing should not hide the others
       matrix:
@@ -335,14 +341,27 @@ jobs:
         # split count is the same number the planning job fed the matrix, so a
         # group always lies within it. The suite still runs shuffled and
         # parallel within the group (the `-p randomly` and `-n auto`
-        # additions), and the seed is printed for a replay. Coverage is dropped
-        # here because per-group coverage is partial and meaningless until the
-        # runs are combined (slice 4).
+        # additions), and the seed is printed for a replay. Every group also
+        # collects coverage (`--cov`), and `--cov-report=` keeps the partial,
+        # meaningless per-group figure off each group's log; each group's
+        # `.coverage` is uploaded below and the aggregate job combines them and
+        # prints the whole-suite total (slice 4).
         env:
-          PYTEST_ADDOPTS: -p no:cacheprovider --strict-markers -n auto -p randomly
+          PYTEST_ADDOPTS: -p no:cacheprovider --strict-markers -n auto -p randomly --cov --cov-report=
           DEVORG_TEST_SPLITS: ${{ needs.groups.outputs.count }}
           DEVORG_TEST_GROUP: ${{ matrix.group }}
         run: uv run dev-org check
+      - name: Keep this group's coverage for the combine
+        # Artifact names are unique per matrix leg (each group uploads under
+        # its own name), so the aggregate can download them all by pattern and
+        # merge the parts into one whole-suite figure. No `if-no-files-found`
+        # error here: a group that ran no tests uploads nothing, and a missing
+        # data file is caught downstream, by the combine job failing on it.
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: coverage-${{ matrix.group }}
+          path: .coverage
 
   # The aggregate gate: branch protection and the night watch wait on this one
   # name, so a change is admitted only when every group ran and passed. It
@@ -355,6 +374,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [changes, groups, checks]
+    # Downloading the coverage artifacts each group uploaded needs read on
+    # actions; the top-level permission grants only contents read.
+    permissions:
+      contents: read
+      actions: read
     # `always()` (not the default) so a failed or cancelled group does not just
     # skip this job: skipping would report nothing, and the required-check
     # page treats that as passing. It must run and turn red instead.
@@ -411,3 +435,20 @@ jobs:
         env:
           CI_GROUP_COUNT: ${{ needs.groups.outputs.count }}
         run: uv run python scripts/ci_replay_check.py
+      # Coverage must again cover the whole suite (slice 4): no single group sees
+      # the whole code, so this job downloads every group's coverage file and
+      # combines them, then prints the total. The download is scoped to the code
+      # path, exactly like the replay check above, because a docs-only change
+      # never runs the group jobs and so uploads no coverage to combine.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.changes.outputs.code == 'true'
+        with:
+          pattern: coverage-*
+          path: coverage-artifacts
+          # Each artifact stays in its own directory (no merge-multiple), so a
+          # `.coverage` of one group never overwrites another's before combine.
+      - name: Combine the groups into one whole-suite coverage total
+        if: needs.changes.outputs.code == 'true'
+        env:
+          CI_COVERAGE_ARTIFACTS_DIR: coverage-artifacts
+        run: uv run python scripts/ci_coverage.py
