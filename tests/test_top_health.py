@@ -21,8 +21,8 @@ from pathlib import Path
 import pytest
 
 from dev_org import cli_view
-from dev_org.commands import top as top_command
 from dev_org.tui import app, health
+from dev_org.tui import command as top_command
 
 SNAPSHOTS = Path(__file__).parent / "snapshots" / "top"
 WIDTHS = (80, 120)
