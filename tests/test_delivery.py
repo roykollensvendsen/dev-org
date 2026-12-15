@@ -3345,7 +3345,7 @@ def test_the_git_e10_leftover_message_passes_the_message_table_with_trailers() -
     """
     body = (
         "chore: Keep unfinished work on orders export\n\n"
-        "Attempt 1 on issue #16 ran out of its 30 minutes, and the engine had\n"
+        "Attempt 1 on issue #16 stopped so that the local checks could run, and the engine had\n"
         "not committed 2 files it changed. dev-org kept them here as they\n"
         "were, so that the work is not lost.\n\n"
         "dev-org wrote this message; no model did. The local checks run after\n"
