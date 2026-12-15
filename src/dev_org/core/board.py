@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,
+    PARTIAL_LABEL,
     READY_LABEL,
     TYPE_EPIC_LABEL,
     priority_label,
@@ -129,10 +130,23 @@ def issues_held_by_open_prs(
     held: set[str] = set()
     for pr in prs:
         number = branch_issue(str(pr.get("headRefName") or ""))
-        if number:
+        if number and not _kept_for_retry(pr):
             held.add(number)
         held |= closed_by_body(str(pr.get("body") or ""))
     return frozenset(held)
+
+
+def _kept_for_retry(pr: collections.abc.Mapping[str, object]) -> bool:
+    """Whether an open draft waits for its issue's retry rather than holding it.
+
+    A draft whose checks failed carries ``partial`` alone (no split or human
+    wait) and stays open so the next attempt continues it (issue #942): its
+    own issue stays pickable.
+    """
+    raw = pr.get("labels")
+    items = raw if isinstance(raw, list) else []
+    names = {str(item.get("name")) if isinstance(item, dict) else str(item) for item in items}
+    return bool(pr.get("isDraft")) and names == {PARTIAL_LABEL}
 
 
 def open_dependencies(issue: BoardIssue) -> frozenset[str]:
