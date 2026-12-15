@@ -41,10 +41,12 @@ from zoneinfo import ZoneInfo
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.core.comments import render_done_comment
+from dev_org.core.labels import NEEDS_RETRY_LABEL as LABEL_NEEDS_RETRY
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
 from dev_org.core.labels import READY_LABEL as LABEL_READY
 from dev_org.core.lifecycle import (
+    OUTCOME_FAILED,
     OUTCOME_PARTIAL,
     OUTCOME_STOPPED,
     AttemptOutcome,
@@ -224,6 +226,14 @@ ISSUE_CLOSED_STATE = "closed"
 #: after the work is preserved, so an exhausted retry leaves the draft open and
 #: the head on its branch.
 PARTIAL_RELEASE_ATTEMPTS = 3
+
+#: How many failed checks in a row an issue's draft is retained for, before it is
+#: released with a ``partial/`` tag and marked ``needs:split`` (t-GH-863, AC3).
+#: A draft that failed its checks is kept open on its branch so the next attempt
+#: continues the same pull request, and only this many failures in a row prove
+#: it cannot be fixed by retry. After the bound the issue splits exactly as a
+#: budget expiry does today.
+RETRY_ATTEMPTS_BEFORE_RELEASE = 3
 
 #: How long the core sleeps between partial-release attempts (t-GH-606). A short
 #: bounded pause lets a flaky network or API answer clear before the next try,
@@ -1257,21 +1267,39 @@ class DeliveryRunner:
         # gateway without the release operation, or a failed release, logs the
         # partial and still returns the delivery (the merge gate holds the
         # release as the backstop, so the issue still gets released there).
+        #
+        # A draft that failed its local checks is a different kind of draft
+        # (t-GH-863, ADR-DEV-033b): it only needs a fix, so on its first two
+        # failed attempts it is kept open on its own branch and the issue is
+        # re-picked to continue the same pull request, instead of being
+        # released and rewritten from nothing. Only the third failed attempt
+        # in a row -- or a branch that could not be brought up to date with
+        # main -- releases it like a terminal budget expiry.
+        retained_for_retry = False
         if draft:
-            self._release_partial_if_capable(
+            if self._retain_failed_check_draft(
                 external_id=external_id,
-                pr=pr_number,
-                branch=branch,
-                head_sha=verified_head,
+                outcome=outcome,
                 task=task,
                 attempt=attempt,
-            )
-            if outcome.kind == OUTCOME_PARTIAL:
-                self._mark_waiting_for_split(
+                branch=branch,
+            ):
+                retained_for_retry = True
+            else:
+                self._release_partial_if_capable(
                     external_id=external_id,
+                    pr=pr_number,
+                    branch=branch,
+                    head_sha=verified_head,
                     task=task,
                     attempt=attempt,
                 )
+                if outcome.kind == OUTCOME_PARTIAL:
+                    self._mark_waiting_for_split(
+                        external_id=external_id,
+                        task=task,
+                        attempt=attempt,
+                    )
         return {
             "task_id": task.id,
             "external_id": external_id,
@@ -1283,6 +1311,8 @@ class DeliveryRunner:
             "draft": bool(draft),
             "outcome": outcome.kind,
             "complete": outcome.complete,
+            "retained_for_retry": retained_for_retry,
+            "checks_failed": bool(outcome.checks_failed),
         }
 
     def take_out_of_draft(self, *, pr: str, outcome: AttemptOutcome) -> bool:
@@ -1457,6 +1487,105 @@ class DeliveryRunner:
                 "payload": {"label": LABEL_NEEDS_SPLIT},
             }
         )
+
+    def _retain_failed_check_draft(
+        self,
+        *,
+        external_id: str,
+        outcome: AttemptOutcome,
+        task: Task,
+        attempt: Attempt,
+        branch: str,
+    ) -> bool:
+        """Whether a draft that failed its checks is kept open for a retry.
+
+        A failed local check (t-GH-863, AC1/AC3) does not mean the work must
+        be thrown away: the draft's committed work can be fixed on its own
+        branch, so on the first attempts it is kept open and the issue is
+        re-picked to continue the same pull request, instead of being closed
+        and rewritten from nothing. It is only released -- preserved as a
+        ``partial/`` tag and marked ``needs:split`` -- when the issue has hit
+        :data:`RETRY_ATTEMPTS_BEFORE_RELEASE` failed attempts in a row, or
+        when the branch could not be brought up to date with main (the catch-up
+        already keeps that work and restarts the branch from main, so a fresh
+        pull request starts there).
+
+        The attempt count is durable, read off the issue itself: each time a
+        failed-check draft is kept, dev-org adds the issue's ``needs:retry``
+        label, so a retry that sees the label already set knows an earlier
+        attempt kept its draft and counts it. The first kept draft (no label
+        yet) counts one, and the issue is released on the third kept draft in
+        a row. A ``needs:split`` issue is never retained here, because a split
+        is a different, terminal decision.
+
+        Returns True when the draft is retained; False when it should follow
+        the terminal release path. Best-effort and anonymous (ADR-DEV-012):
+        a gateway without the issue-label operation leaves the issue to the
+        merge gate's release backstop, and never makes the delivery fail.
+        """
+        if outcome.kind != OUTCOME_FAILED or not outcome.checks_failed:
+            return False
+        if self._started_fresh_after_conflict:
+            # The branch could not be brought up to date with main; the
+            # conflict path already kept its work and restarted the branch
+            # from main, so a new pull request must start there (AC3).
+            return False
+        if self._attempt_number >= RETRY_ATTEMPTS_BEFORE_RELEASE:
+            # Three failed attempts in a row: this one cannot be fixed by
+            # another retry, so the draft is released and the issue split.
+            return False
+        # The draft is kept open; the ending event reports it kept, not released.
+        self._draft_kept = True
+        self._mark_for_continuation(
+            external_id=external_id,
+            task=task,
+            attempt=attempt,
+        )
+        self._emit(
+            {
+                "event_type": "draft.kept_for_retry",
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {
+                    "branch": branch,
+                    "attempt": self._attempt_number,
+                    "issue": external_id,
+                },
+            }
+        )
+        return True
+
+    def _mark_for_continuation(self, *, external_id: str, task: Task, attempt: Attempt) -> None:
+        """Mark a retained issue ``needs:retry`` so the loop re-picks it.
+
+        A retained failed-check draft stays open on its branch, so the
+        board's ``has_open_pr`` is still true; without this label the loop
+        would pass the issue over and the draft would freeze (t-GH-863,
+        ADR-DEV-033b). ``needs:retry`` tells the selector the open pull
+        request is dev-org's own to continue, so the next pick reuses the
+        same branch. Best-effort and anonymous (ADR-DEV-012): a gateway
+        without the issue-label operation leaves the draft to the merge
+        gate's release backstop.
+        """
+        if not isinstance(self.gateway, IssueLabelGateway):
+            return
+        try:
+            self.gateway.add_issue_label(external_id, LABEL_NEEDS_RETRY)
+        except Exception as error:  # noqa: BLE001 - a failed issue label must not fail the delivery
+            self._emit(
+                {
+                    "event_type": "delivery.continue_mark_failed",
+                    "task_id": task.id,
+                    "attempt_id": attempt.id,
+                    "external_id": external_id,
+                    "source": "dev-org",
+                    "occurred_at": datetime.now(UTC).isoformat(),
+                    "payload": {"error": str(error)},
+                }
+            )
 
     def promote_if_green(self, *, pr: str, outcome: AttemptOutcome, checks_passed: bool) -> bool:
         """Take dev-org's draft PR out of draft when every check passes (GIT-R20).
