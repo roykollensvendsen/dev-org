@@ -55,6 +55,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 
 from dev_org.identity import voice_token_valid
+from dev_org.state import forms
 from dev_org.voice.codes import CODE_ALPHABET, CODE_LENGTH
 from dev_org.voice.instruction import (
     INSTRUCTION_TEXT,
@@ -103,18 +104,14 @@ def _default_fixture() -> Path:
     return package_root / "example" / "shop"
 
 
-def _state_dir(arguments: argparse.Namespace) -> Path | None:
+def _state_dir(arguments: argparse.Namespace) -> Path:
     """The folder holding the whats-new mark, when the caller gives one."""
     if arguments.state_dir:
         return Path(arguments.state_dir)
     env_state = os.environ.get("DEVORG_VOICE_STATE_DIR")
     if env_state:
         return Path(env_state)
-    xdg = os.environ.get("XDG_STATE_HOME")
-    if xdg:
-        return Path(xdg) / "dev-org"
-    home = os.environ.get("HOME")
-    return Path(home) / ".local" / "state" / "dev-org" if home else None
+    return forms.state_dir()
 
 
 def _clock(arguments: argparse.Namespace) -> datetime | None:
