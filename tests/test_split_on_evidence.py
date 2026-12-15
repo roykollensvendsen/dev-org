@@ -130,6 +130,23 @@ def test_unfinished_twice_is_evidence_but_once_or_a_finish_is_not():
     assert "criterion 1 and 3" in reasons[1]
 
 
+def test_the_count_names_only_the_unfinished_run_since_the_last_finish():
+    """An unfinished end before a finished delivery is not part of the run.
+
+    The note says how many times the issue ended unfinished in a row, so an
+    older unfinished attempt that a finished delivery followed is left out.
+    """
+    history = [
+        _ending(finished=False),
+        _ending(finished=True),
+        _ending(finished=False),
+        _ending(finished=False),
+        _ending(finished=False),
+    ]
+    reasons = split_unfinished_reasons(history)
+    assert "three times in a row" in reasons[0]
+
+
 def test_the_reasons_name_the_owner_run_criteria():
     """A criterion needing a second machine is named as owner-run (AC3).
 
