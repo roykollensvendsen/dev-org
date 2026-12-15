@@ -9,5 +9,6 @@ project hub lanes   flow today      you
 place       lanes busy  spent of cap
 hub         1/4         $9.10 of $20
 
+[36mfilter: none   0 clears[0m
 [1m= dev-org status[0m[90m (the same on its own)[0m
-[93menter[0m open  [93m↑↓[0m pick  [93mr[0m read  [93mq[0m quit
+enter  ↑↓  ⇥⇧⇥  p/P  l/L  0  r  q
