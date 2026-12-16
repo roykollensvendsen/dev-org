@@ -128,7 +128,10 @@ def test_the_same_insight_via_the_mcp_sdk_call_tool_path():
         return names
 
     names = anyio.run(run)
-    assert len(names) == 2
+    assert [name for name in names if not name.startswith("view.")] == [
+        "insight.queue_delay",
+        "access.perform_action",
+    ]
 
 
 def test_insight_outside_the_project_scope_is_not_revealed():
