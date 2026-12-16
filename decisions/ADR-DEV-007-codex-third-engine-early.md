@@ -1,5 +1,8 @@
 # ADR-DEV-007: Codex as the third agent engine, qualified early
 
+How it is enforced: `tests/test_agent_adapter_contract.py` holds the Codex
+engine to the same adapter contract as the others.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-11-27.

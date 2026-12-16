@@ -1,5 +1,8 @@
 # ADR-DEV-009: Hermes as a documented fourth engine, over ACP
 
+How it is enforced: `tests/test_agent_adapter_contract.py` and
+`tests/test_engine_independence.py`.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-11-27.

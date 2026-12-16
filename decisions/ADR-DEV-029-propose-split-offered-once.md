@@ -1,5 +1,7 @@
 # ADR-DEV-029: dev-org offers a split itself, once, never again after the operator keeps it whole
 
+How it is enforced: `tests/test_split_proposal.py`.
+
 ## Status
 
 Accepted by implementation. Design for t-GH-755 (epic #198). Implements the

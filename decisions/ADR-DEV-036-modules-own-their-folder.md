@@ -1,5 +1,9 @@
 # ADR-DEV-036: A module owns its folder, and an agent works inside one
 
+How it is enforced:
+`tests/test_architecture.py::test_every_module_imports_only_the_modules_it_declares`
+and `tests/test_tui_owns_its_folder.py`.
+
 ## Status
 
 Accepted on 2026-12-15, at the owner's request. A pilot on one module comes

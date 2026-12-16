@@ -1,5 +1,7 @@
 # ADR-DEV-035: Complexity and file length may fall but never rise
 
+How it is enforced: `tests/test_complexity_ratchet.py`.
+
 ## Status
 
 Accepted. Decided on 2026-12-15 (t-GH-1022).

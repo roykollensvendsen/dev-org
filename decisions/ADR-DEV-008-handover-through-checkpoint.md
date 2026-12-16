@@ -1,5 +1,7 @@
 # ADR-DEV-008: Handover goes through the organization's checkpoint
 
+How it is enforced: `tests/test_handover.py`.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-11-27.

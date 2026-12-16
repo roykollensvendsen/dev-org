@@ -1,5 +1,9 @@
 # ADR-DEV-001: Small, integrable changes
 
+How it is enforced: not enforceable as one test, because "small" and
+"integrable" are judgements on each change; the file-length ceiling of
+`tests/test_complexity_ratchet.py` holds the measurable part.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-11-26.

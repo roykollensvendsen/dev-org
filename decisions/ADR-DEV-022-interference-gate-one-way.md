@@ -1,5 +1,7 @@
 # ADR-DEV-022: The interference gate is one-way — ownership decides, declarations never block
 
+How it is enforced: `tests/test_board_loop.py` and `tests/test_board.py`.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-12-08, as the fix for the

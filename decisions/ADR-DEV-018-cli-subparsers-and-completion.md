@@ -1,5 +1,8 @@
 # ADR-DEV-018: The CLI is per-command subparsers, with a single completion table
 
+How it is enforced: `tests/test_cli_completion.py` and
+`tests/test_documented_commands.py`.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-12-01.

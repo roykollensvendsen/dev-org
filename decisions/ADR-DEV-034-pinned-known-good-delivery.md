@@ -1,5 +1,7 @@
 # ADR-DEV-034: Deliveries run a pinned known-good dev-org
 
+How it is enforced: `tests/test_delivery_pin.py`.
+
 ## Status
 
 Accepted. Decided on 2026-12-15 (t-GH-852).

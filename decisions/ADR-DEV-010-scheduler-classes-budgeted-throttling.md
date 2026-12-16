@@ -1,5 +1,7 @@
 # ADR-DEV-010: Scheduler classes and budgeted throttling, after the Linux kernel
 
+How it is enforced: `tests/test_scheduler.py`.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-11-27.

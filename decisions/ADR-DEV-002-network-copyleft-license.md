@@ -1,5 +1,9 @@
 # ADR-DEV-002: Use a network copyleft license
 
+How it is enforced: not enforceable by a test, because the licence is a legal
+choice held in the licence file and the package metadata, which only the owner
+changes.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-11-26.

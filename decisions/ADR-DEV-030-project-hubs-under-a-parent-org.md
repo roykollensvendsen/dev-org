@@ -1,5 +1,13 @@
 # ADR-DEV-030: One hub per project under a small parent, places the owner chooses, moving at four levels, and one core behind thin interfaces
 
+How it is enforced: the rule that the terminal view is built on Textual with
+Rich is pending issue #1141, which adds the check to
+`tests/test_architecture.py` that refuses hand-read keys in the view and an app
+without Textual. Its declared imports are held by
+`tests/test_architecture.py::test_the_terminal_view_declares_its_uses_and_keeps_to_them`.
+The hubs, places and moves are not built yet; each slice names its own test
+here when it lands.
+
 ## Status
 
 Proposed. Written on 13 December 2026 from the owner's wishes of that day.
