@@ -15,6 +15,7 @@ field ``read_at`` alone is not a change.
 from __future__ import annotations
 
 import contextlib
+import importlib
 import io
 import json
 from dataclasses import dataclass, field
@@ -69,8 +70,8 @@ VIEWS: dict[str, View] = {
 
 def _run_cli(argv: list[str]) -> str:
     """What the dev-org command prints on stdout, run in this process."""
-    from dev_org import cli  # noqa: PLC0415 - the composition edge, imported only when a view is read
-
+    # The CLI is the composition edge: it is loaded only when a view is read.
+    cli = importlib.import_module("dev_org.cli")
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
         cli.main(argv)
