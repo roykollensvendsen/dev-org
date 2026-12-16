@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
-from dev_org.core import aborted_work, draft_end, draft_retry, keep, retry_failures
+from dev_org.core import aborted_work, draft_end, draft_retry, keep, live_sessions, retry_failures
 from dev_org.core import processes as proc
 from dev_org.core.comments import render_done_comment
 from dev_org.core.doc_criteria import with_doc_evidence
@@ -4172,43 +4172,6 @@ def _trace_tail_bytes(path: pathlib.Path) -> str:
         return ""
 
 
-def _newest_lifecycle_marker(trace: pathlib.Path) -> dict[str, object] | None:
-    """The newest session open/close marker in a trace, or None when none exists.
-
-    Only lifecycle markers (``session.started``/``loop.picked`` and their
-    closers) participate, so unrelated progress events never obscure whether a
-    delivery is in flight. The newest is decided by the marker's own
-    ``occurred_at``, with the line's position as the tiebreak within one
-    second, so a recently written marker never loses to an older one with an
-    imprecise timestamp; ties resolve to the later (physically newer) line.
-    Returns a dict naming the newest marker's event type, task id, attempt id,
-    and its occurred-at epoch; None when the trace is unreadable or records no
-    lifecycle marker at all.
-    """
-    newest: dict[str, object] | None = None
-    newest_epoch = -1
-    newest_line = -1
-    for line_no, raw in enumerate(_trace_tail_bytes(trace).splitlines()):
-        record = json.loads(raw) if raw.strip().startswith("{") else None
-        if not isinstance(record, dict):
-            continue
-        event_type = record.get("event_type")
-        if event_type not in _SESSION_MARKERS:
-            continue
-        epoch = _occurred_epoch(record.get("occurred_at"))
-        if epoch < newest_epoch or (epoch == newest_epoch and line_no <= newest_line):
-            continue
-        newest_epoch = epoch
-        newest_line = line_no
-        newest = {
-            "event_type": event_type,
-            "task_id": str(record.get("task_id") or ""),
-            "attempt_id": str(record.get("attempt_id") or ""),
-            "occurred_epoch": epoch,
-        }
-    return newest
-
-
 def _occurred_epoch(value: object) -> int:
     """A trace timestamp as a Unix epoch, or 0 when it cannot be parsed."""
     if not isinstance(value, str) or not value:
@@ -4240,9 +4203,15 @@ def live_engine_session_from_trace(trace: pathlib.Path | str) -> dict[str, objec
     ``wait (live session N)`` and know *which* delivery is keeping the loop
     alive.
     """
-    marker = _newest_lifecycle_marker(pathlib.Path(trace))
-    if marker is None or marker["event_type"] in _SESSION_CLOSE_MARKERS:
-        return None  # the newest marker closed a session, or there is none
+    live = live_sessions.open_sessions(
+        _trace_tail_bytes(pathlib.Path(trace)).splitlines(),
+        open_markers=_SESSION_OPEN_MARKERS,
+        close_markers=_SESSION_CLOSE_MARKERS,
+        epoch_of=_occurred_epoch,
+    )
+    if not live:
+        return None  # every task's newest marker closed its session, or there is none
+    marker = live[0]  # the oldest open session, per task (issue #1016)
     return {
         "task_id": marker["task_id"],
         "attempt_id": marker["attempt_id"],
