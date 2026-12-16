@@ -198,6 +198,11 @@ def claims_dir(root: Path | str | None = None) -> Path:
     return _root(root) / "claims"
 
 
+def attempt_record_dir(attempt_id: str, root: Path | str | None = None) -> Path:
+    """One attempt's own record folder, where a report goes whose workspace is gone (issue #1210)."""
+    return _root(root) / "attempts" / attempt_id
+
+
 def log_dir(root: Path | str | None = None) -> Path:
     """The folder of the log's own files: the kept events while the store is down (LOG-R2)."""
     return _root(root) / "log"
