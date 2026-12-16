@@ -98,6 +98,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.core.attempt_count import failures_after, follow_line
 from dev_org.core.board import (
     AttemptText,
     BoardIssue,
@@ -898,7 +899,7 @@ class BoardLoop:
             payload["lane"] = lane
         self._emit("loop.failed", payload)
         reason = failure_reason(error)
-        count = self._failed_attempts.get(chosen.external_id, 0) + 1
+        count = failures_after(self._failed_attempts.get(chosen.external_id, 0), reason)
         self._failed_attempts[chosen.external_id] = count
         if reason is not None:
             self._failure_reasons.setdefault(chosen.external_id, []).append(reason)
@@ -911,10 +912,9 @@ class BoardLoop:
             # The issue stays in ``_started``, so it is never picked again.
             self._park(chosen, count, lane)
         elif reason in TRANSIENT_FAILURE_REASONS and count < PARK_AFTER_ATTEMPTS:
-            # The one retry: release the issue and hold it a few looks, so a
-            # failure that may pass on a second try is tried again in this run
-            # instead of waiting hours for the next restart (the 2026-12-12
-            # night's ``loop.no_eligible``).
+            # The one retry: release the issue and hold it a few looks; the log
+            # says which attempt follows and how many of three failed (DEL-R14).
+            self._emit("loop.retry", {"external_id": chosen.external_id, "line": follow_line(count)})
             self._started.discard(chosen.external_id)
             self._retry_at[chosen.external_id] = self._round + RETRY_HOLD_LOOKS
         elif count >= PARK_AFTER_ATTEMPTS:
