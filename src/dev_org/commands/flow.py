@@ -91,10 +91,11 @@ def flow(args: argparse.Namespace) -> int:
 def _lanes() -> str:
     """How many lanes this machine holds now and what set that count (issue #352)."""
     try:
-        running_at_once = settings.load_limits().running_at_once
+        loop_limits = settings.load_limits()
     except LimitsError:
-        running_at_once = 2
-    return lanes_line(machine_places(forms.work_dir())(), running_at_once)
+        loop_limits = None
+    running_at_once = 2 if loop_limits is None else loop_limits.running_at_once
+    return lanes_line(machine_places(forms.work_dir(), loop_limits)(), running_at_once)
 
 
 def _read_since(args: argparse.Namespace, *, now: datetime) -> datetime:

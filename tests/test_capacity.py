@@ -8,18 +8,17 @@ event when the machine, not the limit, is what is full.
 
 from __future__ import annotations
 
+import tempfile
 import threading
-from typing import TYPE_CHECKING
+from pathlib import Path
 
+import pytest
 from tests.test_board_loop import issue
 
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.limits import Places, lane_refusal, lanes_for, lanes_line
+from dev_org.core.limits import LimitsError, Places, lane_refusal, lanes_for, lanes_line, parse_limits
 from dev_org.runtime import capacity
 from dev_org.runtime.capacity import Machine, count_places
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 _GIB = 1024**3
 SMALL = Machine(cores=1, free_memory=64 * _GIB, free_disk={"scratch": 1 * _GIB})
@@ -106,3 +105,64 @@ def test_the_loop_on_a_large_machine_starts_two():
     starts, events = _run_two_cycles(LARGE)
     assert starts == 2
     assert not [kind for kind, _ in events if kind == "loop.no_place"]
+
+
+# -- issue #1102: measured minimums, settable, and in-flight room added back --
+
+_TMP = tempfile.gettempdir()  # /tmp on the machine of issue #1102
+_TMP_16G_7G_FREE = Machine(cores=16, free_memory=14 * _GIB, free_disk={"/work": 200 * _GIB, _TMP: 7 * _GIB})
+
+
+def _measured() -> capacity.Minimums:
+    return capacity.minimums_from(parse_limits(""), Path("/work"), Path(_TMP))
+
+
+def test_a_16_gib_tmp_with_7_gib_free_allows_more_than_one_delivery():
+    """AC1/AC3: the measured minimums let a 7 GiB free /tmp hold more than one delivery."""
+    places = count_places(_TMP_16G_7G_FREE, _measured())
+    assert places.count > 1
+    assert lanes_for(places, 4) > 1
+
+
+def test_the_minimums_come_from_the_measured_defaults_in_limits():
+    """AC1: the defaults are the documented measured figures, not the old 5 GiB guess."""
+    measured = _measured()
+    assert measured.disk_for(_TMP) == capacity.MIN_TEMP_PER_DELIVERY < 5 * _GIB
+    assert measured.disk_for("/work") == capacity.MIN_DISK_PER_DELIVERY
+    assert measured.memory == capacity.MIN_MEMORY_PER_DELIVERY
+
+
+def test_a_limits_setting_overrides_the_minimum():
+    """AC1/AC3: ``temp_per_delivery`` under ``[limits]`` sets the temporary folder's minimum."""
+    strict = parse_limits('[limits]\ntemp_per_delivery = "7G"\nmemory_per_delivery = "512M"\n')
+    assert strict.memory_per_delivery == 512 * 1024**2
+    places = count_places(_TMP_16G_7G_FREE, capacity.minimums_from(strict, Path("/work"), Path(_TMP)))
+    assert (places.count, places.short) == (1, f"disk under {_TMP}")
+
+
+def test_a_bad_size_in_limits_is_refused():
+    """AC1: a size that does not parse names its key."""
+    with pytest.raises(LimitsError, match="temp_per_delivery"):
+        parse_limits('[limits]\ntemp_per_delivery = "lots"\n')
+
+
+def test_the_room_in_flight_deliveries_hold_is_added_back():
+    """AC2: two running deliveries are not counted against themselves."""
+    machine = Machine(cores=64, free_memory=64 * _GIB, free_disk={_TMP: 3 * _GIB})
+    assert count_places(machine, _measured()).count == 1
+    assert count_places(machine, _measured(), in_flight=2).count == 3
+
+
+def test_in_flight_counts_a_running_delivery_until_it_ends():
+    """AC2: the counter the loop's deliver call is wrapped in tracks what runs now."""
+    held = capacity.InFlight()
+    seen: list[int] = []
+    assert held.wrap(lambda _item: seen.append(held.count()))("x") is None
+    assert seen == [1]
+    assert held.count() == 0
+
+
+def test_the_loop_hook_reads_limits_and_in_flight(tmp_path: Path):
+    """AC1/AC2: the measuring hook takes the operator's limits and the in-flight count."""
+    hook = capacity.machine_places(tmp_path, parse_limits(""), lambda: 1)
+    assert isinstance(hook(), Places)
