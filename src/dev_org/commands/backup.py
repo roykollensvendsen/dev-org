@@ -19,13 +19,13 @@ before touching anything, exactly as the live store reads do (issue #211).
 from __future__ import annotations
 
 import json
-import os
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, service
+from dev_org.profile import ProfileError, require_hub_dsn
 from dev_org.state import BackupError, BackupService, forms
 from dev_org.state.models import Event
 
@@ -51,7 +51,7 @@ _DUMP_PATTERN = "store-%Y%m%d-%H%M%S.dump"
 
 def _dsn() -> str:
     """The durable store's connection string, as every hub command reads it."""
-    return os.environ.get("DEVORG_PG_DSN", service.DEFAULT_HUB_DSN)
+    return require_hub_dsn()
 
 
 def backup(args: argparse.Namespace) -> int:
@@ -82,7 +82,7 @@ def backup(args: argparse.Namespace) -> int:
         pgpass_path = backup_service.write_pgpass(dsn=_dsn(), path=pgpass)
         file = backup_service.backup(dsn=_dsn(), path=path, pgpass_file=pgpass_path)
         size = Path(file).stat().st_size
-    except (BackupError, OSError) as error:
+    except (BackupError, OSError, ProfileError) as error:
         _report_failure(error)
         _prune(directory)
         raise cli_shell.failed(

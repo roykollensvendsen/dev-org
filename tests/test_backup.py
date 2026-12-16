@@ -433,6 +433,8 @@ def backup_command_isolation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(dev_org_service, "hub_credentialed", lambda: True)
     monkeypatch.setattr(dev_org_service, "_durable_store", lambda **_: None)
     monkeypatch.setattr(backup_command, "BackupService", _FakeBackupService)
+    # The source keeps no connection string (issue #270); the fake needs one.
+    monkeypatch.setenv("DEVORG_PG_DSN", "host=localhost dbname=pilot user=postgres")
     return config
 
 

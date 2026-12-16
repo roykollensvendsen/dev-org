@@ -239,11 +239,6 @@ def _refuse_operator_writes(event: str, args: tuple[object, ...]) -> None:
 sys.addaudithook(_refuse_operator_writes)
 
 
-#: A database address nothing listens on (port 9 is closed), used in place of
-#: the hub's default so no test reaches the operator's live database.
-_REFUSED_HUB_DSN = "host=127.0.0.1 port=9 dbname=devorg_tests_never connect_timeout=1"
-
-
 @pytest.fixture(autouse=True)
 def the_operators_loop_is_left_alone(
     monkeypatch: pytest.MonkeyPatch,
@@ -293,13 +288,9 @@ def the_operators_loop_is_left_alone(
     # and every delivery's local check failed with it.
     monkeypatch.setattr(merge_core, "DEFAULT_STATE_PATH", config / "merge-state.json")
     monkeypatch.delenv("DEVORG_MERGE_STATE", raising=False)
-    # Without DEVORG_PG_DSN the durable sinks fall back to the hub's default
-    # address, which on the operator's machine is the live database: a test
-    # that built a loop wrote made-up events into it, and two test workers
-    # doing so at once collided (#617). The fallback now points at a closed
-    # port, so such a sink is simply not built; a test that wants a database
-    # asks for its own with ``pg_test_dsn``.
-    monkeypatch.setattr(service, "DEFAULT_HUB_DSN", _REFUSED_HUB_DSN)
+    # Without DEVORG_PG_DSN the durable sinks read the hub's connection-string
+    # file, and the settings folder above is a fresh temporary one, so no file
+    # is found and no sink reaches the operator's live database (#617, #270).
     OPERATOR_WRITES.clear()
     OPERATOR_READS.clear()
     _A_TEST_RUNS[0] = True
