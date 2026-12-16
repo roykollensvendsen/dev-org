@@ -18,6 +18,8 @@ instead of passing silently:
 5. The core never imports the rented-machine vendors (providers/) or the
    container runtime (runtime/), and a provider adapter never imports
    agents/ or gateway/ (issue #346).
+6. Chain, subnet and wallet words stay inside providers/, so vendor
+   details cannot leak into the rest of the code (issue #346).
 
 This file is the mechanism for the rules, so they are enforced on every
 push rather than carried in a reviewer's memory.
@@ -281,4 +283,54 @@ def test_the_import_rules_catch_a_sample_of_each_mistake(tmp_path: pathlib.Path)
     assert forbidden_imports(providers, FORBIDDEN_IMPORTS["providers"]) == [
         "bad.py: imports dev_org.agents",
         "bad.py: imports dev_org.gateway.github.GitHubAdapter",
+    ]
+
+
+#: Chain, subnet and wallet words that belong only in providers/ (rule 6).
+#: A bare "chain" is left out: the code says "dependency chain" in plain use.
+CHAIN_WORDS = (
+    "subnet",
+    "wallet",
+    "hotkey",
+    "coldkey",
+    "netuid",
+    "subtensor",
+    "metagraph",
+    "extrinsic",
+    "blockchain",
+    "on-chain",
+)
+#: One of the words, plural too, alone or as part of a snake_case name.
+CHAIN_WORD = re.compile(
+    r"(?<![a-z])((?:" + "|".join(map(re.escape, CHAIN_WORDS)) + r")s?)(?![a-z])", re.IGNORECASE
+)
+
+
+def chain_words_outside_providers(src: pathlib.Path) -> list[str]:
+    """Each line under ``src`` outside ``providers/`` that names a chain word."""
+    return [
+        f"{path.relative_to(src)}:{number}: {match.group(1)}"
+        for path in sorted(src.rglob("*.py"))
+        if "__pycache__" not in path.parts and path.relative_to(src).parts[0] != "providers"
+        for number, line in enumerate(path.read_text().splitlines(), start=1)
+        for match in [CHAIN_WORD.search(line)]
+        if match
+    ]
+
+
+def test_chain_words_stay_inside_the_provider_adapters() -> None:
+    offenders = chain_words_outside_providers(SRC)
+    assert not offenders, "chain, subnet and wallet words belong in providers/ only:\n" + "\n".join(offenders)
+
+
+def test_the_chain_word_rule_catches_a_sample_and_spares_plain_chains(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "providers").mkdir()
+    (tmp_path / "core").mkdir()
+    (tmp_path / "providers" / "rent.py").write_text("WALLET = 'w'\nnetuid = 4\n")
+    (tmp_path / "core" / "plain.py").write_text("# a dependency chain, a toolchain\nsubnetwork_mask = 1\n")
+    assert chain_words_outside_providers(tmp_path) == []
+    (tmp_path / "core" / "leak.py").write_text("x = 1\nmy_wallet_path = 'p'\n# pays Subnets on-chain\n")
+    assert chain_words_outside_providers(tmp_path) == [
+        "core/leak.py:2: wallet",
+        "core/leak.py:3: Subnets",
     ]
