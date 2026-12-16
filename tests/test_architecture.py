@@ -15,6 +15,9 @@ instead of passing silently:
    in one module cannot ripple backward.
 4. A module folder with a ``module.toml`` imports only the modules it lists
    there, so modules stay loosely coupled (ADR-DEV-036, issue #1028).
+5. The core never imports the rented-machine vendors (providers/) or the
+   container runtime (runtime/), and a provider adapter never imports
+   agents/ or gateway/ (issue #346).
 
 This file is the mechanism for the rules, so they are enforced on every
 push rather than carried in a reviewer's memory.
@@ -226,4 +229,56 @@ def test_an_import_outside_the_declared_list_is_refused_and_listed_ones_pass(tmp
     assert undeclared_imports(module) == [
         "dev_org.tui (bad.py) imports dev_org.core.service, which it does not declare",
         "dev_org.tui (bad.py) imports dev_org.gateway.github, which it does not declare",
+    ]
+
+
+#: Which packages each layer may never import (rule 5, issue #346).
+FORBIDDEN_IMPORTS: dict[str, tuple[str, ...]] = {
+    "core": ("dev_org.providers", "dev_org.runtime"),
+    "providers": ("dev_org.agents", "dev_org.gateway"),
+}
+
+
+def forbidden_imports(folder: pathlib.Path, forbidden: tuple[str, ...]) -> list[str]:
+    """Each import from code under ``folder`` into one of the ``forbidden`` packages."""
+    return [
+        f"{path.relative_to(folder)}: imports {target}"
+        for path in sorted(folder.rglob("*.py"))
+        if "__pycache__" not in path.parts
+        for target in sorted(_dev_org_targets(path))
+        if any(_within(target, package) for package in forbidden)
+    ]
+
+
+def test_the_core_never_imports_providers_or_runtime() -> None:
+    """Choosing a rented machine or a container runtime is the caller's job."""
+    offenders = forbidden_imports(CORE, FORBIDDEN_IMPORTS["core"])
+    assert not offenders, "core/ must not import providers/ or runtime/: " + ", ".join(offenders)
+
+
+def test_provider_adapters_never_import_agents_or_gateway() -> None:
+    """A provider rents machines; it does not drive engines or talk to the board."""
+    offenders = forbidden_imports(SRC / "providers", FORBIDDEN_IMPORTS["providers"])
+    assert not offenders, "providers/ must not import agents/ or gateway/: " + ", ".join(offenders)
+
+
+def test_the_import_rules_catch_a_sample_of_each_mistake(tmp_path: pathlib.Path) -> None:
+    core = tmp_path / "core"
+    (core / "delivery").mkdir(parents=True)
+    (core / "fine.py").write_text("from dev_org.agents import protocol\n")
+    (core / "delivery" / "bad.py").write_text(
+        "from dev_org.providers import jobs\ndef f():\n    import dev_org.runtime.podman\n"
+    )
+    assert forbidden_imports(core, FORBIDDEN_IMPORTS["core"]) == [
+        "delivery/bad.py: imports dev_org.providers.jobs",
+        "delivery/bad.py: imports dev_org.runtime.podman",
+    ]
+    providers = tmp_path / "providers"
+    providers.mkdir()
+    (providers / "bad.py").write_text(
+        "from dev_org.gateway.github import GitHubAdapter\nimport dev_org.agents\n"
+    )
+    assert forbidden_imports(providers, FORBIDDEN_IMPORTS["providers"]) == [
+        "bad.py: imports dev_org.agents",
+        "bad.py: imports dev_org.gateway.github.GitHubAdapter",
     ]
