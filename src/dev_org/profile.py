@@ -31,6 +31,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, Literal
 
+from dev_org import issued_tokens
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -167,6 +168,17 @@ def hub_credentialed(env: Mapping[str, str] | None = None) -> bool:
     return not env.get(_NODE_TOKEN_ENV) and not env.get(_SESSION_TOKEN_ENV)
 
 
+def _require_issued(token: str | None, kind: issued_tokens.TokenKind, variable: str) -> None:
+    """Refuse a node or session token that dev-org did not issue (issue #271).
+
+    A variable that is present proves nothing by itself: its value must match
+    an issued, unexpired, unrevoked hash.
+    """
+    if not issued_tokens.valid(token, kind):
+        message = f"{variable} is not an issued, unexpired, unrevoked {kind} token; the context is refused"
+        raise ProfileError(message)
+
+
 def resolve_profile(env: Mapping[str, str] | None = None) -> ContextProfile:
     """Resolve the process's context profile from its environment.
 
@@ -186,8 +198,10 @@ def resolve_profile(env: Mapping[str, str] | None = None) -> ContextProfile:
     if _is_hub(env):
         return "hub"
     if env.get(_NODE_TOKEN_ENV) and not env.get(_STORE_DSN_ENV):
+        _require_issued(env.get(_NODE_TOKEN_ENV), "node", _NODE_TOKEN_ENV)
         return "node"
     if env.get(_SESSION_TOKEN_ENV) and not env.get(_STORE_DSN_ENV) and not env.get(_NODE_TOKEN_ENV):
+        _require_issued(env.get(_SESSION_TOKEN_ENV), "session", _SESSION_TOKEN_ENV)
         return "session"
     diagnostic = (
         "unverifiable context: supply a hub store DSN with a control token "

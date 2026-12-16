@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli
+from dev_org import cli, issued_tokens
 from dev_org import profile as pf
 from dev_org.cli_shell import CliError, Exit
 from dev_org.core.message_channel import MessageChannel
@@ -43,6 +43,29 @@ if TYPE_CHECKING:
 _HUB = {"DEVORG_PG_DSN": "host=localhost port=5432 dbname=devorg", "DEVORG_CTRL_TOKEN": "hub-secret"}
 _NODE = {"DEVORG_NODE_TOKEN": "node-secret"}
 _SESSION = {"DEVORG_SESSION_TOKEN": "session-secret"}
+
+
+@pytest.fixture(autouse=True)
+def _issued_tokens() -> None:
+    """Give the node and session real issued tokens in each test's own state folder."""
+    _NODE["DEVORG_NODE_TOKEN"] = issued_tokens.issue("node", "node-1")
+    _SESSION["DEVORG_SESSION_TOKEN"] = issued_tokens.issue("session", "ses-1", actor_id="human-1")
+
+
+def test_a_present_but_wrong_node_or_session_token_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A variable that is present but was never issued proves nothing (issue #271)."""
+    _clear(monkeypatch)
+    monkeypatch.setenv("DEVORG_NODE_TOKEN", "typed-node-secret")
+    with pytest.raises(pf.ProfileError, match="DEVORG_NODE_TOKEN is not an issued"):
+        pf.resolve_profile()
+    _clear(monkeypatch)
+    monkeypatch.setenv("DEVORG_SESSION_TOKEN", "typed-session-secret")
+    with pytest.raises(pf.ProfileError, match="DEVORG_SESSION_TOKEN is not an issued"):
+        pf.resolve_profile()
+    issued_tokens.revoke("ses-1")
+    monkeypatch.setenv("DEVORG_SESSION_TOKEN", _SESSION["DEVORG_SESSION_TOKEN"])
+    with pytest.raises(pf.ProfileError):
+        pf.resolve_profile()
 
 
 def _clear(monkeypatch: pytest.MonkeyPatch) -> None:
