@@ -59,6 +59,7 @@ from dev_org.core.conflict_end import end_on_conflict
 from dev_org.core.delivery.claim import AttemptClaimMixin
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.pr_body import PrBodyMixin
+from dev_org.core.delivery.publish_check import authorize_push
 from dev_org.core.doc_criteria import with_doc_evidence
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.engine_error import engine_error_record as error_record
@@ -80,7 +81,7 @@ from dev_org.core.refactor_evidence import only_moves
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
 from dev_org.core.workspace_prepare import clear_leftover
-from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
+from dev_org.policy.engine import CREATE_PR, PUBLISH_BRANCH, PolicyEngine, Rule
 from dev_org.state import forms
 from dev_org.state.models import Attempt, Task
 
@@ -2745,8 +2746,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         A local working copy with no remote (a test) skips the push: the
         git double records the PR by branch alone. dev-org pushes only a
         branch it would have named itself (GIT-R2): a branch that does not
-        match the delivery pattern of GIT-E8 is someone else's (a person's
-        branch, or a reused generation-1 form) and is never pushed.
+        match GIT-E8 is someone else's and is never pushed; the policy decides too (#272).
         """
         if not is_delivery_branch(branch):
             message = (
@@ -2756,6 +2756,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             raise DeliveryError(message)
         if not self._git("remote").strip():
             return
+        authorize_push(self.gateway, actor=DEV_ORG_ACTOR, branch=branch)
         listed = self._git("ls-remote", "origin", f"refs/heads/{branch}").split()
         if not listed:
             self._git("push", "-u", "origin", branch)
@@ -3237,12 +3238,9 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
 
 
 def make_policy() -> PolicyEngine:
-    """A policy that lets a worker open a PR (the delivery's mandate)."""
-    reason = "opening a PR is in the mandate"
-    return PolicyEngine(
-        version="1.0",
-        rules=[Rule(CREATE_PR, "allow", roles=frozenset({"worker"}), reason=reason)],
-    )
+    """A policy that lets a worker push its branch and open a PR (the delivery's mandate)."""
+    rules = [Rule(action, "allow", roles=frozenset({"worker"})) for action in (CREATE_PR, PUBLISH_BRANCH)]
+    return PolicyEngine(version="1.0", rules=rules)
 
 
 def delivery_branch(external_id: str, slug: str | None = None) -> str:
