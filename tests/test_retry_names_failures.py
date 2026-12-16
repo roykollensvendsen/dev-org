@@ -167,3 +167,27 @@ def test_the_first_error_line_is_the_first_that_reads_like_an_error() -> None:
     assert found == [{"kind": "check", "name": "mypy src", "error": "src/a.py:3: error: bad type"}]
     assert "mypy src" in retry_failures.prompt(found)
     assert retry_failures.prompt([]) == ""
+
+
+def test_a_retry_brief_names_at_most_three_failing_tests() -> None:
+    """DEL-R40: a later attempt's brief names at most three failing tests, and counts the rest."""
+    found = [{"kind": "check", "name": "uv run pytest", "error": "5 failed"}]
+    found += [
+        {"kind": "test", "name": f"tests/test_x.py::test_{n}", "error": "AssertionError"} for n in range(5)
+    ]
+
+    text = retry_failures.prompt(found)
+
+    assert "check `uv run pytest`" in text
+    assert [n for n in range(5) if f"test_{n}`" in text] == [0, 1, 2]
+    assert "and 2 more failing tests" in text
+
+
+def test_a_retry_brief_with_few_failing_tests_names_them_all() -> None:
+    """Three or fewer failing tests are all named, with no count of more."""
+    found = [{"kind": "test", "name": f"tests/test_x.py::test_{n}", "error": "boom"} for n in range(3)]
+
+    text = retry_failures.prompt(found)
+
+    assert all(f"test_{n}`" in text for n in range(3))
+    assert "more failing tests" not in text

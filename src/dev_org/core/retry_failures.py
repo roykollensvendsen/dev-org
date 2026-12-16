@@ -26,6 +26,8 @@ _FAILED_TEST = re.compile(r"^(?:FAILED|ERROR)\s+(\S+)(?:\s+-\s+(.*))?$")
 _ERROR_LINE = re.compile(r"error|failed|assert|traceback|exception|timed out", re.IGNORECASE)
 #: The most failures a prompt names, so a broken suite does not flood it.
 MOST_NAMED = 12
+#: The most failing tests a later attempt's brief names (DEL-R40).
+MOST_TESTS_NAMED = 3
 
 
 def _first_error_line(tail: list[str]) -> str:
@@ -100,7 +102,13 @@ def prompt(found: list[dict[str, str]]) -> str:
         ),
         "",
     ]
-    lines += [f"- {item['kind']} `{item['name']}`: {item['error']}" for item in found if "name" in item]
+    named = [item for item in found if "name" in item]
+    tests = [item for item in named if item.get("kind") == "test"]
+    shown = [item for item in named if item.get("kind") != "test" or item in tests[:MOST_TESTS_NAMED]]
+    lines += [f"- {item['kind']} `{item['name']}`: {item['error']}" for item in shown]
+    hidden = len(tests) - MOST_TESTS_NAMED
+    if hidden > 0:
+        lines.append(f"- and {hidden} more failing tests, which the checks above will show")
     return "\n".join(lines) + "\n"
 
 
