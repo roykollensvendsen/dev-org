@@ -1,6 +1,6 @@
 """Splitting: the proposal, its coverage check, and the slice bodies.
 
-src/dev_org/core/split.py builds and validates the proposal a session
+src/dev_org/core/split/ builds and validates the proposal a session
 makes (BOARD-R29, BOARD-E16) and renders the slice bodies and comments a
 carried-out split writes (BOARD-E9, BOARD-E10). These tests pin the
 coverage rule -- every criterion and every target rule in exactly one
