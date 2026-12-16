@@ -18,7 +18,7 @@ from __future__ import annotations
 import pytest
 
 from dev_org.gateway.service import GatewayService, OperationJournal
-from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
+from dev_org.policy.engine import CREATE_PR, MERGE, PUBLISH_BRANCH, PolicyEngine, Rule
 
 
 class FakeBoard:
@@ -242,3 +242,42 @@ class _NoPrGit(FakeGit):
     def find_pr(self, *, branch: str) -> str | None:
         del branch
         return None
+
+
+# Issue #272: the policy sees the real caller and can refuse ---------------
+
+
+def _caller_policy() -> PolicyEngine:
+    return PolicyEngine(
+        version="1.0",
+        rules=[
+            Rule(CREATE_PR, "allow", roles=frozenset({"worker"})),
+            Rule(MERGE, "allow", roles=frozenset({"promotion"})),
+            Rule(PUBLISH_BRANCH, "allow", roles=frozenset({"worker"})),
+        ],
+        actors={"dev-org": {"worker"}, "promotion-service": {"promotion"}},
+    )
+
+
+def test_a_caller_in_the_wrong_role_is_refused_opening_a_pr_or_merging():
+    git = FakeGit()
+    gateway = GatewayService(board=FakeBoard(), git=git, policy=_caller_policy(), ownership=lambda: True)
+    with pytest.raises(PermissionError, match="does not hold role promotion"):
+        gateway.open_pr(actor="dev-org", role="promotion", task_id="t", branch="b", title="T", body="")
+    with pytest.raises(PermissionError, match="role worker is not allowed"):
+        gateway.merge_pr(pr="7", actor="someone", role="worker")
+    with pytest.raises(PermissionError, match="does not hold role promotion"):
+        gateway.merge_pr(pr="7", actor="dev-org", role="promotion")
+    assert git.prs == {}
+    assert (
+        gateway.open_pr(actor="dev-org", role="worker", task_id="t", branch="b", title="T", body="") == "PR-1"
+    )
+
+
+def test_publishing_a_branch_is_checked_and_a_wrong_role_is_refused():
+    gateway = GatewayService(
+        board=FakeBoard(), git=FakeGit(), policy=_caller_policy(), ownership=lambda: True
+    )
+    gateway.authorize_publish(actor="dev-org", role="worker", branch="devorg/1-x")
+    with pytest.raises(PermissionError, match="publish_branch denied"):
+        gateway.authorize_publish(actor="promotion-service", role="promotion", branch="devorg/1-x")

@@ -61,13 +61,23 @@ class Evaluation:
 class PolicyEngine:
     """Evaluate actions against an immutable, versioned rule set."""
 
-    def __init__(self, *, version: str, rules: list[Rule], roles: dict[str, set[str]] | None = None) -> None:
-        """Bind the engine to a policy version, rule set, and role map."""
+    def __init__(
+        self,
+        *,
+        version: str,
+        rules: list[Rule],
+        roles: dict[str, set[str]] | None = None,
+        actors: dict[str, set[str]] | None = None,
+    ) -> None:
+        """Bind the engine to a policy version, rule set, role map, and actor map."""
         self.version = version
         self.rules = {rule.action: rule for rule in rules}
         #: role -> set of actions the role is allowed to attempt; used to
         #: narrow, never to extend. Absent means "decide by rule only".
         self.roles = roles or {}
+        #: verified actor -> roles it holds; a known actor claiming another
+        #: role is refused. An actor not named is decided by role only.
+        self.actors = actors or {}
 
     def evaluate(
         self,
@@ -79,11 +89,14 @@ class PolicyEngine:
         context: dict[str, object] | None = None,
     ) -> Evaluation:
         """Decide one action. Never calls a model; never performs the action."""
-        del actor  # identity is carried by role + context; kept for the contract
         context = context or {}
         rule = self.rules.get(action)
         if rule is None:
             return Evaluation("deny", f"no policy rule for action {action}", self.version)
+
+        held = self.actors.get(actor)
+        if held is not None and role not in held:
+            return Evaluation("deny", f"actor {actor} does not hold role {role}", self.version)
 
         if rule.roles and role not in rule.roles:
             return Evaluation(
