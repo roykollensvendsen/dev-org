@@ -3358,7 +3358,9 @@ class DeliveryRunner:
         parts.extend(
             self._details_part(number=number, branch=branch, verified_head=verified_head, budget_s=budget_s)
         )
-        # RULE: a self-delivered PR body always ends with its Closes line
+        if outcome.complete:
+            # RULE: a self-delivered PR body always ends with its Closes line
+            parts.append(f"Closes #{number}")
         return closing_words.finish_body(parts, number, complete=outcome.complete)
 
     def _intent_part(self, *, report: EngineReport | None, title: str) -> list[str]:

@@ -25,5 +25,5 @@ def test_a_draft_body_has_no_closing_word_before_its_issue() -> None:
 
 
 def test_a_complete_body_ends_on_its_closing_line() -> None:
-    body = closing_words.finish_body(["## Intent", "Done.", ""], "419", complete=True)
+    body = closing_words.finish_body(["## Intent", "Done.", "Closes #419"], "419", complete=True)
     assert body.endswith("Closes #419")

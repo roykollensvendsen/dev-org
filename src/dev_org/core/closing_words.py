@@ -56,7 +56,7 @@ def finish_body(parts: list[str], number: str, *, complete: bool) -> str:
     the ``Part of`` line, and every closing word before its number anywhere
     else in it is defused, so merging the draft never closes the issue.
     """
-    if complete:
-        return "\n".join([*parts, f"Closes #{number}"]).rstrip()
+    if complete:  # the caller has added its ``Closes`` line last
+        return "\n".join(parts).rstrip()
     body = defuse("\n".join(parts), number)
     return "\n".join([body, part_of_line(number)]).rstrip()
