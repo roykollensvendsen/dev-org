@@ -55,6 +55,7 @@ from dev_org.core.branches import issue_number_from_branch as _issue_number_from
 from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
+from dev_org.core.merge_pass import StallWatch
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
 from dev_org.state import forms
 
@@ -84,7 +85,7 @@ RISK_ORDER: dict[str, int] = {"low": 0, "medium": 1, "high": 2}
 #: Every action a merge decision can carry, the repair actions of t-GH-868
 #: included, so the decision's literal names every way a pass can end.
 DecisionAction = Literal[
-    "arm", "would_arm", "wait", "skip", "release", "disabled", "regenerate", "close_removed"
+    "arm", "would_arm", "wait", "skip", "release", "disabled", "regenerate", "close_removed", "merge"
 ]
 
 #: Labels that mark a change high risk when the risk classifier (t-GH-262) is
@@ -381,13 +382,13 @@ class MergeState:
     last_action: str = ""
     updated_at: str = ""
 
-    #: The PR numbers this service has already released as stale partial
-    #: drafts, keyed to the reason they were released (t-GH-829). Durable, so
-    #: a restart -- or a pass whose snapshot still carries a just-closed PR --
-    #: never releases the same draft twice; each released PR is closed on
-    #: origin, so a genuinely new draft for the same issue has a new number
-    #: and is never mistaken for a released one.
+    #: The PR numbers this service has already released as stale partial drafts, keyed to the reason
+    #: (t-GH-829). Durable, so a restart -- or a pass whose snapshot still carries a just-closed PR --
+    #: never releases the same draft twice; each released PR is closed on origin, so a genuinely new
+    #: draft for the same issue has a new number and is never mistaken for a released one.
     released_drafts: dict[str, str] = field(default_factory=dict)
+    #: When each armed PR was first seen clean and green, so a stalled auto-merge is bounded (#1217).
+    clean_since: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Keep the shadow budget sane."""
@@ -410,6 +411,7 @@ class MergeState:
             "last_action": self.last_action,
             "updated_at": self.updated_at,
             "released_drafts": self.released_drafts,
+            "clean_since": self.clean_since,
         }
 
     @classmethod
@@ -425,6 +427,7 @@ class MergeState:
             last_action=str(data.get("last_action") or ""),
             updated_at=str(data.get("updated_at") or ""),
             released_drafts=_string_map(data.get("released_drafts")),
+            clean_since=_string_map(data.get("clean_since")),
         )
 
 
@@ -1196,9 +1199,8 @@ class MergeService:
     def _tend_armed(self, pr: PullRequest) -> MergeDecision | None:
         """Keep an armed PR moving; None when it was disarmed as stuck.
 
-        A behind PR is updated on main (GitHub's auto-merge waits for that
-        under strict protection and never does it itself). A PR with a
-        conflict or a failed required check is disarmed and recorded, so the
+        A behind PR is updated on main (GitHub's auto-merge waits for that under strict protection).
+        A conflicted or red PR is disarmed, and a clean one left open is merged directly, so the
         next candidate gets its turn instead of the queue waiting forever.
         """
         status = self._merge_status(pr)
@@ -1223,11 +1225,9 @@ class MergeService:
             self.state.last_action = message
             self._record("merge.updated", {"pr": pr.number}, message)
             return MergeDecision("wait", message, pr.number)
-        return MergeDecision(
-            "wait",
-            f"PR #{pr.number} is merging; one PR at a time",
-            pr.number,
-        )
+        watch = StallWatch(self.state.clean_since, self._now_fn())  # a clean PR holds 5 min at most (#1217)
+        action, message = watch.tend(pr.number, status.state if status else "", self.gateway, self._record)
+        return MergeDecision(action, message, pr.number)
 
     def _pr_merged(self, pr: str) -> bool:
         """Whether a previously armed PR merged; unknown means assume it did."""
