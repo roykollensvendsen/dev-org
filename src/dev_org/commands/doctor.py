@@ -24,13 +24,12 @@ import os
 import pathlib
 import shutil
 import subprocess
-from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, loop_control, profile, service, settings
+from dev_org import cli_shell, cli_view, hub_facts, loop_control, profile, service
 from dev_org.core import delivery as delivery_core
-from dev_org.core import keep, record
+from dev_org.core import hub_checks, keep, record
 from dev_org.core import processes as proc
 from dev_org.core import tmux_sessions as tmux_core
 from dev_org.state import forms, generations
@@ -87,22 +86,8 @@ ISOLATION_NOTE = (
 )
 
 
-@dataclass(frozen=True)
-class Row:
-    """One check's row: its name, its state and what was found.
-
-    ``state`` is ``ok``, ``note`` or ``MISSING``. ``found`` is what was
-    found, in the page's words; it may hold more than one line. ``fix``
-    is the way to fix it (DEL-R32), ending ``then:`` when a command
-    follows; ``command`` is that command, which stands alone after two
-    spaces and is never wrapped (CLI-R13).
-    """
-
-    name: str
-    state: str
-    found: str
-    fix: str | None = None
-    command: str | None = None
+#: One check's row (CLI-R24): the shared hub check result (DEL-R33).
+Row = hub_checks.Check
 
 
 # --------------------------------------------------------------------------
@@ -118,17 +103,18 @@ def _now() -> datetime:
 
 def _rows() -> list[Row]:
     """The DEL-R32 checks, one row each, in DEL-E2 order."""
+    facts = hub_facts.read()
     return [
         _check_program(),
         _check_folders(),
-        _check_git(),
-        _check_identity(),
+        hub_checks.check_git(facts),
+        hub_checks.check_identity(facts),
         _check_github(),
         _check_main(),
         _check_clone(),
         _check_engine(),
-        _check_model(),
-        _check_checks(),
+        hub_checks.check_model(facts),
+        hub_checks.check_checks(facts),
         _check_log(),
         _check_tmux(),
         _check_loop(),
@@ -233,36 +219,6 @@ def _check_scratch_disk() -> Row | None:
     return Row("scratch", "note", f"{warning}; the loop pauses when it has less than 2 GB free")
 
 
-def _check_git() -> Row:
-    """git: installed, the one tool every delivery runs through."""
-    if shutil.which("git"):
-        return Row("git", "ok", "installed")
-    return Row("git", "MISSING", "git is not installed", fix="install git for your system")
-
-
-def _check_identity() -> Row:
-    """dev-org's own GitHub identity: its id and key, in their places.
-
-    A credential's place is named, never its value (CLI-R24): the row
-    says which file lacks what, never what the file holds.
-    """
-    app_id = settings.read_key("GITHUB_APP_ID")
-    pem = settings.PEM_FILE.exists()
-    if app_id and pem:
-        return Row("identity", "ok", "dev-org's own GitHub identity: id and key in place")
-    missing: list[str] = []
-    if not app_id:
-        missing.append(f"GITHUB_APP_ID is missing from {settings.KEYS_FILE}")
-    if not pem:
-        missing.append(f"the key file is missing: {settings.PEM_FILE}")
-    return Row(
-        "identity",
-        "MISSING",
-        "; ".join(missing),
-        fix="give dev-org its id and key in the config folder",
-    )
-
-
 def _check_github() -> Row:
     """GitHub: the repository is reached and your account may write to it."""
     gh = shutil.which("gh")
@@ -356,60 +312,6 @@ def _check_engine() -> Row:
         # The engine names itself; the row says it once, as it says it.
         return Row("engine", "ok", version)
     return Row("engine", "ok", "opencode is installed")
-
-
-def _check_model() -> Row:
-    """The model: its engine platform key, and what the settings name.
-
-    The settings are the only source (DEL-R41): no model is set until
-    ``[project] model`` names one. Whether it answers is the provider's
-    answer, which the loop's own look reads before it spends money on it.
-
-    A model that names a provider must also name the engine platform key that
-    provider authenticates with (ADR-DEV-025, t-GH-436): the part of the
-    model before the first ``/`` is the provider, and its key is a line such
-    as ``ENGY_API_KEY=<sk-engy-...>`` in dev-org's own keys.env. When that
-    key is missing, empty, or unreadable, the model row names it with the
-    way to fix it and the state is ``MISSING``, because a delivery needs it
-    (CLI-R24, DEL-R32) — the 4.-5.12. failure could only be seen at the
-    first engine session before this. The key's value is never named, only
-    its name and file (CLI-R24). A model with no provider (``deepseek-v4-flash``)
-    names no key; whether it can run is the delivery's refusal, not a matter
-    doctor can rule on here.
-    """
-    model = settings.engine_model()
-    if not model:
-        return Row(
-            "model",
-            "MISSING",
-            "no model is set",
-            fix=f"set [project] model in {settings.PROJECT_SETTINGS_FILE}",
-        )
-    key = settings.resolve_engine_key(model)
-    if key is not None and key.reason is not None:
-        # The model's provider does not name a usable key; the row is the
-        # enough-in-advance answer (ADR-DEV-025, t-GH-436).
-        return Row(
-            "model",
-            "MISSING",
-            f"{model}: {key.reason}",
-            fix=f"add {key.name}=<sk-{key.name.removesuffix('_API_KEY').lower()}-...> to it",
-        )
-    return Row("model", "ok", f"{model} is set, and the engine uses it")
-
-
-def _check_checks() -> Row:
-    """The project's check command: set, so a delivery can run it."""
-    project = settings.project_settings()
-    command = project.get("checks") or project.get("check_command")
-    if isinstance(command, str) and command.strip():
-        return Row("checks", "ok", "the project's check command is set")
-    return Row(
-        "checks",
-        "MISSING",
-        "the project's check command is not set",
-        fix=f"set it in {settings.PROJECT_SETTINGS_FILE}",
-    )
 
 
 def _check_log() -> Row:
