@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import _pg
+import _tree_guard
 import pytest
 
 from dev_org import service, settings
@@ -96,10 +97,32 @@ def pytest_sessionstart(session: pytest.Session) -> None:
         return
     if hasattr(session.config, "workerinput"):
         return  # each worker reads the controller's seed; only the controller prints
+    _TREE_AT_START[0] = _tree_guard.untracked(session.config.rootpath)
     seed = getattr(session.config.option, "randomly_seed", None)
     if seed is None:
         return  # pytest-randomly not active (e.g. a docs-only subset); nothing to replay
     print(f"\nUsing --randomly-seed={seed}")  # noqa: T201
+
+
+#: The untracked files under ``tests/`` and ``src/`` when the suite started.
+_TREE_AT_START: list[frozenset[str] | None] = [None]
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    """Fail the suite when it left a file in the source tree (t-GH-1122).
+
+    Checked once, on the controller, after every worker has ended.
+    """
+    if getattr(session.config, "option", None) is None or hasattr(session.config, "workerinput"):
+        return
+    files = _tree_guard.left_behind(_TREE_AT_START[0], session.config.rootpath)
+    if not files:
+        return
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if reporter is not None:
+        reporter.write_line(_tree_guard.complaint(files), red=True)
+    if exitstatus == pytest.ExitCode.OK:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 @pytest.fixture(autouse=True)
