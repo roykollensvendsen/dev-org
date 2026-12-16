@@ -21,9 +21,12 @@ from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, service
+from dev_org import cli_shell, cli_view, service, settings
 from dev_org.commands.log import parse_time
 from dev_org.core.flow import FlowView
+from dev_org.core.limits import LimitsError, lanes_line
+from dev_org.runtime.capacity import machine_places
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     import argparse
@@ -67,6 +70,7 @@ def flow(args: argparse.Namespace) -> int:
     report["project"] = "roykollensvendsen/dev-org"
     report["since"] = since.strftime("%Y-%m-%dT%H:%M:%SZ")
     report["period_word"] = _period_word_arg(since, now=now)
+    report["lanes"] = _lanes()
     if as_stages:
         report["stages"] = view.stages(since)
     if as_json:
@@ -77,7 +81,17 @@ def flow(args: argparse.Namespace) -> int:
         return int(cli_shell.Exit.OK)
     for line in _six_rows(report):
         cli_shell.result(line)
+    cli_shell.result(f"lanes: {report['lanes']}")
     return int(cli_shell.Exit.OK)
+
+
+def _lanes() -> str:
+    """How many lanes this machine holds now and what set that count (issue #352)."""
+    try:
+        running_at_once = settings.load_limits().running_at_once
+    except LimitsError:
+        running_at_once = 2
+    return lanes_line(machine_places(forms.work_dir())(), running_at_once)
 
 
 def _read_since(args: argparse.Namespace, *, now: datetime) -> datetime:
