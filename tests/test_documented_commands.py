@@ -87,6 +87,18 @@ def test_the_throwaway_tmux_socket_fits_under_a_long_scratch_folder(
         tempfile.tempdir = None
 
 
+def _end_throwaway_tmux(tmux_dir: str) -> None:
+    """End the tmux server a test started on its own folder's socket, if any."""
+    socket = pathlib.Path(tmux_dir) / f"tmux-{os.getuid()}" / "default"
+    if socket.exists() and shutil.which("tmux"):
+        subprocess.run(
+            ["tmux", "-S", str(socket), "kill-server"],
+            capture_output=True,
+            check=False,
+            timeout=10,
+        )
+
+
 def _kill_process_group(pid: int) -> None:
     """Kill `pid`'s whole process group, ignoring a group that is already gone.
 
@@ -262,7 +274,13 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
             restart = command.startswith("dev-org restart")
             if restart and "--timeout" not in command:
                 command += " --timeout 3"
-            r = _run(command, env=env)
+            try:
+                r = _run(command, env=env)
+            finally:
+                # The command may start its own throwaway tmux server on this
+                # folder's socket; end it before the folder goes, or it lives on
+                # with no socket to reach it (16 December: about 270 left behind).
+                _end_throwaway_tmux(tmux_dir)
             got = (r.stdout + r.stderr).strip()
             if command == "dev-org update":
                 # `update` refuses while a dev-org engine session is live, and

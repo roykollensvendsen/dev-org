@@ -254,6 +254,8 @@ def story_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(doctor_module, "_rows", _story_rows)
     monkeypatch.setattr(doctor_module, "_version", lambda: "1.0.0")
     monkeypatch.setattr(doctor_module, "_loop_running", lambda: False)
+    # Engine processes left on this machine are not part of the story.
+    monkeypatch.setattr(doctor_module, "_leftover_process_note", lambda: None)
     monkeypatch.setattr(
         doctor_module,
         "generation_report",
