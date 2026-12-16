@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, loop_control, service, settings
 from dev_org.commands import evidence_split
-from dev_org.core import restart_handoff
+from dev_org.core import flow_rate, restart_handoff
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.runtime.capacity import machine_places
@@ -249,7 +249,14 @@ def work(args: argparse.Namespace) -> int:
         measure_delivery=service._delivery_work_measure(args.repo),
         tmux_tick=service._tmux_tick,
         merge_pass=service._loop_merge_pass(args.repo),
-        blockage_check=service._loop_blockage_check(args.repo),
+        # The flow watch runs beside the blockage check each cycle and reports a
+        # falling merge rate on the trace (t-GH-1147).
+        blockage_check=flow_rate.watched(
+            service._loop_blockage_check(args.repo),
+            flow_rate.FlowWatch(
+                read=lambda: flow_rate.read_flow_records(service.CONFIG_DIR / "follow.jsonl"), emit=on_event
+            ),
+        ),
         propose_splits=evidence_split.both_split_steps(
             service._loop_propose_splits(args.repo), evidence_split.loop_flag_unfinished(args.repo)
         ),

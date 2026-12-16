@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, cli_view, loop_control, service
 from dev_org.commands import health as _health
 from dev_org.core import board as board_core
+from dev_org.core import flow_rate
 from dev_org.core.tmux_views import ViewLoop, in_place_frame, render_overview
 
 if TYPE_CHECKING:
@@ -771,15 +772,9 @@ def overview_lines(overview: Overview) -> list[str]:
     lines.extend(_block("CHECKING", str(len(blocks["checking"])), blocks["checking"], view))
     ready, waiting = overview.ready, overview.waiting
     lines.extend(_block("NEXT", f"{len(ready)} ready, {len(waiting)} waiting", blocks["next"], view))
-    lines.extend(
-        _block(
-            "TODAY",
-            f"{today_merged} merged, {today_failed} failed, {today_partial} partial",
-            blocks["today"],
-            view,
-        )
-    )
-    lines.append("")
+    counts = f"{today_merged} merged, {today_failed} failed, {today_partial} partial"
+    lines.extend(_block("TODAY", counts, blocks["today"], view))
+    lines.extend([*flow_rate.status_lines(service.CONFIG_DIR / "follow.jsonl", overview.now), ""])
     lines.extend(needs_you_lines(overview))
 
     # The most recent refused delivery, read from the same trace the health
@@ -858,6 +853,7 @@ def overview_document(overview: Overview) -> dict[str, object]:
             },
         },
         "needs_you": needs_body(overview),
+        "flow": flow_rate.status_document(service.CONFIG_DIR / "follow.jsonl", overview.now),
     }
     return cli_view.view_document("status", read_at=overview.now, body=body)
 
