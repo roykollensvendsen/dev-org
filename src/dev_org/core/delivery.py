@@ -43,6 +43,7 @@ from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnkn
 from dev_org.core import aborted_work, draft_body, draft_end, draft_retry, keep, live_sessions, retry_failures
 from dev_org.core import fetch_retry as fr
 from dev_org.core import processes as proc
+from dev_org.core import rebase_conflict as rc
 from dev_org.core.actual_files import record as record_actual_files
 from dev_org.core.branches import SLUG_LIMIT, is_delivery_branch
 from dev_org.core.comments import render_done_comment
@@ -949,7 +950,7 @@ class DeliveryRunner:
         #: Whether the last rebase attempt actually rewrote the branch (t-GH-799):
         #: only a real rebase is a catch-up the trace records as ``attempt.caught_up``,
         #: so an already-up-to-date branch (or a first delivery) says nothing.
-        self._last_rebase_happened = False
+        self._last_rebase_happened, self._conflict_files = False, tuple[str, ...]()
         #: Whether this delivery's catch-up had to move the branch onto origin/main
         #: because the earlier branch did not apply (t-GH-799 AC1). When true, a
         #: preserved stash of an aborted attempt is left for the person: the line
@@ -2637,12 +2638,11 @@ class DeliveryRunner:
         branch is behind, and rebases it when it is, so the delivery is not
         left BEHIND for someone to fix later. A rebase conflict is a
         documented blockage, never force-resolved: the engine's work must
-        not be silently rewritten.
+        not be silently rewritten: the attempt ends ``conflict`` (DEL-R25).
         """
-        detail = self._try_rebase_onto_main()
-        if detail:
-            message = f"rebase of {branch} onto main conflicted; documented, not force-resolved: {detail}"
-            raise DeliveryError(message)
+        if detail := self._try_rebase_onto_main():
+            message = rc.conflict_message(branch, detail, self._conflict_files)
+            raise DeliveryError(message, reason=rc.CONFLICT_REASON)
 
     def _catch_up_with_main(
         self,
@@ -2826,8 +2826,7 @@ class DeliveryRunner:
         if not self._git("remote").strip():
             return ""  # a local working copy (a test) has no main to move under it
         fr.git_fetch(self._git, self._emit, "origin")
-        # merge-base --is-ancestor exits 0 when already up to date (no rebase
-        # needed) and 1 when the branch is behind main.
+        # merge-base --is-ancestor exits 0 when up to date, 1 when the branch is behind main.
         ancestor = subprocess.run(  # noqa: S603 - git with our own arguments
             [self._git_bin(), "merge-base", "--is-ancestor", "origin/main", "HEAD"],
             cwd=self._active_dir(),
@@ -2847,6 +2846,7 @@ class DeliveryRunner:
             check=False,
         )
         if done.returncode != 0:
+            self._conflict_files = rc.conflicting_files(self._git("diff", "--name-only", "--diff-filter=U"))
             self._git("rebase", "--abort")
             return done.stderr.strip()[-200:] or "conflict"
         self._last_rebase_happened = True
