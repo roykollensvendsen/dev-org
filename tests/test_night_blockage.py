@@ -1465,6 +1465,8 @@ def test_ghost_delivery_processes_do_not_block_a_restart_when_the_loop_is_down(
         harness.write_text(
             f"set -u\n{funcs}\n"
             f'LOG="{tmp_path / "g.log"}"\n'
+            f'SCRIPT_DIR="{ROOT / "scripts"}"\n'
+            f'LEFTOVER_SEEN="{tmp_path / "seen"}"\n'
             "loop_running() { return 1; }\n"  # loop down: ghosts must not count
             f'echo "DOWN=[$(live_delivery_issue)]" > "{out}"\n'
             "loop_running() { return 0; }\n"  # loop up: real tags still count
