@@ -29,12 +29,10 @@ from dev_org.core.split import (
     SPLIT_MARKER,
     SplitFlag,
     SplitProposal,
-    _proposal_lines,
-    _word_number,
-    _wrap_lines,
     proposal_to_dict,
     validate_proposal,
 )
+from dev_org.core.split.render import _proposal_lines, _word_number, _wrap_lines
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
