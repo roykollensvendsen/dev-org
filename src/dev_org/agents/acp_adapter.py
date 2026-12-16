@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any, Final
 from acp.client.connection import Client, InitialSessionConfigOption2, TextContentBlock  # type: ignore[attr-defined]  # SDK does not export these in __all__
 from acp.stdio import spawn_agent_process
 
-from dev_org.agents.brief import MECHANICAL_FAULTS_RULE
+from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, decided_first
 from dev_org.agents.protocol import (
     OWNER_ENV,
     Capabilities,
@@ -566,7 +566,7 @@ class AcpAdapter:
                     # text, never in the core's mandate.
                     prompt = (
                         f"Start task {task.id}: {task.title}\n"
-                        f"Mandate: {mandate}\nBudget: {budget}\n{self.delivery_directive()}"
+                        f"Mandate: {decided_first(mandate)}\nBudget: {budget}\n{self.delivery_directive()}"
                     )
                     await conn.prompt(
                         session_id=new.session_id, prompt=[TextContentBlock(type="text", text=prompt)]
@@ -620,7 +620,7 @@ class AcpAdapter:
                     # becomes part of the engine's text, never the core's mandate.
                     text = (
                         f"Start task {task.id}: {task.title}\n"
-                        f"Mandate: {mandate}\nBudget: {budget}\n{self.delivery_directive()}"
+                        f"Mandate: {decided_first(mandate)}\nBudget: {budget}\n{self.delivery_directive()}"
                     )
                     prompt_task = asyncio.create_task(
                         conn.prompt(

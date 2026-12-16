@@ -41,7 +41,7 @@ from claude_agent_sdk import (
     get_session_messages,
 )
 
-from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE
+from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE, decided_first
 from dev_org.agents.claude_stderr import StderrTail
 from dev_org.agents.credential_guard import RefusalCounter
 from dev_org.agents.protocol import Capabilities, EngineError
@@ -275,7 +275,7 @@ class ClaudeCodeAdapter:
         attempt.engine_session_id = session_id
         prompt = (
             f"Start task {task.id}: {task.title}\n"
-            f"Mandate: {mandate}\nBudget: {budget}\nWorkspace: {workspace}"
+            f"Mandate: {decided_first(mandate)}\nBudget: {budget}\nWorkspace: {workspace}"
         )
         self._turn(session_id=session_id, cwd=workspace, prompt=prompt, resume=False)
 
@@ -496,7 +496,7 @@ class ClaudeCodeAdapter:
         """The one prompt that starts a delivery turn in ``workspace``."""
         return (
             f"Start task {task.id}: {task.title}\n"
-            f"Mandate: {mandate}\nBudget: {budget}\nWorkspace: {workspace}"
+            f"Mandate: {decided_first(mandate)}\nBudget: {budget}\nWorkspace: {workspace}"
             f"{self.delivery_directive()}"
         )
 
