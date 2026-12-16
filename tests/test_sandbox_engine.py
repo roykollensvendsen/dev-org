@@ -6,6 +6,7 @@ in a temporary folder, so the bundles that go in and come back are real.
 
 from __future__ import annotations
 
+import itertools
 import pathlib
 import subprocess
 import time
@@ -159,20 +160,45 @@ def test_hooks_from_a_returned_tree_never_run(workspace: pathlib.Path, tmp_path:
 def test_a_progress_row_reaches_the_trace_while_the_room_works(
     workspace: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
-    rows: list[tuple[float, str]] = []
+    trace: list[dict[str, object]] = []
+    seen: list[float] = []
 
     def slow(clone: pathlib.Path) -> None:
         time.sleep(0.5)
         _writes_docs(clone)
 
-    engine, _ = _engine(
-        tmp_path, slow, progress=lambda row: rows.append((time.monotonic(), row)), progress_every_s=0.05
-    )
-    engine.deliver_issue(object(), object(), "mandate", "600s", str(workspace))  # type: ignore[arg-type]
+    def sink(record: dict[str, object]) -> None:
+        seen.append(time.monotonic())
+        trace.append(record)
 
-    beats = [row for row in rows if row[1] == "sandbox still working"]
+    engine, _ = _engine(tmp_path, slow, event_sink=sink, progress_every_s=0.05)
+    git = FakeGit()
+    gateway = FakeGateway(board=FakeBoard(title="Improve the docs"), git=git)
+    runner = DeliveryRunner(
+        workspace=workspace, gateway=gateway, engine=engine, engine_budget_s=1800, event_sink=sink
+    )
+
+    runner.deliver(external_id="GH-77")
+
+    beats = [i for i, row in enumerate(trace) if row.get("detail") == "sandbox still working"]
     assert len(beats) >= 3
+    assert all(trace[i]["event"] == "sandbox.progress" and trace[i]["attempt_id"] for i in beats)
+    gaps = [b - a for a, b in itertools.pairwise(seen)]
+    assert max(gaps[beats[0] : beats[-1]]) < 0.5
     assert PROGRESS_EVERY_S <= 60
+
+
+def test_a_broken_trace_writer_never_stops_the_delivery(
+    workspace: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    def broken(record: dict[str, object]) -> None:
+        raise OSError(str(record))
+
+    engine, _ = _engine(tmp_path, _writes_docs, event_sink=broken)
+
+    commit = engine.deliver_issue(object(), object(), "mandate", "600s", str(workspace))  # type: ignore[arg-type]
+
+    assert commit
 
 
 def test_engine_budget_plus_checks_plus_git_fit_inside_the_lease() -> None:

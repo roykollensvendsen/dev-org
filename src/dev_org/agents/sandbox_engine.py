@@ -9,7 +9,8 @@ before the workspace moves to it. The room is ended whatever happened.
 
 The core sees only the commit sha; it never knows a room was involved.
 While the room works, a progress row is handed to ``progress`` at least
-every ``PROGRESS_EVERY_S`` seconds, so the trace never goes quiet.
+every ``PROGRESS_EVERY_S`` seconds as a trace-shaped ``sandbox.progress``
+record, so the follow trace never goes quiet.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import re
 import tempfile
 import threading
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -65,19 +67,20 @@ class SandboxEngine:
         sandbox: SandboxIO,
         spec: SandboxSpec,
         agent_argv: Sequence[str],
-        progress: Callable[[str], None] = lambda _row: None,
+        event_sink: Callable[[dict[str, object]], None] | None = None,
         progress_every_s: float = PROGRESS_EVERY_S,
     ) -> None:
         """Bind the engine to a sandbox, the room to make, and the agent to run."""
         self.sandbox = sandbox
         self.spec = spec
         self.agent_argv = tuple(agent_argv)
-        self.progress = progress
+        self.event_sink = event_sink
+        self._run_ids: dict[str, object] = {}
         self.progress_every_s = progress_every_s
 
     def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
         """Deliver in a room and return the commit the workspace now stands on."""
-        del task
+        self._run_ids = {"task_id": getattr(task, "id", ""), "attempt_id": getattr(attempt, "id", "")}
         repo = Path(workspace)
         base = git(repo, "rev-parse", "HEAD").strip()
         name = getattr(attempt, "id", None) or uuid.uuid4().hex[:12]
@@ -123,6 +126,17 @@ class SandboxEngine:
             if done.exit_code != 0 or done.timed_out:
                 msg = f"sandbox step {argv[0]} ended with {done.exit_code}: {done.output_tail[-300:]}"
                 raise EngineError(msg)
+
+    def progress(self, detail: str) -> None:
+        """Write one ``sandbox.progress`` row to the trace, best-effort."""
+        if self.event_sink is None:
+            return
+        record = {"event": "sandbox.progress", **self._run_ids, "detail": detail}
+        record["occurred_at"] = datetime.now(UTC).isoformat()
+        try:
+            self.event_sink(record)
+        except OSError, ValueError, TypeError:
+            return
 
     def _beat(self, stop: threading.Event) -> None:
         while not stop.wait(self.progress_every_s):
