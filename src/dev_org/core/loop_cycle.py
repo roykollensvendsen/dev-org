@@ -15,6 +15,7 @@ keeps one direction (ADR-DEV-012).
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -154,6 +155,78 @@ class _CycleGuard:
         }
         self._emit("loop.cycle_failed", payload)
         return True
+
+
+#: The longest pause between two looks while looks keep failing: 10 minutes (t-GH-827 AC1).
+MAX_FAILURE_PAUSE_S = 10 * 60
+
+#: How many looks failing in a row make the loop write ``loop.unhealthy`` (t-GH-827 AC2).
+UNHEALTHY_AFTER = 30
+
+
+class CycleBackoff:
+    """Slow the loop down while its looks keep failing, and say so after many (t-GH-827).
+
+    A lasting fault (GitHub down, a lost token) would otherwise fail a look
+    every pause for hours. The first failed look keeps the ordinary pause;
+    each further one in a row doubles it, up to ``cap_s``. The
+    ``unhealthy_after``-th failure in a row writes ``loop.unhealthy`` once,
+    and the loop still never exits on its own. A look that does not fail
+    resets the count and the pause.
+    """
+
+    def __init__(
+        self,
+        emit: Callable[[str, dict[str, object]], None],
+        interval_s: float,
+        *,
+        cap_s: float = MAX_FAILURE_PAUSE_S,
+        unhealthy_after: int = UNHEALTHY_AFTER,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        """Bind the event sink, the ordinary pause, the cap and the unhealthy threshold."""
+        self._emit = emit
+        self._interval_s = interval_s
+        self._cap_s = cap_s
+        self._unhealthy_after = unhealthy_after
+        self._clock = clock
+        self.in_a_row = 0
+        self._since: datetime | None = None
+
+    @property
+    def pause_s(self) -> float:
+        """The pause before the next look: doubled per failure after the first, capped."""
+        if self.in_a_row <= 1:
+            return self._interval_s
+        doubled = self._interval_s * float(2 ** min(self.in_a_row - 1, 32))
+        return max(self._interval_s, min(doubled, self._cap_s))
+
+    def run(self, cycle: Callable[[], int], *, passthrough: tuple[type[BaseException], ...] = ()) -> int:
+        """Run one guarded cycle and account whether it failed; return how many deliveries it started."""
+        failed = False
+
+        def record(kind: str, payload: dict[str, object]) -> None:
+            nonlocal failed
+            if kind == "loop.cycle_failed":
+                failed = True
+                payload = self._count_failure(payload)
+            self._emit(kind, payload)
+            if failed and self.in_a_row == self._unhealthy_after and self._since is not None:
+                since_at = self._since.isoformat()
+                self._emit("loop.unhealthy", {"in_a_row": self.in_a_row, "since_at": since_at})
+
+        started = guarded_cycle(cycle, record, passthrough=passthrough)
+        if not failed:
+            self.in_a_row = 0
+            self._since = None
+        return started
+
+    def _count_failure(self, payload: dict[str, object]) -> dict[str, object]:
+        """Count one more failure in a row, add it and the next pause to the payload."""
+        self.in_a_row += 1
+        if self._since is None:
+            self._since = self._clock()
+        return {**payload, "in_a_row": self.in_a_row, "pause_s": self.pause_s}
 
 
 def _failed_stage(error: BaseException, cycle: Callable[[], int]) -> str:
