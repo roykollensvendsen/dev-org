@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.delivery.file_drift import drift_lines, issue_expected_files, untouched_named_line
 from dev_org.core.lifecycle import OUTCOME_PARTIAL, OUTCOME_STOPPED, AttemptOutcome
 
 if TYPE_CHECKING:
@@ -80,6 +81,7 @@ class PrBodyMixin:
         outcome: AttemptOutcome,
         task: Task,
         attempt: Attempt,
+        issue_body: str = "",
     ) -> str:
         """A pull request body built from dev-org's own record alone (issue #943).
 
@@ -110,6 +112,7 @@ class PrBodyMixin:
             verified_head=verified_head,
             outcome=outcome,
             budget_s=self.engine_budget_s,
+            issue_body=issue_body,
         )
         self._check_pr_body(body=rebuilt)
         return rebuilt
@@ -172,6 +175,7 @@ class PrBodyMixin:
         verified_head: str,
         outcome: AttemptOutcome,
         budget_s: int,
+        issue_body: str = "",
     ) -> str:
         """The pull request body says what happened, honestly (GIT-R12/R13/R16).
 
@@ -206,13 +210,17 @@ class PrBodyMixin:
             "",
         ]
         parts.extend(self._intent_part(report=report, title=title))
-        parts.extend(self._changed_part(report=report))
+        parts.extend(self._changed_part(report=report, touched=self._changed_paths(branch)))
         parts.extend(self._criteria_part(outcome))
         parts.extend(self._reviewer_part(report=report, outcome=outcome, external_id=external_id))
         parts.extend(["## How it was checked", _checked_text(verification, verified_head), ""])
-        parts.extend(
-            self._details_part(number=number, branch=branch, verified_head=verified_head, budget_s=budget_s)
+        details = self._details_part(
+            number=number, branch=branch, verified_head=verified_head, budget_s=budget_s
         )
+        # The details end on a blank line; the files the change and the issue's
+        # expected list disagree on are named just before it (issue #668).
+        details[-1:-1] = drift_lines(issue_expected_files(issue_body), self._changed_paths(branch))
+        parts.extend(details)
         if outcome.complete:
             # RULE: a self-delivered PR body always ends with its Closes line
             parts.append(f"Closes #{number}")
@@ -232,11 +240,17 @@ class PrBodyMixin:
             intent = [_intent_fallback(title)]
         return ["## Intent", *intent, ""]
 
-    def _changed_part(self, *, report: EngineReport | None) -> list[str]:
-        """The ``## What changed`` part: the report's sentences, or a fallback line."""
+    def _changed_part(self, *, report: EngineReport | None, touched: list[str]) -> list[str]:
+        """The ``## What changed`` part: the report's sentences, or a fallback line.
+
+        When the engine's sentences name a file the change did not touch, one
+        fixed line under them says so (issue #668). It only informs the
+        reader: the delivery's outcome is decided elsewhere and never by it.
+        """
         changed = list(report.changed) if report is not None else []
         if changed:
-            return ["## What changed", *changed, ""]
+            flag = untouched_named_line(changed, touched)
+            return ["## What changed", *changed, *([flag] if flag else []), ""]
         return [
             "## What changed",
             "The engine left no report. The commits are listed under the details.",

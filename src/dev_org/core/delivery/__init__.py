@@ -1475,12 +1475,11 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             verified_head=verified_head,
             outcome=outcome,
             budget_s=self.engine_budget_s,
+            issue_body=str(issue.get("body") or ""),
         )
-        # GIT-R13: dev-org's own body must pass the same form check as CI's
-        # ``pr-body`` job before it is sent. A body with a fault (a missing or
-        # misplaced heading, no Made by: line, a tool's signature, a Risk part
-        # the rules dropped) is refused here, before any pull request opens, so
-        # a faulty body is never sent to GitHub.
+        # GIT-R13: dev-org's own body must pass CI's ``pr-body`` check before it is sent. A body
+        # with a fault (a misplaced heading, no Made by: line, a tool's signature, a dropped Risk
+        # part) is refused here, so a faulty body never reaches GitHub.
         body = self._mended_pr_body(
             body,
             external_id=external_id,
@@ -1491,6 +1490,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             outcome=outcome,
             task=task,
             attempt=attempt,
+            issue_body=str(issue.get("body") or ""),
         )
         pr_number = self.gateway.open_pr(
             actor=DEV_ORG_ACTOR,
