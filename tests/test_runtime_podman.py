@@ -75,7 +75,7 @@ def test_a21_a_missing_required_capability_is_a_blockage():
 @pytest.mark.live
 def test_live_create_inspect_end(tmp_path):
     backend = PodmanBackend()
-    profile = {"workspace": str(tmp_path), "image": "docker.io/library/alpine:latest"}
+    profile = {"workspace": str(tmp_path), "image": "mirror.gcr.io/library/alpine:latest"}
     runtime_id = backend.create(profile)
     try:
         state = backend.inspect(runtime_id)
@@ -88,7 +88,7 @@ def test_live_create_inspect_end(tmp_path):
 def test_live_workspace_is_mounted_and_builds_work(tmp_path):
     backend = PodmanBackend()
     (tmp_path / "hello.txt").write_text("hello from the sandbox")
-    profile = {"workspace": str(tmp_path), "image": "docker.io/library/alpine:latest"}
+    profile = {"workspace": str(tmp_path), "image": "mirror.gcr.io/library/alpine:latest"}
     runtime_id = backend.create(profile)
     try:
         # a command inside the container can read the mounted workspace
@@ -101,7 +101,7 @@ def test_live_workspace_is_mounted_and_builds_work(tmp_path):
 @pytest.mark.live
 def test_live_home_directory_is_not_accessible(tmp_path):
     backend = PodmanBackend()
-    profile = {"workspace": str(tmp_path), "image": "docker.io/library/alpine:latest"}
+    profile = {"workspace": str(tmp_path), "image": "mirror.gcr.io/library/alpine:latest"}
     runtime_id = backend.create(profile)
     try:
         # /root inside the container is the container's own, not the host home
