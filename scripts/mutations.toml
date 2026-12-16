@@ -17,13 +17,13 @@
 
 [[rule]]
 name = "a self-delivered PR body always ends with its Closes line"
-file = "src/dev_org/core/delivery.py"
+file = "src/dev_org/core/delivery/pr_body.py"
 find = 'parts\.append\(f"Closes #\{number\}"\)'
 replace = 'parts.append("")'
 
 [[rule]]
 name = "a self-delivered PR body opens with its status line"
-file = "src/dev_org/core/delivery.py"
+file = "src/dev_org/core/delivery/pr_body.py"
 find = '_state_line\(outcome\),'
 replace = '"_dropped_status",'
 
