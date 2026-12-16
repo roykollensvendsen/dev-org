@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, service, settings
 from dev_org.commands import evidence_split
+from dev_org.core import restart_handoff
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.runtime.capacity import machine_places
@@ -254,6 +255,8 @@ def work(args: argparse.Namespace) -> int:
         ),
         escalate=service._loop_escalate(args.repo),
         writing_code=_loop_writing_code,
+        held_issues=restart_handoff.held,
+        on_draining=_hand_off_restart,
     )
     if getattr(args, "loop", False):
         return _run_loop(args, loop)
@@ -266,6 +269,17 @@ def work(args: argparse.Namespace) -> int:
             print(f"  {reason}")  # noqa: T201
         return 1
     return 0
+
+
+def _hand_off_restart(issues: list[service.BoardIssue]) -> None:
+    """Name a restarting loop's in-flight issues and clear its stop (t-GH-1098).
+
+    The stop marker is consumed here, at the start of the hand-off, so the
+    fresh loop the watch starts beside this one is not stopped by it.
+    """
+    restart_handoff.announce([issue.external_id for issue in issues])
+    if issues:
+        service._consume_stop_marker()
 
 
 def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:

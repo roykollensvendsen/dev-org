@@ -188,6 +188,11 @@ def loop_stop_path(root: Path | str | None = None) -> Path:
     return _root(root) / "loop-stop"
 
 
+def loop_draining_path(root: Path | str | None = None) -> Path:
+    """The in-flight issues a restarting loop still finishes, so a fresh loop leaves them alone."""
+    return _root(root) / "loop-draining"
+
+
 def log_dir(root: Path | str | None = None) -> Path:
     """The folder of the log's own files: the kept events while the store is down (LOG-R2)."""
     return _root(root) / "log"
