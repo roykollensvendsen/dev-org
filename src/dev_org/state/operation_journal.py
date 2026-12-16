@@ -16,19 +16,20 @@ if TYPE_CHECKING:
     from decimal import Decimal
 
     from dev_org.state.pg_store import PostgresStore
+    from dev_org.state.store import Store
 
 
-class PostgresOperationJournal:
-    """The operations journal, persisted in the PostgreSQL store.
+class StoreOperationJournal:
+    """The operations journal over any store that keeps the Store contract.
 
     ``record`` stores the intent before an external call; ``get`` finds it
     again by its stable operation key after a restart; ``recorded`` lists
-    the operations of one kind. The in-memory ``OperationJournal`` and this
-    share the same surface, so a gateway can swap one for the other.
+    the operations of one kind. Since issue #291 these three are part of
+    the store contract, so they behave the same on every store.
     """
 
-    def __init__(self, *, store: PostgresStore) -> None:
-        """Bind the journal to the durable store."""
+    def __init__(self, *, store: Store) -> None:
+        """Bind the journal to a store."""
         self.store = store
 
     def record(self, operation: object) -> None:
@@ -42,6 +43,21 @@ class PostgresOperationJournal:
     def recorded(self, operation: str) -> list[dict[str, object]]:
         """Return every recorded operation of a given kind, in order."""
         return self.store.operations_of(operation)
+
+
+class PostgresOperationJournal(StoreOperationJournal):
+    """The operations journal, persisted in the PostgreSQL store.
+
+    Adds the durable lease and the spending cap, which only the PostgreSQL
+    store offers, to the contract's ``record``, ``get`` and ``recorded``.
+    """
+
+    store: PostgresStore
+
+    def __init__(self, *, store: PostgresStore) -> None:
+        """Bind the journal to the durable store."""
+        super().__init__(store=store)
+        self.store = store
 
     def claim(self, operation: dict[str, object]) -> bool:
         """Acquire a durable lease on the operation's key (issue #168).
@@ -91,4 +107,4 @@ def _as_dict(operation: object) -> dict[str, object]:
     }
 
 
-__all__ = ["PostgresOperationJournal"]
+__all__ = ["PostgresOperationJournal", "StoreOperationJournal"]

@@ -157,6 +157,23 @@ class Store(Protocol):
         """Return every knowledge record in the store."""
         ...
 
+    def save_operation(self, operation: dict[str, object]) -> None:
+        """Record an external operation under its ``operation_key``, replacing the old one.
+
+        The operations journal (issue #291): a retry finds a pull request it
+        already opened instead of opening a second one. A missing key is a
+        ``ValueError``.
+        """
+        ...
+
+    def get_operation(self, operation_key: str) -> dict[str, object] | None:
+        """Return the recorded operation for a key, or None."""
+        ...
+
+    def operations_of(self, operation: str) -> list[dict[str, object]]:
+        """Return every recorded operation of one kind, in no guaranteed order."""
+        ...
+
 
 #: Dispatch order for the queue, most urgent first (specification section 1).
 PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2}
@@ -178,6 +195,7 @@ class InMemoryStore:
     knowledge_records: dict[str, KnowledgeRecord] = field(default_factory=dict)
     sessions: dict[str, ClientSession] = field(default_factory=dict)
     events: list[Event] = field(default_factory=list)
+    operations: dict[str, dict[str, object]] = field(default_factory=dict)
 
     def save_task(self, task: Task) -> None:
         """Store a task under its ID."""
@@ -305,3 +323,20 @@ class InMemoryStore:
     def all_knowledge_records(self) -> list[KnowledgeRecord]:
         """Return every stored knowledge record."""
         return list(self.knowledge_records.values())
+
+    def save_operation(self, operation: dict[str, object]) -> None:
+        """Store an external operation under its key, replacing the old one."""
+        key = str(operation.get("operation_key") or "")
+        if not key:
+            msg = "operation has no operation_key; cannot journal it"
+            raise ValueError(msg)
+        self.operations[key] = dict(operation)
+
+    def get_operation(self, operation_key: str) -> dict[str, object] | None:
+        """Return a copy of the stored operation, or None."""
+        found = self.operations.get(operation_key)
+        return dict(found) if found is not None else None
+
+    def operations_of(self, operation: str) -> list[dict[str, object]]:
+        """Every stored operation of one kind."""
+        return [dict(op) for op in self.operations.values() if op.get("operation") == operation]
