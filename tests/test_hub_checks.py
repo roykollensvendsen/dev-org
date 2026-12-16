@@ -6,6 +6,7 @@ import argparse
 
 import pytest
 
+from dev_org import service
 from dev_org.commands import doctor, start, work
 from dev_org.core import hub_checks
 from dev_org.core.delivery import DeliveryRefusedError
@@ -75,9 +76,9 @@ def test_start_with_failed_hub_check_starts_no_loop(
     _missing_key(monkeypatch)
     monkeypatch.setattr(work, "_disk_has_room", lambda: True)
     args = argparse.Namespace(dry_run=False, repo="o/r", loop=True)
-    monkeypatch.setattr(work.service, "_ensure_loop_labels", lambda _repo: None)
+    monkeypatch.setattr(service, "_ensure_loop_labels", lambda _repo: None)
     built: list[object] = []
-    monkeypatch.setattr(work.service, "BoardLoop", lambda **kw: built.append(kw))
+    monkeypatch.setattr(service, "BoardLoop", lambda **kw: built.append(kw))
     assert work.work(args) == 1
     out = capsys.readouterr().out
     assert built == []
@@ -91,7 +92,7 @@ def test_dev_org_start_with_failed_hub_check_exits_1(
 ) -> None:
     _missing_key(monkeypatch)
     started: list[object] = []
-    monkeypatch.setattr(start.service, "start_loop", started.append)
+    monkeypatch.setattr(service, "start_loop", started.append)
     assert start.start(argparse.Namespace(once=False)) == 1
     out = capsys.readouterr().out
     assert started == []  # no loop was started
