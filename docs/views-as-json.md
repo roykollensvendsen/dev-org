@@ -17,6 +17,25 @@ further. The schema is checked in at `src/dev_org/schemas/dev-org.view.v1.json`.
 The text and the JSON of a screen are drawn from one view model, so the two
 never disagree.
 
+## The command line itself
+
+An agent learns what dev-org can do without reading `--help`:
+`dev-org commands --json` prints one document in the format
+`dev-org.commands.v1`. It lists every command with its one-line purpose, its
+positional words, and its options, each option with its name, its help text,
+and whether it is required. It is read from the same parser `--help` prints,
+so the two never disagree. The first lines of the document:
+
+```console
+$ dev-org commands --json | head -n 3
+{
+  "format": "dev-org.commands.v1",
+  "program": "dev-org",
+```
+
+Without `--json`, `dev-org commands` prints one line per command: its name and
+its purpose.
+
 ## What needs you
 
 `dev-org needs` prints the NEEDS YOU block of the overview on its own. The
