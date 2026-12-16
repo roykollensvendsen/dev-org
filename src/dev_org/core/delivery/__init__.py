@@ -45,6 +45,7 @@ from dev_org.core import processes as proc
 from dev_org.core.actual_files import record as record_actual_files
 from dev_org.core.branches import SLUG_LIMIT, is_delivery_branch
 from dev_org.core.comments import render_done_comment
+from dev_org.core.delivery.claim import AttemptClaimMixin
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.pr_body import PrBodyMixin
 from dev_org.core.doc_criteria import with_doc_evidence
@@ -817,7 +818,7 @@ class _KeptBranch:
     created_at: int
 
 
-class DeliveryRunner(PrBodyMixin):
+class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
     """Run one issue through a real engine to a real PR."""
 
     def __init__(  # noqa: PLR0913 - the six delivery bindings plus the worktree root, the event sink and the delivery identity
@@ -1219,7 +1220,7 @@ class DeliveryRunner(PrBodyMixin):
 
     # -- the delivery ------------------------------------------------------
 
-    def deliver(
+    def _deliver_claimed(
         self,
         *,
         external_id: str,
@@ -1282,9 +1283,8 @@ class DeliveryRunner(PrBodyMixin):
             draft_end.close_restarted(self.gateway, self._git, self._emit, branch=branch, ids=ids)
         continued = draft_retry.note_continued(self.gateway, self._git, self._emit, branch=branch, ids=ids)
         self._continued_pr = continued
-        # The attempt's ordinal, read after the workspace is ready so the count
-        # of prior preserved work this issue left behind (kept branches and
-        # stashes the runner can see) is accurate (t-GH-851).
+        # The attempt's ordinal, read once the workspace is ready, so the count of prior preserved
+        # work (kept branches and stashes the runner can see) is accurate (t-GH-851).
         if attempt_number is None:
             self._attempt_number = self._count_prior_attempts(external_id, branch=branch)
         # The attempt runs below. When it ends without a completed PR and
@@ -2511,7 +2511,7 @@ class DeliveryRunner(PrBodyMixin):
         """
         attempt: Attempt | None = getattr(self, "_attempt", None)
         task_id, attempt_id = (attempt.task_id, attempt.id) if attempt else ("", "")
-        issue = task_id.removeprefix("t-") or branch
+        issue = self._guard_claim(task_id.removeprefix("t-") or branch, attempt_id)  # issue #1178
         where = {"branch": branch, "issue": issue}
         kept = aborted_work.keep(self._git, workspace=self.workspace, error=DeliveryError, **where)
         if kept is not None:
