@@ -245,7 +245,9 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--bucket",), "the width of one --hourly row: 1h (default) or 30m"),
         Option(
             ("--mark",),
-            "draw a labelled line on the --hourly chart at <time>=<label>; repeatable",
+            "draw a labelled line on the --hourly chart at <time>=<label>; a bare time is local"
+            " time, the zone the rows are shown in, and one ending in Z or +HH:MM is read as given;"
+            " repeatable",
             action="append",
         ),
     ),

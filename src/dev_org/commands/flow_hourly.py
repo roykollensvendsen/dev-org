@@ -26,11 +26,16 @@ def _when(text: str, flag: str, *, now: datetime) -> datetime:
     typed = text.strip()
     if "T" not in typed and " " in typed:
         typed = typed.replace(" ", "T", 1)
-    parsed = parse_time(typed, now=now)
+    # A bare time is read on the operator's local clock, the one the rows are
+    # drawn in; a clock time with Z or an offset is read as given (t-GH-1186).
+    parsed = flow_hourly.zoned_clock(typed, now=now) or parse_time(typed, now=now.astimezone())
     if parsed is None:
         raise cli_shell.usage(
             f'cannot read "{text}" as a time for {flag}',
-            why="the forms are HH:MM, YYYY-MM-DD, YYYY-MM-DDTHH:MM, n s/m/h/d, today, or yesterday (LOG-R20)",
+            why=(
+                "the forms are HH:MM, YYYY-MM-DD, YYYY-MM-DDTHH:MM, n s/m/h/d, today, or yesterday (LOG-R20),"
+                " read in local time unless a time ends in Z or +HH:MM"
+            ),
             next_step="dev-org flow --help",
         )
     return parsed
