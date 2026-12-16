@@ -43,6 +43,7 @@ from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnkn
 from dev_org.core import keep
 from dev_org.core import processes as proc
 from dev_org.core.comments import render_done_comment
+from dev_org.core.doc_criteria import doc_criterion_or
 from dev_org.core.junit_results import junit_result_for
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
@@ -2100,11 +2101,9 @@ class DeliveryRunner:
     ) -> tuple[CriterionEvidence, ...]:
         """One evidence line per criterion of the issue (GIT-R14).
 
-        The criteria are the issue's words, read with the one BOARD-R4
-        parser; an issue naming none has no evidence lines and its outcome
-        rests on the checks alone, as before. Each named test's result is
-        read from the checks' JUnit file, and whether the branch changed a
-        line inside it from the branch's own diff.
+        The criteria are the issue's words (BOARD-R4); an issue naming none has no evidence lines.
+        A named test is read from the checks' JUnit file and the branch's diff; a documentation
+        criterion from the text the branch adds to its file (issue #989).
         """
         criteria = parse_slice(str(issue.get("body") or "")).criteria
         if not criteria:
@@ -2124,37 +2123,29 @@ class DeliveryRunner:
             if named is not None:
                 result = junit_result_for(named.rsplit("::", 1)[-1], junit)
                 changed = self._test_changed_on_branch(branch, named)
-            evidence.append(
-                criterion_evidence(
-                    criterion.n,
-                    criterion.text,
-                    report_present=report is not None,
-                    named_test=named,
-                    junit_present=junit is not None,
-                    test_result=result,
-                    test_changed=changed,
-                    local_checks_passed=checks_passed,
-                )
+            tested = criterion_evidence(
+                criterion.n,
+                criterion.text,
+                report_present=report is not None,
+                named_test=named,
+                junit_present=junit is not None,
+                test_result=result,
+                test_changed=changed,
+                local_checks_passed=checks_passed,
             )
+            evidence.append(doc_criterion_or(tested, self._branch_diff, branch, checks_passed=checks_passed))
         return tuple(evidence)
 
     def _test_changed_on_branch(self, branch: str, nodeid: str) -> bool:
-        """Whether the branch's diff adds or changes a line inside the test.
+        """Whether the branch's diff adds or changes a line inside the test ``<path>::<test>``.
 
-        ``nodeid`` is the report's ``<path>::<test>``. A test that only
-        stands unchanged on the branch proves nothing about this delivery,
-        so only a diff hunk landing inside the test function's lines counts
-        (GIT-R27).
+        A test standing unchanged on the branch proves nothing, so only a hunk inside it counts (GIT-R27).
         """
         path, sep, test_ref = nodeid.partition("::")
         test_name = test_ref.rsplit("::", 1)[-1].strip() if sep else ""
         if not path or not test_name:
             return False
-        base = "origin/main" if self._git("remote").strip() else "main"
-        try:
-            diff = self._git("diff", "--unified=0", f"{base}...{branch}", "--", path)
-        except DeliveryError:
-            return False
+        diff = self._branch_diff(branch, path)
         test_range = _test_line_range(self._active_dir() / path, test_name)
         if test_range is None:
             return False
@@ -2162,6 +2153,14 @@ class DeliveryRunner:
         return any(
             not (range_end < start or range_start > end) for range_start, range_end in _added_ranges(diff)
         )
+
+    def _branch_diff(self, branch: str, path: str) -> str:
+        """The branch's ``--unified=0`` diff of one file against main, or ``""``."""
+        base = "origin/main" if self._git("remote").strip() else "main"
+        try:
+            return self._git("diff", "--unified=0", f"{base}...{branch}", "--", path)
+        except DeliveryError:
+            return ""
 
     def _ensure_clean_workspace(
         self,
