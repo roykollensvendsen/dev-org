@@ -31,7 +31,7 @@ import pathlib
 import conftest
 import pytest
 
-from dev_org import service
+from dev_org import loop_control, service
 from dev_org.core.log import LOG_DIR_ENV
 from dev_org.state import forms
 
@@ -46,8 +46,8 @@ def test_loop_guard_gives_a_worker_its_own_folders(
     the_operators_loop_is_left_alone: pathlib.Path
 ) -> None:
     _as_worker()
-    assert service.STOP_MARKER.is_relative_to(the_operators_loop_is_left_alone)
-    assert not conftest.in_operator_folder(str(service.STOP_MARKER))
+    assert loop_control.STOP_MARKER.is_relative_to(the_operators_loop_is_left_alone)
+    assert not conftest.in_operator_folder(str(loop_control.STOP_MARKER))
     assert not conftest.in_operator_folder(str(forms.state_dir()))
 
 
