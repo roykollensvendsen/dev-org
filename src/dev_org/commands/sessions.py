@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import issued_tokens, service
 
 if TYPE_CHECKING:
     import argparse
@@ -38,10 +38,13 @@ def sessions_cmd(args: argparse.Namespace) -> int:
             project_id="p-1",
             role="owner",
         )
-        print(f"dev-org sessions: registered {session.client_type} session {session.id}")  # noqa: T201
+        token = issued_tokens.issue("session", session.id, actor_id=session.actor_id)
+        shown = f"dev-org sessions: token (shown once, only its hash is kept): {token}"
+        print(f"dev-org sessions: registered {session.client_type} session {session.id}\n{shown}")  # noqa: T201
         return 0
     if action == "revoke":
         revoked = registry.revoke(session_id)
+        issued_tokens.revoke(session_id)
         if revoked:
             print(f"dev-org sessions: revoked {session_id}")  # noqa: T201
         else:
