@@ -45,8 +45,10 @@ from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE
 from dev_org.agents.claude_stderr import StderrTail
 from dev_org.agents.credential_guard import RefusalCounter
 from dev_org.agents.protocol import Capabilities, EngineError
+from dev_org.agents.report_place import ReportPlace, workspace_live
 from dev_org.agents.stop_guard import StopGuard
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE, is_whole_suite_run
+from dev_org.state import forms
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
@@ -143,8 +145,8 @@ REPORT_REMINDER: Final = (
 
 
 def _report_written(workspace: str) -> bool:
-    """Whether the engine left its report where the delivery reads it (t-GH-951)."""
-    return (pathlib.Path(workspace) / ".devorg" / "report.json").is_file()
+    """Whether the engine left its report, or the workspace is gone so no reminder is due (#1210)."""
+    return not workspace_live(workspace) or (pathlib.Path(workspace) / ".devorg" / "report.json").is_file()
 
 
 class ClaudeCodeAdapter:
@@ -191,6 +193,7 @@ class ClaudeCodeAdapter:
         self.trace_path = trace_path
         self.refusals = RefusalCounter(self._reads_credential, trace_path=trace_path)
         self.stop_guard: StopGuard | None = None  # set per delivery (issue #1145)
+        self.report_place = ReportPlace()  # set per delivery (issue #1210)
 
     # -- capability report ----------------------------------------------
 
@@ -392,6 +395,7 @@ class ClaudeCodeAdapter:
         self.refusals = RefusalCounter(  # one count per delivery (t-GH-1144)
             self._reads_credential, trace_path=self.trace_path, task_id=task.id, attempt_id=attempt.id
         )
+        self.report_place = ReportPlace(workspace, forms.attempt_record_dir(attempt.id))
         self.stop_guard = StopGuard.for_delivery(
             mandate=mandate, budget=budget, workspace=workspace, head=self._delivery_head
         )
@@ -430,7 +434,7 @@ class ClaudeCodeAdapter:
         A second refusal interrupts the turn (t-GH-1144).
         """
         del _ctx  # the callback's context; the decision needs only the tool and its input
-        return self.refusals.decide(tool_name, tool_input)
+        return self.report_place.decide(tool_name, tool_input) or self.refusals.decide(tool_name, tool_input)
 
     def _allowed(self, tool_name: str) -> bool:
         """Whether a non-read tool may run unattended (AC2).
