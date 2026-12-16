@@ -14,9 +14,9 @@ import re
 
 import pytest
 
-from dev_org import cli, service, settings
+from dev_org import cli, hub_facts, service, settings
 from dev_org.commands import doctor
-from dev_org.core import record
+from dev_org.core import hub_checks, record
 from dev_org.core.board_loop import CheckoutStatus
 from dev_org.state import generations
 
@@ -322,7 +322,7 @@ def _rows_with_real_model(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def rows() -> list[doctor.Row]:
         return [
-            doctor._check_model()  # noqa: SLF001 - the seam under test
+            hub_checks.check_model(hub_facts.read())
             if name == "model"
             else doctor.Row(name=name, state="ok", found="ok")
             for name in doctor.CHECK_NAMES
