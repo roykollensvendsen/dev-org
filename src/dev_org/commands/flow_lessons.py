@@ -20,6 +20,7 @@ from dev_org.agents.session_history import claude_code_projects_path
 from dev_org.commands.diagnose import last_words, read_trace
 from dev_org.core.flow_rate import DROPPED
 from dev_org.core.flow_response import FlowResponse
+from dev_org.core.issue_diagnosis import IssueDiagnosis
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.state import forms
 
@@ -73,16 +74,50 @@ def responding_sink(
     return sink
 
 
-def _response(repo: str, trace: Path) -> FlowResponse:
+def diagnosing_deliver[T](
+    deliver: Callable[[T], object],
+    emit: Callable[[str, dict[str, object]], None],
+    repo: str,
+    trace: Path,
+) -> Callable[[T], object]:
+    """The delivery, plus an issue diagnosis after its third failed attempt in a row (issue #1152)."""
+    watch: list[IssueDiagnosis] = []
 
+    def run(issue: T) -> object:
+        result = deliver(issue)
+        number = str(getattr(issue, "external_id", "") or "").removeprefix("GH-")
+        if not number.isdigit():
+            return result
+        try:
+            if not watch:
+                watch.append(
+                    IssueDiagnosis(
+                        read=lambda: read_trace(trace),
+                        board=_adapter(repo),
+                        emit=emit,
+                        last_words=lambda issues: last_words(claude_code_projects_path(), issues),
+                    )
+                )
+            watch[0].after_delivery(int(number))
+        except (OSError, RuntimeError, ValueError, KeyError) as error:
+            emit("issue.diagnosis_failed", {"external_id": number, "error": str(error)[:300]})
+        return result
+
+    return run
+
+
+def _adapter(repo: str) -> GitHubAdapter:
     app_id = settings.read_key("GITHUB_APP_ID")
     if not app_id or not settings.PEM_FILE.exists():
         msg = "the GitHub App id or key is missing"
         raise RuntimeError(msg)
-    adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
+    return GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
+
+
+def _response(repo: str, trace: Path) -> FlowResponse:
     return FlowResponse(
         read=lambda: read_trace(trace),
-        board=adapter,
+        board=_adapter(repo),
         investigate=start_investigation,
         last_words=lambda issues: last_words(claude_code_projects_path(), issues),
     )

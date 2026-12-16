@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
+from dev_org.commands import flow_lessons
 from dev_org.core.issue_diagnosis import DIAGNOSED, MARKER, IssueDiagnosis, due
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
 
 _T0 = datetime(2026, 12, 16, 8, 0, tzinfo=UTC)
 
@@ -117,3 +126,27 @@ def test_an_unexplained_failure_is_marked_for_a_split() -> None:
     assert board.labels == [("1040", "needs:split")]
     assert "named no cause" in board.comments[0][1]
     assert board.created == []
+
+
+def test_the_loop_diagnoses_after_the_third_failed_delivery(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    trace = tmp_path / "follow.jsonl"
+    board = _Board()
+    monkeypatch.setattr(flow_lessons, "_adapter", lambda _repo: board)
+    monkeypatch.setattr(flow_lessons, "last_words", lambda _path, _issues: {})
+    events: list[tuple[str, dict[str, object]]] = []
+    count = iter(range(1, 10))
+
+    def deliver(issue: SimpleNamespace) -> str:
+        with trace.open("a", encoding="utf-8") as out:
+            for record in _attempt(int(issue.external_id), next(count)):
+                out.write(json.dumps(record) + "\n")
+        return "draft"
+
+    run = flow_lessons.diagnosing_deliver(deliver, lambda k, p: events.append((k, p)), "o/r", trace)
+    issue = SimpleNamespace(external_id="1040")
+    assert [run(issue) for _ in range(3)] == ["draft"] * 3
+    assert [c[0] for c in board.comments] == ["1040"]
+    assert board.labels == [("1040", "needs:split")]
+    assert [k for k, _ in events] == [DIAGNOSED]

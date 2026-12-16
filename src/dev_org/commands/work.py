@@ -231,10 +231,17 @@ def work(args: argparse.Namespace) -> int:
                 "the board cannot be read", why=str(error), next_step="dev-org status"
             ) from error
 
-    def deliver(issue: service.BoardIssue) -> object:
+    def deliver_once(issue: service.BoardIssue) -> object:
         return deliver_on_chosen_engine(args, issue, on_event=on_event)
 
     on_event = service._loop_event_sink()
+    # An issue whose attempts fail three times in a row gets its own diagnosis (issue #1152).
+    deliver = flow_lessons.diagnosing_deliver(
+        deliver_once,
+        on_event,
+        args.repo,
+        service.CONFIG_DIR / "follow.jsonl",
+    )
 
     places = machine_places(forms.work_dir())
     loop = service.BoardLoop(
