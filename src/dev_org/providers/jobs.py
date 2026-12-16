@@ -114,6 +114,11 @@ def resolve_commit(repo: Path, ref: str) -> str:
     return found.stdout.strip()
 
 
+def run_git(argv: list[str], *, timeout_s: int | None = None) -> subprocess.CompletedProcess[str]:
+    """Run one git argument list without a shell; the caller reads the result."""
+    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout_s, check=False)  # noqa: S603
+
+
 def bundle_commit(repo: Path, commit: str, dest: Path) -> Path:
     """Pack ``commit`` of ``repo`` and its history as one git bundle at ``dest``.
 
@@ -128,7 +133,7 @@ def bundle_commit(repo: Path, commit: str, dest: Path) -> Path:
         ["git", "-C", str(scratch), "bundle", "create", "--quiet", str(dest), f"refs/heads/{_BUNDLE_BRANCH}"],
     )
     for argv in steps:
-        done = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603
+        done = run_git(argv)
         if done.returncode != 0:
             msg = f"could not bundle {commit} of {repo}: {shlex.join(argv[:4])} said {done.stderr.strip()}"
             raise RuntimeError(msg)
@@ -387,5 +392,6 @@ __all__ = [
     "bundle_commit",
     "new_key",
     "resolve_commit",
+    "run_git",
     "run_job",
 ]
