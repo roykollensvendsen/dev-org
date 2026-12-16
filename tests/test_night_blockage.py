@@ -1961,3 +1961,116 @@ def test_a_test_copy_in_another_folder_never_wins_the_election(tmp_path: pathlib
         assert cycler == self_pid, out
     finally:
         subprocess.run(["pkill", "-f", f"^bash {copy_path}$"], check=False)
+
+
+# ---------------------------------------------------------------------------
+# t-GH-1220: a tag process older than the running loop is a leftover
+# ---------------------------------------------------------------------------
+
+#: The running loop's pid and age in the simulated process table.
+LOOP_PID, LOOP_AGE_S = 100, 3600
+#: The leftover tmux server of 16 December: started days before the loop.
+LEFTOVER_PID, LEFTOVER_AGE_S = 4242, 4 * 86400
+#: A delivery the running loop started a minute ago.
+FRESH_PID, FRESH_AGE_S = 5151, 60
+
+
+def run_leftover_restart(tmp_path: pathlib.Path, *, tag_pid: int, tag_age_s: int, issue: int) -> str:
+    """Drive the code-advance restart with one tag process in a simulated table.
+
+    ``pgrep`` and ``ps`` are shell functions that describe a running loop and
+    one ``DEV-ORG t-GH-<issue>`` process of the given age, so the real
+    ``live_delivery_issue`` and the leftover module decide, not whatever runs
+    on this machine. ``kill`` and the loop's kill and start are stubbed to echo,
+    so the harness shows every process the watch would have touched. The
+    restart was asked for past its bound, so only a live delivery can hold it.
+    """
+    state = tmp_path / "loop-code-state"
+    state.write_text("started=oldcode\nrequested=newcode\nasked_at=1000000\n", encoding="utf-8")
+    funcs = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
+    harness = tmp_path / "leftover-harness.sh"
+    harness.write_text(
+        f"set -u\n{funcs}\n"
+        f'LOG="{tmp_path}/night-watch.log"\n'
+        f'SCRIPT_DIR="{ROOT / "scripts"}"\n'
+        f'LEFTOVER_SEEN="{tmp_path}/leftovers"\n'
+        f"LOOP_CODE_STATE={state}\n"
+        f"DEV_ORG_HOME={ROOT}\n"
+        "now_s() { echo 1002000; }\n"
+        "live_trace_session() { :; }\n"
+        "pgrep() {\n"
+        '  case "$*" in\n'
+        f'    *"DEV-ORG t-GH-"*) echo "{tag_pid} tmux new-session -s DEV-ORG t-GH-{issue}" ;;\n'
+        '    *"dev-org follow"*) return 1 ;;\n'
+        f"    *) echo {LOOP_PID} ;;\n"
+        "  esac\n"
+        "}\n"
+        "ps() {\n"
+        '  case "${@: -1}" in\n'
+        f"    {LOOP_PID}) echo {LOOP_AGE_S} ;;\n"
+        f"    {tag_pid}) echo {tag_age_s} ;;\n"
+        "  esac\n"
+        "}\n"
+        'kill() { echo "KILL-PID $*"; }\n'
+        "kill_loop_processes() { echo 'KILL'; }\n"
+        "start_loop_without_stepping_on_live_delivery() { echo 'START'; }\n"
+        "for _ in 1 2; do\n"
+        "  if loop_code_advanced; then echo HANDLED; else echo WAITED; fi\n"
+        "done\n"
+        'cat "$LOG" 2>/dev/null || true\n',
+        encoding="utf-8",
+    )
+    done = subprocess.run(["bash", str(harness)], capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+def test_a_tag_process_older_than_the_loop_is_ignored_and_the_restart_goes_ahead(
+    tmp_path: pathlib.Path,
+) -> None:
+    """t-GH-1220 AC1/AC3: a days-old tag process no longer holds the restart.
+
+    On 16 December a tmux server started on 12 December for issue #407 still
+    carried ``DEV-ORG t-GH-407`` and held the code-advance restart 147 times.
+    A tag process that started before the running loop cannot be its delivery:
+    it is logged once as a leftover, and the restart goes ahead.
+    """
+    out = run_leftover_restart(tmp_path, tag_pid=LEFTOVER_PID, tag_age_s=LEFTOVER_AGE_S, issue=407)
+
+    lines = out.splitlines()
+    assert "HANDLED" in lines, out  # the restart was no longer held
+    assert "START" in lines, out  # a fresh loop was started on the new code
+    assert "code-advance restart still waiting (live delivery process)" not in out
+    notice = f"leftover tag process {LEFTOVER_PID} for #407 ignored"
+    assert out.count(notice) == 1, out  # logged once, though the watch looked twice
+
+
+def test_the_watch_never_kills_a_leftover_tag_process(tmp_path: pathlib.Path) -> None:
+    """t-GH-1220 AC2: the leftover is only no longer counted, never killed.
+
+    The leftover may be the shared tmux server (AGENTS.md: never touch tmux),
+    so the watch must not signal it. The only kill in the harness is the
+    loop's own, and the leftover module holds no kill at all.
+    """
+    out = run_leftover_restart(tmp_path, tag_pid=LEFTOVER_PID, tag_age_s=LEFTOVER_AGE_S, issue=407)
+
+    assert "KILL-PID" not in out, out  # no process was signalled by pid
+    module = (ROOT / "scripts" / "night-watch-leftover.sh").read_text(encoding="utf-8")
+    code = "\n".join(line for line in module.splitlines() if not line.lstrip().startswith("#"))
+    assert not re.search(r"\b(kill|pkill|killall)\b", code)  # the module never kills
+
+
+def test_a_tag_process_younger_than_the_loop_still_holds_the_restart(tmp_path: pathlib.Path) -> None:
+    """t-GH-1220 AC3: a delivery the running loop started still holds the restart.
+
+    The age check must not open the door to a restart over real work: a tag
+    process that started after the loop is its live delivery, and the restart
+    keeps waiting for it without any leftover notice.
+    """
+    out = run_leftover_restart(tmp_path, tag_pid=FRESH_PID, tag_age_s=FRESH_AGE_S, issue=555)
+
+    lines = out.splitlines()
+    assert lines.count("WAITED") == 2, out  # the restart is held both times
+    assert "START" not in lines, out
+    assert "code-advance restart still waiting (live delivery process)" in out
+    assert "leftover tag process" not in out
