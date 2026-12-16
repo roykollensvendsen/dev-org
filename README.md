@@ -1,22 +1,42 @@
 # dev-org
 
 dev-org is a modular framework for autonomous organizations of coding agents.
-It is designed to coordinate agents from different engines through shared tasks,
-messages, explicit permissions, and observable work records.
+It runs today: a loop reads the ready issues on a GitHub board, hands each to
+a coding agent in its own working copy, checks the result, and opens a pull
+request. dev-org delivers its own backlog this way every night, and the
+operator follows the work with `dev-org status` and answers what waits on
+them.
 
 The authoritative requirements are in the
 [system specification](dev-org-specification.md). Start with the
 [architecture diagrams](docs/architecture/system-diagrams.md) for the
-details. The system is not implemented yet; the repository currently contains
-the specification, design material, and development scaffolding.
+details.
+
+## From a fresh clone to a first dry run
+
+These four steps take a newcomer from nothing to a safe first run. The dry run
+names the issue the loop would pick and opens no pull request:
+
+<!-- not run: clones the repository and installs every dependency; the documented-commands test runs `dev-org check` and `dev-org work --dry-run` below -->
+```bash
+git clone https://github.com/roykollensvendsen/dev-org.git && cd dev-org
+uv sync
+uv run dev-org check
+uv run dev-org work --dry-run
+```
+
+`uv` is the Python package manager the project uses; `uv sync` installs the
+pinned dependencies into `.venv`. A real delivery needs GitHub App
+credentials and an engine key; `dev-org doctor` names what is missing.
 
 ## Development
 
-The chosen implementation baseline is Python 3.14, FastAPI, and Pydantic 2.
-The first implementation milestone is a small, runnable end-to-end slice, as
-defined by the specification's delivery plan.
+dev-org runs on Python 3.14 with Pydantic 2 for its contracts. It keeps its
+durable operations journal, the log of every delivery event, in PostgreSQL
+(through psycopg 3). The coding agents it drives are engines behind one
+contract: OpenCode, Claude Code and Codex, each in a session of its own.
 
-The command line exists as a skeleton and runs the fast checks:
+The command line runs the fast checks the same way CI does:
 
 ```console
 $ dev-org check
