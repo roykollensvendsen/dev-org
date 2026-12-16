@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import os
+import sys
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import hub_log, service
+from dev_org.core.log_copy import CopyDivergedError, restore_from_copy
 
 if TYPE_CHECKING:
     import argparse
@@ -32,7 +34,8 @@ def reconstruct(args: argparse.Namespace) -> int:
     the operator's durable log even if one ever reaches the live trace.
     """
     service._gate_privileged("reconstruct")
-    del args
+    if getattr(args, "from_copy", False):
+        return reconstruct_from_copy()
     trace = service.CONFIG_DIR / "follow.jsonl"
     # Direct durable-store reach is hub-only (issue #211): without believable
     # hub credentials this operator-recovery action refuses to connect at all.
@@ -72,4 +75,25 @@ def reconstruct(args: argparse.Namespace) -> int:
         f"dev-org reconstruct: appended {appended} event(s) from {total} trace record(s) "
         f"({total - appended} already present, skipped)"
     )
+    return 0
+
+
+def reconstruct_from_copy() -> int:
+    """Write the hub's log back from its ``[log] copy`` folder (DEL-R60, t-GH-913).
+
+    Needs no database credentials: it reads the copy folder and only adds to
+    the store the lines it lacks, so a second run adds nothing. When the
+    store holds a record the copy lacks, nothing changes and it exits 1.
+    """
+    copy = hub_log.copy_place()
+    if copy is None:
+        sys.stdout.write("dev-org reconstruct: no [log] copy folder is named in the hub's settings\n")
+        return 1
+    store = service.log_store()
+    try:
+        restored = restore_from_copy(store.store_path, copy)
+    except CopyDivergedError as error:
+        sys.stdout.write(f"dev-org reconstruct: changed nothing; {error}\n")
+        return 1
+    sys.stdout.write(f"dev-org reconstruct: wrote back {restored} record(s) from the copy at {copy}\n")
     return 0
