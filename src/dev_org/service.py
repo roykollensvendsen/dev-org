@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import psycopg
 
-from dev_org import cli_shell, hub_facts, hub_log, hub_repo, settings
+from dev_org import cli_shell, hub_facts, hub_log, hub_repo, issued_tokens, settings
 from dev_org import loop_control as _loop_control
 from dev_org.agents import registry as engine_registry
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
@@ -1840,12 +1840,10 @@ def _session_record_for_task(task_id: str, attempt_id: str | None = None) -> dic
 def _operator_scope(args: argparse.Namespace, *, verb: str) -> PrincipalContext:
     """Verify the ---actor/---project identity and project scope for a command.
 
-    The operator surfaces (transcript read, steering) require a caller who
-    presents a verified identity and a project scope (section 3.2). Returns
-    the verified context; a caller who brings no identity, or an identity the
-    verifier does not accept, is refused as "not allowed" (exit 4), never
-    guessed into a default. ``verb`` names the commanding surface in the
-    refusal.
+    The operator surfaces (transcript read, steering) require a caller whose
+    typed ---actor is proven by an issued token (CLI-R3, issue #271) and a
+    project scope. A typed flag alone is refused as "not allowed" (exit 4).
+    ``verb`` names the commanding surface in the refusal.
     """
     claims: dict[str, object] = {
         "actor_id": args.actor_id or "",
@@ -1853,7 +1851,7 @@ def _operator_scope(args: argparse.Namespace, *, verb: str) -> PrincipalContext:
         "project_id": args.project_id or "",
         "role": args.role or "operator",
         "actor_type": "human",
-        "verified": True,
+        "verified": issued_tokens.proves_actor(args.actor_id),
     }
     try:
         return verify_identity(claims)

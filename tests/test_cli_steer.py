@@ -20,10 +20,16 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org import cli
+from dev_org import cli, issued_tokens
 from dev_org.agents.session_steer import SteerError
 from dev_org.cli_shell import CliError, Exit
 from dev_org.state.models import Event
+
+
+@pytest.fixture(autouse=True)
+def _operator_proven(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The operator ``roy`` holds an issued token, so the typed actor is proven (issue #271)."""
+    monkeypatch.setenv(issued_tokens.OPERATOR_ENV, issued_tokens.issue("session", "ses-roy", actor_id="roy"))
 
 
 def _args(**overrides: object) -> argparse.Namespace:
