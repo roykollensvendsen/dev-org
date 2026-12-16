@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, profile, service, settings
+from dev_org import cli_shell, cli_view, loop_control, profile, service, settings
 from dev_org.core import delivery as delivery_core
 from dev_org.core import keep, record
 from dev_org.core import processes as proc
@@ -448,7 +448,7 @@ def _check_tmux() -> Row:
 
 def _check_loop() -> Row:
     """The loop: what the hub's own records say of it."""
-    if service.STOP_MARKER.exists():
+    if loop_control.STOP_MARKER.exists():
         return Row("loop", "ok", "stopped by the operator")
     return Row("loop", "ok", "not running; no other loop on this hub")
 
