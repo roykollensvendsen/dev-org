@@ -114,3 +114,18 @@ def first_missing(facts: HubFacts) -> Check | None:
 def refusal_reason(check: Check) -> str:
     """The words a refusal uses for a missing check: its name and what was found."""
     return f"{check.name}: {check.found}"
+
+
+#: A real start's past-tense verdicts, and how a dry run says them (DEL-R34).
+_DRY_RUN_WORDS = (("was refused", "would be refused"), ("was not delivered", "would not be delivered"))
+
+
+def as_dry_run(verdict: str) -> str:
+    """A real start's verdict, framed as what a dry run would see (DEL-R34).
+
+    The reason stays word for word; only the verb changes, so a dry run and
+    the start that follows it can be compared line by line.
+    """
+    for real, dry in _DRY_RUN_WORDS:
+        verdict = verdict.replace(real, dry)
+    return verdict
