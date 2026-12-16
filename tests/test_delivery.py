@@ -2013,6 +2013,53 @@ def test_a_claimed_criterion_stays_unticked_when_the_checks_fail_as_a_whole(
     assert re.search(r"(?im)^\s*closes\b", body) is None
 
 
+class ClosingWordEngine(EvidenceEngine):
+    """An evidence engine whose report says "it does not close" the issue."""
+
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        """Commit the evidence test, then put a closing word in what the report says changed."""
+        head = super().deliver_issue(task, attempt, mandate, budget, workspace)
+        path = pathlib.Path(workspace) / ".devorg" / "report.json"
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload["changed"] = ["The evidence work started, and it does not close #77 yet."]
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return head
+
+
+def test_a_draft_body_holds_no_closing_word_before_the_issue_number(workspace: pathlib.Path) -> None:
+    """A draft never closes its issue, whatever the engine wrote (DEL-R6).
+
+    GitHub reads "it does not close #77" as "close #77", so the engine's words
+    are dropped and the body rebuilt from dev-org's own record.
+    """
+    runner, git = _evidence_runner(
+        workspace,
+        report={"1": "tests/test_evidence.py::test_evidence_passes"},
+        junit=_junit("test_evidence_passes", passed=True),
+        verify_commands=("python -c 'raise SystemExit(1)'",),
+    )
+    runner.engine = ClosingWordEngine(
+        report={"1": "tests/test_evidence.py::test_evidence_passes"},
+        junit=_junit("test_evidence_passes", passed=True),
+    )
+
+    result = runner.deliver(external_id="GH-77")
+
+    body = git.bodies[str(result["branch"])]
+    assert git.drafts[str(result["branch"])] is True
+    assert "does not close #77" not in body
+    assert delivery_module.draft_body.closing_word_faults(body) == []
+    assert body.rstrip().endswith("Part of #77")
+
+
+def test_closing_word_faults_reads_every_line_but_the_last() -> None:
+    """A complete body's last ``Closes`` line passes; a closing word above it does not."""
+    faults = delivery_module.draft_body.closing_word_faults
+    assert faults("Intent.\n\nCloses #5") == []
+    assert faults("This change does not finish the issue.\n\nPart of #5") == []
+    assert len(faults("It does not close #5.\nFixes owner/repo#6 too.\n\nPart of #5")) == 2
+
+
 def test_a_delivery_is_not_complete_while_a_criterion_is_not_checked(workspace: pathlib.Path) -> None:
     """The single record cannot say complete while its evidence says no.
 
