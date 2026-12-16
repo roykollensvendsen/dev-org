@@ -110,6 +110,7 @@ from dev_org.core.board import (
 )
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.delivery import DeliveryRefusedError
+from dev_org.core.limits import Places, lane_refusal, lanes_for
 from dev_org.core.loop_cycle import SplitCadence, fill_free_lanes, sleep_with_tick
 
 if TYPE_CHECKING:
@@ -268,6 +269,7 @@ class BoardLoop:
         held_issues: Callable[[], Mapping[str, str]] | None = None,
         check_checkout: Callable[[], CheckoutStatus | None] | None = None,
         max_concurrent: int = 2,
+        places: Callable[[], Places] | None = None,
         post_delivery: Callable[[object], object] | None = None,
         measure_delivery: Callable[[BoardIssue], object] | None = None,
         tmux_tick: Callable[[], None] | None = None,
@@ -428,7 +430,7 @@ class BoardLoop:
         self.keep_board = keep_board
         self.held_issues = held_issues
         self.check_checkout = check_checkout
-        self.max_concurrent = max_concurrent
+        self.max_concurrent, self.places = max_concurrent, places
         self.post_delivery = post_delivery
         self.measure_delivery = measure_delivery
         self.tmux_tick = tmux_tick
@@ -1201,7 +1203,7 @@ class BoardLoop:
             self.log.recover()
             self.log.started(
                 interval_s=int(interval_s),
-                running_at_once=self.max_concurrent,
+                running_at_once=self._lanes(),
                 started_by="dev-org",
             )
         deliveries = 0
@@ -1271,22 +1273,15 @@ class BoardLoop:
             self._write_idle(candidates)
             self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
             return 0
-        if len(self._threads) >= self.max_concurrent:
-            self._emit(
-                "loop.skipped",
-                {
-                    "external_id": chosen.external_id,
-                    "title": chosen.title,
-                    "reason": (
-                        "the loop already runs "
-                        f"{len(self._threads)} deliveries at once (max {self.max_concurrent})"
-                    ),
-                },
-            )
+        places = None if self.places is None else self.places()  # measured before each pick (issue #352)
+        named = {"external_id": chosen.external_id, "title": chosen.title}
+        refusal = lane_refusal(places, named, running=len(self._threads), running_at_once=self.max_concurrent)
+        if refusal is not None:
+            self._emit(*refusal)
             return 0
         return fill_free_lanes(
             chosen,
-            free_lanes=self.max_concurrent - len(self._threads),
+            free_lanes=lanes_for(places, self.max_concurrent) - len(self._threads),
             has_free_lane=self._can_fill_lane,
             start=self._start_picked,
             next_pick=lambda: self._next_pick(candidates),
@@ -1295,7 +1290,10 @@ class BoardLoop:
     def _can_fill_lane(self) -> bool:
         """A lane is free and no stop, engine stop or checks pause came up meanwhile."""
         paused = bool(self._engine_resumes_at) or self._checks_paused_until is not None
-        return len(self._threads) < self.max_concurrent and not paused and not self._stopping()
+        return len(self._threads) < self._lanes() and not paused and not self._stopping()
+
+    def _lanes(self) -> int:
+        return lanes_for(None if self.places is None else self.places(), self.max_concurrent)
 
     def _start_picked(self, chosen: BoardIssue) -> None:
         lane = self._free_lane()
