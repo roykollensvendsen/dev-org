@@ -15,12 +15,17 @@ state, and asks a :class:`StallWatch` while it waits on an armed PR.
 
 from __future__ import annotations
 
+import json
 import logging
+from collections.abc import Mapping
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
+
+from dev_org.state import forms
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, MutableMapping
+    from collections.abc import Callable, MutableMapping, Sequence
+    from pathlib import Path
 
 _LOG = logging.getLogger(__name__)
 
@@ -79,6 +84,151 @@ class StallWatch:
         message = f"merged PR #{pr} directly: auto-merge left it clean and green for {seconds // 60} min"
         record("merge.direct_after_stall", {"pr": pr, "waited_seconds": seconds}, message)
         return "merge", message
+
+
+#: The label a person adds once the terminal view's real shots were compared
+#: with the demo (issue #1235). dev-org only ever takes it off, never adds it.
+LIKENESS_LABEL = "likeness:ok"
+
+#: Paths whose change alters how the terminal view looks.
+LIKENESS_PATHS = ("src/dev_org/tui/", "docs/design/tui-demo/shots/real/")
+
+#: Where the likeness memory lives: the head each label was first seen on,
+#: and which held PRs were already announced.
+LIKENESS_STATE_PATH = forms.config_dir() / "likeness-state.json"
+
+
+def hold_for_likeness(
+    snapshots: Sequence[Mapping[str, object]],
+    gateway: object,
+    record: Callable[[str, dict[str, object]], None] | None = None,
+    state_path: Path | None = None,
+) -> list[dict[str, object]]:
+    """Hold every terminal-view PR that no person has marked ``likeness:ok``.
+
+    On 16.12 PR #1234 was armed with green checks although its real shots
+    looked nothing like the demo. A PR that changes a path in
+    :data:`LIKENESS_PATHS` is now handed to the merge gates as held (the same
+    in-memory hold ``needs:human`` gives) until it carries the label, so the
+    pass moves on to the next PR. A push after the label was first seen takes
+    the label off again. Each wait is written once as
+    ``merge.waits_for_likeness``.
+    """
+    path = state_path or LIKENESS_STATE_PATH
+    memory = _load(path)
+    labelled_at: dict[str, str] = memory["labelled_at"]
+    announced: set[str] = set(memory["announced"])
+    shaped: list[dict[str, object]] = []
+    for raw in snapshots:
+        snapshot = dict(raw)
+        number = str(snapshot.get("number") or snapshot.get("pr") or "")
+        if not _touches_view(gateway, number):
+            labelled_at.pop(number, None)
+            announced.discard(number)
+            shaped.append(snapshot)
+            continue
+        head = str(snapshot.get("head_sha") or snapshot.get("headRefOid") or "")
+        if _approved(snapshot, head, labelled_at, gateway, record):
+            announced.discard(number)
+            shaped.append(snapshot)
+            continue
+        if number not in announced:
+            announced.add(number)
+            _emit(record, "merge.waits_for_likeness", {"pr": number})
+        if snapshot.get("auto_merge_armed"):
+            _call(gateway, "disarm_auto_merge", pr=number)
+        shaped.append({**snapshot, "needs_human": True, "auto_merge_armed": False})
+    _save(path, {"labelled_at": labelled_at, "announced": sorted(announced)})
+    return shaped
+
+
+def _approved(
+    snapshot: Mapping[str, object],
+    head: str,
+    labelled_at: dict[str, str],
+    gateway: object,
+    record: Callable[[str, dict[str, object]], None] | None,
+) -> bool:
+    """Whether a person's ``likeness:ok`` still stands on the current head."""
+    number = str(snapshot.get("number") or snapshot.get("pr") or "")
+    labels = {_label_name(label) for label in _as_list(snapshot.get("labels"))}
+    if LIKENESS_LABEL not in labels:
+        labelled_at.pop(number, None)
+        return False
+    seen = labelled_at.setdefault(number, head)
+    if seen == head:
+        return True
+    _call(gateway, "remove_pr_labels", number, (LIKENESS_LABEL,))
+    labelled_at.pop(number, None)
+    _emit(record, "merge.likeness_withdrawn", {"pr": number, "head_sha": head})
+    return False
+
+
+def _touches_view(gateway: object, number: str) -> bool:
+    """Whether the PR changes the terminal view; an unreadable diff holds it."""
+    reader = getattr(gateway, "pr_files", None)
+    if not callable(reader):
+        return False
+    try:
+        paths = reader(pr=number)
+    except (RuntimeError, OSError, ValueError) as error:  # fail closed: an unread diff may change the view
+        _LOG.warning("changed files of PR #%s unreadable: %s", number, error)
+        return True
+    return any(str(path).startswith(LIKENESS_PATHS) for path in _as_list(paths))
+
+
+def _call(gateway: object, name: str, *args: object, **kwargs: object) -> None:
+    """Call an optional gateway operation; a failure is logged, never raised."""
+    method = getattr(gateway, name, None)
+    if not callable(method):
+        return
+    try:
+        method(*args, **kwargs)
+    except (RuntimeError, OSError, ValueError) as error:  # the hold stands when GitHub refuses
+        _LOG.warning("%s failed: %s", name, error)
+
+
+def _emit(
+    record: Callable[[str, dict[str, object]], None] | None, event: str, payload: dict[str, object]
+) -> None:
+    """Write one event when the caller gave a sink."""
+    if record is not None:
+        record(event, payload)
+
+
+def _label_name(label: object) -> str:
+    """A label's name, from GitHub's object or a plain string."""
+    if isinstance(label, Mapping):
+        return str(label.get("name") or "")
+    return str(label)
+
+
+def _as_list(value: object) -> list[object]:
+    """A list from a list or tuple, else empty."""
+    return list(value) if isinstance(value, (list, tuple, set, frozenset)) else []
+
+
+def _load(path: Path) -> dict[str, Any]:
+    """The likeness memory; missing or unreadable starts empty (labels re-seen)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        data = {}
+    labelled = data.get("labelled_at") if isinstance(data, dict) else None
+    announced = data.get("announced") if isinstance(data, dict) else None
+    return {
+        "labelled_at": {str(k): str(v) for k, v in labelled.items()} if isinstance(labelled, dict) else {},
+        "announced": [str(n) for n in announced] if isinstance(announced, list) else [],
+    }
+
+
+def _save(path: Path, memory: Mapping[str, object]) -> None:
+    """Write the likeness memory; a write failure is logged, never raised."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(memory, sort_keys=True), encoding="utf-8")
+    except OSError as error:
+        _LOG.warning("likeness state not saved: %s", error)
 
 
 def _parse(value: str | None) -> datetime | None:

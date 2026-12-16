@@ -19,6 +19,7 @@ from dev_org.core.merge import (
     risk_from_declaration,
     risk_from_labels,
 )
+from dev_org.core.merge_pass import hold_for_likeness
 from dev_org.core.protected_paths import any_protected
 from dev_org.core.risk import RiskClassifier
 
@@ -223,7 +224,10 @@ def _merge_pass(args: argparse.Namespace, *, quiet: bool = False) -> int:
             why=str(error),
             next_step="dev-org doctor",
         ) from error
-    decision: MergeDecision = merge_service.run_once(snapshots)
+    # Issue #1235: a terminal-view PR waits for a person's likeness:ok label.
+    decision: MergeDecision = merge_service.run_once(
+        hold_for_likeness(snapshots, adapter, merge_service.on_event)
+    )
     if not quiet:
         print(f"dev-org merge: {decision.reason}")  # noqa: T201
     return 0
