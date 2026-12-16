@@ -12,7 +12,7 @@ import re
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
 
     from dev_org.core.board import BoardIssue
 
@@ -57,6 +57,20 @@ def carried_decisions(body: str, epic: Mapping[str, object] | None) -> tuple[str
     own = decision_lines(body)
     epic_body = str(epic.get("body") or "") if epic else ""
     return own + tuple(line for line in decision_lines(epic_body) if line not in own)
+
+
+def read_epic(read: Callable[[str], Mapping[str, object]], epic: int | None) -> Mapping[str, object] | None:
+    """The epic issue, or ``None`` when there is none or the board cannot read it.
+
+    A split whose epic is closed, deleted, or on another board still goes ahead;
+    it only carries the split issue's own decisions.
+    """
+    if epic is None:
+        return None
+    try:
+        return read(str(epic))
+    except LookupError, OSError, RuntimeError, ValueError:
+        return None
 
 
 def missing_reason(epic: int, missing: tuple[str, ...]) -> str:

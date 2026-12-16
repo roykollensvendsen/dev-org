@@ -68,7 +68,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core.comments import SPLIT, CommentBoard, PostResult, post_split_note
-from dev_org.core.decisions_carried import carried_decisions
+from dev_org.core.decisions_carried import carried_decisions, read_epic
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
 from dev_org.core.slice_parser import (
     Criterion,
@@ -646,7 +646,7 @@ def carry_out_split(  # noqa: C901, PLR0912, PLR0915 - the whole carry-out walk;
         return ApproveResult(status="carried_out", issue=issue, kept_part=kept_part, pr=pr_number)
 
     created: dict[int, int] = dict(created_known)
-    decisions = carried_decisions(old_body, board.read_issue(str(form.epic)) if form.epic else None)
+    decisions = carried_decisions(old_body, read_epic(board.read_issue, form.epic))
     titles: dict[int, str] = {issue: str(old.get("title") or "")}
     for part in proposal.parts:
         if part.title:
