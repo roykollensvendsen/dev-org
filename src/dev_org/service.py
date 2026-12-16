@@ -298,7 +298,7 @@ class EntryService:
         )
 
 
-#: The dispatch nodes a delivery can run on (ADR-DEV-018; the documented
+#: The dispatch nodes a delivery can run on (ADR-DEV-037; the documented
 #: pair-matrix docs/cross-engine-cross-node-matrix.md). ``local`` runs the
 #: engine session on this machine; ``targon`` and ``hippius`` run it over ssh
 #: on a rented TEE worker node (bittensor compute). The list is the caller's
@@ -2753,7 +2753,7 @@ def _engine_env(model: str | None) -> dict[str, str]:
     """The environment the settings add to a spawned engine session.
 
     Exactly the settings' platform key when it is usable, else empty — never
-    an ambient ``OPENAI_API_KEY`` (ADR-DEV-025): a delivery's session is
+    an ambient ``OPENAI_API_KEY`` (ADR-DEV-039): a delivery's session is
     authenticated by the key the settings name, not by whatever the caller's
     environment happened to carry.
     """
@@ -3265,7 +3265,7 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
             )
             return _refuse_delivery(("error", "why", "next"), refusal)
         # The engine's platform key is the settings' own, never the ambient
-        # environment's (ADR-DEV-025, t-GH-436): a delivery whose model names no
+        # environment's (ADR-DEV-039, t-GH-436): a delivery whose model names no
         # platform, or whose key is missing, empty, or unreadable, is refused here
         # with one clear error, before any lease is claimed and before any engine
         # session starts. This is the 4.-5.12. night's failure made visible: the
@@ -3369,7 +3369,7 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
             event_sink=durable_sink,
             model=chosen_model,
             # The engine's session authenticates with the settings' platform key,
-            # never an ambient credential (ADR-DEV-025, t-GH-436). The key was
+            # never an ambient credential (ADR-DEV-039, t-GH-436). The key was
             # resolved above; the adapter only puts it into the spawned session's
             # environment.
             engine_env=_engine_env(chosen_model),
@@ -3378,7 +3378,7 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
             # never /tmp, which lives in memory on the rig.
             scratch_root=_scratch_dir(),
         )
-    # Named remote-node dispatch (issue #201, ADR-DEV-018): when the caller
+    # Named remote-node dispatch (issue #201, ADR-DEV-037): when the caller
     # names a remote node on the delivery verbs, the engine session is routed
     # to that node through a RemoteEngine adapter; ``local`` (the default)
     # leaves the session on this machine. The durable lease above is untouched

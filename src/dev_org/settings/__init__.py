@@ -233,7 +233,7 @@ def platform_key_name(model: str | None) -> str | None:
 
     A model names its engine platform as the part before the first ``/``:
     ``engy/deepseek-v4-flash-0731`` reads the ``ENGY_API_KEY`` line of
-    dev-org's own ``keys.env`` (ADR-DEV-025, the convention Roy's projects
+    dev-org's own ``keys.env`` (ADR-DEV-039, the convention Roy's projects
     already use for ``CHUTES_API_KEY``, ``TARGON_API_KEY`` and
     ``ENGY_API_KEY``). A model with no provider (``deepseek-v4-flash``)
     names no key, so the delivery is refused rather than left to fall back
@@ -274,7 +274,7 @@ def resolve_engine_key(model: str | None) -> EngineKey | None:
     whose ``value`` is set when the key is usable and whose ``reason`` names
     why it is not when it is not. The file is dev-org's own ``keys.env``, so
     a delivery never depends on the ambient environment or on opencode's
-    ``auth.json`` (ADR-DEV-025, t-GH-436).
+    ``auth.json`` (ADR-DEV-039, t-GH-436).
     """
     name = platform_key_name(model)
     if name is None:

@@ -1,9 +1,12 @@
-# ADR-DEV-022: The interference gate is one-way — ownership decides, declarations never block
+# ADR-DEV-038: The interference gate is one-way — ownership decides, declarations never block
 
 ## Status
 
 Accepted. Decided by the project owner on 2026-12-08, as the fix for the
 declarative deadlock observed 07.-08.12.2026 (post-mortem #540, fix #538).
+
+Numbered ADR-DEV-022 until issue #282, which shared that number with the
+risk-classes record; older change-log entries cite it by the old number.
 
 ## Context
 

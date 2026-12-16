@@ -1,4 +1,4 @@
-# ADR-DEV-018: Remote-node dispatch is an engine concern, not a new lease
+# ADR-DEV-037: Remote-node dispatch is an engine concern, not a new lease
 
 ## Status
 
@@ -6,6 +6,10 @@ Accepted. Decided by implementation of issue #201 (phase 4 of epic #198).
 
 Transport amended by ADR-DEV-024, which is still Proposed: the placement in
 the engine layer and the task-keyed lease below stand.
+
+Numbered ADR-DEV-018 until issue #282, which shared that number with the
+command-line subparsers record; older change-log entries cite it by the old
+number.
 
 ## Context
 

@@ -1,10 +1,11 @@
-# ADR-DEV-025: The delivery engine authenticates with the settings' platform key, never an ambient one
+# ADR-DEV-039: The delivery engine authenticates with the settings' platform key, never an ambient one
 
 | | |
 |---|---|
 | Status | Accepted |
 | Decides | Where the delivery engine's platform key comes from, and what happens when it is missing |
 | Decided by | t-GH-436 delivery, 2026-12-09 |
+| Formerly | Titled ADR-DEV-025 in a file numbered 026 until issue #282; older change-log entries cite it as ADR-DEV-025 |
 
 ## Context
 

@@ -545,7 +545,7 @@ def test_an_unknown_model_is_reported_with_model_unknown_as_the_cause(
 def test_a_delivery_passes_the_settings_engine_key_to_the_session(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The session carries the settings' engine key (t-GH-436, ADR-DEV-025).
+    """The session carries the settings' engine key (t-GH-436, ADR-DEV-039).
 
     The delivery's engine adapter is built with ``engine_env`` holding the
     platform key named by the settings model's provider, so the spawned

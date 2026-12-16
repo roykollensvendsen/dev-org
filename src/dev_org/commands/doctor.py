@@ -366,7 +366,7 @@ def _check_model() -> Row:
     answer, which the loop's own look reads before it spends money on it.
 
     A model that names a provider must also name the engine platform key that
-    provider authenticates with (ADR-DEV-025, t-GH-436): the part of the
+    provider authenticates with (ADR-DEV-039, t-GH-436): the part of the
     model before the first ``/`` is the provider, and its key is a line such
     as ``ENGY_API_KEY=<sk-engy-...>`` in dev-org's own keys.env. When that
     key is missing, empty, or unreadable, the model row names it with the
@@ -388,7 +388,7 @@ def _check_model() -> Row:
     key = settings.resolve_engine_key(model)
     if key is not None and key.reason is not None:
         # The model's provider does not name a usable key; the row is the
-        # enough-in-advance answer (ADR-DEV-025, t-GH-436).
+        # enough-in-advance answer (ADR-DEV-039, t-GH-436).
         return Row(
             "model",
             "MISSING",

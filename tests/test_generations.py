@@ -314,7 +314,7 @@ def test_doctor_reports_a_current_checkout_ok(capsys, monkeypatch, tmp_path):
 def _rows_with_real_model(monkeypatch: pytest.MonkeyPatch) -> None:
     """The DEL-E2 checks all in place except the model row, which is the real one.
 
-    The model row reads the settings' engine platform key (ADR-DEV-025,
+    The model row reads the settings' engine platform key (ADR-DEV-039,
     t-GH-436); the other thirteen checks are stubbed ``ok`` so the engine-key
     finding is proven without reaching GitHub or starting an engine
     (DEL-R38).
