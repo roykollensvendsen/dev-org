@@ -150,6 +150,18 @@ class GatewayService:
             return []
         return list(reviews)
 
+    def find_pr(self, *, branch: str) -> str | None:
+        """The open pull request on ``branch``, or None, so a retry can continue a kept draft (issue #942)."""
+        return self.git.find_pr(branch=branch)
+
+    def edit_pr_body(self, *, pr: str, body: str) -> None:
+        """Replace a pull request's body (issue #1117); a Git adapter that cannot edit raises."""
+        edit = getattr(self.git, "edit_pr_body", None)
+        if edit is None:
+            msg = "this gateway cannot edit a pull request's body"
+            raise RuntimeError(msg)
+        edit(pr=pr, body=body)
+
     # -- merge surface (t-GH-266) -------------------------------------------
 
     def list_open_prs(self) -> list[Mapping[str, object]]:
