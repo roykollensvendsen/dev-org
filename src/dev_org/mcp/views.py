@@ -69,7 +69,7 @@ VIEWS: dict[str, View] = {
 }
 
 
-def _run_cli(argv: list[str]) -> str:
+def run_cli(argv: list[str]) -> str:
     """What the dev-org command prints on stdout, run in this process."""
     # The CLI is the composition edge: it is loaded only when a view is read.
     cli = importlib.import_module("dev_org.cli")
@@ -80,7 +80,7 @@ def _run_cli(argv: list[str]) -> str:
 
 
 def read_view(
-    name: str, issue: int | None = None, *, run: Callable[[list[str]], str] = _run_cli
+    name: str, issue: int | None = None, *, run: Callable[[list[str]], str] = run_cli
 ) -> dict[str, object]:
     """The view's document, exactly as its command prints it with ``--json``."""
     view = VIEWS.get(name)
