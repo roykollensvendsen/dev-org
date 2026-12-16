@@ -14,6 +14,7 @@ replace a pull request's body, never how (ADR-DEV-012).
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core import retry_failures
@@ -23,6 +24,10 @@ if TYPE_CHECKING:
 
 #: The most failing tests ``delivery.ended`` names, so a broken suite does not flood it.
 MOST_TESTS = 10
+
+#: A closing word before an issue number, in any sentence (DEL-R6). GitHub
+#: reads "does not close #7" as "close #7"; it never reads the "not".
+_CLOSING_WORD = re.compile(r"(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\b:?\s+([\w.-]+/[\w.-]+)?#[0-9]+")
 
 
 @runtime_checkable
@@ -65,3 +70,18 @@ def unchecked_criteria(outcome: AttemptOutcome) -> list[dict[str, object]]:
 def ended_facts(verification: dict[str, object], outcome: AttemptOutcome) -> dict[str, object]:
     """What ``delivery.ended`` adds for a draft: failing tests and unchecked criteria."""
     return {"failing_tests": failing_tests(verification), "unchecked_criteria": unchecked_criteria(outcome)}
+
+
+def closing_word_faults(body: str) -> list[str]:
+    """One fault per line, but the body's last, that holds a closing word before an issue number.
+
+    A complete body ends with its one ``Closes #N`` line; a draft ends
+    ``Part of #N`` and may hold no closing word at all, so the engine's own
+    words can never close the issue a draft did not finish (DEL-R6).
+    """
+    lines = [line for line in body.strip().splitlines() if line.strip()]
+    return [
+        f"closing_keyword: Hold no closing word before an issue number: {line.strip()}"
+        for line in lines[:-1]
+        if _CLOSING_WORD.search(line)
+    ]

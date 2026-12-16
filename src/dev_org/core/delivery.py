@@ -2011,8 +2011,8 @@ class DeliveryRunner:
         script = checkout / "scripts" / "check_pr_body.py"
         if not script.exists():
             # The gate can only run where the host project carries it; without
-            # the script there is nothing to run, so nothing is refused.
-            return []
+            # the script there is nothing to run, so nothing but a closing word is refused.
+            return draft_body.closing_word_faults(body)
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as handle:
             handle.write(body)
             file = handle.name
@@ -2029,7 +2029,7 @@ class DeliveryRunner:
             with suppress(OSError):
                 pathlib.Path(file).unlink()
         if done.returncode == 0:
-            return []
+            return draft_body.closing_word_faults(body)
         lines = [line for line in done.stdout.splitlines() + done.stderr.splitlines() if line.strip()]
         return lines or ["the pr-body check refused the body"]
 
