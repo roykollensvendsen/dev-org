@@ -2,7 +2,7 @@
 
 Every limit the loop (the program that picks and delivers issues) respects is
 a number the operator sets once, in the settings file (DEL-R11). This module
-owns the *pure* part of that: it knows the seven keys and their DEL-R11
+owns the *pure* part of that: it knows the keys and their DEL-R11
 defaults, knows how to turn a duration text (``"5m"``, ``"30s"``, ``"2h"``)
 into seconds and a count into an int, and turns a ``[limits]`` table into a
 :class:`Limits` object with every default applied. An unknown key or a value
@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING, final
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-#: The seven keys of the ``[limits]`` table, in the order the delivery page
+#: The keys of the ``[limits]`` table, in the order the delivery page
 #: lists them. The value each parses to is a duration (seconds) or a count.
 #: ``Defaults`` carries the DEL-R11 value for an absent line; the key names
 #: are the ``Line in [limits]`` column of the limits table.
@@ -47,6 +47,9 @@ _LIMIT_KEYS: tuple[str, ...] = (
     "quiet_after",
     "local_checks_time",
     "checks_time",
+    "memory_per_delivery",
+    "disk_per_delivery",
+    "temp_per_delivery",
 )
 
 #: Which keys are durations (a whole number above zero plus ``s``/``m``/``h``)
@@ -55,6 +58,8 @@ DURATION_KEYS: frozenset[str] = frozenset(
     {"look_every", "attempt_time", "quiet_after", "local_checks_time", "checks_time"}
 )
 _COUNT_KEYS: frozenset[str] = frozenset({"attempts_per_issue", "running_at_once"})
+#: Sizes: the room one delivery needs, a whole number above zero plus ``M`` or ``G`` (issue #1102).
+SIZE_KEYS: frozenset[str] = frozenset({"memory_per_delivery", "disk_per_delivery", "temp_per_delivery"})
 
 #: The DEL-R11 default for each absent line, in the settings' own words. A
 #: duration's default parses to the seconds the running code already uses.
@@ -66,6 +71,12 @@ DEFAULT_LITERALS: dict[str, str] = {
     "quiet_after": "10m",
     "local_checks_time": "30m",
     "checks_time": "60m",
+    # Measured room per delivery with margin (issue #1102): a working copy is
+    # about 12 MiB, and one full test run leaves well under 1 GiB in the
+    # temporary folder. Memory keeps the figure of issue #352.
+    "memory_per_delivery": "4G",
+    "disk_per_delivery": "1G",
+    "temp_per_delivery": "2G",
 }
 
 #: Seconds in one minute and one hour, for ``parse_duration``.
@@ -74,6 +85,9 @@ _HOURS = 60 * 60
 
 #: A duration's shape: a whole number above zero, then one of ``s``, ``m``, ``h``.
 _DURATION_RE = re.compile(r"^([1-9][0-9]*)\s*(s|m|h)$")
+#: A size's shape: a whole number above zero, then ``M`` (MiB) or ``G`` (GiB).
+_SIZE_RE = re.compile(r"^([1-9][0-9]*)\s*(M|G)$")
+_SIZE_UNITS = {"M": 1024**2, "G": 1024**3}
 
 
 class LimitsError(ValueError):
@@ -111,14 +125,14 @@ class LimitsError(ValueError):
 
     @property
     def is_unknown_key(self) -> bool:
-        """Whether this is a key that is not one of the seven limits."""
+        """Whether this is a key that is not one of the limits."""
         return self.key not in _LIMIT_KEYS
 
 
 @final
 @dataclass(frozen=True)
 class Limits:
-    """The loop's seven limits, every one with a concrete value.
+    """The loop's limits, every one with a concrete value.
 
     All values are the durations in seconds or the whole-number counts the
     running code consumes: ``look_every``, ``attempt_time`` etc. are seconds,
@@ -133,6 +147,9 @@ class Limits:
     quiet_after_s: int
     local_checks_time_s: int
     checks_time_s: int
+    memory_per_delivery: int = 4 * 1024**3
+    disk_per_delivery: int = 1024**3
+    temp_per_delivery: int = 2 * 1024**3
 
 
 def parse_duration(text: str, *, key: str, file: str | None = None, line: int | None = None) -> int:
@@ -171,6 +188,15 @@ def _count(text: str, *, key: str, file: str | None, line: int | None) -> int:
             value=text,
         )
     return int(stripped)
+
+
+def _size(text: str, *, key: str, file: str | None, line: int | None) -> int:
+    """One size value (``"512M"``, ``"2G"``) as bytes, or a parse error."""
+    match = _SIZE_RE.match(text.strip())
+    if match is None:
+        reason = f"{text!r} is not a size; a size is a whole number above zero followed by M or G"
+        raise LimitsError(key, reason, file=file, line=line, value=text)
+    return int(match.group(1)) * _SIZE_UNITS[match.group(2)]
 
 
 def _value_line(text: str, *, key: str, table_header_line: int) -> int | None:
@@ -217,7 +243,7 @@ def parse_limits(text: str, *, file: str | None = None) -> Limits:
     own TOML does not parse is a :class:`LimitsError` too, naming the file and
     the TOML parse message.
 
-    This is the one place the seven keys and their defaults live; the caller
+    This is the one place the keys and their defaults live; the caller
     never reaches into the table itself, so the settings and the running code
     cannot disagree about a default.
     """
@@ -249,6 +275,8 @@ def parse_limits(text: str, *, file: str | None = None) -> Limits:
         line = _value_line(text, key=key, table_header_line=header_line) if header_line else None
         if key in DURATION_KEYS:
             return parse_duration(raw, key=key, file=file, line=line)
+        if key in SIZE_KEYS:
+            return _size(raw, key=key, file=file, line=line)
         return _count(raw, key=key, file=file, line=line)
 
     return Limits(
@@ -259,13 +287,16 @@ def parse_limits(text: str, *, file: str | None = None) -> Limits:
         quiet_after_s=resolve("quiet_after", values["quiet_after"]),
         local_checks_time_s=resolve("local_checks_time", values["local_checks_time"]),
         checks_time_s=resolve("checks_time", values["checks_time"]),
+        memory_per_delivery=resolve("memory_per_delivery", values["memory_per_delivery"]),
+        disk_per_delivery=resolve("disk_per_delivery", values["disk_per_delivery"]),
+        temp_per_delivery=resolve("temp_per_delivery", values["temp_per_delivery"]),
     )
 
 
 def _reject_unknown_keys(
     table: dict[str, object] | None, *, text: str, file: str | None, header_line: int | None
 ) -> None:
-    """Refuse any key in the ``[limits]`` table that is not one of the seven.
+    """Refuse any key in the ``[limits]`` table that is not one of the limits.
 
     An unknown key is a settings mistake the operator should see (DEL-R11: an
     unknown key starts nothing and names the file, line and key), not a value
@@ -281,7 +312,7 @@ def _reject_unknown_keys(
         line = _value_line(text, key=key_name, table_header_line=header_line) if header_line else None
         raise LimitsError(
             key_name,
-            "not one of the seven limits; expected one of " + ", ".join(_LIMIT_KEYS),
+            "not one of the limits; expected one of " + ", ".join(_LIMIT_KEYS),
             file=file,
             line=line,
             value=str(table[key]),
@@ -291,6 +322,7 @@ def _reject_unknown_keys(
 __all__ = [
     "DEFAULT_LITERALS",
     "DURATION_KEYS",
+    "SIZE_KEYS",
     "Limits",
     "LimitsError",
     "parse_duration",
