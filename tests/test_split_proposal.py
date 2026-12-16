@@ -1,6 +1,6 @@
 """The split proposal step: dev-org asks for a split on its own.
 
-src/dev_org/core/split.py writes the ``split`` note of BOARD-R49 from an
+src/dev_org/core/split/ writes the ``split`` note of BOARD-R49 from an
 engine session's proposal (``propose_a_split``) and, when an open delivery
 breaks a count of BOARD-R5, sets ``needs:split`` once and offers the split
 before any delivery starts (BOARD-R52, ``flag_split_needs``). These tests
