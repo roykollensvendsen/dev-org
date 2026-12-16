@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from dev_org.gateway.protocol import MergeAdapter, PartialReleaseAdapter
 from dev_org.policy.engine import MERGE
@@ -161,6 +161,22 @@ class GatewayService:
             msg = "this gateway cannot edit a pull request's body"
             raise RuntimeError(msg)
         edit(pr=pr, body=body)
+
+    def mark_pr_ready(self, pr: str) -> None:
+        """Turn a kept draft ready; raises unless GitHub then shows it ready (issue #1158)."""
+        self._git_call("mark_pr_ready")(pr)
+
+    def remove_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
+        """Take a draft's labels off a pull request that turns ready (issue #1158)."""
+        self._git_call("remove_pr_labels")(pr, labels)
+
+    def _git_call(self, name: str) -> Callable[..., None]:
+        """One call of the Git adapter; an adapter without it raises, so the draft stays a draft."""
+        call = getattr(self.git, name, None)
+        if call is None:
+            msg = f"this gateway cannot {name.replace('_', ' ')}"
+            raise RuntimeError(msg)
+        return cast("Callable[..., None]", call)
 
     # -- merge surface (t-GH-266) -------------------------------------------
 
