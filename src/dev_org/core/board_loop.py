@@ -281,6 +281,7 @@ class BoardLoop:
         clock: Callable[[], float] | None = None,
         writing_code: Callable[[BoardIssue], bool] | None = None,
         on_draining: Callable[[list[BoardIssue]], None] | None = None,
+        after_attempt: Callable[[int], object] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -422,22 +423,19 @@ class BoardLoop:
         writing), and the restart bound of :data:`RESTART_WAIT_S` still caps
         the wait either way. ``on_draining`` (t-GH-1098) replaces that wait: a restart names
         its in-flight issues so a fresh loop fills the free lanes; an empty list ends it.
+        ``after_attempt`` (t-GH-1152) gets each finished attempt's issue number, so the caller
+        can diagnose an issue whose attempts keep ending without a ready PR; it must not raise.
         """
-        self.fetch = fetch
-        self.deliver = deliver
+        self.fetch, self.deliver = fetch, deliver
         self.select_fn = select_fn
         self.on_event = on_event or _no_event
-        self.reconcile = reconcile
-        self.log = log
-        self.keep_board = keep_board
-        self.held_issues = held_issues
+        self.reconcile, self.log = reconcile, log
+        self.keep_board, self.held_issues = keep_board, held_issues
         self.check_checkout = check_checkout
         self.max_concurrent, self.places = max_concurrent, places
-        self.post_delivery = post_delivery
-        self.measure_delivery = measure_delivery
-        self.tmux_tick = tmux_tick
-        self.merge_pass = merge_pass
-        self.blockage_check = blockage_check
+        self.post_delivery, self.measure_delivery = post_delivery, measure_delivery
+        self.tmux_tick, self.merge_pass = tmux_tick, merge_pass
+        self.blockage_check, self.after_attempt = blockage_check, after_attempt
         #: The loop's own split-proposal step (t-GH-755): a plain callable
         #: the caller wires to the split module's proactive flag and
         #: ``needs:split`` proposal notes, so an issue too large for one
@@ -855,6 +853,8 @@ class BoardLoop:
         self._running_files = [other for other in self._running_files if other != files]
         if number is not None:
             self._running_issues = [n for n in self._running_issues if n != number]
+            if self.after_attempt is not None:
+                self.after_attempt(number)
 
     @staticmethod
     def _failure_payload(external_id: str, error: Exception) -> dict[str, object]:
