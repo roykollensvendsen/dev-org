@@ -164,6 +164,15 @@ def _root(root: Path | str | None) -> Path:
     return state_dir() if root is None else Path(root)
 
 
+def store_dsn_path() -> Path:
+    """The file holding the log store's connection string, password included.
+
+    It lies in the settings folder (the owner's choice, issue #270), must be
+    readable by the owner alone (mode 600), and is never part of the source.
+    """
+    return config_dir() / "store-dsn"
+
+
 def loop_lock_path(root: Path | str | None = None) -> Path:
     """The one loop lock: which loop runs, named by process id, start and version."""
     return _root(root) / "loop.lock"

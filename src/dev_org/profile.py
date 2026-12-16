@@ -31,6 +31,8 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, Literal
 
+from dev_org.state import forms
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -52,11 +54,73 @@ _NODE_TOKEN_ENV = "DEVORG_NODE_TOKEN"  # noqa: S105
 _SESSION_TOKEN_ENV = "DEVORG_SESSION_TOKEN"  # noqa: S105
 _STORE_DSN_ENV = "DEVORG_PG_DSN"
 
-#: The documented default store DSN on the operator's own hub machine (the
-#: pilot's devorg-pg-test container). The hub operator is the one who owns the
-#: durable store; a node or session context carries its own token and never
-#: falls back to this (issue #211). An explicit DEVORG_PG_DSN overrides it.
-DEFAULT_HUB_DSN = "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
+#: The line the log store's connection-string file holds, password left for
+#: the owner to fill in. The real string is never part of the source: the
+#: repository is public, and a password in it would open every hub (issue #270).
+STORE_DSN_EXAMPLE = "host=localhost port=5432 dbname=devorg user=postgres password=CHANGE-ME"
+
+
+def store_dsn_command() -> str:
+    """The exact shell command that writes the connection-string file, mode 600."""
+    path = forms.store_dsn_path()
+    return f"(umask 077 && mkdir -p '{path.parent}' && echo '{STORE_DSN_EXAMPLE}' > '{path}')"
+
+
+def store_dsn_problem() -> str | None:
+    """Why the hub has no connection string for its log store, or None when it has one.
+
+    An explicit ``DEVORG_PG_DSN`` always wins. Otherwise the string comes from
+    the file :func:`dev_org.state.forms.store_dsn_path` names, which must exist
+    and be readable by its owner alone; a file others can read is refused.
+    """
+    if os.environ.get(_STORE_DSN_ENV):
+        return None
+    path = forms.store_dsn_path()
+    try:
+        mode = path.stat().st_mode
+    except OSError:
+        return f"the log store's connection string is missing: no file {path}"
+    if mode & 0o077:
+        return f"the log store's connection string in {path} is readable by others; it must be mode 600"
+    try:
+        text = path.read_text(encoding="utf-8").strip()
+    except OSError as error:
+        return f"the log store's connection string in {path} cannot be read: {error}"
+    return None if text else f"the log store's connection string file {path} is empty"
+
+
+def log_store_advice() -> tuple[str, str, str]:
+    """What is wrong with an unreachable log store, the fix, and the command to run.
+
+    A missing or open connection-string file names the command that writes it;
+    otherwise the store itself is down and must be started.
+    """
+    problem = store_dsn_problem()
+    if problem is not None:
+        return problem, "write it, then put the real password in:", store_dsn_command()
+    return "the log store cannot be reached", "start the log store, then:", "dev-org doctor"
+
+
+def hub_dsn() -> str | None:
+    """The log store's connection string, or None when the hub has none (issue #270).
+
+    ``DEVORG_PG_DSN`` first, then the owner-only file in the settings folder.
+    Without either the loop keeps delivering with the log store down.
+    """
+    explicit = os.environ.get(_STORE_DSN_ENV)
+    if explicit:
+        return explicit
+    if store_dsn_problem() is not None:
+        return None
+    return forms.store_dsn_path().read_text(encoding="utf-8").strip()
+
+
+def require_hub_dsn() -> str:
+    """The log store's connection string; raises when the hub has none."""
+    dsn = hub_dsn()
+    if dsn is None:
+        raise ProfileError(store_dsn_problem() or "no connection string for the log store")
+    return dsn
 
 
 class ProfileError(Exception):
@@ -88,7 +152,7 @@ def hub_credentialed(env: Mapping[str, str] | None = None) -> bool:
 
     - an explicit store DSN in the environment (the strongest proof), or
     - no node/session token at all — the operator's own hub shell, which uses
-      the documented default DSN (:data:`DEFAULT_HUB_DSN`).
+      the connection string in its settings file (:func:`hub_dsn`).
 
     A node or session context always carries its own token (``DEVORG_NODE_TOKEN``
     / ``DEVORG_SESSION_TOKEN``) and never a store DSN, so it is refused here
@@ -178,13 +242,18 @@ def mandate_reason(profile: ContextProfile, command: str) -> str:
 
 
 __all__ = [
-    "DEFAULT_HUB_DSN",
     "PRIVILEGED_COMMANDS",
+    "STORE_DSN_EXAMPLE",
     "ContextProfile",
     "ProfileError",
     "allowed",
     "hub_credentialed",
+    "hub_dsn",
     "is_privileged",
+    "log_store_advice",
     "mandate_reason",
+    "require_hub_dsn",
     "resolve_profile",
+    "store_dsn_command",
+    "store_dsn_problem",
 ]

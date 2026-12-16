@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, service, settings
+from dev_org import cli_shell, cli_view, profile, service, settings
 from dev_org.core import delivery as delivery_core
 from dev_org.core import keep, record
 from dev_org.core import processes as proc
@@ -416,13 +416,8 @@ def _check_log() -> Row:
     """The log: the durable store answers."""
     if service._durable_store(read_only=True) is not None:
         return Row("log", "ok", "the log store answers")
-    return Row(
-        "log",
-        "MISSING",
-        "the log store cannot be reached",
-        fix="start the log store, then:",
-        command="dev-org doctor",
-    )
+    problem, fix, command = profile.log_store_advice()  # a missing file names its fix (issue #270)
+    return Row("log", "MISSING", problem, fix=fix, command=command)
 
 
 def _check_tmux() -> Row:

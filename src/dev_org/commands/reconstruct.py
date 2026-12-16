@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import os
 import sys
 from typing import TYPE_CHECKING
 
 from dev_org import hub_log, service
 from dev_org.core.log_copy import CopyDivergedError, restore_from_copy
+from dev_org.profile import require_hub_dsn
 
 if TYPE_CHECKING:
     import argparse
@@ -42,7 +42,7 @@ def reconstruct(args: argparse.Namespace) -> int:
     if not service.hub_credentialed():
         raise service._log_unreadable()
     try:
-        dsn = os.environ.get("DEVORG_PG_DSN", service.DEFAULT_HUB_DSN)
+        dsn = require_hub_dsn()
         conn = service.psycopg.connect(dsn)
     except Exception:  # noqa: BLE001 - no durable log reachable
         raise service._log_unreadable() from None
