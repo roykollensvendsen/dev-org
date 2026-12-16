@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli, cli_shell, service, settings
+from dev_org.core import hub_checks
 from dev_org.loop_control import restart as _restart
 
 if TYPE_CHECKING:
@@ -152,6 +153,8 @@ def test_restart_composes_stop_then_start(
     # Restart's own drain -- no live deliveries under a callback we control --
     # returns clean at once, so it never waits in a test.
     monkeypatch.setattr(_restart, "drain_until_clean", lambda **_: (True, ""))
+    # The hub checks of DEL-R33 hold here; this test is about the phases.
+    monkeypatch.setattr(hub_checks, "first_missing", lambda _facts: None)
     assert cli.main(["restart"]) == 0
     assert "restart: stop ..." in str(capsys.readouterr().out)
 
