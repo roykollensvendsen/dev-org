@@ -73,6 +73,16 @@ EVENT_CATALOGUE: dict[str, dict[str, object]] = json.loads(
     ],
     "conditional_payload": {}
   },
+  "loop.cycle_failed": {
+    "words": [
+      "look failed"
+    ],
+    "required_payload": [
+      "stage",
+      "error"
+    ],
+    "conditional_payload": {}
+  },
   "delivery.picked": {
     "words": [
       "picked"
