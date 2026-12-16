@@ -504,6 +504,15 @@ def opencode_store_path() -> Path:
     return Path.home() / ".local" / "share" / "opencode" / "opencode.db"
 
 
+def claude_code_projects_path() -> Path:
+    """Claude Code's own folder of session transcripts, one folder per workspace.
+
+    Like the opencode store, the engine's storage location lives with the
+    engine surface (ADR-DEV-015), so a command never hardcodes it.
+    """
+    return Path.home() / ".claude" / "projects"
+
+
 def opencode_session_store() -> SqliteSessionStore:
     """The engine's read-only session store (never written to)."""
     return SqliteSessionStore(opencode_store_path())
@@ -529,6 +538,7 @@ __all__ = [
     "SessionHistory",
     "SqliteSessionStore",
     "Store",
+    "claude_code_projects_path",
     "opencode_session_store",
     "opencode_store_path",
     "redact",
