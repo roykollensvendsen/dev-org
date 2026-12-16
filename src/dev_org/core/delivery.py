@@ -47,6 +47,7 @@ from dev_org.core.actual_files import record as record_actual_files
 from dev_org.core.branches import SLUG_LIMIT, is_delivery_branch
 from dev_org.core.comments import render_done_comment
 from dev_org.core.doc_criteria import with_doc_evidence
+from dev_org.core.engine_error import engine_error_record as error_record
 from dev_org.core.junit_results import junit_result_for
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
@@ -985,6 +986,12 @@ class DeliveryRunner:
         except Exception:  # noqa: BLE001 - a trace write never fails the delivery
             return
 
+    def _emit_engine_error(self, error: Exception, *, task: Task, attempt: Attempt, external_id: str) -> None:
+        """Journal one ``session.engine_error`` for a failed engine call (LOG-R25), best-effort."""
+        run = {"task_id": task.id, "attempt_id": attempt.id, "external_id": external_id}
+        run["occurred_at"] = self._now().isoformat()
+        self._emit(error_record(error, model=self.model, provider=provider_of(self.model), envelope=run))
+
     def _emit_delivery_ended(  # noqa: PLR0913 - the one event that names every ending fact (t-GH-851)
         self,
         external_id: str,
@@ -1065,13 +1072,10 @@ class DeliveryRunner:
     def _record_session_usage(self, *, task: Task, attempt: Attempt, external_id: str) -> None:
         """Journal one ``session.usage`` record for the session that just ended.
 
-        One record per engine session (LOG-R24), carrying the tokens the
-        engine reported for it (via its adapter), the phase it belongs to and
-        the price per million input and output tokens that held for its model,
-        with where the price came from (LOG-R34). A session whose engine
-        reported nothing keeps those fields unknown, never 0. The record goes
-        through the same best-effort sink as every runner event, so a logging
-        failure never changes the delivery (A28).
+        One record per engine session (LOG-R24): the tokens its adapter reported, its phase,
+        and the price per million tokens in and out that held for its model, with the price's
+        source (LOG-R34). What the engine did not report stays unknown, never 0. The record
+        goes through the best-effort sink, so a logging failure never changes the delivery (A28).
         """
         usage = None
         report_usage = getattr(self.engine, "session_usage", None)
@@ -1393,11 +1397,9 @@ class DeliveryRunner:
             mandate = f"{body}{directive}{retry_failures.note(self._git, branch, self._continued_pr)}"
             if review_amendment:
                 mandate = f"{mandate}\n\n{review_amendment}"
-            # The engine works only within a budget that leaves the local
-            # checks their measured time plus a margin (t-GH-931), so a
-            # session that ignores its own deadline still stops in time for
-            # the checks that decide the delivery. The trace names both
-            # numbers before the engine starts.
+            # The engine works only within a budget that leaves the local checks their measured
+            # time plus a margin (t-GH-931), so a session that ignores its own deadline still
+            # stops in time for the checks that decide the delivery. The trace names both numbers.
             engine_budget = self._engine_work_budget_s()
             self._record_checks_time_reserve(task=task, attempt=attempt, external_id=external_id)
             commit = self.engine.deliver_issue(
@@ -1411,26 +1413,23 @@ class DeliveryRunner:
             commit = partial.commit
             partial_reason = partial.reason
         except ModelUnknownError as error:
-            # The one cause the operator can act on by naming another model:
-            # it is reported as such, and the delivery ends here rather than
-            # retrying with the engine's own default (DEL-R41).
+            # The one cause the operator can act on by naming another model: it is reported as
+            # such, and the delivery ends here, never retrying the engine's default (DEL-R41).
+            self._emit_engine_error(error, task=task, attempt=attempt, external_id=external_id)
             message = f"model unknown: {error}"
             raise DeliveryError(message) from None
         except EngineError as error:
+            self._emit_engine_error(error, task=task, attempt=attempt, external_id=external_id)
             message = f"the engine could not deliver: {error}"
             raise DeliveryError(message) from None
         finally:
-            # One ``session.usage`` record per engine session, however the
-            # session ended (LOG-R24): what the engine reported it used, the
-            # phase it belongs to (LOG-R34) and the price that held for its
-            # model, with where that price came from. A session that failed
-            # still spent tokens, so its record counts like any other; a
-            # record with no tokens or no price keeps an unknown cost. The
-            # write is best-effort and never changes the delivery.
+            # One ``session.usage`` record per engine session, however it ended (LOG-R24): the
+            # usage the engine reported, its phase (LOG-R34) and its model's price with its source.
+            # A failed session still spent tokens; a record lacking tokens or price keeps an
+            # unknown cost. The write is best-effort and never changes the delivery.
             self._record_session_usage(task=task, attempt=attempt, external_id=external_id)
-        # The engine's report (GIT-R27): dev-org reads its criteria map and
-        # its own words for the PR body — the intent, what changed and the
-        # reviewer's points come from here and nowhere else (GIT-R13) — then
+        # The engine's report (GIT-R27): dev-org reads its criteria map and its own words for
+        # the PR body (intent, what changed, reviewer's points: only from here, GIT-R13), then
         # removes the file so it is never committed.
         # The engine has committed (or ran out of budget): the work step (t-GH-851).
         self._step = "work"
