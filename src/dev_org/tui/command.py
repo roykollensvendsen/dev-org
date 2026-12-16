@@ -1,20 +1,17 @@
 """``dev-org top``: the terminal view, four levels to move between (issues #956, #957).
 
 It hands the documents of ``dev-org status --json`` and ``dev-org places --json`` to
-:mod:`dev_org.tui.app`, which draws them and answers each key; off a terminal it prints them once.
+:mod:`dev_org.tui.screens`, a Textual app that shows them and answers each key;
+off a terminal it prints them once.
 It lives in the view's own folder (ADR-DEV-036); :mod:`dev_org.commands.top` only names it for the CLI.
 """
 
 from __future__ import annotations
 
-import os
 import platform
 import shutil
 import sys
 import tempfile
-import termios
-import tty
-from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -23,23 +20,11 @@ from dev_org import cli_shell, cli_view
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
 from dev_org.state import forms
-from dev_org.tui import app, model
+from dev_org.tui import app, model, screens
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
-
-#: The bytes a terminal sends for each key the view names.
-_KEYS = {
-    b"\r": "enter",
-    b"\n": "enter",
-    b"\t": "tab",
-    b"\x1b[Z": "shift-tab",
-    b"\x1b": "esc",
-    b"\x1b[A": "up",
-    b"\x1b[B": "down",
-    b"\x03": "ctrl-c",
-}
 
 
 def read_documents() -> tuple[dict[str, object], dict[str, object]]:
@@ -88,35 +73,15 @@ def read_health() -> dict[str, object]:
     return cli_view.view_document("health", read_at=now, body={"hub": {}, "machines": [machine]})
 
 
-def _read_key() -> str:
-    data = os.read(sys.stdin.fileno(), 8)
-    return _KEYS.get(data, data.decode("utf-8", "replace"))
+def read_all() -> tuple[dict[str, object], dict[str, object], dict[str, object]]:
+    """The status, places and health documents, read again each time it is called."""
+    status, places = read_documents()
+    return status, places, read_health()
 
 
-def run(read: Callable[[], tuple[dict[str, object], dict[str, object]]], *, rows: int, columns: int) -> int:
-    """The interactive loop: draw, read one key, move, until ``q``."""
-    status, places = read()
-    top = model.Top(status=status, places=places, health=read_health())
-    fd = sys.stdin.fileno()
-    saved = termios.tcgetattr(fd)
-    pen = app.Pen(width=columns, colour=cli_view.colour_allowed(), ascii_marks=cli_view.ascii_marks())
-    try:
-        tty.setcbreak(fd)
-        sys.stdout.write("\033[?1049h\033[?25l")
-        while not top.quit:
-            lines = app.draw(top, pen)[: max(rows, 1)]
-            sys.stdout.write("\033[H\033[2J" + "\r\n".join(lines))
-            sys.stdout.flush()
-            key = _read_key()
-            if key == "r":
-                status, places = read()
-                top = replace(top, status=status, places=places, health=read_health())
-                continue
-            top = app.press(top, key)
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
-        sys.stdout.write("\033[?25h\033[?1049l")
-        sys.stdout.flush()
+def run(read: Callable[[], tuple[dict[str, object], dict[str, object], dict[str, object]]]) -> int:
+    """The interactive view: the Textual app, until ``q``."""
+    screens.TopApp(read).run()
     return 0
 
 
@@ -135,5 +100,4 @@ def top(args: argparse.Namespace) -> int:
         for line in app.draw(model.Top(status=status, places=places, health=read_health()), pen):
             cli_shell.result(line)
         return 0
-    size = os.get_terminal_size()
-    return run(read_documents, rows=size.lines, columns=size.columns)
+    return run(read_all)
