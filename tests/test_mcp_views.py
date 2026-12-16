@@ -99,3 +99,16 @@ def test_a_subscribed_view_is_announced_when_it_changes(tmp_path: pathlib.Path) 
     server.unsubscribe("devorg://view/issue/7")
     fake.state = "done"
     assert asyncio.run(server.notify_changes(notify)) == ["devorg://view/status"]
+
+
+def test_a_changed_view_reaches_the_sdk_subscription_stream(tmp_path: pathlib.Path) -> None:
+    """A change is published on the bus the SDK's ``subscriptions/listen`` streams read."""
+    fake = FakeCli()
+    server = _server(tmp_path, fake)
+    events: list[object] = []
+    server.bus.subscribe(events.append)
+    server.subscribe("devorg://view/needs")
+    assert asyncio.run(server.notify_changes()) == []
+    fake.state = "waiting"
+    assert asyncio.run(server.notify_changes()) == ["devorg://view/needs"]
+    assert [getattr(event, "uri", None) for event in events] == ["devorg://view/needs"]
