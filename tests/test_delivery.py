@@ -1179,7 +1179,7 @@ def test_a_budget_reached_delivery_opens_a_draft_pr_that_does_not_close(workspac
     assert git.drafts[branch] is True
     assert git.labels[branch] == [LABEL_PARTIAL, LABEL_NEEDS_SPLIT]
     body = git.bodies[branch]
-    assert "Closes GH-77" not in body  # a partial delivery must not close the issue
+    assert re.search(r"(?im)^\s*closes\b", body) is None  # a draft never closes the issue
     assert "## What happens next" in body  # the oversized issue is sent for splitting
     assert "split" in body
 
@@ -1199,7 +1199,7 @@ def test_a_failed_devorg_check_still_opens_a_draft_pr(workspace: pathlib.Path) -
     branch = next(iter(git.bodies))
     assert git.drafts[branch] is True
     assert LABEL_PARTIAL in git.labels[branch]
-    assert "Closes GH-77" not in git.bodies[branch]
+    assert re.search(r"(?im)^\s*closes\b", git.bodies[branch]) is None
     # The failing check is reported honestly, not hidden.
     assert "FAILED" in git.bodies[branch]
 
@@ -2010,7 +2010,7 @@ def test_a_claimed_criterion_stays_unticked_when_the_checks_fail_as_a_whole(
     assert body.splitlines()[0] == "Status: checks failed."
     assert body.rstrip().endswith("Part of #77")
     assert "which stays open." in body
-    assert "Closes GH-77" not in body
+    assert re.search(r"(?im)^\s*closes\b", body) is None
 
 
 def test_a_delivery_is_not_complete_while_a_criterion_is_not_checked(workspace: pathlib.Path) -> None:
