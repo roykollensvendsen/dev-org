@@ -1,0 +1,122 @@
+"""Backlog grooming: an idle lane prepares a stuck issue instead of waiting.
+
+Issue #1224: when no issue is eligible and a lane is free, the loop spends
+that lane on the board's own gaps. First the highest-priority issue skipped
+because ``it must be split first``: an engine writes a ``devorg:split``
+proposal comment that ``dev-org approve`` can carry out, and the loop writes
+``backlog.split_proposed``. Otherwise the highest-priority issue skipped
+*only* for a missing ``## Why``, ``## Expected files`` or ``## Depends on``
+section: an engine proposes the missing section as a comment marked
+``devorg:groom``, and the loop writes ``backlog.groom_proposed``.
+
+The core only decides *which* issue and *what* is missing. Writing the
+comment is the caller's ``propose`` callable (ADR-DEV-012): it receives a
+:class:`GroomNeed`, returns True when it wrote a proposal and False when the
+issue already carries one, so the walk moves to the next issue. Grooming
+never edits an issue body, never adds ``ready``, and never touches an issue
+labelled ``needs:human`` or an epic.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+from dev_org.core.board import BoardIssue, priority_of, read_slice, slice_reasons
+
+GROOM_MARKER = "<!-- devorg:groom -->"
+SPLIT_REASON = "it must be split first"
+HUMAN_LABEL = "needs:human"
+
+#: The parser's fault code for each section grooming may propose.
+GROOMABLE_SECTIONS: dict[str, str] = {
+    "no_why": "Why",
+    "no_files": "Expected files",
+    "no_depends": "Depends on",
+}
+
+
+@dataclass(frozen=True)
+class GroomNeed:
+    """One issue an idle lane can prepare, and what it lacks."""
+
+    issue: BoardIssue
+    kind: Literal["split", "groom"]
+    #: The section headings to propose, for a ``groom`` need; empty for a split.
+    sections: tuple[str, ...] = ()
+
+
+Propose = Callable[[GroomNeed], bool]
+Emit = Callable[[str, dict[str, object]], None]
+
+
+def _order(issue: BoardIssue) -> tuple[int, int]:
+    number = int(issue.external_id) if issue.external_id.isdigit() else 0
+    return (priority_of(issue), number)
+
+
+def _groom_sections(issue: BoardIssue, issues: Sequence[BoardIssue], reasons: list[str]) -> tuple[str, ...]:
+    """The missing sections when they are the issue's only reasons to wait."""
+    faults = read_slice(issue, issues).faults
+    missing = [fault for fault in faults if fault.code in GROOMABLE_SECTIONS]
+    if not missing or {fault.words for fault in missing} != set(reasons):
+        return ()
+    return tuple(GROOMABLE_SECTIONS[fault.code] for fault in missing)
+
+
+def groom_needs(issues: Iterable[BoardIssue]) -> list[GroomNeed]:
+    """Every issue an idle lane may prepare: splits first, then sections.
+
+    Each group is in pick order (priority, then number). An issue labelled
+    ``needs:human`` or an epic is never offered.
+    """
+    board = list(issues)
+    splits: list[GroomNeed] = []
+    grooms: list[GroomNeed] = []
+    for issue in sorted(board, key=_order):
+        if HUMAN_LABEL in issue.labels or "type:epic" in issue.labels:
+            continue
+        reasons = slice_reasons(issue, board)
+        if SPLIT_REASON in reasons:
+            splits.append(GroomNeed(issue, "split"))
+            continue
+        sections = _groom_sections(issue, board, reasons)
+        if sections:
+            grooms.append(GroomNeed(issue, "groom", sections))
+    return splits + grooms
+
+
+def groom_idle_lane(
+    issues: Sequence[BoardIssue],
+    propose: Propose | None,
+    emit: Emit,
+    *,
+    lane_free: bool,
+) -> GroomNeed | None:
+    """Spend one free lane on the best groom need; return the need served.
+
+    Nothing happens without a ``propose`` callable, without a free lane, or
+    while any issue on the board is eligible: grooming fills idle time and
+    never delays a delivery. A raising ``propose`` is journaled as
+    ``backlog.groom_failed`` and the loop carries on.
+    """
+    if propose is None or not lane_free:
+        return None
+    if any(not slice_reasons(issue, issues) for issue in issues):
+        return None
+    for need in groom_needs(issues):
+        named: dict[str, object] = {"external_id": need.issue.external_id, "title": need.issue.title}
+        try:
+            wrote = propose(need)
+        except (RuntimeError, OSError, ValueError) as error:  # a failed proposal must not stop the loop
+            emit("backlog.groom_failed", {**named, "kind": need.kind, "error": str(error)})
+            return None
+        if not wrote:
+            continue
+        if need.kind == "split":
+            emit("backlog.split_proposed", named)
+        else:
+            emit("backlog.groom_proposed", {**named, "sections": list(need.sections)})
+        return need
+    return None
