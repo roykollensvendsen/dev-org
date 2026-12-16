@@ -57,11 +57,10 @@ from dev_org.core.lead_session import (
     classify_words,
 )
 from dev_org.core.lifecycle import TaskLifecycle
-from dev_org.core.log import (
-    FileLogStore,
+from dev_org.core.log import FileLogStore, LoopLog
+from dev_org.core.log.schema import (
     InvalidRecordError,
     LogRecord,
-    LoopLog,
     OperatorLogWriteRefusedError,
     make_record,
 )
