@@ -7,7 +7,7 @@
   "required": ["format", "view"],
   "properties": {
     "format": {"const": "dev-org.view.v1"},
-    "view": {"enum": ["status", "issue", "needs", "places"]}
+    "view": {"enum": ["status", "issue", "needs", "places", "diagnose"]}
   },
   "allOf": [
     {"if": {"properties": {"view": {"const": "status"}}}, "then": {"$ref": "#/$defs/status"}},

@@ -29,6 +29,7 @@ from dev_org.commands import compare as _compare
 from dev_org.commands import completion as _completion
 from dev_org.commands import cooperate as _cooperate
 from dev_org.commands import deliver as _deliver
+from dev_org.commands import diagnose as _diagnose
 from dev_org.commands import doctor as _doctor
 from dev_org.commands import flow as _flow
 from dev_org.commands import follow as _follow
@@ -89,6 +90,7 @@ COMMANDS: tuple[str, ...] = (
     "completion",
     "cooperate",
     "deliver",
+    "diagnose",
     "doctor",
     "follow",
     "flow",
@@ -142,6 +144,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "completion": _completion.completion,
     "cooperate": _cooperate.cooperate,
     "deliver": _deliver.deliver,
+    "diagnose": _diagnose.diagnose_cmd,
     "doctor": _doctor.doctor,
     "follow": _follow.follow,
     "flow": _flow.flow,
@@ -340,6 +343,15 @@ def _subcommand_help(name: str) -> tuple[str, str | None]:
 #: listed takes no positional; ``show`` and ``transcript`` share the issue
 #: number positional (CLI-R1).
 _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, Any]]]] = {
+    "diagnose": (
+        "what",
+        {
+            "nargs": "?",
+            "choices": ("flow",),
+            "default": "flow",
+            "help": "what to diagnose: flow, why merges fell",
+        },
+    ),
     "completion": (
         "shell",
         {
