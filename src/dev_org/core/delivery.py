@@ -61,6 +61,7 @@ from dev_org.core.lifecycle import (
     criterion_evidence,
 )
 from dev_org.core.module_scope import module_brief, refuse_strays
+from dev_org.core.ready_pr_guard import READY_PR_HOLDS_BRANCH, ready_pr_on_branch
 from dev_org.core.refactor_evidence import only_moves
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
@@ -2660,15 +2661,11 @@ class DeliveryRunner:
         the trace records it as ``attempt.caught_up``: the earlier work was
         reused onto main.
 
-        A conflict is no longer left for the rebase after the engine, which
-        used to end the delivery with a result-1 failure after a full engine
-        turn (13 December: #347, #407 and #664 cycled like this, t-GH-799).
-        Instead the delivery keeps the branch's work as a kept branch, moves
-        the branch onto origin/main, and starts again from main; the trace
-        records it as ``attempt.restarted`` naming the kept branch, so the
-        trace always says which of the two happened. ``task``, ``attempt``
-        and ``external_id`` give the trace events their run identity; when
-        they are absent (a test calling this prep step directly) nothing is
+        A conflict keeps the branch's work as a kept branch and starts again
+        from main (t-GH-799), recorded as ``attempt.restarted``, unless a
+        ready PR holds the branch: then the delivery stops (issue #1116).
+        ``task``, ``attempt`` and ``external_id`` give the trace events their
+        run identity; without them (a test calling this step) nothing is
         journaled.
         """
         detail = self._try_rebase_onto_main()
@@ -2691,6 +2688,8 @@ class DeliveryRunner:
                     }
                 )
             return
+        if ready_pr_on_branch(self.gateway, branch=branch):
+            raise DeliveryError(READY_PR_HOLDS_BRANCH)
         kept = self._keep_conflicted_branch_work(branch=branch)
         self._reset_branch_onto_main()
         self._started_fresh_after_conflict = True
