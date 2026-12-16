@@ -23,7 +23,8 @@ class Option:
     """One command-line option: its flags, help, and how the parser adds it.
 
     ``kind`` is ``"str"`` for a value, ``"flag"`` for a switch, or ``"float"``
-    for a numeric value; ``action`` is only ever ``"store_true"`` (a switch).
+    for a numeric value; ``action`` is ``"store_true"`` (a switch) or
+    ``"append"`` (a value that may be given more than once).
     ``dest`` overrides argparse's default destination where the handler reads a
     friendlier name than the flag implies.
     """
@@ -235,6 +236,17 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             ("--stages",),
             "print one row per stage of CLI-R50: median stay, now, and oldest",
             action="store_true",
+        ),
+        Option(
+            ("--hourly",),
+            "print one row per hour (default: the last 24 h): merged, ready, draft, other, with a bar",
+            action="store_true",
+        ),
+        Option(("--bucket",), "the width of one --hourly row: 1h (default) or 30m"),
+        Option(
+            ("--mark",),
+            "draw a labelled line on the --hourly chart at <time>=<label>; repeatable",
+            action="append",
         ),
     ),
     "health": (),
