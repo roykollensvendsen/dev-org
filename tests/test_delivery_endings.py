@@ -153,8 +153,16 @@ class _PartialEngine:
     """An engine that ran out of time: it committed work but did not finish."""
 
     def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
-        """Signal a partial delivery, carrying the commit it produced."""
-        del task, attempt, mandate, budget, workspace
+        """Commit half-done work, then signal a partial delivery carrying it.
+
+        A branch with no change ends ``no_change`` instead of a draft (DEL-R12),
+        so the engine keeps one file of work.
+        """
+        del task, attempt, mandate, budget
+        where = pathlib.Path(workspace)
+        (where / "docs" / "partial.md").write_text("half done\n", encoding="utf-8")
+        _git(where, "add", "docs/partial.md")
+        _git(where, "commit", "-m", "docs: Keep the half-done work")
         message = "partial-head-sha"
         raise DeliveryPartialError(message, reason="the delivery ran out of time")
 
