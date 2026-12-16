@@ -126,6 +126,10 @@ def _start_ticks(pid: int) -> int | None:
         return None
 
 
+#: The start marker, public for the picking lease that reuses it (t-GH-1200).
+start_ticks = _start_ticks
+
+
 def read(root: Path | None = None) -> LoopLock | None:
     """The lock as it stands, or None when there is no lock or it cannot be read.
 
@@ -301,6 +305,7 @@ __all__ = [
     "lock_path",
     "read",
     "refuse",
+    "start_ticks",
     "stop",
     "write",
 ]

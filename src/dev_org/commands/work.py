@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, loop_control, service, settings
 from dev_org.commands import evidence_split, flow_lessons
-from dev_org.core import flow_rate, restart_handoff
+from dev_org.core import flow_rate, loop_handover, restart_handoff
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.runtime.capacity import machine_places
@@ -249,7 +250,7 @@ def work(args: argparse.Namespace) -> int:
         fetch=fetch,
         deliver=deliver,
         on_event=on_event,
-        stop_requested=loop_control._loop_stop_marker(),
+        stop_requested=loop_handover.guarded_stop(loop_control._loop_stop_marker()),
         reconcile=service._reconcile_hook(args.repo),
         check_checkout=service.checkout_staleness,
         max_concurrent=effective_concurrent,
@@ -275,7 +276,15 @@ def work(args: argparse.Namespace) -> int:
         on_draining=_hand_off_restart,
     )
     if getattr(args, "loop", False):
-        return _run_loop(args, loop)
+        # At most one loop picks new work (t-GH-1200): refuse beside a live picker.
+        blocking = loop_handover.claim()
+        if blocking is not None:
+            sys.stdout.write(f"dev-org work: loop {blocking} still picks work; no second loop starts\n")
+            return 1
+        try:
+            return _run_loop(args, loop)
+        finally:
+            on_event(loop_handover.DRAINED_EVENT, loop_handover.drained())
     chosen = loop.run_once()
     if chosen is None:
         issues = fetch()
