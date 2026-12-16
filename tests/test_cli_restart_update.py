@@ -23,7 +23,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, cli_shell, service
+from dev_org import cli, cli_shell, service, settings
+from dev_org.loop_control import restart as _restart
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -53,6 +54,7 @@ def _fresh_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("DEVORG_STATE_DIR", raising=False)
     monkeypatch.delenv("DEVORG_CONFIG_DIR", raising=False)
     monkeypatch.setattr(service, "CONFIG_DIR", config)
+    monkeypatch.setattr(settings, "CONFIG_DIR", config)
 
 
 def test_update_refuses_while_a_session_is_live(
@@ -91,7 +93,7 @@ def test_update_records_and_upgrades_only_with_apply(
     """Stopped: plain ``update`` only reports; ``--apply`` runs and verifies."""
     monkeypatch.setattr(service, "live_session_count", lambda: 0)
     monkeypatch.setattr(service.shutil, "which", lambda _n: "/usr/bin/opencode")
-    monkeypatch.setattr(service, "_opencode_version", lambda _e: "2.4.3")
+    monkeypatch.setattr(_restart, "_opencode_version", lambda _e: "2.4.3")
 
     # Without --apply the command never builds an upgrade command line.
     monkeypatch.setattr(service.subprocess, "run", _fail_if_called)
@@ -103,7 +105,7 @@ def test_update_records_and_upgrades_only_with_apply(
         assert cmd[0:3] == ["/usr/bin/opencode", "upgrade", "2.4.4"], f"unexpected upgrade call: {cmd!r}"
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
-    monkeypatch.setattr(service, "_opencode_version", lambda _e: "2.4.4")
+    monkeypatch.setattr(_restart, "_opencode_version", lambda _e: "2.4.4")
     monkeypatch.setattr(service.subprocess, "run", fake_run)
     assert service.update_engine(SimpleNamespace(version="2.4.4", apply=True)) == 0
     out = str(capsys.readouterr().out)
@@ -129,8 +131,11 @@ def test_update_never_constructs_a_kill_command_line() -> None:
     for name in ("stop_loop", "stop_issue", "update_engine", "start_loop", "restart"):
         function = getattr(service, name)
         assert not _has_kill(function), f"{name} builds a kill/pkill command line"
-    for name in ("_drain_until_clean", "_live_drain_detail", "live_session_count"):
+    for name in ("_live_drain_detail", "live_session_count"):
         function = getattr(service, name)
+        assert not _has_kill(function), f"{name} builds a kill/pkill command line"
+    for name in ("update_engine", "restart", "drain_until_clean"):
+        function = getattr(_restart, name)
         assert not _has_kill(function), f"{name} builds a kill/pkill command line"
 
 
@@ -146,7 +151,7 @@ def test_restart_composes_stop_then_start(
     """``restart`` runs ``stop`` then ``start`` and exits 0."""
     # Restart's own drain -- no live deliveries under a callback we control --
     # returns clean at once, so it never waits in a test.
-    monkeypatch.setattr(service, "_drain_until_clean", lambda **_: (True, ""))
+    monkeypatch.setattr(_restart, "drain_until_clean", lambda **_: (True, ""))
     assert cli.main(["restart"]) == 0
     assert "restart: stop ..." in str(capsys.readouterr().out)
 
@@ -156,19 +161,19 @@ def test_restart_with_update_runs_update_between_phases(
 ) -> None:
     """``restart --update`` runs the three phases in order."""
     phases: list[str] = []
-    monkeypatch.setattr(service, "stop_loop", lambda _args: phases.append("stop") or 0)
-    monkeypatch.setattr(service, "start_loop", lambda _args: phases.append("start") or 0)
-    monkeypatch.setattr(service, "update_engine", lambda _args: phases.append("update") or 0)
-    monkeypatch.setattr(service, "_drain_until_clean", lambda **_: (True, ""))
+    monkeypatch.setattr(_restart, "stop_loop", lambda _args: phases.append("stop") or 0)
+    monkeypatch.setattr(_restart, "start_loop", lambda _args: phases.append("start") or 0)
+    monkeypatch.setattr(_restart, "update_engine", lambda _args, **_: phases.append("update") or 0)
+    monkeypatch.setattr(_restart, "drain_until_clean", lambda **_: (True, ""))
     assert service.restart(SimpleNamespace(update=True, timeout=None)) == 0
     assert phases == ["stop", "update", "start"]
 
 
 def test_restart_error_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
     """A phase that fails stops the restart and returns that phase's code."""
-    monkeypatch.setattr(service, "stop_loop", lambda _args: 0)
-    monkeypatch.setattr(service, "start_loop", lambda _args: 2)
-    monkeypatch.setattr(service, "_drain_until_clean", lambda **_: (True, ""))
+    monkeypatch.setattr(_restart, "stop_loop", lambda _args: 0)
+    monkeypatch.setattr(_restart, "start_loop", lambda _args: 2)
+    monkeypatch.setattr(_restart, "drain_until_clean", lambda **_: (True, ""))
     assert service.restart(SimpleNamespace(update=False, timeout=None)) == 2
 
 
@@ -177,10 +182,10 @@ def test_restart_journals_each_phase(
 ) -> None:
     """A restart writes one journal record per phase to the follow trace."""
     journaled: list[str] = []
-    monkeypatch.setattr(service, "_journal_restart_step", lambda step, _detail: journaled.append(step))
-    monkeypatch.setattr(service, "stop_loop", lambda _args: 0)
+    monkeypatch.setattr(_restart, "journal_restart_step", lambda step, _detail: journaled.append(step))
+    monkeypatch.setattr(_restart, "stop_loop", lambda _args: 0)
     monkeypatch.setattr(service, "_live_drain_detail", lambda: "")
-    monkeypatch.setattr(service, "start_loop", lambda _args: 0)
+    monkeypatch.setattr(_restart, "start_loop", lambda _args: 0)
     assert service.restart(SimpleNamespace(update=False, timeout=None)) == 0
     assert journaled == ["stop", "drain", "start"]
     capsys.readouterr()
@@ -194,9 +199,9 @@ def test_restart_waits_while_a_delivery_is_live_then_drains(
     The wait is the safety of the whole procedure: an engine mid-delivery is
     never cut, and the services come up only once the drain is clean.
     """
-    monkeypatch.setattr(service, "stop_loop", lambda _args: 0)
-    monkeypatch.setattr(service, "start_loop", lambda _args: 0)
-    monkeypatch.setattr(service, "_drain_until_clean", lambda **_: (True, ""))
+    monkeypatch.setattr(_restart, "stop_loop", lambda _args: 0)
+    monkeypatch.setattr(_restart, "start_loop", lambda _args: 0)
+    monkeypatch.setattr(_restart, "drain_until_clean", lambda **_: (True, ""))
     assert service.restart(SimpleNamespace(update=False, timeout=None)) == 0
     out = str(capsys.readouterr().out)
     assert "drained; no delivery is live" in out
@@ -207,29 +212,30 @@ def test_restart_gives_up_on_timeout_and_starts_nothing(
 ) -> None:
     """A restart that waits out its bound exits non-zero and never starts."""
     phases: list[str] = []
-    monkeypatch.setattr(service, "stop_loop", lambda _args: phases.append("stop") or 0)
-    monkeypatch.setattr(service, "start_loop", lambda _args: phases.append("start") or 0)
-    monkeypatch.setattr(service, "_drain_until_clean", lambda **_: (False, "e-GH-9 still runs"))
+    monkeypatch.setattr(_restart, "stop_loop", lambda _args: phases.append("stop") or 0)
+    monkeypatch.setattr(_restart, "start_loop", lambda _args: phases.append("start") or 0)
+    monkeypatch.setattr(_restart, "drain_until_clean", lambda **_: (False, "e-GH-9 still runs"))
     assert service.restart(SimpleNamespace(update=False, timeout=None)) == 1
     assert phases == ["stop"]  # start was never reached
     assert "giving up — not clean after the bound" in str(capsys.readouterr().out)
 
 
-def test_drain_until_clean_waits_its_bound_then_times_out(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_drain_until_clean_waits_its_bound_then_times_out() -> None:
     """The drain waits the bounded window ("not yet" each poll) and then fails."""
     clock = {"now": 1000.0}
     queue = ["a delivery runs", "a delivery runs"]
-    monkeypatch.setattr(service, "_live_drain_detail", lambda: queue.pop(0) if queue else "still live")
     waits: list[float] = []
 
     def collect_sleep(amount: float) -> None:
         waits.append(amount)
         clock["now"] += amount
 
-    drained, detail = service._drain_until_clean(  # noqa: SLF001 - the drain under test
-        bound=10, poll=4, now=lambda: clock["now"], sleep=collect_sleep
+    drained, detail = _restart.drain_until_clean(
+        bound=10,
+        live_detail=lambda: queue.pop(0) if queue else "still live",
+        poll=4,
+        now=lambda: clock["now"],
+        sleep=collect_sleep,
     )
     assert drained is False
     assert detail == "still live"
@@ -237,13 +243,10 @@ def test_drain_until_clean_waits_its_bound_then_times_out(
     assert clock["now"] - 1000.0 >= 10  # it ran fully to the bound
 
 
-def test_drain_until_clean_reports_clean_the_moment_nothing_is_live(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_drain_until_clean_reports_clean_the_moment_nothing_is_live() -> None:
     """The drain is clean the moment no live delivery stands."""
-    monkeypatch.setattr(service, "_live_drain_detail", lambda: "")
-    drained, _detail = service._drain_until_clean(  # noqa: SLF001 - the drain under test
-        bound=7200, poll=5, now=lambda: 0.0, sleep=lambda _a: None
+    drained, _detail = _restart.drain_until_clean(
+        bound=7200, live_detail=lambda: "", poll=5, now=lambda: 0.0, sleep=lambda _a: None
     )
     assert drained is True
 
