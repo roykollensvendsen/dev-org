@@ -280,8 +280,8 @@ jobs:
       # The durable-store evidence (t-GH-166) runs against a disposable
       # database, never the operational devorg. A reachable server makes the
       # five PostgreSQL test modules run their real-database evidence; the
-      # default base DSN (host=localhost, user=postgres, password=devorg)
-      # matches these credentials. With CI set (GitHub always sets it), a
+      # connection string in DEVORG_TEST_PG_DSN below matches these
+      # credentials, because the source keeps none (issue #270). With CI set (GitHub always sets it), a
       # broken or unreachable server fails the run instead of the tests
       # silently skipping themselves.
       postgres:
@@ -342,6 +342,7 @@ jobs:
           PYTEST_ADDOPTS: -p no:cacheprovider --strict-markers -n auto -p randomly
           DEVORG_TEST_SPLITS: ${{ needs.groups.outputs.count }}
           DEVORG_TEST_GROUP: ${{ matrix.group }}
+          DEVORG_TEST_PG_DSN: host=localhost port=5432 dbname=devorg user=postgres password=devorg
         run: uv run dev-org check
 
   # The aggregate gate: branch protection and the night watch wait on this one

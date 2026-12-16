@@ -49,16 +49,18 @@ OPERATIONAL_DBNAME = "devorg"
 #: DROP TABLE, or DROP DATABASE must never reach.
 PROTECTED_DBNAMES = frozenset({OPERATIONAL_DBNAME, "postgres", "template0", "template1"})
 
-#: The default base DSN for the durable-store evidence. It names the server
-#: (host, port, credentials) but its ``dbname`` is the operational one; the
-#: provisioning below always swaps it for a disposable test database, so this
-#: default is never connected to directly.
-DEFAULT_BASE_DSN = "host=localhost port=5432 dbname=devorg user=postgres password=devorg"
+#: The variable CI sets to the test server's connection string. The source
+#: keeps no password (issue #270): without it, or ``DEVORG_PG_DSN``, the
+#: database tests skip with :data:`SKIP_REASON`.
+TEST_DSN_ENV = "DEVORG_TEST_PG_DSN"
+
+#: Why a database test skipped, in plain words.
+SKIP_REASON = f"no test database: set {TEST_DSN_ENV} to a PostgreSQL connection string"
 
 
-def base_dsn() -> str:
-    """The configured base DSN: the server the test evidence runs against."""
-    return os.environ.get("DEVORG_PG_DSN", DEFAULT_BASE_DSN)
+def base_dsn() -> str | None:
+    """The configured base DSN: the server the test evidence runs against, or None."""
+    return os.environ.get("DEVORG_PG_DSN") or os.environ.get(TEST_DSN_ENV) or None
 
 
 def dbname_of(dsn: str) -> str:
@@ -136,12 +138,15 @@ def create_disposable_dsn() -> str | None:
     with a previous or a parallel worker run. The caller owns teardown
     (drop_disposable_dsn).
     """
+    base = base_dsn()
+    if base is None:
+        return None
     name = f"devorg_test_{os.getpid()}_{secrets.token_hex(3)}"
     # CREATE DATABASE cannot run inside a transaction block, so the admin
     # connection is autocommitting. It connects to the server's ``postgres``
     # database, never the operational one, and only creates the disposable DB.
     try:
-        with psycopg.connect(_with_dbname(base_dsn(), "postgres"), autocommit=True) as conn:
+        with psycopg.connect(_with_dbname(base, "postgres"), autocommit=True) as conn:
             conn.execute(f'CREATE DATABASE "{name}"')
     except Exception as error:  # noqa: BLE001 - any failure to reach the server
         # In an explicit integration lane (DEVORG_PG_DSN set) or in CI the
@@ -149,11 +154,11 @@ def create_disposable_dsn() -> str | None:
         # failure fails the run visibly instead of the tests skipping.
         # Otherwise (an ad-hoc local run with no database at all) the caller
         # skips, exactly as it always has.
-        if os.environ.get("DEVORG_PG_DSN") or os.environ.get("CI"):
+        if base is not None or os.environ.get("CI"):
             msg = f"required database integration could not be provisioned: {error}"
             raise ProvisioningError(msg) from None
         return None
-    return _with_dbname(base_dsn(), name)
+    return _with_dbname(base, name)
 
 
 def drop_disposable_dsn(dsn: str) -> None:

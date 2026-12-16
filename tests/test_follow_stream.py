@@ -28,7 +28,7 @@ def durable(pg_test_dsn: str | None) -> PostgresStore | None:
     reach pilot history.
     """
     if pg_test_dsn is None:
-        pytest.skip("PostgreSQL is not reachable")
+        pytest.skip(_pg.SKIP_REASON)
     try:
         conn = psycopg.connect(pg_test_dsn)
     except Exception:  # noqa: BLE001 - no database reachable
@@ -77,5 +77,5 @@ def test_durable_events_returns_the_log_in_order(durable, monkeypatch, pg_test_d
 
 def test_durable_events_returns_none_when_unreachable(monkeypatch) -> None:
     """No durable log: the helper returns None so follow falls back honestly."""
-    monkeypatch.setenv("DEVORG_PG_DSN", "host=localhost port=1 dbname=x user=x password=x")
+    monkeypatch.setenv("DEVORG_PG_DSN", "host=localhost port=1 dbname=x user=x")
     assert cli._durable_events() is None  # noqa: SLF001 - direct helper test
