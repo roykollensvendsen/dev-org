@@ -98,6 +98,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.core.attempt_count import failures_after, pick_counts
 from dev_org.core.board import (
     AttemptText,
     BoardIssue,
@@ -834,7 +835,7 @@ class BoardLoop:
         # plus one; ``previous_ended`` is the last failure reason when the issue
         # was tried earlier this run, or ``new`` for a first pick.
         previous = self._failure_reasons.get(chosen.external_id, [])
-        payload["attempt"] = self._failed_attempts.get(chosen.external_id, 0) + 1
+        payload.update(pick_counts(self._failed_attempts, chosen.external_id))  # DEL-R14
         payload["previous_ended"] = previous[-1] if previous else "new"
         if lane is not None:
             payload["lane"] = lane
@@ -898,8 +899,8 @@ class BoardLoop:
             payload["lane"] = lane
         self._emit("loop.failed", payload)
         reason = failure_reason(error)
-        count = self._failed_attempts.get(chosen.external_id, 0) + 1
-        self._failed_attempts[chosen.external_id] = count
+        count = failures_after(self._failed_attempts.get(chosen.external_id, 0), reason)
+        self._failed_attempts[chosen.external_id] = count  # a stopped end is not counted (DEL-R14)
         if reason is not None:
             self._failure_reasons.setdefault(chosen.external_id, []).append(reason)
         if reason in DETERMINISTIC_FAILURE_REASONS:
@@ -918,9 +919,8 @@ class BoardLoop:
             self._started.discard(chosen.external_id)
             self._retry_at[chosen.external_id] = self._round + RETRY_HOLD_LOOKS
         elif count >= PARK_AFTER_ATTEMPTS:
-            # The retry budget is spent: park the issue for this run. The
-            # event names the attempts and every failure reason, so the trace
-            # shows why the loop leaves it alone until it starts again.
+            # The retry budget is spent: park the issue for this run; the event
+            # names the attempts and every failure reason, so the trace shows why.
             self._park(chosen, count, lane)
         engine = failure_engine(error)
         if engine is not None:
