@@ -80,3 +80,19 @@ def test_each_race_message_is_recognised(message: str) -> None:
 def test_default_pause_is_short() -> None:
     low, high = fetch_retry.PAUSE_S
     assert 0 < low < high <= 5
+
+
+def test_git_fetch_passes_its_arguments_to_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fetch_retry, "PAUSE_S", (0.0, 0.0))
+    seen: list[tuple[str, ...]] = []
+
+    def git(*args: str) -> str:
+        seen.append(args)
+        if len(seen) == 1:
+            raise RuntimeError(RACE)
+        return ""
+
+    events: list[dict[str, object]] = []
+    fetch_retry.git_fetch(git, events.append, "origin")
+    assert seen == [("fetch", "origin"), ("fetch", "origin")]
+    assert len(events) == 1

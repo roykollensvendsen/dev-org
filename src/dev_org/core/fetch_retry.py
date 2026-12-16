@@ -65,6 +65,11 @@ def fetch(
     return run()
 
 
+def git_fetch(git: Callable[..., str], emit: Callable[[dict[str, object]], None], *args: str) -> str:
+    """Run ``git fetch <args>`` through ``git``, retrying a lost ref-lock race."""
+    return fetch(lambda: git("fetch", *args), emit)
+
+
 def _retried(retry: int, message: str) -> dict[str, object]:
     """The trace record for one retry of a fetch that lost a ref-lock race."""
     return {
