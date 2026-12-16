@@ -14,6 +14,7 @@ import json
 import textwrap
 from typing import TYPE_CHECKING
 
+from dev_org.core import decisions_carried
 from dev_org.core.comments import MAX_LINE_LENGTH
 from dev_org.core.slice_parser import criteria_numbers_text
 from dev_org.core.split.proposal import (
@@ -64,8 +65,12 @@ def render_slice_body(  # noqa: PLR0913 - the slice body's fields; keyword-only 
     depends_on: tuple[tuple[int, str | None], ...],
     expected_files: tuple[str, ...],
     when: datetime,
+    decisions: tuple[str, ...] = (),
 ) -> str:
     """One new slice's body in the template shape of BOARD-E9.
+
+    ``decisions`` are the epic's ``## Decisions`` lines, copied unchanged
+    after the acceptance criteria (issue #1135).
 
     The criteria stand word for word; ``## Why`` says from which issue and
     when it was split, with the operator's approval, and the session's own
@@ -91,7 +96,7 @@ def render_slice_body(  # noqa: PLR0913 - the slice body's fields; keyword-only 
         )
     lines.extend(["", "## Acceptance criteria", ""])
     lines.extend(f"- [ ] {criteria_texts[number]}" for number in part.criteria)
-    lines.extend(["", "## Expected files", ""])
+    lines.extend(["", *decisions_carried.section(decisions), "## Expected files", ""])
     lines.extend(f"- {path}" for path in expected_files)
     lines.extend(["", "## Depends on", ""])
     if depends_on:

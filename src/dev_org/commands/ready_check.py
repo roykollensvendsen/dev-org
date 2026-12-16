@@ -15,6 +15,7 @@ from dev_org.core.board import (
     priority_of,
     slice_reasons,
 )
+from dev_org.core.decisions_carried import decisions_reasons
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
 from dev_org.core.slice_parser import parse_issue
@@ -195,7 +196,7 @@ def ready_check(args: argparse.Namespace) -> int:
             next_step="dev-org status",
         )
     peers = _read_peers(repo, number)
-    missing = slice_reasons(issue, peers)
+    missing = slice_reasons(issue, peers) + decisions_reasons(issue.body, peers)
     # An issue whose split proposal waits for the owner (BOARD-R9, BOARD-R28)
     # is reported with the command that answers it, so the operator knows what
     # to do from the reason alone (t-GH-790). Every other gate keeps its words.
