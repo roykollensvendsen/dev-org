@@ -1452,11 +1452,9 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         raw_results = verification.get("results", [])
         if isinstance(raw_results, list):
             verify_failed = any(isinstance(raw, dict) and not raw.get("passed") for raw in raw_results)
-        # The one record of how this attempt ended (GIT-R15): the evidence
-        # lines are read from the engine's report and the checks' JUnit
-        # results, and the draft flag, the labels, the ticks, the status
-        # line and the last line are all derived from the outcome below, so
-        # they cannot disagree. A criterion that is not Checked -- or a
+        # The one record of how this attempt ended (GIT-R15): evidence from the engine's report
+        # and the JUnit results; draft flag, labels, ticks, status and last line all derive from
+        # the outcome below, so they cannot disagree. A criterion that is not Checked -- or a
         # failed check, or a budget expiry -- leaves a draft, never a
         # finished-looking pull request.
         evidence = self._criterion_evidence(issue, branch=branch, report=report, verification=verification)
@@ -1506,7 +1504,9 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         draft_body.refresh(self.gateway, pr=pr_number, body=body, draft=draft)  # issue #1117
         # A passing retry turns its kept draft ready before ``pr.opened``, or ends here (issue #1158).
         require_ready(self.gateway, None if draft else self._continued_pr and pr_number, body, DeliveryError)
-        self._ended_facts = draft_body.ended_facts(verification, outcome) if draft else {}
+        at, named = (pr_number, verified_head, external_id), report.criteria if report else {}  # issue #1264
+        changed = self._changed_paths(branch) if draft else []  # a draft may wait on CI
+        self._ended_facts = draft_body.kept_facts(verification, outcome, named, changed, at) if draft else {}
         # One best-effort ``pr.opened`` names branch and PR: "pick -> work -> PR" (2026-12-10).
         self._step = "opened"
         self._emit(
