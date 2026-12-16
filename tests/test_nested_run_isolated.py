@@ -72,7 +72,7 @@ def test_a_child_on_the_operators_state_errors_while_a_loop_writes_its_log(
     """The failing run made on purpose: the cause of issue #1176, reproduced."""
     env, log = _stand_in_home(tmp_path)
     with _a_loop_writing(log):
-        r = child_pytest(env, QUICK)
+        r = child_pytest(env, tmp_path, QUICK)
     report = r.stdout + r.stderr
     assert r.returncode != 0, report
     assert "1 error" in report
@@ -84,7 +84,7 @@ def test_an_isolated_child_passes_while_a_loop_writes_the_operators_log(
 ) -> None:
     env, log = _stand_in_home(tmp_path)
     with _a_loop_writing(log):
-        r = child_pytest(isolated_env(tmp_path, env), QUICK)
+        r = child_pytest(isolated_env(tmp_path, env), tmp_path, QUICK)
     report = r.stdout + r.stderr
     assert r.returncode == 0, report
     assert "1 passed" in report

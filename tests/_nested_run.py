@@ -43,11 +43,26 @@ def isolated_env(tmp_path: pathlib.Path, base: dict[str, str] | None = None) -> 
 
 
 def child_pytest(
-    env: dict[str, str], *arguments: str, timeout: float = 600
+    env: dict[str, str], tmp_path: pathlib.Path, *arguments: str, timeout: float = 600
 ) -> subprocess.CompletedProcess[str]:
-    """Run pytest on the suite in a child process with exactly this environment."""
+    """Run pytest on the suite in a child process with exactly this environment.
+
+    The child keeps its temporary files under the parent test's ``tmp_path``,
+    so it never numbers or sweeps folders in the temp root the parent run uses.
+    """
+    own_temp = tmp_path / "child-temp"
     return subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", *arguments],
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-rs",
+            "-p",
+            "no:cacheprovider",
+            f"--basetemp={own_temp}",
+            *arguments,
+        ],
         capture_output=True,
         text=True,
         cwd=ROOT,

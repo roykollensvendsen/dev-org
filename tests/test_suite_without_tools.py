@@ -35,7 +35,7 @@ def _run_without_tools(tmp_path: pathlib.Path, *arguments: str) -> subprocess.Co
     (bare / "dev-org").symlink_to(command)
     env = isolated_env(tmp_path)
     env["PATH"] = str(bare)
-    return child_pytest(env, *arguments)
+    return child_pytest(env, tmp_path, *arguments)
 
 
 def test_the_live_pilot_is_skipped_where_gh_is_not_installed(tmp_path: pathlib.Path) -> None:
