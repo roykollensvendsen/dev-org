@@ -86,7 +86,7 @@ def _ready_candidates(issues: list[BoardIssue], running: dict[str, BoardIssue]) 
     ready, waits on no open dependency, lists its files, has no open PR or
     branch, and its files do not overlap a delivery in flight (DEL-R33).
     """
-    occupied = [board_core.expected_files(issue.body) for issue in running.values()]
+    occupied = [board_core.lane_files(issue) for issue in running.values()]
     candidates = []
     for issue in issues:
         if board_core.eligible(issue) is not None:
@@ -217,7 +217,7 @@ def next_cmd(args: argparse.Namespace) -> int:
     candidates = _ready_candidates(issues, running)
     chosen = board_core.select(
         issues,
-        running_files=[board_core.expected_files(issue.body) for issue in running.values()],
+        running_files=[board_core.lane_files(issue) for issue in running.values()],
     )
     if chosen is not None and not any(issue.external_id == chosen.external_id for issue in candidates):
         chosen = None
