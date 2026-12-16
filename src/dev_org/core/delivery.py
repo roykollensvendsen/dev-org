@@ -47,6 +47,7 @@ from dev_org.core import (
     draft_retry,
     keep,
     live_sessions,
+    rebase_conflict,
     retry_failures,
 )
 from dev_org.core import fetch_retry as fr
@@ -2648,9 +2649,8 @@ class DeliveryRunner:
         not be silently rewritten.
         """
         detail = self._try_rebase_onto_main()
-        if detail:
-            message = f"rebase of {branch} onto main conflicted; documented, not force-resolved: {detail}"
-            raise DeliveryError(message)
+        if detail:  # undone, never resolved; FAILED ``conflict`` (DEL-R25)
+            raise DeliveryError(rebase_conflict.message(branch, detail), reason=rebase_conflict.REASON)
 
     def _catch_up_with_main(
         self,
@@ -2856,7 +2856,7 @@ class DeliveryRunner:
         )
         if done.returncode != 0:
             self._git("rebase", "--abort")
-            return done.stderr.strip()[-200:] or "conflict"
+            return rebase_conflict.detail(done.stdout, done.stderr)
         self._last_rebase_happened = True
         return ""
 
