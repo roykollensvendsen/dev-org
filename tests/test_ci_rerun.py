@@ -8,8 +8,11 @@ a stand-in GitHub that reports the failed jobs and records each rerun.
 
 from __future__ import annotations
 
+from typing import Any
+
 from dev_org.core.ci_rerun import classify_job
 from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest
+from dev_org.gateway.github_ci import GitHubCiMixin
 
 IMAGE_PULL_LOG = (
     "Initialize containers\n"
@@ -67,7 +70,7 @@ class _StandInGitHub:
 def _armed_pass(gateway: _StandInGitHub) -> tuple[MergeService, list[tuple[str, dict[str, object]]]]:
     events: list[tuple[str, dict[str, object]]] = []
     service = MergeService(
-        gateway=gateway,  # type: ignore[arg-type] - a stand-in for the GitHub gateway
+        gateway=gateway,  # type: ignore[arg-type]
         policy=MergePolicy(require_branch_protection=False),
         shadow_rounds=0,
         state=MergeState(armed_pr="11"),
@@ -130,3 +133,55 @@ def test_a_runner_error_with_no_failed_step_is_read_from_the_log() -> None:
     job = _job(failed_steps=(), log="The runner has received a shutdown signal.")
     assert classify_job(job) == "setup"
     assert classify_job(_job(failed_steps=(), log="exit code 1")) == "unknown"
+
+
+class _CannedGitHub(GitHubCiMixin):
+    """The GitHub mixin over canned API answers, recording each plain call."""
+
+    repo = "o/r"
+
+    def __init__(self) -> None:
+        self.raw_calls: list[tuple[str, str]] = []
+
+    def _api(self, method: str, path: str, *, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        del method, body
+        answers: dict[str, dict[str, Any]] = {
+            "/repos/o/r/pulls/11": {"head": {"sha": "abc123"}},
+            "/repos/o/r/actions/jobs/900": {
+                "id": 900,
+                "run_id": 77,
+                "run_attempt": 1,
+                "steps": [
+                    {"name": "Set up job", "conclusion": "success"},
+                    {"name": "Initialize containers", "conclusion": "failure"},
+                ],
+            },
+        }
+        if "check-runs" in path:
+            return {
+                "check_runs": [
+                    {"id": 900, "name": "tests (2)", "conclusion": "failure"},
+                    {"id": 901, "name": "lint", "conclusion": "success"},
+                ]
+            }
+        return answers[path]
+
+    def _required_check_names(self) -> frozenset[str]:
+        return frozenset()
+
+    def _raw(self, method: str, path: str) -> str:
+        self.raw_calls.append((method, path))
+        return IMAGE_PULL_LOG if path.endswith("/logs") else ""
+
+
+def test_the_github_side_reads_failed_steps_and_reruns_the_run() -> None:
+    github = _CannedGitHub()
+
+    jobs = github.failed_check_jobs(pr="11")
+    github.rerun_failed_jobs(run_id="77")
+
+    assert len(jobs) == 1
+    assert jobs[0]["failed_steps"] == ["Initialize containers"]
+    assert jobs[0]["run_id"] == "77"
+    assert classify_job(jobs[0]) == "setup"
+    assert ("POST", "/repos/o/r/actions/runs/77/rerun-failed-jobs") in github.raw_calls
