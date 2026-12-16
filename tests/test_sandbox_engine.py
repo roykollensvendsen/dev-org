@@ -6,7 +6,6 @@ in a temporary folder, so the bundles that go in and come back are real.
 
 from __future__ import annotations
 
-import os
 import pathlib
 import subprocess
 import time
@@ -19,7 +18,7 @@ from tests.test_delivery import FakeBoard, FakeGateway, FakeGit, _git
 from dev_org.agents.protocol import EngineError
 from dev_org.agents.sandbox_engine import PROGRESS_EVERY_S, SandboxEngine, fits_lease
 from dev_org.core.delivery import CHECK_RESERVE_FALLBACK_S, DeliveryRunner
-from dev_org.providers.bundle_quarantine import QuarantineRefused, take_back
+from dev_org.providers.bundle_quarantine import QuarantineRefusedError, take_back
 from dev_org.providers.jobs import ROOM_BUNDLE
 from dev_org.providers.sandbox_io import ExecResult, FakeSandbox, SandboxSpec
 from dev_org.state.pg_store import _LEASE_TTL_S
@@ -106,7 +105,7 @@ def _submodule(clone: pathlib.Path) -> None:
 
 
 def _link_out(clone: pathlib.Path) -> None:
-    os.symlink("../../etc/passwd", clone / "docs" / "leak")
+    (clone / "docs" / "leak").symlink_to("../../etc/passwd")
     _git(clone, "add", ".")
     _git(clone, "commit", "-m", "add a link")
 
@@ -116,12 +115,13 @@ def test_each_quarantine_rule_refuses_the_returned_bundle(
     workspace: pathlib.Path, tmp_path: pathlib.Path, agent: Agent
 ) -> None:
     engine, box = _engine(tmp_path, agent)
-    head = subprocess.run(["git", "-C", str(workspace), "rev-parse", "HEAD"], capture_output=True, text=True)
+    rev = ["git", "-C", str(workspace), "rev-parse", "HEAD"]
+    head = subprocess.run(rev, capture_output=True, text=True, check=True)
 
     with pytest.raises(EngineError, match="refused"):
         engine.deliver_issue(object(), object(), "mandate", "600s", str(workspace))  # type: ignore[arg-type]
 
-    after = subprocess.run(["git", "-C", str(workspace), "rev-parse", "HEAD"], capture_output=True, text=True)
+    after = subprocess.run(rev, capture_output=True, text=True, check=True)
     assert after.stdout == head.stdout
     assert box.live(prefix="") == []
 
@@ -129,7 +129,7 @@ def test_each_quarantine_rule_refuses_the_returned_bundle(
 def test_an_oversized_bundle_is_refused(workspace: pathlib.Path, tmp_path: pathlib.Path) -> None:
     bundle = tmp_path / "big.bundle"
     _git(workspace, "bundle", "create", str(bundle), "HEAD")
-    with pytest.raises(QuarantineRefused, match="over the"):
+    with pytest.raises(QuarantineRefusedError, match="over the"):
         take_back(workspace, bundle, base="HEAD", name="big", max_bytes=10)
 
 
