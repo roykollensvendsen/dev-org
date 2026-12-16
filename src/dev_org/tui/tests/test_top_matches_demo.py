@@ -10,6 +10,7 @@ person can lay it beside the demo's own screenshots.
 from __future__ import annotations
 
 import asyncio
+import functools
 import html
 import importlib.util
 import pathlib
@@ -54,7 +55,13 @@ def _text(svg: str) -> str:
     return "\n".join("".join(parts).rstrip() for _, parts in sorted(rows.items(), key=lambda r: float(r[0])))
 
 
-async def _open(app: Any, view: str, screens: dict[str, Any]) -> None:
+def _group(view: str) -> str:
+    """Views that one run of an app walks through in turn."""
+    return view.split("-", maxsplit=1)[0]
+
+
+async def _open(app: Any, group: str, screens: dict[str, Any]) -> dict[str, str]:
+    texts: dict[str, str] = {}
     async with app.run_test(size=SIZE) as pilot:
         app.speed = 0
         # The tab strip's underline glides to a newly chosen tab. Two apps
@@ -63,39 +70,46 @@ async def _open(app: Any, view: str, screens: dict[str, Any]) -> None:
         # turns animation off and waits for any already scheduled.
         app.animation_level = "none"
         await pilot.pause()
-        if view.startswith("section-"):
-            app.action_go(view.removeprefix("section-"))
-        elif view.startswith("project-shop-"):
+        if group == "project":
             await app.push_screen(screens["project"]("shop"))
             await pilot.pause()
-            app.screen.query_one("#tabs", TabbedContent).active = view.removeprefix("project-shop-")
-        elif view == "issue":
-            await app.push_screen(screens["issue"]("shop", 401))
-        else:
-            first = screens["world"]().sessions[0]
-            await app.push_screen(screens["session"](first.project, first.issue))
-        await pilot.pause()
-        await pilot.pause(0.2)
-        app.screen.refresh_all()
-        await pilot.wait_for_scheduled_animations()
-        await pilot.pause()
-        svg = app.export_screenshot(title=f"dev-org top: {view}")
-        app.result_text = _text(svg)
-        if screens.get("svg"):
-            SHOTS.mkdir(parents=True, exist_ok=True)
-            (SHOTS / f"{view}.svg").write_text(svg)
+        for view in (v for v in VIEWS if _group(v) == group):
+            if group == "section":
+                app.action_go(view.removeprefix("section-"))
+            elif group == "project":
+                app.screen.query_one("#tabs", TabbedContent).active = view.removeprefix("project-shop-")
+            elif view == "issue":
+                await app.push_screen(screens["issue"]("shop", 401))
+            else:
+                first = screens["world"]().sessions[0]
+                await app.push_screen(screens["session"](first.project, first.issue))
+            await pilot.pause()
+            await pilot.pause(0.2)
+            app.screen.refresh_all()
+            await pilot.wait_for_scheduled_animations()
+            await pilot.pause()
+            svg = app.export_screenshot(title=f"dev-org top: {view}")
+            texts[view] = _text(svg)
+            if screens.get("svg"):
+                SHOTS.mkdir(parents=True, exist_ok=True)
+                (SHOTS / f"{view}.svg").write_text(svg)
+    return texts
 
 
-@pytest.mark.parametrize("view", VIEWS)
-def test_the_moved_screen_reads_the_same_as_the_demo(view: str) -> None:
+@functools.cache
+def _screens(group: str) -> tuple[dict[str, str], dict[str, str]]:
+    """The text of each view in a group, from the demo and from the moved view.
+
+    One run of each app walks a whole group, because starting both apps
+    afresh for each of the fourteen views took a third of the view's own
+    one-minute test budget.
+    """
     demo = _load_demo()
     world = World()
-    moved: Any = DevOrgTop(world)
-    reference = demo.DevOrgTop()
-    asyncio.run(
+    reference = asyncio.run(
         _open(
-            reference,
-            view,
+            demo.DevOrgTop(),
+            group,
             {
                 "project": demo.ProjectScreen,
                 "issue": demo.IssueScreen,
@@ -104,10 +118,10 @@ def test_the_moved_screen_reads_the_same_as_the_demo(view: str) -> None:
             },
         )
     )
-    asyncio.run(
+    moved = asyncio.run(
         _open(
-            moved,
-            view,
+            DevOrgTop(world),
+            group,
             {
                 "project": screens.ProjectScreen,
                 "issue": detail.IssueScreen,
@@ -117,14 +131,20 @@ def test_the_moved_screen_reads_the_same_as_the_demo(view: str) -> None:
             },
         )
     )
-    *body, keys = moved.result_text.splitlines()
-    *demo_body, demo_keys = reference.result_text.splitlines()
+    return reference, moved
+
+
+@pytest.mark.parametrize("view", VIEWS)
+def test_the_moved_screen_reads_the_same_as_the_demo(view: str) -> None:
+    reference, moved = _screens(_group(view))
+    *body, keys = moved[view].splitlines()
+    *demo_body, demo_keys = reference[view].splitlines()
     assert body == demo_body
     for grouped, demo_words in RENAMED.items():  # a group's keys stand closer than two spaces
         keys = re.sub(grouped, f"  {demo_words}  ", keys)
     shown = [entry for entry in _entries(keys.replace("⏎ open", "  ")) if entry not in ADDED]
     assert set(shown[:-1]) <= set(_entries(demo_keys))  # the last entry may be cut at the edge
-    assert "dev-org" in moved.result_text
+    assert "dev-org" in moved[view]
 
 
 def _entries(keys: str) -> list[str]:
