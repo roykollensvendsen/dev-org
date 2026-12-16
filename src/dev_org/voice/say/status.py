@@ -1,0 +1,553 @@
+"""The spoken sentences of status, news and what needs the operator.
+
+The ``say`` of ``devorg_status``, ``devorg_whats_new`` and
+``devorg_needs_me``, with the sentences for lost sources (VOICE-R13,
+VOICE-R29, VOICE-R35) and how one issue stands when it needs nothing.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from dev_org.voice.say.common import (
+    _ago,
+    _ago_from,
+    _capitalised,
+    _clean_spoken,
+    _delivery_words,
+    _for,
+    _is_are,
+    _join,
+    _loop_sentence,
+    _needs_phrase,
+    _Opts,
+    _seconds_between,
+    duration_words,
+    issue_phrase,
+    needs_words,
+    parse_time,
+    quote_text,
+)
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+# --------------------------------------------------------------------------
+# Lost sources (VOICE-R13, VOICE-R29, VOICE-R35)
+# --------------------------------------------------------------------------
+
+
+def _lost_details(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """The sources this answer could not read, as their fields hold them."""
+    lost = data.get("unreachable")
+    if isinstance(lost, list) and lost:
+        return [item for item in lost if isinstance(item, dict)]
+    return []
+
+
+def _lost_sentence(lost: dict[str, Any], now: datetime) -> str:
+    """One lost source named with its age, in the words of VOICE-R13."""
+    source = str(lost.get("source") or "log")
+    display = {"log": "dev-org's log", "board": "the board", "engine": "the engine"}.get(source, source)
+    why = _clean_spoken(str(lost.get("why_spoken") or "it cannot be read"))
+    seconds = _seconds_between(now, parse_time(lost.get("since")))
+    age = f" for {duration_words(seconds)}" if seconds is not None else ""
+    return f"I cannot read {display}: {why}{age}."
+
+
+def _board_marks_sentence(data: dict[str, Any], opts: _Opts) -> str:
+    """What the board still marks, when the log is the lost source."""
+    count = data.get("needs_you_count")
+    items = data.get("needs_items") or []
+    names = [issue_phrase(item) for item in items[: opts.max_needs]]
+    if count is None:
+        return "I do not know how many things need you."
+    noun = "thing" if count == 1 else "things"
+    verb = "needs" if count == 1 else "need"
+    if not names:
+        return f"The board marks at least {count} {noun} that {verb} you."
+    return f"The board marks at least {count} {noun} that {verb} you: {_join(names, final=', and ')}."
+
+
+def _lost_opening(data: dict[str, Any], now: datetime, unknown: str) -> str:
+    """The opening of an answer with a lost source: named, aged, then unknown."""
+    lost = _lost_details(data)
+    if not lost:
+        return unknown
+    return f"{_lost_sentence(lost[0], now)} {unknown}"
+
+
+def _status_needs(data: dict[str, Any], opts: _Opts) -> str:
+    """The needs of a status answer, named last (VOICE-R5)."""
+    entries = data.get("needs_you", {}).get("issues", []) if isinstance(data.get("needs_you"), dict) else []
+    phrases: list[str] = []
+    loop_phrase = ""
+    for entry in entries[: opts.max_needs]:
+        if entry.get("issue") is None:
+            asks = entry.get("needs", {}).get("asks") or "add credit, then start it"
+            loop_phrase = f"the loop: {_clean_spoken(str(asks))}"
+        else:
+            phrases.append(
+                f"{issue_phrase(entry)}, {_status_kind_phrase(entry.get('needs', {}).get('kind'))}"
+            )
+    if loop_phrase:
+        phrases.append(loop_phrase)
+    if not phrases:
+        return ""
+    if loop_phrase and len(phrases) > 1:
+        text = "; ".join(phrases[:-1]) + f"; and {phrases[-1]}"
+    else:
+        text = "; ".join(phrases)
+    remaining = len(entries) - opts.max_needs
+    if remaining > 0:
+        text += f", and {remaining} more"
+    return f"Needs you: {text}."
+
+
+def _status_kind_phrase(kind: str | None) -> str:
+    """One needs-you item in a status answer, by its kind."""
+    return {
+        "split": "is partial and must be split",
+        "question": "has a question",
+        "approval": "waits for an approval",
+        "stopped": "is stopped and waits for you",
+    }.get(str(kind), "needs you")
+
+
+def _running_clause(issue: dict[str, Any], now: datetime) -> str:
+    """One running delivery as a status answer names it."""
+    phrase = issue_phrase(issue)
+    if issue.get("state") == "quiet":
+        quiet_for = _for(now, issue.get("seen_at"))
+        running_for = _for(now, issue.get("since"))
+        return f"{phrase}, no sign of life for {quiet_for}, running for {running_for}"
+    clause = phrase
+    if issue.get("since") is not None:
+        clause += f", for {_for(now, issue.get('since'))}"
+    if issue.get("seen_at") is not None:
+        clause += f", last seen {_ago(now, issue.get('seen_at'))}"
+    elif issue.get("since") is not None:
+        clause += ", with no sign of life yet"
+    return clause
+
+
+def _status_counts(data: dict[str, Any]) -> list[str]:
+    """The counts of what is not running, in a fixed order (VOICE-R5)."""
+    counts: list[str] = []
+    checking = data.get("checking", {}).get("count") if isinstance(data.get("checking"), dict) else None
+    following = data.get("next", {}) if isinstance(data.get("next"), dict) else {}
+    if checking:
+        counts.append(_is_are(checking, "checking"))
+    if following.get("ready"):
+        counts.append(_is_are(following["ready"], "ready"))
+    waiting = sum(
+        1
+        for item in following.get("issues", [])
+        if item.get("state") == "waiting" and item.get("waiting_reason") != "loop"
+    )
+    if waiting:
+        counts.append(_is_are(waiting, "waiting"))
+    elif not following.get("issues") and following.get("waiting"):
+        counts.append(_is_are(following["waiting"], "waiting"))
+    failed = sum(1 for item in following.get("issues", []) if item.get("state") == "failed")
+    if failed:
+        counts.append(f"{failed} {'has' if failed == 1 else 'have'} failed")
+    return counts
+
+
+def _status_first_sentences(
+    loop: dict[str, Any], needs: str, running_count: object, now: datetime
+) -> list[str]:
+    """The loop and its needs count, as the opening sentences of a status."""
+    state = loop.get("state")
+    if state == "stopped":
+        asked = _ago(now, loop.get("since"))
+        return [
+            f"The loop is stopped, as you asked {asked}, and {needs}.",
+            "Nothing new starts and nothing merges.",
+        ]
+    if state == "paused":
+        prefix = _clean_spoken(str(loop.get("cause_spoken") or "The loop is paused"))
+        detail = _clean_spoken(str(loop.get("cause_detail") or ""))
+        when = f" {_ago(now, loop.get('since'))}" if loop.get("since") else ""
+        cause = f"{prefix}{when}: {detail}." if detail else f"{prefix}{when}."
+        paused = f"The loop is paused with {_delivery_words(running_count)}, and {needs}."
+        return [paused, cause]
+    if state == "running":
+        return [f"The loop is running with {_delivery_words(running_count)}, and {needs}."]
+    return [f"I do not know whether the loop is running, and {needs}."]
+
+
+def _status_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> str:
+    """The overview: loop and count first, what runs, counts, unknown, needs last."""
+    now: datetime = ctx["now"]
+    loop = data.get("loop") or {}
+    state = loop.get("state")
+    if state == "lost":
+        return _status_lost_loop_say(data, now, opts)
+    lost = _lost_details(data)
+    if lost and lost[0].get("source") == "log":
+        return _status_log_down_say(data, now, opts)
+    running = data.get("running", {}) if isinstance(data.get("running"), dict) else {}
+    sentences = _status_first_sentences(
+        loop, needs_words(data.get("needs_you_count")), running.get("count"), now
+    )
+    sentences.extend(_status_running_sentences(data, now, state))
+    if not opts.drop_counts:
+        counts = _status_counts(data)
+        if counts and state == "paused":
+            sentences.append(f"Of the rest, {_join(counts)}.")
+        elif counts:
+            sentences.append(f"Not running: {_join(counts)}.")
+    sentences.extend(_status_unknown_sentences(data, now))
+    if data.get("open_count") == 0:
+        sentences.extend(
+            [
+                "No issue is ready, so nothing can start.",
+                "Nothing has happened yet in this project.",
+            ]
+        )
+    needs_sentence = _status_needs(data, opts)
+    if needs_sentence:
+        sentences.append(needs_sentence)
+    return " ".join(sentences)
+
+
+def _status_running_sentences(data: dict[str, Any], now: datetime, state: object) -> list[str]:
+    """What runs (or waits for a paused loop), before the counts of the rest."""
+    running = data.get("running", {}).get("issues", []) if isinstance(data.get("running"), dict) else []
+    if running:
+        prefix = "Running after the stop" if state == "stopped" else "Running"
+        clauses = [_running_clause(issue, now) for issue in running]
+        return [f"{prefix}: {'; '.join(clauses)}."]
+    waiting = data.get("waiting_for_loop") or []
+    if waiting:
+        return [f"{_capitalised(issue_phrase(issue))}, is waiting: for the loop." for issue in waiting]
+    return []
+
+
+def _status_unknown_sentences(data: dict[str, Any], now: datetime) -> list[str]:
+    """What a lost or stale source leaves unknown, named with its age."""
+    sentences: list[str] = []
+    lost_sentences = [
+        sentence
+        for lost in _lost_details(data)
+        if lost.get("source") != "log"
+        for sentence in (_lost_sentence(lost, now), "So I do not know what the other sources show.")
+    ]
+    sentences.extend(lost_sentences)
+    sources = data.get("sources") or {}
+    if isinstance(sources, dict):
+        for name, display in (("board", "The board"), ("log", "The log"), ("engine", "The engine")):
+            source = sources.get(name) or {}
+            if source.get("state") == "stale" and source.get("read_at"):
+                sentences.append(f"{display} was last read {_ago(now, source.get('read_at'))}.")
+    return sentences
+
+
+def _status_lost_loop_say(data: dict[str, Any], now: datetime, opts: _Opts) -> str:
+    """The lost-loop opening of VOICE-R35, then what ran, then the needs."""
+    loop = data.get("loop") or {}
+    sentences = [
+        "The loop is not running.",
+        f"It ended {_ago(now, loop.get('at') or loop.get('since'))} without being stopped.",
+        "You can start it again by voice.",
+        _needs_phrase(data.get("needs_you_count")),
+    ]
+    sentences.extend(
+        f"{_capitalised(issue_phrase(issue))}, was running when the loop ended; "
+        "I do not know how it stands now."
+        for issue in (data.get("was_running") or [])[: opts.max_needs]
+    )
+    needs_sentence = _status_needs(data, opts)
+    if needs_sentence:
+        sentences.append(needs_sentence)
+    return " ".join(sentences)
+
+
+def _status_log_down_say(data: dict[str, Any], now: datetime, opts: _Opts) -> str:
+    """The log cannot be read (VOICE-E18): named, aged, then what still shows."""
+    lost = _lost_details(data)[0]
+    sentences = [_lost_sentence(lost, now), "So I do not know what else has happened."]
+    sentences.extend(
+        f"The engine still shows {issue_phrase(issue)}, {issue.get('state')}; "
+        "I do not know when it last moved."
+        for issue in (data.get("running", {}).get("issues") or [])[: opts.max_needs]
+    )
+    sentences.append("At a terminal: dev-org doctor.")
+    sentences.append(_board_marks_sentence(data, opts))
+    return " ".join(sentences)
+
+
+def _whats_new_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> str:
+    """What is new since this client last asked, needs still last (VOICE-R24)."""
+    now: datetime = ctx["now"]
+    if _lost_details(data):
+        opening = _lost_opening(data, now, "So I do not know what is new.")
+        return f"{opening} {_board_marks_sentence(data, opts)}" if data.get("needs_you_count") else opening
+    count = data.get("count") or 0
+    needs_count = data.get("needs_you_count")
+    if count == 0:
+        if needs_count:
+            noun = "thing" if needs_count == 1 else "things"
+            verb = "needs" if needs_count == 1 else "need"
+            still = f"{needs_count} {noun} still {verb} you"
+        else:
+            still = "nothing needs you"
+        first = f"Nothing is new since you last asked, {_ago_from(now, data.get('since'))}, and {still}."
+        loop_sentence = _loop_sentence(data.get("loop") or {}, now, data.get("running_count"))
+        return f"{first} {loop_sentence}"
+    sentences = [
+        (
+            f"Since you last asked, {_ago_from(now, data.get('since'))}, "
+            f"{count} {'thing is' if count == 1 else 'things are'} new, and {needs_words(needs_count)}."
+        )
+    ]
+    labels = {
+        "done": "Done",
+        "opened": "Pull request opened",
+        "started": "Started",
+        "failed": "Failed",
+        "retried": "Retried",
+        "needs_you": "Needs you",
+    }
+    items = data.get("items") or []
+    short_names = data.get("short_names") or {}
+    titles = data.get("titles") or {}
+    for item in items[: opts.max_needs]:
+        number = item.get("issue")
+        phrase = issue_phrase(number, short_names.get(str(number)), title=titles.get(str(number)))
+        sentences.append(f"{labels.get(item.get('group'), 'New')}: {phrase}. ")
+    if len(items) > opts.max_needs:
+        sentences.append(f"And {len(items) - opts.max_needs} more are new.")
+    new_needs = {item.get("issue") for item in items if item.get("group") == "needs_you"}
+    needs_items = data.get("needs_items") or []
+    if needs_items:
+        names = [issue_phrase(item) for item in needs_items]
+        before = ", as before" if not (new_needs & {item.get("issue") for item in needs_items}) else ""
+        sentences.append(f"Still waiting on you{before}: {_join(names, final=', and ')}.")
+    return " ".join(sentence.strip() for sentence in sentences)
+
+
+def _kind_noun(kind: str | None, count: int = 1) -> str:
+    """A needs kind as a noun phrase: ``1 split``, ``2 questions``."""
+    words = {"split": "split", "question": "question", "approval": "approval", "stopped": "stopped thing"}
+    word = words.get(str(kind), "thing")
+    if kind == "stopped":
+        word = "stopped thing" if count == 1 else "stopped things"
+        return f"{count} {word}"
+    return f"{count} {word if count == 1 else word + 's'}"
+
+
+def _split_item_sentences(
+    item: dict[str, Any], phrase: str, now: datetime, opts: _Opts, *, with_issue: bool
+) -> list[str]:
+    """A split item: partial, its criteria when asked by number, then the terminal."""
+    del opts
+    since = (item.get("needs") or {}).get("since") or item.get("since")
+    sentences = [f"{phrase}, is partial and must be split."]
+    if with_issue and item.get("criteria_met") is not None:
+        sentences.append(
+            f"It ran out of time {_ago(now, since)} with {item.get('criteria_met')} of "
+            f"{item.get('criteria_total')} acceptance criteria met."
+        )
+        sentences.append("Approving a split is not done by voice.")
+    terminal = _terminal_sentence(item)
+    if terminal:
+        sentences.append(terminal)
+    return sentences
+
+
+def _question_item_sentences(
+    item: dict[str, Any], phrase: str, now: datetime, opts: _Opts, *, with_issue: bool
+) -> list[str]:
+    """A question item: what was asked, its words quoted, and how to answer."""
+    needs = item.get("needs") or {}
+    since = needs.get("since") or item.get("since")
+    asks = str(needs.get("asks") or "")
+    if with_issue:
+        sentences = [f"{phrase}, asked {_ago(now, since)}."]
+        if not opts.drop_quotes:
+            sentences.append(quote_text(asks))
+    elif opts.drop_quotes:
+        sentences = [f"{phrase}, asked {_ago(now, since)}."]
+    else:
+        sentences = [f"{phrase}, asked {_ago(now, since)}: {quote_text(asks)}"]
+    sentences.append("You can answer by voice.")
+    return sentences
+
+
+def _approval_item_sentences(
+    item: dict[str, Any], phrase: str, now: datetime, opts: _Opts, *, with_issue: bool
+) -> list[str]:
+    """An approval item: what waits, then the command to type."""
+    del now, opts, with_issue
+    sentences = [f"{phrase}, waits for your approval."]
+    terminal = _terminal_sentence(item)
+    if terminal:
+        sentences.append(terminal)
+    return sentences
+
+
+def _stopped_item_sentences(
+    item: dict[str, Any], phrase: str, now: datetime, opts: _Opts, *, with_issue: bool
+) -> list[str]:
+    """A stopped item: its cause, then the command to type."""
+    del now, opts, with_issue
+    asks = _clean_spoken(str((item.get("needs") or {}).get("asks") or ""))
+    head = f"{phrase}, is stopped and needs you: {asks}." if asks else f"{phrase}, is stopped and needs you."
+    sentences = [head]
+    terminal = _terminal_sentence(item)
+    if terminal:
+        sentences.append(terminal)
+    return sentences
+
+
+def _plain_item_sentences(
+    item: dict[str, Any], phrase: str, now: datetime, opts: _Opts, *, with_issue: bool
+) -> list[str]:
+    """Any other item: that it needs the operator, then its command."""
+    del now, opts, with_issue
+    sentences = [f"{phrase}, needs you."]
+    terminal = _terminal_sentence(item)
+    if terminal:
+        sentences.append(terminal)
+    return sentences
+
+
+def _needs_item_sentences(item: dict[str, Any], now: datetime, opts: _Opts, *, with_issue: bool) -> list[str]:
+    """One needs-you item in a ``devorg_needs_me`` answer (VOICE-R15)."""
+    needs = item.get("needs") or {}
+    if item.get("issue") is None:
+        asks = _clean_spoken(str(needs.get("asks") or item.get("asks") or ""))
+        return [f"The loop is stopped: {asks}.", "At a terminal: dev-org start."]
+    builders = {
+        "split": _split_item_sentences,
+        "question": _question_item_sentences,
+        "approval": _approval_item_sentences,
+        "stopped": _stopped_item_sentences,
+    }
+    kind = str(needs.get("kind") or item.get("kind") or "")
+    builder = builders.get(kind, _plain_item_sentences)
+    return builder(item, _capitalised(issue_phrase(item)), now, opts, with_issue=with_issue)
+
+
+def _terminal_sentence(item: dict[str, Any]) -> str:
+    """The command that answers one item, as one spoken sentence."""
+    needs = item.get("needs") or {}
+    read_first = needs.get("read_first") or item.get("read_first")
+    answer_with = needs.get("answer_with") or item.get("answer_with")
+    if read_first and answer_with:
+        return f"At a terminal: {read_first}, then {answer_with}."
+    if answer_with and "<" not in answer_with:
+        return f"At a terminal: {answer_with}."
+    if read_first:
+        return f"At a terminal: {read_first}."
+    return ""
+
+
+def _needs_me_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> str:
+    """What waits on the operator, counted and kinded, oldest first (VOICE-R15)."""
+    now: datetime = ctx["now"]
+    if data.get("issue") is not None:
+        return _needs_me_one_say(data, now, opts)
+    if _lost_details(data):
+        opening = _lost_opening(data, now, "So I do not know what waits on you.")
+        return f"{opening} {_board_marks_sentence(data, opts)}"
+    items = data.get("items") or []
+    if not items:
+        return "Nothing needs you."
+    kinds: list[tuple[Any, int]] = []
+    for item in items:
+        kind = (item.get("needs") or {}).get("kind") or item.get("kind")
+        for index, (known, amount) in enumerate(kinds):
+            if known == kind:
+                kinds[index] = (known, amount + 1)
+                break
+        else:
+            kinds.append((kind, 1))
+    count = data.get("count") or len(items)
+    noun = "thing" if count == 1 else "things"
+    verb = "needs" if count == 1 else "need"
+    kind_turns = [_kind_noun(kind, amount) for kind, amount in kinds]
+    sentences = [f"{count} {noun} {verb} you: {_join(kind_turns)}."]
+    for item in items[: opts.max_needs]:
+        sentences.extend(_needs_item_sentences(item, now, opts, with_issue=False))
+    if len(items) > opts.max_needs:
+        sentences.append(f"And {len(items) - opts.max_needs} more need you.")
+    return " ".join(sentences)
+
+
+def _needs_me_one_say(data: dict[str, Any], now: datetime, opts: _Opts) -> str:
+    """One issue asked about by number (VOICE-R15, VOICE-R21)."""
+    number = data.get("issue")
+    if not data.get("exists"):
+        return _no_such_issue_say(number, data)
+    items = data.get("items") or []
+    if not items:
+        issue = data.get("issue_object") or {}
+        clause = _nothing_clause(issue, now)
+        terminal = _nothing_terminal(issue)
+        return f"{_capitalised(issue_phrase(issue))}, does not need you: {clause}. {terminal}".strip()
+    return " ".join(_needs_item_sentences(items[0], now, opts, with_issue=True))
+
+
+def _nothing_clause(issue: dict[str, Any], now: datetime) -> str:
+    """How an issue that needs nothing stands, after ``does not need you``."""
+    state = issue.get("state")
+    clause = f"it is {state}"
+    if state == "running":
+        clause = f"it is running, attempt {issue.get('attempt')}, for {_for(now, issue.get('since'))}"
+    elif state == "quiet":
+        clause = f"it is quiet, no sign of life for {_for(now, issue.get('seen_at'))}"
+    elif state == "checking":
+        waited = _for(now, _pr_opened(issue))
+        clause = f"it is checking, its pull request has waited {waited} for checks"
+    elif state == "done":
+        clause = "it is done"
+    elif state == "ready":
+        clause = "it is ready"
+    elif state == "waiting":
+        clause = _waiting_clause(issue)
+    elif state == "failed":
+        clause = f"it failed {_ago(now, issue.get('since'))}: its checks did not pass"
+    return clause
+
+
+def _nothing_terminal(issue: dict[str, Any]) -> str:
+    """The commands to type for an issue that needs nothing (VOICE-R21)."""
+    number = issue.get("issue")
+    if issue.get("state") in ("running", "quiet"):
+        return f"At a terminal: dev-org show {number}, or dev-org stop {number} to stop it."
+    return f"At a terminal: dev-org show {number}."
+
+
+def _no_such_issue_say(number: object, data: dict[str, Any]) -> str:
+    """No such issue, with what stands instead (VOICE-E17)."""
+    ready = data.get("ready_issue")
+    if ready:
+        return f"There is no issue {number} in this project. {_capitalised(issue_phrase(ready))} is ready."
+    return f"There is no issue {number} in this project. No issue is ready yet."
+
+
+def _pr_detail(issue: dict[str, Any]) -> dict[str, Any]:
+    """The pull request detail of an issue object, when it carries one."""
+    detail = issue.get("pr_detail") or issue.get("pr")
+    return detail if isinstance(detail, dict) else {}
+
+
+def _pr_opened(issue: dict[str, Any]) -> object:
+    """When an issue's pull request opened, from its fields."""
+    return _pr_detail(issue).get("opened_at")
+
+
+def _waiting_clause(issue: dict[str, Any]) -> str:
+    """What a waiting issue waits for, in a clause."""
+    waits = issue.get("waits_details") or []
+    if waits:
+        return f"it is waiting for {issue_phrase(waits[0])} to merge"
+    if issue.get("waiting_reason") == "loop":
+        return "it is waiting for the loop"
+    if issue.get("waiting_reason") == "to_be_marked_ready":
+        return "it is waiting to be marked ready"
+    return "it is waiting"
