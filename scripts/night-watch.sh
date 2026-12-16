@@ -40,7 +40,9 @@
 # backstop. The backstop applies a stale bound (t-GH-829,
 # DEV_ORG_STALE_DRAFT_AFTER_S, 24 h by default) so it releases only a partial
 # draft with no advancement past it; a live or ready draft is left for its own
-# delivery or un-draft/merge flow. When dev-org merges its own PRs behind
+# delivery or un-draft/merge flow. A draft whose issue is already closed is
+# not partial work but a dead hold: the loop's merge pass closes it and
+# deletes its branch at any age, with no tag (issue #830). When dev-org merges its own PRs behind
 # gates (issue 15, band 2) this script is retired.
 
 set -u
