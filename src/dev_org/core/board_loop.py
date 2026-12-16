@@ -112,7 +112,7 @@ from dev_org.core.board import (
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.delivery import DeliveryRefusedError
 from dev_org.core.limits import Places, lane_refusal, lanes_for
-from dev_org.core.loop_cycle import SplitCadence, fill_free_lanes, guarded_cycle, sleep_with_tick
+from dev_org.core.loop_cycle import CycleBackoff, SplitCadence, fill_free_lanes, sleep_with_tick
 from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
 
 if TYPE_CHECKING:
@@ -1208,22 +1208,21 @@ class BoardLoop:
                 running_at_once=self._lanes(),
                 started_by="dev-org",
             )
-        deliveries = 0
-        cycles = 0
+        deliveries = cycles = 0
+        backoff = CycleBackoff(self._emit, interval_s)  # failed looks in a row slow the pause (t-GH-827)
         try:
             while (max_cycles is None or cycles < max_cycles) and not self._stopping():
                 cycles += 1
-                deliveries += guarded_cycle(self._cycle, self._emit, passthrough=(CheckoutStaleError,))
-                # Stop between cycles: an in-flight delivery is allowed to
-                # finish before the loop stops; the request that arrived while
-                # it ran is recorded here as a request, not as a termination
-                # of that delivery (issue #225).
+                deliveries += backoff.run(self._cycle, passthrough=(CheckoutStaleError,))
+                # Stop between cycles: an in-flight delivery is allowed to finish before
+                # the loop stops; the request that arrived while it ran is recorded here
+                # as a request, not as a termination of that delivery (issue #225).
                 if self._stopping():
                     break
                 # Pace the periodic re-fetch, except after the last bounded cycle.
                 if max_cycles is None or cycles < max_cycles:
                     tick = None if self.tmux_tick is None else self._tick_tmux
-                    sleep_with_tick(sleep, interval_s, tick_interval_s, tick)
+                    sleep_with_tick(sleep, backoff.pause_s, tick_interval_s, tick)
             # A stop is always written down, whenever it was seen: after a
             # cycle, or at the top of the next one when the request arrived
             # during the pause. A stop seen only at the top used to end the
