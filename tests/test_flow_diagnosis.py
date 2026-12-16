@@ -1,0 +1,159 @@
+"""The flow diagnosis finds the 16 December causes in rebuilt traces (issue #1148)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
+
+from dev_org.commands import diagnose as command
+from dev_org.core.flow_diagnosis import diagnose
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
+
+NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+SINCE = NOW - timedelta(hours=2)
+TEST = "tests/test_tmux_views.py::test_views_leave_no_server"
+
+
+def _event(kind: str, issue: int, at: datetime, attempt: str = "", **payload: object) -> dict[str, object]:
+    record: dict[str, object] = {
+        "event_type": kind,
+        "task_id": f"t-GH-{issue}",
+        "occurred_at": at.isoformat(),
+        "payload": {"issue": f"GH-{issue}", **payload},
+    }
+    if attempt:
+        record["attempt_id"] = attempt
+    return record
+
+
+def _attempt(issue: int, start: datetime, minutes: float, **ended: object) -> list[dict[str, object]]:
+    attempt = f"a-t-GH-{issue}-{int(start.timestamp())}"
+    return [
+        _event("session.started", issue, start, attempt),
+        _event("delivery.ended", issue, start + timedelta(minutes=minutes), attempt, **ended),
+    ]
+
+
+def _draft(reason: str) -> dict[str, object]:
+    return {"step": "opened", "reason": reason, "pr_opened": True, "draft": True, "pr": "9"}
+
+
+def _sixteenth() -> list[dict[str, object]]:
+    """The 16 December trace: a shared failing test, early stops, and a re-pick."""
+    records: list[dict[str, object]] = []
+    for issue, offset in ((501, 10), (502, 20), (503, 30)):
+        records += _attempt(
+            issue, SINCE + timedelta(minutes=offset), 15, **_draft(f"checks failed: FAILED {TEST}")
+        )
+    for issue, offset in ((419, 40), (420, 45), (421, 50), (422, 55)):
+        records += _attempt(
+            issue, SINCE + timedelta(minutes=offset), 3, **_draft("Issue is only partly done")
+        )
+    ready = {
+        "step": "opened",
+        "reason": "opened a pull request",
+        "pr_opened": True,
+        "draft": False,
+        "pr": "1112",
+    }
+    records += _attempt(1116, SINCE - timedelta(hours=1), 18, **ready)
+    records.append(_event("loop.picked", 1116, SINCE + timedelta(minutes=70), external_id="1116"))
+    return records
+
+
+def _kinds(records: list[dict[str, object]], **kwargs: object) -> dict[str, object]:
+    result = diagnose(records, since=SINCE, until=NOW, **kwargs)  # type: ignore[arg-type]
+    return {finding.kind: finding for finding in result.findings}
+
+
+def test_same_test_failing_on_several_issues_is_found() -> None:
+    finding = _kinds(_sixteenth())["same-test-fails"]
+    assert finding.issues == (501, 502, 503)  # type: ignore[attr-defined]
+    assert finding.evidence["test"] == TEST  # type: ignore[attr-defined]
+
+
+def test_sessions_ending_at_three_of_twenty_two_minutes_stop_early() -> None:
+    attempts = [
+        r["attempt_id"]
+        for r in _sixteenth()
+        if r["event_type"] == "delivery.ended" and r["task_id"] == "t-GH-419"
+    ]
+    finding = _kinds(_sixteenth(), last_words={attempts[0]: "Issue #419 is only partly done"})[
+        "engine-stops-early"
+    ]
+    assert finding.issues == (419, 420, 421, 422)  # type: ignore[attr-defined]
+    assert set(finding.evidence["durations_s"].values()) == {180}  # type: ignore[attr-defined]
+    assert "partly done" in finding.evidence["last_words"][attempts[0]]  # type: ignore[attr-defined]
+
+
+def test_pick_of_an_issue_with_a_ready_pr_is_found() -> None:
+    finding = _kinds(_sixteenth())["repicked-with-ready-pr"]
+    assert finding.issues == (1116,)  # type: ignore[attr-defined]
+    assert "PR #1112" in finding.evidence["picks"][0]  # type: ignore[attr-defined]
+
+
+def test_guard_refusal_that_ended_a_delivery_is_found() -> None:
+    refused = {
+        "step": "started",
+        "reason": "the engine could not deliver: refused: a credential file",
+        "pr_opened": False,
+    }
+    records = _attempt(697, SINCE + timedelta(minutes=5), 6, **refused)
+    assert "guard-ended-delivery" in _kinds(records)
+
+
+def test_findings_come_most_attempts_first_and_steps_say_what_is_missing() -> None:
+    result = diagnose(_sixteenth(), since=SINCE, until=NOW)
+    weights = [finding.weight for finding in result.findings]
+    assert weights == sorted(weights, reverse=True)
+    assert result.findings[0].kind == "engine-stops-early"
+    states = {step.number: step.state for step in result.steps}
+    assert states[4] == "missing"  # no transcript given for the early stops
+    assert states[7] == "clear"
+
+
+def test_empty_trace_says_every_step_is_missing() -> None:
+    result = diagnose([], since=SINCE, until=NOW)
+    assert not result.findings
+    assert {step.state for step in result.steps} == {"missing"}
+
+
+def test_json_is_a_view_document_with_kinds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    trace = tmp_path / "follow.jsonl"
+    shifted = datetime.now(UTC) - NOW
+    lines = []
+    for record in _sixteenth():
+        moved = dict(
+            record, occurred_at=(datetime.fromisoformat(str(record["occurred_at"])) + shifted).isoformat()
+        )
+        lines.append(json.dumps(moved))
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    monkeypatch.setenv("DEVORG_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    session = tmp_path / ".claude" / "projects" / "-home-x-work-devorg-419-slug" / "s.jsonl"
+    session.parent.mkdir(parents=True)
+    session.write_text(
+        json.dumps(
+            {
+                "type": "assistant",
+                "message": {"content": [{"type": "text", "text": "Issue #419 is only partly done"}]},
+            }
+        )
+        + "\n"
+    )
+    assert command.diagnose_cmd(argparse.Namespace(what="flow", since="2h", json=True, budget=None)) == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["format"] == "dev-org.view.v1"
+    assert doc["view"] == "diagnose"
+    kinds = {finding["kind"] for finding in doc["findings"]}
+    assert {"same-test-fails", "engine-stops-early", "repicked-with-ready-pr"} <= kinds
+    early = next(f for f in doc["findings"] if f["kind"] == "engine-stops-early")
+    assert any("partly done" in words for words in early["evidence"]["last_words"].values())
