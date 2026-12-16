@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import loop_control
 from dev_org.cli_shell import failed
 
 if TYPE_CHECKING:
@@ -30,7 +30,7 @@ def interrupt(args: argparse.Namespace) -> int:
         # pending still reports the request, not a confirmed termination (the
         # loop records the actual stop in its audit trail when it reaches the
         # boundary).
-        service._write_stop_marker("dev-org interrupt")
+        loop_control._write_stop_marker("dev-org interrupt")
     except OSError as error:
         raise failed(
             "the stop request could not be written",
