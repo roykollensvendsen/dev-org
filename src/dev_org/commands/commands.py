@@ -1,0 +1,86 @@
+"""The ``commands`` command: the command line describes itself (CLI-R29, issue #280).
+
+An agent drives dev-org through its command line, so it should learn what it
+can do without scraping ``--help``. ``dev-org commands --json`` prints one
+``dev-org.commands.v1`` document: every command with its one-line purpose, its
+positional words, and its options (name, help text, whether required). The
+document is read from the very parser ``--help`` prints, so the two cannot
+drift apart. The parser reaches the handler through the namespace (the
+composition root sets ``root_parser``), so this module never imports the CLI.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from typing import Any
+
+from dev_org import cli_shell
+
+#: The name of the document ``dev-org commands --json`` prints.
+FORMAT = "dev-org.commands.v1"
+
+
+def _actions(parser: argparse.ArgumentParser) -> list[argparse.Action]:
+    """A parser's arguments; argparse keeps them on a field it does not publish."""
+    return list(vars(parser)["_actions"])
+
+
+def _subcommands(parser: argparse.ArgumentParser) -> list[tuple[str, str, argparse.ArgumentParser]]:
+    """Each command's name, the purpose ``--help`` lists for it, and its subparser."""
+    for action in _actions(parser):
+        if isinstance(action.choices, dict):
+            purposes = {pseudo.dest: pseudo.help or "" for pseudo in vars(action)["_choices_actions"]}
+            return [(name, purposes.get(name, ""), sub) for name, sub in action.choices.items()]
+    return []
+
+
+def _argument(action: argparse.Action) -> dict[str, Any]:
+    """One positional word or option, as the document names it."""
+    entry: dict[str, Any] = {
+        "name": action.option_strings[0] if action.option_strings else action.dest,
+        "help": action.help or "",
+        "required": bool(action.required),
+    }
+    if action.option_strings:
+        entry["flags"] = list(action.option_strings)
+        entry["takes_value"] = action.nargs != 0
+    if action.choices is not None:
+        entry["choices"] = list(action.choices)
+    return entry
+
+
+def describe(parser: argparse.ArgumentParser) -> dict[str, Any]:
+    """The whole command surface of ``parser`` as one ``dev-org.commands.v1`` document."""
+    commands = []
+    for name, purpose, sub in _subcommands(parser):
+        shown = [a for a in _actions(sub) if a.help != argparse.SUPPRESS and a.dest != "help"]
+        commands.append(
+            {
+                "name": name,
+                "purpose": purpose,
+                "arguments": [_argument(a) for a in shown if not a.option_strings],
+                "options": [_argument(a) for a in shown if a.option_strings],
+            }
+        )
+    return {"format": FORMAT, "program": parser.prog, "commands": commands}
+
+
+def commands_cmd(args: argparse.Namespace) -> int:
+    """List every command and its options; with --json, as one JSON document.
+
+    dev-org commands prints each command with its one-line purpose.
+    dev-org commands --json prints the dev-org.commands.v1 document an agent
+    reads instead of scraping --help.
+    """
+    parser = getattr(args, "root_parser", None)
+    if not isinstance(parser, argparse.ArgumentParser):
+        raise cli_shell.usage("dev-org commands needs the dev-org parser", next_step="dev-org commands")
+    document = describe(parser)
+    if getattr(args, "json", False):
+        cli_shell.result(json.dumps(document, indent=2))
+        return 0
+    width = max((len(c["name"]) for c in document["commands"]), default=0)
+    for command in document["commands"]:
+        cli_shell.result(f"{command['name'].ljust(width)}  {command['purpose']}")
+    return 0

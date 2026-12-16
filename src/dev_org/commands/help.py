@@ -183,6 +183,15 @@ def old_name_warning(command: str, args: object | None = None) -> str | None:
     return f'"{command}" is now "{now}"; the old name ends with this generation{extras}'
 
 
+def old_option_warning(command: str, option: str, word: str) -> str:
+    """The warning an old option that is now a word prints (CLI-R33, issue #280).
+
+    ``dev-org sessions --sessions-action revoke`` is now
+    ``dev-org sessions revoke``; the old spelling works for one generation.
+    """
+    return f'"{command} {option} {word}" is now "{command} {word}"; the old name ends with this generation'
+
+
 def not_built(name: str) -> bool:
     """Whether ``name`` is named by the specification but not built yet (CLI-R32)."""
     entry = _COMMAND_HELP.get(name)
@@ -221,4 +230,4 @@ def _strings(value: object) -> tuple[object, ...]:
     return tuple(cast("Iterable[object]", value)) if value else ()
 
 
-__all__ = ["REPORTS", "command_help", "not_built", "old_name_warning"]
+__all__ = ["REPORTS", "command_help", "not_built", "old_name_warning", "old_option_warning"]
