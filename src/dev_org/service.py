@@ -89,6 +89,7 @@ from dev_org.core.escalation import (
     no_merge_case,
     repeated_failure_case,
     standing_alarm_case,
+    unhealthy_loop_case,
 )
 from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.limits import LimitsError
@@ -1074,10 +1075,9 @@ def _escalation_probe() -> EscalationProbe:
     """
     records = _read_trace_records(CONFIG_DIR / "follow.jsonl")
     now = datetime.now(UTC)
-    case = repeated_failure_case(records, now=now, attempts=3)
+    case = repeated_failure_case(records, now=now, attempts=3) or unhealthy_loop_case(records, now=now)
     if case is not None:
-        log_lines = _recent_log_lines(records, limit=8)
-        return EscalationProbe(case=case, log_lines=log_lines)
+        return EscalationProbe(case=case, log_lines=_recent_log_lines(records, limit=8))
     case = no_merge_case(
         records,
         now=now,
