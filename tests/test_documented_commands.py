@@ -299,7 +299,10 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
                     )
                 ), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
                 return
-            if restart and ("stopped, restarted, and ready." in got or "giving up" in got):
+            # A third real ending: the isolated home holds no identity, so the
+            # start phase refuses a hub that lacks it (DEL-R33, issue #697).
+            endings = ("stopped, restarted, and ready.", "giving up", "dev-org start: the hub lacks ")
+            if restart and any(ending in got for ending in endings):
                 assert "dev-org restart: stop ..." in got, (
                     f"{page} says this prints:\n{expected}\nit prints:\n{got}"
                 )

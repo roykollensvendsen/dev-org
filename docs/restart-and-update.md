@@ -36,6 +36,10 @@ dev-org restart: not yet — #117 is running (attempt 2, 4m 17s)
 dev-org restart: giving up — not clean after the bound (#117 is running (attempt 2, 4m 17s))
 ```
 
+The `start` phase makes the same hub checks as `dev-org doctor`. On a hub
+that lacks its identity, a model or the model's key, it starts no loop: it
+names what is missing and how to fix it, and exits 1.
+
 Upgrading OpenCode is kept to the stopped, safe window. `dev-org update`
 refuses while a dev-org engine session is live, and once stopped it reports
 the current version and what it would upgrade to; only `--apply` actually
