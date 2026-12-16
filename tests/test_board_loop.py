@@ -594,14 +594,9 @@ def test_work_dry_run_shows_the_chosen_issue_without_delivering(monkeypatch, cap
         )
     ]
     monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: list(issued))
+    monkeypatch.setattr("dev_org.hub_facts.attempt_verdict", lambda **_k: None)  # a complete hub
     calls: list[str] = []
-
-    def fake_deliver(*args: object, **kwargs: object) -> int:
-        del args, kwargs
-        calls.append("x")
-        return 0
-
-    monkeypatch.setattr(cli, "_run_delivery", fake_deliver)
+    monkeypatch.setattr(cli, "_run_delivery", lambda *_a, **_k: calls.append("x") or 0)
     args = argparse.Namespace(repo="owner/repo", loop=False, interval=60.0, max_cycles=None, dry_run=True)
 
     code = cli.work(args)
@@ -637,7 +632,7 @@ def test_work_dry_run_refuses_a_body_the_loop_would_refuse(monkeypatch, capsys) 
 
     code = service._work_dry_run(args.repo)  # noqa: SLF001 - the dry-run helper under test
 
-    assert code == 0
+    assert code == 1  # the real loop exits 1 with nothing clear, and so does its dry run (DEL-R34)
     out = capsys.readouterr().out
     assert "would deliver #1" not in out
     assert "no clear eligible issue" in out
