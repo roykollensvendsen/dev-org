@@ -264,7 +264,7 @@ dedupe_watch() {
     [ -n "$cyl" ] || return 0            # a pgrep scan found no generation at all: run alone
     if [ "$cyl" != "$WATCH_PID" ]; then
         log "not the cycler (cycler is pid $cyl); retiring this duplicate generation"
-        exit 0                           # an older do_wait parent wins: retire cleanly
+        WATCH_EXIT_REASON="retired as a duplicate generation"; exit 0   # an older do_wait parent wins
     fi
     for p in $(live_watch_pids); do
         [ "$p" = "$WATCH_PID" ] && continue
@@ -1447,9 +1447,9 @@ if [ "${1:-}" = "--health" ]; then
     fi
     exit 0
 fi
-# At startup: retire this generation if a newer cycler is already running (the
-# cron can relaunch this watch while an older generation still holds the loop in
-# do_wait; issue #601). Only the surviving cycler then reaches the cycle.
+# From here every exit logs its reason and status (issue #1068). At startup, retire this generation
+# if a newer cycler runs (issue #601), so only the surviving cycler reaches the cycle.
+. "$SCRIPT_DIR/night-watch-last-word.sh" && install_watch_last_word
 dedupe_watch
 while true; do
     # Every cycle the generation dedup runs first (issue #601): a duplicate
