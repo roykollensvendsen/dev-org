@@ -1,0 +1,524 @@
+"""The demo's places, machines, follow, needs, moves and versions (issue #1230)."""
+
+from __future__ import annotations
+
+from rich.text import Text
+from textual import on
+from textual.app import ComposeResult
+from textual.binding import Binding
+from textual.widgets import DataTable, Static
+
+from dev_org.tui.detail import IssueScreen, SessionScreen
+from dev_org.tui.dialogs import MoveDialog
+from dev_org.tui.widgets import Base, Scroll, fill
+from dev_org.tui.world import GREEN, MAG, MARK, RED, bar, mk, ref
+
+
+class PlacesScreen(Base):
+    section = "places"
+    crumbs = "org › places"
+    command = "dev-org places"
+    BINDINGS = Base.BINDINGS + [
+        Binding("enter", "noop", "its machines"),
+        Binding("M", "move_off", "move all off"),
+        Binding("x", "down", "simulate: place goes down"),
+        Binding("u", "up", "simulate: place comes back"),
+    ]
+
+    def __init__(self, focus: str | None = None) -> None:
+        super().__init__()
+        self.focus_place = focus
+
+    def body(self) -> ComposeResult:
+        with Scroll():
+            yield Static(
+                " A place runs machines; a machine has lanes; a lane runs one session. You decide what each place may run.",
+                classes="dim",
+            )
+            yield DataTable(id="pl", cursor_type="row")
+            yield Static(id="grid", classes="box")
+
+    def update_body(self, w: int) -> None:
+        rows = []
+        for p, info in self.app.world.places.items():
+            ms = [m for m in self.app.world.machines if m.place == p]
+            busy = sum(m.busy for m in ms)
+            lanes = sum(m.lanes for m in ms)
+            st = mk("down") if all(m.state == "down" for m in ms) else mk("up")
+            rows.append(
+                (
+                    p,
+                    [
+                        Text(p, style="bold"),
+                        Text(info["allow"] + (f" · {info['note']}" if info["note"] else ""), style="grey70"),
+                        str(len(ms)),
+                        bar(busy / max(lanes, 1), 8) + Text(f" {busy}/{lanes}", style="grey85"),
+                        st,
+                        Text(
+                            f"${info['spent']:.2f} of ${info['cap']:.0f}" if info["cap"] else "—",
+                            style="grey85",
+                        ),
+                    ],
+                )
+            )
+        tbl = self.query_one("#pl", DataTable)
+        fill(
+            tbl,
+            [("place", 12), ("you allow", 28), ("machines", 9), ("lanes", 16), ("state", 10), ("spent", 14)],
+            rows,
+        )
+        if self.focus_place:
+            for i, (k, _) in enumerate(rows):
+                if k == self.focus_place:
+                    tbl.move_cursor(row=i)
+            self.focus_place = None
+        self.draw_grid(w)
+
+    def draw_grid(self, w: int) -> None:
+        p = self.selected()
+        g = Text(f" {p}: one mark per machine\n ", style="bold")
+        per = max(10, (w - 6) // 2)
+        for k, m in enumerate([m for m in self.app.world.machines if m.place == p], 1):
+            s = "down" if m.state == "down" else ("running" if m.busy else "ready")
+            mm, sty = MARK[s]
+            g.append(mm + " ", style=sty)
+            if k % per == 0:
+                g.append("\n ")
+        g.append("\n ")
+        for s in ("running", "ready", "down"):
+            g.append_text(mk(s))
+            g.append("   ")
+        self.query_one("#grid", Static).update(g)
+
+    def selected(self) -> str:
+        t = self.query_one("#pl", DataTable)
+        try:
+            return t.coordinate_to_cell_key(t.cursor_coordinate).row_key.value
+        except Exception:
+            return "trajrl"
+
+    @on(DataTable.RowHighlighted)
+    def _hl(self, ev) -> None:
+        self.draw_grid(self.size.width)
+
+    @on(DataTable.RowSelected)
+    def _open(self, ev: DataTable.RowSelected) -> None:
+        self.app.push_screen(MachinesScreen(ev.row_key.value))
+
+    def action_noop(self) -> None:
+        pass
+
+    def action_move_off(self) -> None:
+        self.app.push_screen(MoveDialog(kind="group", place=self.selected()))
+
+    def action_down(self) -> None:
+        p = self.selected()
+        self.app.world.place_down(p)
+        self.notify(
+            f"simulated: {p} stopped answering. See the banner on the org screen (1).", title="failover"
+        )
+
+    def action_up(self) -> None:
+        self.app.world.place_up(self.selected())
+
+
+class MachinesScreen(Base):
+    section = "places"
+    """One place zoomed in: every machine with its lanes and what each lane runs."""
+    BINDINGS = Base.BINDINGS + [
+        Binding("M", "move", "move off this machine"),
+        Binding("enter", "noop", "open the session"),
+    ]
+
+    def __init__(self, place: str) -> None:
+        super().__init__()
+        self.place = place
+        self.crumbs = f"org › places › {place}"
+        self.command = f"dev-org places {place} --machines"
+
+    def body(self) -> ComposeResult:
+        yield Static(id="mhead")
+        yield DataTable(id="mt", cursor_type="row")
+
+    def update_body(self, w: int) -> None:
+        ms = [m for m in self.app.world.machines if m.place == self.place]
+        info = self.app.world.places[self.place]
+        busy = sum(m.busy for m in ms)
+        lanes = sum(m.lanes for m in ms)
+        self.query_one("#mhead", Static).update(
+            Text.assemble(
+                (f" {self.place}", "bold"),
+                (
+                    f"  {len(ms)} machines · {busy} of {lanes} lanes busy · you allow {info['allow']}",
+                    "grey70",
+                ),
+                ("   one mark per lane: ", "grey50"),
+                mk("running"),
+                ("  ",),
+                mk("ready", False),
+                (" free", "grey62"),
+            )
+        )
+        hubs = {(h.place, h.machine): h.project for h in self.app.world.hubs}
+        rows = []
+        order = sorted(
+            ms, key=lambda m: (m.state != "down", m.tmp_free >= 2 and m.mem_free >= 2, -m.busy, m.name)
+        )
+        for m in order:
+            ss = [s for s in self.app.world.sessions if s.place == m.place and s.machine == m.name]
+            lane = Text()
+            for k in range(m.lanes):
+                st = "down" if m.state == "down" else ("running" if k < len(ss) else "ready")
+                mm, sty = MARK[st]
+                lane.append(mm + " ", style=sty)
+            work = Text()
+            if (m.place, m.name) in hubs:
+                work.append(f"hub {hubs[(m.place, m.name)]}  ", style=f"bold {GREEN}")
+            for s in ss[:3]:
+                work.append_text(ref(s.project, s.issue))
+                work.append(f"›{s.lane}  ", style="grey50")
+            if len(ss) > 3:
+                work.append(f"+{len(ss) - 3}", style="grey50")
+            room = Text()
+            for label, v, low in (("/tmp", m.tmp_free, 2), ("disk", m.disk_free, 10), ("mem", m.mem_free, 2)):
+                room.append(f"{label} {v:g}G ", style=f"bold {RED}" if v < low else "grey70")
+            rows.append(
+                (
+                    m.name,
+                    [
+                        Text(m.name, style="bold"),
+                        lane,
+                        Text(f"{len(ss)}/{m.lanes}", style="grey85"),
+                        mk("down" if m.state == "down" else "up"),
+                    ]
+                    + ([room] if w >= 90 else [])
+                    + [work],
+                )
+            )
+        fill(
+            self.query_one("#mt", DataTable),
+            [("machine", 10), ("lanes", 14), ("busy", 6), ("state", 8)]
+            + ([("free", 31)] if w >= 90 else [])
+            + [("working on", 44 if w >= 100 else 24)],
+            rows,
+        )
+        self.query_one("#mt", DataTable).border_title = f"{self.place} · {len(ms)} machines"
+
+    def selected(self) -> str | None:
+        t = self.query_one("#mt", DataTable)
+        try:
+            return t.coordinate_to_cell_key(t.cursor_coordinate).row_key.value
+        except Exception:
+            return None
+
+    @on(DataTable.RowSelected)
+    def _open(self, ev: DataTable.RowSelected) -> None:
+        ss = [s for s in self.app.world.sessions if s.place == self.place and s.machine == ev.row_key.value]
+        if ss:
+            self.app.push_screen(SessionScreen(ss[0].project, ss[0].issue))
+        else:
+            self.notify("Nothing runs on this machine right now.")
+
+    def action_move(self) -> None:
+        m = self.selected()
+        ss = [s for s in self.app.world.sessions if s.place == self.place and s.machine == m]
+        if not ss:
+            self.notify("Nothing to move: the machine is idle.")
+            return
+        self.app.push_screen(MoveDialog(kind="session", project=ss[0].project, issue=ss[0].issue))
+
+    def action_noop(self) -> None:
+        pass
+
+
+# ---------------------------------------------------------------- follow
+class FollowScreen(Base):
+    section = "follow"
+    crumbs = "follow"
+    command = "dev-org follow"
+    BINDINGS = Base.BINDINGS + [
+        Binding("space", "pause", "pause"),
+        Binding("e", "errors", "errors only"),
+    ]
+    paused = False
+    errors = False
+
+    def body(self) -> ComposeResult:
+        with Scroll(id="fbox"):
+            yield Static(id="flog")
+
+    def update_body(self, w: int) -> None:
+        if self.paused:
+            return
+        self.command = (
+            "dev-org follow"
+            + (f" --project {self.app.project_filter}" if self.app.project_filter else "")
+            + (" --errors" if self.errors else "")
+        )
+        t = Text()
+        last = None
+        rep = 0
+        evs = [e for e in self.app.world.events if self.app.keep_event(e)]
+        if self.errors:
+            evs = [e for e in evs if e[1] in ("failed", "down", "needs you")]
+        for tm, st, who, where, what in evs[-200:]:
+            key = (str(who), what.split(" ")[0])
+            if key == last:
+                rep += 1
+                continue
+            if rep:
+                t.append(f"   ×{rep + 1}", style="grey50")
+            rep = 0
+            last = key
+            t.append("\n" + tm + " ", style="grey50")
+            t.append_text(mk(st, False))
+            t.append(" ")
+            t.append_text(who)
+            t.append(" " * max(1, 14 - len(who.plain)))
+            if w >= 90:
+                t.append_text(where)
+                t.append(" " * max(1, 26 - len(where.plain)))
+            t.append(what, style="grey85")
+        self.query_one("#flog", Static).update(t)
+        self.query_one("#fbox", Scroll).scroll_end(animate=False)
+
+    def action_pause(self) -> None:
+        self.paused = not self.paused
+        self.notify("paused" if self.paused else "following again")
+
+    def action_errors(self) -> None:
+        self.errors = not self.errors
+
+
+# ---------------------------------------------------------------- needs you
+class NeedsScreen(Base):
+    section = "needs you"
+    crumbs = "org › needs you"
+    command = "dev-org needs"
+    BINDINGS = Base.BINDINGS + [
+        Binding("a", "approve", "approve / merge"),
+        Binding("n", "decline", "decline"),
+        Binding("r", "retry", "retry"),
+        Binding("h", "hint", "hint"),
+        Binding("s", "split", "split"),
+    ]
+
+    def body(self) -> ComposeResult:
+        yield DataTable(id="nd", cursor_type="row")
+        yield Static(id="sel", classes="box")
+
+    def update_body(self, w: int) -> None:
+        rows = []
+        for k, (p, what, why, age) in enumerate(self.app.world.needs):
+            if self.app.project_filter and p != self.app.project_filter:
+                continue
+            rows.append(
+                (
+                    str(k),
+                    [
+                        mk("needs you", False),
+                        Text(p, style="grey70"),
+                        Text(what, style="bold"),
+                        Text(why, style="grey85"),
+                        Text(f"{age}m", style="grey50"),
+                    ],
+                )
+            )
+        fill(
+            self.query_one("#nd", DataTable),
+            [("", 2), ("project", 9), ("what", 10), ("why you", 50), ("waiting", 8)],
+            rows,
+        )
+        k = self.sel()
+        if k is not None:
+            p, what, why, _ = self.app.world.needs[k]
+            protected = "payments" in why
+            self.query_one("#sel", Static).update(
+                Text.assemble(
+                    (f"{p} {what}\n", "bold"),
+                    (why + "\n", "grey85"),
+                    (
+                        "Only you can do this: an agent asking through the MCP server lands here too.\n"
+                        if protected
+                        else (
+                            "r retries, h gives the next attempt a hint, s splits it. Enter opens it.\n"
+                            if "retry" in why
+                            else "a approves, n declines. Enter opens it.\n"
+                        ),
+                        "grey70",
+                    ),
+                    ("= dev-org approve " + f"{p}{what if what.startswith('#') else ' ' + what}", "grey50"),
+                )
+            )
+
+    def sel(self) -> int | None:
+        t = self.query_one("#nd", DataTable)
+        if not t.row_count:
+            return None
+        k = int(t.coordinate_to_cell_key(t.cursor_coordinate).row_key.value)
+        # The list moves on between a redraw and a key: a stale row is no row.
+        return k if k < len(self.app.world.needs) else None
+
+    def action_approve(self) -> None:
+        k = self.sel()
+        if k is None:
+            return
+        p, what, _, _ = self.app.world.needs.pop(k)
+        self.app.world.event("done", Text(p, style="bold"), Text(""), f"{what} approved by you")
+        self.notify(
+            f"would run: dev-org approve {p}{what if what.startswith('#') else ' ' + what}", title="approved"
+        )
+
+    def _resolve(self, verb: str) -> None:
+        k = self.sel()
+        if k is None:
+            return
+        p, what, why, _ = self.app.world.needs[k]
+        if "retry" not in why:
+            self.notify(f"{verb} is for a failed attempt; this one is a/n.", severity="warning")
+            return
+        self.app.world.needs.pop(k)
+        self.notify(f"would run: dev-org {verb} {p}{what}", title=verb)
+
+    def action_retry(self) -> None:
+        self._resolve("retry")
+
+    def action_hint(self) -> None:
+        self._resolve("hint")
+
+    def action_split(self) -> None:
+        self._resolve("split")
+
+    def action_decline(self) -> None:
+        k = self.sel()
+        if k is not None:
+            p, what, _, _ = self.app.world.needs.pop(k)
+            self.notify(f"would run: dev-org decline {p}{what}", title="declined")
+
+    @on(DataTable.RowSelected)
+    def _open(self, ev: DataTable.RowSelected) -> None:
+        p, what, _, _ = self.app.world.needs[int(ev.row_key.value)]
+        if what.startswith("#"):
+            self.app.push_screen(IssueScreen(p, int(what[1:])))
+        else:
+            self.notify("A pull request: the real tool opens it on GitHub (o).")
+
+
+# ---------------------------------------------------------------- moves
+class MovesScreen(Base):
+    section = "moves"
+    crumbs = "org › moves"
+    command = "dev-org moves"
+    BINDINGS = Base.BINDINGS + [Binding("x", "abort", "abort, stay where it was")]
+
+    def body(self) -> ComposeResult:
+        yield DataTable(id="mv", cursor_type="row")
+        yield Static(id="steps", classes="box")
+
+    def update_body(self, w: int) -> None:
+        rows = []
+        for k, m in enumerate(reversed(self.app.world.moves)):
+            st = "done" if m.step >= len(m.steps) else "moving"
+            rows.append(
+                (
+                    str(len(self.app.world.moves) - 1 - k),
+                    [
+                        Text(m.what, style="bold"),
+                        m.frm,
+                        m.to,
+                        mk(st),
+                        bar(m.step / len(m.steps), 10, GREEN if st == "done" else MAG)
+                        + Text(f" {m.step}/{len(m.steps)}", style="grey85"),
+                        Text(m.since, style="grey50"),
+                    ],
+                )
+            )
+        fill(
+            self.query_one("#mv", DataTable),
+            [("what", 22), ("from", 22), ("to", 22), ("step", 10), ("progress", 16), ("since", 6)],
+            rows,
+        )
+        if not rows:
+            self.query_one("#steps", Static).update(
+                Text("No moves yet. Press M on the org, a project, a session or a place.", style="grey50")
+            )
+            return
+        t = self.query_one("#mv", DataTable)
+        m = self.app.world.moves[int(t.coordinate_to_cell_key(t.cursor_coordinate).row_key.value)]
+        s = Text(
+            f"{m.what} · nothing is lost if this stops: it resumes from the last finished step\n",
+            style="bold",
+        )
+        for i, step in enumerate(m.steps, 1):
+            s.append_text(mk("done" if i <= m.step else ("moving" if i == m.step + 1 else "waiting"), False))
+            s.append(f" {step}\n", style="grey85")
+        self.query_one("#steps", Static).update(s)
+
+    def action_abort(self) -> None:
+        self.notify("would run: dev-org move --abort  (only before the lease is taken)", title="abort")
+
+
+# ---------------------------------------------------------------- versions
+class VersionsScreen(Base):
+    section = "versions"
+    crumbs = "org › versions"
+    command = "dev-org versions"
+    BINDINGS = Base.BINDINGS + [
+        Binding("p", "promote", "promote now", priority=True),
+        Binding("r", "rollback", "roll back"),
+    ]
+
+    def body(self) -> ComposeResult:
+        yield Static(
+            " Every hub runs a released dev-org. A new release reaches one hub first, then the rest once it holds.",
+            classes="dim",
+        )
+        yield DataTable(id="vt", cursor_type="row")
+        yield Static(id="rel", classes="box")
+
+    def update_body(self, w: int) -> None:
+        rows = []
+        for h in self.app.world.hubs:
+            nxt = "canary" if h.version == "0.43.0" else "0.43.0 after the canary"
+            rows.append(
+                (
+                    h.project,
+                    [
+                        Text(h.project, style="bold"),
+                        Text(h.version, style=MAG if h.version == "0.43.0" else "grey85"),
+                        Text.assemble(mk("done", False), (f" {h.merged} merged · 0 failed fast", "grey85")),
+                        Text(nxt, style=MAG if nxt == "canary" else "grey70"),
+                    ],
+                )
+            )
+        fill(
+            self.query_one("#vt", DataTable),
+            [("hub", 10), ("runs", 8), ("health on this version", 34), ("next", 26)],
+            rows,
+        )
+        self.query_one("#rel", Static).update(
+            Text.assemble(
+                ("Release 0.43.0  ", "bold"),
+                ("built from main 59b1e2c · checks ✓ · canary on gen2\n", "grey85"),
+                ("promote    ", "grey50"),
+                ("when gen2 has run 3h without more failed-fast deliveries than on 0.42.3\n", "grey85"),
+                ("roll back  ", "grey50"),
+                ("any hub at once: it drains and restarts on 0.42.3", "grey85"),
+            )
+        )
+
+    def action_promote(self) -> None:
+        for h in self.app.world.hubs:
+            h.version = "0.43.0"
+        self.notify(
+            "would run: dev-org release promote 0.43.0  (asks you first in the real tool)", title="promote"
+        )
+
+    def action_rollback(self) -> None:
+        t = self.query_one("#vt", DataTable)
+        p = t.coordinate_to_cell_key(t.cursor_coordinate).row_key.value
+        self.app.world.hub(p).version = "0.42.3"
+        self.notify(f"would run: dev-org release rollback --hub {p}", title="roll back")
+
+
+# ---------------------------------------------------------------- move dialog

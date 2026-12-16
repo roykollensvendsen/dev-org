@@ -97,11 +97,27 @@ allowed-confusables = ["›"]
 # are assembled at the call site, because each names the command's own state,
 # and the shell's constructors are where the exit code and shape are decided.
 "src/dev_org/commands/*" = ["SLF001", "EM101", "EM102", "TRY003"]
+# The screens of dev-org top are the approved demo's own code, moved line for
+# line so a golden test can prove they draw the same screen (issue #1230).
+# They keep the demo's form until the follow-up slices (issues #1231, #1232,
+# #1239) reshape them; each of those removes the rules it no longer needs.
+"src/dev_org/tui/{world,widgets,dialogs,detail,sections,screens,top}.py" = [
+    "D1", "PLR2004", "FBT001", "FBT002", "FBT003", "RUF005", "RUF012", "ARG002", "E501", "TC001", "TC002",
+    "RUF001", "BLE001", "C901", "RUF059", "S108", "ANN001", "PLR0912", "PLR0915", "B007", "ERA001",
+    "PERF401", "SIM103", "SLF001", "FURB192", "S311", "C401", "B905", "E702", "PLR0911", "PLR0913", "PLR0917",
+]
 
 [tool.mypy]
 python_version = "3.14"
 strict = true
 warn_unused_configs = true
+
+# The moved demo screens of dev-org top keep the demo's loose typing until the
+# follow-up slices reshape them (issue #1230); see the lint note above.
+[[tool.mypy.overrides]]
+module = ["dev_org.tui.world", "dev_org.tui.widgets", "dev_org.tui.dialogs", "dev_org.tui.detail",
+          "dev_org.tui.sections", "dev_org.tui.screens", "dev_org.tui.top"]
+ignore_errors = true
 
 [tool.pytest.ini_options]
 # The terminal view keeps its tests in its own folder (ADR-DEV-036); run them
