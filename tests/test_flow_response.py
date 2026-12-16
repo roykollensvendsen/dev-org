@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
+from dev_org.commands import flow_lessons
 from dev_org.core.flow_rate import DROPPED, RECOVERED
 from dev_org.core.flow_response import LESSON_LABELS, FlowResponse, open_lessons
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 TEST = "tests/test_tmux_views.py::test_views_leave_no_server"
@@ -105,3 +112,23 @@ def test_other_events_are_ignored() -> None:
     assert _response([], board, started).on_event(RECOVERED, {}, NOW) is None
     assert not board.issues
     assert not started
+
+
+def test_the_loop_sink_answers_a_fall_and_never_fails_the_loop(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen: list[str] = []
+    board, started = _Board(), list[str]()
+    records = _fall(NOW, "Issue is only partly done")
+    monkeypatch.setattr(flow_lessons, "_response", lambda _repo, _trace: _response(records, board, started))
+    sink = flow_lessons.responding_sink(lambda kind, _payload: seen.append(kind), "o/r", tmp_path / "t")
+    sink("loop.cycle", {})
+    assert not started
+    monkeypatch.setattr(flow_lessons, "datetime", type("_Clock", (), {"now": staticmethod(lambda _tz: NOW)}))
+    sink(DROPPED, {})
+    assert len(started) == 1
+    monkeypatch.setattr(
+        flow_lessons, "_response", lambda _repo, _trace: (_ for _ in ()).throw(RuntimeError("no key"))
+    )
+    flow_lessons.responding_sink(lambda kind, _payload: seen.append(kind), "o/r", tmp_path / "t")(DROPPED, {})
+    assert seen[-1] == "flow.response_failed"

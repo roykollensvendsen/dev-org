@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, loop_control, service, settings
-from dev_org.commands import evidence_split
+from dev_org.commands import evidence_split, flow_lessons
 from dev_org.core import flow_rate, restart_handoff
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.limits import LimitsError, lanes_line
@@ -254,7 +254,9 @@ def work(args: argparse.Namespace) -> int:
         blockage_check=flow_rate.watched(
             service._loop_blockage_check(args.repo),
             flow_rate.FlowWatch(
-                read=lambda: flow_rate.read_flow_records(service.CONFIG_DIR / "follow.jsonl"), emit=on_event
+                read=lambda: flow_rate.read_flow_records(service.CONFIG_DIR / "follow.jsonl"),
+                # A fall files its own lesson issues (issue #1149).
+                emit=flow_lessons.responding_sink(on_event, args.repo, service.CONFIG_DIR / "follow.jsonl"),
             ),
         ),
         propose_splits=evidence_split.both_split_steps(
