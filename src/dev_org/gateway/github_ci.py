@@ -15,6 +15,7 @@ import urllib.request
 from typing import TYPE_CHECKING, Any
 
 from dev_org.gateway import pr_ready
+from dev_org.gateway.github_pr_diff import GitHubPrDiffMixin
 
 if TYPE_CHECKING:
     JSON = dict[str, Any]
@@ -26,8 +27,12 @@ _FAILED = frozenset({"failure", "timed_out", "startup_failure"})
 _LOG_TAIL = 16_000
 
 
-class GitHubCiMixin:
-    """Failed-job reads and reruns, mixed into ``GitHubAdapter``."""
+class GitHubCiMixin(GitHubPrDiffMixin):
+    """Failed-job reads and reruns, mixed into ``GitHubAdapter``.
+
+    It carries the pull-request diff reads along (issue #1260), so the
+    large adapter file does not grow to name a second mixin.
+    """
 
     if TYPE_CHECKING:
         repo: str
