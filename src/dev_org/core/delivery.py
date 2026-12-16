@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
-from dev_org.core import aborted_work, draft_end, draft_retry, keep, live_sessions, retry_failures
+from dev_org.core import aborted_work, draft_body, draft_end, draft_retry, keep, live_sessions, retry_failures
 from dev_org.core import fetch_retry as fr
 from dev_org.core import processes as proc
 from dev_org.core.actual_files import record as record_actual_files
@@ -970,8 +970,8 @@ class DeliveryRunner:
         #: Whether a draft this attempt opened was released (closed, work tagged)
         #: or was kept open (the gateway could not release, or the release failed),
         #: so ``delivery.ended`` says so in the same event (t-GH-851 AC1).
-        self._draft_released = False
-        self._draft_kept = False
+        self._draft_released = self._draft_kept = False
+        self._ended_facts: dict[str, object] = {}  # a draft's failing tests and criteria (issue #1117)
         self._continued_pr: str | None = None  # the kept draft this attempt continues (issue #942)
 
     def _emit(self, record: dict[str, object]) -> None:
@@ -1026,9 +1026,10 @@ class DeliveryRunner:
             "draft": draft,
             "partial": partial,
         }
-        if draft:
+        if draft:  # a draft also names its failing tests and unchecked criteria (issue #1117)
             payload["draft_released"] = bool(self._draft_released)
             payload["draft_kept"] = bool(self._draft_kept)
+            payload |= self._ended_facts
         self._emit(
             {
                 "event_type": "delivery.ended",
@@ -1348,10 +1349,8 @@ class DeliveryRunner:
             )
             self._emit_delivery_ended(external_id, reason=reason, step=self._step, pr=None, attempt=attempt)
             raise DeliveryError(reason) from None
-        # Every delivery that opened a pull request ends with one ``delivery.ended``
-        # naming the PR, the draft state and the attempt (t-GH-851). The separate
-        # ``pr.opened`` and draft events carry the same facts; this one is the single
-        # ending line the watch reads.
+        # Every delivery that opened a PR ends with one ``delivery.ended`` naming the PR, the draft state
+        # and the attempt (t-GH-851); ``pr.opened`` repeats them, this is the ending line the watch reads.
         self._emit_delivery_ended(
             external_id,
             reason="opened a pull request" if not result.get("draft") else "opened a draft pull request",
@@ -1523,8 +1522,9 @@ class DeliveryRunner:
             labels=tuple(labels),
         )
         record_actual_files(self.gateway, external_id, self._changed_paths(branch))  # issue #544
-        # The PR is observable once open: one ``pr.opened`` event names branch and PR number, so the follow
-        # stream says "pick -> work -> PR" in one line (2026-12-10); best-effort, with the run's identity.
+        draft_body.refresh(self.gateway, pr=pr_number, body=body, draft=draft)  # issue #1117
+        self._ended_facts = draft_body.ended_facts(verification, outcome) if draft else {}
+        # One best-effort ``pr.opened`` names branch and PR: "pick -> work -> PR" (2026-12-10).
         self._step = "opened"
         self._emit(
             {
