@@ -280,6 +280,7 @@ class BoardLoop:
         escalate: Callable[[], object] | None = None,
         clock: Callable[[], float] | None = None,
         writing_code: Callable[[BoardIssue], bool] | None = None,
+        on_draining: Callable[[list[BoardIssue]], None] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -419,7 +420,8 @@ class BoardLoop:
         again. It is optional so an embedder without a phase probe keeps the
         old behaviour (the loop then treats every running lane as still
         writing), and the restart bound of :data:`RESTART_WAIT_S` still caps
-        the wait either way.
+        the wait either way. ``on_draining`` (t-GH-1098) replaces that wait: a restart names
+        its in-flight issues so a fresh loop fills the free lanes; an empty list ends it.
         """
         self.fetch = fetch
         self.deliver = deliver
@@ -451,7 +453,7 @@ class BoardLoop:
         #: the merge pass: it runs once per cycle and a raising step is
         #: journaled, never a reason the loop stops picking or delivering.
         self.escalate = escalate
-        self.writing_code = writing_code
+        self.writing_code, self.on_draining = writing_code, on_draining
         self._clock = clock if clock is not None else time.monotonic
         self._split_cadence = SplitCadence(self._clock)
         #: The open-board peers of the last look, reused to fill more lanes.
@@ -1233,15 +1235,15 @@ class BoardLoop:
                     {"deliveries": deliveries, "cycles": cycles, "requested_by": self._stop_source()},
                 )
         finally:
-            # A stop that came from the loop-wide marker (the ``dev-org
-            # interrupt``/``stop`` a restart writes) drains only the deliveries
-            # still writing code and then lets the new loop adopt the rest, so
-            # the restart is not parked behind one long delivery (t-GH-878). Any
-            # other stop — a same-process ``request_stop``, a bounded
-            # ``max_cycles`` run — lets every in-flight lane finish before the
-            # loop returns, so a one-cycle run still shows the delivery it
-            # started as delivered.
-            if self._remote_author is not None:
+            # A loop-wide stop (the marker a restart writes) with a hand-off
+            # names its in-flight issues so a fresh loop fills the free lanes, then
+            # finishes them here (t-GH-1098); without one it drains only the lanes still
+            # writing code (t-GH-878). Any other stop lets every in-flight lane finish.
+            if self._remote_author is not None and self.on_draining is not None:
+                self.on_draining(list(self._lane_issues.values()))
+                self._join_lanes()
+                self.on_draining([])
+            elif self._remote_author is not None:
                 self._drain_restart(sleep=sleep, poll=_RESTART_DRAIN_POLL_S)
             else:
                 self._join_lanes()
@@ -1521,9 +1523,7 @@ class BoardLoop:
     ) -> None:
         """Wait only for still-writing lanes, then let the new loop adopt the rest.
 
-        A graceful restart (the loop-wide marker of ``dev-org interrupt`` or
-        ``dev-org stop``) must not park an idle lane behind one long delivery,
-        so instead of joining every in-flight lane it:
+        A graceful restart with no hand-off joins no lane outright; it:
 
           - asks :attr:`writing_code` for each lane and waits only for the
             deliveries that are still writing code (the phase a restart must
