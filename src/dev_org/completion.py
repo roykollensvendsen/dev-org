@@ -104,7 +104,7 @@ _WORKSPACE = Option(("--workspace",), "the working copy the engine should use")
 _DRY_RUN = Option(("--dry-run",), "show what would be done without writing it", action="store_true")
 _NODE = Option(
     ("--node",),
-    "deliver/work: run the engine session on this dispatch node (local|targon|hippius) (#201)",
+    "deliver/work: the machine the engine session runs on (local|targon|hippius)",
 )
 _MODEL = Option(
     ("--model",),
@@ -112,9 +112,9 @@ _MODEL = Option(
 )
 _ENGINE = Option(
     ("--engine",),
-    "deliver/work: run this delivery with this engine (opencode|claude-code) (t-GH-284)",
+    "deliver/work: run this delivery with this engine (opencode|claude-code)",
 )
-_TASK = Option(("--task",), "the task id (e.g. t-GH-77) this command works on", dest="task_id")
+_TASK = Option(("--task",), "the task id (t-GH-<number>) this command works on", dest="task_id")
 _ATTEMPT = Option(
     ("--attempt",),
     "the attempt id (a run identity); default: the newest for the task",
@@ -260,11 +260,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
         Option(
             ("--engine",),
-            "the engine the hub's deliveries run with by default (stored in [project]) (t-GH-911)",
+            "the engine the hub's deliveries run with by default (stored in [project])",
         ),
         Option(
             ("--model",),
-            "the model the hub's deliveries run with by default (stored in [project]) (t-GH-911)",
+            "the model the hub's deliveries run with by default (stored in [project])",
         ),
     ),
     "model": (
@@ -380,7 +380,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     ),
     "roles": (Option(("--role",), "the role address to resolve to its live sessions"),),
     "sandbox": (
-        Option(("--provider",), "the rented-room provider to run on (no adapter yet; #350)"),
+        Option(("--provider",), "the rented-room provider to run on (none can run a job yet)"),
         Option(("--commit",), "the commit to run the job at (default HEAD)"),
         Option(
             ("--command",),
@@ -434,8 +434,8 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--text",), "the message text", dest="text"),
         Option(("--kind",), "question or answer (default question)"),
         Option(("--reply-to",), "the question's message id to answer", dest="reply_to"),
-        Option(("--sender-node",), "the sender session's node (issue #200)", dest="sender_node"),
-        Option(("--recipient-node",), "the recipient session's node (issue #200)", dest="recipient_node"),
+        Option(("--sender-node",), "the machine the sending session runs on", dest="sender_node"),
+        Option(("--recipient-node",), "the machine the receiving session runs on", dest="recipient_node"),
     ),
     "start": (
         Option(("--once",), "look at the board once, play what is due, and stop", action="store_true"),
