@@ -291,7 +291,7 @@ def build_parser() -> argparse.ArgumentParser:
     """
     parser = _Parser(
         prog="dev-org",
-        description=__doc__,
+        description=_help.without_citations(__doc__ or ""),
         epilog=_workflow_epilog(),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -302,7 +302,7 @@ def build_parser() -> argparse.ArgumentParser:
         subparser = subparsers.add_parser(
             name,
             help=help_text,
-            description=(_HANDLER[name].__doc__ or help_text),
+            description=_help.without_citations(_HANDLER[name].__doc__ or help_text),
             epilog=fixed,
             formatter_class=argparse.RawDescriptionHelpFormatter,
         )
@@ -445,11 +445,11 @@ def _workflow_epilog() -> str:
         "  pick    dev-org work --dry-run        (dry run: the shape of the choice)\n"
         "  pick    dev-org work                  (choose the next clear issue and deliver it)\n"
         "  watch   dev-org follow                (live event stream)\n"
-        "  wait    dev-org follow --json --until merged 13  (ends when #13 merges)\n"
+        "  wait    dev-org follow --json --until merged 13  (ends when issue 13 merges)\n"
         "  watch   dev-org tmux                  (work view as a tmux group)\n"
-        '  steer   dev-org steer --task t-GH-77 --text "..."   (into a live delivery)\n'
-        "  review  dev-org session --task t-GH-77  (read a delivery's transcript)\n"
-        "  review  dev-org follow --task t-GH-77  (that delivery's distinct steps)\n"
+        '  steer   dev-org steer --task t-GH-<issue> --text "..."   (into a live delivery)\n'
+        "  review  dev-org session --task t-GH-<issue>  (read a delivery's transcript)\n"
+        "  review  dev-org follow --task t-GH-<issue>  (that delivery's distinct steps)\n"
         "  merge   the delivery opens its own pull request; merge it on the board\n"
         f"Reports and administration: {_help.REPORTS}\n"
         "Completion:\n"

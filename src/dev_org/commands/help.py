@@ -19,6 +19,7 @@ words ``--help`` adds around them, not the grammar itself.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
@@ -90,7 +91,7 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
     },
     "deliver": {
         "purpose": "deliver one issue now",
-        "examples": ("dev-org deliver 17",),
+        "examples": ("dev-org deliver --issue 17",),
         "exit": "0 started; 1 refused; 3 the board cannot be read",
         "see_also": ("dev-org next", "dev-org log"),
     },
@@ -216,9 +217,27 @@ def command_help(name: str) -> str | None:
     return "\n".join(lines)
 
 
+#: One citation of an issue, epic or pull request, with an optional criterion.
+_CITE = r"(?:(?:issue|epic|PR)\s+)?(?:t-GH-|GH-|#)\d+(?:\s+AC\d+)?"
+
+
+def without_citations(text: str) -> str:
+    """``text`` with its issue citations taken out, for a ``--help`` page.
+
+    A docstring cites the issue that asked for the code; a reader of
+    ``--help`` cannot act on that number (CLI-R29). A citation in brackets
+    goes with its brackets, one in a list goes with its comma, and a bare
+    one in running text keeps only its number.
+    """
+    text = re.sub(rf",\s*{_CITE}|{_CITE},\s*", "", text)
+    text = re.sub(rf"\s*\({_CITE}\)", "", text)
+    text = re.sub(r"\b(?:t-GH-|GH-)(\d+)", r"<\1>", text)
+    return re.sub(r"(?<![\w&])#(\d+)", r"\1", text)
+
+
 def _strings(value: object) -> tuple[object, ...]:
     """A stored tuple of strings, or the empty tuple when the value is not one."""
     return tuple(cast("Iterable[object]", value)) if value else ()
 
 
-__all__ = ["REPORTS", "command_help", "not_built", "old_name_warning"]
+__all__ = ["REPORTS", "command_help", "not_built", "old_name_warning", "without_citations"]
