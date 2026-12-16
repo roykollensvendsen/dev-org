@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from dev_org.core.actual_files import actual_files
 from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,
@@ -202,6 +203,20 @@ def expected_files(body: str) -> frozenset[str]:
     return frozenset()
 
 
+def lane_files(issue: BoardIssue) -> frozenset[str]:
+    """The files an issue holds for the overlap check between lanes.
+
+    While its pull request is open, the files its branch really changed (the
+    ``## Actual files`` dev-org wrote back); otherwise, or when none were
+    written, the ``## Expected files`` guess (issue #544).
+    """
+    if issue.has_open_pr:
+        actual = actual_files(issue.body)
+        if actual:
+            return actual
+    return expected_files(issue.body)
+
+
 def _priority(issue: BoardIssue) -> int:
     """The issue's priority from a ``prio:N`` label; 9 (lowest) when absent."""
     for label in issue.labels:
@@ -318,7 +333,7 @@ def overlap_partners(issue: BoardIssue, peers: collections.abc.Iterable[BoardIss
         for peer in peers
         if peer.external_id != issue.external_id
         and (peer.has_open_pr or peer.has_branch)
-        and (mine & expected_files(peer.body))
+        and (mine & lane_files(peer))
     ]
 
 
@@ -408,7 +423,7 @@ def select(
     occupied = [frozenset(files) for files in running_files if files]
 
     def overlaps_running(issue: BoardIssue) -> bool:
-        mine = expected_files(issue.body)
+        mine = lane_files(issue)
         return any(mine & occupied_set for occupied_set in occupied)
 
     candidates = [issue for issue in issues if eligible(issue) is None]
@@ -685,6 +700,7 @@ __all__ = [
     "held_reason",
     "inherited_priorities",
     "issues_held_by_open_prs",
+    "lane_files",
     "open_dependencies",
     "overlap_partners",
     "pick",
