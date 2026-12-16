@@ -74,7 +74,7 @@ def close_delivered(
         return issues
     try:
         closed_prs = read_closed()
-    except OSError, RuntimeError, ValueError:
+    except OSError, RuntimeError, TypeError, ValueError:
         return issues
     remaining: list[BoardIssue] = []
     for issue in issues:
@@ -85,7 +85,7 @@ def close_delivered(
         payload: dict[str, object] = {"external_id": issue.external_id, "issue": issue.external_id, "pr": pr}
         try:
             close(issue.external_id, close_comment(pr))
-        except (OSError, RuntimeError, ValueError) as error:
+        except (OSError, RuntimeError, TypeError, ValueError) as error:
             emit(CLOSE_FAILED, {**payload, "error": str(error)})
             continue
         emit(CLOSED_DELIVERED, payload)
