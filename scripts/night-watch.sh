@@ -637,14 +637,11 @@ live_delivery_issue() {
     # hung ``tmux new-session`` client or a leftover view whose command line
     # embeds the tag (2026-12-11 and 2026-12-12: both nights such a leftover
     # blocked the code-advance restart and no fresh loop was started until it
-    # was killed by hand). Scoping the tag scan to a running loop lets a
-    # dead-loop restart proceed without stepping on a delivery that cannot
-    # exist while the loop is down.
+    # was killed by hand). The scan runs only while a loop runs, and a tag
+    # process older than that loop is a leftover it ignores but never kills
+    # (issue #1220, scripts/night-watch-leftover.sh).
     loop_running || return 0
-    {
-        pgrep -af "dev-org follow.*--cursor devorg-t-GH-" 2>/dev/null
-        pgrep -af "DEV-ORG t-GH-[0-9]" 2>/dev/null
-    } | grep -o "GH-[0-9]*" | sort -u
+    . "$SCRIPT_DIR/night-watch-leftover.sh" && live_tag_issues
 }
 
 #: Whether any delivery session is live right now. dev-org shows a running
