@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 from dev_org.gateway.protocol import MergeAdapter, PartialReleaseAdapter
-from dev_org.policy.engine import MERGE
+from dev_org.policy.engine import CREATE_PR, MERGE, PUBLISH_BRANCH
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -190,13 +190,15 @@ class GatewayService:
         pr: str,
         actor: str,
         context: Mapping[str, object],
+        role: str = "promotion",
     ) -> None:
         """Arm auto-merge for one PR under the merge mandate.
 
         The promotion role, the gate facts, and ownership are checked before
         the external call; the operation is journaled so a repeated pass is
         idempotent. The implementer's profile has no merge rule, so the policy
-        denies it by default.
+        denies it by default. ``role`` is the verified caller's role; the
+        policy sees it and the actor, and refuses a caller in the wrong role.
         """
         gate_context = {
             "not_partial": True,
@@ -206,7 +208,7 @@ class GatewayService:
         }
         decision = self.policy.evaluate(
             actor=actor,
-            role="promotion",
+            role=role,
             action=MERGE,
             resource=pr,
             context=gate_context,
@@ -228,11 +230,13 @@ class GatewayService:
         operation.status = "done"
         self.journal.record(operation)
 
-    def disarm_auto_merge(self, *, pr: str, actor: str = "promotion-service") -> None:
+    def disarm_auto_merge(
+        self, *, pr: str, actor: str = "promotion-service", role: str = "promotion"
+    ) -> None:
         """Disarm auto-merge for one PR under the merge mandate."""
         decision = self.policy.evaluate(
             actor=actor,
-            role="promotion",
+            role=role,
             action=MERGE,
             resource=pr,
             context={"not_partial": True, "risk_satisfied": True, "review_satisfied": True},
@@ -242,7 +246,7 @@ class GatewayService:
             raise PermissionError(msg)
         self._merge_adapter().disarm_auto_merge(pr=pr)
 
-    def merge_pr(self, *, pr: str, actor: str = "promotion-service") -> str:
+    def merge_pr(self, *, pr: str, actor: str = "promotion-service", role: str = "promotion") -> str:
         """Merge one armed PR at once when GitHub's auto-merge stalled (issue #1217).
 
         The same merge mandate as arming is checked first; the adapter merges
@@ -251,7 +255,7 @@ class GatewayService:
         """
         decision = self.policy.evaluate(
             actor=actor,
-            role="promotion",
+            role=role,
             action=MERGE,
             resource=pr,
             context={"not_partial": True, "risk_satisfied": True, "review_satisfied": True},
@@ -352,6 +356,7 @@ class GatewayService:
         body: str,
         draft: bool = False,
         labels: tuple[str, ...] = (),
+        role: str = "worker",
     ) -> str:
         """Publish a branch and open one PR, idempotently, under mandate.
 
@@ -362,7 +367,7 @@ class GatewayService:
         verification must not merge as if complete, issue #251), and
         ``labels`` names the label set to apply once the PR exists.
         """
-        decision = self.policy.evaluate(actor=actor, role="worker", action="create_pr", resource=task_id)
+        decision = self.policy.evaluate(actor=actor, role=role, action=CREATE_PR, resource=task_id)
         if decision.decision == "deny":
             msg = f"create_pr denied for {actor}: {decision.rationale}"
             raise PermissionError(msg)
@@ -399,6 +404,17 @@ class GatewayService:
         self.journal.record(operation)
         self.board.update_issue(task_id, {"pr_link": pr_number, "status": "In review"})
         return pr_number
+
+    def authorize_publish(self, *, actor: str, role: str, branch: str) -> None:
+        """Refuse to publish a branch unless the policy allows this caller to.
+
+        Pushing a delivery branch is a policy-checked action (``publish_branch``):
+        the caller runs this before ``git push``, so a refusal stops the push.
+        """
+        decision = self.policy.evaluate(actor=actor, role=role, action=PUBLISH_BRANCH, resource=branch)
+        if decision.decision != "allow":
+            msg = f"publish_branch denied for {actor}: {decision.rationale}"
+            raise PermissionError(msg)
 
     def update_status(self, *, external_id: str, fields: dict[str, object]) -> None:
         """Update only the owned fields of an issue, preserving user priority."""

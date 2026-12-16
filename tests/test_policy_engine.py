@@ -197,3 +197,13 @@ def test_a_denied_approval_grants_nothing_even_before_expiry():
     registry.submit(approval)
     registry.answer(request_id="req-3", answer="deny", now=now)
     assert registry.valid(request_id="req-3", action=MERGE, resource="main", now=now) is False
+
+
+def test_the_engine_sees_the_actor_and_refuses_a_role_it_does_not_hold():
+    engine = PolicyEngine(
+        version="1.0", rules=WORKER_RULES, actors={"dev-org": {"worker"}, "voice": {"reader"}}
+    )
+    assert engine.evaluate(actor="dev-org", role="worker", action=CREATE_PR, resource="t").decision == "allow"
+    refused = engine.evaluate(actor="voice", role="worker", action=CREATE_PR, resource="t")
+    assert refused.decision == "deny"
+    assert "does not hold role worker" in refused.rationale
