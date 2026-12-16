@@ -25,8 +25,7 @@ from typing import TYPE_CHECKING, Any
 import jwt
 
 from dev_org.core.board_states import BoardCard, BoardSnapshot, BoardUnreadableError, BoardWriteError
-from dev_org.core.delivery import is_delivery_branch
-from dev_org.core.merge import GENERATED_FILES
+from dev_org.core.branches import GENERATED_FILES, is_delivery_branch
 from dev_org.gateway.github_ci import GitHubCiMixin
 from dev_org.gateway.migration import WORK_V1
 

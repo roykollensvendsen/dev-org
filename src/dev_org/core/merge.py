@@ -50,6 +50,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
 
+from dev_org.core.branches import GENERATED_FILES
 from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
@@ -531,16 +532,6 @@ class MergeGateway(Protocol):
         knows only this contract (ADR-DEV-011/012).
         """
         ...
-
-
-#: The files a script generates and the command that regenerates them, so a
-#: conflict in one can be repaired by taking main's version and running the
-#: script again instead of resolving by hand (t-GH-868 AC1). ``spec/README.md``
-#: holds the rule counts that ``scripts/spec_pages.py`` rewrites. A file
-#: listed here is machine-owned: a person's resolution of it is never needed.
-GENERATED_FILES: Mapping[str, str] = {
-    "spec/README.md": "python scripts/spec_pages.py --write",
-}
 
 
 @dataclass(frozen=True)

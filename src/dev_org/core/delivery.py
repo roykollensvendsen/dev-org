@@ -43,6 +43,7 @@ from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnkn
 from dev_org.core import aborted_work, draft_end, draft_retry, keep, live_sessions, retry_failures
 from dev_org.core import fetch_retry as fr
 from dev_org.core import processes as proc
+from dev_org.core.branches import SLUG_LIMIT, is_delivery_branch
 from dev_org.core.comments import render_done_comment
 from dev_org.core.doc_criteria import with_doc_evidence
 from dev_org.core.junit_results import junit_result_for
@@ -3650,20 +3651,6 @@ def _worktree_entries(listed: str) -> list[dict[str, object]]:
     return entries
 
 
-def is_delivery_branch(name: str) -> bool:
-    """Whether a branch name is one dev-org would have made (GIT-E8).
-
-    The pattern ``devorg/([1-9][0-9]*)-([a-z0-9]+(-[a-z0-9]+)*)`` with the slug
-    between 1 and 30 characters matches only dev-org's own delivery branches.
-    A person's branch (``fix/13-decimals``), the generation-1 form
-    (``devorg-t-GH-13-fix``), a zero-padded number (``devorg/013-...``) and a
-    capitalised or underscored slug are all refused, so dev-org pushes to and
-    deletes only a branch its own naming made (GIT-R2).
-    """
-    match = re.fullmatch(r"devorg/([1-9][0-9]*)-([a-z0-9]+(-[a-z0-9]+)*)", name)
-    return bool(match) and 1 <= len(match.group(2)) <= _SLUG_LIMIT  # type: ignore[union-attr]
-
-
 # -- the delivery commit message: trailers and the message table -------------
 
 #: The keys dev-org writes on every delivery commit, in order (GIT-R7).
@@ -3786,7 +3773,7 @@ _CHANGELOG_RE = re.compile(r"^(changelog|changes|history|news)(\.[^/]*)?$", re.I
 _CHANGELOG_EXPUNGE_SUBJECT = "fix: Take the changelog hand edit back out before pushing"
 
 #: The message table's stated limits (spec/surfaces/commits-and-pull-requests.md).
-_SLUG_LIMIT = 30  # a branch slug, and a body-triggering change, are both 30
+_SLUG_LIMIT = SLUG_LIMIT  # a branch slug, and a body-triggering change, are both 30
 _SUBJECT_LIMIT = 72  # characters a subject may be at most
 #: Folders a tool writes while it runs; dev-org takes them out of every delivery commit (issue #943).
 NEVER_STAGED = (".mypy_cache", ".pytest_cache", ".ruff_cache", "__pycache__")
