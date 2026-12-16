@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import hub_facts, service, settings
 from dev_org.cli_shell import CliError, Exit, result
+from dev_org.commands.deliver_guard import guard_deliverable
 from dev_org.core.limits import LimitsError
 
 if TYPE_CHECKING:
@@ -39,7 +40,7 @@ def _hub_refusal(command: str, subject: str, args: argparse.Namespace) -> int | 
 def deliver_dry_run(issue: int, args: argparse.Namespace) -> int:
     """The verdict ``dev-org deliver <issue>`` would give, without starting it."""
     try:
-        service._guard_deliverable(issue, repo=args.repo)
+        guard_deliverable(issue, repo=args.repo)
     except CliError as error:
         error.message = error.message.replace(" was refused", " would be refused")
         result(NOTHING_STARTED)

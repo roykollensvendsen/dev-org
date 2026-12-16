@@ -87,6 +87,28 @@ def test_deliver_dry_run_gives_the_real_refusal_framed_would(
     assert "nothing was started" in dry_text
 
 
+def test_deliver_on_an_unreadable_board_says_so_and_exits_three(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Without a GitHub login both starts answer plainly, never with a traceback."""
+    _isolate(monkeypatch, tmp_path, [])
+
+    def unreadable(_repo: str) -> list[BoardIssue]:
+        message = "dev-org work: cannot read the board: please run:  gh auth login"
+        raise service.DeliveryError(message)
+
+    monkeypatch.setattr(service, "_fetch_open_issues", unreadable)
+    real = cli.main(["deliver", "--issue", "14"])
+    real_text = capsys.readouterr().err
+    dry = cli.main(["deliver", "--issue", "14", "--dry-run"])
+    dry_out = capsys.readouterr()
+    assert real == dry == 3
+    assert "error: GH-14 was refused: the board cannot be read here" in real_text
+    assert "error: GH-14 would be refused: the board cannot be read here" in dry_out.err
+    assert dry_out.out.strip() == "nothing was started"
+    assert "Traceback" not in real_text + dry_out.err
+
+
 def test_deliver_dry_run_refuses_a_hub_that_lacks_its_identity(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
