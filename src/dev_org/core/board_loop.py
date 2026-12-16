@@ -113,6 +113,7 @@ from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.delivery import DeliveryRefusedError
 from dev_org.core.limits import Places, lane_refusal, lanes_for
 from dev_org.core.loop_cycle import SplitCadence, fill_free_lanes, guarded_cycle, sleep_with_tick
+from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -623,12 +624,9 @@ class BoardLoop:
         if not held:
             return candidates
         for issue in candidates:
-            reason = held_reason(issue, held)
-            if reason is not None:
-                self._emit(
-                    "loop.skipped",
-                    {"external_id": issue.external_id, "title": issue.title, "reason": reason},
-                )
+            if (reason := held_reason(issue, held)) is not None:
+                named = {"external_id": issue.external_id, "title": issue.title}
+                self._emit("loop.skipped", {**named, "reason": reason})
         return [issue for issue in candidates if issue.external_id not in held]
 
     def _refuse_stale_checkout(self) -> None:
@@ -787,24 +785,27 @@ class BoardLoop:
         event trail (``loop.skipped`` with reasons) shows why each open issue
         waits. A live-held issue was already reported by :meth:`_filter_held`,
         and an interference-hold by ``pick``'s ``on_skip``; those stay theirs.
+        An issue this run started, or holds before a retry, is named too, so
+        none is left out without a word (issue #1213).
         """
         chosen_id = None if chosen is None else chosen.external_id
         for issue in issues:
-            if issue.external_id in self._started or issue.external_id in held:
+            key = issue.external_id
+            if key in held or key == chosen_id:
                 continue
-            if issue.external_id == chosen_id:
-                continue
-            reasons = slice_reasons(issue, issues)
-            if not reasons:
-                continue
-            self._emit(
-                "loop.skipped",
-                {
-                    "external_id": issue.external_id,
-                    "title": issue.title,
-                    "reason": reasons[0],
-                },
-            )
+            pickable = self._pickable(issue)
+            reasons = slice_reasons(issue, issues) if pickable else [self._unpicked_reason(issue)]
+            if reasons:
+                self._emit("loop.skipped", {"external_id": key, "title": issue.title, "reason": reasons[0]})
+
+    def _unpicked_reason(self, issue: BoardIssue) -> str:
+        """Why an issue this run started or holds for a retry is left out (issue #1213)."""
+        key = issue.external_id
+        if key not in self._started:
+            return retry_hold_reason(self._retry_at.get(key), self._round) or "held before a retry"
+        running = _issue_number(issue) in self._running_issues
+        attempts = self._failed_attempts.get(key)  # None: no attempt of it failed this run
+        return started_reason(running=running, attempts=attempts, reasons=self._failure_reasons.get(key, []))
 
     def _record_pick(
         self, chosen: BoardIssue, *, lane: str | None = None
@@ -882,14 +883,13 @@ class BoardLoop:
         what the issue may do next this run:
           - a transient reason — the engine's channel closed, a timeout, no
             change — releases the issue from ``_started`` for one retry after
-            :data:`RETRY_HOLD_LOOKS` looks, and a second failed attempt parks
-            the issue;
+            :data:`RETRY_HOLD_LOOKS` looks; a second failure parks it;
           - a reason a retry would only repeat — the message table, a failed
             verification, an issue another worker already started — parks the
             issue for this run at once with a ``loop.parked`` event naming the
             reason;
-          - anything else (no reason, a refusal) stays in ``_started`` as
-            before: never re-picked this run, with no park event.
+          - anything else (no reason, a refusal at the prepare step) stays in
+            ``_started``, and each look names it parked (issue #1213).
         Parking always keeps the issue in ``_started``, so it is never picked
         again in this run; only a fresh run may try it again. ``lane`` names
         the delivery's lane on both events when the failure came from a lane.
