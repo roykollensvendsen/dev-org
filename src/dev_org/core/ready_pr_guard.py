@@ -1,0 +1,48 @@
+"""A delivery never restarts a branch that a ready pull request holds (issue #1116).
+
+On 16 December the loop picked issue #1110 while its ready PR #1112 was open,
+kept the branch's work aside and restarted the delivery from main on the same
+branch. Before a delivery throws a branch's work away to start again from
+main, it asks GitHub whether an open, non-draft pull request is on that
+branch, and stops when one is.
+
+This module is pure policy over a contract: it asks the gateway only for its
+open pull requests, never how the gateway reads them (ADR-DEV-012).
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+#: The ``delivery.ended`` reason when a ready pull request holds the branch.
+READY_PR_HOLDS_BRANCH = "a ready PR already holds this branch"
+
+
+@runtime_checkable
+class OpenPrList(Protocol):
+    """What the guard needs from the gateway: the open pull requests."""
+
+    def list_open_prs(self) -> Sequence[Mapping[str, object]]:
+        """Open pull requests, each with ``branch`` and ``draft``."""
+        ...
+
+
+def ready_pr_on_branch(gateway: object, *, branch: str) -> str | None:
+    """The number of an open, non-draft pull request on ``branch``, or None.
+
+    None too when the gateway cannot list pull requests or the read fails:
+    the guard then leaves the delivery as it was before.
+    """
+    if not isinstance(gateway, OpenPrList):
+        return None
+    try:
+        prs = gateway.list_open_prs()
+    except OSError, RuntimeError, ValueError:
+        return None
+    for pr in prs:
+        if str(pr.get("branch") or "") == branch and not pr.get("draft"):
+            return str(pr.get("number") or "") or "?"
+    return None
