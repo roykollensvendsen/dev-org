@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import pathlib
+from typing import TYPE_CHECKING
 
 from dev_org import cli
 from dev_org.mcp import views
@@ -18,6 +19,9 @@ from dev_org.mcp.server import McpServer
 from dev_org.mcp.service import McpService
 from dev_org.policy.engine import PolicyEngine
 from dev_org.state.store import InMemoryStore
+
+if TYPE_CHECKING:
+    import pytest
 
 SCHEMA_PATH = pathlib.Path(cli.__file__).parent / "schemas" / "dev-org.view.v1.json"
 CLAIMS = {
@@ -78,6 +82,18 @@ def test_the_tool_returns_exactly_the_command_json(tmp_path: pathlib.Path) -> No
     assert ["show", "7", "--json"] in fake.calls
     tools = {tool["name"] for tool in server.list_tools_for(CLAIMS)}
     assert {view.tool for view in views.VIEWS.values()} <= tools
+
+
+def test_the_real_command_and_the_tool_print_one_document(capsys: pytest.CaptureFixture[str]) -> None:
+    """Without a stand-in, the tool returns what ``dev-org places --json`` prints."""
+    cli.main(["places", "--json"])
+    printed = json.loads(capsys.readouterr().out)
+    service = McpService(store=InMemoryStore(), policy=PolicyEngine(version="test", rules=[]))
+    document = McpServer(service=service).read_view(CLAIMS, "places")
+    assert printed["view"] == "places"
+    assert {k: v for k, v in document.items() if k != "read_at"} == {
+        k: v for k, v in printed.items() if k != "read_at"
+    }
 
 
 def test_a_subscribed_view_is_announced_when_it_changes(tmp_path: pathlib.Path) -> None:
