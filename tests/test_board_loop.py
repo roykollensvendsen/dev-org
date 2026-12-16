@@ -1510,6 +1510,8 @@ def test_a_closed_engine_connection_is_journaled_and_keeps_the_loop_running():
     assert {p["external_id"] for p in failed} == {"1", "2"}
     assert all("Connection closed" in str(p["error"]) for p in failed)
     assert not [k for k, _ in events if k == "loop.delivered"]  # never a false success
+    # Each failure names the attempt that follows and the count so far (DEL-R14).
+    assert all(p["follows"] == "attempt 2 follows, 1 of 3 failed" for p in failed)
 
 
 def test_run_once_journals_a_closed_engine_connection_and_does_not_propagate():

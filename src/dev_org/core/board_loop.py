@@ -98,7 +98,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.attempt_count import failures_after, pick_counts
+from dev_org.core.attempt_count import failures_after, follows_line, pick_counts
 from dev_org.core.board import (
     AttemptText,
     BoardIssue,
@@ -897,9 +897,9 @@ class BoardLoop:
         payload: dict[str, object] = self._failure_payload(chosen.external_id, error)
         if lane is not None:
             payload["lane"] = lane
-        self._emit("loop.failed", payload)
         reason = failure_reason(error)
         count = failures_after(self._failed_attempts.get(chosen.external_id, 0), reason)
+        self._emit("loop.failed", {**payload, "follows": follows_line(count)})  # DEL-R14
         self._failed_attempts[chosen.external_id] = count  # a stopped end is not counted (DEL-R14)
         if reason is not None:
             self._failure_reasons.setdefault(chosen.external_id, []).append(reason)
