@@ -16,6 +16,7 @@ dependencies = [
     "mcp>=2.3.0,<3",
     "pydantic>=2.10",
     "pyjwt>=2.15.1",
+    "textual>=1.0",
 ]
 
 [project.optional-dependencies]
