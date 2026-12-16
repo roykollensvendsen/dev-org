@@ -44,6 +44,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service
 from dev_org.core import board as board_core
+from dev_org.core.model_failures import model_call_lines
 from dev_org.core.work_view import STALE_AFTER
 from dev_org.core.work_view import WorkView as _WorkView
 
@@ -938,10 +939,8 @@ def health(args: argparse.Namespace) -> int:
     )
     sessions = _session_rows(rows, issues, live, now=now)
     merge = _merge_pass_heartbeat(now=now)
-    # The most recent refused delivery, read from the same trace the sessions
-    # come from (t-GH-615): a refused delivery journals its why and next step
-    # on the trace, and the health view surfaces the newest one so an operator
-    # who runs ``dev-org health`` after a quiet night sees the cause.
+    # The newest refused delivery (t-GH-615) and last night's failed and
+    # retried model calls per model (t-GH-835), read from the same trace.
     records = service._read_trace_records(service.CONFIG_DIR / "follow.jsonl")
     refusal = last_refusal(records, now=now)
     report = render(
@@ -957,7 +956,7 @@ def health(args: argparse.Namespace) -> int:
         merge=merge,
         refusal=refusal,
     )
-    for line in report:
+    for line in [*report, *model_call_lines(records, now=now)]:
         cli_shell.result(line)
     return int(cli_shell.Exit.OK)
 
