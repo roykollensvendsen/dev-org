@@ -186,7 +186,7 @@ def audit(source: AuditSource, *, now: float | None = None) -> list[AuditFinding
 
     findings: list[AuditFinding] = []
     findings.extend(_grammar_findings(open_issues))
-    findings.extend(_dead_hold_findings(open_holds, closed))
+    findings.extend(dead_hold_findings(open_holds, closed))
     findings.extend(_delivered_open_findings(open_issues, trace))
     findings.extend(_stale_pick_findings(open_issues, trace, live, now=moment))
     findings.extend(_reopened_dep_findings(open_issues, trace, closed))
@@ -238,7 +238,7 @@ def _declares_no_dependencies(issue: BoardIssue) -> bool:
     return "blocked by" not in body and not issue.dependencies
 
 
-def _dead_hold_findings(
+def dead_hold_findings(
     holds: list[OpenHold],
     closed: Collection[str],
 ) -> list[AuditFinding]:
@@ -247,7 +247,9 @@ def _dead_hold_findings(
     A delivery branch (``devorg/<n>-<slug>``, GIT-E8) declares the issue it
     serves; when that issue is closed the hold is dead — its work is either
     merged or abandoned, so nobody can touch the files it holds. The repair is
-    mechanical and safe: close the pull request and delete the branch.
+    mechanical and safe: close the pull request and delete the branch. The
+    merge pass reads the same rule for its drafts (issue #830), so a draft on
+    a closed issue is closed on the next pass, not only when an audit runs.
     """
     closed_numbers = set(closed)
     findings: list[AuditFinding] = []
@@ -576,5 +578,6 @@ __all__ = [
     "OpenHold",
     "TraceRow",
     "audit",
+    "dead_hold_findings",
     "repair",
 ]

@@ -53,6 +53,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
 from dev_org.core.branches import GENERATED_FILES
 from dev_org.core.branches import issue_number_from_branch as _issue_number_from_branch
 from dev_org.core.ci_rerun import rerun_setup_failure
+from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
 from dev_org.state import forms
@@ -942,7 +943,7 @@ class MergeService:
             return MergeDecision("disabled", "automatic merging is switched off")
         raw_prs = list(prs) if prs is not None else list(self._list_open_prs())
         open_prs = [_coerce_pr(raw) for raw in raw_prs]
-        open_prs = [pr for pr in open_prs if not pr.merged]
+        open_prs = drop_dead_drafts(self.gateway, [pr for pr in open_prs if not pr.merged], self._record)
 
         main_sha = self._main_sha(open_prs)
         merged_since = False

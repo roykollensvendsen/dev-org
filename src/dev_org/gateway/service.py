@@ -17,7 +17,7 @@ from dev_org.gateway.protocol import MergeAdapter, PartialReleaseAdapter
 from dev_org.policy.engine import MERGE
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
 
     from dev_org.gateway.protocol import BoardAdapter, GitPrAdapter
     from dev_org.policy.engine import PolicyEngine
@@ -252,6 +252,22 @@ class GatewayService:
         """
         adapter = self._release_adapter()
         return adapter.release_partial_pr(pr=pr, branch=branch, head_sha=head_sha, issue=issue)
+
+    def closed_issue_numbers(self, *, issues: Sequence[str]) -> set[str]:
+        """The named issues that are closed on the board (issue #830)."""
+        states = {issue: str(self.board.read_issue(issue).get("state") or "") for issue in issues}
+        return {issue for issue, state in states.items() if state.casefold() == "closed"}
+
+    def close_dead_hold(self, *, pr: str, branch: str) -> None:
+        """Close a draft on a closed issue and delete its branch (issue #830).
+
+        A pull request is an issue to the board, so closing it is a state
+        change. No partial tag is written: the work already reached main.
+        """
+        self.board.update_issue(pr, {"state": "closed"})
+        deleter = getattr(self._merge_adapter(), "delete_remote_branch", None)
+        if callable(deleter):
+            deleter(branch)
 
     def _merge_adapter(self) -> MergeAdapter:
         """The merge adapter, or the Git adapter when it also implements it."""
