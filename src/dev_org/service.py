@@ -56,8 +56,8 @@ from dev_org.core.board import (
     BoardIssue,
     dependency_states,
     eligible,
-    issues_held_by_open_prs,
     pick,
+    pr_claims,
     slice_reasons,
     wait_reasons,
 )
@@ -3000,7 +3000,7 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
     parsed = {str(issue["number"]): parse_issue(str(issue.get("body") or "")) for issue in issues}
     needed = {str(number) for form in parsed.values() for number in form.depends_on}
     closed = _closed_dependency_states(gh, repo, needed - open_numbers)
-    held_by_prs = issues_held_by_open_prs(_open_prs(gh, repo), branch_issue=_branch_issue_number)
+    held_by_prs, ready_by_prs = pr_claims(_open_prs(gh, repo), branch_issue=_branch_issue_number)
     result: list[BoardIssue] = []
     for issue in issues:
         number = str(issue["number"])
@@ -3017,6 +3017,7 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
                 title=str(issue["title"]),
                 labels=labels,
                 has_open_pr=number in held_by_prs,
+                has_ready_pr=number in ready_by_prs,
                 body=body,
                 dependencies=dependencies,
             )
@@ -3030,8 +3031,7 @@ def _open_prs(gh: str, repo: str) -> list[dict[str, object]]:
     Feeds the per-issue ``has_open_pr`` flag of ``_fetch_open_issues``: an
     issue is held by the open pull request on its own delivery branch and by
     any open pull request whose body says it closes the issue (issue #1011).
-    One combined call replaces the old per-issue ``gh pr list --head`` (an
-    N+1 that pushed a cold ``dev-org status`` to ~52 s, issue #527). Best
+    One call replaces the per-issue ``gh pr list --head`` N+1 (issue #527). Best
     effort: a failed read or unparsable answer yields no pull requests, so
     the flag reads false and the command the board backs never crashes.
     """
