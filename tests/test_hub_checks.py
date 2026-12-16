@@ -21,7 +21,10 @@ def _all_ok(monkeypatch: pytest.MonkeyPatch, **missing: doctor.Row) -> None:
 
 
 def _missing_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    _all_ok(monkeypatch, model=doctor.Row("model", "MISSING", KEY_GONE, fix="add ENGY_API_KEY=<sk-engy-...> to it"))
+    _all_ok(
+        monkeypatch,
+        model=doctor.Row("model", "MISSING", KEY_GONE, fix="add ENGY_API_KEY=<sk-engy-...> to it"),
+    )
 
 
 def test_missing_key_refused_by_doctor_and_loop_in_same_words(
@@ -37,7 +40,9 @@ def test_missing_key_refused_by_doctor_and_loop_in_same_words(
 
     events: list[tuple[str, dict[str, object]]] = []
     started: list[object] = []
-    deliver = hub_checks.guard(started.append, doctor.hub_missing, lambda kind, data: events.append((kind, data)))
+    deliver = hub_checks.guard(
+        started.append, doctor.hub_missing, lambda kind, data: events.append((kind, data))
+    )
     issue = argparse.Namespace(external_id="697")
     with pytest.raises(DeliveryRefusedError):
         deliver(issue)
@@ -54,7 +59,7 @@ def test_missing_key_refused_by_doctor_and_loop_in_same_words(
 def test_attempt_runs_when_hub_is_whole(monkeypatch: pytest.MonkeyPatch) -> None:
     _all_ok(monkeypatch)
     started: list[object] = []
-    deliver = hub_checks.guard(started.append, doctor.hub_missing, lambda kind, data: None)
+    deliver = hub_checks.guard(started.append, doctor.hub_missing, lambda _kind, _data: None)
     deliver("issue")
     assert started == ["issue"]
 
@@ -70,7 +75,7 @@ def test_start_with_failed_hub_check_starts_no_loop(
     _missing_key(monkeypatch)
     monkeypatch.setattr(work, "_disk_has_room", lambda: True)
     args = argparse.Namespace(dry_run=False, repo="o/r", loop=True)
-    monkeypatch.setattr(work.service, "_ensure_loop_labels", lambda repo: None)
+    monkeypatch.setattr(work.service, "_ensure_loop_labels", lambda _repo: None)
     built: list[object] = []
     monkeypatch.setattr(work.service, "BoardLoop", lambda **kw: built.append(kw))
     assert work.work(args) == 1
