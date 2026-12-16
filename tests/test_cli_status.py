@@ -22,7 +22,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org import cli, service
+from dev_org import cli, loop_control
 from dev_org.commands import next as next_cmd_module
 from dev_org.commands import status as status_module
 from dev_org.core.board import BoardIssue
@@ -139,7 +139,7 @@ def story_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "_in_flight",
         lambda issues, _store: {issue.external_id: issue for issue in issues if issue.external_id == "13"},
     )
-    monkeypatch.setattr(service, "STOP_MARKER", SimpleNamespace(exists=lambda: False))
+    monkeypatch.setattr(loop_control, "STOP_MARKER", SimpleNamespace(exists=lambda: False))
 
 
 def _run_status(capsys: pytest.CaptureFixture[str]) -> list[str]:
@@ -176,7 +176,7 @@ def test_a_stopped_loop_stands_in_front_of_the_count(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The operator chose it, so it stands in small letters: ``loop stopped:``."""
-    monkeypatch.setattr(service, "STOP_MARKER", SimpleNamespace(exists=lambda: True))
+    monkeypatch.setattr(loop_control, "STOP_MARKER", SimpleNamespace(exists=lambda: True))
     lines = _run_status(capsys)
     assert lines[0] == "loop stopped: 2 need you"
     assert "loop stopped" in "\n".join(lines)
@@ -208,7 +208,7 @@ def test_a_lost_log_is_named_before_the_count(
 
 def test_status_exits_zero_even_when_the_loop_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
     """CLI-R6: the code says what the command did, not whether the org is healthy."""
-    monkeypatch.setattr(service, "STOP_MARKER", SimpleNamespace(exists=lambda: True))
+    monkeypatch.setattr(loop_control, "STOP_MARKER", SimpleNamespace(exists=lambda: True))
     assert cli.main(["status"]) == 0
 
 
@@ -391,7 +391,7 @@ def test_next_when_the_loop_is_stopped_says_when_it_would_start(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A stopped loop picks when the loop starts again, not at the next look."""
-    monkeypatch.setattr(service, "STOP_MARKER", SimpleNamespace(exists=lambda: True))
+    monkeypatch.setattr(loop_control, "STOP_MARKER", SimpleNamespace(exists=lambda: True))
     lines = _run_next(capsys)
     assert "  when: when the loop starts again" in lines
 
