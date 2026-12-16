@@ -138,7 +138,9 @@ _STRING_FIELDS = frozenset(
 )
 
 #: Payload fields that hold text or null when it cannot be learned.
-_STRING_OR_NONE_FIELDS = frozenset({"resumes", "next", "read_first", "was", "now", "request_id", "provider"})
+_STRING_OR_NONE_FIELDS = frozenset(
+    {"resumes", "next", "read_first", "was", "now", "request_id", "provider", "status"}
+)
 
 #: Payload fields that hold a list of strings.
 _LIST_OF_STR_FIELDS = frozenset({"files", "failed", "labels", "change"})
@@ -147,7 +149,7 @@ _LIST_OF_STR_FIELDS = frozenset({"files", "failed", "labels", "change"})
 _LIST_OF_INT_FIELDS = frozenset({"waiting", "held_by", "running", "runs_on"})
 
 #: Payload fields that hold a boolean, or null when unknown.
-_BOOL_OR_NONE_FIELDS = frozenset({"draft", "engine_alive"})
+_BOOL_OR_NONE_FIELDS = frozenset({"draft", "engine_alive", "gave_up"})
 
 #: How long the log may go without an event before the loop repeats ``idle`` (LOG-R7).
 IDLE_REPEAT_S = 600
@@ -165,6 +167,7 @@ CLAIMED_FIELDS: dict[str, tuple[str, ...]] = {
     # The model, provider, token counts and request id are the provider's
     # reply; latency and tokens per second are dev-org's own clock (LOG-R24).
     "session.usage": ("model", "provider", "tokens_in", "tokens_out", "request_id"),
+    "session.engine_error": ("error",),  # the provider's own words (LOG-R25)
 }
 
 #: The one event whose fact is the engine's own report (LOG-R6).
