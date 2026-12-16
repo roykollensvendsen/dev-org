@@ -192,9 +192,9 @@ OpenCode engine work on it in a fresh working copy, and turns the result into
 a real PR. Use it when an issue is ready and you want it delivered end to end.
 A real run opens a PR; `--dry-run` makes every check the real run makes,
 gives its verdict (`would be refused` when the real run would refuse), and
-opens and writes nothing:
+opens and writes nothing. Its verdict depends on the live board and the
+hub's keys, so the line below is the shape of a clear answer:
 
-<!-- not run: the dry run reads the live board and the hub's keys -->
 ```console
 $ dev-org deliver --issue 77 --dry-run
 dev-org deliver: would deliver GH-77 on roykollensvendsen/dev-org (dry run, no PR)
@@ -236,6 +236,9 @@ The dry run reads the board and names the next issue (`would deliver #N
 [title]`) when the board is reachable, so an operator checks the intended
 order before starting the loop; without board access (no token) it says so
 plainly. The exact number and title depend on the board at that moment.
+Before it reads the board it makes the checks a real start makes; when one
+of them would stop the loop, it gives that reason as `would be refused`,
+ends with `nothing was started`, and exits as the real start would.
 
 `dev-org ready-check <n>` reports why an issue is not ready for the loop
 to pick, listing every gate it fails: its `prio:N` priority, the `ready`
