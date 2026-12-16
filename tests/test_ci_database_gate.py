@@ -23,8 +23,13 @@ def _checks_job() -> str:
 
 
 def test_the_checks_job_provides_a_postgresql_16_service() -> None:
-    """The database tests have a real server, not a skip."""
-    assert "image: postgres:16" in _checks_job()
+    """The database tests have a real server, not a skip.
+
+    The image is the official postgres:16, pulled either from Docker Hub
+    or through Google's mirror of it (Docker Hub rate-limited the runners
+    on 16 December 2026).
+    """
+    assert re.search(r"^\s+image: (mirror\.gcr\.io/library/)?postgres:16$", _checks_job(), re.MULTILINE)
 
 
 def test_the_checks_job_installs_from_the_committed_lock() -> None:

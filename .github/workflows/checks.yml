@@ -285,7 +285,11 @@ jobs:
       # broken or unreachable server fails the run instead of the tests
       # silently skipping themselves.
       postgres:
-        image: postgres:16
+        # Pulled through Google's public mirror of Docker Hub's official
+        # images: on 16 December 2026 Docker Hub answered GitHub's runners
+        # with 429 Too Many Requests and every test job failed in setup.
+        # The image is the same official postgres:16.
+        image: mirror.gcr.io/library/postgres:16
         env:
           POSTGRES_PASSWORD: devorg
           POSTGRES_DB: devorg
@@ -318,7 +322,7 @@ jobs:
         # container is the only postgres:16 container on this runner; without
         # its name the backup tests would skip even though the database is up.
         run: |
-          name=$(docker ps --filter "ancestor=postgres:16" --format '{{.Names}}' | head -n 1)
+          name=$(docker ps --filter "ancestor=mirror.gcr.io/library/postgres:16" --format '{{.Names}}' | head -n 1)
           if [ -z "$name" ]; then
             echo "::error::the postgres:16 service container was not found"
             exit 1
