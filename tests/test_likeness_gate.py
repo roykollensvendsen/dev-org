@@ -29,6 +29,7 @@ class FakeGitHub:
     def __init__(self) -> None:
         self.prs: dict[str, dict[str, object]] = {}
         self.files: dict[str, list[str]] = {}
+        self.patches: dict[str, dict[str, str]] = {}
         self.calls: list[tuple[str, str]] = []
 
     def add(self, number: str, files: list[str], *, labels: tuple[str, ...] = (), head: str = "a1") -> None:
@@ -49,6 +50,18 @@ class FakeGitHub:
 
     def pr_files(self, *, pr: str) -> list[str]:
         return self.files[pr]
+
+    def pr_file_changes(self, *, pr: str) -> list[dict[str, str]]:
+        patches = self.patches.get(pr, {})
+        return [
+            {
+                "filename": name,
+                "status": "modified",
+                "patch": patches.get(name, f"@@ -1 +1 @@\n+{name}"),
+                "sha": "",
+            }
+            for name in self.files[pr]
+        ]
 
     def arm_auto_merge(self, *, pr: str, actor: str, context: object) -> None:
         del actor, context
@@ -110,7 +123,8 @@ def test_push_after_label_takes_it_off_and_holds_the_pr(tmp_path: Path) -> None:
     events: list[tuple[str, dict[str, object]]] = []
     hold_for_likeness(github.list_open_prs(), github, lambda e, p: events.append((e, p)), state)
 
-    github.prs["30"]["head_sha"] = "b2"  # a new push to the branch
+    github.prs["30"]["head_sha"] = "b2"  # a new push to the branch that changes the screen file
+    github.patches["30"] = {"src/dev_org/tui/app.py": "@@ -1 +1 @@\n+a different screen"}
     assert _pass(github, state, events) == "31"
 
     assert ("unlabel", "30") in github.calls
@@ -127,10 +141,82 @@ def test_armed_view_pr_losing_its_label_is_disarmed(tmp_path: Path) -> None:
     hold_for_likeness(github.list_open_prs(), github, None, state)
     github.prs["40"].update(head_sha="b2", auto_merge_armed=True)
 
+    github.files["40"] = ["src/dev_org/tui/app.py", "src/dev_org/tui/board.py"]  # the push adds a screen file
+
     held = hold_for_likeness(github.list_open_prs(), github, None, state)
 
     assert ("disarm", "40") in github.calls
     assert held[0]["auto_merge_armed"] is False
+
+
+def test_rebase_that_only_brings_in_main_keeps_the_label(tmp_path: Path) -> None:
+    """Issue #1260: a rebase whose own view diff is unchanged keeps likeness:ok."""
+    shot = "docs/design/tui-demo/shots/real/board.svg"
+    github = FakeGitHub()
+    github.add("70", ["src/dev_org/tui/app.py", shot], labels=(LIKENESS_LABEL,), head="a1")
+    github.patches["70"] = {"src/dev_org/tui/app.py": "@@ -10,2 +10,3 @@ def view\n+row"}
+    state = tmp_path / "likeness.json"
+    events: list[tuple[str, dict[str, object]]] = []
+    hold_for_likeness(github.list_open_prs(), github, lambda e, p: events.append((e, p)), state)
+
+    # The loop rebases onto main: a test file from main comes along, and the
+    # same change to the view now sits lower in the file.
+    github.prs["70"]["head_sha"] = "b2"
+    github.patches["70"] = {"src/dev_org/tui/app.py": "@@ -14,2 +14,3 @@ def view\n+row"}
+    assert _pass(github, state, events) == "70"
+
+    assert ("unlabel", "70") not in github.calls
+    assert LIKENESS_LABEL in github.prs["70"]["labels"]  # type: ignore[operator]
+    assert ("merge.likeness_kept_on_rebase", {"pr": "70", "from_sha": "a1", "to_sha": "b2"}) in events
+    assert not [
+        event for event, _ in events if event in {"merge.likeness_withdrawn", "merge.waits_for_likeness"}
+    ]
+
+
+def test_push_changing_a_screenshot_takes_the_label_off(tmp_path: Path) -> None:
+    shot = "docs/design/tui-demo/shots/real/board.png"
+    github = FakeGitHub()
+    github.add("80", ["src/dev_org/tui/app.py", shot], labels=(LIKENESS_LABEL,), head="a1")
+    github.patches["80"] = {shot: ""}  # a binary screenshot: no patch, named by its blob
+    state = tmp_path / "likeness.json"
+    events: list[tuple[str, dict[str, object]]] = []
+    original = github.pr_file_changes
+
+    def with_blob(*, pr: str) -> list[dict[str, str]]:
+        changes = original(pr=pr)
+        for change in changes:
+            if change["filename"] == shot:
+                change["sha"] = str(github.prs[pr]["head_sha"])  # the shot's content follows the push
+        return changes
+
+    github.pr_file_changes = with_blob  # type: ignore[method-assign]
+    hold_for_likeness(github.list_open_prs(), github, lambda e, p: events.append((e, p)), state)
+
+    github.prs["80"]["head_sha"] = "b2"
+    assert _pass(github, state, events) is None
+
+    assert ("unlabel", "80") in github.calls
+    assert ("merge.likeness_withdrawn", {"pr": "80", "head_sha": "b2"}) in events
+    assert not [event for event, _ in events if event == "merge.likeness_kept_on_rebase"]
+
+
+def test_unreadable_diff_after_a_push_takes_the_label_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    github = FakeGitHub()
+    github.add("90", ["src/dev_org/tui/app.py"], labels=(LIKENESS_LABEL,), head="a1")
+    state = tmp_path / "likeness.json"
+    hold_for_likeness(github.list_open_prs(), github, None, state)
+
+    def refuse(*, pr: str) -> list[dict[str, str]]:
+        raise RuntimeError(pr)
+
+    monkeypatch.setattr(github, "pr_file_changes", refuse)
+    github.prs["90"]["head_sha"] = "b2"
+    held = hold_for_likeness(github.list_open_prs(), github, None, state)
+
+    assert ("unlabel", "90") in github.calls
+    assert held[0]["needs_human"] is True
 
 
 def test_pr_touching_no_view_file_merges_as_before(tmp_path: Path) -> None:
