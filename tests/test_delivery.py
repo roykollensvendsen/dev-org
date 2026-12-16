@@ -354,7 +354,7 @@ def test_an_unfinished_edit_on_an_existing_branch_is_preserved_not_erased(
     The follow-up review reproduced the loss: on an existing delivery
     branch a tracked edit survived the checkout of main, was erased by the
     hard reset to origin/main, and the later guard passed. With an origin
-    configured, a retry must refuse the delivery and keep the edit.
+    configured, a retry must keep the edit in a stash before the reset.
     """
     origin = tmp_path.parent / "origin176.git"
     _git(workspace, "clone", "--bare", str(workspace), str(origin))
@@ -368,10 +368,10 @@ def test_an_unfinished_edit_on_an_existing_branch_is_preserved_not_erased(
     (workspace / "docs" / "README.md").write_text("Docs root.\nOperator edit.\nuncommitted\n")
 
     runner, _ = _make_runner(workspace)
-    with pytest.raises(DeliveryError, match="aborted"):
-        runner._ensure_clean_workspace("devorg-t-GH-166-fix")  # noqa: SLF001 - the test targets this exact private prep step
+    runner._ensure_clean_workspace("devorg-t-GH-166-fix")  # noqa: SLF001 - the test targets this exact private prep step
 
-    # The uncommitted edit survived the refused retry.
+    # The uncommitted edit was kept in a stash before any reset (issue #1103).
+    _git(workspace, "stash", "apply", "stash@{0}")
     assert "uncommitted" in (workspace / "docs" / "README.md").read_text()
     _git(workspace, "reset", "--hard", "main")
     _git(workspace, "checkout", "main")
@@ -905,34 +905,22 @@ def test_a_delivery_commits_the_engines_uncommitted_work(workspace: pathlib.Path
     assert "Deliver" in log.stdout
 
 
-def test_a_delivery_refuses_to_overwrite_aborted_work_on_the_branch(
+def test_a_delivery_keeps_aborted_work_on_the_branch_and_goes_on(
     workspace: pathlib.Path,
 ) -> None:
-    """Uncommitted work from an aborted delivery stops the delivery.
+    """Uncommitted work from an aborted delivery is kept, never overwritten.
 
-    Starting a fresh session over uncommitted work would silently overwrite
-    it. The runner checks the worktree before the engine starts, stops with a
-    concrete message naming the branch and the choice (resume or discard),
-    and opens nothing (issues #119/#121).
+    A refusal here repeated on every attempt (issue #1103), so the runner now
+    stashes the work under the issue and time, cleans the tree, and goes on.
     """
-    runner, git = _make_runner(workspace)
-    # First delivery creates the branch with work committed.
+    runner, _ = _make_runner(workspace)
+    runner.deliver(external_id="GH-77")
+    (workspace / "docs" / "aborted.md").write_text("left by an aborted delivery\n")
+    _git(workspace, "add", "docs/aborted.md")
+
     runner.deliver(external_id="GH-77")
 
-    # Simulate an aborted delivery: the branch now carries uncommitted work.
-    (workspace / "docs" / "aborted.md").write_text("left by an aborted delivery\n")
-    subprocess.run(
-        ["git", "add", "docs/aborted.md"],
-        cwd=workspace,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-
-    with pytest.raises(DeliveryError, match="uncommitted work from an aborted delivery"):
-        runner.deliver(external_id="GH-77")
-
-    assert len(git.prs) == 1  # the first delivery's PR only; no second was opened
+    assert "kept aborted work of GH-77" in _git_out(workspace, "stash", "list")
 
 
 def test_the_acp_adapter_sends_the_commit_convention_in_its_mandate() -> None:
@@ -2795,9 +2783,9 @@ def test_the_aborted_work_guard_still_refuses_live_work(tmp_path: pathlib.Path) 
     """t-GH-459 AC4: the guard never erases live work, only preserved work is reused.
 
     A preserved stash lives in the stash, not as working-tree dirt, so it never
-    triggers the guard. Genuine live work left in an existing worktree is still
-    refused: the guard stops the delivery rather than starting a fresh session
-    over it and silently erasing a live session's or a person's edits.
+    triggers the guard. Real uncommitted work left in an existing worktree is
+    kept in its own stash before the fresh session starts (issue #1103), so a
+    person's edits are never erased.
     """
     workspace, worktrees_root = _worktree_repo(tmp_path)
     git = FakeGit()
@@ -2815,7 +2803,7 @@ def test_the_aborted_work_guard_still_refuses_live_work(tmp_path: pathlib.Path) 
     assert result["pr"] == "PR-1"
 
     # A live session left real uncommitted work in its own worktree (nothing a
-    # stash ever held). Starting a fresh delivery over it must refuse.
+    # stash ever held). A fresh delivery keeps it before it starts.
     (worktrees_root / branch / "docs" / "live-edit.md").write_text("live uncommitted\n")
     _git(worktrees_root / branch, "add", "docs/live-edit.md")
 
@@ -2826,10 +2814,9 @@ def test_the_aborted_work_guard_still_refuses_live_work(tmp_path: pathlib.Path) 
         engine_budget_s=30,
         worktrees_root=worktrees_root,
     )
-    with pytest.raises(DeliveryError, match="uncommitted work from an aborted delivery"):
-        second.deliver(external_id="GH-913")
-    # The live edit survived the refused retry, untouched.
-    assert (worktrees_root / branch / "docs" / "live-edit.md").exists()
+    second.deliver(external_id="GH-913")
+    # The edit is kept in a stash, never erased and never replayed (issue #1103).
+    assert "kept aborted work of GH-913" in _git_out(workspace, "stash", "list")
 
 
 def test_preserve_and_reuse_are_written_to_the_follow_trace(tmp_path: pathlib.Path) -> None:

@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
-from dev_org.core import draft_end, draft_retry, keep, retry_failures
+from dev_org.core import aborted_work, draft_end, draft_retry, keep, retry_failures
 from dev_org.core import processes as proc
 from dev_org.core.comments import render_done_comment
 from dev_org.core.junit_results import junit_result_for
@@ -1280,12 +1280,13 @@ class DeliveryRunner:
         self._issue_number = _issue_number(external_id)
 
         branch = self._branch_for(task, issue)
-        # The unfinished-work guard runs inside _ensure_clean_workspace,
-        # before any checkout or reset (issue #176). Any now-preserved work
-        # of an earlier aborted attempt is reapplied into the fresh tree after
-        # the guard, so the next attempt builds on it instead of starting from
-        # origin/main (t-GH-459, the progress requirements).
-        self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)
+        # Aborted work is kept before any checkout (issue #1103); preserved work is reapplied (t-GH-459).
+        try:
+            self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)
+        except DeliveryError as error:  # a stop before the engine still ends in the trace (issue #1103)
+            reason, step = str(error), "prepare"
+            self._emit_delivery_ended(external_id, reason=reason, step=step, pr=None, attempt=attempt)
+            raise
         # A kept draft is continued (issue #942), closed when the branch restarted from main (issue #945).
         ids = (task.id, attempt.id, external_id)
         if self._started_fresh_after_conflict:
@@ -2615,24 +2616,18 @@ class DeliveryRunner:
         return None
 
     def _check_no_aborted_work(self, branch: str) -> None:
-        """Refuse to start a fresh delivery over uncommitted work on the branch.
+        """Keep an aborted delivery's uncommitted work in a stash, clean the tree, go on.
 
-        An aborted delivery leaves work uncommitted in the tree. Starting a
-        new session over it would silently overwrite or confuse it, so the
-        delivery stops with a concrete message naming the branch and the
-        choice (resume and finish the work, or discard the branch) instead.
+        A refusal here repeated on every attempt (issue #1103), so the work is
+        stashed under the issue and time and the trace names how to restore it.
         """
-        status = self._git("status", "--porcelain").strip()
-        if not status:
-            return
-        files = [line.split()[-1] if line.split() else line for line in status.splitlines() if line.strip()]
-        listing = ", ".join(files[:10])
-        message = (
-            f"branch {branch} has uncommitted work from an aborted delivery "
-            f"({listing}); refusing to start a fresh session over it. Resume "
-            "and finish the work, or discard the branch, then retry."
-        )
-        raise DeliveryError(message)
+        attempt: Attempt | None = getattr(self, "_attempt", None)
+        task_id, attempt_id = (attempt.task_id, attempt.id) if attempt else ("", "")
+        issue = task_id.removeprefix("t-") or branch
+        where = {"branch": branch, "issue": issue}
+        kept = aborted_work.keep(self._git, workspace=self.workspace, error=DeliveryError, **where)
+        if kept is not None:
+            self._emit(aborted_work.kept_event(kept, task_id=task_id, attempt_id=attempt_id, **where))
 
     def _rebase_onto_main(self, *, branch: str) -> None:
         """Rebase the working branch on the latest main before opening the PR.
