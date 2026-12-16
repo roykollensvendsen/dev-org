@@ -23,6 +23,10 @@ prose only warns, since how plain a sentence is stays a judgement:
     python scripts/check_pr_body.py --file body.md
     PR_BODY="$(cat body.md)" python scripts/check_pr_body.py
     python scripts/check_pr_body.py --warn-only --file body.md
+
+When the issue holds a ``## Decisions`` section, pass its body with
+``--issue-file issue.md`` (or ``ISSUE_BODY``): the PR must then say
+``Decisions kept: <the decision>`` once for each line (issue #1135).
 """
 
 from __future__ import annotations
@@ -52,6 +56,7 @@ OPTIONAL_AFTER = {
 STATUS_LINES = ("Status:", "Needs you:", "Written by dev-org")
 ISSUE_LINE = re.compile(r"^(?:(?:Closes|Part of) #\d+|No issue: \S.*)$")
 MADE_BY = re.compile(r"^(?:- ?)?Made by: \S.*$")
+DECISIONS_KEPT = re.compile(r"^\s*(?:[-*] ?)?Decisions kept: (\S.*)$")
 INTENT_MAX_WORDS = 120
 
 #: The marks a tool leaves when it signs its own work. The provenance of a
@@ -254,11 +259,34 @@ def broken_lines(body: str) -> list[str]:
     return found
 
 
-def faults(body: str) -> tuple[list[str], list[str]]:
+def _decision_lines(issue_body: str) -> list[str]:
+    """The issue's ``## Decisions`` lines, without their list marker."""
+    lines: list[str] = []
+    inside = False
+    for raw in issue_body.replace("\r\n", "\n").splitlines():
+        stripped = raw.strip()
+        if stripped.startswith("## "):
+            inside = stripped == "## Decisions"
+        elif inside and stripped:
+            lines.append(stripped.removeprefix("- ").removeprefix("* ").strip())
+    return lines
+
+
+def decisions_faults(body: str, issue_body: str) -> list[str]:
+    """A fault for each of the issue's decisions the PR does not say it kept (issue #1135)."""
+    kept = [match.group(1) for match in map(DECISIONS_KEPT.match, body.splitlines()) if match]
+    return [
+        f"no 'Decisions kept: {decision}' line, though the issue decided it"
+        for decision in _decision_lines(issue_body)
+        if not any(decision in line for line in kept)
+    ]
+
+
+def faults(body: str, issue_body: str = "") -> tuple[list[str], list[str]]:
     """What blocks this body, and what only warns."""
     body = body.replace("\r\n", "\n")
     found = headings(body)
-    blocking = _intent_faults(body, found) + _order_faults(found)
+    blocking = _intent_faults(body, found) + _order_faults(found) + decisions_faults(body, issue_body)
     if "## Risk" in found:
         blocking.append("the heading '## Risk' is not part of the layout (GIT-R13 dropped it)")
     lines = [line.strip() for line in body.splitlines()]
@@ -287,7 +315,11 @@ def main(argv: list[str] | None = None) -> int:
         body = pathlib.Path(args[args.index("--file") + 1]).read_text(encoding="utf-8")
     else:
         body = os.environ.get("PR_BODY", "")
-    blocking, warnings = faults(body)
+    if "--issue-file" in args:
+        issue_body = pathlib.Path(args[args.index("--issue-file") + 1]).read_text(encoding="utf-8")
+    else:
+        issue_body = os.environ.get("ISSUE_BODY", "")
+    blocking, warnings = faults(body, issue_body)
     for fault in blocking:
         print(f"fault: {fault}")  # noqa: T201
     for warning in warnings:

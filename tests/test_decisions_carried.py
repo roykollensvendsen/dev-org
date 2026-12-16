@@ -6,7 +6,10 @@ Textual, and its slice #956 kept the demo's look but dropped "on Textual".
 
 from __future__ import annotations
 
+import importlib
 import inspect
+import pathlib
+import sys
 from datetime import UTC, datetime
 
 from dev_org.agents.acp_adapter import AcpAdapter
@@ -22,6 +25,12 @@ from dev_org.core.decisions_carried import (
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.split.proposal import SplitPart
 from dev_org.core.split.render import render_slice_body
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+check_pr_body = importlib.import_module("check_pr_body")
+#: The same good body the check's own tests use.
+GOOD: str = importlib.import_module("test_check_pr_body").GOOD
 
 ON_TEXTUAL = "- The terminal view is built on Textual, over the same view models as the JSON (ADR-DEV-030)."
 LOOKS_LIKE_DEMO = "- It looks and behaves like the demo the owner approved."
@@ -134,6 +143,22 @@ def test_both_engines_build_their_brief_with_the_decisions_first() -> None:
 
 def test_a_brief_without_decisions_is_unchanged() -> None:
     assert decided_first("## Why\n\nPlain.\n") == "## Why\n\nPlain.\n"
+
+
+def test_the_pr_body_check_refuses_a_pr_that_does_not_keep_the_decisions(tmp_path: pathlib.Path) -> None:
+    """Slice #956's PR is refused until it says it kept each decision."""
+    pr = GOOD.replace("Closes #11", "Closes #956")
+    blocking, _ = check_pr_body.faults(pr, SLICE_956)
+    assert any("Decisions kept" in fault and "demo" in fault for fault in blocking)
+
+    kept = pr.replace("- Made by:", f"- Decisions kept: {LOOKS_LIKE_DEMO.removeprefix('- ')}\n- Made by:")
+    assert check_pr_body.faults(kept, SLICE_956) == check_pr_body.faults(kept)
+    assert not any("Decisions kept" in fault for fault in check_pr_body.faults(kept, SLICE_956)[0])
+
+    (tmp_path / "pr.md").write_text(pr, encoding="utf-8")
+    (tmp_path / "issue.md").write_text(SLICE_956, encoding="utf-8")
+    args = ["--file", str(tmp_path / "pr.md"), "--issue-file", str(tmp_path / "issue.md")]
+    assert check_pr_body.main(args) == 1
 
 
 def test_a_split_without_decisions_writes_no_section() -> None:
