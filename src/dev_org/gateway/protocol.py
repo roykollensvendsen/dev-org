@@ -134,7 +134,3 @@ class MergeAdapter(Protocol):
     def main_head_sha(self) -> str:
         """The current head of the base branch."""
         ...
-
-    def merge_pr(self, *, pr: str, actor: str) -> str:
-        """Merge one PR by rebase now; answers the base head afterwards."""
-        ...
