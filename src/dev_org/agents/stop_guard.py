@@ -1,0 +1,123 @@
+"""Keep a Claude Code delivery going until its criteria are proven (issue #1145).
+
+On 16 December most drafts were not out of time: Claude Code ended its own
+session after one step and reported the issue as only partly done, with most
+of its budget left. The ``Stop`` hook here (the Agent SDK's hook that runs
+when the model tries to end its turn) sends the engine on while a criterion
+has no evidence in ``.devorg/report.json``, more than five minutes are left,
+and the last stretch of work added a commit. Otherwise the session may end.
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import re
+import time
+from typing import TYPE_CHECKING, Final
+
+from claude_agent_sdk import HookMatcher
+
+from dev_org.agents.protocol import EngineError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from claude_agent_sdk.types import HookContext, HookEvent, HookInput, HookJSONOutput
+
+#: Below this much engine time left, a stop is always allowed: finishing the
+#: report and leaving a clean tree matters more than one more step.
+MIN_LEFT_S: Final = 300.0
+
+#: An acceptance criterion's line in an issue body: ``- [ ] 1. ...``.
+_CRITERION = re.compile(r"^\s*[-*]\s*\[[ xX]\]\s*(\d+)\.", re.MULTILINE)
+
+#: The engine budget as the delivery writes it: ``1289s``.
+_BUDGET = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*s\s*$")
+
+
+def criteria_numbers(mandate: str) -> list[str]:
+    """The numbers of the acceptance criteria the mandate lists, in order."""
+    return list(dict.fromkeys(_CRITERION.findall(mandate)))
+
+
+def budget_seconds(budget: str) -> float | None:
+    """The engine's time in seconds from a budget such as ``1289s``, or None."""
+    match = _BUDGET.match(budget)
+    return float(match.group(1)) if match else None
+
+
+def open_criteria(workspace: str, numbers: list[str]) -> list[str]:
+    """The criteria with no evidence in the workspace's report (all, without one)."""
+    try:
+        report = json.loads((pathlib.Path(workspace) / ".devorg" / "report.json").read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return list(numbers)
+    criteria = report.get("criteria") if isinstance(report, dict) else None
+    if not isinstance(criteria, dict):
+        return list(numbers)
+    return [n for n in numbers if not (isinstance(criteria.get(n), str) and criteria[n].strip())]
+
+
+class StopGuard:
+    """Decide whether one delivery session may end its turn.
+
+    The guard remembers the head commit at the last stop (or at the start).
+    A stop that added no commit since then is allowed, so an engine that is
+    truly stuck is never held in a loop.
+    """
+
+    def __init__(
+        self, *, workspace: str, criteria: list[str], deadline: float | None, head: Callable[[str], str]
+    ) -> None:
+        """Hold the delivery's facts; ``deadline`` is on :func:`time.monotonic`'s clock."""
+        self.workspace = workspace
+        self.criteria = criteria
+        self.deadline = deadline
+        self.head = head
+        self.last_head = self._head()
+
+    @classmethod
+    def for_delivery(
+        cls, *, mandate: str, budget: str, workspace: str, head: Callable[[str], str]
+    ) -> StopGuard:
+        """The guard for one delivery, read from its mandate and budget."""
+        seconds = budget_seconds(budget)
+        deadline = None if seconds is None else time.monotonic() + seconds
+        return cls(workspace=workspace, criteria=criteria_numbers(mandate), deadline=deadline, head=head)
+
+    def _head(self) -> str:
+        """The workspace's head commit, or an empty string when it cannot be read."""
+        try:
+            return self.head(self.workspace)
+        except EngineError, OSError:  # an unreadable head only lets the session end
+            return ""
+
+    def block_reason(self) -> str | None:
+        """Why the stop is blocked, or None when the session may end."""
+        head, previous = self._head(), self.last_head
+        self.last_head = head
+        if not self.criteria or self.deadline is None or head == previous:
+            return None
+        left = self.deadline - time.monotonic()
+        missing = open_criteria(self.workspace, self.criteria)
+        if not missing or left <= MIN_LEFT_S:
+            return None
+        return (
+            f"Acceptance criteria {', '.join(missing)} still have no evidence in "
+            f"`.devorg/report.json`, and about {int(left // 60)} minutes are left. "
+            "The whole issue is the goal of this session: take the next open "
+            "criterion, commit each small step, and update the report as each "
+            "criterion is proven."
+        )
+
+    async def on_stop(
+        self, _input: HookInput, _tool_use_id: str | None, _context: HookContext
+    ) -> HookJSONOutput:
+        """The ``Stop`` hook: block with the reason, or let the session end."""
+        reason = self.block_reason()
+        return {} if reason is None else {"decision": "block", "reason": reason}
+
+    def hooks(self) -> dict[HookEvent, list[HookMatcher]]:
+        """The SDK hook table that runs this guard on every stop."""
+        return {"Stop": [HookMatcher(hooks=[self.on_stop])]}
