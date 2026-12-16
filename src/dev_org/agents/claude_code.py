@@ -40,16 +40,18 @@ from claude_agent_sdk import (
     ResultMessage,
     get_session_messages,
 )
-from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
 from dev_org.agents.brief import MECHANICAL_FAULTS_RULE
 from dev_org.agents.claude_stderr import StderrTail
+from dev_org.agents.credential_guard import RefusalCounter
 from dev_org.agents.protocol import Capabilities, EngineError
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE, is_whole_suite_run
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
+
+    from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
     from dev_org.state.models import Attempt, Checkpoint, Task
 
@@ -111,11 +113,6 @@ class _WindowSpend:
     usd: float
 
 
-#: A credential file read a delivery must refuse, when the model still tried after
-#: the permission denial (t-GH-284). Explains *which* file so an operator can act.
-_CREDENTIAL_REFUSAL = "refused: a delivery must not read a credential file ("
-
-
 class _DeliveryClient(Protocol):
     """What a delivery turn needs from the SDK client (t-GH-284).
 
@@ -159,7 +156,7 @@ class ClaudeCodeAdapter:
     what was secured.
     """
 
-    def __init__(  # noqa: PLR0913 - the command/version pair plus the six delivery policy bindings
+    def __init__(  # noqa: PLR0913 - the command/version pair plus the seven delivery policy bindings
         self,
         *,
         command: str = "claude",
@@ -169,6 +166,7 @@ class ClaudeCodeAdapter:
         window_s: int = CLAUDE_CODE_WINDOW,
         client_factory: Callable[[ClaudeAgentOptions], _DeliveryClient] | None = None,
         now: Callable[[], datetime] | None = None,
+        trace_path: pathlib.Path | None = None,
     ) -> None:
         """Bind the adapter to the Claude Code command and the pinned version.
 
@@ -179,7 +177,7 @@ class ClaudeCodeAdapter:
         window's spend reaches the budget. ``client_factory`` is the SDK client used
         for a delivery turn — injected under test with a stand-in for the real
         ``ClaudeSDKClient``. ``now`` is the adapter's one clock, so the window is
-        deterministic under test.
+        deterministic under test. ``trace_path`` is where a credential refusal is written.
         """
         self.command = command
         self.version = version
@@ -189,6 +187,8 @@ class ClaudeCodeAdapter:
         self.client_factory = client_factory or ClaudeSDKClient
         self.stderr_tail = StderrTail()  # the turn's last error lines (t-GH-1057)
         self._now = now if now is not None else lambda: datetime.now(UTC)
+        self.trace_path = trace_path
+        self.refusals = RefusalCounter(self._reads_credential, trace_path=trace_path)
 
     # -- capability report ----------------------------------------------
 
@@ -387,6 +387,9 @@ class ClaudeCodeAdapter:
         credential read (t-GH-284), and records the window spend (section 4.1).
         """
         self._refuse_if_window_spent()
+        self.refusals = RefusalCounter(  # one count per delivery (t-GH-1144)
+            self._reads_credential, trace_path=self.trace_path, task_id=task.id, attempt_id=attempt.id
+        )
         prior, transcript = attempt.engine_session_id, None
         prompt = self._delivery_prompt(task=task, mandate=mandate, budget=budget, workspace=workspace)
         if prior is not None:  # a used id is resumed, never restarted (t-GH-1066)
@@ -418,15 +421,11 @@ class ClaudeCodeAdapter:
 
         Every tool call is allowed so the delivery never stops on a routine
         permission question (AC2); only a call that reads a credential file is
-        denied, ``PermissionResultDeny``, so the model cannot open a subscription
-        key or the GitHub App key even if the mandate ever asked it to.
+        denied, with the reason told to the engine so it can work another way.
+        A second refusal interrupts the turn (t-GH-1144).
         """
         del _ctx  # the callback's context; the decision needs only the tool and its input
-        return (
-            PermissionResultDeny()
-            if self._reads_credential(tool_name, tool_input)
-            else PermissionResultAllow()
-        )
+        return self.refusals.decide(tool_name, tool_input)
 
     def _allowed(self, tool_name: str) -> bool:
         """Whether a non-read tool may run unattended (AC2).
@@ -452,19 +451,18 @@ class ClaudeCodeAdapter:
         return any(_is_credential_path(target) for target in _read_targets(tool_input))
 
     def _reject_credential_read(self, transcript: list[ResultMessage]) -> None:
-        """Refuse the delivery when a credential file read slips through (AC2).
+        """Refuse the delivery once the engine was refused a credential twice (AC2).
 
-        The permission rules deny the read, and Claude Code records the denial on
-        the result's ``permission_denials``; a delivery that needed a credential is
-        untrustworthy, so it is refused here rather than carried forward. The scan
-        also matches the permission denials against the tool use inputs, so a
-        stand-in that reports the attempted read the same way is rejected too.
+        Claude Code records each denial on the result's ``permission_denials``. One
+        refusal was told to the engine and the work went on; a repeat means the
+        engine kept reaching for a credential, so the delivery ends (t-GH-1144).
         """
-        for message in transcript:
-            denials = getattr(message, "permission_denials", None) or []
-            for denial in denials:
-                if _is_credential_path(str(denial)):
-                    raise EngineError(_CREDENTIAL_REFUSAL + str(denial) + ")")
+        self.refusals.end_if_repeated(
+            str(denial)
+            for message in transcript
+            for denial in getattr(message, "permission_denials", None) or []
+            if _is_credential_path(str(denial))
+        )
 
     def _delivery_options(self, *, cwd: str, session_id: str, resume: bool = False) -> ClaudeAgentOptions:
         """The SDK options for one delivery turn (AC2: unattended, no credentials).
@@ -545,7 +543,7 @@ class ClaudeCodeAdapter:
                         if isinstance(message, ResultMessage)
                     ]
                 )
-                if workspace is not None and not _report_written(workspace):
+                if workspace is not None and not self.refusals.ended and not _report_written(workspace):
                     # The turn ended without the report the delivery reads, so the
                     # passed checks could not be tied to the criteria and the work
                     # became a closed draft (t-GH-951). Ask once more, in the same
