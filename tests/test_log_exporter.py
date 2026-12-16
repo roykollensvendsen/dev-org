@@ -23,6 +23,7 @@ from dev_org.core.log import (
     delivery_work_line,
     measure_delivery_work,
 )
+from dev_org.follow import watch as follow_watch
 from dev_org.state.log_exporter import LogExporter
 from dev_org.state.models import Event, Task
 from dev_org.state.store import InMemoryStore
@@ -277,14 +278,15 @@ def test_the_delivery_runner_feeds_the_durable_without_reconstruct(tmp_path, mon
     trace, the durable stayed empty.
     """
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(follow_watch, "CONFIG_DIR", tmp_path)
     durable = _FakeDurable()
     monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: durable.write))
-    monkeypatch.setattr(cli, "_durable_follow_batch", staticmethod(durable.read_follow_batch))
-    cursor_path = cli._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
+    monkeypatch.setattr(follow_watch, "_durable_follow_batch", staticmethod(durable.read_follow_batch))
+    cursor_path = follow_watch._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
 
     cli._delivery_event_sink()(_delivery_record())  # noqa: SLF001 - the delivery writes one event
 
-    had, _identity = cli._follow_once(cursor_path)  # noqa: SLF001 - a fresh follow, no reconstruct
+    had, _identity = follow_watch._follow_once(cursor_path)  # noqa: SLF001 - a fresh follow, no reconstruct
     assert had is True  # the durable event was shown
     out = capsys.readouterr().out
     assert "attempt.preserved" in out
@@ -299,6 +301,7 @@ def test_the_loop_audit_sink_feeds_the_durable_store(tmp_path, monkeypatch) -> N
     ``reconstruct`` (t-GH-619).
     """
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(follow_watch, "CONFIG_DIR", tmp_path)
     durable = _FakeDurable()
     monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: durable.write))
 
@@ -319,6 +322,7 @@ def test_a_recorded_session_start_feeds_the_durable_store(tmp_path, monkeypatch)
     rather than waiting for a reconstruct.
     """
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(follow_watch, "CONFIG_DIR", tmp_path)
     durable = _FakeDurable()
     monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: durable.write))
 
@@ -345,19 +349,20 @@ def test_follow_shows_the_recovery_trace_when_the_durable_is_empty(tmp_path, mon
     empty (stale) timeline.
     """
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(follow_watch, "CONFIG_DIR", tmp_path)
     trace = tmp_path / "follow.jsonl"
     trace.write_text(
         json.dumps(_delivery_record()) + "\n",  # the recovery copy has a live event
         encoding="utf-8",
     )
     monkeypatch.setattr(
-        cli,
+        follow_watch,
         "_durable_follow_batch",
         staticmethod(lambda _c: ([], 0, True)),  # durable empty
     )
-    cursor_path = cli._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
+    cursor_path = follow_watch._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
 
-    _had, _identity = cli._follow_once(cursor_path)  # noqa: SLF001
+    _had, _identity = follow_watch._follow_once(cursor_path)  # noqa: SLF001
     out = capsys.readouterr().out
     assert "empty or behind the trace" in out  # the degradation banner
     assert "recovery trace" in out

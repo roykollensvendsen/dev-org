@@ -35,6 +35,7 @@ import pytest
 from dev_org import loop_control, service, settings
 from dev_org.core import merge as merge_core
 from dev_org.core.log import KEPT_FILENAME, LOG_DIR_ENV, STORE_FILENAME, operator_place
+from dev_org.follow import watch as follow_watch
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -301,8 +302,10 @@ def the_operators_loop_is_left_alone(
     # they move with it: the settings file was read from the operator's own
     # config.toml, so three loop tests passed or failed by that file (t-GH-844).
     monkeypatch.setattr(settings, "CONFIG_DIR", config)
+    # The follow command keeps its own folder and cursor (issue #1039).
+    monkeypatch.setattr(follow_watch, "CONFIG_DIR", config)
     cursor_name = "_FOLLOW_CURSOR"
-    monkeypatch.setattr(service, cursor_name, config / getattr(service, cursor_name).name)
+    monkeypatch.setattr(follow_watch, cursor_name, config / getattr(follow_watch, cursor_name).name)
     for name in ("KEYS_FILE", "PEM_FILE", "PROJECT_SETTINGS_FILE", "PIN_FILE"):
         monkeypatch.setattr(settings, name, config / getattr(settings, name).name)
     # The merge service's state file is fixed at import too. Left alone, a test

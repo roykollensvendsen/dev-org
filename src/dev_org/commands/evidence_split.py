@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import service, settings
 from dev_org.core import split_evidence
+from dev_org.follow import trace as follow_trace
 from dev_org.gateway.github import GitHubAdapter
 
 if TYPE_CHECKING:
@@ -58,7 +59,7 @@ def delivery_ending_evidence(
     ready pull request; a failure before any pull request is skipped, as it
     says nothing about size.
     """
-    records = service._read_trace_records(trace or service.CONFIG_DIR / "follow.jsonl")
+    records = follow_trace._read_trace_records(trace or service.CONFIG_DIR / "follow.jsonl")
     endings: dict[str, list[split_evidence.AttemptEnding]] = {}
     for record in records:
         external_id = str(record.get("external_id") or "")

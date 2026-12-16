@@ -32,6 +32,7 @@ import pytest
 from dev_org import cli_shell, cli_view, service
 from dev_org.commands import flow as flow_cmd
 from dev_org.commands import status as status_cmd
+from dev_org.follow import watch as follow_watch
 from dev_org.state.models import Event
 
 
@@ -57,6 +58,7 @@ def test_follow_fall_back_opens_with_the_banner_and_marks_the_row_partial(
     """
     _broken_dsn(monkeypatch)
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(follow_watch, "CONFIG_DIR", tmp_path)
     _trace(
         tmp_path,
         '{"event_type":"loop.picked","task_id":"t-GH-94","title":"Ghost delivery",'
@@ -64,9 +66,9 @@ def test_follow_fall_back_opens_with_the_banner_and_marks_the_row_partial(
         '{"event_type":"task.progress","task_id":"t-GH-94","attempt_id":"a-94",'
         '"occurred_at":"2026-12-10T09:01:00Z","payload":{"progress":"working it"}}',
     )
-    cursor = service._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
+    cursor = follow_watch._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
 
-    had, identity = service._follow_once(cursor)  # noqa: SLF001 - direct helper test
+    had, identity = follow_watch._follow_once(cursor)  # noqa: SLF001 - direct helper test
 
     assert had is False
     assert identity is None
@@ -91,12 +93,13 @@ def test_follow_fall_back_never_prints_a_running_state_for_a_trace_session(
     """
     _broken_dsn(monkeypatch)
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(follow_watch, "CONFIG_DIR", tmp_path)
     _trace(
         tmp_path,
         '{"event_type":"task.progress","task_id":"t-GH-94","attempt_id":"a-94","occurred_at":"2026-12-10T09:01:00Z","payload":{"progress":"mid-edit"}}',
     )
-    cursor = service._follow_cursor_path("reader-a")  # noqa: SLF001
-    service._follow_once(cursor)  # noqa: SLF001
+    cursor = follow_watch._follow_cursor_path("reader-a")  # noqa: SLF001
+    follow_watch._follow_once(cursor)  # noqa: SLF001
     out = capsys.readouterr().out
     rows = [line for line in out.splitlines() if line.startswith("  partial")]
     assert rows, "the trace row must be present and marked partial"
@@ -121,10 +124,10 @@ def test_follow_reachable_log_prints_no_banner(monkeypatch, capsys) -> None:
         del cursor
         return [event], 1, True
 
-    monkeypatch.setattr(service, "_durable_follow_batch", batch)
-    cursor = service._follow_cursor_path("reader-a")  # noqa: SLF001
+    monkeypatch.setattr(follow_watch, "_durable_follow_batch", batch)
+    cursor = follow_watch._follow_cursor_path("reader-a")  # noqa: SLF001
 
-    had, _identity = service._follow_once(cursor)  # noqa: SLF001
+    had, _identity = follow_watch._follow_once(cursor)  # noqa: SLF001
     out = capsys.readouterr().out
     assert had is True
     assert "degraded:" not in out
