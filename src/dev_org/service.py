@@ -33,8 +33,8 @@ import psycopg
 
 from dev_org import cli_shell, hub_log, hub_repo, settings
 from dev_org import loop_control as _loop_control
+from dev_org.agents import registry as engine_registry
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
-from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.agents.session_history import (
     Entry,
@@ -2581,13 +2581,6 @@ def _pin_startup_line() -> str:
     return settings.pin_startup_line(checkout_head)
 
 
-#: The one engine a delivery may run on, other than the OpenCode default
-#: (t-GH-284). ``claude-code`` delivers through the unmodified Claude Code
-#: CLI adapter; choosing which engine runs a task is OD-BOARD-5 (out of
-#: scope here — ``--engine`` names it for one run only).
-_ENGINES: tuple[str, ...] = ("opencode", "claude-code")
-
-
 def _engine_setting(args: argparse.Namespace) -> str:
     """The engine a one-shot delivery runs on: ``--engine`` or the default.
 
@@ -2606,9 +2599,6 @@ def _engine_setting(args: argparse.Namespace) -> str:
 # label, or the configured engine's own last attempt that ended unfinished.
 # Claude Code runs on the operator's subscription, so its attempts per day are
 # capped by the settings, and at the cap the configured engine runs instead.
-
-#: The label by which the operator sends an issue to Claude Code directly.
-ENGINE_LABEL_CLAUDE_CODE = "engine:claude-code"
 
 #: The outcomes that mean an attempt ended unfinished on its own work: out of
 #: time (``partial``) or with criteria or checks unmet (``failed``). Anything
@@ -2642,12 +2632,15 @@ def choose_engine(
     skipped, so it neither sends the issue on nor resets earlier evidence.
     ``claude_today`` counts today's Claude Code attempts across all issues.
     """
-    claude = "claude-code"
+    capped = engine_registry.capped_engine()
+    if capped is None:
+        return EngineChoice(configured, f"{configured} is the configured engine and no other is declared")
+    claude, label = capped.name, f"engine:{capped.name}"
     if configured == claude:
-        return EngineChoice(claude, "Claude Code is the configured engine")
+        return EngineChoice(claude, f"{claude} is the configured engine")
     reason = ""
-    if ENGINE_LABEL_CLAUDE_CODE in set(labels):
-        reason = f"the issue is labelled {ENGINE_LABEL_CLAUDE_CODE}"
+    if label in set(labels):
+        reason = f"the issue is labelled {label}"
     else:
         counted = [entry for entry in attempts if entry.get("outcome") != "fault"]
         last = counted[-1] if counted else None
@@ -2660,7 +2653,7 @@ def choose_engine(
     if claude_today >= claude_cap:
         return EngineChoice(
             configured,
-            f"{reason}, but Claude Code is at its cap of {claude_cap} attempts today, so {configured} runs",
+            f"{reason}, but {claude} is at its cap of {claude_cap} attempts today, so {configured} runs",
         )
     return EngineChoice(claude, reason)
 
@@ -2739,7 +2732,9 @@ def loop_engine_choice(  # noqa: PLR0913 - the issue's facts and the ledger's, k
 ) -> EngineChoice:
     """The engine for an issue's next loop attempt, read from the ledger."""
     entries = _read_engine_attempts(ledger)
-    claude_today = sum(1 for e in entries if e.get("engine") == "claude-code" and e.get("day") == today)
+    capped = engine_registry.capped_engine()
+    name = capped.name if capped is not None else None
+    claude_today = sum(1 for e in entries if name and e.get("engine") == name and e.get("day") == today)
     return choose_engine(
         labels=labels,
         configured=configured,
@@ -3216,12 +3211,14 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
     # The engine a one-shot delivery runs on: --engine, else opencode. An
     # unknown engine is a refusal, never a silent fallback (t-GH-284).
     engine_choice = _engine_setting(args)
-    if engine_choice not in _ENGINES:
-        reason = f"unknown engine {engine_choice!r}; expected one of {', '.join(_ENGINES)}"
+    engine_spec = engine_registry.lookup(engine_choice)
+    if engine_spec is None:
+        reason = f"unknown engine {engine_choice!r}; expected one of {', '.join(engine_registry.names())}"
         _journal_delivery_ended(external_id, reason)
         print(f"dev-org {_verb(args)}: {reason}")  # noqa: T201
         return 1
-    if engine_choice == "claude-code":
+    claude_budget: float | None = None
+    if engine_spec.own_login:
         # Claude Code delivers through the operator's own login (A51): it owns
         # its model and credential, so the OpenCode model/key gates below do not
         # apply. A claude-code run is local-only (its remote dispatch is not built).
@@ -3356,28 +3353,21 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
     # with the operator's own login and the settings' five-hour window budget
     # instead (t-GH-284), so it skips the OpenCode model and key entirely. A
     # credential refusal is written to the trace (t-GH-1144).
-    if engine_choice == "claude-code":
-        engine: EngineAdapter = ClaudeCodeAdapter(
-            budget_per_window=claude_budget, spend_ledger=_claude_spend_ledger(), trace_path=trace
-        )
-    else:
-        # The model resolved above is the one the session gets: it is handed to
-        # the adapter as the engine's own session setting, so the engine never
-        # falls back to a model of its own (DEL-R41, issue #151).
-        engine = OpenCodeApcAdapter(
+    # The engine is built by its own registry entry (t-GH-1020); the service
+    # names none. The session authenticates with the settings' platform key,
+    # never an ambient credential (ADR-DEV-025, t-GH-436), and keeps its
+    # scratch in the work folder of DEL-R28, never /tmp (t-GH-823).
+    engine: EngineAdapter = engine_spec.build(
+        engine_registry.EngineBuild(
             trace_path=trace,
-            event_sink=durable_sink,
             model=chosen_model,
-            # The engine's session authenticates with the settings' platform key,
-            # never an ambient credential (ADR-DEV-025, t-GH-436). The key was
-            # resolved above; the adapter only puts it into the spawned session's
-            # environment.
-            engine_env=_engine_env(chosen_model),
-            # The work folder of DEL-R28 under the state (a ``[project]`` setting),
-            # in which the engine process starts and keeps its scratch (t-GH-823):
-            # never /tmp, which lives in memory on the rig.
+            event_sink=durable_sink,
+            engine_env={} if engine_spec.own_login else _engine_env(chosen_model),
             scratch_root=_scratch_dir(),
+            budget_per_window=claude_budget,
+            spend_ledger=_claude_spend_ledger() if engine_spec.own_login else None,
         )
+    )
     # Named remote-node dispatch (issue #201, ADR-DEV-018): when the caller
     # names a remote node on the delivery verbs, the engine session is routed
     # to that node through a RemoteEngine adapter; ``local`` (the default)
@@ -3435,7 +3425,7 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
     # start and a cold start (empty trace, fresh socket) still gets its
     # session. Best-effort; never blocks the delivery.
     task_id = f"t-{external_id}"
-    engine_name = engine_choice if engine_choice == "claude-code" else getattr(engine, "engine_name", "acp")
+    engine_name = engine_spec.traced_as(engine)
     # This run's own stable identity (issue #193): the same run token that
     # fences the delivery lease becomes the attempt's id, so the recorded
     # session start below, the events the engine journals, and the work view
