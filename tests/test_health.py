@@ -11,10 +11,12 @@ need no network, board, or delivery loop.
 
 from __future__ import annotations
 
+import argparse
 import re
 from datetime import UTC, datetime, timedelta
 
 from dev_org.commands import health
+from dev_org.core import model_failures
 from dev_org.core.board import BoardIssue
 
 #: A moment both ``now`` and the trace rows agree on.
@@ -539,3 +541,74 @@ def test_the_merge_pass_heartbeat_is_read_from_the_watchs_one_file(monkeypatch, 
     hb.write_text(f"last_pass_ts={NOW.timestamp() - 3000}\n", encoding="utf-8")
     silent = health._merge_pass_heartbeat(now=NOW)  # noqa: SLF001
     assert silent.silent is True
+
+
+# --- Last night's model-call failures and retries per model (t-GH-835) ------
+
+
+def _call(event: str, model: str | None, hours_ago: float, **payload: object) -> dict[str, object]:
+    """One trace record of a model call, ``hours_ago`` before NOW."""
+    when = (NOW - timedelta(hours=hours_ago)).isoformat()
+    return {"event_type": event, "occurred_at": when, "payload": {"model": model, **payload}}
+
+
+def test_failures_and_retries_are_counted_per_model_over_the_night() -> None:
+    """A known trace reads its exact figures per model, only inside the window."""
+    records = [
+        _call("session.engine_error", "engy/deepseek", 2, kind="rate_limited"),
+        _call("session.engine_error", "engy/deepseek", 5, kind="server_error"),
+        _call("session.usage", "engy/deepseek", 3, retries=4),
+        _call("session.usage", "engy/deepseek", 4, retries=None),  # unknown adds nothing
+        _call("session.usage", "anthropic/opus", 1, retries=1),
+        _call("session.engine_error", "anthropic/opus", 30, kind="timeout"),  # before the night
+        _call("session.engine_error", None, 6),  # a call that named no model
+        {"event_type": "session.usage", "occurred_at": "not a time", "payload": {"model": "x", "retries": 9}},
+        _call("loop.failed", "engy/deepseek", 1),  # not a model call
+    ]
+    counts = model_failures.model_call_counts(records, since=NOW - timedelta(hours=12), until=NOW)
+    assert counts == [
+        model_failures.ModelCalls("anthropic/opus", failures=0, retries=1),
+        model_failures.ModelCalls("engy/deepseek", failures=2, retries=4),
+        model_failures.ModelCalls("unknown", failures=1, retries=0),
+    ]
+
+
+def test_a_quiet_night_reads_zero_for_every_model_it_saw() -> None:
+    """Models that ran without trouble are listed at zero, not left out."""
+    records = [
+        _call("session.usage", "engy/deepseek", 2, retries=0),
+        _call("session.usage", "anthropic/opus", 8),
+    ]
+    lines = model_failures.model_call_lines(records, now=NOW)
+    assert lines == [
+        "",
+        "models  failed and retried model calls in the last 12h:",
+        "  anthropic/opus: 0 failed, 0 retried",
+        "  engy/deepseek: 0 failed, 0 retried",
+    ]
+    assert (
+        model_failures.model_call_lines([], now=NOW)[-1]
+        == "models  no model calls on the trace in the last 12h"
+    )
+
+
+def test_the_health_screen_answers_the_morning_model_question(monkeypatch, capsys) -> None:
+    """``dev-org health`` ends with the per-model figures read from the trace."""
+    records = [
+        _call("session.engine_error", "engy/deepseek", 1),
+        _call("session.usage", "engy/deepseek", 2, retries=3),
+    ]
+    monkeypatch.setattr(health, "_now", lambda: NOW)
+    monkeypatch.setattr(health, "_board", lambda _repo: [])
+    monkeypatch.setattr(health, "_trace_rows", list)
+    monkeypatch.setattr(health, "_live_issues", set)
+    monkeypatch.setattr(health, "_loop_running", lambda: True)
+    monkeypatch.setattr(health, "_blocked", lambda: None)
+    monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: None)
+    monkeypatch.setattr(health.service, "_read_trace_records", lambda _path: records)
+    assert health.health(argparse.Namespace()) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[-2:] == [
+        "models  failed and retried model calls in the last 12h:",
+        "  engy/deepseek: 1 failed, 3 retried",
+    ]
