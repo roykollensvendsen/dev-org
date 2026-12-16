@@ -279,96 +279,69 @@ def test_each_filter_key_renders_the_board_with_the_filter_line(keys: list[str])
 
 WIDE = (220, 50)
 Steps = Callable[[Any, Pilot[Any]], Awaitable[None]]
+SECTIONS = [
+    ("2", sections.PlacesScreen),
+    ("3", sections.NeedsScreen),
+    ("4", sections.FollowScreen),
+    ("5", sections.MovesScreen),
+    ("6", sections.VersionsScreen),
+]
 
 
-def _pilot(steps: Steps) -> None:
-    """Run the Textual view on a still clock and hand the app and its pilot to the steps."""
-
-    async def go() -> None:
-        view: Any = DevOrgTop(World())
-        async with view.run_test(size=WIDE) as pilot:
-            view.speed = 0
-            await pilot.pause()
-            await steps(view, pilot)
-
-    asyncio.run(go())
-
-
-@pytest.mark.parametrize(
-    ("key", "shown"),
-    [
-        ("2", sections.PlacesScreen),
-        ("3", sections.NeedsScreen),
-        ("4", sections.FollowScreen),
-        ("5", sections.MovesScreen),
-        ("6", sections.VersionsScreen),
-    ],
-)
-def test_textual_number_keys_open_each_section_and_1_comes_home(key: str, shown: type) -> None:
-    async def steps(view: Any, pilot: Pilot[Any]) -> None:
+async def _number_keys_open_each_section_and_1_comes_home(view: Any, pilot: Pilot[Any]) -> None:
+    for key, shown in SECTIONS:  # a number key opens its section from any other
         await pilot.press(key)
         await pilot.pause()
-        assert isinstance(view.screen, shown)
-        await pilot.press("1")
-        await pilot.pause()
-        assert isinstance(view.screen, screens.OrgScreen)
-
-    _pilot(steps)
+        assert isinstance(view.screen, shown), key
+    await pilot.press("1")
+    await pilot.pause()
+    assert isinstance(view.screen, screens.OrgScreen)
 
 
-def test_textual_enter_opens_the_picked_hub_and_esc_goes_back() -> None:
-    async def steps(view: Any, pilot: Pilot[Any]) -> None:
-        await pilot.press("enter")
-        await pilot.pause()
-        assert isinstance(view.screen, screens.ProjectScreen)
-        await pilot.press("escape")
-        await pilot.pause()
-        assert isinstance(view.screen, screens.OrgScreen)
-        await pilot.press("escape")  # the overview is the outermost level
-        await pilot.pause()
-        assert isinstance(view.screen, screens.OrgScreen)
-
-    _pilot(steps)
+async def _enter_opens_the_picked_hub_and_esc_goes_back(view: Any, pilot: Pilot[Any]) -> None:
+    await pilot.press("enter")
+    await pilot.pause()
+    assert isinstance(view.screen, screens.ProjectScreen)
+    await pilot.press("escape")
+    await pilot.pause()
+    assert isinstance(view.screen, screens.OrgScreen)
+    await pilot.press("escape")  # the overview is the outermost level
+    await pilot.pause()
+    assert isinstance(view.screen, screens.OrgScreen)
 
 
-def test_textual_tab_and_shift_tab_move_between_the_overview_tables() -> None:
-    async def steps(view: Any, pilot: Pilot[Any]) -> None:
-        hubs = view.screen.query_one("#hubs", DataTable)
-        places = view.screen.query_one("#places", DataTable)
-        assert hubs.has_focus
-        await pilot.press("tab")
-        await pilot.pause()
-        assert places.has_focus
-        assert isinstance(view.screen, screens.OrgScreen)  # never another level
-        await pilot.press("shift+tab")
-        await pilot.pause()
-        assert hubs.has_focus
-
-    _pilot(steps)
+async def _tab_and_shift_tab_move_between_the_overview_tables(view: Any, pilot: Pilot[Any]) -> None:
+    hubs = view.screen.query_one("#hubs", DataTable)
+    places = view.screen.query_one("#places", DataTable)
+    assert hubs.has_focus
+    await pilot.press("tab")
+    await pilot.pause()
+    assert places.has_focus
+    assert isinstance(view.screen, screens.OrgScreen)  # never another level
+    await pilot.press("shift+tab")
+    await pilot.pause()
+    assert hubs.has_focus
 
 
-def test_textual_filter_keys_step_each_filter_and_0_clears_them() -> None:
-    async def steps(view: Any, pilot: Pilot[Any]) -> None:
-        projects = [hub.project for hub in view.world.hubs]
-        places = list(view.world.places)
-        await pilot.press("p")
-        assert view.project_filter == projects[0]
-        await pilot.press("P")
-        assert view.project_filter is None
-        await pilot.press("P")
-        assert view.project_filter == projects[-1]
-        await pilot.press("l")
-        assert view.place_filter == places[0]
-        await pilot.press("L")
-        assert view.place_filter is None
-        await pilot.press("L")
-        assert view.place_filter == places[-1]
-        await pilot.press("0")
-        await pilot.pause()
-        assert view.project_filter is None
-        assert view.place_filter is None
-
-    _pilot(steps)
+async def _filter_keys_step_each_filter_and_0_clears_them(view: Any, pilot: Pilot[Any]) -> None:
+    projects = [hub.project for hub in view.world.hubs]
+    places = list(view.world.places)
+    await pilot.press("p")
+    assert view.project_filter == projects[0]
+    await pilot.press("P")
+    assert view.project_filter is None
+    await pilot.press("P")
+    assert view.project_filter == projects[-1]
+    await pilot.press("l")
+    assert view.place_filter == places[0]
+    await pilot.press("L")
+    assert view.place_filter is None
+    await pilot.press("L")
+    assert view.place_filter == places[-1]
+    await pilot.press("0")
+    await pilot.pause()
+    assert view.project_filter is None
+    assert view.place_filter is None
 
 
 def _key_bar(view: Any) -> str:
@@ -377,17 +350,37 @@ def _key_bar(view: Any) -> str:
     return " ".join(str(part.render()) for part in footer.query("FooterKey, FooterLabel"))
 
 
-def test_textual_key_bar_names_every_key_and_what_it_does() -> None:
-    async def steps(view: Any, _pilot: Pilot[Any]) -> None:
-        bar = _key_bar(view)
-        shown = bar.split()
-        for key in ("1", "2", "3", "4", "5", "6", "p", "P", "l", "L", "0", "⏎", "esc", "tab", "shift+tab"):
-            assert key in shown, (key, bar)
-        for does in ("sections", "project filter", "place filter", "clear filters", "open", "back", "tables"):
-            assert does in bar, (does, bar)
-        assert "= dev-org status --org" in str(view.screen.query_one("#cmd", Static).render())
+async def _key_bar_names_every_key_and_what_it_does(view: Any, _pilot: Pilot[Any]) -> None:
+    bar = _key_bar(view)
+    shown = bar.split()
+    for key in ("1", "2", "3", "4", "5", "6", "p", "P", "l", "L", "0", "⏎", "esc", "tab", "shift+tab"):
+        assert key in shown, (key, bar)
+    for does in ("sections", "project filter", "place filter", "clear filters", "open", "back", "tables"):
+        assert does in bar, (does, bar)
+    assert "= dev-org status --org" in str(view.screen.query_one("#cmd", Static).render())
 
-    _pilot(steps)
+
+STEPS: list[Steps] = [
+    _key_bar_names_every_key_and_what_it_does,
+    _tab_and_shift_tab_move_between_the_overview_tables,
+    _filter_keys_step_each_filter_and_0_clears_them,
+    _enter_opens_the_picked_hub_and_esc_goes_back,
+    _number_keys_open_each_section_and_1_comes_home,
+]
+
+
+def test_textual_top_answers_every_key_and_names_it_in_the_key_bar() -> None:
+    """One run of the view walks every key in turn; a fresh app per key made the view's tests too slow."""
+
+    async def go() -> None:
+        view: Any = DevOrgTop(World())
+        async with view.run_test(size=WIDE) as pilot:
+            view.speed = 0
+            await pilot.pause()
+            for step in STEPS:
+                await step(view, pilot)
+
+    asyncio.run(go())
 
 
 # ------------------------------------------------ off a terminal: plain text once
