@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
-from dev_org.core import aborted_work, draft_end, draft_retry, keep, retry_failures
+from dev_org.core import aborted_work, draft_end, draft_retry, fetch_retry, keep, retry_failures
 from dev_org.core import processes as proc
 from dev_org.core.comments import render_done_comment
 from dev_org.core.junit_results import junit_result_for
@@ -2237,7 +2237,7 @@ class DeliveryRunner:
         self._check_no_aborted_work(branch)
         # Fetch origin only when it exists (a local test repo has none).
         if self._git("remote").strip():
-            self._git("fetch", "origin")
+            fetch_retry.fetch(self._git, "origin", emit=self._emit)
         # A repeat delivery reuses the branch; a first delivery creates it
         # from the fetched origin/main (never by resetting local main).
         existing = self._git("branch", "--list", branch).strip()
@@ -2271,7 +2271,7 @@ class DeliveryRunner:
         worktree = root / branch
         # Fetch origin only when it exists (a local test repo has none).
         if self._git_at(self.workspace, "remote").strip():
-            self._git_at(self.workspace, "fetch", "origin")
+            fetch_retry.fetch(lambda *a: self._git_at(self.workspace, *a), "origin", emit=self._emit)
         # A worktree for this branch may already exist (a previous run of the
         # same delivery): reuse it, and still guard its uncommitted work.
         listed = self._git_at(self.workspace, "worktree", "list", "--porcelain")
@@ -2740,7 +2740,7 @@ class DeliveryRunner:
             return
         if not self._git("remote").strip():
             return  # a local working copy (a test) has no main to move under it
-        self._git("fetch", "origin")
+        fetch_retry.fetch(self._git, "origin", emit=self._emit)
         base = self._git("rev-parse", "origin/main").strip()
         head = self._git("rev-parse", branch).strip()
         if head != base:
@@ -2826,7 +2826,7 @@ class DeliveryRunner:
         self._last_rebase_happened = False
         if not self._git("remote").strip():
             return ""  # a local working copy (a test) has no main to move under it
-        self._git("fetch", "origin")
+        fetch_retry.fetch(self._git, "origin", emit=self._emit)
         # merge-base --is-ancestor exits 0 when already up to date (no rebase
         # needed) and 1 when the branch is behind main.
         ancestor = subprocess.run(  # noqa: S603 - git with our own arguments
@@ -2876,7 +2876,7 @@ class DeliveryRunner:
             return
         old = listed[0]
         local = self._git("rev-parse", branch).strip()
-        self._git("fetch", "-q", "origin", f"refs/heads/{branch}")
+        fetch_retry.fetch(self._git, "-q", "origin", f"refs/heads/{branch}", emit=self._emit)
         ancestor = subprocess.run(  # noqa: S603 - git with our own arguments
             [self._git_bin(), "merge-base", "--is-ancestor", old, local],
             cwd=self._active_dir(),
