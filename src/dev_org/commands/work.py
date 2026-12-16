@@ -9,16 +9,19 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, loop_control, service, settings
+from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import evidence_split, flow_lessons
 from dev_org.core import flow_rate, loop_handover, restart_handoff
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.limits import LimitsError, lanes_line
+from dev_org.gateway.github import GitHubAdapter
 from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from dev_org.core.backlog_groom import GroomNeed
     from dev_org.core.limits import Limits
 
 
@@ -277,6 +280,8 @@ def work(args: argparse.Namespace) -> int:
         held_issues=restart_handoff.held,
         on_draining=_hand_off_restart,
     )
+    # An idle lane prepares the backlog (issue #1224): the caller supplies the proposer (issue #1243).
+    loop.idle_groom = idle_groom_step(args.repo)
     if getattr(args, "loop", False):
         # At most one loop picks new work (t-GH-1200): refuse beside a live picker.
         blocking = loop_handover.claim()
@@ -296,6 +301,33 @@ def work(args: argparse.Namespace) -> int:
             print(f"  {reason}")  # noqa: T201
         return 1
     return 0
+
+
+def _groom_board(repo: str) -> GitHubAdapter:
+    """The GitHub adapter the idle lane writes its proposals on."""
+    app_id = settings.read_key("GITHUB_APP_ID")
+    if not app_id or not settings.PEM_FILE.exists():
+        msg = "the GitHub App id or key is missing"
+        raise RuntimeError(msg)
+    return GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
+
+
+def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
+    """The loop's idle groom step: Claude Code writes the proposal on GitHub.
+
+    The board is opened at the first proposal, not at start, so a missing
+    credential is journaled as ``backlog.groom_failed`` rather than
+    stopping the loop. Choosing the engine and the board is this seam's job
+    (ADR-DEV-012); the core only knows the callable.
+    """
+    proposer: list[GroomProposer] = []
+
+    def propose(need: GroomNeed) -> bool:
+        if not proposer:
+            proposer.append(GroomProposer(_groom_board(repo), claude_print))
+        return proposer[0](need)
+
+    return propose
 
 
 def _hand_off_restart(issues: list[service.BoardIssue]) -> None:

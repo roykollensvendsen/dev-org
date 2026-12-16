@@ -1,0 +1,153 @@
+"""An engine-backed proposer for the idle lane's groom step (issue #1243).
+
+The core's :func:`~dev_org.core.backlog_groom.groom_idle_lane` decides which
+issue an idle lane prepares and what it lacks; it writes nothing itself. This
+adapter is the ``propose`` callable it is handed: it asks an engine for the
+text, and writes it as a comment on the issue.
+
+- A ``split`` need gets a ``devorg:split`` comment whose JSON block is the
+  engine's proposal, read and rendered by the same code ``dev-org approve``
+  reads it with, so an unreadable proposal is never posted.
+- A ``groom`` need gets the engine's proposed sections, closed by the
+  ``devorg:groom`` marker.
+
+An issue that already carries the matching marker is passed over (False),
+so the walk moves to the next issue. The engine is a plain ``ask`` callable
+(prompt in, text out), and the board offers only reading and writing
+comments; the caller chooses both (ADR-DEV-012).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from typing import TYPE_CHECKING, Protocol
+
+from dev_org.core.backlog_groom import GROOM_MARKER
+from dev_org.core.split.proposal import SPLIT_MARKER, proposal_from_dict
+from dev_org.core.split.render import render_proposal_comment
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from dev_org.core.backlog_groom import GroomNeed
+
+#: How long one engine answer may take before the lane gives up on it.
+ASK_TIMEOUT_S = 600
+
+_JSON_BLOCK = re.compile(r"```json\n(.*?)```", re.DOTALL)
+
+SPLIT_BRIEF = """You prepare a GitHub issue that is too large for one delivery.
+Propose how to split it into smaller slices. Answer with one ```json block only,
+an object with "issue" (the number), "reason" (one sentence) and "parts": a list
+of objects with "part" (1, 2, ...), "criteria" (the criterion numbers it takes),
+"title", "depends_on_parts" and "expected_files". Every criterion goes to exactly
+one part.
+
+Issue #{number}: {title}
+
+{body}
+"""
+
+GROOM_BRIEF = """You prepare a GitHub issue that cannot be picked because it lacks
+these sections: {sections}. Write only the missing sections, each under its own
+"## <name>" heading, in plain English, from what the issue already says. Do not
+repeat the rest of the issue.
+
+Issue #{number}: {title}
+
+{body}
+"""
+
+
+class CommentBoard(Protocol):
+    """The part of the board the proposer needs: an issue's comments."""
+
+    def issue_comments(self, external_id: str) -> list[str]:
+        """The issue's comment bodies, oldest first."""
+        ...
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Write one comment on the issue."""
+        ...
+
+
+class GroomProposer:
+    """Write an engine's split or groom proposal on an issue, once."""
+
+    def __init__(self, board: CommentBoard, ask: Callable[[str], str]) -> None:
+        """Bind the proposer to the board it writes on and the engine it asks."""
+        self.board = board
+        self.ask = ask
+
+    def __call__(self, need: GroomNeed) -> bool:
+        """Write the proposal; False when the issue already carries one."""
+        issue = need.issue
+        marker = SPLIT_MARKER if need.kind == "split" else GROOM_MARKER
+        if any(marker in comment for comment in self.board.issue_comments(issue.external_id)):
+            return False
+        number = issue.external_id.removeprefix("GH-")
+        if need.kind == "split":
+            answer = self.ask(SPLIT_BRIEF.format(number=number, title=issue.title, body=issue.body))
+            body = split_comment(answer)
+        else:
+            sections = ", ".join(need.sections)
+            answer = self.ask(
+                GROOM_BRIEF.format(number=number, title=issue.title, body=issue.body, sections=sections)
+            )
+            body = groom_comment(answer, need.sections)
+        self.board.add_issue_comment(issue.external_id, body)
+        return True
+
+
+def split_comment(answer: str) -> str:
+    """The ``devorg:split`` comment for an engine's answer; ValueError when unreadable."""
+    match = _JSON_BLOCK.search(answer)
+    text = match.group(1) if match else answer
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        msg = f"the engine's split proposal is not JSON: {error}"
+        raise ValueError(msg) from error
+    # Anything but an object reads as a proposal without parts, refused below.
+    proposal = proposal_from_dict({**(data if isinstance(data, dict) else {}), "kind": "split"})
+    if not proposal.parts:
+        msg = "the engine's split proposal has no parts"
+        raise ValueError(msg)
+    first = "An idle lane proposes this split. Run `dev-org approve` on this issue to carry it out."
+    return render_proposal_comment(proposal, first_paragraph=first)
+
+
+def groom_comment(answer: str, sections: tuple[str, ...]) -> str:
+    """The ``devorg:groom`` comment proposing the missing sections."""
+    text = answer.strip()
+    if not text:
+        msg = "the engine proposed no text"
+        raise ValueError(msg)
+    named = ", ".join(f"`## {section}`" for section in sections)
+    return f"An idle lane proposes the missing {named} for this issue.\n\n{text}\n\n{GROOM_MARKER}\n"
+
+
+def claude_print(prompt: str) -> str:
+    """Ask Claude Code in print mode; RuntimeError when it is missing or fails."""
+    if shutil.which("claude") is None:
+        msg = "claude is not installed"
+        raise RuntimeError(msg)
+    try:
+        result = subprocess.run(
+            ["/usr/bin/env", "claude", "-p"],
+            input=prompt,
+            capture_output=True,
+            text=True,
+            timeout=ASK_TIMEOUT_S,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        msg = f"claude -p gave no answer within {ASK_TIMEOUT_S} seconds"
+        raise RuntimeError(msg) from error
+    if result.returncode != 0:
+        msg = f"claude -p exited {result.returncode}: {result.stderr.strip()[:300]}"
+        raise RuntimeError(msg)
+    return result.stdout
