@@ -17,6 +17,7 @@ from __future__ import annotations
 from dev_org.mcp import McpServer, McpService, Tool, ToolGroup, ToolRegistry
 from dev_org.mcp.identity import verify_identity
 from dev_org.mcp.registry import AccessLevel, role_access_level
+from dev_org.mcp.views import VIEWS
 from dev_org.policy import PolicyEngine
 from dev_org.state.store import InMemoryStore
 
@@ -35,6 +36,9 @@ WORK = dict(READ, actor_id="worker-1", role="operator")
 
 #: An administrator: the owner role.
 ADMIN = dict(READ, actor_id="owner-1", role="owner")
+
+#: The read views every verified client reads (issue #779), offered at read level.
+VIEW_TOOLS = {view.tool for view in VIEWS.values()}
 
 
 def standard_groups() -> tuple[ToolGroup, ...]:
@@ -140,8 +144,8 @@ def test_read_work_and_admin_clients_each_see_only_their_level():
     work_names = {t.name for t in service.tools_visible_to(principal(WORK))}
     admin_names = {t.name for t in service.tools_visible_to(principal(ADMIN))}
 
-    # Read: only the read-level groups.
-    assert read_names == {"insight.queue_delay", "access.perform_action"}
+    # Read: only the read-level groups, the read views among them.
+    assert read_names == {"insight.queue_delay", "access.perform_action"} | VIEW_TOOLS
     # Work: read plus the work-level group, never the administrator group.
     assert work_names == read_names | {"work.assignments"}
     assert "administration.inspect_others" not in work_names
@@ -163,7 +167,7 @@ def test_a_client_connected_through_the_mcp_server_sees_only_its_level():
     read = {tool["name"] for tool in server.list_tools_for(READ)}
     work = {tool["name"] for tool in server.list_tools_for(WORK)}
     admin = {tool["name"] for tool in server.list_tools_for(ADMIN)}
-    assert read == {"insight.queue_delay", "access.perform_action"}
+    assert read == {"insight.queue_delay", "access.perform_action"} | VIEW_TOOLS
     assert work == read | {"work.assignments"}
     assert admin == read | {"work.assignments", "administration.inspect_others"}
 
