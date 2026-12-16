@@ -1,0 +1,33 @@
+# The secret scanner's settings for this repository (issue #274).
+#
+# The `secrets` job in .github/workflows/secrets.yml runs gitleaks with this
+# file over the whole history on every pull request. It keeps gitleaks' own
+# rules and adds a short allow list below. Every entry names the exact value it
+# lets through and says why that value is not a secret. Allow a value, never a
+# whole file or folder: a real key pasted next to a placeholder must still fail.
+
+title = "dev-org secret scan"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake engine keys the delivery tests write into a throwaway keys file, to check that the key reaches the engine and never the log."
+regexTarget = "secret"
+regexes = ['''^(ENGY|ERGO)_API_KEY=sk-(engy|ergo)$''']
+
+[[allowlists]]
+description = "Made-up tokens the transcript and session tests plant on purpose, to prove that dev-org masks them before showing a line."
+regexTarget = "secret"
+regexes = [
+  '''^ghp_abcdefghij12345678901234567890$''',
+  '''^abc123def456ghi789jkl012mno345$''',
+  '''^sk-live-1234567890123456$''',
+  '''^sk-abcdef1234567890$''',
+  '''^ghp_PLANTEDfakeTOKEN0+$''',
+]
+
+[[allowlists]]
+description = "The log store's old default password, a local-only database that issue #270 took out of the source; history keeps it, and rewriting history is out of scope. CI's throwaway test database uses the same value."
+regexTarget = "match"
+regexes = ['''password=devorg\b''']
