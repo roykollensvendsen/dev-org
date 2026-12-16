@@ -45,6 +45,41 @@ SESSION_GOAL_RULE: Final = (
     "its first step: work in small logical steps towards every criterion."
 )
 
+#: On 15 December slice #956 lost its epic's "on Textual", and Claude Code built
+#: the view by hand on raw terminal input (issue #1135). An issue's fixed
+#: decisions now open the brief, above everything the engine may weigh.
+DECIDED_HEADING: Final = "Decided, not open to change:"
+DECIDED_RULE: Final = (
+    "If you cannot keep one of these decisions, stop and say so in your report; "
+    "never work around it or build something else in its place."
+)
+
+
+def _decision_lines(body: str) -> list[str]:
+    """The lines under the issue's ``## Decisions`` heading.
+
+    The agents layer may not import the core, so this reads the one heading
+    the issue grammar names, the same way ``core.decisions_carried`` does.
+    """
+    lines: list[str] = []
+    inside = False
+    for raw in body.replace("\r\n", "\n").splitlines():
+        stripped = raw.strip()
+        if stripped.startswith("## "):
+            inside = stripped == "## Decisions"
+        elif inside and stripped:
+            lines.append(stripped)
+    return lines
+
+
+def decided_first(mandate: str) -> str:
+    """The mandate with its issue's decisions put first, or unchanged without any."""
+    lines = _decision_lines(mandate)
+    if not lines:
+        return mandate
+    return "\n".join([DECIDED_HEADING, *lines, DECIDED_RULE, "", mandate])
+
+
 MECHANICAL_FAULTS_RULE: Final = (
     f"Keep every commit subject, type included, at most {SUBJECT_LIMIT} "
     "characters long. Never stage a tool's cache folder: "

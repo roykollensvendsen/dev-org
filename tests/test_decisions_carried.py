@@ -6,8 +6,12 @@ Textual, and its slice #956 kept the demo's look but dropped "on Textual".
 
 from __future__ import annotations
 
+import inspect
 from datetime import UTC, datetime
 
+from dev_org.agents.acp_adapter import AcpAdapter
+from dev_org.agents.brief import DECIDED_HEADING, DECIDED_RULE, decided_first
+from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.core.board import BoardIssue
 from dev_org.core.decisions_carried import (
     carried_decisions,
@@ -110,6 +114,26 @@ def test_the_split_copies_the_epics_decisions_unchanged() -> None:
     form = parse_slice(body)
     assert form.expected_files == ("src/dev_org/tui/app.py",)
     assert [criterion.text for criterion in form.criteria] == ["1. The view shows the board."]
+
+
+def test_the_brief_puts_the_issues_decisions_first() -> None:
+    """The brief's mandate opens on the decisions and the rule to stop, not work around."""
+    mandate = decided_first(SLICE_956)
+
+    assert mandate.startswith(f"{DECIDED_HEADING}\n{LOOKS_LIKE_DEMO}\n{DECIDED_RULE}\n")
+    assert "stop and say so" in DECIDED_RULE
+    assert "work around" in DECIDED_RULE
+    assert mandate.index(DECIDED_HEADING) < mandate.index("## Acceptance criteria")
+    assert mandate.endswith(SLICE_956)
+
+
+def test_both_engines_build_their_brief_with_the_decisions_first() -> None:
+    for adapter in (ClaudeCodeAdapter, AcpAdapter):
+        assert "Mandate: {decided_first(mandate)}" in inspect.getsource(adapter)
+
+
+def test_a_brief_without_decisions_is_unchanged() -> None:
+    assert decided_first("## Why\n\nPlain.\n") == "## Why\n\nPlain.\n"
 
 
 def test_a_split_without_decisions_writes_no_section() -> None:
