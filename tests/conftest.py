@@ -410,14 +410,20 @@ def pg_test_dsn() -> str | None:
 #: environment: dev-org's engine children get a throwaway ``TMUX_TMPDIR``
 #: (acp_adapter ``_engine_environment``), so a ``tmux`` they start can never
 #: reach the operator's server either.
-_TMUX_WORDS = ("tmux", "tmux-server", "/tmux")
+_TMUX_PREFIX = "tmux"
 #: The hard-kill (SIGKILL) flags that mark a ``kill``/``pkill`` as ``kill -9``.
 _SIGKILL_FLAGS = ("-9", "-KILL", "-s", "--signal", "-signal", "-SIGKILL")
 
 
 def mentions_tmux(words: list[str]) -> bool:
-    """Whether any argument names a tmux executable or a tmux session/server."""
-    return any(any(word in w for word in _TMUX_WORDS) for w in words)
+    """Whether any argument names a tmux executable or a tmux session/server.
+
+    Each whitespace-separated piece counts when the last part of its path
+    starts with ``tmux`` (``tmux``, ``/usr/bin/tmux``, ``tmux: server``), so a
+    folder that merely has ``tmux`` in its name is not tmux (issue #357).
+    """
+    pieces = (piece for w in words for piece in w.split())
+    return any(piece.rsplit("/", 1)[-1].startswith(_TMUX_PREFIX) for piece in pieces)
 
 
 def is_sigkill(words: list[str]) -> bool:

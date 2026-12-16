@@ -104,6 +104,32 @@ def test_a_plain_term_kill_not_naming_tmux_is_left_alone() -> None:
     assert not conftest.is_sigkill(command)
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["pkill", "-f", "^bash /work/357-tmux-missing/scripts/night-watch.sh$"],
+        ["/bin/sh", "-c", "sleep 60 & echo $! > /work/357-tmux-missing/child.pid; wait"],
+    ],
+)
+def test_a_folder_name_with_tmux_in_it_does_not_name_tmux(command: list[str]) -> None:
+    """A workspace folder called ``357-tmux-missing`` is not a tmux process.
+
+    The guard matched ``tmux`` anywhere in an argument, so every kill of a
+    process under such a folder was refused and the delivery for issue #357
+    failed its checks. Only a program or word that is itself tmux counts.
+    """
+    assert not conftest.mentions_tmux(command)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [["tmux"], ["/usr/bin/tmux", "kill-server"], ["tmux: server"], ["tmux-server"]],
+)
+def test_a_real_tmux_word_still_names_tmux(words: list[str]) -> None:
+    """The narrower match still sees tmux itself, by path, and its server title."""
+    assert conftest.mentions_tmux(words)
+
+
 def test_an_isolated_socket_target_is_allowed(tmp_path: Path) -> None:
     """The throwaway ``-S``/``-L`` sockets the tests use pass the isolation check.
 
