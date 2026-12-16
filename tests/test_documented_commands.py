@@ -398,6 +398,12 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
     # output depends on the board at that moment (and on whether the board is
     # reachable at all): the exact number/title is not deterministic. The test
     # checks the shape, not the exact text, for that command.
+    # A `deliver --dry-run` makes the real start's checks against the live
+    # board (DEL-R34), so its verdict depends on the board; it always ends
+    # on the line that says nothing was started.
+    if command.startswith("dev-org deliver") and "--dry-run" in command:
+        assert "nothing was started" in got, f"{page} says:\n{expected}\nit prints:\n{got}"
+        return
     if "work --dry-run" in command:
         assert got.startswith(("dev-org work: would", "dev-org work: dry run — no clear eligible issue")), (
             f"{page} says:\n{expected}\nit prints:\n{got}"

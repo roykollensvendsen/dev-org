@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, loop_control, service, settings
-from dev_org.commands import evidence_split, flow_lessons
+from dev_org.commands import dry_run, evidence_split, flow_lessons
 from dev_org.core import flow_rate, loop_handover, restart_handoff
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.limits import LimitsError, lanes_line
@@ -189,7 +189,7 @@ def work(args: argparse.Namespace) -> int:
     a one-pass run. ``--interval 0`` is allowed for tests and scheduled runs.
     """
     if args.dry_run:
-        return service._work_dry_run(args.repo)
+        return dry_run.work_dry_run(args.repo, engine=service._configured_engine(args))
     # The loop knows exactly the labels of BOARD-R9 and creates a missing one
     # with its description before the first look (never an area: label).
     service._ensure_loop_labels(args.repo)
