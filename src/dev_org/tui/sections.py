@@ -10,7 +10,7 @@ from textual.widgets import DataTable, Static
 
 from dev_org.tui.detail import IssueScreen, SessionScreen
 from dev_org.tui.dialogs import MoveDialog
-from dev_org.tui.widgets import Base, Scroll, fill
+from dev_org.tui.widgets import Base, Scroll, Table, fill
 from dev_org.tui.world import GREEN, MAG, MARK, RED, bar, mk, ref
 
 
@@ -35,7 +35,7 @@ class PlacesScreen(Base):
                 " A place runs machines; a machine has lanes; a lane runs one session. You decide what each place may run.",
                 classes="dim",
             )
-            yield DataTable(id="pl", cursor_type="row")
+            yield Table(id="pl", cursor_type="row")
             yield Static(id="grid", classes="box")
 
     def update_body(self, w: int) -> None:
@@ -138,7 +138,7 @@ class MachinesScreen(Base):
 
     def body(self) -> ComposeResult:
         yield Static(id="mhead")
-        yield DataTable(id="mt", cursor_type="row")
+        yield Table(id="mt", cursor_type="row")
 
     def update_body(self, w: int) -> None:
         ms = [m for m in self.app.world.machines if m.place == self.place]
@@ -304,7 +304,7 @@ class NeedsScreen(Base):
     ]
 
     def body(self) -> ComposeResult:
-        yield DataTable(id="nd", cursor_type="row")
+        yield Table(id="nd", cursor_type="row")
         yield Static(id="sel", classes="box")
 
     def update_body(self, w: int) -> None:
@@ -412,7 +412,7 @@ class MovesScreen(Base):
     BINDINGS = Base.BINDINGS + [Binding("x", "abort", "abort, stay where it was")]
 
     def body(self) -> ComposeResult:
-        yield DataTable(id="mv", cursor_type="row")
+        yield Table(id="mv", cursor_type="row")
         yield Static(id="steps", classes="box")
 
     def update_body(self, w: int) -> None:
@@ -473,7 +473,7 @@ class VersionsScreen(Base):
             " Every hub runs a released dev-org. A new release reaches one hub first, then the rest once it holds.",
             classes="dim",
         )
-        yield DataTable(id="vt", cursor_type="row")
+        yield Table(id="vt", cursor_type="row")
         yield Static(id="rel", classes="box")
 
     def update_body(self, w: int) -> None:
