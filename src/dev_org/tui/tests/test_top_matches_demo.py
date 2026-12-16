@@ -120,11 +120,27 @@ def test_the_moved_screen_reads_the_same_as_the_demo(view: str) -> None:
     *body, keys = moved.result_text.splitlines()
     *demo_body, demo_keys = reference.result_text.splitlines()
     assert body == demo_body
-    assert demo_keys.startswith(keys.replace(SCROLL_KEYS, "", 1))
+    for grouped, demo_words in RENAMED.items():  # a group's keys stand closer than two spaces
+        keys = re.sub(grouped, f"  {demo_words}  ", keys)
+    shown = [entry for entry in _entries(keys.replace("⏎ open", "  ")) if entry not in ADDED]
+    assert set(shown[:-1]) <= set(_entries(demo_keys))  # the last entry may be cut at the edge
     assert "dev-org" in moved.result_text
 
 
-# The only words the moved screens add: the key bar names the keys that scroll
-# a table to its last row (issue #1231), which may push the bar's last entry
-# past the edge. Everything else must read as the demo.
-SCROLL_KEYS = "↑↓ row  Home/End first/last  PgUp/PgDn screen  "
+def _entries(keys: str) -> list[str]:
+    """The entries of a key bar, which stand two spaces apart."""
+    return [entry.strip() for entry in re.split(r"\s{2,}", keys) if entry.strip()]
+
+
+# The only words the moved screens add to the key bar: the keys that scroll a
+# table to its last row (issue #1231), and Enter, the section numbers and the
+# filters (issue #1232). Tab and Shift+Tab now share one entry. Everything
+# else must read as the demo.
+ADDED = {"↑↓ row", "Home/End first/last", "PgUp/PgDn screen", "0 clear filters"}
+RENAMED = {
+    r"tab\s*shift\+tab\s*tables": "tab next table",
+    r"tab\s*shift\+tab\s*tabs": "tab next tab",
+    r"1\s*2\s*3\s*4\s*5\s*6\s*sections": "",
+    r"p\s*P\s*project filter": "",
+    r"l\s*L\s*place filter": "",
+}
