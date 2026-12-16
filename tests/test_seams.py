@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
 from dev_org import cli, service
 from dev_org.commands import show as show_module
+from dev_org.core import hub_checks
 from dev_org.core.log import FileLogStore
 from dev_org.gateway.board_dir import BOARD_DIR_ENV
 from dev_org.gateway.clock import CLOCK_ENV, Clock
@@ -788,8 +789,12 @@ def test_start_once_dry_run_writes_nothing(capsys: pytest.CaptureFixture[str]) -
     assert "dry run" in capsys.readouterr().out
 
 
-def test_bare_start_reports_the_loop_running(capsys: pytest.CaptureFixture[str], tmp_path) -> None:
+def test_bare_start_reports_the_loop_running(
+    capsys: pytest.CaptureFixture[str], tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A bare ``dev-org start`` takes the loop to running and reports it (CLI-R26)."""
+    # The hub checks of DEL-R33 hold here; this test is about the run state.
+    monkeypatch.setattr(hub_checks, "first_missing", lambda _facts: None)
     # Read and set the durable run-state in a throwaway state folder (DEL-R28),
     # so the operator's real state on this machine is never touched.
     state = tmp_path / "state"
