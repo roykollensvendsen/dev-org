@@ -189,9 +189,42 @@ class ToolRegistry:
         return tuple(tools)
 
 
+class ToolGrants:
+    """Which changing tools the owner switched on, per agent and per project.
+
+    A tool that changes something starts off for every agent (ADR-DEV-030,
+    issue #781). Only the owner switches it on, for one agent in one project,
+    and can switch it off again.
+    """
+
+    def __init__(self) -> None:
+        """Start with every changing tool off."""
+        self._on: set[tuple[str, str, str]] = set()
+
+    def switch_on(self, *, by_role: str, agent: str, project: str, tool: str) -> None:
+        """Switch one tool on for one agent in one project; only the owner may."""
+        if by_role != "owner":
+            msg = "only the owner switches a changing tool on"
+            raise PermissionError(msg)
+        self._on.add((agent, project, tool))
+
+    def switch_off(self, *, agent: str, project: str, tool: str) -> None:
+        """Switch one tool off again for one agent in one project."""
+        self._on.discard((agent, project, tool))
+
+    def allows(self, *, agent: str, project: str, tool: str) -> bool:
+        """Whether the owner switched this tool on for this agent and project."""
+        return (agent, project, tool) in self._on
+
+    def tools_for(self, *, agent: str, project: str) -> frozenset[str]:
+        """The tool names switched on for one agent in one project."""
+        return frozenset(t for a, p, t in self._on if a == agent and p == project)
+
+
 __all__ = [
     "AccessLevel",
     "Tool",
+    "ToolGrants",
     "ToolGroup",
     "ToolRegistry",
     "role_access_level",

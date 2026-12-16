@@ -14,8 +14,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.mcp import views
-from dev_org.mcp.registry import Tool, ToolGroup, ToolRegistry, role_access_level
+from dev_org.mcp import actions, views
+from dev_org.mcp.registry import Tool, ToolGrants, ToolGroup, ToolRegistry, role_access_level
 from dev_org.service import EntryService
 
 if TYPE_CHECKING:
@@ -45,18 +45,25 @@ class McpService:
         policy: PolicyEngine,
         registry: ToolRegistry | None = None,
         run_view: Callable[[list[str]], str] | None = None,
+        run_action: Callable[[list[str]], str] | None = None,
     ) -> None:
         """Bind the service to the store, the policy engine, and the tool registry.
 
         The read views' group (issue #779) is offered at read level unless the
         registry already holds a group of that id. ``run_view`` runs a view's
         command and returns what it prints; it defaults to dev-org's own CLI.
+        The changing tools (issue #781) stay off until the owner switches one
+        on through ``grants``; ``run_action`` runs their command the same way.
         """
         self.store = store
         self.policy = policy
         self.registry = registry or ToolRegistry()
         if all(group.id != "views" for group in self.registry.groups):
             self.registry.register(views.views_group())
+        if all(group.id != "actions" for group in self.registry.groups):
+            self.registry.register(actions.actions_group())
+        self.grants = ToolGrants()
+        self._actions = actions.ActionGate(store=store, grants=self.grants, run=run_action or views.run_cli)
         self._run_view = run_view
         self._entries = EntryService(store=store, policy=policy, source="mcp")
 
@@ -76,7 +83,19 @@ class McpService:
         and whose required access the level reaches. This is a profile filter,
         not an authorization: the ``PolicyEngine`` still decides each call.
         """
-        return self.registry.tools_for(role_access_level(principal.role))
+        offered = self.registry.tools_for(role_access_level(principal.role))
+        if principal.role == "owner":
+            return offered
+        on = self.grants.tools_for(agent=principal.actor_id, project=principal.project_id)
+        return tuple(t for t in offered if not t.name.startswith("act.") or t.name in on)
+
+    def call_action(self, *, principal: PrincipalContext, call: actions.ActionCall) -> dict[str, Any]:
+        """Run one changing tool where the owner allowed it, else refuse it."""
+        return self._actions.call(principal, call)
+
+    def needs_owner(self, *, principal: PrincipalContext) -> list[dict[str, Any]]:
+        """What agents asked of the owner in the caller's project, with who asked."""
+        return actions.owner_requests(self.store, project=principal.project_id)
 
     def read_view(
         self, *, principal: PrincipalContext, view: str, issue: int | None = None
