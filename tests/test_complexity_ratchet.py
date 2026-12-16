@@ -102,6 +102,22 @@ def changed_files(root: pathlib.Path, base: str, scope: str = SCOPE) -> list[str
     )
 
 
+def moved_from(root: pathlib.Path, base: str, scope: str = SCOPE) -> dict[str, str]:
+    """Each source file git sees as moved since ``base``, mapped to its old path.
+
+    A file that moved (as ``delivery.py`` into ``delivery/__init__.py``) is
+    the same file under a new name, so it is held to its old numbers rather
+    than to the cap for a brand-new file.
+    """
+    listed = _git(root, "diff", "-M", "--name-status", base, "--", scope).stdout.splitlines()
+    moves: dict[str, str] = {}
+    for line in listed:
+        parts = line.split("\t")
+        if len(parts) == 3 and parts[0].startswith("R"):  # status, old path, new path
+            moves[parts[2]] = parts[1]
+    return moves
+
+
 def compare_with_base(
     root: pathlib.Path,
     base: str,
@@ -117,9 +133,10 @@ def compare_with_base(
     """
     current: dict[str, tuple[int, int]] = {}
     recorded: dict[str, tuple[int, int]] = {}
+    moves = moved_from(root, base, scope)
     for path in changed_files(root, base, scope):
         current[path] = measure_text((root / path).read_text(encoding="utf-8"))
-        before = _git(root, "show", f"{base}:{path}")
+        before = _git(root, "show", f"{base}:{moves.get(path, path)}")
         if before.returncode == 0:
             recorded[path] = measure_text(before.stdout)
     return compare(current, recorded, cap, grow_to)
@@ -281,6 +298,18 @@ def test_a_brand_new_file_is_held_to_the_length_cap(repo: pathlib.Path) -> None:
 
 
 # -- the real repository, against the main it started from -------------------
+
+
+def test_a_moved_file_is_held_to_its_old_numbers_not_the_new_file_cap(repo: pathlib.Path) -> None:
+    """A file moved into a folder keeps its old measure, so it may shrink there."""
+    _commit(repo, {f"{SCOPE}/big.py": _lines(NEW_FILE_LINE_CAP + 100)}, "big")
+    _git(repo, "checkout", "-q", "-b", "move")
+    (repo / f"{SCOPE}/big").mkdir()
+    _git(repo, "mv", f"{SCOPE}/big.py", f"{SCOPE}/big/__init__.py")
+    _commit(repo, {f"{SCOPE}/big/__init__.py": _lines(NEW_FILE_LINE_CAP + 50)}, "move")
+    assert compare_with_base(repo, "main") == []
+    _commit(repo, {f"{SCOPE}/big/__init__.py": _lines(NEW_FILE_LINE_CAP + 101)}, "grow")
+    assert [p[:3] for p in compare_with_base(repo, "main")] == [(_RISE, f"{SCOPE}/big/__init__.py", "lines")]
 
 
 def test_the_changed_source_stays_at_or_below_the_main_it_started_from() -> None:
