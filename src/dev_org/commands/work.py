@@ -10,9 +10,10 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, loop_control, service, settings
 from dev_org.commands import evidence_split, flow_lessons
-from dev_org.core import flow_rate, loop_handover, restart_handoff
+from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.limits import LimitsError, lanes_line
+from dev_org.gateway.github import GitHubAdapter
 from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.state import forms
 
@@ -128,6 +129,12 @@ def deliver_on_chosen_engine(
 #: loop rather than waiting for (issue #406 and the durable lease protect it).
 #: Mirrors the fatal-lifecycle reading in :func:`delivery.live_engine_session_from_trace`.
 _RESTART_CLOSE_MARKERS = frozenset({"session.ended", "loop.delivered", "loop.failed", "delivery.finished"})
+
+
+def _pr_gateway(repo: str) -> object:
+    """The live GitHub adapter the ready-on-CI look asks about a draft's checks."""
+    app_id = int(settings.read_key("GITHUB_APP_ID") or 0)
+    return GitHubAdapter(app_id=app_id, private_key_path=settings.PEM_FILE, repo=repo)
 
 
 def _loop_writing_code(issue: service.BoardIssue) -> bool:
@@ -258,7 +265,10 @@ def work(args: argparse.Namespace) -> int:
         max_concurrent=effective_concurrent,
         measure_delivery=service._delivery_work_measure(args.repo),
         tmux_tick=service._tmux_tick,
-        merge_pass=service._loop_merge_pass(args.repo),
+        # Drafts waiting on CI turn ready on green before the merge step (issue #1264).
+        merge_pass=ready_on_ci_round.with_ready_on_ci(
+            service._loop_merge_pass(args.repo), lambda: _pr_gateway(args.repo), on_event
+        ),
         # The flow watch runs beside the blockage check each cycle and reports a
         # falling merge rate on the trace (t-GH-1147).
         blockage_check=flow_rate.watched(
