@@ -1,0 +1,147 @@
+"""A draft that only the local run failed turns ready on a green CI (issue #1199).
+
+An attempt's local run of the whole suite shares this machine with other
+lanes and can fail on a few tests the change never touched, while CI passes
+every check on the same branch. When every acceptance criterion has a named
+test that passed in the local run, the draft is kept with the reason
+:data:`WAITING_ON_CI`. Each look then asks CI about the draft's head: on a
+green CI the text is rewritten with the criteria as checked by CI and the
+closing line, the draft labels come off, the pull request turns ready, and
+``delivery.ready_on_ci`` records the head and the local failures it
+overrode. On a red CI the draft stays a draft and its text names CI's
+failing checks. No check is weakened: CI is already required before merge.
+
+A criterion without a passing named test never takes this path, and neither
+does a change to CI's own workflow files, since CI would then judge itself.
+
+This module is pure policy over contracts (ADR-DEV-012): it names what it
+needs from the gateway, never how GitHub reports checks.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+from dev_org.core.draft_promote import promote
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+#: The reason a kept draft carries while it waits for CI to judge its head.
+WAITING_ON_CI = "waiting on CI"
+
+#: Where CI's own workflow files live; a change there never takes this path.
+WORKFLOW_PREFIX = ".github/workflows/"
+
+#: The event that records a draft turned ready on CI's evidence.
+READY_EVENT = "delivery.ready_on_ci"
+
+#: Check conclusions that count as passed.
+_PASSED = frozenset({"success", "neutral", "skipped"})
+#: Check states that mean CI has not finished yet.
+_PENDING = frozenset({"", "pending", "queued", "in_progress", "waiting", "requested", "expected"})
+
+#: The outcomes of one look at a waiting draft.
+WAITING = "waiting"
+READY = "ready"
+KEPT_DRAFT = "kept_draft"
+REFUSED = "refused"
+
+
+@runtime_checkable
+class CiChecks(Protocol):
+    """What the look needs from the gateway: CI's checks on one commit."""
+
+    def check_conclusions(self, *, sha: str) -> Mapping[str, str]:
+        """Return each check's name and its conclusion, or its state while running."""
+        ...
+
+
+@dataclass(frozen=True)
+class WaitingDraft:
+    """A kept draft whose only failure is the local run of the whole suite.
+
+    ``criteria`` maps each acceptance criterion's number to the named test
+    that passed in the local run; ``local_failures`` are the tests the local
+    run failed on, which CI's green result overrides.
+    """
+
+    pr: str
+    head: str
+    criteria: Mapping[str, str]
+    closing_line: str
+    local_failures: tuple[str, ...] = field(default=())
+
+
+def waiting_reason(
+    *,
+    criteria: Mapping[str, str | None],
+    local_run_passed: bool,
+    changed_files: tuple[str, ...],
+) -> str | None:
+    """:data:`WAITING_ON_CI` when the draft may wait for CI, else None.
+
+    Only a red local run with every criterion proven by a named passing
+    test qualifies; a change to CI's own workflow files never does.
+    """
+    if local_run_passed or not criteria:
+        return None
+    if any(not test for test in criteria.values()):
+        return None
+    if any(path.startswith(WORKFLOW_PREFIX) for path in changed_files):
+        return None
+    return WAITING_ON_CI
+
+
+def ready_body(draft: WaitingDraft) -> str:
+    """The text a draft turned ready carries: criteria as checked by CI and the closing line."""
+    lines = ["## Criteria", ""]
+    for number, test in sorted(draft.criteria.items()):
+        lines.append(f"- [x] {number}. `{test}` (checked by CI on {draft.head})")
+    if draft.local_failures:
+        lines += ["", "The local run of the whole suite failed on tests this change did not touch:", ""]
+        lines += [f"- `{name}`" for name in draft.local_failures]
+        lines += ["", "CI passed every check on the same head, so CI's result is the evidence."]
+    lines += ["", draft.closing_line]
+    return "\n".join(lines)
+
+
+def red_body(draft: WaitingDraft, failing: tuple[str, ...]) -> str:
+    """The text a draft keeps when CI fails: the failing checks named."""
+    lines = [f"Kept as a draft: CI failed on {draft.head}.", "", "Failing checks:", ""]
+    lines += [f"- {name}" for name in failing]
+    return "\n".join(lines)
+
+
+def look(gateway: object, draft: WaitingDraft, emit: Callable[[str, dict[str, object]], None]) -> str:
+    """Judge one waiting draft on CI's checks for its head; return the outcome."""
+    if not isinstance(gateway, CiChecks):
+        return WAITING
+    checks = gateway.check_conclusions(sha=draft.head)
+    if not checks:
+        return WAITING
+    failing = tuple(sorted(n for n, c in checks.items() if c not in _PASSED and c not in _PENDING))
+    if failing:
+        edit = getattr(gateway, "edit_pr_body", None)
+        if callable(edit):
+            edit(pr=draft.pr, body=red_body(draft, failing))
+        emit("delivery.ci_red", {"pr": draft.pr, "head": draft.head, "failing": list(failing)})
+        return KEPT_DRAFT
+    if any(c in _PENDING for c in checks.values()):
+        return WAITING
+    why = promote(gateway, pr=draft.pr, body=ready_body(draft))
+    if why:
+        emit("delivery.ready_on_ci_refused", {"pr": draft.pr, "head": draft.head, "error": why})
+        return REFUSED
+    emit(READY_EVENT, {"pr": draft.pr, "head": draft.head, "local_failures": list(draft.local_failures)})
+    return READY
+
+
+def look_all(
+    gateway: object,
+    drafts: tuple[WaitingDraft, ...],
+    emit: Callable[[str, dict[str, object]], None],
+) -> dict[str, str]:
+    """Judge every waiting draft once; map each pull request to its outcome."""
+    return {draft.pr: look(gateway, draft, emit) for draft in drafts}
