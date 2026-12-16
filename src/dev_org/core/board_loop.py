@@ -114,6 +114,7 @@ from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.delivery import DeliveryRefusedError
 from dev_org.core.limits import Places, lane_refusal, lanes_for
 from dev_org.core.loop_cycle import CycleBackoff, SplitCadence, fill_free_lanes, sleep_with_tick
+from dev_org.core.review_retry import ReviewRetry, reopened
 from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
 
 if TYPE_CHECKING:
@@ -259,6 +260,7 @@ class BoardLoop:
     """
 
     idle_groom: Propose | None = None  # the idle lane's groom step (issue #1224), set by the caller
+    review_retry: ReviewRetry | None = None  # retry a PR sent back with a review (issue #1236)
 
     def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
         self,
@@ -674,12 +676,9 @@ class BoardLoop:
     def _pickable(self, issue: BoardIssue) -> bool:
         """Whether the selection may consider this issue this look (t-GH-752).
 
-        An issue this run has already started is never re-picked (A05), so the
-        one way an issue returns to the candidates is the retry of a transient
-        failure: the failure released it, and it stays here until
-        :data:`RETRY_HOLD_LOOKS` looks have passed, so a tight failure cannot
-        spin within the hold. A parked issue is still in ``_started`` and is
-        therefore never pickable again in this run.
+        An issue this run started is never re-picked (A05) unless a review sent
+        its PR back (issue #1236) or a transient failure released it, held for
+        :data:`RETRY_HOLD_LOOKS` looks. A parked issue stays in ``_started``.
         """
         if issue.external_id in self._started:
             return False
@@ -694,14 +693,13 @@ class BoardLoop:
         the silent-but-waiting issues when nothing is clear, or ``(None, None)``
         when the look failed closed (an unreadable board or an unreadable
         held-issue source) and must leave no trace of an idle. An issue already
-        started this run is left for the selection to skip, so a delivery that
-        left no branch or PR behind is not re-started in a tight loop; the one
-        way an issue returns is the retry after a transient failure, held for a
-        few looks so it cannot spin (t-GH-752).
+        started this run is skipped, so a delivery that left no branch or PR is
+        not re-started in a tight loop (t-GH-752); see :meth:`_pickable`.
         """
         issues = self.fetch()
         if not self._keep_board(issues):
             return None, None
+        issues = reopened(self.review_retry, issues, self._started, self._running_issues, self._emit)
         self._notice_edits(issues)
         self._round += 1
         for issue in issues:
