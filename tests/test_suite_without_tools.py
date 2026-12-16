@@ -11,43 +11,41 @@ but the `dev-org` command, which is what such a machine looks like to them.
 
 from __future__ import annotations
 
-import os
-import pathlib
-import shutil
-import subprocess
-import sys
+from typing import TYPE_CHECKING
 
 import pytest
+from _nested_run import child_pytest, isolated_env, this_checkouts_command
 
-ROOT = pathlib.Path(__file__).parent.parent
+if TYPE_CHECKING:
+    import pathlib
+    import subprocess
 
 
 def _run_without_tools(tmp_path: pathlib.Path, *arguments: str) -> subprocess.CompletedProcess[str]:
-    """Run a child pytest that can find `dev-org` on its PATH and nothing else."""
-    command = shutil.which("dev-org")
+    """Run a child pytest that can find `dev-org` on its PATH and nothing else.
+
+    The child keeps a state folder of its own, so a delivery loop writing the
+    operator's log at the same time cannot fail it (issue #1176).
+    """
+    command = this_checkouts_command()
     if command is None:
         pytest.skip("the command is not installed")
     bare = tmp_path / "bin"
     bare.mkdir()
     (bare / "dev-org").symlink_to(command)
-    return subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", *arguments],
-        capture_output=True,
-        text=True,
-        cwd=ROOT,
-        env={**os.environ, "PATH": str(bare)},
-        check=False,
-    )
+    env = isolated_env(tmp_path)
+    env["PATH"] = str(bare)
+    return child_pytest(env, *arguments)
 
 
-def test_the_live_pilot_is_skipped_where_gh_is_not_installed(tmp_path: pathlib.Path):
+def test_the_live_pilot_is_skipped_where_gh_is_not_installed(tmp_path: pathlib.Path) -> None:
     r = _run_without_tools(tmp_path, "tests/test_live_pilot.py")
     report = r.stdout + r.stderr
     assert r.returncode == 0, report
     assert "gh is not installed or not authenticated" in report
 
 
-def test_documented_commands_that_need_a_missing_tool_are_skipped_by_name(tmp_path: pathlib.Path):
+def test_documented_commands_that_need_a_missing_tool_are_skipped_by_name(tmp_path: pathlib.Path) -> None:
     r = _run_without_tools(tmp_path, "tests/test_documented_commands.py", "-k", "ready-check or tmux")
     report = r.stdout + r.stderr
     assert r.returncode == 0, report
