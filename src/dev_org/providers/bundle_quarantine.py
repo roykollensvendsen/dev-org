@@ -11,10 +11,12 @@ empty place, so a hook the returned tree carries never runs on the hub.
 from __future__ import annotations
 
 import posixpath
-import subprocess
 from typing import TYPE_CHECKING
 
+from dev_org.providers.jobs import run_git
+
 if TYPE_CHECKING:
+    import subprocess
     from pathlib import Path
 
 #: The largest bundle the hub takes back, in bytes.
@@ -30,22 +32,20 @@ _SUBMODULE_MODE = "160000"
 _LINK_MODE = "120000"
 
 
-class QuarantineRefused(Exception):  # noqa: N818 - named for what it says
+class QuarantineRefusedError(Exception):
     """A returned bundle broke one of the quarantine rules."""
+
+
+def _run(repo: Path, args: tuple[str, ...], timeout_s: int) -> subprocess.CompletedProcess[str]:
+    return run_git(["git", *NO_HOOKS, "-C", str(repo), *args], timeout_s=timeout_s)
 
 
 def git(repo: Path, *args: str, timeout_s: int = 300) -> str:
     """Run git in ``repo`` with hooks switched off; return its output."""
-    done = subprocess.run(  # noqa: S603 - fixed git argv, no shell
-        ["git", *NO_HOOKS, "-C", str(repo), *args],  # noqa: S607
-        capture_output=True,
-        text=True,
-        timeout=timeout_s,
-        check=False,
-    )
+    done = _run(repo, args, timeout_s)
     if done.returncode != 0:
         msg = f"git {args[0]} failed: {done.stderr.strip()[-400:]}"
-        raise QuarantineRefused(msg)
+        raise QuarantineRefusedError(msg)
     return done.stdout
 
 
@@ -54,17 +54,13 @@ def take_back(repo: Path, bundle: Path, *, base: str, name: str, max_bytes: int 
     size = bundle.stat().st_size
     if size > max_bytes:
         msg = f"returned bundle is {size} bytes, over the {max_bytes} limit"
-        raise QuarantineRefused(msg)
+        raise QuarantineRefusedError(msg)
     ref = f"{QUARANTINE_PREFIX}{name}"
     git(repo, "fetch", "--no-tags", "--no-recurse-submodules", str(bundle), f"+HEAD:{ref}")
     commit = git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}").strip()
-    if subprocess.run(  # noqa: S603 - fixed git argv, no shell
-        ["git", *NO_HOOKS, "-C", str(repo), "merge-base", "--is-ancestor", base, commit],  # noqa: S607
-        capture_output=True,
-        check=False,
-    ).returncode:
+    if _run(repo, ("merge-base", "--is-ancestor", base, commit), 60).returncode:
         msg = f"returned commit {commit[:12]} does not grow from base {base[:12]}"
-        raise QuarantineRefused(msg)
+        raise QuarantineRefusedError(msg)
     _check_tree(repo, commit)
     return commit
 
@@ -78,13 +74,13 @@ def _check_tree(repo: Path, commit: str) -> None:
         mode, _kind, blob = meta.split()
         if mode == _SUBMODULE_MODE or path == ".gitmodules":
             msg = f"returned tree holds a submodule at {path}"
-            raise QuarantineRefused(msg)
+            raise QuarantineRefusedError(msg)
         if mode == _LINK_MODE:
             target = git(repo, "cat-file", "blob", blob)
             joined = posixpath.normpath(posixpath.join(posixpath.dirname(path), target))
             if target.startswith("/") or joined == ".." or joined.startswith("../"):
                 msg = f"returned link {path} points out of the tree"
-                raise QuarantineRefused(msg)
+                raise QuarantineRefusedError(msg)
 
 
-__all__ = ["MAX_BUNDLE_BYTES", "NO_HOOKS", "QUARANTINE_PREFIX", "QuarantineRefused", "git", "take_back"]
+__all__ = ["MAX_BUNDLE_BYTES", "NO_HOOKS", "QUARANTINE_PREFIX", "QuarantineRefusedError", "git", "take_back"]
