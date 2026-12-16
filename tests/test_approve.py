@@ -1,6 +1,6 @@
 """``dev-org approve``: carrying a split proposal out exactly once.
 
-src/dev_org/core/split.py carries the newest proposal out (BOARD-R30):
+src/dev_org/core/split/ carries the newest proposal out (BOARD-R30):
 each new slice is created once -- found again by its hidden marker on a
 resume -- the old issue keeps only its own criteria with a moved line,
 the ``answered`` comment is written, and ``needs:split`` comes off the
