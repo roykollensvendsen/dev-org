@@ -1,0 +1,381 @@
+"""Rendering a split: the slice bodies, notes and comments a split writes.
+
+Every text a split puts on the board is laid out here: the proposal
+comment, a new slice's body (BOARD-E9), the ``answered`` comment
+(BOARD-E10), the ``split`` note of a time-out (BOARD-E8) and of an issue
+none has delivered yet (BOARD-R49), and the comment that keeps an old
+title (t-GH-824). The proposal objects themselves are
+:mod:`dev_org.core.split.proposal`.
+"""
+
+from __future__ import annotations
+
+import json
+import textwrap
+from typing import TYPE_CHECKING
+
+from dev_org.core.comments import MAX_LINE_LENGTH
+from dev_org.core.slice_parser import criteria_numbers_text
+from dev_org.core.split.proposal import (
+    ANSWERED_MARKER,
+    MAX_TITLE_CHARS,
+    RENAMED_MARKER,
+    SPLIT_MARKER,
+    SplitPart,
+    SplitProposal,
+    proposal_to_dict,
+    split_slice_marker,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+    from datetime import datetime
+
+    from dev_org.core.verdicts import CriterionVerdict
+
+
+def render_proposal_comment(proposal: SplitProposal, *, first_paragraph: str) -> str:
+    """A split comment carrying a proposal: words for the operator, then JSON."""
+    block = json.dumps(proposal_to_dict(proposal), indent=2, ensure_ascii=False)
+    return f"{first_paragraph}\n\n```json\n{block}\n```\n\n{SPLIT_MARKER}\n"
+
+
+# -- rendering the slice bodies and comments ------------------------------
+
+
+def _day(when: datetime) -> str:
+    """A date as the board writes one: ``2 Dec``, never with a leading zero."""
+    return f"{when.day} {when.strftime('%b')}"
+
+
+def _when(when: datetime) -> str:
+    """An absolute moment as BOARD-R7 writes one: ``2 Dec at 09:31 CET``."""
+    zone = when.tzname() or "UTC"
+    return f"{_day(when)} at {when.strftime('%H:%M')} {zone}"
+
+
+def render_slice_body(  # noqa: PLR0913 - the slice body's fields; keyword-only callers
+    *,
+    issue: int,
+    total_criteria: int,
+    epic: int | None,
+    part: SplitPart,
+    criteria_texts: Mapping[int, str],
+    depends_on: tuple[tuple[int, str | None], ...],
+    expected_files: tuple[str, ...],
+    when: datetime,
+) -> str:
+    """One new slice's body in the template shape of BOARD-E9.
+
+    The criteria stand word for word; ``## Why`` says from which issue and
+    when it was split, with the operator's approval, and the session's own
+    words for this part when it gave any. The hidden marker is the last
+    line, which a second run looks for before creating the part again.
+    """
+    lines: list[str] = []
+    if epic is not None:
+        lines.append(f"Part of epic #{epic}")
+        lines.append("")
+    if part.short_name:
+        lines.append(f"Short name: {part.short_name}")
+        lines.append("")
+    lines.extend(["## Why", ""])
+    lines.append(f"Split from #{issue} on {_day(when)}, with the operator's approval.")
+    if part.why:
+        lines.extend(part.why.splitlines())
+    else:
+        noun = "criterion" if len(part.criteria) == 1 else "criteria"
+        lines.append(
+            f"This slice takes {len(part.criteria)} of #{issue}'s {total_criteria} "
+            f"acceptance {noun}, word for word."
+        )
+    lines.extend(["", "## Acceptance criteria", ""])
+    lines.extend(f"- [ ] {criteria_texts[number]}" for number in part.criteria)
+    lines.extend(["", "## Expected files", ""])
+    lines.extend(f"- {path}" for path in expected_files)
+    lines.extend(["", "## Depends on", ""])
+    if depends_on:
+        lines.extend(
+            f"- #{number} {title}".rstrip() if title else f"- #{number}" for number, title in depends_on
+        )
+    else:
+        lines.append("- nothing")
+    lines.extend(["", split_slice_marker(issue, part.part)])
+    return "\n".join(lines) + "\n"
+
+
+def render_answered_comment(  # noqa: PLR0913 - the answered-comment fields; keyword-only callers
+    *,
+    issue: int,
+    proposal: SplitProposal,
+    created: Mapping[int, int],
+    kept_part: int | None,
+    pr: int | None,
+    when: datetime,
+) -> str:
+    """The ``answered`` comment a carried-out split writes (BOARD-E10)."""
+    if proposal.kind == "finish":
+        lead = f"**Answered.** The operator approved finishing #{issue} on {_when(when)}."
+        sentences = [lead]
+    else:
+        lead = f"**Answered.** The operator approved the split of #{issue} on {_when(when)}."
+        clauses: list[str] = []
+        for part in proposal.parts:
+            numbers = criteria_numbers_text(part.criteria)
+            if part.part == kept_part:
+                clauses.append(f"#{issue} keeps criteria {numbers}")
+            else:
+                clauses.append(f"the new #{created[part.part]} takes criteria {numbers}")
+        sentences = [
+            lead,
+            ", ".join(clauses[:-1]) + (", and " if len(clauses) > 1 else "") + clauses[-1] + "."
+            if clauses
+            else lead,
+        ]
+    lines = [*sentences, ""]
+    if kept_part is not None:
+        keeps_pr = next((part.keeps_pr for part in proposal.parts if part.part == kept_part), None)
+        shown_pr = keeps_pr if keeps_pr is not None else (pr if proposal.kind == "split" else None)
+        if shown_pr is not None:
+            lines.append(
+                f"The next attempt on #{issue} goes on from the branch of draft pull request #{shown_pr}."
+            )
+    for part in proposal.parts:
+        if part.part == kept_part or part.part not in created:
+            continue
+        waited_on = [created[dep] for dep in part.depends_on_parts if dep in created]
+        waited_on.extend(number for number in part.depends_on)
+        lines.extend(
+            f"#{created[part.part]} depends on #{number}, so it waits until #{number} is merged."
+            for number in waited_on
+        )
+    if lines[-1] != "":
+        lines.append("")
+    lines.append(ANSWERED_MARKER)
+    return "\n".join(lines) + "\n"
+
+
+# -- the time-out reaction: the split note of BOARD-E8 ---------------------
+
+
+def _wrap_lines(text: str, *, initial: str = "", subsequent: str = "") -> list[str]:
+    """One paragraph or list item as BOARD-R7 lays it out, at the widest line."""
+    wrapped = textwrap.wrap(
+        " ".join(text.split()),
+        width=MAX_LINE_LENGTH,
+        initial_indent=initial,
+        subsequent_indent=subsequent,
+        break_long_words=False,
+        break_on_hyphens=False,
+    )
+    return wrapped or [initial.rstrip()]
+
+
+def _word_number(number: int) -> str:
+    """A small count as words, as BOARD-E8 writes it (``four``); digits beyond."""
+    words = {
+        0: "no",
+        1: "one",
+        2: "two",
+        3: "three",
+        4: "four",
+        5: "five",
+        6: "six",
+        7: "seven",
+        8: "eight",
+        9: "nine",
+        10: "ten",
+        11: "eleven",
+        12: "twelve",
+    }
+    return words.get(number, str(number))
+
+
+def _with_full_stop(text: str) -> str:
+    """One sentence as given, with its ending punctuation made sure of."""
+    cleaned = " ".join(text.split())
+    return cleaned if cleaned.endswith((".", "!", "?")) else f"{cleaned}."
+
+
+def _verdict_lines(verdicts: Sequence[CriterionVerdict]) -> list[str]:
+    """Where each criterion stands: its words, and the line under them."""
+    lines = [f"Where the {_word_number(len(verdicts))} criteria stand:", ""]
+    for verdict in verdicts:
+        prefix = f"{verdict.n}. "
+        lines.extend(_wrap_lines(verdict.text, initial=prefix, subsequent=" " * len(prefix)))
+        lines.extend(_wrap_lines(verdict.evidence, initial=" " * len(prefix), subsequent=" " * len(prefix)))
+    return lines
+
+
+def _part_lines(part: SplitPart, *, issue: int, pr: int | None, priority: int | None) -> list[str]:
+    """One proposed part as BOARD-E8 lists it: kept issue, or a new slice."""
+    numbers = criteria_numbers_text(part.criteria)
+    if part.issue == issue:
+        lines = _wrap_lines(f"#{issue} keeps criteria {numbers}.", initial="- ", subsequent="  ")
+        shown_pr = part.keeps_pr if part.keeps_pr is not None else pr
+        if shown_pr is not None:
+            lines.extend(
+                _wrap_lines(
+                    f"Its next attempt goes on from the branch of pull request #{shown_pr}.",
+                    initial="  ",
+                    subsequent="  ",
+                )
+            )
+        return lines
+    depends: list[str] = [f"#{number}" for number in part.depends_on]
+    depends.extend(f"part {number}" for number in part.depends_on_parts)
+    depends_text = ""
+    if depends:
+        joined = depends[0] if len(depends) == 1 else ", ".join(depends[:-1]) + f" and {depends[-1]}"
+        depends_text = f", and depends on {joined}"
+    priority_text = f", with priority {priority}" if priority is not None else ""
+    lines = _wrap_lines(
+        f"- A new slice takes criteria {numbers}{priority_text}{depends_text}:", subsequent="  "
+    )
+    if part.title:
+        lines.extend(_wrap_lines(f'"{part.title}"', initial="  ", subsequent="  "))
+    if part.expected_files:
+        files = ", ".join(f"`{path}`" for path in part.expected_files)
+        lines.extend(_wrap_lines(f"Expected files: {files}.", initial="  ", subsequent="  "))
+    return lines
+
+
+def _proposal_lines(
+    proposal: SplitProposal | None, *, issue: int, pr: int | None, priority: int | None
+) -> list[str]:
+    """The proposal section: parts listed, a finish proposed, or none proposed."""
+    if proposal is None:
+        return _wrap_lines(f"No split is proposed. Split #{issue} by hand, then take off `needs:split`.")
+    if proposal.kind == "finish":
+        return _wrap_lines(
+            f"Every criterion is checked, so dev-org proposes to finish #{issue} instead of splitting it."
+        )
+    lines = [f"Proposed split, into {_word_number(len(proposal.parts))} slices:", ""]
+    for part in proposal.parts:
+        lines.extend(_part_lines(part, issue=issue, pr=pr, priority=priority))
+    return lines
+
+
+def render_timeout_split_note(  # noqa: PLR0913 - the note's own facts; keyword-only callers
+    *,
+    issue: int,
+    verdicts: Sequence[CriterionVerdict],
+    proposal: SplitProposal | None = None,
+    pr: int | None = None,
+    priority: int | None = None,
+    attempt: int | None = None,
+    when: datetime | None = None,
+    checks_note: str | None = None,
+) -> str:
+    """The ``split`` note of BOARD-E8 for a delivery that ran out of time.
+
+    The first paragraph says how far the attempt came, in the engine's
+    claimed count when nothing was checked. Then one verdict stands
+    under each criterion's own words, the proposal is listed part by
+    part (the issue keeping its own criteria, each new slice with the
+    issue's priority, what it depends on, its title and its files), and
+    the exact way to say yes closes it. With no proposal the note says
+    ``No split is proposed.`` and asks for a split by hand (BOARD-R29);
+    a ``finish`` proposal says every criterion is checked instead. The
+    BOARD-E16 object rides in a ``json`` fence before the hidden line,
+    which is how ``dev-org approve`` reads the newest proposal back.
+    """
+    total = len(verdicts)
+    checked = sum(1 for verdict in verdicts if verdict.kind == "checked")
+    claimed = sum(1 for verdict in verdicts if verdict.kind == "claimed")
+    met = checked + claimed
+    suffix = " (claimed)" if claimed and not checked else ""
+    opening = f"**Needs you: a split.** #{issue} ran out of time, with {met} of {total} criteria met{suffix}."
+    sentences = [opening]
+    if checks_note:
+        sentences.append(_with_full_stop(checks_note))
+    if proposal is not None:
+        sentences.append(f"Read the proposed split below, then say yes with `dev-org approve {issue}`.")
+    lines = _wrap_lines(" ".join(sentences))
+
+    attempt_sentences: list[str] = []
+    if attempt is not None and when is not None:
+        attempt_sentences.append(f"Attempt {attempt} ran out of time on {_when(when)}.")
+    elif when is not None:
+        attempt_sentences.append(f"It ran out of time on {_when(when)}.")
+    if pr is not None:
+        attempt_sentences.append(f"Its work is kept in draft pull request #{pr}.")
+    attempt_sentences.append(f"Nothing runs on #{issue} before you answer.")
+    lines.append("")
+    lines.extend(_wrap_lines(" ".join(attempt_sentences)))
+
+    if verdicts:
+        lines.append("")
+        lines.extend(_verdict_lines(verdicts))
+
+    lines.append("")
+    lines.extend(_proposal_lines(proposal, issue=issue, pr=pr, priority=priority))
+
+    lines.append("")
+    lines.extend(_wrap_lines("To split another way: edit the issues yourself, then take off `needs:split`."))
+    if proposal is not None:
+        lines.append("")
+        lines.append("Say yes on the hub:")
+        lines.append("")
+        lines.append(f"    dev-org approve {issue}")
+        lines.append("")
+        block = json.dumps(proposal_to_dict(proposal), indent=2, ensure_ascii=False)
+        lines.extend(["```json", *block.splitlines(), "```", ""])
+    lines.append(SPLIT_MARKER)
+    return "\n".join(lines) + "\n"
+
+
+def render_ask_split_note(
+    issue: int,
+    *,
+    proposal: SplitProposal | None,
+    first_paragraph: str,
+    priority: int | None = None,
+) -> str:
+    """The ``split`` note of BOARD-R49 for an issue none has delivered yet.
+
+    It opens on the ``first_paragraph`` (why dev-org asks), says that nothing
+    runs on the issue before the operator answers, lists the proposal part by
+    part (or ``No split is proposed.``), and closes with the exact way to say
+    yes. The BOARD-E16 object rides in a ``json`` fence before the hidden
+    line, the form ``dev-org approve`` reads back (BOARD-R30).
+    """
+    lines = _wrap_lines(first_paragraph)
+    lines.append("")
+    lines.extend(_wrap_lines(f"Nothing runs on #{issue} before you answer."))
+    lines.append("")
+    lines.extend(_proposal_lines(proposal, issue=issue, pr=None, priority=priority))
+    lines.append("")
+    lines.extend(_wrap_lines("To split another way: edit the issues yourself, then take off `needs:split`."))
+    if proposal is not None:
+        lines.append("")
+        lines.append("Say yes on the hub:")
+        lines.append("")
+        lines.append(f"    dev-org approve {issue}")
+        lines.append("")
+        block = json.dumps(proposal_to_dict(proposal), indent=2, ensure_ascii=False)
+        lines.extend(["```json", *block.splitlines(), "```", ""])
+    lines.append(SPLIT_MARKER)
+    return "\n".join(lines) + "\n"
+
+
+def render_renamed_title_comment(*, issue: int, old_title: str, new_title: str) -> str:
+    """The comment that keeps an issue's old title when dev-org shortens it.
+
+    A title over the limit is the one count of BOARD-R5 that is no reason
+    for a split: dev-org writes a shorter one instead (t-GH-824). This
+    comment is the undo path of that change: the old title stands in full,
+    the new one is named, and the one line that reverts is stated, so a
+    person can rename the issue back without reading anything else.
+    """
+    lines = _wrap_lines(
+        f"**Renamed.** #{issue}'s title was over {MAX_TITLE_CHARS} characters, "
+        "so dev-org shortened it to keep the size check."
+    )
+    lines.append("")
+    lines.extend(_wrap_lines(f'The old title was: "{old_title}"'))
+    lines.extend(_wrap_lines(f"The title is now: {new_title}"))
+    lines.append("")
+    lines.extend(_wrap_lines("To undo: set the title back to the old one above."))
+    lines.append(RENAMED_MARKER)
+    return "\n".join(lines) + "\n"
