@@ -1,20 +1,18 @@
 """``dev-org top``: the terminal view, four levels to move between (issues #956, #957).
 
-It hands the documents of ``dev-org status --json`` and ``dev-org places --json`` to
-:mod:`dev_org.tui.app`, which draws them and answers each key; off a terminal it prints them once.
+On a terminal it runs the demo's screens (:mod:`dev_org.tui.top`) on the world read from the
+loop's trace (issue #1239). Off a terminal it hands the documents of ``dev-org status --json``
+and ``dev-org places --json`` to :mod:`dev_org.tui.app`, which prints them once.
 It lives in the view's own folder (ADR-DEV-036); :mod:`dev_org.commands.top` only names it for the CLI.
 """
 
 from __future__ import annotations
 
-import os
+import json
 import platform
 import shutil
 import sys
 import tempfile
-import termios
-import tty
-from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -23,23 +21,13 @@ from dev_org import cli_shell, cli_view
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
 from dev_org.state import forms
-from dev_org.tui import app, model
+from dev_org.tui import app, model, real_world
+from dev_org.tui.top import DevOrgTop
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable
 
-#: The bytes a terminal sends for each key the view names.
-_KEYS = {
-    b"\r": "enter",
-    b"\n": "enter",
-    b"\t": "tab",
-    b"\x1b[Z": "shift-tab",
-    b"\x1b": "esc",
-    b"\x1b[A": "up",
-    b"\x1b[B": "down",
-    b"\x03": "ctrl-c",
-}
+    from dev_org.tui.world import World
 
 
 def read_documents() -> tuple[dict[str, object], dict[str, object]]:
@@ -88,44 +76,34 @@ def read_health() -> dict[str, object]:
     return cli_view.view_document("health", read_at=now, body={"hub": {}, "machines": [machine]})
 
 
-def _read_key() -> str:
-    data = os.read(sys.stdin.fileno(), 8)
-    return _KEYS.get(data, data.decode("utf-8", "replace"))
+def read_trace(path: Path) -> list[dict[str, object]]:
+    """Every readable event of the loop's trace; an unreadable line is skipped."""
+    if not path.is_file():
+        return []
+    records: list[dict[str, object]] = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(record, dict):
+            records.append(record)
+    return records
 
 
-def run(read: Callable[[], tuple[dict[str, object], dict[str, object]]], *, rows: int, columns: int) -> int:
-    """The interactive loop: draw, read one key, move, until ``q``."""
-    status, places = read()
-    top = model.Top(status=status, places=places, health=read_health())
-    fd = sys.stdin.fileno()
-    saved = termios.tcgetattr(fd)
-    pen = app.Pen(width=columns, colour=cli_view.colour_allowed(), ascii_marks=cli_view.ascii_marks())
-    try:
-        tty.setcbreak(fd)
-        sys.stdout.write("\033[?1049h\033[?25l")
-        while not top.quit:
-            lines = app.draw(top, pen)[: max(rows, 1)]
-            sys.stdout.write("\033[H\033[2J" + "\r\n".join(lines))
-            sys.stdout.flush()
-            key = _read_key()
-            if key == "r":
-                status, places = read()
-                top = replace(top, status=status, places=places, health=read_health())
-                continue
-            top = app.press(top, key)
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
-        sys.stdout.write("\033[?25h\033[?1049l")
-        sys.stdout.flush()
-    return 0
+def live_world(trace: Path | None = None) -> World:
+    """The moved screens' world, read from the trace the loop writes (issue #1239)."""
+    records = read_trace(trace or forms.config_dir() / "follow.jsonl")
+    lanes = len(real_world.running(records))
+    return model.real_world(records, now=datetime.now().astimezone(), lanes=lanes)
 
 
 def top(args: argparse.Namespace) -> int:
-    """Follow dev-org in a terminal view: overview, board, issue, session.
+    """Follow dev-org in a terminal view, on the approved demo's screens.
 
-    Enter opens the picked row one level in and Esc goes back out; the path
-    stands on the top line and a key bar on every screen names each key and
-    the command it runs. Off a terminal it prints the overview once.
+    On a terminal it runs the moved screens on the world read from the
+    loop's trace, read again every two seconds (issue #1239). Off a
+    terminal it prints the overview once.
     """
     del args
     width = cli_view.view_width()
@@ -135,5 +113,5 @@ def top(args: argparse.Namespace) -> int:
         for line in app.draw(model.Top(status=status, places=places, health=read_health()), pen):
             cli_shell.result(line)
         return 0
-    size = os.get_terminal_size()
-    return run(read_documents, rows=size.lines, columns=size.columns)
+    DevOrgTop(live_world(), refresh=live_world).run()
+    return 0
