@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
-from dev_org.core import draft_retry, keep, retry_failures
+from dev_org.core import draft_end, draft_retry, keep, retry_failures
 from dev_org.core import processes as proc
 from dev_org.core.comments import render_done_comment
 from dev_org.core.junit_results import junit_result_for
@@ -1286,8 +1286,10 @@ class DeliveryRunner:
         # the guard, so the next attempt builds on it instead of starting from
         # origin/main (t-GH-459, the progress requirements).
         self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)
-        # A draft kept open for this retry (issue #942) is continued, and the trace says so.
+        # A kept draft is continued (issue #942), closed when the branch restarted from main (issue #945).
         ids = (task.id, attempt.id, external_id)
+        if self._started_fresh_after_conflict:
+            draft_end.close_restarted(self.gateway, self._git, self._emit, branch=branch, ids=ids)
         continued = draft_retry.note_continued(self.gateway, self._git, self._emit, branch=branch, ids=ids)
         self._continued_pr = continued
         # The attempt's ordinal, read after the workspace is ready so the count
@@ -1516,13 +1518,10 @@ class DeliveryRunner:
             draft=draft,
             labels=tuple(labels),
         )
-        # The delivery's pull request is observable the moment it opens: one
-        # ``pr.opened`` event names the branch and the PR number, so the follow
-        # stream and the running view can tell the operator "pick -> work -> PR"
-        # in one line instead of leaving a working-quiet delivery without a PR
-        # looking the same as one that has none (2026-12-10 observation). The
-        # record carries the attempt's own run identity and the branch, exactly
-        # the facts a reader needs; best-effort like every delivery event.
+        # The delivery's pull request is observable the moment it opens: one ``pr.opened``
+        # event names the branch and the PR number, so the follow stream can tell the operator
+        # "pick -> work -> PR" in one line (2026-12-10 observation); best-effort like every
+        # delivery event, carrying the attempt's own run identity.
         self._step = "opened"
         self._emit(
             {
@@ -1541,11 +1540,11 @@ class DeliveryRunner:
                 },
             }
         )
-        # A partial draft is tagged on origin and closed, so its issue is picked
-        # again instead of freezing behind ``has_open_pr`` (t-GH-488, BH3).
-        # A draft whose checks failed stays open instead: the retry continues it (issue #942).
-        # Best-effort: a failed release logs the partial and still returns.
-        if draft and draft_retry.stays_open(outcome.kind):
+        # A partial draft is tagged and closed, so its issue is picked again (t-GH-488, BH3). A failed
+        # draft stays open for the retry (issue #942) until its third failure in a row (issue #945).
+        kept = draft and draft_retry.stays_open(outcome.kind)
+        ended = kept and draft_end.third_failure(self._git, branch, continued=bool(self._continued_pr))
+        if kept and not ended:
             self._draft_kept = True
             ids = (task.id, attempt.id, external_id)
             draft_retry.keep_open(self._emit, ids=ids, branch=branch, pr=pr_number, head_sha=verified_head)
@@ -1563,7 +1562,7 @@ class DeliveryRunner:
                 task=task,
                 attempt=attempt,
             )
-            if outcome.kind == OUTCOME_PARTIAL:
+            if outcome.kind == OUTCOME_PARTIAL or ended:
                 self._mark_waiting_for_split(
                     external_id=external_id,
                     task=task,
