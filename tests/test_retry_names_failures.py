@@ -82,6 +82,10 @@ class _Gateway:
         del labels
         self.labels_removed.append(pr)
 
+    def edit_pr_body(self, *, pr: str, body: str) -> None:
+        """Accept the passing attempt's text over the draft's (issue #1158)."""
+        del pr, body
+
     def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
         """Record a release; this test expects none."""
         del branch, head_sha, issue
