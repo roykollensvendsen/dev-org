@@ -13,9 +13,12 @@ import json
 import os
 import pathlib
 import signal
+import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org import hub_facts
+from dev_org.core import hub_checks
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -162,6 +165,12 @@ def start_loop(args: argparse.Namespace) -> int:
     the looks use, so a later look honors it through the seams of GEN-R44.
     """
     del args
+    missing = hub_checks.first_missing(hub_facts.read())
+    if missing is not None:
+        # A hub that lacks what a delivery needs starts no loop (DEL-R33).
+        fix = missing.fix or "run dev-org doctor"
+        sys.stdout.write(f"dev-org start: the hub lacks {hub_checks.refusal_reason(missing)}\n  {fix}\n")
+        return 1
     state, since = _loop_run_state()
     if state == "running" and since is not None:
         print("dev-org start: the loop is already running")  # noqa: T201
