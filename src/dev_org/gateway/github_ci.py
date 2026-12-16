@@ -77,6 +77,10 @@ class GitHubCiMixin:
             )
         return jobs
 
+    def edit_pr_body(self, *, pr: str, body: str) -> None:
+        """Replace a pull request's body, so a kept draft shows its latest attempt (issue #1117)."""
+        self._api("PATCH", f"/repos/{self.repo}/pulls/{pr}", body={"body": body})
+
     def rerun_failed_jobs(self, *, run_id: str) -> None:
         """Ask GitHub Actions to rerun the failed jobs of one workflow run.
 
