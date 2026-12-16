@@ -6,6 +6,8 @@ view's rules, and tests that run alone in seconds.
 
 from __future__ import annotations
 
+import os
+import resource
 import subprocess
 import sys
 import time
@@ -44,7 +46,11 @@ def test_the_views_own_tests_run_alone_in_under_a_minute():
     # One process took 47 s alone and 61 s beside the full suite (17
     # December); much of it is the screens waiting to settle, so four
     # processes share that wait and the run takes about 21 s alone.
+    # Beside the full parallel suite the wall clock measures the machine's
+    # load (75 s once, issue #272), so there the bound is on the processor
+    # time the run used, which load hardly moves (about 47 s alone).
     plugins = ["-p", "no:randomly", "-p", "no:cacheprovider"]
+    cpu_before = _children_cpu()
     started = time.monotonic()
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-n", "4", *plugins, str(TUI)],
@@ -54,6 +60,14 @@ def test_the_views_own_tests_run_alone_in_under_a_minute():
         check=False,
     )
     elapsed = time.monotonic() - started
+    cpu = _children_cpu() - cpu_before
     assert done.returncode == 0, done.stdout[-2000:]
     assert " passed" in done.stdout
-    assert elapsed < 60, f"the view's tests took {elapsed:.1f} s"
+    assert cpu < 120, f"the view's tests used {cpu:.1f} s of processor time"
+    if "PYTEST_XDIST_WORKER" not in os.environ:
+        assert elapsed < 60, f"the view's tests took {elapsed:.1f} s"
+
+
+def _children_cpu() -> float:
+    used = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return used.ru_utime + used.ru_stime
