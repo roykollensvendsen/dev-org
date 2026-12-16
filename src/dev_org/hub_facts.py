@@ -41,6 +41,27 @@ def read() -> hub_checks.HubFacts:
     )
 
 
+def attempt_verdict(
+    facts: hub_checks.HubFacts | None = None, *, needs_model: bool = True
+) -> tuple[hub_checks.Check, str, str] | None:
+    """The missing check, its reason and its fix that refuse an attempt, or ``None``.
+
+    Writes nothing, so a dry run asks the very question a real start asks
+    (DEL-R34) and only the real start journals the answer.
+    """
+    found = facts if facts is not None else read()
+    if not needs_model:
+        found = replace(found, model=found.model or "the engine's own", key_name=None, key_reason=None)
+    # The delivery reads its check command from the project when the hub
+    # names none, so a missing one is doctor's note, not an attempt's refusal.
+    found = replace(found, checks_command=found.checks_command or "the project's own")
+    missing = hub_checks.first_missing(found)
+    if missing is None:
+        return None
+    fix = " ".join(part for part in (missing.fix, missing.command) if part) or "run dev-org doctor"
+    return missing, hub_checks.refusal_reason(missing), fix
+
+
 def refused_attempt(
     external_id: str,
     journal: Callable[[dict[str, object]], None],
@@ -55,17 +76,10 @@ def refused_attempt(
     and returns the refusal for the caller to raise. ``needs_model`` is
     false for an engine that owns its model (Claude Code, A51).
     """
-    found = facts if facts is not None else read()
-    if not needs_model:
-        found = replace(found, model=found.model or "the engine's own", key_name=None, key_reason=None)
-    # The delivery reads its check command from the project when the hub
-    # names none, so a missing one is doctor's note, not an attempt's refusal.
-    found = replace(found, checks_command=found.checks_command or "the project's own")
-    missing = hub_checks.first_missing(found)
-    if missing is None:
+    verdict = attempt_verdict(facts, needs_model=needs_model)
+    if verdict is None:
         return None
-    reason = hub_checks.refusal_reason(missing)
-    fix = " ".join(part for part in (missing.fix, missing.command) if part) or "run dev-org doctor"
+    missing, reason, fix = verdict
     number = str(external_id or "").removeprefix("GH-")
     journal(
         {
