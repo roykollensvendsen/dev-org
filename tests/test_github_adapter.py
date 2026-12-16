@@ -154,6 +154,37 @@ def test_remove_issue_label_deletes_one_label(monkeypatch):
     assert seen == [{"method": "DELETE", "path": "/repos/owner/repo/issues/15/labels/needs:human"}]
 
 
+def test_removing_a_label_the_issue_lacks_counts_as_done(monkeypatch):
+    """A 404 "Label does not exist" leaves the label off, as asked (issue #1158).
+
+    On 16 December turning draft #1201 ready stopped because it never had
+    the needs:split label the step takes off.
+    """
+    adapter = make_adapter()
+
+    def absent(method, path, **kwargs):
+        del method, kwargs
+        msg = f'github api DELETE https://api.github.com{path} -> 404: {{"message":"Label does not exist"}}'
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(adapter, "_api_list", absent)
+    adapter.remove_issue_label("GH-1201", "needs:split")
+
+
+def test_removing_a_label_still_fails_on_any_other_error(monkeypatch):
+    """Only the absent label is forgiven; a refused call still raises."""
+    adapter = make_adapter()
+
+    def refused(method, path, **kwargs):
+        del method, path, kwargs
+        msg = "github api DELETE -> 403: Resource not accessible by integration"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(adapter, "_api_list", refused)
+    with pytest.raises(RuntimeError, match="403"):
+        adapter.remove_issue_label("GH-1201", "needs:split")
+
+
 def test_remove_pr_labels_deletes_each_named_label(monkeypatch):
     """Taking a PR out of draft removes its labels one call each (GIT-R20).
 
