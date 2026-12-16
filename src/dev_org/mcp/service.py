@@ -84,8 +84,8 @@ class McpService:
         not an authorization: the ``PolicyEngine`` still decides each call.
         """
         offered = self.registry.tools_for(role_access_level(principal.role))
-        if principal.role == "owner":
-            return offered
+        # A changing tool is listed only where the owner switched it on, for
+        # every role: the owner acts through dev-org's own commands instead.
         on = self.grants.tools_for(agent=principal.actor_id, project=principal.project_id)
         return tuple(t for t in offered if not t.name.startswith("act.") or t.name in on)
 
