@@ -14,10 +14,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from dev_org.mcp import views
 from dev_org.mcp.registry import Tool, ToolGroup, ToolRegistry, role_access_level
 from dev_org.service import EntryService
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from dev_org.identity import PrincipalContext
     from dev_org.policy.engine import PolicyEngine
     from dev_org.state.store import Store
@@ -35,11 +38,26 @@ class McpService:
     qualified groups whose required access the client's level reaches.
     """
 
-    def __init__(self, *, store: Store, policy: PolicyEngine, registry: ToolRegistry | None = None) -> None:
-        """Bind the service to the store, the policy engine, and the tool registry."""
+    def __init__(
+        self,
+        *,
+        store: Store,
+        policy: PolicyEngine,
+        registry: ToolRegistry | None = None,
+        run_view: Callable[[list[str]], str] | None = None,
+    ) -> None:
+        """Bind the service to the store, the policy engine, and the tool registry.
+
+        The read views' group (issue #779) is offered at read level unless the
+        registry already holds a group of that id. ``run_view`` runs a view's
+        command and returns what it prints; it defaults to dev-org's own CLI.
+        """
         self.store = store
         self.policy = policy
         self.registry = registry or ToolRegistry()
+        if all(group.id != "views" for group in self.registry.groups):
+            self.registry.register(views.views_group())
+        self._run_view = run_view
         self._entries = EntryService(store=store, policy=policy, source="mcp")
 
     def register_group(self, group: ToolGroup) -> None:
@@ -59,6 +77,26 @@ class McpService:
         not an authorization: the ``PolicyEngine`` still decides each call.
         """
         return self.registry.tools_for(role_access_level(principal.role))
+
+    def read_view(
+        self, *, principal: PrincipalContext, view: str, issue: int | None = None
+    ) -> dict[str, object]:
+        """One read view's document, exactly as its command's ``--json`` prints it.
+
+        Every verified client reaches read level, so the principal is only
+        proof that identity was checked; reading changes nothing.
+        """
+        del principal
+        if self._run_view is None:
+            return views.read_view(view, issue)
+        return views.read_view(view, issue, run=self._run_view)
+
+    def read_resource(self, uri: str) -> dict[str, object]:
+        """The document behind one view resource address, for reads and watches."""
+        name, issue = views.view_of_uri(uri)
+        if self._run_view is None:
+            return views.read_view(name, issue)
+        return views.read_view(name, issue, run=self._run_view)
 
     def queue_delay(self, *, principal: PrincipalContext, task_id: str) -> dict[str, Any]:
         """The reason for a queue delay, within the client's project scope."""
