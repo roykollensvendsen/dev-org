@@ -3354,11 +3354,11 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
     # to the adapter as the engine's own session setting, so the engine never
     # falls back to a model of its own (DEL-R41, issue #151). claude-code runs
     # with the operator's own login and the settings' five-hour window budget
-    # instead (t-GH-284), so it skips the OpenCode model and key entirely.
+    # instead (t-GH-284), so it skips the OpenCode model and key entirely. A
+    # credential refusal is written to the trace (t-GH-1144).
     if engine_choice == "claude-code":
         engine: EngineAdapter = ClaudeCodeAdapter(
-            budget_per_window=claude_budget,
-            spend_ledger=_claude_spend_ledger(),
+            budget_per_window=claude_budget, spend_ledger=_claude_spend_ledger(), trace_path=trace
         )
     else:
         # The model resolved above is the one the session gets: it is handed to
