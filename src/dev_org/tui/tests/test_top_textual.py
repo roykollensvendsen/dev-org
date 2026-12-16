@@ -11,7 +11,7 @@ import os
 from datetime import UTC, datetime
 from pathlib import Path
 
-from textual.widgets import DataTable, Footer
+from textual.widgets import DataTable, Footer, Tabs
 
 from dev_org import cli_view
 from dev_org.tui import screens
@@ -110,6 +110,21 @@ def test_the_board_of_ten_issues_shows_each_of_them() -> None:
 
     titles = asyncio.run(go())
     assert titles == [f"#{1000 + n} Issue {n}" for n in range(1, 11)]
+
+
+def test_the_tab_strip_lights_the_tab_of_the_level_shown() -> None:
+    async def go() -> list[str | None]:
+        top = screens.TopApp(_reader(10))
+        seen = []
+        async with top.run_test(size=SIZE) as pilot:
+            for key in ("", "enter", "escape", "down", "enter"):
+                if key:
+                    await pilot.press(key)
+                await pilot.pause()
+                seen.append(top.screen.query_one("#tabs", Tabs).active)
+        return seen
+
+    assert asyncio.run(go()) == ["overview", "board", "overview", "overview", "machines"]
 
 
 SHOTS = Path(__file__).resolve().parents[4] / "docs" / "design" / "tui-demo" / "shots" / "real"

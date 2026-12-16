@@ -15,7 +15,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import VerticalScroll
 from textual.screen import Screen
-from textual.widgets import DataTable, Footer, Static
+from textual.widgets import DataTable, Footer, Static, Tab, Tabs
 
 from dev_org import cli_view
 from dev_org.tui import app, model
@@ -28,6 +28,8 @@ if TYPE_CHECKING:
 
 #: The levels a table shows; the issue and session levels show text instead.
 TABLE_LEVELS = ("overview", "board", MACHINES)
+#: The tab strip, as the demo's project screen names its tabs; the level picks the lit one.
+TAB_LABELS = {"overview": "Now", "board": "Board", MACHINES: "Where"}
 
 
 def _plain_mark(state: str) -> str:
@@ -130,6 +132,9 @@ class TopScreen(Screen[None]):
         """The widgets, top to bottom, as the demo lays them out."""
         yield Static(id="path", markup=False)
         yield Static(id="summary", markup=False)
+        tabs = Tabs(*(Tab(label, id=level) for level, label in TAB_LABELS.items()), id="tabs")
+        tabs.can_focus = False
+        yield tabs
         yield Table(id="table", cursor_type="row", zebra_stripes=True)
         with VerticalScroll(id="detail"):
             yield Static(id="text", markup=False)
@@ -181,6 +186,10 @@ class TopApp(App[None]):
         screen.query_one("#summary", Static).update(app.draw(top, pen)[1])
         table = screen.query_one("#table", DataTable)
         detail = screen.query_one("#detail", VerticalScroll)
+        tabs = screen.query_one("#tabs", Tabs)
+        tabs.display = top.level in TAB_LABELS
+        if top.level in TAB_LABELS and tabs.active != top.level:
+            tabs.active = top.level
         if top.level in TABLE_LEVELS:
             heads, rows = table_of(top)
             shown = (top.level, top.target, heads, tuple(rows))
