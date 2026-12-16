@@ -46,6 +46,7 @@ COMMAND_HELP: dict[str, str] = {
     "audit": "one always-on detect-and-repair pass over the board",
     "backup": "store the durable log's history and keep the newest seven dumps",
     "check": "run the repository's fast checks (the same lines CI runs)",
+    "commands": "list every command and its options, as JSON for an agent with --json",
     "compare": "compare actors by workload measures, with the data basis stated",
     "completion": "print a shell completion script for bash or zsh",
     "cooperate": "run a composed cooperation recipe and print its evidence",
@@ -160,6 +161,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     ),
     "backup": (),
     "check": (),
+    "commands": (Option(("--json",), "print one dev-org.commands.v1 document", action="store_true"),),
     "compare": (
         Option(
             ("--hide",),
@@ -394,7 +396,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     ),
     "session": (_TASK, _ATTEMPT, *_IDENTITY),
     "sessions": (
-        Option(("--sessions-action",), "register, revoke, or list", dest="sessions_action"),
+        Option(
+            ("--sessions-action",),
+            "old spelling of the verb word, for one generation: register, revoke, or list",
+            dest="sessions_action",
+        ),
         Option(("--actor",), "the actor the session belongs to", dest="actor_id"),
         Option(("--client",), "dashboard, mcp, or voice", dest="client_type"),
         Option(("--session",), "the session id to revoke", dest="session_id"),

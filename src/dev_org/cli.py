@@ -25,6 +25,7 @@ from dev_org.commands import attach as _attach
 from dev_org.commands import audit as _audit
 from dev_org.commands import backup as _backup
 from dev_org.commands import check as _check
+from dev_org.commands import commands as _commands
 from dev_org.commands import compare as _compare
 from dev_org.commands import completion as _completion
 from dev_org.commands import cooperate as _cooperate
@@ -86,6 +87,7 @@ COMMANDS: tuple[str, ...] = (
     "audit",
     "backup",
     "check",
+    "commands",
     "compare",
     "completion",
     "cooperate",
@@ -140,6 +142,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "audit": _audit.audit,
     "backup": _backup.backup,
     "check": _check.check,
+    "commands": _commands.commands_cmd,
     "compare": _compare.compare,
     "completion": _completion.completion,
     "cooperate": _cooperate.cooperate,
@@ -309,6 +312,9 @@ def build_parser() -> argparse.ArgumentParser:
         _positionals(subparser, name)
         for option in COMMAND_OPTIONS[name]:
             _add_option(subparser, option)
+        if name == "commands":
+            # The command describes the parser it was parsed by (issue #280).
+            subparser.set_defaults(root_parser=parser)
     return parser
 
 
@@ -377,6 +383,14 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
             "choices": ("run",),
             "default": "run",
             "help": "run: one job in a rented room, with its result brought home (default run)",
+        },
+    ),
+    "sessions": (
+        "verb",
+        {
+            "nargs": "?",
+            "choices": ("register", "revoke", "list"),
+            "help": "register, revoke, or list client sessions (default list)",
         },
     ),
     "ready-check": ("issue", {"nargs": "?", "help": "the issue number whose readiness to report"}),

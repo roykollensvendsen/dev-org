@@ -7,13 +7,17 @@ the everyday workflows reachable by a name a newcomer can read.
 
 from __future__ import annotations
 
+import json
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+from dev_org import service
 from dev_org.cli import COMMANDS, build_parser, main
 from dev_org.cli_shell import Exit
 from dev_org.commands import help as _help
+from dev_org.commands import sessions as sessions_command
 from dev_org.completion import COMMAND_OPTIONS
+from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     import argparse
@@ -127,3 +131,67 @@ def test_the_old_names_are_named_for_one_generation() -> None:
     assert _help.old_name_warning("follow") is not None
     assert _help.old_name_warning("status") is None
     assert "ends with this generation" in _help.old_name_warning("follow")
+
+
+def _commands_document(capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
+    assert main(["commands", "--json"]) == Exit.OK
+    return json.loads(capsys.readouterr().out)
+
+
+def test_commands_json_lists_every_command_in_the_parser(capsys: pytest.CaptureFixture[str]) -> None:
+    """Issue #280: ``dev-org commands --json`` names every command the parser has."""
+    document = _commands_document(capsys)
+    assert document["format"] == "dev-org.commands.v1"
+    listed = [entry["name"] for entry in document["commands"]]
+    choices = next(a.choices for a in vars(build_parser())["_actions"] if isinstance(a.choices, dict))
+    assert listed == list(choices)
+    assert set(listed) == set(COMMANDS)
+    for entry in document["commands"]:
+        assert entry["purpose"], f"{entry['name']} has no one-line purpose"
+
+
+def test_commands_json_names_each_option_with_help_and_required(capsys: pytest.CaptureFixture[str]) -> None:
+    """Issue #280: each option carries its name, its help text and whether it is required."""
+    document = {entry["name"]: entry for entry in _commands_document(capsys)["commands"]}
+    for name in COMMANDS:
+        options = {option["name"]: option for option in document[name]["options"]}
+        for option in COMMAND_OPTIONS[name]:
+            flag = option.flags[0]
+            assert flag in options, f"{name} lists no {flag}"
+            assert options[flag]["help"] == option.help
+            assert options[flag]["required"] is False
+    assert document["sessions"]["arguments"][0]["choices"] == ["register", "revoke", "list"]
+
+
+def test_commands_without_json_prints_one_line_per_command(capsys: pytest.CaptureFixture[str]) -> None:
+    """Issue #280: the text form names each command beside its purpose."""
+    assert main(["commands"]) == Exit.OK
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == len(COMMANDS)
+    assert any(line.startswith("commands ") for line in lines)
+
+
+def test_sessions_takes_its_verb_as_a_word(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Issue #280: ``dev-org sessions register`` parses and runs, with no warning."""
+    monkeypatch.setattr(service, "_durable_store", InMemoryStore)
+    args = build_parser().parse_args(["sessions", "register", "--actor", "roy", "--client", "mcp"])
+    assert args.verb == "register"
+    assert sessions_command.sessions_cmd(args) == Exit.OK
+    captured = capsys.readouterr()
+    assert "registered mcp session" in captured.out
+    assert "warning:" not in captured.err
+
+
+def test_the_old_sessions_action_option_still_works_and_warns(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Issue #280: ``--sessions-action list`` works for one generation and prints the old-name warning."""
+    monkeypatch.setattr(service, "_durable_store", InMemoryStore)
+    args = build_parser().parse_args(["sessions", "--sessions-action", "list", "--actor", "nobody"])
+    assert sessions_command.sessions_cmd(args) == Exit.OK
+    captured = capsys.readouterr()
+    assert "no sessions for nobody" in captured.out
+    assert 'warning: "sessions --sessions-action list" is now "sessions list"' in captured.err
+    assert "ends with this generation" in captured.err

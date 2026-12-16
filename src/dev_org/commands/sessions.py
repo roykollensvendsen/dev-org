@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import issued_tokens, service
+from dev_org import cli_shell, issued_tokens, service
+from dev_org.commands.help import old_option_warning
 
 if TYPE_CHECKING:
     import argparse
@@ -16,11 +17,17 @@ def sessions_cmd(args: argparse.Namespace) -> int:
     ``dev-org sessions register --actor <id> --client <type>`` issues one
     new session for the actor and client (dashboard, mcp, or voice) and
     prints its id; ``dev-org sessions revoke --session <id>`` revokes it so
-    later calls are denied immediately. Each registration is a fresh session
-    id, so one actor on several clients has separately revocable sessions.
+    later calls are denied immediately; ``dev-org sessions list`` lists them.
+    The verb is a word like every other command's (issue #280); the old
+    ``--sessions-action <verb>`` still works for one generation and warns.
+    Each registration is a fresh session id, so one actor on several clients
+    has separately revocable sessions.
     """
     service._gate_privileged("sessions")
-    action = args.sessions_action or "list"
+    old_action = getattr(args, "sessions_action", None)
+    if old_action:
+        cli_shell.warning(old_option_warning("sessions", "--sessions-action", old_action))
+    action = getattr(args, "verb", None) or old_action or "list"
     actor_id = args.actor_id or ""
     client_type = args.client_type or ""
     session_id = args.session_id or ""
