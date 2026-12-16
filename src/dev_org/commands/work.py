@@ -10,7 +10,9 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, service, settings
 from dev_org.commands import evidence_split
 from dev_org.core.delivery import DeliveryError
-from dev_org.core.limits import LimitsError
+from dev_org.core.limits import LimitsError, lanes_line
+from dev_org.runtime.capacity import machine_places
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -233,7 +235,9 @@ def work(args: argparse.Namespace) -> int:
 
     on_event = service._loop_event_sink()
 
+    places = machine_places(forms.work_dir())
     loop = service.BoardLoop(
+        places=places,
         fetch=fetch,
         deliver=deliver,
         on_event=on_event,
@@ -279,7 +283,8 @@ def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
     # The loop names the delivery version it starts with (t-GH-852, AC1): the
     # pinned known-good commit, or the running checkout's HEAD when unpinned,
     # so a human at the console can tell which dev-org code this loop runs.
-    print(f"dev-org work: loop starting on {service._pin_startup_line()}")  # noqa: T201
+    lanes = lanes_line(None if loop.places is None else loop.places(), loop.max_concurrent)
+    print(f"dev-org work: loop starting on {service._pin_startup_line()}; {lanes}")  # noqa: T201
     try:
         delivered = loop.run(max_cycles=args.max_cycles, interval_s=args.interval)
     except service.CheckoutStaleError as error:
