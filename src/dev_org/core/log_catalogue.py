@@ -79,7 +79,19 @@ EVENT_CATALOGUE: dict[str, dict[str, object]] = json.loads(
     ],
     "required_payload": [
       "stage",
-      "error"
+      "error",
+      "in_a_row",
+      "pause_s"
+    ],
+    "conditional_payload": {}
+  },
+  "loop.unhealthy": {
+    "words": [
+      "loop unhealthy"
+    ],
+    "required_payload": [
+      "in_a_row",
+      "since_at"
     ],
     "conditional_payload": {}
   },
