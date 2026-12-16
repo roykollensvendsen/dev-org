@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli, service
+from dev_org.cli_shell import CliError
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import (
     BoardIssue,
@@ -2900,3 +2901,45 @@ def test_two_checks_failures_do_not_count_against_their_issues():
     assert not [p for kind, p in events.events if kind == "loop.parked"]
     released = [p["external_id"] for kind, p in events.events if kind == "loop.picked"]
     assert len(released) == CHECKS_BROKEN_AFTER
+
+
+def _board_that_fails_once(error: Exception) -> Callable[[], list[BoardIssue]]:
+    """A board read that raises ``error`` on the first look and then shows one issue."""
+    looks: list[int] = []
+
+    def fetch() -> list[BoardIssue]:
+        looks.append(1)
+        if len(looks) == 1:
+            raise error
+        return [issue("1")]
+
+    return fetch
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        subprocess.TimeoutExpired(cmd=["gh", "project", "item-list"], timeout=30),
+        CliError("gh: could not read the board"),
+    ],
+    ids=["timeout", "cli-error"],
+)
+def test_a_failed_board_read_is_written_down_and_the_loop_goes_on(error: Exception) -> None:
+    """t-GH-826: one GitHub hiccup in the board read no longer ends the loop.
+
+    The failed look writes exactly one ``loop.cycle_failed`` naming the stage
+    and the error, the loop pauses as usual, and the next look delivers.
+    """
+    recorded = Recorded()
+    sleeps: list[float] = []
+    loop = BoardLoop(
+        fetch=_board_that_fails_once(error), deliver=recorded.deliver, on_event=recorded.on_event
+    )
+
+    deliveries = run_with(loop, sleeps, max_cycles=2)
+
+    failures = [payload for event_type, payload in recorded.events if event_type == "loop.cycle_failed"]
+    assert failures == [{"stage": "select_candidate", "error": str(error)}]
+    assert sleeps, "the failed look still reaches the pause"
+    assert deliveries == 1
+    assert recorded.started == ["1"]

@@ -109,6 +109,7 @@ from dev_org.core.board import (
     slice_reasons,
 )
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
+from dev_org.core.cycle_guard import guarded_cycle
 from dev_org.core.delivery import DeliveryRefusedError
 from dev_org.core.limits import Places, lane_refusal, lanes_for
 from dev_org.core.loop_cycle import SplitCadence, fill_free_lanes, sleep_with_tick
@@ -1213,11 +1214,10 @@ class BoardLoop:
         try:
             while (max_cycles is None or cycles < max_cycles) and not self._stopping():
                 cycles += 1
-                deliveries += self._cycle()
-                # Stop between cycles: an in-flight delivery is allowed to
-                # finish before the loop stops; the request that arrived while
-                # it ran is recorded here as a request, not as a termination
-                # of that delivery (issue #225).
+                # One failed look is written down, and the loop goes on (t-GH-826).
+                deliveries += guarded_cycle(self._cycle, self._emit)
+                # Stop between cycles: an in-flight delivery may finish first; a request
+                # that arrived while it ran is a request, not its termination (issue #225).
                 if self._stopping():
                     break
                 # Pace the periodic re-fetch, except after the last bounded cycle.
