@@ -6,6 +6,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from dev_org import cli_view, service
+from dev_org.follow import trace as follow_trace
 
 if TYPE_CHECKING:
     import argparse
@@ -50,7 +51,7 @@ def tmux(args: argparse.Namespace) -> int:
     """
     trace = service.CONFIG_DIR / "follow.jsonl"
     store = service.InMemoryStore()
-    loaded = service._load_trace(trace, store)
+    loaded = follow_trace._load_trace(trace, store)
     if not loaded:
         if args.apply:
             # Even with no trace, leftover devorg- sessions from finished

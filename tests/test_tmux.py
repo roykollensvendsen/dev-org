@@ -21,6 +21,7 @@ from dev_org.core import tmux_views
 from dev_org.core.log import make_record
 from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.work_view import STALE_AFTER, WorkView
+from dev_org.follow import trace as follow_trace
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.store import InMemoryStore
 
@@ -270,7 +271,7 @@ def test_recorded_session_start_drives_a_row_on_a_cold_trace(tmp_path, monkeypat
     cli._record_session_start(_start())  # noqa: SLF001 - direct helper test
 
     store = InMemoryStore()
-    loaded = cli._load_trace(tmp_path / "follow.jsonl", store)  # noqa: SLF001
+    loaded = follow_trace._load_trace(tmp_path / "follow.jsonl", store)  # noqa: SLF001
     assert loaded == 1
     row = WorkView(store=store).snapshot()[0]
     assert row["task_id"] == "t-GH-95"

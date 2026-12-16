@@ -1,0 +1,356 @@
+"""The distinct steps of a delivery, as the follow view shows them.
+
+Repeated poll rows fold into one step, and each step carries the lane, node,
+model and pull request of its delivery, so the stream reads as the work's
+distinct changes rather than the engine's poll noise (issue #199, t-GH-607).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from dev_org import cli_view
+from dev_org.core.log import DeliveryWork, delivery_work_line
+from dev_org.core.work_view import _describe as _describe_payload
+
+if TYPE_CHECKING:
+    from dev_org.state.models import Event
+
+
+@dataclass
+class _FollowStep:
+    """One throttled row of the follow stream: the distinct change and its repeats.
+
+    Multiple consecutive ``task.progress`` poll rows that observed the same
+    working tree collapse into one row, so the operator sees the distinct
+    steps of a delivery instead of the engine's ~5 s poll noise. The raw
+    event log still keeps every event; this is only the human view (issue
+    #199).
+    """
+
+    identity: tuple[object, ...]
+    event_type: str
+    task_id: str | None
+    attempt_id: str | None
+    source: str
+    occurred_at: datetime | None
+    last_occurred_at: datetime | None
+    count: int
+    insight: str
+    #: The parallel lane and the node the delivery runs in, and its pull
+    #: request, when the log records them for this (task, attempt).
+    lane: str | None = None
+    node: str | None = None
+    pr: str | None = None
+
+
+def _step_key(event: Event) -> tuple[object, ...]:
+    """The throttling identity of one event; identical neighbours collapse.
+
+    A ``task.progress`` poll row (``payload["files"]``) collapses with the
+    next identical row of the same task — poll noise, not a new step. A
+    commit is its own step (each commit is one real change); every other
+    event is its own step. Two events that differ in identity are never
+    merged.
+    """
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    if event.event_type == "task.progress":
+        files = payload.get("files")
+        if isinstance(files, list):
+            return (event.event_type, event.task_id, ("files", tuple(sorted(str(f) for f in files))))
+        commit = payload.get("commit")
+        if isinstance(commit, str):
+            return (event.event_type, event.task_id, ("commit", commit))
+    return (event.event_type, event.task_id, event.id)
+
+
+def _event_insight(event: Event) -> str:
+    """The payload insight of one event, in the operator's words.
+
+    Progress shows what the engine actually changed (files, then the commit
+    subject) through the same description the work view uses; a delivered
+    delivery names how much work its PR actually did (t-GH-501); a session
+    start is labelled so the stream is not a silent gap.
+    """
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    if event.event_type == "task.progress":
+        return _describe_payload(payload)
+    if event.event_type == "loop.delivered":
+        work = DeliveryWork.from_dict(payload.get("work") if isinstance(payload.get("work"), dict) else {})
+        line = delivery_work_line(work)
+        return f"delivered {line}" if line and line != "work unknown" else "delivered"
+    if event.event_type == "session.started":
+        return "session started"
+    if event.event_type == "loop.restart_wait":
+        return _restart_wait_insight(payload)
+    text = payload.get("text")
+    if isinstance(text, str) and text.strip():
+        return f"{text.strip()[:120]}"
+    return ""
+
+
+def _restart_wait_insight(payload: dict[str, object]) -> str:
+    """The ``loop.restart_wait`` insight: the deliveries still waited for.
+
+    A graceful restart waits for a still-writing delivery (t-GH-878); the
+    insight names the deliveries it waits for and since how long, so the live
+    follow view is not a silent idle while a lane runs on.
+    """
+    waiting = payload.get("waiting")
+    waited = payload.get("waited_for_s")
+    when = f" ({waited}s)" if isinstance(waited, int) else ""
+    names = (
+        ", ".join(f"#{number}" for number in waiting)
+        if isinstance(waiting, list) and waiting
+        else "the running delivery"
+    )
+    return f"restart waits for {names} to stop writing; {when}"
+
+
+def _follow_context(
+    events: list[Event],
+    *,
+    prior: dict[tuple[str, str | None], dict[str, str]] | None = None,
+) -> dict[tuple[str, str | None], dict[str, str]]:
+    """The lane, node and pull request of each (task, attempt), as the log tells it.
+
+    Walk the events once, oldest first. ``loop.picked`` opens a delivery's lane
+    with the lane the payload names and ``loop.delivered``/``loop.failed`` close
+    it, so a ``task.progress`` row of a live delivery inherits its lane. The
+    node comes from ``session.started`` and the pull request from ``pr.opened``.
+    Only the newest value of each survives, so the map answers "what does this
+    delivery run as right now".
+
+    ``prior`` carries the context an earlier live-watch refresh already saw (the
+    pick, the session start), so a ``task.progress`` event that arrives in a
+    later refresh without its pick in the same batch still names its lane, node
+    and PR (t-GH-607). A pick in this batch overrides it; a close clears it.
+    """
+    context: dict[tuple[str, str | None], dict[str, str]] = {}
+    if prior:
+        context = {key: dict(value) for key, value in prior.items()}
+    for event in events:
+        if not event.task_id:
+            continue
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        key = (event.task_id, event.attempt_id)
+        state = context.setdefault(key, {})
+        if event.event_type == "loop.picked":
+            lane = payload.get("lane")
+            if isinstance(lane, str):
+                state["lane"] = lane
+        elif event.event_type in ("loop.delivered", "loop.failed"):
+            state.pop("lane", None)
+        elif event.event_type == "session.started":
+            node = payload.get("node")
+            if isinstance(node, str):
+                state["node"] = node
+        elif event.event_type == "pr.opened" and isinstance(payload.get("pr"), (int, str)):
+            state["pr"] = str(payload["pr"])
+    return context
+
+
+def _collapse_steps(
+    events: list[Event],
+    *,
+    prior: dict[tuple[str, str | None], dict[str, str]] | None = None,
+) -> list[_FollowStep]:
+    """Collapse consecutive identical poll rows into one step (issue #199).
+
+    Each event becomes a step, except a ``task.progress``/``files`` row
+    identical to its immediate predecessor, which is folded into it with a
+    count. This is the throttle that keeps ~30 poll rows from flooding the
+    view while the raw log still carries every event. Each step also carries
+    the lane, node and pull request of its delivery, so the stream names who
+    is doing what and where on every line of an active delivery (t-GH-607).
+    ``prior`` carries the delivery context an earlier live-watch refresh saw, so
+    a step whose pick came in a previous batch still names its lane.
+    """
+    steps: list[_FollowStep] = []
+    # The final node/model/PR facts per delivery (static), and the live lane
+    # per (task, attempt) advanced in time as the events are consumed, so a
+    # delivered delivery's rows still show the lane it ran in up to the close.
+    context = _follow_context(events, prior=prior)
+    live_lanes: dict[tuple[str, str | None], str | None] = {}
+    if prior:
+        for prior_key, prior_value in prior.items():
+            if "lane" in prior_value:
+                live_lanes[prior_key] = prior_value["lane"]
+    for event in events:
+        key = _step_key(event)
+        at = event.occurred_at or event.recorded_at
+        if steps and steps[-1].identity == key:
+            step = steps[-1]
+            step.count += 1
+            if at and (step.last_occurred_at is None or at > step.last_occurred_at):
+                step.last_occurred_at = at
+            continue
+        ekey: tuple[str, str | None] = (event.task_id or "", event.attempt_id)
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        if event.event_type == "loop.picked" and isinstance(payload.get("lane"), str):
+            live_lanes[ekey] = str(payload["lane"])
+        elif event.event_type in ("loop.delivered", "loop.failed"):
+            # The close row still names the lane it closed, then the lane is
+            # freed so later events of a restarted run are not mislabelled.
+            step_lane = payload.get("lane") if isinstance(payload.get("lane"), str) else live_lanes.get(ekey)
+            live_lanes[ekey] = None
+            _ctx = context.get(ekey, {})
+            steps.append(
+                _FollowStep(
+                    identity=key,
+                    event_type=event.event_type,
+                    task_id=event.task_id,
+                    attempt_id=event.attempt_id,
+                    source=event.source,
+                    occurred_at=at,
+                    last_occurred_at=at,
+                    count=1,
+                    insight=_event_insight(event),
+                    lane=step_lane,
+                    node=_ctx.get("node"),
+                    pr=_ctx.get("pr"),
+                )
+            )
+            continue
+        _ctx = context.get(ekey, {})
+        steps.append(
+            _FollowStep(
+                identity=key,
+                event_type=event.event_type,
+                task_id=event.task_id,
+                attempt_id=event.attempt_id,
+                source=event.source,
+                occurred_at=at,
+                last_occurred_at=at,
+                count=1,
+                insight=_event_insight(event),
+                lane=live_lanes.get(ekey),
+                node=_ctx.get("node"),
+                pr=_ctx.get("pr"),
+            )
+        )
+    return steps
+
+
+def _follow_model_map(events: list[Event]) -> dict[tuple[str, str | None], str]:
+    """The engine model per (task, attempt) from recorded session starts.
+
+    The model an engine used to run a delivery lives in the ``session.started``
+    event payload (issue #183); reading it back lets ``follow`` tell the same
+    story as the tmux pane. Unknown string when a start is not in view.
+    """
+    models: dict[tuple[str, str | None], str] = {}
+    for event in events:
+        if event.event_type != "session.started" or not event.task_id:
+            continue
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        model = payload.get("model")
+        if isinstance(model, str) and model:
+            models[(event.task_id, event.attempt_id)] = model
+    return models
+
+
+def _read_note() -> str:
+    """When the view read the log, with the zone named once (CLI-R16, CLI-R17)."""
+    now = datetime.now().astimezone()
+    return f", read {cli_view.clock(now)} {cli_view.zone_name(now)}".rstrip()
+
+
+def _fitted_lines(lines: list[str], *, width: int | None = None, wrap: bool = True) -> list[str]:
+    """Every line of a view made to fit the view's width (CLI-R14).
+
+    A line that fits is kept as it is. A longer one wraps at its last space
+    that fits, its continuation two columns in, so nothing is lost to a
+    narrow terminal. ``wrap=False`` cuts instead, for the live stream: there
+    one line is redrawn in place, so it must stay one line.
+    """
+    limit = cli_view.view_width() if width is None else width
+    ascii_marks = cli_view.ascii_marks()
+    fitted: list[str] = []
+    for line in lines:
+        if cli_view.display_width(line) <= limit:
+            fitted.append(line)
+        elif wrap:
+            fitted.extend(cli_view.wrap(line, limit, indent=2))
+        else:
+            fitted.append(cli_view.cut(line, limit, ascii_marks=ascii_marks))
+    return fitted
+
+
+def _render_follow_lines(
+    events: list[Event],
+    *,
+    prior: dict[tuple[str, str | None], dict[str, str]] | None = None,
+) -> list[str]:
+    """The follow rows for events: throttled, with payload insight and identity.
+
+    Renders the distinct steps (repeats collapsed), carrying on each row the
+    moment, event type, task, attempt, lane, engine/source, model and node, and
+    the payload insight (files changed, commit subject, pull request). The
+    engine/model/attempt/lane identifiers match what the tmux pane shows, so
+    the CLI and the pane tell the same story (issue #183, #199; t-GH-607).
+    ``prior`` carries the delivery context an earlier live-watch refresh saw, so
+    a row whose pick came in a previous batch still names its lane and node.
+    """
+    models = _follow_model_map(events)
+    pr_at = _follow_pr_opened_at(events)
+    lines: list[str] = []
+    for step in _collapse_steps(events, prior=prior):
+        at = step.occurred_at
+        time = cli_view.clock_seconds(at) if at else "??:??:??"
+        task = step.task_id or "-"
+        attempt = step.attempt_id or "-"
+        lane = step.lane or "-"
+        node = step.node or "-"
+        batch_model = models.get((step.task_id, step.attempt_id)) if step.task_id else None
+        prior_model = (
+            (prior.get((step.task_id or "", step.attempt_id)) or {}).get("model")
+            if prior and step.task_id
+            else None
+        )
+        model = batch_model or prior_model or "-"
+        count = f" x{step.count}" if step.count > 1 else ""
+        # A pull request renders on a row only once the log shows it opened:
+        # before that the delivery is still working and has no PR yet (t-GH-607).
+        opened = pr_at.get((step.task_id, step.attempt_id)) if step.task_id else None
+        pr = step.pr if opened is not None and at is not None and opened <= at else None
+        parts = [
+            f"{time}  ",
+            f"{step.event_type:<20}",
+            f"task={task:<14}",
+            f"attempt={attempt:<24}",
+            f"lane={lane:<3}",
+            f"engine={step.source:<9}",
+            f"model={model}",
+            f"node={node}",
+        ]
+        if pr:
+            parts.append(f" pr=#{pr}")
+        if step.insight:
+            parts.append(f" {step.insight}")
+        if count:
+            parts.append(count)
+        lines.append("  " + " ".join(parts))
+    return lines
+
+
+def _follow_pr_opened_at(events: list[Event]) -> dict[tuple[str, str | None], datetime]:
+    """The moment each (task, attempt)'s pull request opened, from ``pr.opened``.
+
+    Only the first ``pr.opened`` for a delivery counts, so a row before the PR
+    opens renders no PR number and a row after it does — the operator sees
+    ``pick -> work -> PR`` in one stream (t-GH-607).
+    """
+    when: dict[tuple[str, str | None], datetime] = {}
+    for event in events:
+        if event.event_type != "pr.opened" or not event.task_id or event.occurred_at is None:
+            continue
+        payload = event.payload if isinstance(event.payload, dict) else {}
+        if not isinstance(payload.get("pr"), (int, str)):
+            continue
+        key = (event.task_id, event.attempt_id)
+        if key not in when or event.occurred_at < when[key]:
+            when[key] = event.occurred_at
+    return when

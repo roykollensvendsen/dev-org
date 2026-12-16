@@ -33,6 +33,7 @@ from dev_org import cli_shell, service
 from dev_org.cli_shell import unreachable
 from dev_org.core import audit as audit_core
 from dev_org.core.work_view import WorkView as _WorkView
+from dev_org.follow import trace as follow_trace
 from dev_org.gateway.board_dir import BoardDirAdapter
 
 if TYPE_CHECKING:
@@ -148,7 +149,7 @@ def _trace_rows() -> list[audit_core.TraceRow]:
     answer.
     """
     store = service.InMemoryStore()
-    service._load_trace(service.CONFIG_DIR / "follow.jsonl", store)
+    follow_trace._load_trace(service.CONFIG_DIR / "follow.jsonl", store)
     rows = _WorkView(store=store, now=datetime.now(UTC)).snapshot()
     result: list[audit_core.TraceRow] = []
     for record in rows:

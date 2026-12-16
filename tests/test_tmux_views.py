@@ -16,6 +16,8 @@ import json
 from dev_org import service
 from dev_org.core.log import LogRecord
 from dev_org.core.tmux_views import REDRAW_INTERVAL_S, ViewLoop, delivery_ended
+from dev_org.follow import trace as follow_trace
+from dev_org.follow import watch as follow_watch
 from dev_org.state.models import Event
 
 
@@ -71,7 +73,7 @@ def test_a_refresh_round_reads_only_the_new_lines(tmp_path) -> None:
         + "\n",
         encoding="utf-8",
     )
-    tail = service._TraceTail(pool)  # noqa: SLF001 - direct helper test
+    tail = follow_trace._TraceTail(pool)  # noqa: SLF001 - direct helper test
     rounds: list[list[str]] = []
 
     def first_refresh() -> bool:
@@ -100,7 +102,7 @@ def test_the_loop_draws_once_each_round_until_it_is_told_to_end(tmp_path) -> Non
     soon as a round answers that the view is over.
     """
     drawn: list[int] = []
-    tail = service._TraceTail(tmp_path / "none.jsonl")  # noqa: SLF001 - direct helper test
+    tail = follow_trace._TraceTail(tmp_path / "none.jsonl")  # noqa: SLF001 - direct helper test
 
     def refresh() -> bool:
         tail.read()
@@ -159,7 +161,7 @@ def test_trace_tail_advances_and_reseeds_on_rotation(tmp_path) -> None:
     pool = tmp_path / "follow.jsonl"
     pool.write_text(json.dumps({"event_type": "one"}) + "\n", encoding="utf-8")
 
-    tail = service._TraceTail(pool)  # noqa: SLF001 - direct helper test
+    tail = follow_trace._TraceTail(pool)  # noqa: SLF001 - direct helper test
     assert [r["event_type"] for r in tail.read()] == ["one"]
     assert tail.read() == []  # nothing new yet
 
@@ -190,13 +192,13 @@ def test_follow_once_marks_the_watch_ended_when_the_delivery_is_done(monkeypatch
             source="dev-org-loop",
         )
     ]
-    monkeypatch.setattr(service, "_durable_follow_batch", lambda _cursor: (events, 1, False))
-    monkeypatch.setattr(service, "_print_follow_batch", lambda *_a, **_k: ("step-1",))
-    monkeypatch.setattr(service, "_recovery_trace_has_events", lambda _trace: False)
-    monkeypatch.setattr(service, "_durable_behind_recovery", lambda *_a, **_k: False)
+    monkeypatch.setattr(follow_watch, "_durable_follow_batch", lambda _cursor: (events, 1, False))
+    monkeypatch.setattr(follow_watch, "_print_follow_batch", lambda *_a, **_k: ("step-1",))
+    monkeypatch.setattr(follow_watch, "_recovery_trace_has_events", lambda _trace: False)
+    monkeypatch.setattr(follow_watch, "_durable_behind_recovery", lambda *_a, **_k: False)
 
-    state = service._FollowWatchState()  # noqa: SLF001 - direct helper test
-    had, _identity = service._follow_once(  # noqa: SLF001 - direct helper test
+    state = follow_watch._FollowWatchState()  # noqa: SLF001 - direct helper test
+    had, _identity = follow_watch._follow_once(  # noqa: SLF001 - direct helper test
         cursor, state=state, stop_task="t-GH-13"
     )
 

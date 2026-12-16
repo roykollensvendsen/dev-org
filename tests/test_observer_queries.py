@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     import pathlib
 
 from dev_org import cli
+from dev_org.follow import watch as follow_watch
 from dev_org.state import PostgresStore
 from dev_org.state.models import Event
 
@@ -165,7 +166,7 @@ def test_follow_continues_from_the_cursor(
     for i in range(10):
         writer.append_event(_event(i))
 
-    first, first_latest, fresh = cli._durable_follow_batch(None)  # noqa: SLF001 - direct helper test
+    first, first_latest, fresh = follow_watch._durable_follow_batch(None)  # noqa: SLF001 - direct helper test
     assert fresh is True
     assert [e.id for e in first] == [f"ev-{i}" for i in range(10)]
     assert first_latest == 10
@@ -173,7 +174,7 @@ def test_follow_continues_from_the_cursor(
     # Two more events land; continuing from the cursor fetches only those.
     writer.append_event(_event(10))
     writer.append_event(_event(11))
-    second, new_latest, fresh = cli._durable_follow_batch(first_latest)  # noqa: SLF001 - direct helper test
+    second, new_latest, fresh = follow_watch._durable_follow_batch(first_latest)  # noqa: SLF001 - direct helper test
     assert fresh is False
     assert [e.id for e in second] == ["ev-10", "ev-11"]
     assert new_latest == 12
@@ -188,13 +189,14 @@ def test_follow_cursor_is_per_reader(tmp_path: pathlib.Path, monkeypatch) -> Non
     readers over the same event log each continue from their own cursor.
     """
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
-    a = cli._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
-    b = cli._follow_cursor_path("reader-b")  # noqa: SLF001 - direct helper test
-    cli._write_follow_cursor_path(a, 5)  # noqa: SLF001
-    cli._write_follow_cursor_path(b, 7)  # noqa: SLF001
+    monkeypatch.setattr(follow_watch, "CONFIG_DIR", tmp_path)
+    a = follow_watch._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
+    b = follow_watch._follow_cursor_path("reader-b")  # noqa: SLF001 - direct helper test
+    follow_watch._write_follow_cursor_path(a, 5)  # noqa: SLF001
+    follow_watch._write_follow_cursor_path(b, 7)  # noqa: SLF001
 
-    assert cli._read_follow_cursor_path(a) == 5  # noqa: SLF001 - reader a keeps its own
-    assert cli._read_follow_cursor_path(b) == 7  # noqa: SLF001 - reader b keeps its own
+    assert follow_watch._read_follow_cursor_path(a) == 5  # noqa: SLF001 - reader a keeps its own
+    assert follow_watch._read_follow_cursor_path(b) == 7  # noqa: SLF001 - reader b keeps its own
     assert a != b  # distinct files, not one shared cursor
 
 
@@ -207,14 +209,15 @@ def test_follow_once_reports_whether_new_events_were_shown(
     spinner instead of repeating "no new events" (issue #302 follow-up).
     """
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
-    cursor_path = cli._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
+    monkeypatch.setattr(follow_watch, "CONFIG_DIR", tmp_path)
+    cursor_path = follow_watch._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
 
     def no_events(cursor: int | None) -> tuple[list[object], int, bool] | None:
         del cursor
         return [], 5, False
 
-    monkeypatch.setattr(cli, "_durable_follow_batch", no_events)
-    had, identity = cli._follow_once(cursor_path)  # noqa: SLF001 - nothing new
+    monkeypatch.setattr(follow_watch, "_durable_follow_batch", no_events)
+    had, identity = follow_watch._follow_once(cursor_path)  # noqa: SLF001 - nothing new
     assert had is False
     assert identity is None
     out = capsys.readouterr().out
@@ -230,7 +233,7 @@ def test_watch_does_not_grow_lines_for_a_continuing_step(capsys) -> None:
     working engine's ~5 s poll floods the terminal (issue #302 follow-up). The
     summary appears exactly once, on the first batch.
     """
-    state = cli._FollowWatchState()  # noqa: SLF001 - direct helper test
+    state = follow_watch._FollowWatchState()  # noqa: SLF001 - direct helper test
 
     def event(key: int) -> Event:
         # A task.progress poll that saw the same working tree: same identity.
@@ -246,13 +249,13 @@ def test_watch_does_not_grow_lines_for_a_continuing_step(capsys) -> None:
         )
 
     # First batch: fresh, shows the summary and the one distinct step.
-    cli._print_follow_batch([event(1)], started_fresh=True, watch=True, state=state)  # noqa: SLF001
+    follow_watch._print_follow_batch([event(1)], started_fresh=True, watch=True, state=state)  # noqa: SLF001
     out_first = capsys.readouterr().out
     assert "dev-org follow: 1 event(s) in the organisation log" in out_first
 
     # Second batch: a continuation of the same step. It must not repeat the
     # summary and must not emit a new content line.
-    cli._print_follow_batch([event(2)], started_fresh=False, watch=True, state=state)  # noqa: SLF001
+    follow_watch._print_follow_batch([event(2)], started_fresh=False, watch=True, state=state)  # noqa: SLF001
     out_second = capsys.readouterr().out
     assert "event(s)" not in out_second  # the summary is not rewritten
     assert "task.progress" in out_second  # the step's line was rewritten in place

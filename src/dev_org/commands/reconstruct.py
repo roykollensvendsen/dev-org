@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import hub_log, service
 from dev_org.core.log_copy import CopyDivergedError, restore_from_copy
+from dev_org.follow import trace as follow_trace
 from dev_org.profile import require_hub_dsn
 
 if TYPE_CHECKING:
@@ -48,7 +49,7 @@ def reconstruct(args: argparse.Namespace) -> int:
         raise service._log_unreadable() from None
     try:
         store = service.PostgresStore(conn)
-        records = service._read_trace_records(trace)
+        records = follow_trace._read_trace_records(trace)
         events = [
             # Each trace record names the run identity it describes (or is
             # task-scoped when it has none); reconstruction preserves that so
@@ -56,7 +57,7 @@ def reconstruct(args: argparse.Namespace) -> int:
             # #193), never mixed into the whole task. A record with no task id
             # or no occurrence time is a non-attempt line (an observation or a
             # test journal), so it is never mirrored into the durable store.
-            service._event_from_trace(
+            follow_trace._event_from_trace(
                 r,
                 task_id=str(r.get("task_id") or ""),
                 attempt_id=str(r.get("attempt_id") or ""),

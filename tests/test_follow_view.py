@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org import cli
+from dev_org.follow import steps as follow_steps
 from dev_org.state.models import Event
 
 
@@ -95,7 +95,7 @@ def test_30_poll_rows_collapse_to_four_distinct_changes() -> None:
             generated += 1
     assert generated == 30
 
-    steps = cli._collapse_steps(events)  # noqa: SLF001 - direct helper test
+    steps = follow_steps._collapse_steps(events)  # noqa: SLF001 - direct helper test
     # The session start plus the four distinct file states = 5 rows.
     assert len(steps) == 5
     progress_steps = [s for s in steps if s.event_type == "task.progress"]
@@ -108,7 +108,7 @@ def test_30_poll_rows_collapse_to_four_distinct_changes() -> None:
         "touched store.py, pg_store.py, cli.py",
     ]
 
-    lines = cli._render_follow_lines(events)  # noqa: SLF001
+    lines = follow_steps._render_follow_lines(events)  # noqa: SLF001
     assert len(lines) == 5
     # The 30-row flood leaves exactly 4 task.progress rows, each marked xN.
     assert sum(1 for line in lines if "task.progress" in line) == 4
@@ -148,7 +148,7 @@ def test_a_deliverys_distinct_steps_are_reconstructable_from_the_log() -> None:
         )
     )
 
-    lines = cli._render_follow_lines(events)  # noqa: SLF001
+    lines = follow_steps._render_follow_lines(events)  # noqa: SLF001
     # Start + 4 states + commit = 6 distinct rows in order.
     assert len(lines) == 6
     # The commit subject is the insight on its own row.
@@ -167,7 +167,7 @@ def test_non_identical_rows_are_never_collapsed() -> None:
     b = _progress("t-1", ["b.py"], at=now + timedelta(seconds=5), attempt="a-t-1")
     # An identical row of a different task — must not merge into the first.
     c = _progress("t-2", ["a.py"], at=now + timedelta(seconds=10), attempt="a-t-2")
-    lines = cli._render_follow_lines([a, b, c])  # noqa: SLF001
+    lines = follow_steps._render_follow_lines([a, b, c])  # noqa: SLF001
     assert len(lines) == 3
     # No count anywhere: nothing repeated.
     assert all(" x" not in line for line in lines)
