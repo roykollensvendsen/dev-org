@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, cli_view, loop_control, service
 from dev_org.commands import health as _health
 from dev_org.core import board as board_core
-from dev_org.core import flow_rate
+from dev_org.core import flow_rate, loop_handover
 from dev_org.core.tmux_views import ViewLoop, in_place_frame, render_overview
 
 if TYPE_CHECKING:
@@ -755,7 +755,7 @@ def overview_lines(overview: Overview) -> list[str]:
     complete = overview.board_ok and overview.log_ok
     lines = [cli_view.alarm(needs, loop=overview.loop, sources=overview.sources, complete=complete, now=now)]
     lines.append(cli_view.read_line(overview.repo, now))
-    lines.extend(cli_view.header(overview.loop, overview.sources, now=now))
+    lines.extend([*cli_view.header(overview.loop, overview.sources, now=now), *loop_handover.status_lines()])
     if not overview.log_ok:
         # The durable log cannot be read, so the delivery facts below are from
         # the sources that could answer, never the live log. The alarm on line
