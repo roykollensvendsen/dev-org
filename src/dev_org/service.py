@@ -3069,8 +3069,8 @@ def _closed_dependency_states(gh: str, repo: str, numbers: set[str]) -> dict[str
     """The state of each closed dependency: completed, or not planned.
 
     One read of the closed issues, made only when a ``## Depends on`` number
-    is not on the open board. A dependency GitHub cannot show is left out,
-    and the parser then reports it as no issue here.
+    is not on the open board. A dependency it cannot show is left out, and
+    ``dependency_states`` marks it unreadable, which waits (issue #831).
     """
     if not numbers:
         return {}
