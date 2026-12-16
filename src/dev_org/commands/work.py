@@ -8,8 +8,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, service, settings
-from dev_org.commands import evidence_split
-from dev_org.core import restart_handoff
+from dev_org.commands import doctor, evidence_split
+from dev_org.core import hub_checks, restart_handoff
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.runtime.capacity import machine_places
@@ -37,13 +37,25 @@ def _disk_has_room() -> bool:
     return True
 
 
+def _hub_ready() -> bool:
+    """Whether the hub holds what a delivery needs; names what is missing when not.
+
+    DEL-R33: a hub that lacks a key, a model or a clone starts no loop, and
+    every attempt checks again, so none starts an engine without them.
+    """
+    missing = doctor.hub_missing()
+    for line in hub_checks.start_refusal(missing) if missing else []:
+        cli_shell.result(line)
+    return not missing
+
+
 def _ready_limits() -> Limits | None:
     """The settings' loop limits, or None when the loop must not start.
 
     A disk too full to start on (t-GH-823) and a bad settings file (DEL-R11,
     AC2) both stop the loop before the first look, each with its reason.
     """
-    if not _disk_has_room():
+    if not _disk_has_room() or not _hub_ready():
         return None
     try:
         return settings.load_limits()
@@ -231,10 +243,11 @@ def work(args: argparse.Namespace) -> int:
                 "the board cannot be read", why=str(error), next_step="dev-org status"
             ) from error
 
-    def deliver(issue: service.BoardIssue) -> object:
+    def deliver_now(issue: service.BoardIssue) -> object:
         return deliver_on_chosen_engine(args, issue, on_event=on_event)
 
     on_event = service._loop_event_sink()
+    deliver = hub_checks.guard(deliver_now, doctor.hub_missing, on_event)
 
     places = machine_places(forms.work_dir())
     loop = service.BoardLoop(
