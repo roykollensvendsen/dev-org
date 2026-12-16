@@ -8,7 +8,6 @@ nothing was started. Nothing here journals, claims or writes.
 
 from __future__ import annotations
 
-import sys
 from typing import TYPE_CHECKING
 
 from dev_org import hub_facts, service, settings
@@ -32,8 +31,8 @@ def _hub_refusal(command: str, subject: str, args: argparse.Namespace) -> int | 
     if verdict is None:
         return None
     _missing, reason, fix = verdict
-    print(f"dev-org {command}: {subject} would be refused: {reason}; {fix}")  # noqa: T201
-    print(NOTHING_STARTED)  # noqa: T201
+    result(f"dev-org {command}: {subject} would be refused: {reason}; {fix}")
+    result(NOTHING_STARTED)
     return 1
 
 
@@ -43,7 +42,7 @@ def deliver_dry_run(issue: int, args: argparse.Namespace) -> int:
         service._guard_deliverable(issue, repo=args.repo)
     except CliError as error:
         error.message = error.message.replace(" was refused", " would be refused")
-        sys.stdout.write(f"{NOTHING_STARTED}\n")
+        result(NOTHING_STARTED)
         raise
     refused = _hub_refusal("deliver", f"GH-{issue}", args)
     if refused is not None:
@@ -57,13 +56,13 @@ def work_dry_run(args: argparse.Namespace) -> int:
     try:
         settings.load_limits()
     except LimitsError as error:
-        print(f"dev-org work: would be refused: {error}")  # noqa: T201
-        print(NOTHING_STARTED)  # noqa: T201
+        result(f"dev-org work: would be refused: {error}")
+        result(NOTHING_STARTED)
         return 1
     pause = service._loop_disk_pause_reason()
     if pause is not None:
-        print(f"dev-org work: would be refused: {pause}")  # noqa: T201
-        print(NOTHING_STARTED)  # noqa: T201
+        result(f"dev-org work: would be refused: {pause}")
+        result(NOTHING_STARTED)
         return 1
     refused = _hub_refusal("work", "the next issue", args)
     if refused is not None:
