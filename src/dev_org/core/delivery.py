@@ -4152,11 +4152,11 @@ def _verdicts_from_outcome(outcome: AttemptOutcome) -> tuple[CriterionVerdict, .
 #: watch's stuck-kill decision (issue #529). A session is live between an
 #: *opening* marker (the engine session actually started, or the loop picked
 #: and is about to start it) and a *closing* marker (the turn ended, or the
-#: deliver loop finished or gave the issue up for later). ``loop.failed`` is a
-#: close: after an exception propagated out of the loop the treated issue is
-#: no longer in flight, so the loop is between sessions.
+#: deliver loop finished or gave up). ``loop.failed`` and ``delivery.ended`` close
+#: too: a cut-off attempt frees its claim even if the loop dies first (issue #1016).
 _SESSION_OPEN_MARKERS = frozenset({"session.started", "loop.picked"})
 _SESSION_CLOSE_MARKERS = frozenset({"session.ended", "loop.delivered", "loop.failed", "delivery.finished"})
+_SESSION_CLOSE_MARKERS |= {"delivery.ended"}
 _SESSION_MARKERS = _SESSION_OPEN_MARKERS | _SESSION_CLOSE_MARKERS
 
 
