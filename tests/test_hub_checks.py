@@ -6,10 +6,14 @@ import argparse
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org import hub_facts, loop_control
+from tests.test_delivery_entry import _entry, _RecordingRunner
+
+from dev_org import cli, hub_facts, loop_control
 from dev_org.core import hub_checks
 
 if TYPE_CHECKING:
+    import pathlib
+
     import pytest
 
 _HEALTHY = hub_checks.HubFacts(
@@ -54,6 +58,27 @@ def test_doctor_and_the_loop_refuse_one_missing_key_with_the_same_words() -> Non
     payload = journal[0]["payload"]
     assert isinstance(payload, dict)
     assert payload["reason"] == f"{row.name}: {row.found}"
+
+
+def test_the_attempt_on_a_hub_without_its_key_file_starts_no_engine_session(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real delivery entry refuses before it builds an engine (DEL-R33)."""
+    args, captured, _ = _entry(monkeypatch, tmp_path, settings_model="engy/m", runner=_RecordingRunner)
+    (tmp_path / "dev-org-app.pem").unlink()
+    journal: list[dict[str, object]] = []
+    monkeypatch.setattr(cli, "_journal_trace_record", journal.append)
+
+    run_delivery = vars(cli)["_run_delivery"]  # the entry the loop runs for every attempt
+    assert run_delivery(args, external_id="GH-77") == 1
+
+    assert "engine" not in captured
+    assert "start" not in captured
+    refused = [record for record in journal if record["event_type"] == "delivery.refused"]
+    assert len(refused) == 1
+    payload = refused[0]["payload"]
+    assert isinstance(payload, dict)
+    assert str(payload["reason"]).startswith("identity: the key file is missing: ")
 
 
 def test_dev_org_start_with_a_missing_check_starts_no_loop_and_exits_one(
