@@ -1,0 +1,101 @@
+"""Read a pull request's failed CI jobs and rerun them, for the GitHub adapter.
+
+The merge pass decides whether a failed required check broke while setting
+up the job (an image pull, a runner error) and so deserves one rerun
+(``dev_org.core.ci_rerun``, issue #1076). This mixin is the GitHub side of
+that contract: it reads each failed job's failed steps, run attempt and log
+tail, and asks GitHub Actions to rerun a run's failed jobs. It lives apart
+from ``github.py`` so that large file does not grow.
+"""
+
+from __future__ import annotations
+
+import urllib.error
+import urllib.request
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    JSON = dict[str, Any]
+
+#: Conclusions that mean a check run failed.
+_FAILED = frozenset({"failure", "timed_out", "startup_failure"})
+
+#: How much of the end of a job's log is read; the setup error sits near it.
+_LOG_TAIL = 16_000
+
+
+class GitHubCiMixin:
+    """Failed-job reads and reruns, mixed into ``GitHubAdapter``."""
+
+    if TYPE_CHECKING:
+        repo: str
+        host: str
+
+        def _api(self, method: str, path: str, *, body: JSON | None = None) -> JSON: ...
+        def _installation_token(self) -> str: ...
+        def _required_check_names(self) -> frozenset[str]: ...
+        def _request(
+            self,
+            method: str,
+            path: str,
+            *,
+            headers: dict[str, str],
+            body: JSON | None = None,
+            accept: str = ...,
+        ) -> urllib.request.Request: ...
+
+    def failed_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
+        """The failed required jobs on a PR's head, with their steps and log tail."""
+        data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
+        head = data.get("head")
+        sha = str(head.get("sha") or "") if isinstance(head, dict) else ""
+        if not sha:
+            return []
+        runs = self._api("GET", f"/repos/{self.repo}/commits/{sha}/check-runs?per_page=100&filter=latest")
+        required = self._required_check_names()
+        jobs: list[dict[str, object]] = []
+        for run in runs.get("check_runs") or []:
+            if not isinstance(run, dict) or str(run.get("conclusion") or "") not in _FAILED:
+                continue
+            name = str(run.get("name") or "")
+            if required and name not in required:
+                continue
+            job = self._api("GET", f"/repos/{self.repo}/actions/jobs/{run.get('id')}")
+            steps = [step for step in job.get("steps") or [] if isinstance(step, dict)]
+            jobs.append(
+                {
+                    "name": name,
+                    "job_id": str(job.get("id") or ""),
+                    "run_id": str(job.get("run_id") or ""),
+                    "run_attempt": job.get("run_attempt") or 1,
+                    "head_sha": sha,
+                    "failed_steps": [
+                        str(s.get("name") or "") for s in steps if s.get("conclusion") in _FAILED
+                    ],
+                    "log": self._job_log_tail(str(job.get("id") or "")),
+                }
+            )
+        return jobs
+
+    def rerun_failed_jobs(self, *, run_id: str) -> None:
+        """Ask GitHub Actions to rerun the failed jobs of one workflow run.
+
+        GitHub answers 201 with an empty body, so the JSON reader is not used.
+        """
+        self._raw("POST", f"/repos/{self.repo}/actions/runs/{run_id}/rerun-failed-jobs")
+
+    def _job_log_tail(self, job_id: str) -> str:
+        """The end of one job's log, or empty when GitHub does not give it."""
+        if not job_id:
+            return ""
+        try:
+            return self._raw("GET", f"/repos/{self.repo}/actions/jobs/{job_id}/logs")[-_LOG_TAIL:]
+        except urllib.error.URLError, OSError:
+            return ""
+
+    def _raw(self, method: str, path: str) -> str:
+        """Call the GitHub API and return the plain text of the answer."""
+        token = self._installation_token()
+        req = self._request(method, path, headers={"Authorization": f"Bearer {token}"})
+        with urllib.request.build_opener().open(req, timeout=30) as resp:
+            return str(resp.read().decode(errors="replace"))

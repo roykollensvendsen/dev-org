@@ -27,6 +27,7 @@ import jwt
 from dev_org.core.board_states import BoardCard, BoardSnapshot, BoardUnreadableError, BoardWriteError
 from dev_org.core.delivery import is_delivery_branch
 from dev_org.core.merge import GENERATED_FILES
+from dev_org.gateway.github_ci import GitHubCiMixin
 from dev_org.gateway.migration import WORK_V1
 
 if TYPE_CHECKING:
@@ -155,7 +156,7 @@ def _card_column(item: dict[str, Any]) -> str:
     return ""
 
 
-class GitHubAdapter:
+class GitHubAdapter(GitHubCiMixin):
     """Talk to GitHub as the dev-org-app installation."""
 
     def __init__(  # noqa: PLR0913 - credentials, target and test seam are distinct inputs
@@ -1012,9 +1013,8 @@ mutation($project: ID!, $text: String!) {
         """Whether one PR can still merge, as GitHub sees it.
 
         ``state`` is the PR's ``mergeable_state`` (``behind``, ``dirty``,
-        ``clean``, ``blocked``, ``unstable``, ``unknown``). ``failed_checks``
-        names the required checks (from branch protection) whose latest run
-        on the head failed; with no protection readable, any failed run counts.
+        ``clean``, ``blocked``, ``unstable``, ``unknown``). ``failed_checks`` names the
+        required checks whose latest run on the head failed (any, with no protection readable).
         """
         data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
         state = str(data.get("mergeable_state") or "unknown").lower()
