@@ -1,0 +1,207 @@
+"""The demo's frame, table filler and small helpers (issue #1230)."""
+
+from __future__ import annotations
+
+from rich.text import Text
+from textual.app import ComposeResult
+from textual.binding import Binding
+from textual.containers import VerticalScroll
+from textual.screen import ModalScreen, Screen
+from textual.widgets import DataTable, Footer, Static
+
+from dev_org.tui.dialogs import Help
+from dev_org.tui.world import AMBER, ATTENTION, GREEN, HELD, MAG, RED, YEL, Hub, Session, World, mk
+
+
+class Scroll(VerticalScroll, can_focus=False):
+    """A scroll area that Tab skips, so the cursor only lands on things you can see."""
+
+
+# ---------------------------------------------------------------- base screen
+SECTIONS = (
+    ("1", "org"),
+    ("2", "places"),
+    ("3", "needs you"),
+    ("4", "follow"),
+    ("5", "moves"),
+    ("6", "versions"),
+)
+
+
+class Base(Screen):
+    crumbs = "org"
+    section = "org"
+    command = "dev-org status --org"
+    BINDINGS = [
+        Binding("escape", "back", "back"),
+        Binding("question_mark", "help", "help"),
+    ]
+
+    def compose(self) -> ComposeResult:
+        yield Static(id="top")
+        yield Static(id="strip")
+        yield from self.body()
+        yield Static(id="cmd")
+        yield Footer()
+
+    def body(self) -> ComposeResult:
+        yield Static()
+
+    def on_mount(self) -> None:
+        self.refresh_all()
+        self.set_interval(1.0, self.refresh_all)
+
+    def refresh_all(self) -> None:
+        if self.app.screen is not self and not isinstance(self.app.screen, ModalScreen):
+            return
+        w = self.size.width or 120
+        t = Text()
+        t.append(" dev-org ", style="bold black on #58a6ff")
+        t.append(f" {self.crumbs} ", style="bold white on grey23")
+        if w >= 100:
+            t.append("  ")
+            for key, name in SECTIONS:
+                if name == self.section:
+                    t.append(f" {key} {name} ", style="bold black on #8b949e")
+                else:
+                    t.append(f" {key}", style=f"bold {AMBER}")
+                    t.append(f" {name} ", style="grey62")
+        if w >= 170:
+            t.append("  org roy · parent on cloud›srv-1", style="grey50")
+        f = self.app.filters()
+        if f:
+            t.append("  filter: " + f, style=f"bold {MAG}")
+            t.append("  0 clears", style="grey62")
+        t.append(f"  {self.app.world.now()}", style="bold")
+        self.query_one("#top", Static).update(t)
+        self.query_one("#strip", Static).update(self.strip(w))
+        self.update_body(w)
+        c = Text(" = ", style="grey50")
+        c.append(self.command, style="grey70")
+        c.append("   (the same as text, --json, or the MCP tool)", style="grey35") if w >= 110 else None
+        self.query_one("#cmd", Static).update(c)
+
+    def strip(self, w: int) -> Text:
+        world = self.app.world
+        t = Text()
+        up = sum(1 for h in world.hubs)
+        down = [p for p in world.places if any(m.place == p and m.state == "down" for m in world.machines)]
+        t.append_text(mk("up", False))
+        t.append(f" {up} of {up} hubs up  ", style="grey70")
+        t.append("✓", style=f"bold {GREEN}")
+        t.append(" GitHub  ", style="grey70")
+        run = len(self.app.world.sessions)
+        t.append_text(mk("running", False))
+        t.append(f"{run} ", style="bold")
+        t.append_text(mk("needs you", False))
+        t.append(f"{len(self.app.world.needs)} ", style="bold")
+        t.append_text(mk("moving", False))
+        t.append(f"{sum(1 for m in world.moves if m.step < 4)} ", style="bold")
+        t.append_text(mk("done", False))
+        t.append(f"{sum(h.merged for h in world.hubs)} merged today  ", style="bold")
+        for p in down:
+            t.append(f"⚠ {p} down", style=f"bold {AMBER}")
+        return t
+
+    def update_body(self, w: int) -> None:
+        pass
+
+    def action_back(self) -> None:
+        if len(self.app.screen_stack) > 2:
+            self.app.pop_screen()
+
+    def action_help(self) -> None:
+        self.app.push_screen(Help())
+
+
+def fill(table: DataTable, cols: list[tuple[str, int | None]], rows: list[tuple[str, list]]) -> None:
+    """Rebuild a table, keeping the cursor on the same row key if it still exists."""
+    keep = None
+    if table.row_count:
+        try:
+            keep = table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value
+        except Exception:
+            keep = None
+    names = tuple(c for c, _ in cols)
+    if getattr(table, "_cols", None) != names:
+        table.clear(columns=True)
+        for c, wdt in cols:
+            table.add_column(c, width=wdt)
+        table._cols = names
+    else:
+        table.clear()
+    for key, cells in rows:
+        table.add_row(*cells, key=key)
+    if keep is not None:
+        for i, (key, _) in enumerate(rows):
+            if key == keep:
+                table.move_cursor(row=i)
+                break
+
+
+def ago(m: int) -> str:
+    return f"{m // 60}h {m % 60:02d}m" if m >= 60 else f"{m}m"
+
+
+def hub_health(h: Hub, short: bool = False, tight: bool = False) -> Text:
+    """When the hub last merged and how its last deliveries ended; red when it has stalled."""
+    stalled = h.last_merge >= 60 or h.fail_streak >= 3
+    t = Text()
+    t.append(
+        ("" if short else "last merge ") + ago(h.last_merge).replace(" ", "") + ("" if tight else " ago"),
+        style=f"bold {RED}" if h.last_merge >= 60 else "grey85",
+    )
+    if h.fail_streak:
+        t.append(
+            f"  ✗{h.fail_streak}" if short else f" · {h.fail_streak} failed in a row",
+            style=f"bold {RED}" if h.fail_streak >= 3 else "grey70",
+        )
+    if h.pause:
+        t.append("  ⏸" if short else " · loop paused", style=f"bold {RED}")
+    del stalled
+    return t
+
+
+def held_line(world: World, project: str | None, w: int) -> Text:
+    """Why nothing more is picked, most common reason first, and lanes standing free."""
+    t = Text()
+    for h in world.hubs:
+        if h.pause and (project is None or h.project == project):
+            t.append(" ⏸ PAUSED ", style=f"bold {RED} reverse")
+            t.append(f" {h.project}: {h.pause}", style=f"bold {RED}")
+            t.append(
+                (f"  ·  {h.pause_frees}" if w >= 140 else "  · Flow says what frees it") + "\n",
+                style="grey70",
+            )
+    t.append(" Not picked  ", style="bold")
+    held = world.held(project)
+    if not held:
+        t.append("nothing held back", style="grey62")
+    parts = [h for h in HELD if h[0] in held]
+    for k, (reason, short, frees) in enumerate(parts):
+        n = len(held[reason])
+        t.append(
+            f"{n} {reason if w >= 200 else short}",
+            style=f"bold {YEL}" if frees.startswith("you") else "grey85",
+        )
+        if k < len(parts) - 1:
+            t.append(" · ", style="grey35")
+    idle = [(p, m) for p, m in world.idle.items() if m >= 5 and (project is None or p == project)]
+    if idle:
+        t.append("     lane free  ", style="grey62")
+        for p, m in sorted(idle, key=lambda x: -x[1])[: 3 if w >= 100 else 1]:
+            t.append(f"{p} {m}m  ", style=f"bold {RED}" if m >= 30 else "grey85")
+    t.append("\n  yellow waits for you · Flow in a project lists them", style="grey50")
+    return t
+
+
+def attention_first(sessions: list[Session]) -> list[Session]:
+    return sorted(sessions, key=lambda s: (ATTENTION.get(s.state, 9), -s.minutes))
+
+
+def session_state(world: World, s: Session) -> str:
+    if s.state == "quiet":
+        return "quiet"
+    if any(m.what.endswith(f"{s.project}#{s.issue}") and m.step < 4 for m in world.moves):
+        return "moving"
+    return "running"
