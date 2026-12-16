@@ -397,12 +397,22 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
     # A `work --dry-run` names the next issue from the live board, so its
     # output depends on the board at that moment (and on whether the board is
     # reachable at all): the exact number/title is not deterministic. The test
-    # checks the shape, not the exact text, for that command.
+    # checks the shape, not the exact text, for that command. A dry run makes
+    # the real start's checks first (DEL-R34), so on a home without the hub's
+    # keys it gives the real start's refusal, framed "would be refused".
     if "work --dry-run" in command:
-        assert got.startswith(("dev-org work: would", "dev-org work: dry run — no clear eligible issue")), (
+        assert got.startswith(("dev-org work: would", "dev-org work: dry run — no clear eligible issue")) or (
+            "would be refused" in got
+        ), f"{page} says:\n{expected}\nit prints:\n{got}"
+        assert "no PR opened" in got or "nothing was started" in got
+        return
+    # A `deliver --dry-run` makes the real start's checks against the live
+    # board and the hub's keys (DEL-R34): it either would deliver or would be
+    # refused, so the test checks the frame of each.
+    if "deliver" in command and "--dry-run" in command:
+        assert got.startswith(("dev-org deliver: ", "nothing was started")), (
             f"{page} says:\n{expected}\nit prints:\n{got}"
         )
-        assert "no PR opened" in got
         return
     # `dev-org audit` reads the live board, the trace and the open pull
     # requests, so what it names is not deterministic; in CI a lost board is
