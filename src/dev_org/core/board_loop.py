@@ -99,6 +99,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core.attempt_count import failures_after, follow_line
+from dev_org.core.backlog_groom import Propose, groom_idle_lane
 from dev_org.core.board import (
     AttemptText,
     BoardIssue,
@@ -256,6 +257,8 @@ class BoardLoop:
     synchronous delivery behaviour used by the one-pass ``work`` and
     ``start`` entries.
     """
+
+    idle_groom: Propose | None = None  # the idle lane's groom step (issue #1224), set by the caller
 
     def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
         self,
@@ -1258,11 +1261,8 @@ class BoardLoop:
         (issue #335); a full loop refuses a further start loudly (AC2).
         """
         self._tick_tmux()
-        # The loop's own transit steps run before any selection: they keep the
-        # deliveries already open moving — merge a green one, detect a
-        # blockage — before the look starts new work (t-GH-462, the loop runs
-        # its own merge pass, so the night watch is retired). Both are
-        # best-effort and anonymous to the core (ADR-DEV-012).
+        # The transit steps keep open deliveries moving before the look starts
+        # new work (t-GH-462); best-effort and anonymous to the core (ADR-DEV-012).
         self._run_merge_pass()
         self._run_blockage_check()
         self._run_propose_splits()
@@ -1273,6 +1273,7 @@ class BoardLoop:
         if chosen is None:
             self._write_idle(candidates)
             self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
+            groom_idle_lane(candidates, self.idle_groom, self._emit, lane_free=self._can_fill_lane())
             return 0
         places = None if self.places is None else self.places()  # measured before each pick (issue #352)
         named = {"external_id": chosen.external_id, "title": chosen.title}
@@ -1373,8 +1374,7 @@ class BoardLoop:
         t-GH-755: dev-org flags an open delivery too large for one slice with
         ``needs:split`` (BOARD-R52). The scan took 3.5 minutes a cycle, so the
         cycles between skip it (t-GH-1070). A raising step is journaled and
-        the cycle carries on: a split is a board question, never a reason the
-        loop cannot pick or deliver.
+        the cycle carries on: a split never stops picking or delivering.
         """
         if self.propose_splits is None or not self._split_cadence.due():
             return
