@@ -1526,9 +1526,9 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
                 },
             }
         )
-        # A partial draft is tagged and closed (t-GH-488); a failed one stays open (issues #942, #945).
-        kept = draft and draft_retry.stays_open(outcome.kind)
-        ended = kept and attempt_count.limit_reached(self._attempt_number)  # third failure since success
+        kept = draft and draft_retry.stays_open(outcome.kind)  # a failed draft stays open (#942, #945)
+        streak_ended = kept and draft_end.third_failure(self._git, branch, continued=bool(self._continued_pr))
+        ended = streak_ended or (kept and attempt_count.limit_reached(self._attempt_number))  # issue #1139
         if kept and not ended:
             self._draft_kept = True
             ids = (task.id, attempt.id, external_id)
