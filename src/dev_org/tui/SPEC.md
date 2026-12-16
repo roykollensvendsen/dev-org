@@ -6,6 +6,19 @@ still hold here; this page holds what only the view must do. The decision
 that gives the view a folder of its own is
 [ADR-DEV-036](../../../decisions/ADR-DEV-036-modules-own-their-folder.md).
 
+## What the view is built on
+
+- **TUI-0. It is built on Textual with Rich.** The view is a Textual app
+  that draws with Rich, as
+  [ADR-DEV-030](../../../decisions/ADR-DEV-030-project-hubs-under-a-parent-org.md)
+  decided. It never reads keys from the terminal by hand (`termios`, `tty`,
+  `curses`). The approved demo in
+  [docs/design/tui-demo](../../../docs/design/tui-demo/README.md) is the
+  reference for how the view looks and which keys it takes; a screen that
+  differs from it is wrong until the owner approves the change.
+  `tests/test_architecture.py::test_the_terminal_view_is_a_textual_app_and_reads_no_keys_by_hand`
+  holds this rule.
+
 ## What the view is
 
 - **TUI-1. It reads only the fixed documents.** The view draws the
