@@ -1,0 +1,77 @@
+"""CI refuses a pushed secret (issue #274).
+
+The `secrets` workflow runs gitleaks, pinned by its checksum, on every pull
+request. The allow list names each placeholder it lets through with a reason,
+and a self-test proves the scan fails on a seeded fake key and passes once the
+key is gone.
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+import tomllib
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / ".github" / "workflows" / "secrets.yml"
+CONFIG = ROOT / ".gitleaks.toml"
+SELFTEST = ROOT / "scripts" / "secret_scan_selftest.sh"
+
+
+def test_the_secrets_job_runs_on_every_pull_request() -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert re.search(r"^on:\n  pull_request:\n", text, re.MULTILINE)
+    assert re.search(r"^  secrets:\n", text, re.MULTILINE)
+    assert "gitleaks git --no-banner --redact --config .gitleaks.toml ." in text
+    # The whole history is fetched, so a key in any commit of the PR is seen.
+    assert "fetch-depth: 0" in text
+
+
+def test_gitleaks_is_pinned_to_a_release_by_its_checksum() -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert re.search(r"^  GITLEAKS_VERSION: \d+\.\d+\.\d+$", text, re.MULTILINE)
+    assert re.search(r"^  GITLEAKS_SHA256: [0-9a-f]{64}$", text, re.MULTILINE)
+    assert "sha256sum --check --strict" in text
+    for action in re.findall(r"uses: (\S+)", text):
+        assert re.search(r"@[0-9a-f]{40}$", action), f"{action} is not pinned to a commit"
+
+
+def test_every_allowed_value_carries_a_reason_and_names_exact_values() -> None:
+    config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
+    assert config["extend"]["useDefault"] is True
+    entries = config["allowlists"]
+    assert 1 <= len(entries) <= 5, "the allow list must stay short"
+    for entry in entries:
+        assert len(entry.get("description", "")) > 20, entry
+        # An entry allows values, never whole files or folders.
+        assert "paths" not in entry, entry
+        assert entry["regexes"], entry
+
+
+def test_the_old_store_password_from_issue_270_is_allowed() -> None:
+    config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
+    patterns = [p for entry in config["allowlists"] for p in entry["regexes"]]
+    assert any(re.search(p, "password=devorg") for p in patterns)
+
+
+def test_the_workflow_runs_the_seeded_key_self_test() -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "scripts/secret_scan_selftest.sh" in text
+    assert SELFTEST.stat().st_mode & 0o111, "the self-test must be executable"
+
+
+NO_GITLEAKS = shutil.which("gitleaks") is None
+
+
+@pytest.mark.skipif(
+    NO_GITLEAKS, reason="gitleaks is not installed here; the secrets workflow runs the self-test"
+)
+def test_the_scan_fails_on_a_seeded_fake_key_and_passes_once_removed() -> None:
+    result = subprocess.run([str(SELFTEST), str(CONFIG)], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ok: the scan fails on the seeded key" in result.stdout
+    assert "ok: the scan passes once the key is removed" in result.stdout
