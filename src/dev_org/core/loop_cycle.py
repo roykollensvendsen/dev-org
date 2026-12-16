@@ -99,3 +99,78 @@ def sleep_with_tick(
         step = min(tick_interval, remaining)
         sleep(step)
         remaining -= step
+
+
+def guarded_cycle(
+    cycle: Callable[[], int],
+    emit: Callable[[str, dict[str, object]], None],
+    *,
+    passthrough: tuple[type[BaseException], ...] = (),
+) -> int:
+    """Run one cycle; a failure is written down as ``loop.cycle_failed``, not raised (t-GH-826).
+
+    A single GitHub hiccup while the loop reads the board or picks (a
+    timeout, unreadable JSON, a ``gh`` error) used to end the whole loop,
+    which started the chain of ghost loops and restarts. Now the failure
+    becomes one event naming the stage and the error, the cycle counts as
+    starting nothing, and the loop goes on to its pause. An exception in
+    ``passthrough`` is meant to stop the loop and is raised as before.
+    """
+    guard = _CycleGuard(cycle, emit, passthrough)
+    with guard:
+        return cycle()
+    return 0  # reached only when the guard wrote the failure down
+
+
+class _CycleGuard:
+    """Turn any ordinary exception out of one cycle into ``loop.cycle_failed``.
+
+    A context manager rather than an ``except`` clause: it lets through what
+    is not an ordinary ``Exception`` (an interrupt, a system exit) and every
+    type in ``passthrough``, and swallows the rest after writing them down.
+    """
+
+    def __init__(
+        self,
+        cycle: Callable[[], int],
+        emit: Callable[[str, dict[str, object]], None],
+        passthrough: tuple[type[BaseException], ...],
+    ) -> None:
+        """Keep the cycle (for naming the stage), the event sink and the types to let through."""
+        self._cycle = cycle
+        self._emit = emit
+        self._passthrough = passthrough
+
+    def __enter__(self) -> None:
+        """Start guarding; nothing to set up."""
+
+    def __exit__(self, _type: object, error: BaseException | None, _tb: object) -> bool:
+        """Write down an ordinary failure and swallow it; let anything else through."""
+        if not isinstance(error, Exception) or isinstance(error, self._passthrough):
+            return False
+        payload: dict[str, object] = {
+            "stage": _failed_stage(error, self._cycle),
+            "error": str(error) or repr(error),
+        }
+        self._emit("loop.cycle_failed", payload)
+        return True
+
+
+def _failed_stage(error: BaseException, cycle: Callable[[], int]) -> str:
+    """The name of the step the cycle was running when ``error`` was raised.
+
+    The step is the function the cycle itself called, read from the
+    traceback, such as ``_select_candidate``; ``cycle`` when the cycle
+    raised in its own body.
+    """
+    cycle_name = getattr(cycle, "__name__", "cycle")
+    frames = []
+    tb = error.__traceback__
+    while tb is not None:
+        frames.append(tb.tb_frame.f_code.co_name)
+        tb = tb.tb_next
+    if cycle_name in frames:
+        position = frames.index(cycle_name)
+        if position + 1 < len(frames):
+            return frames[position + 1].lstrip("_")
+    return "cycle"
