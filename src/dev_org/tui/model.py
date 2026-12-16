@@ -8,8 +8,15 @@ drawing in :mod:`dev_org.tui.app`, so each stays short enough to read.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from dev_org.tui import health as health_view
+from dev_org.tui import real_world as real_world_builder
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+    from dev_org.tui.world import World
 
 #: The four levels, outermost first.
 LEVELS = ("overview", "board", "issue", "session")
@@ -198,6 +205,13 @@ def overview_rows() -> tuple[str, ...]:
 def clamp_row(row: int, size: int) -> int:
     """A row index kept within a table of ``size`` rows, at least row zero."""
     return max(0, min(row, max(size - 1, 0)))
+
+
+def real_world(
+    records: list[dict[str, object]], *, now: datetime, lanes: int, project: str = "dev-org"
+) -> World:
+    """The demo's world filled from dev-org's own trace, for the moved screens (issue #1239)."""
+    return real_world_builder.build(records, now=now, lanes=lanes, project=project)
 
 
 def machines(top: Top) -> list[health_view.Machine]:
