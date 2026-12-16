@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
-from dev_org.core import draft_retry, keep
+from dev_org.core import draft_retry, keep, retry_failures
 from dev_org.core import processes as proc
 from dev_org.core.comments import render_done_comment
 from dev_org.core.junit_results import junit_result_for
@@ -966,6 +966,7 @@ class DeliveryRunner:
         #: so ``delivery.ended`` says so in the same event (t-GH-851 AC1).
         self._draft_released = False
         self._draft_kept = False
+        self._continued_pr: str | None = None  # the kept draft this attempt continues (issue #942)
 
     def _emit(self, record: dict[str, object]) -> None:
         """Send one trace record to the event sink, best-effort.
@@ -1287,7 +1288,8 @@ class DeliveryRunner:
         self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)
         # A draft kept open for this retry (issue #942) is continued, and the trace says so.
         ids = (task.id, attempt.id, external_id)
-        draft_retry.note_continued(self.gateway, self._git, self._emit, branch=branch, ids=ids)
+        continued = draft_retry.note_continued(self.gateway, self._git, self._emit, branch=branch, ids=ids)
+        self._continued_pr = continued
         # The attempt's ordinal, read after the workspace is ready so the count
         # of prior preserved work this issue left behind (kept branches and
         # stashes the runner can see) is accurate (t-GH-851).
@@ -1296,17 +1298,9 @@ class DeliveryRunner:
         # The attempt runs below. When it ends without a completed PR and
         # leaves uncommitted work in its own worktree, the runner preserves
         # that work and removes the tree, so an aborted delivery never blocks
-        # the night (t-GH-524). Leaving it would make the blockage script
-        # count the dirty tree as an aborted delivery and stop the whole loop
-        # until a person stashes and removes it by hand (the Dec 2026 nights,
-        # GH-378/397/418/423 and friends). The cleanup runs only here, at the
-        # moment this attempt itself exits, so a live in-flight delivery is
-        # never touched: the tree is ours only because our own attempt just
-        # ended in it. A partial delivery is not an abort — its work is
-        # committed and carried as a draft PR, so no tree is removed. The
-        # preserved work is stashed under a label naming the issue and the
-        # interruption time (t-GH-459, DEL-R8), so a person or the next
-        # attempt can tell one abort from another and can find it again.
+        # the night (t-GH-524). It runs only as this attempt exits, so a live
+        # delivery is never touched; a partial delivery is carried as a draft
+        # PR. Preserved work is stashed under the issue and time (DEL-R8).
         try:
             result = self._run_attempt(
                 external_id=external_id,
@@ -1389,7 +1383,8 @@ class DeliveryRunner:
         try:
             body = str(issue.get("body") or "")
             directive = self.architecture_directive() + module_brief(issue)
-            mandate = f"{body}{directive}"
+            # A continued draft's prompt names what failed last time (issue #944).
+            mandate = f"{body}{directive}{retry_failures.note(self._git, branch, self._continued_pr)}"
             if review_amendment:
                 mandate = f"{mandate}\n\n{review_amendment}"
             # The engine works only within a budget that leaves the local
@@ -1554,6 +1549,11 @@ class DeliveryRunner:
             self._draft_kept = True
             ids = (task.id, attempt.id, external_id)
             draft_retry.keep_open(self._emit, ids=ids, branch=branch, pr=pr_number, head_sha=verified_head)
+            retry_failures.save(self._git, branch, verification)
+        elif not draft and self._continued_pr and isinstance(self.gateway, PrDraftGateway):
+            # A continued draft whose checks now pass is ready for review (issue #944).
+            self.take_out_of_draft(pr=pr_number, outcome=outcome)
+            retry_failures.clear(self._git, branch)
         elif draft:
             self._release_partial_if_capable(
                 external_id=external_id,

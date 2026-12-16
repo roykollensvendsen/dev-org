@@ -1,0 +1,109 @@
+"""A retry is told which checks failed last time (issue #944).
+
+An attempt that continued a failed draft (issue #942) knew nothing of why the
+draft failed, so the engine could spend its time elsewhere and fail the same
+way. Now the failed attempt records its failed checks and tests, each with its
+first error line, and the retry's prompt names them and asks for them first.
+
+The record lives beside the repository's own git data, keyed by branch, so it
+outlives the attempt's worktree and local branch. It is never committed.
+This module is pure policy over the runner's git call and its check results.
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import re
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+#: A pytest summary line naming one failed test and its error.
+_FAILED_TEST = re.compile(r"^(?:FAILED|ERROR)\s+(\S+)(?:\s+-\s+(.*))?$")
+#: A line that reads like an error, the first one wins.
+_ERROR_LINE = re.compile(r"error|failed|assert|traceback|exception|timed out", re.IGNORECASE)
+#: The most failures a prompt names, so a broken suite does not flood it.
+MOST_NAMED = 12
+
+
+def _first_error_line(tail: list[str]) -> str:
+    """The first line of a check's output that reads like an error, else its first line."""
+    lines = [line.strip() for line in tail if line.strip()]
+    for line in lines:
+        if _ERROR_LINE.search(line):
+            return line
+    return lines[0] if lines else "(no output)"
+
+
+def failures(verification: dict[str, object]) -> list[dict[str, str]]:
+    """The failed checks and tests of one verification, each with its first error line."""
+    found: list[dict[str, str]] = []
+    results = verification.get("results")
+    for result in results if isinstance(results, list) else []:
+        if not isinstance(result, dict) or result.get("passed"):
+            continue
+        raw_tail = result.get("tail")
+        tail = [str(line) for line in raw_tail] if isinstance(raw_tail, list) else []
+        name = str(result.get("command", ""))
+        found.append({"kind": "check", "name": name, "error": _first_error_line(tail)})
+        for line in tail:
+            match = _FAILED_TEST.match(line.strip())
+            if match:
+                error = match.group(2) or "(no message)"
+                found.append({"kind": "test", "name": match.group(1), "error": error})
+    return found[:MOST_NAMED]
+
+
+def _record_path(git: Callable[..., str], branch: str) -> pathlib.Path:
+    """Where the failures of ``branch``'s last attempt are kept."""
+    common = pathlib.Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    return common / "dev-org-retry" / f"{branch.replace('/', '__')}.json"
+
+
+def save(git: Callable[..., str], branch: str, verification: dict[str, object]) -> None:
+    """Keep this attempt's failures for the retry that continues ``branch``."""
+    path = _record_path(git, branch)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(failures(verification), indent=2) + "\n")
+
+
+def load(git: Callable[..., str], branch: str) -> list[dict[str, str]]:
+    """The failures the last attempt on ``branch`` kept, or none."""
+    try:
+        data = json.loads(_record_path(git, branch).read_text())
+    except OSError, ValueError:
+        return []
+    if not isinstance(data, list):
+        return []
+    return [{k: str(v) for k, v in item.items()} for item in data if isinstance(item, dict)]
+
+
+def clear(git: Callable[..., str], branch: str) -> None:
+    """Forget ``branch``'s failures once a retry has passed its checks."""
+    _record_path(git, branch).unlink(missing_ok=True)
+
+
+def prompt(found: list[dict[str, str]]) -> str:
+    """The paragraph a retry's prompt gains: what failed last time, to fix first."""
+    if not found:
+        return ""
+    lines = [
+        "",
+        "",
+        "## What failed last time",
+        "",
+        (
+            "This attempt continues a draft whose checks failed. Fix these first, "
+            "before any other work, and run them again to show they pass:"
+        ),
+        "",
+    ]
+    lines += [f"- {item['kind']} `{item['name']}`: {item['error']}" for item in found if "name" in item]
+    return "\n".join(lines) + "\n"
+
+
+def note(git: Callable[..., str], branch: str, continued_pr: str | None) -> str:
+    """The retry paragraph for ``branch``, or nothing when no kept draft is continued."""
+    return prompt(load(git, branch)) if continued_pr else ""
