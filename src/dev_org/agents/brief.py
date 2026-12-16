@@ -28,10 +28,21 @@ GROWTH_RULE: Final = (
     f"and calls. Run `{RATCHET_TEST}` before you finish."
 )
 
+#: On 16 December a delivery for issue #697 edited a source file with a shell
+#: script whose text named the GitHub App key file; the credential guard refused it
+#: twice and the delivery was lost (t-GH-1144).
+EDITING_RULE: Final = (
+    "Change files with your file-editing tool, not with shell scripts that embed "
+    "file contents. A command the credential guard refuses must not be retried in "
+    "another form to reach a credential; a second refusal ends the delivery."
+)
+
 MECHANICAL_FAULTS_RULE: Final = (
     f"Keep every commit subject, type included, at most {SUBJECT_LIMIT} "
     "characters long. Never stage a tool's cache folder: "
     + ", ".join(f"`{name}`" for name in NEVER_STAGED)
     + ". "
     + GROWTH_RULE
+    + " "
+    + EDITING_RULE
 )
