@@ -14,6 +14,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.subscriptions import InMemorySubscriptionBus, ResourceUpdated
 
 from dev_org.mcp import views
 from dev_org.mcp.identity import IdentityDeniedError, PrincipalContext, verify_identity
@@ -43,7 +44,9 @@ class McpServer:
         """
         self.service = service
         self.sessions = sessions
-        self.server = MCPServer(name="dev-org", version="0.1.0")
+        # The bus behind `subscriptions/listen`: a changed view is published here.
+        self.bus = InMemorySubscriptionBus()
+        self.server = MCPServer(name="dev-org", version="0.1.0", subscriptions=self.bus)
         self.server.tool(
             name="insight.queue_delay",
             description="Explain why a task has not advanced, from the durable store.",
@@ -106,15 +109,20 @@ class McpServer:
         """Stop watching one view resource."""
         self.watch.unsubscribe(uri)
 
-    async def notify_changes(self, notify: Callable[[str], Awaitable[None]]) -> list[str]:
+    async def notify_changes(self, notify: Callable[[str], Awaitable[None]] | None = None) -> list[str]:
         """Tell the client of every subscribed view that changed since the last look.
 
-        ``notify`` sends one ``notifications/resources/updated`` for a resource
-        address, as ``ServerSession.send_resource_updated`` does.
+        By default each change is published on the server's subscription bus,
+        which every ``subscriptions/listen`` stream filtered on that address
+        receives. ``notify`` instead sends one update per resource address, as
+        ``ServerSession.send_resource_updated`` does for older clients.
         """
         changed = self.watch.changed()
         for uri in changed:
-            await notify(uri)
+            if notify is None:
+                await self.bus.publish(ResourceUpdated(uri=uri))
+            else:
+                await notify(uri)
         return changed
 
     def _principal(self, claims: dict[str, Any] | None) -> PrincipalContext:
