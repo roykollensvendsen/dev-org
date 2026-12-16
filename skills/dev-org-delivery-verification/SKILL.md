@@ -91,6 +91,24 @@ happened:
 - The command works live: run it once (`dev-org flow`, `dev-org flow --json`)
   and read the output, including the durable-log-unreachable fallback.
 
+## A new hook needs a caller in the running program
+
+A step the core calls through a hook or port does nothing until the running
+program hands it one. Issue #1224 merged an idle-lane groom step that no
+caller ever set, so the live loop never groomed (issue #1243). For every new
+hook, port, or `None`-defaulted callable the core calls, search for a caller
+outside `core/` and outside the tests:
+
+```sh
+grep -rn "<hook_name>" src/dev_org --include='*.py' | grep -v '^src/dev_org/core/'
+```
+
+The search must show the command or factory that supplies the hook (for the
+loop, `src/dev_org/commands/work.py`). A hit only in `core/` or `tests/` means
+the delivery is not done. Add a test that starts the program the way the
+command line does, with stand-ins, and shows the hook running
+(`tests/test_idle_groom_wired.py` is the pattern).
+
 ## When a draft or needs:split delivery returns, check completeness first
 
 A `partial, needs:split` delivery is not necessarily too big. Observed twice
