@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from textual.app import App
 from textual.binding import Binding
 
 from dev_org.tui.screens import OrgScreen
 from dev_org.tui.sections import FollowScreen, MovesScreen, NeedsScreen, PlacesScreen, VersionsScreen
-from dev_org.tui.world import World
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from dev_org.tui.world import World
 
 SECTION_KEYS = Binding.Group("sections")
 PROJECT_KEYS = Binding.Group("project filter")
@@ -63,15 +69,20 @@ class DevOrgTop(App):
     attention_only = False
     speed = 1
 
-    def __init__(self, world: World) -> None:
+    def __init__(self, world: World, refresh: Callable[[], World] | None = None) -> None:
         super().__init__()
         self.world = world
+        self.refresh_world = refresh
 
     def on_mount(self) -> None:
         self.push_screen(OrgScreen())
         self.timer = self.set_interval(2.0, self.tick)
 
     def tick(self) -> None:
+        if self.refresh_world is not None:
+            # Real data is read again, never simulated forward (issue #1239).
+            self.world = self.refresh_world()
+            return
         for _ in range(self.speed):
             self.world.tick()
 
