@@ -1699,6 +1699,21 @@ def test_the_other_transient_reasons_are_retried_too(reason: str):
     assert not any(kind == "loop.parked" for kind in kinds)
 
 
+def test_a_retry_logs_which_attempt_follows_and_how_many_failed():
+    """DEL-R14: before the retry the log reads ``attempt 2 follows, 1 of 3 failed``."""
+    events = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("419", labels=("type:delivery",))],
+        deliver=_fails_once_then_delivers(reason="no_change", calls={"ids": []}),
+        on_event=events.on_event,
+    )
+
+    loop.run(max_cycles=4, sleep=lambda _s: None, interval_s=60)
+
+    retries = [payload for kind, payload in events.events if kind == "loop.retry"]
+    assert retries == [{"external_id": "419", "line": "attempt 2 follows, 1 of 3 failed"}]
+
+
 def test_an_issue_is_parked_for_the_run_after_its_second_failure():
     """AC2/AC3: after 2 failed attempts the issue is parked for that run.
 
