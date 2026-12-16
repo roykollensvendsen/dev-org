@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, service
+from dev_org import cli, loop_control, service
 from dev_org.cli_shell import CliError, Code
 from dev_org.core.board import BoardIssue
 
@@ -63,7 +63,7 @@ def _attempt(number: int, *, phase: str = "running") -> dict[str, object]:
 
 def _run_state() -> tuple[str, str | None]:
     """The loop's durable run-state, read from the state folder."""
-    return service._loop_run_state()  # noqa: SLF001 - the test owns the state folder
+    return loop_control._loop_run_state()  # noqa: SLF001 - the test owns the state folder
 
 
 # -- AC1: start and stop return at once, report the state, and are idempotent ----
@@ -114,20 +114,20 @@ def test_stop_writes_a_json_marker_naming_its_author(
     _clear_repo_state(monkeypatch, tmp_path)
     assert cli.main(["interrupt"]) == 0
     capsys.readouterr()
-    assert service.STOP_MARKER.is_file()
-    interrupt_payload = json.loads(service.STOP_MARKER.read_text(encoding="utf-8"))
+    assert loop_control.STOP_MARKER.is_file()
+    interrupt_payload = json.loads(loop_control.STOP_MARKER.read_text(encoding="utf-8"))
     assert interrupt_payload["by"] == "dev-org interrupt"
     assert interrupt_payload["pid"] == os.getpid()
     assert isinstance(interrupt_payload["at"], str)
     assert interrupt_payload["at"]
 
-    service._consume_loop_stop_request()  # noqa: SLF001 - clear between the two commands
+    loop_control._consume_loop_stop_request()  # noqa: SLF001 - clear between the two commands
     assert cli.main(["start"]) == 0
     capsys.readouterr()
     assert cli.main(["stop"]) == 0
     capsys.readouterr()
-    assert service.STOP_MARKER.is_file()
-    stop_payload = json.loads(service.STOP_MARKER.read_text(encoding="utf-8"))
+    assert loop_control.STOP_MARKER.is_file()
+    stop_payload = json.loads(loop_control.STOP_MARKER.read_text(encoding="utf-8"))
     assert stop_payload["by"] == "dev-org stop"
     assert stop_payload["pid"] == os.getpid()
     assert isinstance(stop_payload["cwd"], str)
