@@ -15,8 +15,10 @@ state, and asks a :class:`StallWatch` while it waits on an armed PR.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import re
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
@@ -97,6 +99,10 @@ LIKENESS_PATHS = ("src/dev_org/tui/", "docs/design/tui-demo/shots/real/")
 #: and which held PRs were already announced.
 LIKENESS_STATE_PATH = forms.config_dir() / "likeness-state.json"
 
+#: A unified diff's hunk header, whose line numbers shift when main changes
+#: an earlier part of the same file.
+_HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@", re.MULTILINE)
+
 
 def hold_for_likeness(
     snapshots: Sequence[Mapping[str, object]],
@@ -116,19 +122,19 @@ def hold_for_likeness(
     """
     path = state_path or LIKENESS_STATE_PATH
     memory = _load(path)
-    labelled_at: dict[str, str] = memory["labelled_at"]
     announced: set[str] = set(memory["announced"])
     shaped: list[dict[str, object]] = []
     for raw in snapshots:
         snapshot = dict(raw)
         number = str(snapshot.get("number") or snapshot.get("pr") or "")
         if not _touches_view(gateway, number):
-            labelled_at.pop(number, None)
+            memory["labelled_at"].pop(number, None)
+            memory["view_diffs"].pop(number, None)
             announced.discard(number)
             shaped.append(snapshot)
             continue
         head = str(snapshot.get("head_sha") or snapshot.get("headRefOid") or "")
-        if _approved(snapshot, head, labelled_at, gateway, record):
+        if _approved(snapshot, head, memory, gateway, record):
             announced.discard(number)
             shaped.append(snapshot)
             continue
@@ -138,28 +144,48 @@ def hold_for_likeness(
         if snapshot.get("auto_merge_armed"):
             _call(gateway, "disarm_auto_merge", pr=number)
         shaped.append({**snapshot, "needs_human": True, "auto_merge_armed": False})
-    _save(path, {"labelled_at": labelled_at, "announced": sorted(announced)})
+    memory["announced"] = sorted(announced)
+    _save(path, memory)
     return shaped
 
 
 def _approved(
     snapshot: Mapping[str, object],
     head: str,
-    labelled_at: dict[str, str],
+    memory: dict[str, Any],
     gateway: object,
     record: Callable[[str, dict[str, object]], None] | None,
 ) -> bool:
-    """Whether a person's ``likeness:ok`` still stands on the current head."""
+    """Whether a person's ``likeness:ok`` still stands on the current head.
+
+    A new head keeps the label when the PR's own diff of the view paths is
+    the same as when the label was first seen: a rebase that only brought
+    in main's changes (issue #1260). Any other new head takes it off.
+    """
+    labelled_at: dict[str, str] = memory["labelled_at"]
+    view_diffs: dict[str, str] = memory["view_diffs"]
     number = str(snapshot.get("number") or snapshot.get("pr") or "")
     labels = {_label_name(label) for label in _as_list(snapshot.get("labels"))}
     if LIKENESS_LABEL not in labels:
         labelled_at.pop(number, None)
+        view_diffs.pop(number, None)
         return False
     seen = labelled_at.setdefault(number, head)
     if seen == head:
+        if number not in view_diffs:
+            digest = view_diff_digest(gateway, number)
+            if digest is not None:
+                view_diffs[number] = digest
+        return True
+    before = view_diffs.get(number)
+    after = view_diff_digest(gateway, number)
+    if before is not None and after == before:
+        labelled_at[number] = head
+        _emit(record, "merge.likeness_kept_on_rebase", {"pr": number, "from_sha": seen, "to_sha": head})
         return True
     _call(gateway, "remove_pr_labels", number, (LIKENESS_LABEL,))
     labelled_at.pop(number, None)
+    view_diffs.pop(number, None)
     _emit(record, "merge.likeness_withdrawn", {"pr": number, "head_sha": head})
     return False
 
@@ -175,6 +201,35 @@ def _touches_view(gateway: object, number: str) -> bool:
         _LOG.warning("changed files of PR #%s unreadable: %s", number, error)
         return True
     return any(str(path).startswith(LIKENESS_PATHS) for path in _as_list(paths))
+
+
+def view_diff_digest(gateway: object, number: str) -> str | None:
+    """A fingerprint of the PR's own diff on :data:`LIKENESS_PATHS`, or None.
+
+    Each view file's path, status and patch (or, with no patch shown, its
+    content's blob) is hashed; hunk line numbers are dropped, so main's
+    edits elsewhere in a file do not count as a change. None means the
+    diff could not be read, and the caller then withdraws the label.
+    """
+    reader = getattr(gateway, "pr_file_changes", None)
+    if not callable(reader):
+        return None
+    try:
+        changes = reader(pr=number)
+    except (RuntimeError, OSError, ValueError) as error:  # fail closed: an unread diff may change the view
+        _LOG.warning("diff of PR #%s unreadable: %s", number, error)
+        return None
+    parts: list[str] = []
+    for change in _as_list(changes):
+        if not isinstance(change, Mapping):
+            return None
+        name = str(change.get("filename") or "")
+        if not name.startswith(LIKENESS_PATHS):
+            continue
+        patch = str(change.get("patch") or "")
+        body = _HUNK_HEADER.sub("@@", patch) if patch else f"blob {change.get('sha') or ''}"
+        parts.append(f"{name}\0{change.get('status') or ''}\0{body}")
+    return hashlib.sha256("\n\0\n".join(sorted(parts)).encode("utf-8")).hexdigest()
 
 
 def _call(gateway: object, name: str, *args: object, **kwargs: object) -> None:
@@ -215,9 +270,11 @@ def _load(path: Path) -> dict[str, Any]:
     except OSError, ValueError:
         data = {}
     labelled = data.get("labelled_at") if isinstance(data, dict) else None
+    diffs = data.get("view_diffs") if isinstance(data, dict) else None
     announced = data.get("announced") if isinstance(data, dict) else None
     return {
         "labelled_at": {str(k): str(v) for k, v in labelled.items()} if isinstance(labelled, dict) else {},
+        "view_diffs": {str(k): str(v) for k, v in diffs.items()} if isinstance(diffs, dict) else {},
         "announced": [str(n) for n in announced] if isinstance(announced, list) else [],
     }
 
