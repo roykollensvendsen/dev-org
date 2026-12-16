@@ -89,6 +89,7 @@ def test_a_second_fall_comments_on_the_open_lesson() -> None:
     second = response.on_event(DROPPED, {}, later)
     assert second is not None
     assert not second.filed
+    assert second.commented == {"same-test-fails": str(board.issues[0]["external_id"])}
     assert len(board.issues) == 1
     assert [number for number, _ in board.comments] == [str(board.issues[0]["external_id"])]
 
