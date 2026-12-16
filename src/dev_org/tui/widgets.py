@@ -17,6 +17,23 @@ class Scroll(VerticalScroll, can_focus=False):
     """A scroll area that Tab skips, so the cursor only lands on things you can see."""
 
 
+class Table(DataTable):
+    """A table that reaches its last row: Up/Down a row, PgUp/PgDn a screen, Home/End the ends.
+
+    Textual's own Home and End move between columns; here they go to the first
+    and last row, and the key bar names all three pairs (issue #1231).
+    """
+
+    BINDINGS = [
+        Binding("up", "cursor_up", "row", show=False),
+        Binding("down", "cursor_down", "row", key_display="↑↓"),
+        Binding("pageup", "page_up", "screen", show=False),
+        Binding("pagedown", "page_down", "screen", key_display="PgUp/PgDn"),
+        Binding("home", "scroll_top", "first", show=False),
+        Binding("end", "scroll_bottom", "first/last", key_display="Home/End"),
+    ]
+
+
 # ---------------------------------------------------------------- base screen
 SECTIONS = (
     ("1", "org"),

@@ -9,7 +9,7 @@ from textual.binding import Binding
 from textual.widgets import DataTable, Static
 
 from dev_org.tui.dialogs import MoveDialog
-from dev_org.tui.widgets import Base, Scroll, fill, session_state
+from dev_org.tui.widgets import Base, Scroll, Table, fill, session_state
 from dev_org.tui.world import GREEN, GREY, HELD, RED, YEL, Session, at, mk, ref
 
 
@@ -24,7 +24,7 @@ class HeldScreen(Base):
 
     def body(self) -> ComposeResult:
         yield Static(id="hhead")
-        yield DataTable(id="hl", cursor_type="row")
+        yield Table(id="hl", cursor_type="row")
 
     def on_mount(self) -> None:
         super().on_mount()
@@ -81,7 +81,7 @@ class IssueScreen(Base):
             yield Static(id="head")
             yield Static(id="goal", classes="box")
             yield Static("[b]Attempts[/]", classes="title")
-            yield DataTable(id="att", cursor_type="row")
+            yield Table(id="att", cursor_type="row")
             yield Static(id="pr")
 
     def update_body(self, w: int) -> None:

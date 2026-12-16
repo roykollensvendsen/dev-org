@@ -11,7 +11,17 @@ from textual.widgets import DataTable, Static, TabbedContent, TabPane
 from dev_org.tui.detail import HeldScreen, IssueScreen, SessionScreen
 from dev_org.tui.dialogs import MoveDialog
 from dev_org.tui.sections import FollowScreen, MachinesScreen, PlacesScreen
-from dev_org.tui.widgets import Base, Scroll, ago, attention_first, fill, held_line, hub_health, session_state
+from dev_org.tui.widgets import (
+    Base,
+    Scroll,
+    Table,
+    ago,
+    attention_first,
+    fill,
+    held_line,
+    hub_health,
+    session_state,
+)
 from dev_org.tui.world import AMBER, BLUE, HELD, MAG, RED, YEL, at, bar, mk, ref
 
 
@@ -37,9 +47,9 @@ class OrgScreen(Base):
     def body(self) -> ComposeResult:
         with Scroll():
             yield Static(id="banner")
-            yield DataTable(id="hubs", cursor_type="row", zebra_stripes=False)
+            yield Table(id="hubs", cursor_type="row", zebra_stripes=False)
             yield Static(id="heldline")
-            yield DataTable(id="places", cursor_type="row")
+            yield Table(id="places", cursor_type="row")
             yield Static("[b]Org events[/]", classes="title")
             yield Static(id="events")
 
@@ -209,20 +219,20 @@ class ProjectScreen(Base):
         yield Static(id="hubline")
         with TabbedContent(id="tabs"):
             with TabPane("Now", id="now"):
-                yield DataTable(id="now_t", cursor_type="row")
+                yield Table(id="now_t", cursor_type="row")
                 yield Static(id="now_more")
             with TabPane("Board", id="board"):
-                yield DataTable(id="board_t", cursor_type="row")
+                yield Table(id="board_t", cursor_type="row")
             with TabPane("Flow", id="flow"):
-                yield DataTable(id="held_t", cursor_type="row")
+                yield Table(id="held_t", cursor_type="row")
                 # Only figures, nothing to open: the cursor never lands here (P16).
-                steps = DataTable(id="flow_t", cursor_type="none")
+                steps = Table(id="flow_t", cursor_type="none")
                 steps.can_focus = False
                 yield steps
             with TabPane("History", id="history"):
-                yield DataTable(id="hist_t", cursor_type="row")
+                yield Table(id="hist_t", cursor_type="row")
             with TabPane("Where", id="where"):
-                yield DataTable(id="where_t", cursor_type="row")
+                yield Table(id="where_t", cursor_type="row")
             with TabPane("Settings", id="settings"):
                 yield Static(id="settings_s")
 
@@ -262,7 +272,7 @@ class ProjectScreen(Base):
         if w >= 100:
             cols += [("time of 30m", 18), ("engine", 18)]
         rows = []
-        for s in ss[:30]:
+        for s in ss:
             iss = self.app.world.issue(s.project, s.issue)
             st = session_state(self.app.world, s)
             cells = [ref(p, s.issue) + Text(" " + iss.title, style="grey85"), mk(st, w >= 70)] + (
@@ -287,7 +297,7 @@ class ProjectScreen(Base):
         ]
         q.sort(key=lambda i: ({"failed": 0, "needs you": 1, "ready": 2, "waiting": 3}[i.state], i.prio, i.n))
         brows = []
-        for k, i in enumerate(q[:40], 1):
+        for k, i in enumerate(q, 1):
             why = i.why or (
                 f"blocked by #{i.blocked_by}" if i.blocked_by else ("prio 1" if i.prio == 1 else "")
             )
@@ -369,7 +379,7 @@ class ProjectScreen(Base):
         )
         hist = [
             i for i in self.app.world.issues if i.project == p and i.state in ("done", "failed", "checking")
-        ][-40:][::-1]
+        ][::-1]
         fill(
             self.query_one("#hist_t", DataTable),
             [("issue", 40), ("result", 14), ("attempts", 9)],
