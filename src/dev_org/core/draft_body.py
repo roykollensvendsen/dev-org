@@ -16,9 +16,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core import retry_failures
+from dev_org.core import ready_on_ci_round, retry_failures
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from dev_org.core.lifecycle import AttemptOutcome
 
 #: The most failing tests ``delivery.ended`` names, so a broken suite does not flood it.
@@ -65,3 +67,22 @@ def unchecked_criteria(outcome: AttemptOutcome) -> list[dict[str, object]]:
 def ended_facts(verification: dict[str, object], outcome: AttemptOutcome) -> dict[str, object]:
     """What ``delivery.ended`` adds for a draft: failing tests and unchecked criteria."""
     return {"failing_tests": failing_tests(verification), "unchecked_criteria": unchecked_criteria(outcome)}
+
+
+def kept_facts(
+    verification: dict[str, object],
+    outcome: AttemptOutcome,
+    criteria: Mapping[str, str],
+    changed: list[str],
+    where: tuple[object, str, str],
+) -> dict[str, object]:
+    """The draft's facts with its reason: ``waiting on CI`` or ``checks failed`` (issue #1264).
+
+    ``where`` is the pull request, its head and the issue.
+    """
+    facts = ended_facts(verification, outcome)
+    named = [item["name"] for item in retry_failures.failures(verification) if item.get("kind") == "test"]
+    reason = ready_on_ci_round.draft_reason(
+        outcome, criteria=criteria, failing_tests=named, changed=changed, where=where
+    )
+    return facts | {"draft_reason": reason}
