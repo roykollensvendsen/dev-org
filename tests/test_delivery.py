@@ -3941,3 +3941,79 @@ def test_the_intent_drops_the_jargon_the_gate_refuses() -> None:
         assert not pattern.search(plain), plain
     assert "`" not in plain
     assert "the delivery rules" in plain
+
+
+class ExpectedFilesBoard(FakeBoard):
+    """A board double whose issue names its expected files."""
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Return the issue with an ``## Expected files`` list."""
+        fields = super().read_issue(external_id)
+        listing = "## Expected files\n\n- docs/README.md\n- docs/delivery-proof.md\n"
+        fields["body"] = f"Improve the docs.\n\n{listing}"
+        return fields
+
+
+class ReportingEngine(FakeEngine):
+    """The plain engine double that also leaves a report naming its changes."""
+
+    def __init__(self, *, changed: list[str]) -> None:
+        """Record the "What changed" sentences to leave in the report."""
+        super().__init__()
+        self.changed = changed
+
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        """Commit the plain change, then leave the report."""
+        head = super().deliver_issue(task, attempt, mandate, budget, workspace)
+        devorg = pathlib.Path(workspace) / ".devorg"
+        devorg.mkdir(exist_ok=True)
+        payload = {"schema": "dev-org.engine-report.v1", "changed": self.changed}
+        (devorg / "report.json").write_text(json.dumps(payload), encoding="utf-8")
+        return head
+
+
+def _drift_runner(workspace: pathlib.Path, *, changed: list[str]) -> tuple[DeliveryRunner, FakeGit]:
+    """A runner whose issue names expected files and whose engine reports."""
+    git = FakeGit()
+    gateway = FakeGateway(board=ExpectedFilesBoard(title="Improve the docs"), git=git)
+    runner = DeliveryRunner(
+        workspace=workspace, gateway=gateway, engine=ReportingEngine(changed=changed), engine_budget_s=30
+    )
+    return runner, git
+
+
+def test_the_details_name_files_outside_and_missing_from_the_expected_list(workspace: pathlib.Path) -> None:
+    """Issue #668 AC1: the details compare the touched files with the issue's list.
+
+    The engine touched ``docs/delivery-proof.md`` (expected) but not
+    ``docs/README.md`` (expected); the details say so under the files line.
+    """
+    runner, git = _drift_runner(workspace, changed=["The docs gained a proof page."])
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    details = body[body.index("## The details") :]
+    assert "- Expected by the issue but not touched: docs/README.md." in details
+    assert "Touched outside the issue's expected files" not in details
+    assert "dev-org: What changed names a file" not in body
+
+
+def test_a_named_but_untouched_file_is_flagged_and_the_delivery_still_completes(
+    workspace: pathlib.Path,
+) -> None:
+    """Issue #668 AC2: a file the engine's words name but never touched is flagged.
+
+    The flag is one fixed line under "What changed"; it does not by itself
+    stop the delivery from being complete and closing its issue.
+    """
+    changed = ["Added `docs/delivery-proof.md` and rewrote src/app/main.py for speed."]
+    runner, git = _drift_runner(workspace, changed=changed)
+    runner.deliver(external_id="GH-77")
+
+    body = git.bodies[next(iter(git.bodies))]
+    what_changed = body[body.index("## What changed") : body.index("## How it was checked")]
+    flags = [line for line in what_changed.splitlines() if line.startswith("dev-org: What changed names")]
+    assert flags == ["dev-org: What changed names a file this change did not touch: src/app/main.py."]
+    assert body.startswith("Status: complete")
+    assert body.rstrip().endswith("Closes #77")
+    assert git.drafts[next(iter(git.drafts))] is False
