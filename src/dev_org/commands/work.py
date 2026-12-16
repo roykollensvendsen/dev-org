@@ -7,7 +7,7 @@ import json
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, service, settings
+from dev_org import cli_shell, loop_control, service, settings
 from dev_org.commands import evidence_split
 from dev_org.core import restart_handoff
 from dev_org.core.delivery import DeliveryError
@@ -242,7 +242,7 @@ def work(args: argparse.Namespace) -> int:
         fetch=fetch,
         deliver=deliver,
         on_event=on_event,
-        stop_requested=service._loop_stop_marker(),
+        stop_requested=loop_control._loop_stop_marker(),
         reconcile=service._reconcile_hook(args.repo),
         check_checkout=service.checkout_staleness,
         max_concurrent=effective_concurrent,
@@ -293,7 +293,7 @@ def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
     (t-GH-441) turns a checkout behind ``origin/main`` into one clear line
     and a non-zero exit, so a stale checkout never starts a session.
     """
-    service._install_loop_stop_signals(loop)
+    loop_control._install_loop_stop_signals(loop)
     # The loop names the delivery version it starts with (t-GH-852, AC1): the
     # pinned known-good commit, or the running checkout's HEAD when unpinned,
     # so a human at the console can tell which dev-org code this loop runs.
@@ -303,7 +303,7 @@ def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
         delivered = loop.run(max_cycles=args.max_cycles, interval_s=args.interval)
     except service.CheckoutStaleError as error:
         # A checkout behind origin/main never starts a session (t-GH-441).
-        service._consume_stop_marker()
+        loop_control._consume_stop_marker()
         print(f"dev-org work: {error}")  # noqa: T201
         return 1
     # Read the request before consuming it: the marker half of
@@ -312,7 +312,7 @@ def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
     requested_stop = loop.requested_stop
     # A graceful stop request is one-shot: consume it so a later, intentional
     # start (a new version taking over) is not stopped by a stale request.
-    service._consume_stop_marker()
+    loop_control._consume_stop_marker()
     if requested_stop:
         print(  # noqa: T201
             "dev-org work: graceful stop requested; the active delivery finished "
