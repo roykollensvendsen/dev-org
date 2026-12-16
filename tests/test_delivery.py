@@ -1146,7 +1146,11 @@ class BudgetReachedEngine:
 
     def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
         """Signal a partial delivery, carrying the commit it produced."""
-        del task, attempt, mandate, budget, workspace
+        del task, attempt, mandate, budget
+        where = pathlib.Path(workspace)
+        (where / "partial_work.md").write_text("half done\n", encoding="utf-8")
+        _git(where, "add", "partial_work.md")
+        _git(where, "commit", "-m", "docs: Keep the half-done work")
         head = "partial-head-sha"
         raise DeliveryPartialError(
             head,
@@ -1182,6 +1186,30 @@ def test_a_budget_reached_delivery_opens_a_draft_pr_that_does_not_close(workspac
     assert re.search(r"(?im)^\s*closes\b", body) is None  # a draft never closes the issue
     assert "## What happens next" in body  # the oversized issue is sent for splitting
     assert "split" in body
+
+
+class EmptyBudgetEngine:
+    """An engine that ran out of time without changing anything."""
+
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        """Signal a partial delivery that left the branch as it was."""
+        del task, attempt, mandate, budget, workspace
+        head = "no-head"
+        raise DeliveryPartialError(head, reason="ran out of time")
+
+
+def test_an_out_of_time_attempt_with_no_change_ends_failed_no_change(workspace: pathlib.Path) -> None:
+    """DEL-R12: an out-of-time branch with no change opens no draft; it ends ``no_change``."""
+    git = FakeGit()
+    gateway = FakeGateway(board=FakeBoard(title="Improve the docs"), git=git)
+    engine = EmptyBudgetEngine()
+    runner = DeliveryRunner(workspace=workspace, gateway=gateway, engine=engine, engine_budget_s=30)
+
+    with pytest.raises(DeliveryError) as raised:
+        runner.deliver(external_id="GH-77")
+
+    assert raised.value.reason == "no_change"
+    assert git.bodies == {}  # no pull request was opened
 
 
 def test_a_failed_devorg_check_still_opens_a_draft_pr(workspace: pathlib.Path) -> None:

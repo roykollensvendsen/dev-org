@@ -62,6 +62,7 @@ from dev_org.core.lifecycle import (
     criterion_evidence,
 )
 from dev_org.core.module_scope import module_brief, refuse_strays
+from dev_org.core.no_change import refuse_empty_partial
 from dev_org.core.ready_pr_guard import READY_PR_HOLDS_BRANCH, ready_pr_on_branch
 from dev_org.core.refactor_evidence import only_moves
 from dev_org.core.slice_parser import parse_slice
@@ -1435,13 +1436,10 @@ class DeliveryRunner:
         # The engine has committed (or ran out of budget): the work step (t-GH-851).
         self._step = "work"
         report = self._read_engine_report()
-        # Main may have moved while the engine worked; dev-org rebases its own
-        # branch before opening the PR, so the delivery is never left BEHIND.
-        # A conflict is documented, not force-resolved. After the rebase the
-        # branch's head is the verified, published head: the engine's commit
-        # may have been rewritten, so the PR records the actual head, not the
-        # pre-rebase sha the engine reported (issue #168).
+        # Rebase onto a moved main, never force-resolving a conflict; the PR records the rebased
+        # head (issue #168). DEL-R12: an out-of-time branch with no change opens no draft.
         self._rebase_onto_main(branch=branch)
+        refuse_empty_partial(external_id, partial_reason, lambda: self._changed_paths(branch), DeliveryError)
         # GIT-R7/GIT-R3: dev-org writes the delivery trailers (Issue,
         # Attempt, Engine, Model, Session) from its own record onto every
         # delivery commit before the message check, then the whole
