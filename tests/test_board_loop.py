@@ -1699,13 +1699,13 @@ def test_the_other_transient_reasons_are_retried_too(reason: str):
     assert not any(kind == "loop.parked" for kind in kinds)
 
 
-def test_an_issue_is_parked_for_the_run_after_its_second_failure():
-    """AC2/AC3: after 2 failed attempts the issue is parked for that run.
+def test_an_issue_is_parked_for_the_run_after_its_third_failure():
+    """DEL-R14: after 3 counted failures the issue is parked and the operator asked.
 
-    A transient failure gets exactly one retry (after 3 looks); a second
-    failed attempt parks the issue for the run: ``loop.parked`` names the
-    attempt count and the failure reasons, the issue is not picked again in
-    the same run, and a fresh run may try it again.
+    A transient failure is retried (after 3 looks) until its third failed
+    attempt parks the issue for the run: ``loop.parked`` names the attempt
+    count and the failure reasons, each retry writes ``attempt N follows, M
+    of 3 failed``, and a fresh run may try it again.
     """
     events = Recorded()
     loop = BoardLoop(
@@ -1717,15 +1717,17 @@ def test_an_issue_is_parked_for_the_run_after_its_second_failure():
     deliveries = loop.run(max_cycles=12, sleep=lambda _s: None, interval_s=60)
 
     picked = [payload["external_id"] for kind, payload in events.events if kind == "loop.picked"]
-    assert picked == ["753", "753"]  # attempt 1, its one retry, then parked
-    assert deliveries == 2
+    assert picked == ["753", "753", "753"]  # attempt 1, two retries, then parked
+    assert deliveries == 3
     failed = [payload for kind, payload in events.events if kind == "loop.failed"]
-    assert len(failed) == 2
+    assert len(failed) == 3
+    retries = [payload["line"] for kind, payload in events.events if kind == "loop.retry"]
+    assert retries == ["attempt 2 follows, 1 of 3 failed", "attempt 3 follows, 2 of 3 failed"]
     parked = [payload for kind, payload in events.events if kind == "loop.parked"]
     assert len(parked) == 1
     assert parked[0]["external_id"] == "753"
-    assert parked[0]["attempts"] == 2
-    assert parked[0]["reasons"] == ["no_change", "no_change"]
+    assert parked[0]["attempts"] == 3
+    assert parked[0]["reasons"] == ["no_change", "no_change", "no_change"]
     assert not [kind for kind, _ in events.events if kind == "loop.delivered"]
 
     # A fresh run may try the parked issue again: this run's state does not
@@ -2900,3 +2902,18 @@ def test_two_checks_failures_do_not_count_against_their_issues():
     assert not [p for kind, p in events.events if kind == "loop.parked"]
     released = [p["external_id"] for kind, p in events.events if kind == "loop.picked"]
     assert len(released) == CHECKS_BROKEN_AFTER
+
+
+def test_a_stopped_end_is_not_counted_and_the_issue_is_not_parked():
+    """DEL-R14, DEL-R45: an attempt the operator stopped is never a counted failure."""
+    events = Recorded()
+    loop = BoardLoop(
+        fetch=lambda: [issue("419", labels=("type:delivery",))],
+        deliver=_always_fails(reason="stopped_by_operator"),
+        on_event=events.on_event,
+    )
+
+    loop.run(max_cycles=12, sleep=lambda _s: None, interval_s=60)
+
+    assert [kind for kind, _ in events.events if kind == "loop.failed"] == ["loop.failed"]
+    assert not [kind for kind, _ in events.events if kind in ("loop.parked", "loop.retry")]
