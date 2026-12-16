@@ -246,7 +246,8 @@ class GatewayService:
         """Merge one armed PR at once when GitHub's auto-merge stalled (issue #1217).
 
         The same merge mandate as arming is checked first; the adapter merges
-        by rebase and answers the base head afterwards.
+        by rebase and answers the base head afterwards. Direct merging is an
+        optional adapter operation, so an adapter without it raises here.
         """
         decision = self.policy.evaluate(
             actor=actor,
@@ -258,7 +259,11 @@ class GatewayService:
         if decision.decision != "allow":
             msg = f"merge denied for {actor}: {decision.rationale}"
             raise PermissionError(msg)
-        return str(self._merge_adapter().merge_pr(pr=pr, actor=actor))
+        merger = getattr(self._merge_adapter(), "merge_pr", None)
+        if callable(merger):
+            return str(merger(pr=pr, actor=actor))
+        msg = "this gateway's merge adapter cannot merge directly"
+        raise RuntimeError(msg)
 
     def rebase_pr(self, *, pr: str) -> bool:
         """Rebase one PR through the merge adapter (issue 13)."""
