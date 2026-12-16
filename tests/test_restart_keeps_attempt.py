@@ -117,7 +117,7 @@ def terminate_raises() -> Iterator[None]:
 
 @pytest.mark.usefixtures("terminate_raises")
 def test_a_delivery_ended_by_a_signal_keeps_its_work_and_ends_in_the_trace(tmp_path: pathlib.Path) -> None:
-    """A cut-off attempt stashes its work under its label, ends in the trace, and fails to free its claim."""
+    """A cut-off attempt stashes its work under its label, ends in the trace, and frees its claim."""
     workspace = tmp_path / "repo"
     workspace.mkdir()
     for args in (
@@ -150,3 +150,10 @@ def test_a_delivery_ended_by_a_signal_keeps_its_work_and_ends_in_the_trace(tmp_p
     ).stdout
     assert "GH-957" in stashes
     assert not list((tmp_path / "trees").glob("**/half-done.md"))
+    # The delivery's own end closes its session, so the watch sees no live claim
+    # even when the loop dies before it can journal ``loop.failed``.
+    opened = {"event_type": "loop.picked", "task_id": "t-GH-957", "occurred_at": "2026-12-15T18:43:00+00:00"}
+    closing = {**ended[0], "occurred_at": "2026-12-15T18:46:00+00:00"}
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(f"{json.dumps(opened)}\n{json.dumps(closing, default=str)}\n")
+    assert live_engine_session_from_trace(trace) is None
