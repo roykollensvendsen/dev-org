@@ -9,6 +9,7 @@ facts (DEL-R33).
 from __future__ import annotations
 
 import shutil
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -44,14 +45,23 @@ def refused_attempt(
     external_id: str,
     journal: Callable[[dict[str, object]], None],
     facts: hub_checks.HubFacts | None = None,
+    *,
+    needs_model: bool = True,
 ) -> DeliveryRefusedError | None:
     """The refusal of an attempt on a hub that lacks something, or ``None``.
 
     On a missing check this writes ``delivery.refused`` through ``journal``
     with the missing thing as its reason, before any engine session starts,
-    and returns the refusal for the caller to raise.
+    and returns the refusal for the caller to raise. ``needs_model`` is
+    false for an engine that owns its model (Claude Code, A51).
     """
-    missing = hub_checks.first_missing(facts if facts is not None else read())
+    found = facts if facts is not None else read()
+    if not needs_model:
+        found = replace(found, model=found.model or "the engine's own", key_name=None, key_reason=None)
+    # The delivery reads its check command from the project when the hub
+    # names none, so a missing one is doctor's note, not an attempt's refusal.
+    found = replace(found, checks_command=found.checks_command or "the project's own")
+    missing = hub_checks.first_missing(found)
     if missing is None:
         return None
     reason = hub_checks.refusal_reason(missing)

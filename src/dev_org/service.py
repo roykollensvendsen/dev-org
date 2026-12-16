@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import psycopg
 
-from dev_org import cli_shell, hub_log, hub_repo, settings
+from dev_org import cli_shell, hub_facts, hub_log, hub_repo, settings
 from dev_org import loop_control as _loop_control
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
 from dev_org.agents.claude_code import ClaudeCodeAdapter
@@ -3299,16 +3299,13 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
                     external_id=external_id,
                 )
             return _refuse_delivery(("error", "why", "next"), refusal)
-    app_id = settings.read_key("GITHUB_APP_ID")
-    if not app_id or not settings.PEM_FILE.exists():
-        names = (("GITHUB_APP_ID", bool(app_id)), (settings.PEM_FILE.name, settings.PEM_FILE.exists()))
-        missing = [name for name, present in names if not present]
-        _journal_delivery_ended(external_id, f"the GitHub App credential is missing: {', '.join(missing)}")
-        if not app_id:
-            print("dev-org deliver: GITHUB_APP_ID is missing from ~/.config/dev-org/keys.env")  # noqa: T201
-        if not settings.PEM_FILE.exists():
-            print("dev-org deliver: dev-org-app.pem is missing from ~/.config/dev-org")  # noqa: T201
+    # The hub checks doctor makes, made again before the attempt (DEL-R33);
+    # the gates above already ruled on this run's model and its key.
+    hub_refusal = hub_facts.refused_attempt(external_id, _journal_trace_record, needs_model=False)
+    if hub_refusal is not None:
+        print(f"dev-org {_verb(args)}: {hub_refusal.refusal.why}; {hub_refusal.refusal.next}")  # noqa: T201
         return 1
+    app_id = settings.read_key("GITHUB_APP_ID") or "0"
 
     adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=args.repo)
     # The delivery's durable lease: one stable claim per issue, acquired at
