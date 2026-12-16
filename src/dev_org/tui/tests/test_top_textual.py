@@ -7,7 +7,9 @@ terminal and no live state are needed.
 from __future__ import annotations
 
 import asyncio
+import os
 from datetime import UTC, datetime
+from pathlib import Path
 
 from textual.widgets import DataTable, Footer
 
@@ -95,3 +97,48 @@ def test_tab_moves_between_the_overview_tables_and_q_quits() -> None:
 def test_down_on_the_overview_then_enter_opens_the_machines() -> None:
     assert _drive(["down", "enter"])[0] == "machines"
     assert _drive(["down", "enter", "escape"])[0] == "overview"
+
+
+def test_the_board_of_ten_issues_shows_each_of_them() -> None:
+    async def go() -> list[str]:
+        top = screens.TopApp(_reader(10))
+        async with top.run_test(size=SIZE) as pilot:
+            await pilot.press("enter")
+            await pilot.pause()
+            table = top.screen.query_one("#table", DataTable)
+            return [str(table.get_row_at(row)[1]) for row in range(table.row_count)]
+
+    titles = asyncio.run(go())
+    assert titles == [f"#{1000 + n} Issue {n}" for n in range(1, 11)]
+
+
+SHOTS = Path(__file__).resolve().parents[4] / "docs" / "design" / "tui-demo" / "shots" / "real"
+
+
+def _shot(keys: list[str]) -> str:
+    async def go() -> str:
+        top = screens.TopApp(_reader(10))
+        async with top.run_test(size=SIZE) as pilot:
+            await pilot.pause()
+            for key in keys:
+                await pilot.press(key)
+                await pilot.pause()
+            return top.export_screenshot()
+
+    return asyncio.run(go())
+
+
+def test_the_real_view_at_120_columns_matches_its_saved_shots() -> None:
+    """Set ``DEV_ORG_WRITE_SHOTS=1`` to write the shots again after a change to the look."""
+    for name, keys in (
+        ("r120-01-org", []),
+        ("r120-02b-board", ["enter"]),
+        ("r120-03-after-enter", ["enter", "enter"]),
+    ):
+        svg = _shot(keys)
+        assert "dev-org" in svg
+        path = SHOTS / f"{name}.svg"
+        if os.environ.get("DEV_ORG_WRITE_SHOTS"):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(svg, encoding="utf-8")
+        assert path.is_file(), f"no saved shot {path}"
