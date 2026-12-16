@@ -215,7 +215,8 @@ On a phone, read the Word and Text columns; the rest is for builders.
 | `loop.paused` | `LOOP PAUSED` | checked | `reason`, `resumes` | the reason's words, `; nothing new starts`, and `; green pull requests still merge` unless GitHub is the cause |
 | `loop.resumed` | `loop resumed` | checked | `paused_s`, `by` | `after <duration>: ` and what ended the pause, such as `the operator started the loop` |
 | `loop.stopped` | `loop stopped` | checked | `reason`, `ran_s`, `last_event_at`, `runs_on` | the reason's words, then `; ran <duration>` when it is known; `then: #13 runs on after the stop` for each attempt that runs on |
-| `loop.cycle_failed` | `look failed` | checked | `stage`, `error` | A look of the loop failed, and the loop goes on to its pause: the stage's words, `: ` and the error |
+| `loop.cycle_failed` | `look failed` | checked | `stage`, `error`, `in_a_row`, `pause_s` | A look of the loop failed, and the loop goes on to its pause: the stage's words, `: ` and the error; `then: next look in <duration>`. The pause doubles with each failed look in a row, up to 10 minutes (issue #827) |
+| `loop.unhealthy` | `loop unhealthy` | checked | `in_a_row`, `since_at` | Many looks in a row failed, and the loop still goes on: `<n> looks in a row failed since HH:MM; the loop goes on looking`. Written once, at the 30th failed look in a row (issue #827) |
 | `delivery.picked` | `picked` | checked | `title`, `priority`, `reason` | the title; `why:` the reason's words |
 | `delivery.refused` | `refused` | checked | `reason`, `detail` | the reason's words |
 | `delivery.started` | `started` | checked | `engine`, `model`, `node`, `branch`, `of`, `failures`, `ends_by`, `kept` | `attempt <n>: <engine>, <model>, <node>`; `kept:` when it continues from kept work. `<model>` is the model the attempt runs with, from the project settings or the operator's `--model`, never the engine's own default (DEL-R41) |
@@ -248,8 +249,6 @@ The events below are wanted, and the code does not write them yet. Each row give
 |---|---|---|---|---|
 | `delivery.work` | `work` | checked | `pr`, `commits`, `files_changed`, `lines_added`, `lines_removed` | How much work the delivery did, as dev-org read it from GitHub after `PR opened` (LOG-R27): `<n> commits, <k> files, +<a> -<r> lines on PR #<pr>` |
 | `session.ended` | `engine done` | checked | adds `retries` | How many failed calls a retry made good in the turn: `; <n> retries` after the commits, left out when it is 0 |
-| `loop.cycle_failed` | `look failed` | checked | adds `in_a_row`, `pause_s` | How many looks in a row failed, and how long the loop pauses: `then: next look in <duration>` |
-| `loop.unhealthy` | `loop unhealthy` | checked | `in_a_row`, `since_at` | Many looks in a row failed, and the loop still goes on: `<n> looks in a row failed since HH:MM; the loop goes on looking` |
 | `loop.parked` | `parked` | checked | `reasons`, `attempts` | The loop leaves the issue alone until it starts again, because a retry would fail the same way: `parked after <n> attempts: ` and the reasons' words |
 | `loop.engine_unhealthy` | `engine unhealthy` | checked | `engine`, `in_a_row`, `resumes_at` | Deliveries on one engine failed in a row, so nothing new starts: `<engine>: <n> deliveries in a row failed; nothing new starts`; `then: starts again when a test call passes, or at HH:MM` |
 | `loop.stopped` | `loop stopped` | checked | adds `requested_by` | Who asked for the stop (LOG-R26): after the reason's words, `, asked by ` and who |

@@ -289,7 +289,7 @@ def _catalogue_faults(page, not_built, code, provisional) -> list[str]:
 def test_the_catalogue_on_the_page_and_the_generated_file_agree() -> None:
     """Every event in code is listed or provisional, and the lists match the code (LOG-R3)."""
     page = _page_catalogue()
-    assert len(page) == 31
+    assert len(page) == 32
     assert page == EVENT_CATALOGUE  # neither side may drift from the other
     not_built = _page_not_built()
     assert not_built, "the page names the events wanted and not built yet"
