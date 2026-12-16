@@ -22,7 +22,7 @@ cycle, and that the slices wait only for slices named here.
 | File | Lines | Goes to module |
 |---|---|---|
 | src/dev_org/service.py | 6580 | settings, follow, steer, board-read, workspace, attempts, loop-control, sinks, loop-wiring, service |
-| src/dev_org/core/delivery.py | 4614 | delivery, workspace, core-common |
+| src/dev_org/core/delivery/__init__.py | 4100 | delivery, workspace, core-common |
 | src/dev_org/core/log.py | 1831 | log |
 | src/dev_org/core/merge.py | 1750 | merge, core-common |
 | src/dev_org/core/board_loop.py | 1745 | board-loop |
