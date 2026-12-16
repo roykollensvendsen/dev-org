@@ -6,7 +6,7 @@ import argparse
 
 import pytest
 
-from dev_org.commands import doctor, work
+from dev_org.commands import doctor, start, work
 from dev_org.core import hub_checks
 from dev_org.core.delivery import DeliveryRefusedError
 
@@ -83,4 +83,17 @@ def test_start_with_failed_hub_check_starts_no_loop(
     assert built == []
     assert "the hub lacks what a delivery needs: model" in out
     assert KEY_GONE in out
+    assert "fix: add ENGY_API_KEY=<sk-engy-...> to it" in out
+
+
+def test_dev_org_start_with_failed_hub_check_exits_1(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _missing_key(monkeypatch)
+    started: list[object] = []
+    monkeypatch.setattr(start.service, "start_loop", started.append)
+    assert start.start(argparse.Namespace(once=False)) == 1
+    out = capsys.readouterr().out
+    assert started == []  # no loop was started
+    assert "the hub lacks what a delivery needs: model" in out
     assert "fix: add ENGY_API_KEY=<sk-engy-...> to it" in out
