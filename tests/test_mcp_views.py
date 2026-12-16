@@ -12,7 +12,7 @@ import json
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org import cli
+from dev_org import cli, completion
 from dev_org.mcp import views
 from dev_org.mcp.registry import AccessLevel
 from dev_org.mcp.server import McpServer
@@ -67,6 +67,32 @@ def test_every_view_of_the_schema_has_a_read_tool_and_resource() -> None:
     group = views.views_group()
     assert group.required_access is AccessLevel.READ
     assert {tool.name for tool in group.tools} == {f"view.{name}" for name in named}
+
+
+def _view_commands() -> set[str]:
+    """Every command whose ``--json`` prints a ``dev-org.view.v1`` document.
+
+    The command line's own option help names the format, so a new view
+    command is found here without anyone listing it. ``show`` keeps its
+    ``dev-org.issue.v1`` help (BOARD-R41) yet prints the issue view too.
+    """
+    named = {
+        command
+        for command, options in completion.COMMAND_OPTIONS.items()
+        for option in options
+        if "--json" in option.flags and "dev-org.view.v1" in option.help
+    }
+    return named | {"show"}
+
+
+def test_a_view_command_without_a_tool_fails() -> None:
+    """Each command that prints a read view has a read-only MCP tool for it."""
+    commands = _view_commands()
+    assert commands >= {"status", "needs", "places", "diagnose"}
+    offered = {view.command: view.tool for view in views.VIEWS.values()}
+    tools = {tool.name for tool in views.views_group().tools}
+    missing = sorted(command for command in commands if offered.get(command) not in tools)
+    assert missing == [], f"view commands without an MCP tool: {missing}"
 
 
 def test_the_tool_returns_exactly_the_command_json(tmp_path: pathlib.Path) -> None:
