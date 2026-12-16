@@ -35,14 +35,17 @@ class FakeCli:
 
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
+        self.printed: list[str] = []
         self.state = "idle"
 
     def __call__(self, argv: list[str]) -> str:
         self.calls.append(argv)
         view = "issue" if argv[0] == "show" else argv[0]
-        return json.dumps(
+        printed = json.dumps(
             {"format": "dev-org.view.v1", "view": view, "read_at": str(len(self.calls)), "s": self.state}
         )
+        self.printed.append(printed)
+        return printed
 
 
 def _server(tmp_path: pathlib.Path, fake: FakeCli) -> McpServer:
@@ -69,9 +72,9 @@ def test_the_tool_returns_exactly_the_command_json(tmp_path: pathlib.Path) -> No
     for name, view in views.VIEWS.items():
         issue = 7 if view.takes_issue else None
         document = server.read_view(CLAIMS, name, issue)
-        printed = fake(view.argv(issue))
-        assert document == {**json.loads(printed), "read_at": document["read_at"]}
+        assert fake.calls[-1] == view.argv(issue)
         assert fake.calls[-1][-1] == "--json"
+        assert document == json.loads(fake.printed[-1])
     assert ["show", "7", "--json"] in fake.calls
     tools = {tool["name"] for tool in server.list_tools_for(CLAIMS)}
     assert {view.tool for view in views.VIEWS.values()} <= tools
