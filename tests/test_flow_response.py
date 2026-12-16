@@ -120,6 +120,18 @@ def test_an_unexplained_fall_starts_one_investigation() -> None:
     assert "a-t-GH-501" in started[0]  # the window's records travel with the brief
 
 
+def test_a_fall_investigates_once_until_the_rate_recovers() -> None:
+    board, started = _Board(), list[str]()
+    records = _fall(NOW, "Issue is only partly done")
+    response = _response(records, board, started)
+    response.on_event(DROPPED, {}, NOW)
+    response.on_event(DROPPED, {}, NOW + timedelta(minutes=10))  # the same fall, a later report
+    assert len(started) == 1
+    response.on_event(RECOVERED, {}, NOW + timedelta(minutes=20))
+    response.on_event(DROPPED, {}, NOW + timedelta(minutes=30))  # a new fall
+    assert len(started) == 2
+
+
 def test_other_events_are_ignored() -> None:
     board, started = _Board(), list[str]()
     assert _response([], board, started).on_event(RECOVERED, {}, NOW) is None

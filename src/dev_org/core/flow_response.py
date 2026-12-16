@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.flow_diagnosis import Diagnosis, Finding, diagnose
-from dev_org.core.flow_rate import DROPPED, RECENT, _moment
+from dev_org.core.flow_rate import DROPPED, RECENT, RECOVERED, _moment
 from dev_org.core.labels import READY_LABEL
 
 if TYPE_CHECKING:
@@ -191,11 +191,13 @@ class FlowResponse:
         self._board = board
         self._investigate = investigate
         self._last_words = last_words
-        self._investigated: set[str] = set()
+        self._investigated = False  # an investigation ran in the fall still open
 
     def on_event(self, kind: str, payload: Mapping[str, object], at: datetime) -> Response | None:
-        """Act on a ``flow.rate_dropped`` event at ``at``; any other event is ignored."""
+        """Act on a ``flow.rate_dropped`` event at ``at``; a recovery ends the fall."""
         del payload
+        if kind == RECOVERED:
+            self._investigated = False
         if kind != DROPPED:
             return None
         records = list(self._read())
@@ -203,9 +205,9 @@ class FlowResponse:
         window = [r for r in records if (m := _moment(dict(r))) is not None and since <= m <= at]
         issues = {int(n) for r in window if (n := re.sub(r"\D", "", str(r.get("task_id") or "")))}
         diagnosis = diagnose(records, since=since, until=at, last_words=self._last_words(issues))
-        return self._respond(diagnosis, window, fall=at.isoformat())
+        return self._respond(diagnosis, window)
 
-    def _respond(self, diagnosis: Diagnosis, window: list[Mapping[str, object]], fall: str) -> Response:
+    def _respond(self, diagnosis: Diagnosis, window: list[Mapping[str, object]]) -> Response:
         open_by_kind = open_lessons(self._board.fetch_changes())
         filed: dict[str, str] = {}
         commented: dict[str, str] = {}
@@ -223,8 +225,8 @@ class FlowResponse:
                 title=title, body=body, labels=LESSON_LABELS, milestone=None
             )
         investigated = False
-        if not explained(diagnosis) and fall not in self._investigated:
-            self._investigated.add(fall)
+        if not explained(diagnosis) and not self._investigated:
+            self._investigated = True
             self._investigate(investigation_prompt(diagnosis, window))
             investigated = True
         return Response(filed, commented, investigated)
