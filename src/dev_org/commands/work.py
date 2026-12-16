@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, loop_control, service, settings
-from dev_org.commands import evidence_split, flow_lessons
+from dev_org.commands import evidence_split, flow_lessons, merged_wiring
 from dev_org.core import flow_rate, restart_handoff
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.limits import LimitsError, lanes_line
@@ -246,7 +246,8 @@ def work(args: argparse.Namespace) -> int:
     places = machine_places(forms.work_dir())
     loop = service.BoardLoop(
         places=places,
-        fetch=fetch,
+        # An issue whose pull request already merged is closed, not picked (issue #1192).
+        fetch=merged_wiring.closing_board_read(args.repo, fetch, on_event),
         deliver=deliver,
         on_event=on_event,
         stop_requested=loop_control._loop_stop_marker(),
