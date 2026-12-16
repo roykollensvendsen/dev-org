@@ -1,0 +1,106 @@
+"""dev-org top fills the demo's screens from a recorded trace, and its numbers agree (issue #1239).
+
+The first attempts showed "0 merged today" while many pull requests had merged
+and lanes "0/?" while two ran. Each figure is checked here against the source
+dev-org's own commands count it from: ``flow --hourly``'s buckets, the open
+deliveries, and the loop's latest ``loop.skipped`` events.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import pathlib
+from datetime import UTC, datetime, timedelta
+
+from dev_org.core import flow_hourly
+from dev_org.tui import model
+from dev_org.tui.top import DevOrgTop
+
+NOW = datetime(2026, 12, 16, 14, 0, tzinfo=UTC)
+SHOTS = pathlib.Path(__file__).resolve().parents[4] / "docs" / "design" / "tui-demo" / "shots" / "real"
+
+
+def _at(minutes_ago: int) -> str:
+    return (NOW - timedelta(minutes=minutes_ago)).isoformat()
+
+
+def _trace() -> list[dict[str, object]]:
+    """A recorded day: merges today and yesterday, two open lanes, one ended, three skips."""
+    records: list[dict[str, object]] = [
+        {"event_type": "pr.merged", "occurred_at": _at(5 + n * 9), "payload": {"pr": 2000 + n}}
+        for n in range(80)
+    ]
+    records.append({"event_type": "pr.merged", "occurred_at": _at(60 * 20), "payload": {"pr": 1}})
+    started = [
+        ("GH-1239", "dev-org top fills the demo's screens"),
+        ("GH-1240", "Cost per phase"),
+        ("GH-1241", "Ended"),
+    ]
+    for ext, title in started:
+        records.append(
+            {
+                "event_type": "delivery.started",
+                "occurred_at": _at(30),
+                "payload": {"external_id": ext, "title": title},
+            }
+        )
+    records.append(
+        {"event_type": "delivery.ended", "occurred_at": _at(10), "payload": {"external_id": "GH-1241"}}
+    )
+    skips = [
+        ("GH-900", "Old title", "not labelled ready", "P1"),
+        ("GH-901", "Split me", "must be split first", "P2"),
+        ("GH-900", "Index the board", "waits for another issue", "P1"),
+    ]
+    for ext, title, reason, prio in skips:
+        payload = {"external_id": ext, "title": title, "reason": reason, "priority": prio}
+        records.append({"event_type": "loop.skipped", "occurred_at": _at(3), "payload": payload})
+    return records
+
+
+def test_merged_today_matches_flow_hourly() -> None:
+    records = _trace()
+    world = model.real_world(records, now=NOW, lanes=2)
+    midnight = NOW.replace(hour=0, minute=0)
+    rows = flow_hourly.buckets(records, since=midnight, now=NOW, width=timedelta(hours=1), zone=UTC)
+    assert world.hubs[0].merged == sum(row.merged for row in rows) > 0
+
+
+def test_lanes_match_the_running_deliveries() -> None:
+    world = model.real_world(_trace(), now=NOW, lanes=2)
+    assert sorted(s.issue for s in world.sessions) == [1239, 1240]
+    assert world.machines[0].busy == 2
+    assert world.hubs[0].lanes == 2
+
+
+def test_board_follows_the_latest_skips() -> None:
+    world = model.real_world(_trace(), now=NOW, lanes=2)
+    waiting = [i for i in world.issues if i.state == "waiting"]
+    assert [(i.n, i.title, i.why, i.prio) for i in waiting] == [
+        (901, "Split me", "must be split first", 2),
+        (900, "Index the board", "waits for another issue", 1),
+    ]
+    assert set(world.held()) == {"must be split first", "waits for another issue"}
+
+
+def test_the_screens_draw_the_real_world_and_save_shots() -> None:
+    world = model.real_world(_trace(), now=NOW, lanes=2)
+    assert world.places == {}
+    assert world.moves == []
+    app = DevOrgTop(world)
+
+    async def shoot() -> list[str]:
+        texts = []
+        async with app.run_test(size=(120, 40)) as pilot:
+            app.speed = 0
+            for section in ("org", "needs", "follow", "places", "moves"):
+                app.action_go(section)
+                await pilot.pause(0.2)
+                svg = app.export_screenshot(title=f"dev-org top: live {section}")
+                SHOTS.mkdir(parents=True, exist_ok=True)
+                (SHOTS / f"live-{section}.svg").write_text(svg)
+                texts.append(svg)
+        return texts
+
+    texts = asyncio.run(shoot())
+    assert "dev-org" in texts[0]
