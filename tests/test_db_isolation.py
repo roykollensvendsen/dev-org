@@ -118,9 +118,10 @@ def test_provisioning_failure_raises_when_a_base_dsn_is_configured(monkeypatch) 
     with pytest.raises(_pg.ProvisioningError, match="could not be provisioned"):
         _pg.create_disposable_dsn()
 
-    # Only an ad-hoc run with neither set keeps the historical silent skip.
+    # Only a run with no connection string at all skips (issue #270).
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("DEVORG_PG_DSN", raising=False)
+    monkeypatch.setattr(_pg, "base_dsn", lambda: None)
     assert _pg.create_disposable_dsn() is None
 
 
