@@ -40,6 +40,29 @@ Run them after the last edit, not before it. A file edited after the format
 gate ran will fail in continuous integration, which is the cheapest possible
 way to learn that the gates are not a ritual performed once.
 
+## The secret scan
+
+The repository is public and engines push on their own, so the `secrets`
+workflow runs gitleaks over the whole history on every pull request and fails
+when it finds a key, token or password. gitleaks is pinned to one release by
+the SHA-256 of its archive; bump the version and the checksum together.
+
+A test that needs something shaped like a key must use a value that is plainly
+fake, and add that exact value to the allow list in `.gitleaks.toml` with a
+reason. Allow a value, never a file: a real key next to a placeholder must still
+fail. A real secret that was pushed is rotated at once; deleting it in a later
+commit does not take it out of the history.
+
+The workflow first runs a dry run that proves the scan still bites: it seeds a
+fake key in a fixture, expects the scan to fail, removes the key and expects it
+to pass. With gitleaks on your path you can run the same checks yourself:
+
+<!-- not run: needs gitleaks installed, which the test suite does not require -->
+```
+scripts/secret_scan_selftest.sh .gitleaks.toml
+gitleaks git --no-banner --redact --config .gitleaks.toml .
+```
+
 ## The split test suite
 
 In CI the whole suite runs, split over one job per group of the tests. The
