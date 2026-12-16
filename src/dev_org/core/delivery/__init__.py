@@ -36,6 +36,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
+from functools import partial
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
@@ -65,6 +66,7 @@ from dev_org.core.lifecycle import (
 )
 from dev_org.core.module_scope import module_brief, refuse_strays
 from dev_org.core.ready_pr_guard import READY_PR_HOLDS_BRANCH, ready_pr_on_branch
+from dev_org.core.rebase_handback import resolve_by_engine
 from dev_org.core.refactor_evidence import only_moves
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
@@ -1416,13 +1418,10 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         # The engine has committed (or ran out of budget): the work step (t-GH-851).
         self._step = "work"
         report = self._read_engine_report()
-        # Main may have moved while the engine worked; dev-org rebases its own
-        # branch before opening the PR, so the delivery is never left BEHIND.
-        # A conflict is documented, not force-resolved. After the rebase the
-        # branch's head is the verified, published head: the engine's commit
-        # may have been rewritten, so the PR records the actual head, not the
-        # pre-rebase sha the engine reported (issue #168).
-        self._rebase_onto_main(branch=branch)
+        # Main may have moved while the engine worked; dev-org rebases its own branch, and a
+        # conflict goes back to the engine for one turn (issue #1075). The PR records the
+        # rebased head, not the pre-rebase sha the engine reported (issue #168).
+        self._rebase_onto_main(branch=branch, task=task, attempt=attempt, budget=engine_budget)
         # GIT-R7/GIT-R3: dev-org writes the delivery trailers (Issue,
         # Attempt, Engine, Model, Session) from its own record onto every
         # delivery commit before the message check, then the whole
@@ -2518,16 +2517,17 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         if kept is not None:
             self._emit(aborted_work.kept_event(kept, task_id=task_id, attempt_id=attempt_id, **where))
 
-    def _rebase_onto_main(self, *, branch: str) -> None:
+    def _rebase_onto_main(
+        self, *, branch: str, task: Task | None = None, attempt: Attempt | None = None, budget: int = 0
+    ) -> None:
         """Rebase the working branch on the latest main before opening the PR.
 
-        dev-org owns this coordination: it fetches main, checks whether the
-        branch is behind, and rebases it when it is, so the delivery is not
-        left BEHIND for someone to fix later. A rebase conflict is a
-        documented blockage, never force-resolved: the engine's work must
-        not be silently rewritten.
+        A conflict goes to the engine for one turn when ``task`` and ``attempt``
+        are given (issue #1075); one it leaves unresolved is undone and stops
+        the delivery, never force-resolved by dev-org itself.
         """
-        detail = self._try_rebase_onto_main()
+        turn = None if task is None or attempt is None else partial(self._rebase_turn, task, attempt, budget)
+        detail = self._try_rebase_onto_main(turn)
         if detail:
             message = f"rebase of {branch} onto main conflicted; documented, not force-resolved: {detail}"
             raise DeliveryError(message)
@@ -2542,19 +2542,13 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
     ) -> None:
         """Bring an existing delivery branch up to main before the engine starts.
 
-        A branch from an earlier attempt can be days old. The engine and its
-        tests would then run that old code, which may lack later safety
-        fixes: on 11.12 an attempt on a branch from the day before wrote
-        test rows into the operator's log. A clean rebase is done now and
-        the trace records it as ``attempt.caught_up``: the earlier work was
-        reused onto main.
+        An earlier attempt's branch can lack later safety fixes (on 11.12 one
+        wrote test rows into the operator's log). A clean rebase is ``attempt.caught_up``.
 
         A conflict keeps the branch's work as a kept branch and starts again
         from main (t-GH-799), recorded as ``attempt.restarted``, unless a
         ready PR holds the branch: then the delivery stops (issue #1116).
-        ``task``, ``attempt`` and ``external_id`` give the trace events their
-        run identity; without them (a test calling this step) nothing is
-        journaled.
+        Without ``task``, ``attempt`` and ``external_id`` nothing is journaled.
         """
         detail = self._try_rebase_onto_main()
         if not detail:
@@ -2603,22 +2597,11 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
     def _refuse_while_held(self, *, branch: str, external_id: str | None = None) -> None:
         """Refuse a re-pick whose fresh start is less than an hour old (t-GH-799 AC3).
 
-        When a delivery had to start again from main because its earlier
-        branch did not apply, and that attempt then ended, the issue must not
-        be picked again in the same hour unless something changed. The kept
-        branch records when; the repository records whether anything changed.
-        When the newest kept branch for this issue is less than
-        ``BRANCH_RETRY_HOLD_S`` old and the delivery branch still sits
-        exactly on origin/main -- main has not moved, and a person has not
-        fixed the branch -- the pick is refused here, before the engine (and
-        before any worktree is created), so the loop cannot burn another
-        engine turn on the same un-applying work within the hour.
-
-        The refusal releases itself as soon as the hold's own condition
-        stops holding: origin/main moved under the branch, or the branch was
-        moved (a person's fix), either of which makes the branch differ from
-        origin/main. The reason code the refusal carries tells the loop this
-        is one of the deterministic failures a retry would only repeat.
+        A delivery that started again from main because its earlier branch
+        did not apply is not picked again within ``BRANCH_RETRY_HOLD_S`` of
+        its newest kept branch while the delivery branch still sits exactly
+        on origin/main. The hold releases once main moves or a person moves
+        the branch; its reason code marks a failure a retry would repeat.
         """
         kept = self._newest_kept_branch(branch=branch)
         if kept is None:
@@ -2702,13 +2685,11 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         base = "origin/main" if self._git("remote").strip() else "main"
         self._git("reset", "--hard", base)
 
-    def _try_rebase_onto_main(self) -> str:
+    def _try_rebase_onto_main(self, turn: Callable[[str, tuple[str, ...]], None] | None = None) -> str:
         """Rebase the active branch onto origin/main when behind; the conflict, or ``""``.
 
-        Record on ``self._last_rebase_happened`` whether a rebase actually
-        rewrote the branch, so the caller can tell a real catch-up (the
-        earlier work was reused onto main, t-GH-799) from a branch that was
-        already up to date or a first delivery.
+        ``self._last_rebase_happened`` records whether a rebase rewrote the
+        branch (a real catch-up, t-GH-799). A conflict goes to ``turn``, when given.
         """
         self._last_rebase_happened = False
         if not self._git("remote").strip():
@@ -2733,11 +2714,30 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             timeout=120,
             check=False,
         )
+        if done.returncode != 0 and turn is not None:  # the engine's one turn (issue #1075)
+            detail = resolve_by_engine(self._git, cwd=self._active_dir(), base="origin/main", turn=turn)
+            self._last_rebase_happened = not detail
+            return detail
         if done.returncode != 0:  # never resolved here: undone, ended FAILED conflict (DEL-R25)
             end = end_on_conflict(self._git, pr_open=False, write_note=lambda _note: None)
             return ", ".join(end.files) or done.stderr.strip()[-200:] or "conflict"
         self._last_rebase_happened = True
         return ""
+
+    def _rebase_turn(
+        self, task: Task, attempt: Attempt, budget: int, mandate: str, files: tuple[str, ...]
+    ) -> None:
+        """Run the engine's one turn at a conflicted rebase; a failed turn is left to the check."""
+        self._emit(
+            {"event_type": "rebase.handed_back", "task_id": task.id, "attempt_id": attempt.id}
+            | {"external_id": task.external_id, "source": "dev-org", "occurred_at": self._now().isoformat()}
+            | {"payload": {"files": list(files)}}
+        )
+        with suppress(EngineError):
+            where = str(self._active_dir())
+            self.engine.deliver_issue(
+                task=task, attempt=attempt, mandate=mandate, budget=f"{budget}s", workspace=where
+            )
 
     def _push(self, *, branch: str) -> None:
         """Push the branch to origin so the PR has a head.
