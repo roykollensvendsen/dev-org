@@ -37,7 +37,7 @@ def _disk_has_room() -> bool:
     return True
 
 
-def _hub_ready() -> bool:
+def hub_ready() -> bool:
     """Whether the hub holds what a delivery needs; names what is missing when not.
 
     DEL-R33: a hub that lacks a key, a model or a clone starts no loop, and
@@ -55,7 +55,7 @@ def _ready_limits() -> Limits | None:
     A disk too full to start on (t-GH-823) and a bad settings file (DEL-R11,
     AC2) both stop the loop before the first look, each with its reason.
     """
-    if not _disk_has_room() or not _hub_ready():
+    if not _disk_has_room() or not hub_ready():
         return None
     try:
         return settings.load_limits()
