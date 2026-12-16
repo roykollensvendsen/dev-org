@@ -204,11 +204,16 @@ live_watch_pids() {
     # pgrep-shaped subshell, which inherits our command line, would otherwise
     # be elected as the newest pid; a real other generation has a different
     # ancestor.
-    local self=$$ me p tmp
+    local self=$$ me p tmp here
     tmp="${TMPDIR:-/tmp}/devorg-nw.$$.$RANDOM"
+    here=$(pwd -P)
     pgrep -f "$NIGHT_WATCH_PATTERN" 2>/dev/null > "$tmp"
     while IFS= read -r me; do
         [ -z "$me" ] && continue
+        # Only a process running in this watch's own folder is a generation
+        # (t-GH-1081): the test suite runs copies of this script elsewhere, and
+        # a copy with a newer pid once won the election and retired the watch.
+        [ "$me" = "$self" ] || [ "$(readlink "/proc/$me/cwd" 2>/dev/null)" = "$here" ] || continue
         [ "$me" = "$self" ] || {
             p=$me
             while [ -n "$p" ] && [ "$p" != 1 ] && [ "$p" != "$self" ]; do
