@@ -12,16 +12,17 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view
+from dev_org.agents.session_history import claude_code_projects_path
 from dev_org.commands.log import parse_time
 from dev_org.core.flow_diagnosis import DEFAULT_BUDGET_S, Diagnosis, diagnose
 from dev_org.state import forms
 
 if TYPE_CHECKING:
     import argparse
+    from pathlib import Path
 
 
 def read_trace(path: Path) -> list[Mapping[str, object]]:
@@ -154,8 +155,7 @@ def diagnose_cmd(args: argparse.Namespace) -> int:
             f'cannot read "{typed}" as a time for --since', next_step="dev-org diagnose flow --since 2h"
         )
     records = read_trace(forms.config_dir() / "follow.jsonl")
-    projects = Path.home() / ".claude" / "projects"
-    by_issue = last_words(projects, _ended_since(records, since))
+    by_issue = last_words(claude_code_projects_path(), _ended_since(records, since))
     budget = int(getattr(args, "budget", None) or DEFAULT_BUDGET_S)
     result = diagnose(
         records, since=since, until=now, budget_s=budget, last_words=_by_attempt(records, by_issue)
