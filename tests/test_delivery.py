@@ -1,6 +1,6 @@
 """DeliveryRunner: a real-issue-to-real-PR delivery, proven deterministically.
 
-The runner (src/dev_org/core/delivery.py) binds a real board/Git adapter,
+The runner (src/dev_org/core/delivery/) binds a real board/Git adapter,
 a real engine, and the gateway into one delivery: read an issue, run the
 engine in a working copy, wait for its commit, push, and open one PR. These
 tests prove the runner's logic with a fake engine (which writes a commit)
@@ -29,7 +29,6 @@ from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnkn
 from dev_org.cli import _loop_event_sink
 from dev_org.commands import health as health_mod
 from dev_org.commands import status as status_mod
-from dev_org.core import delivery as delivery_module
 from dev_org.core import lifecycle
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
@@ -50,6 +49,7 @@ from dev_org.core.delivery import (
     message_faults,
     review_mandate_amendment,
 )
+from dev_org.core.delivery import pr_body as pr_body_module
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
 from dev_org.service import _read_trace_records
 from dev_org.state.models import Task
@@ -3836,9 +3836,9 @@ def test_a_draft_body_with_failed_checks_passes_the_pr_body_check() -> None:
     check = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(check)
 
-    part_of = delivery_module._part_of_line("GH-777")  # noqa: SLF001 - the line the rules read
+    part_of = pr_body_module._part_of_line("GH-777")  # noqa: SLF001 - the line the rules read
     assert any(check.ISSUE_LINE.match(line.strip()) for line in part_of.splitlines())
-    checked = delivery_module._checked_text(  # noqa: SLF001 - the part the rules read
+    checked = pr_body_module._checked_text(  # noqa: SLF001 - the part the rules read
         {
             "results": [
                 {
@@ -3919,7 +3919,7 @@ def test_the_needs_line_never_breaks_the_opening_paragraph(kind: str) -> None:
     "a split" line ended on the bare command, so dev-org's own gate refused
     every out-of-time draft and no draft pull request was opened.
     """
-    line = delivery_module._needs_line(AttemptOutcome(kind=kind), "729")  # noqa: SLF001
+    line = pr_body_module._needs_line(AttemptOutcome(kind=kind), "729")  # noqa: SLF001
     opening = f"Status: partial.\n{line}\nWritten by dev-org on 14 Dec at 21:58 CET.\n"
     assert line.endswith(".")
     assert _pr_body_gate().broken_lines(opening) == []  # type: ignore[attr-defined]
@@ -3935,7 +3935,7 @@ def test_the_intent_drops_the_jargon_the_gate_refuses() -> None:
         "dev-org notices it is stuck in each case DEL-R59 names (see #732) "
         "and calls `claude` within the budget of OD-BOARD-5."
     )
-    plain = delivery_module._plain_intent(line)  # noqa: SLF001
+    plain = pr_body_module._plain_intent(line)  # noqa: SLF001
     gate = _pr_body_gate()
     for pattern, _ in gate.JARGON[2:]:  # type: ignore[attr-defined]
         assert not pattern.search(plain), plain
