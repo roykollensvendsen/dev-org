@@ -56,6 +56,7 @@ from dev_org.core.lifecycle import (
     criterion_evidence,
 )
 from dev_org.core.module_scope import module_brief, refuse_strays
+from dev_org.core.refactor_evidence import only_moves
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
@@ -2067,12 +2068,9 @@ class DeliveryRunner:
         )
 
     def _read_junit_results(self) -> dict[str, str] | None:
-        """Each test's result from the local checks' JUnit file, or None.
+        """Each test's result from the checks' ``.devorg/junit.xml`` (GIT-R27), or None.
 
-        The local checks write ``.devorg/junit.xml`` (GIT-R27); dev-org
-        reads what each named test did there itself, never the engine's
-        word. A missing or unreadable file, or one naming no tests, returns
-        None -- the checks named no tests dev-org could read.
+        dev-org reads it itself, never the engine's word; no readable tests is None.
         """
         note = self._active_dir() / ".devorg" / "junit.xml"
         try:
@@ -2123,7 +2121,7 @@ class DeliveryRunner:
             changed = False
             if named is not None:
                 result = junit_result_for(named.rsplit("::", 1)[-1], junit)
-                changed = self._test_changed_on_branch(branch, named)
+                changed = self._test_changed_on_branch(branch, named) or self._only_moves(branch)
             evidence.append(
                 criterion_evidence(
                     criterion.n,
@@ -2138,14 +2136,16 @@ class DeliveryRunner:
             )
         return tuple(evidence)
 
-    def _test_changed_on_branch(self, branch: str, nodeid: str) -> bool:
-        """Whether the branch's diff adds or changes a line inside the test.
+    def _only_moves(self, branch: str) -> bool:
+        """Whether the branch only moves code, so unchanged tests are its proof (t-GH-1086)."""
+        base = "origin/main" if self._git("remote").strip() else "main"
+        try:
+            return only_moves(self._git("log", "--format=%s", f"{base}..{branch}"))
+        except DeliveryError:
+            return False
 
-        ``nodeid`` is the report's ``<path>::<test>``. A test that only
-        stands unchanged on the branch proves nothing about this delivery,
-        so only a diff hunk landing inside the test function's lines counts
-        (GIT-R27).
-        """
+    def _test_changed_on_branch(self, branch: str, nodeid: str) -> bool:
+        """Whether the branch's diff changes a line inside ``<path>::<test>`` (GIT-R27)."""
         path, sep, test_ref = nodeid.partition("::")
         test_name = test_ref.rsplit("::", 1)[-1].strip() if sep else ""
         if not path or not test_name:
