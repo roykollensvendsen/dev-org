@@ -9,8 +9,9 @@ the trace, so it can see such a fall itself:
   (the baseline), the merges per hour and the share of attempts that ended
   as drafts.
 - :class:`FlowWatch` runs once per loop cycle. Two low cycles in a row write
-  one ``flow.rate_dropped`` event; the first good cycle after that writes one
-  ``flow.rate_recovered``. A single low cycle writes nothing.
+  one ``flow.rate_dropped`` event; the first cycle clear of the line by a
+  margin after that writes one ``flow.rate_recovered``. A single low cycle
+  writes nothing.
 
 The module only reads what is recorded and never changes a check to raise
 the rate. It knows plain callables and records, never the loop or a gateway
@@ -36,6 +37,10 @@ RECOVERED = "flow.rate_recovered"
 LOW_CYCLES = 2
 #: "Under half the baseline" and "over half the attempts" (AC2).
 HALF = 0.5
+#: A recovery needs merges back above this share of the baseline (t-GH-1166).
+RECOVER_RATE = 0.7
+#: ... and drafts back under this share of the attempts (t-GH-1166).
+RECOVER_DRAFTS = 0.4
 _WANTED = ("pr.merged", "delivery.ended", DROPPED, RECOVERED)
 
 
@@ -50,11 +55,28 @@ class FlowFigures:
 
     @property
     def low(self) -> bool:
-        """Merges under half the baseline, or drafts over half the attempts."""
+        """Merges under half the baseline, or drafts over half while merges trail it.
+
+        A draft share over half counts only when merges are also below the
+        baseline: on 16 December a share of 0.52 beside 3.5 merges an hour
+        (baseline 2.4) was reported as a fall (t-GH-1166).
+        """
         base = self.baseline_merges_per_hour
         slow = base > 0 and self.merges_per_hour < base * HALF
-        drafty = self.draft_share is not None and self.draft_share > HALF
+        behind = self.merges_per_hour < base
+        drafty = behind and self.draft_share is not None and self.draft_share > HALF
         return slow or drafty
+
+    @property
+    def recovered(self) -> bool:
+        """Clear of the line by a margin, so a value on it does not flip the state.
+
+        Merges above 0.7 of the baseline and drafts under 0.4 of the attempts
+        (no attempts counts as no drafts).
+        """
+        rate_back = self.merges_per_hour > self.baseline_merges_per_hour * RECOVER_RATE
+        drafts_back = self.draft_share is None or self.draft_share < RECOVER_DRAFTS
+        return rate_back and drafts_back
 
     def as_payload(self) -> dict[str, object]:
         """The figures as an event payload or a JSON document."""
@@ -164,7 +186,7 @@ class FlowWatch:
         if not self._dropped and self._low_cycles >= LOW_CYCLES:
             self._dropped = True
             self._emit(DROPPED, figures.as_payload())
-        elif self._dropped and not figures.low:
+        elif self._dropped and figures.recovered:
             self._dropped = False
             self._emit(RECOVERED, figures.as_payload())
         return figures
