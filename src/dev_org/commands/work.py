@@ -9,9 +9,12 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, loop_control, service, settings
 from dev_org.commands import evidence_split
+from dev_org.commands.diagnose import read_trace
 from dev_org.core import flow_rate, restart_handoff
 from dev_org.core.delivery import DeliveryError
+from dev_org.core.issue_diagnosis import IssueDiagnosis
 from dev_org.core.limits import LimitsError, lanes_line
+from dev_org.gateway.github import GitHubAdapter
 from dev_org.runtime.capacity import machine_places
 from dev_org.state import forms
 
@@ -264,6 +267,7 @@ def work(args: argparse.Namespace) -> int:
         writing_code=_loop_writing_code,
         held_issues=restart_handoff.held,
         on_draining=_hand_off_restart,
+        after_attempt=_issue_diagnosis(args.repo),
     )
     if getattr(args, "loop", False):
         return _run_loop(args, loop)
@@ -276,6 +280,20 @@ def work(args: argparse.Namespace) -> int:
             print(f"  {reason}")  # noqa: T201
         return 1
     return 0
+
+
+def _issue_diagnosis(repo: str) -> IssueDiagnosis | None:
+    """The loop's after-attempt step: diagnose an issue on its third failure in a row (t-GH-1152).
+
+    It reads the trace and writes through the GitHub board; without the App's
+    id or key there is no board to write to, and the step is left out.
+    """
+    app_id = settings.read_key("GITHUB_APP_ID")
+    if not app_id or not settings.PEM_FILE.exists():
+        return None
+    board = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
+    trace = service.CONFIG_DIR / "follow.jsonl"
+    return IssueDiagnosis(read=lambda: read_trace(trace), board=board)
 
 
 def _hand_off_restart(issues: list[service.BoardIssue]) -> None:
