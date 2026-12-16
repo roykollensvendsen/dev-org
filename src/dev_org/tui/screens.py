@@ -24,13 +24,17 @@ from dev_org.tui.widgets import (
 )
 from dev_org.tui.world import AMBER, BLUE, HELD, MAG, RED, YEL, at, bar, mk, ref
 
+#: Tab and Shift+Tab share one entry in the key bar (issue #1232).
+TABLE_KEYS = Binding.Group("tables")
+TAB_KEYS = Binding.Group("tabs")
+
 
 class OrgScreen(Base):
     crumbs = "org"
     command = "dev-org status --org"
     BINDINGS = Base.BINDINGS + [
-        Binding("tab", "app.focus_next", "next table"),
-        Binding("shift+tab", "app.focus_previous", "previous table", show=False),
+        Binding("tab", "app.focus_next", "next table", group=TABLE_KEYS),
+        Binding("shift+tab", "app.focus_previous", "previous table", group=TABLE_KEYS),
         Binding("enter", "open", "open", show=True),
         Binding("M", "move", "move"),
     ]
@@ -204,8 +208,8 @@ class OrgScreen(Base):
 class ProjectScreen(Base):
     BINDINGS = Base.BINDINGS + [
         Binding("M", "move", "move"),
-        Binding("tab", "next_tab", "next tab", show=True, priority=True),
-        Binding("shift+tab", "prev_tab", "previous tab", show=False, priority=True),
+        Binding("tab", "next_tab", "next tab", priority=True, group=TAB_KEYS),
+        Binding("shift+tab", "prev_tab", "previous tab", priority=True, group=TAB_KEYS),
         Binding("f", "follow", "follow"),
     ]
 
