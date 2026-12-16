@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, service
+from dev_org import cli_shell, cli_view, loop_control, service
 from dev_org.core import board as board_core
 
 if TYPE_CHECKING:
@@ -74,7 +74,7 @@ def _loop_state(*, board_ok: bool) -> cli_view.Loop:
     """What the loop is doing: the same reading ``status`` makes."""
     if not board_ok:
         return cli_view.Loop(state="paused", at=_now(), cause="the board cannot be reached")
-    if service.STOP_MARKER.exists():
+    if loop_control.STOP_MARKER.exists():
         return cli_view.Loop(state="stopped", at=_now())
     return cli_view.Loop(state="running")
 

@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 import conftest
 import pytest
 
-from dev_org import cli, service
+from dev_org import cli, loop_control, service
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -38,7 +38,7 @@ def _is_operator_path(path: pathlib.Path) -> bool:
 
 def test_every_test_gets_its_own_stop_marker_trace_and_state_folder() -> None:
     """The marker, the trace folder and the state folder are the test's own, never the operator's."""
-    assert not _is_operator_path(service.STOP_MARKER)
+    assert not _is_operator_path(loop_control.STOP_MARKER)
     assert not _is_operator_path(service.CONFIG_DIR / "follow.jsonl")
     assert not _is_operator_path(forms.loop_stop_path())
     assert not _is_operator_path(forms.state_dir())
@@ -50,8 +50,8 @@ def test_dev_org_stop_writes_the_marker_into_the_tests_own_folder(
     """``dev-org stop`` run by a test lands in the test's folder; the live loop never sees it."""
     assert cli.main(["stop"]) == 0
     capsys.readouterr()
-    assert service.STOP_MARKER.exists()
-    assert service.STOP_MARKER.is_relative_to(the_operators_loop_is_left_alone)
+    assert loop_control.STOP_MARKER.exists()
+    assert loop_control.STOP_MARKER.is_relative_to(the_operators_loop_is_left_alone)
     assert conftest.OPERATOR_WRITES == []
 
 
@@ -76,8 +76,8 @@ def test_a_write_into_an_operator_folder_is_refused_and_recorded(
     # The service writes its marker best-effort (OSError suppressed); the
     # write is still blocked and still recorded, so the fixture fails the test.
     conftest.OPERATOR_WRITES.clear()
-    monkeypatch.setattr(service, "STOP_MARKER", marker)
-    service.write_loop_stop_request()
+    monkeypatch.setattr(loop_control, "STOP_MARKER", marker)
+    loop_control.write_loop_stop_request()
     assert not marker.exists()
     assert conftest.OPERATOR_WRITES, "a swallowed write must still be recorded"
     conftest.OPERATOR_WRITES.clear()  # this test expected it; do not fail on teardown
