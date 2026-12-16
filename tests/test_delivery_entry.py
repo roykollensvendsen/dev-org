@@ -81,6 +81,24 @@ class FakeGit:
         """The PR for a branch, or None."""
         return self.prs.get(branch)
 
+    def edit_pr_body(self, *, pr: str, body: str) -> None:
+        """Rewrite a PR's text, as a passing retry does to its kept draft (#1158)."""
+        for branch, number in self.prs.items():
+            if number == pr:
+                self.bodies[branch] = body
+
+    def remove_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
+        """Take the draft labels off, as a passing retry does (#1158)."""
+        for branch, number in self.prs.items():
+            if number == pr:
+                self.labels[branch] = [label for label in self.labels.get(branch, []) if label not in labels]
+
+    def mark_pr_ready(self, pr: str) -> None:
+        """Turn a kept draft ready, as a passing retry does (#1158)."""
+        for branch, number in self.prs.items():
+            if number == pr:
+                self.drafts[branch] = False
+
 
 class FakeBoard:
     """A board double with one issue."""
