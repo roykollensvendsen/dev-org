@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, tzinfo
+from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -27,6 +27,9 @@ if TYPE_CHECKING:
 #: The widest bar, in characters; a busier bucket is scaled down to it.
 BAR_WIDTH = 40
 _BUCKET = re.compile(r"^\s*(\d+)\s*([mh])\s*$")
+_ZONED_CLOCK = re.compile(r"^(\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})$")
+_LAST_HOUR = 23
+_LAST_MINUTE = 59
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,27 @@ def parse_bucket(text: str | None) -> timedelta | None:
     if amount <= 0:
         return None
     return timedelta(minutes=amount) if found.group(2) == "m" else timedelta(hours=amount)
+
+
+def zoned_clock(text: str, *, now: datetime) -> datetime | None:
+    """``HH:MM`` with ``Z`` or ``+HH:MM``: that clock time in the named zone, or None.
+
+    The moment is the latest one with that clock time not after ``now``, as a
+    bare clock time is today or yesterday. A bare time is not read here: the
+    caller reads it in the operator's local time, the zone the rows are in.
+    """
+    found = _ZONED_CLOCK.match(text.strip())
+    if found is None:
+        return None
+    hour, minute, second = int(found[1]), int(found[2]), int(found[3] or 0)
+    if hour > _LAST_HOUR or max(minute, second) > _LAST_MINUTE:
+        return None
+    named = found[4]
+    sign = -1 if named[0] == "-" else 1
+    zone = UTC if named == "Z" else timezone(sign * timedelta(hours=int(named[1:3]), minutes=int(named[4:6])))
+    there = now.astimezone(zone)
+    moment = there.replace(hour=hour, minute=minute, second=second, microsecond=0)
+    return moment - timedelta(days=1) if moment > there else moment
 
 
 def _moment(record: dict[str, object]) -> datetime | None:
@@ -196,4 +220,14 @@ def document(
     }
 
 
-__all__ = ["Bucket", "Mark", "buckets", "document", "labels", "outcome", "parse_bucket", "render"]
+__all__ = [
+    "Bucket",
+    "Mark",
+    "buckets",
+    "document",
+    "labels",
+    "outcome",
+    "parse_bucket",
+    "render",
+    "zoned_clock",
+]
