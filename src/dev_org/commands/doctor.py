@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, profile, service, settings
 from dev_org.core import delivery as delivery_core
-from dev_org.core import keep, record
+from dev_org.core import hub_checks, keep, record
 from dev_org.core import processes as proc
 from dev_org.core import tmux_sessions as tmux_core
 from dev_org.state import forms, generations
@@ -47,27 +47,8 @@ REPO = "roykollensvendsen/dev-org"
 #: reboot or clean-up, t-GH-848).
 DEFAULT_WORKSPACE = delivery_core.default_workspace()
 
-#: The checks DEL-E2 names, in the page's order.
-CHECK_NAMES: tuple[str, ...] = (
-    "program",
-    "folders",
-    "git",
-    "identity",
-    "github",
-    "main",
-    "clone",
-    "engine",
-    "model",
-    "checks",
-    "log",
-    "tmux",
-    "loop",
-    "leftovers",
-)
-
-#: The checks a delivery does not need (DEL-R32): their absence is a
-#: finding, but never the exit code.
-NOT_REQUIRED = frozenset({"log", "tmux", "leftovers"})
+#: The checks DEL-E2 names, and those a delivery does not need, decided in the core.
+CHECK_NAMES, NOT_REQUIRED = hub_checks.CHECK_NAMES, hub_checks.NOT_REQUIRED
 
 #: How many stray branches the leftovers row names before the ellipsis.
 MAX_STRAY_SHOWN = 5
@@ -134,6 +115,12 @@ def _rows() -> list[Row]:
         _check_loop(),
         _check_leftovers(),
     ]
+
+
+def hub_missing() -> list[hub_checks.Missing]:
+    """What a delivery needs and the hub lacks: the loop's check before each attempt."""
+    # Each check is looked up by name at call time, so a test's stand-in is used.
+    return hub_checks.missing_for_delivery(globals()[f"_check_{name}"]() for name in hub_checks.REQUIRED)
 
 
 def _version() -> str:
@@ -678,7 +665,7 @@ def doctor(args: argparse.Namespace) -> int:
     now = _now()
     rows = _rows()
     missing = [row for row in rows if row.state == "MISSING"]
-    required_missing = [row for row in missing if row.name not in NOT_REQUIRED]
+    required_missing = hub_checks.missing_for_delivery(rows)
 
     note_rows = [row for row in rows if row.state == "note"]
     # t-GH-823 AC3: the disk warning is a note an operator should see, not a
