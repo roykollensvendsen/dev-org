@@ -14,9 +14,15 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org import cli
+from dev_org import cli, issued_tokens
 from dev_org.cli_shell import CliError, Exit
 from dev_org.state.models import Event
+
+
+@pytest.fixture(autouse=True)
+def _operator_proven(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The operator ``roy`` holds an issued token, so the typed actor is proven (issue #271)."""
+    monkeypatch.setenv(issued_tokens.OPERATOR_ENV, issued_tokens.issue("session", "ses-roy", actor_id="roy"))
 
 
 def _args(**overrides: object) -> argparse.Namespace:
@@ -121,3 +127,19 @@ def test_no_recorded_session_says_so_honestly(monkeypatch, capsys) -> None:
 
     assert code == 0
     assert "no engine session recorded" in capsys.readouterr().out
+
+
+def test_a_typed_actor_without_an_issued_identity_is_not_allowed(monkeypatch, capsys) -> None:
+    """A typed --actor with no issued token, or another actor's token, is refused (issue #271)."""
+    monkeypatch.setattr(cli, "_durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
+    monkeypatch.delenv(issued_tokens.OPERATOR_ENV)
+    with pytest.raises(CliError) as refusal:
+        cli.session(_args())
+    assert refusal.value.exit == Exit.NOT_ALLOWED
+    assert "not verified" in refusal.value.why
+
+    monkeypatch.setenv(issued_tokens.OPERATOR_ENV, issued_tokens.issue("session", "ses-eve", actor_id="eve"))
+    with pytest.raises(CliError) as refusal:
+        cli.session(_args())
+    assert refusal.value.exit == Exit.NOT_ALLOWED
+    assert capsys.readouterr().out == ""
