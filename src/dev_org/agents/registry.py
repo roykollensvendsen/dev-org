@@ -31,6 +31,10 @@ class EngineBuild:
     scratch_root: pathlib.Path | None = None
     budget_per_window: float | None = None
     spend_ledger: pathlib.Path | None = None
+    #: The default engine's adapter as the caller holds it, so a stand-in the
+    #: caller swapped in reaches the default engine's builder; ``None`` builds
+    #: the real adapter.
+    default_adapter: Callable[..., Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -85,7 +89,8 @@ def capped_engine() -> EngineSpec | None:
 
 
 def _build_opencode(build: EngineBuild) -> OpenCodeApcAdapter:
-    return OpenCodeApcAdapter(
+    adapter = build.default_adapter or OpenCodeApcAdapter
+    return adapter(
         trace_path=build.trace_path,
         event_sink=build.event_sink,
         model=build.model,

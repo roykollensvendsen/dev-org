@@ -3347,12 +3347,6 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
     # None when the durable store is unreachable, in which case the trace alone
     # stays the recovery copy.
     durable_sink = _durable_event_sink()
-    # The model resolved above is the one an OpenCode session gets: it is handed
-    # to the adapter as the engine's own session setting, so the engine never
-    # falls back to a model of its own (DEL-R41, issue #151). claude-code runs
-    # with the operator's own login and the settings' five-hour window budget
-    # instead (t-GH-284), so it skips the OpenCode model and key entirely. A
-    # credential refusal is written to the trace (t-GH-1144).
     # The engine is built by its own registry entry (t-GH-1020); the service
     # names none. The session authenticates with the settings' platform key,
     # never an ambient credential (ADR-DEV-025, t-GH-436), and keeps its
@@ -3366,6 +3360,7 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
             scratch_root=_scratch_dir(),
             budget_per_window=claude_budget,
             spend_ledger=_claude_spend_ledger() if engine_spec.own_login else None,
+            default_adapter=OpenCodeApcAdapter,
         )
     )
     # Named remote-node dispatch (issue #201, ADR-DEV-018): when the caller
