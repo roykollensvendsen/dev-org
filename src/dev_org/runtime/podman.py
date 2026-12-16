@@ -17,9 +17,14 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 #: Keys a profile may set, and what each must be. Unknown keys are refused so
 #: a typo cannot silently weaken isolation.
@@ -77,6 +82,19 @@ class RuntimeProfile:
         return cls(**values)  # type: ignore[arg-type]
 
 
+class PodmanError(subprocess.CalledProcessError):
+    """A podman command failed; the message includes podman's stderr.
+
+    Still a ``CalledProcessError``, so a caller that catches that keeps
+    working; only the message gains what podman said.
+    """
+
+    def __str__(self) -> str:
+        """The command and exit status, followed by podman's stderr."""
+        stderr = (self.stderr or "").strip()
+        return f"{super().__str__()} podman said: {stderr or '(nothing on stderr)'}"
+
+
 class PodmanBackend:
     """Create, inspect, and end rootless Podman containers."""
 
@@ -85,11 +103,44 @@ class PodmanBackend:
         self.command = command
 
     def _run(self, args: list[str]) -> str:
-        """Run a podman command and return its stdout, raising on failure."""
-        result = subprocess.run(  # noqa: S603
-            [self.command, *args], capture_output=True, text=True, check=True
-        )
+        """Run a podman command and return its stdout, raising on failure.
+
+        A failure raises ``PodmanError``, whose message carries podman's own
+        stderr, so a CI log shows why podman failed and not only the command.
+        """
+        try:
+            result = subprocess.run(  # noqa: S603
+                [self.command, *args], capture_output=True, text=True, check=True
+            )
+        except subprocess.CalledProcessError as exc:
+            raise PodmanError(exc.returncode, exc.cmd, exc.output, exc.stderr) from exc
         return result.stdout.strip()
+
+    def pull(
+        self,
+        image: str,
+        *,
+        attempts: int = 3,
+        wait: float = 2.0,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        """Pull an image, retrying a failed pull up to ``attempts`` times.
+
+        A registry that refuses one pull (a rate limit, a dropped
+        connection) often accepts the next. A pull that still fails raises
+        ``PodmanError`` naming the image and podman's stderr.
+        """
+        for attempt in range(1, attempts + 1):
+            try:
+                self._run(["pull", "--quiet", image])
+            except PodmanError as exc:
+                if attempt == attempts:
+                    stderr = (exc.stderr or "").strip()
+                    msg = f"could not pull {image} after {attempts} tries: {stderr}"
+                    raise PodmanError(exc.returncode, exc.cmd, exc.output, msg) from exc
+                sleep(wait)
+            else:
+                return
 
     def create(self, profile: dict[str, object]) -> str:
         """Create a container from a validated profile and return its ID."""
