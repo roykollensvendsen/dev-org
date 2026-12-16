@@ -51,6 +51,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
 
 from dev_org.core.branches import GENERATED_FILES
+from dev_org.core.branches import issue_number_from_branch as _issue_number_from_branch
 from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
@@ -1666,28 +1667,6 @@ def _is_own_delivery_branch(branch: str) -> bool:
     under dev-org's identity.
     """
     return bool(branch) and str(branch).startswith("devorg")
-
-
-def _issue_number_from_branch(branch: str) -> str | None:
-    """The issue number a dev-org delivery branch names, or None.
-
-    A delivery branch takes the delivery shape ``devorg-t-GH-<n>-fix`` or the
-    board-grammar shape ``devorg/<n>-<slug>``; both name the issue after the
-    ``devorg-``/``devorg/`` prefix. The number is read so a release record can
-    point at the issue the released partial PR belonged to. A branch that does
-    not carry a number (a person's branch) yields None.
-    """
-    text = str(branch or "")
-    if text.startswith("devorg-t-GH-"):
-        rest = text[len("devorg-t-GH-") :]
-        end = rest.find("-fix")
-        number = rest[: end if end != -1 else len(rest)]
-    elif text.startswith("devorg/"):
-        rest = text[len("devorg/") :]
-        number = rest.split("-", 1)[0]
-    else:
-        return None
-    return number or None
 
 
 def _as_int(value: object, default: int) -> int:

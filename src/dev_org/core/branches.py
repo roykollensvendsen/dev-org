@@ -41,4 +41,26 @@ def is_delivery_branch(name: str) -> bool:
     return match is not None and 1 <= len(match.group(2)) <= SLUG_LIMIT
 
 
-__all__ = ["GENERATED_FILES", "SLUG_LIMIT", "is_delivery_branch"]
+def issue_number_from_branch(branch: str) -> str | None:
+    """The issue number a dev-org delivery branch names, or None.
+
+    A delivery branch takes the delivery shape ``devorg-t-GH-<n>-fix`` or the
+    board-grammar shape ``devorg/<n>-<slug>``; both name the issue after the
+    ``devorg-``/``devorg/`` prefix. The number is read so a release record can
+    point at the issue the released partial PR belonged to. A branch that does
+    not carry a number (a person's branch) yields None.
+    """
+    text = str(branch or "")
+    if text.startswith("devorg-t-GH-"):
+        rest = text[len("devorg-t-GH-") :]
+        end = rest.find("-fix")
+        number = rest[: end if end != -1 else len(rest)]
+    elif text.startswith("devorg/"):
+        rest = text[len("devorg/") :]
+        number = rest.split("-", 1)[0]
+    else:
+        return None
+    return number or None
+
+
+__all__ = ["GENERATED_FILES", "SLUG_LIMIT", "is_delivery_branch", "issue_number_from_branch"]
