@@ -1089,9 +1089,7 @@ class DeliveryRunner:
         tokens_in = _usage_part(usage, "tokens_in")
         tokens_out = _usage_part(usage, "tokens_out")
         latency_ms = _usage_part(usage, "latency_ms")
-        request_id = (
-            str(usage.request_id) if usage is not None and isinstance(usage.request_id, str) else None
-        )
+        request_id = usage.request_id if usage is not None and isinstance(usage.request_id, str) else None
         tokens_per_s = None
         if latency_ms is not None and latency_ms > 0 and tokens_in is not None and tokens_out is not None:
             seconds = Decimal(latency_ms) / 1000
@@ -1118,6 +1116,7 @@ class DeliveryRunner:
             "tokens_per_s": tokens_per_s,
             "latency_ms": latency_ms,
             "request_id": request_id,
+            "retries": _usage_part(usage, "retries"),  # calls retried before they worked (t-GH-834)
             "phase": self.phase,
             "price_per_million_in": price_in,
             "price_per_million_out": price_out,

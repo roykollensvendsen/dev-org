@@ -40,6 +40,8 @@ class SessionUsage:
     tokens_out: int | None = None
     latency_ms: int | None = None
     request_id: str | None = None
+    #: Model calls retried before they worked in this session (LOG-R25), ``None`` when unknown.
+    retries: int | None = None
 
 
 class Capabilities:

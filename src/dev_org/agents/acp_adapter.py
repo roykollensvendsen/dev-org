@@ -42,6 +42,7 @@ from dev_org.agents.protocol import (
     ModelUnknownError,
     SessionUsage,
 )
+from dev_org.agents.retry_count import RetryCount, RetryCounting
 from dev_org.agents.session_steer import SessionSteer
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
 from dev_org.state import forms
@@ -102,13 +103,10 @@ def _report_written(workspace: str) -> bool:
     return (Path(workspace) / ".devorg" / "report.json").is_file()
 
 
-class _Client(Client):
+class _Client(RetryCounting, Client):
     """A minimal ACP client: no-ops for the agent-initiated methods.
 
-    OpenCode's agent may push session updates, permission requests, and
-    terminal output toward the client. Issue #8 only drives the agent; these
-    arrive but are not yet consumed, so each handler does nothing. The
-    signatures mirror ``acp.interfaces.Client`` so mypy accepts the override.
+    Session updates count retried model calls (t-GH-834); the signatures mirror ``acp.interfaces.Client``.
     """
 
     async def auth_status_update(
@@ -151,7 +149,6 @@ class _Client(Client):
     async def request_permission(
         self, session_id: str, tool_call: Any, options: list[Any], **kwargs: Any
     ) -> Any: ...
-    async def session_update(self, session_id: str, update: Any, **kwargs: Any) -> None: ...
     async def terminal_output(self, session_id: str, terminal_id: str, **kwargs: Any) -> Any: ...
     async def wait_for_terminal_exit(self, session_id: str, terminal_id: str, **kwargs: Any) -> Any: ...
     async def write_text_file(self, session_id: str, path: str, content: str, **kwargs: Any) -> Any: ...
@@ -259,6 +256,7 @@ class AcpAdapter:
         #: is measured to have reported nothing); it is reset each session so
         #: a stale figure from an earlier run never leaks into the next one.
         self._session_usage: SessionUsage | None = None
+        self._retry_count = RetryCount()  #: retried calls this session needed (t-GH-834)
         #: The monotonic moment a delivery session started, from which the
         #: adapter measures the session's own latency (dev-org's clock, not
         #: the engine's claim).
@@ -356,7 +354,7 @@ class AcpAdapter:
         engine_pgid: int | None = None
         try:
             async with spawn_agent_process(
-                _Client(),
+                _Client(self._retry_count),
                 self.command,
                 *self.acp_args,
                 env=self._engine_environment(),
@@ -612,7 +610,7 @@ class AcpAdapter:
                     # Reset the last session's usage and start this one's own
                     # clock before the first prompt, so the measured latency is
                     # this session's, never a stale figure (LOG-R24).
-                    self._session_usage = None
+                    self._session_usage, self._retry_count.retries = None, 0
                     self._session_started = time.monotonic()
                     # The delivery brief (DEL-R40/DEL-E18): the task, the core's
                     # mandate and budget, then the adapter's own directive — the
@@ -1170,6 +1168,7 @@ class AcpAdapter:
             tokens_in=tokens_in,
             tokens_out=tokens_out,
             latency_ms=latency_ms,
+            retries=self._retry_count.retries,
         )
 
     def session_usage(self) -> SessionUsage | None:
