@@ -395,6 +395,36 @@ def standing_alarm_case(
     )
 
 
+def unhealthy_loop_case(
+    records: Sequence[Mapping[str, object]],
+    *,
+    now: datetime,
+    window_s: int = REPEAT_WINDOW_S,
+) -> StuckCase | None:
+    """A standing alarm the loop raised itself: ``loop.unhealthy`` while its looks still fail (issue #827).
+
+    The loop writes ``loop.unhealthy`` once after many failed looks in a row
+    and never exits for it, so only the supervisor can act on it. It holds
+    while that event is inside ``window_s`` and no ``loop.started`` came
+    after it, since a fresh loop starts a fresh count.
+    """
+    unhealthy: Mapping[str, object] | None = None
+    for record in records:
+        event = record.get("event_type")
+        if event == "loop.unhealthy":
+            unhealthy = record
+        elif event == "loop.started":
+            unhealthy = None  # a fresh loop starts a fresh count
+    if unhealthy is None:
+        return None
+    at = _event_time(unhealthy.get("occurred_at"))
+    if at is None or now - at > timedelta(seconds=window_s):
+        return None
+    payload = unhealthy.get("payload")
+    in_a_row = payload.get("in_a_row") if isinstance(payload, dict) else None
+    return StuckCase(STANDING_ALARM, f"the loop reported itself unhealthy: {in_a_row} looks in a row failed")
+
+
 # -- helpers ----------------------------------------------------------------
 
 
@@ -539,4 +569,5 @@ __all__ = [
     "no_merge_case",
     "repeated_failure_case",
     "standing_alarm_case",
+    "unhealthy_loop_case",
 ]

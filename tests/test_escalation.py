@@ -37,6 +37,7 @@ from dev_org.core.escalation import (
     no_merge_case,
     repeated_failure_case,
     standing_alarm_case,
+    unhealthy_loop_case,
 )
 
 if TYPE_CHECKING:
@@ -100,6 +101,20 @@ def record(event_type: str, *, task_id: str = "", occurred_at: datetime | None =
 
 
 # -- the four DEL-R59 stuck cases ------------------------------------------
+
+
+def test_a_loop_that_reported_itself_unhealthy_reaches_the_supervisor() -> None:
+    """A recent ``loop.unhealthy`` is a standing alarm; a later loop start clears it (issue #827)."""
+    unhealthy = {
+        **record("loop.unhealthy", occurred_at=NOW - timedelta(minutes=5)),
+        "payload": {"in_a_row": 30},
+    }
+    case = unhealthy_loop_case([unhealthy], now=NOW)
+    assert case is not None
+    assert case.kind == STANDING_ALARM
+    assert "30 looks in a row failed" in case.evidence
+    assert unhealthy_loop_case([unhealthy, record("loop.started")], now=NOW) is None
+    assert unhealthy_loop_case([unhealthy], now=NOW + timedelta(days=1)) is None
 
 
 def test_a_merge_silent_while_a_mergeable_pr_waits_is_stuck() -> None:
