@@ -1,5 +1,7 @@
 # ADR-DEV-033: The merge gate runs the whole test suite
 
+How it is enforced: `tests/test_merge_gates.py` and `tests/test_ci_split.py`.
+
 ## Status
 
 Accepted. Decided on 2026-12-15 (t-GH-838, part of epic #653).

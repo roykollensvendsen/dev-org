@@ -1,5 +1,7 @@
 # ADR-DEV-026: the audit repairs only the mechanically safe classes
 
+How it is enforced: `tests/test_audit.py`.
+
 | Section | Holds |
 |---|---|
 | Status | Accepted — decided by the delivery of issue #578, 2026-12-11 |

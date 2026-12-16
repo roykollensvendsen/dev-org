@@ -1,5 +1,8 @@
 # ADR-DEV-011: Module placement follows responsibility, not issue grouping
 
+How it is enforced:
+`tests/test_architecture.py::test_no_concrete_adapter_classes_live_in_the_core_module`.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-11-28.

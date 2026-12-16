@@ -1,5 +1,8 @@
 # ADR-DEV-016: Ownership at the delivery entry is a durable per-issue lease
 
+How it is enforced: `tests/test_delivery_entry.py` and
+`tests/test_restart_recovery.py`.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-12-01.

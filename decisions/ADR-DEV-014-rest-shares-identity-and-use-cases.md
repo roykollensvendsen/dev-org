@@ -1,5 +1,7 @@
 # ADR-DEV-014: The REST entry shares identity and use cases with MCP at the top level
 
+How it is enforced: `tests/test_a77_rest_mcp_equivalence.py`.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-11-30.

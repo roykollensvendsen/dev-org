@@ -1,5 +1,9 @@
 # ADR-DEV-015: Insight and steering go through the engine's own supported surfaces, not through ACP
 
+How it is enforced:
+`tests/test_architecture.py::test_core_modules_do_not_touch_the_engine_s_own_store`
+and `tests/test_session_steer.py`.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-11-30, after the insight layers

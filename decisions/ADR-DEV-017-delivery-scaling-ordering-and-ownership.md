@@ -1,5 +1,8 @@
 # ADR-DEV-017: Deliveries scale only after trustworthy storage and one proven replay
 
+How it is enforced: `tests/test_db_isolation.py`, `tests/test_check_trace.py`
+and `tests/test_restart_recovery.py`.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-12-01, as review

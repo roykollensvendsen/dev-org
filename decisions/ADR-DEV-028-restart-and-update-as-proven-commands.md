@@ -1,5 +1,8 @@
 # ADR-DEV-028: Restart and update dev-org's engine as proven commands
 
+How it is enforced: `tests/test_cli_restart_update.py` and
+`tests/test_documented_commands.py`.
+
 ## Status
 
 Proposed. Implemented for `dev-org update` and `dev-org restart` (t-GH-531).

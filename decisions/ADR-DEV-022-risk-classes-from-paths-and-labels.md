@@ -1,5 +1,7 @@
 # ADR-DEV-022: Risk classes are decided from paths and labels
 
+How it is enforced: `tests/test_risk.py`.
+
 ## Status
 
 Accepted by implementation. Design for t-GH-262 (epic #198).

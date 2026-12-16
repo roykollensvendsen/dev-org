@@ -1,5 +1,8 @@
 # ADR-DEV-006: Claude Code as the second agent engine, over its official SDK
 
+How it is enforced: `tests/test_claude_code_delivery.py` and
+`tests/test_agent_adapter_contract.py`.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-11-27.

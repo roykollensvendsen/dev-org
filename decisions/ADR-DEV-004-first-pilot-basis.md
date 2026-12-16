@@ -1,5 +1,8 @@
 # ADR-DEV-004: First pilot basis and verification definition
 
+How it is enforced: `tests/test_first_workflow.py` runs the first pilot's
+workflow end to end.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-11-26.

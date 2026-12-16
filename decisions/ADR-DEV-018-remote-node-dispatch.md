@@ -1,5 +1,7 @@
 # ADR-DEV-018: Remote-node dispatch is an engine concern, not a new lease
 
+How it is enforced: `tests/test_remote_dispatch.py`.
+
 ## Status
 
 Accepted. Decided by implementation of issue #201 (phase 4 of epic #198).

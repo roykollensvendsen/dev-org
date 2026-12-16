@@ -1,5 +1,7 @@
 # ADR-DEV-031: dev-org shortens an over-long title instead of splitting for it
 
+How it is enforced: `tests/test_split.py`.
+
 ## Status
 
 Accepted by implementation. Design for t-GH-824. Extends the proposal step

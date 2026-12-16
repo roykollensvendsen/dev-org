@@ -1,5 +1,9 @@
 # ADR-DEV-013: The MCP server is a top-level composition root, not a gateway adapter
 
+How it is enforced:
+`tests/test_architecture.py::test_every_module_imports_only_the_modules_it_declares`
+and `tests/test_mcp_server.py`.
+
 ## Status
 
 Accepted. Decided by the project owner on 2026-11-29.

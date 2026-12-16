@@ -1,5 +1,7 @@
 # ADR-DEV-019: Context profiles — one program, one contract, three scopes
 
+How it is enforced: `tests/test_context_profiles.py`.
+
 ## Status
 
 Accepted. Decided by implementation of issue #211 (phase 3 of epic #198).
