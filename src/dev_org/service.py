@@ -414,7 +414,7 @@ def _work_dry_run(repo: str) -> int:
         if reasons:
             print(f"  #{issue.external_id}: " + "; ".join(reasons))  # noqa: T201
     print("dev-org work: dry run, no PR opened.")  # noqa: T201
-    return 0
+    return 1  # the real ``work`` exits 1 when nothing is clear (DEL-R34)
 
 
 def _node_mode(node: str) -> str:
