@@ -41,9 +41,13 @@ def test_the_main_specification_points_to_the_views_rules_instead_of_repeating_t
 
 
 def test_the_views_own_tests_run_alone_in_under_a_minute():
+    # One process took 47 s alone and 61 s beside the full suite (17
+    # December); much of it is the screens waiting to settle, so four
+    # processes share that wait and the run takes about 21 s alone.
+    plugins = ["-p", "no:randomly", "-p", "no:cacheprovider"]
     started = time.monotonic()
     done = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:randomly", "-p", "no:cacheprovider", str(TUI)],
+        [sys.executable, "-m", "pytest", "-q", "-n", "4", *plugins, str(TUI)],
         cwd=ROOT,
         capture_output=True,
         text=True,
