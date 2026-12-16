@@ -30,6 +30,12 @@ if TYPE_CHECKING:
     import pathlib
 
 
+@pytest.fixture(autouse=True)
+def _healthy_hub(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests are about the run state, so the hub checks all hold (DEL-R33)."""
+    monkeypatch.setattr(loop_control.hub_checks, "first_missing", lambda _facts: None)
+
+
 def _clear_repo_state(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Path:
     """Point the loop's switches at a fresh state folder and home."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
