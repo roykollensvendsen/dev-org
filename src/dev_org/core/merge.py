@@ -50,6 +50,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
 
+from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
 from dev_org.state import forms
@@ -1191,15 +1192,13 @@ class MergeService:
         except Exception as error:  # noqa: BLE001 - an unreadable status must not stop the pass
             _LOG.warning("merge status of PR #%s unreadable: %s", pr.number, error)
             return None
-        if isinstance(raw, MergeStatus):
-            return raw
-        if not isinstance(raw, Mapping):
+        if isinstance(raw, Mapping):
+            failed = tuple(str(name) for name in cast("Sequence[object]", raw.get("failed_checks") or ()))
+            raw = MergeStatus(state=str(raw.get("state") or "unknown").lower(), failed_checks=failed)
+        if not isinstance(raw, MergeStatus):
             return None
-        failed = raw.get("failed_checks") or ()
-        return MergeStatus(
-            state=str(raw.get("state") or "unknown").lower(),
-            failed_checks=tuple(str(name) for name in cast("Sequence[object]", failed)),
-        )
+        rerun = raw.failed_checks and rerun_setup_failure(self.gateway, pr=pr.number, record=self._record)
+        return MergeStatus(state=raw.state) if rerun else raw  # a setup failure is rerun once (issue #1076)
 
     def _tend_armed(self, pr: PullRequest) -> MergeDecision | None:
         """Keep an armed PR moving; None when it was disarmed as stuck.

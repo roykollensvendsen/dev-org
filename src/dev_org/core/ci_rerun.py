@@ -1,0 +1,127 @@
+"""Rerun a CI run once when it failed while setting up, not in a test.
+
+A required check can fail before any test runs: the runner cannot pull a
+container image, or the runner itself breaks. Nothing in the change is wrong
+then, and the merge pass should not pass the pull request over as red. This
+module decides, from the failed jobs the gateway reads (their failed steps
+and the tail of their log), whether the failure was in setting up the job,
+and asks the gateway to rerun the failed jobs once (issue #1076).
+
+"Once" is read from GitHub itself: a run whose attempt number is already 2
+or higher has been rerun on the same head commit, so a second setup failure
+is reported as before. A new push starts at attempt 1 again.
+
+The core only knows the contract: a gateway that offers
+``failed_check_jobs(pr=...)`` and ``rerun_failed_jobs(run_id=...)``. A gateway
+without them keeps the old behaviour.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Callable, Mapping, Sequence
+from typing import Literal, cast
+
+_LOG = logging.getLogger(__name__)
+
+#: The steps GitHub Actions runs to prepare a job, before any of its own steps.
+SETUP_STEPS = frozenset(
+    {
+        "set up job",
+        "initialize containers",
+        "set up runner",
+        "start containers",
+        "pull images",
+    }
+)
+
+#: Log lines that name a failure of the CI machinery rather than of the change.
+INFRASTRUCTURE_PATTERNS = (
+    re.compile(r"failed to resolve reference", re.IGNORECASE),
+    re.compile(r"failed to fetch (oauth|anonymous) token", re.IGNORECASE),
+    re.compile(r"toomanyrequests", re.IGNORECASE),
+    re.compile(r"error response from daemon", re.IGNORECASE),
+    re.compile(r"docker pull .* failed", re.IGNORECASE),
+    re.compile(r"the runner has received a shutdown signal", re.IGNORECASE),
+    re.compile(r"lost communication with the server", re.IGNORECASE),
+    re.compile(r"no space left on device", re.IGNORECASE),
+)
+
+#: The attempt number of a run that has already been rerun once.
+_RERUN_ATTEMPT = 2
+
+FailureKind = Literal["setup", "test", "unknown"]
+
+
+def classify_job(job: Mapping[str, object]) -> FailureKind:
+    """Whether one failed job broke in setting up, in a test step, or unknown.
+
+    A failed step of the job's own (anything but GitHub's setup steps) makes
+    it a test failure, whatever the log says. Otherwise a failed setup step,
+    or a log line that names the CI machinery, makes it a setup failure.
+    """
+    steps = [str(step).strip().lower() for step in _sequence(job.get("failed_steps"))]
+    if any(step not in SETUP_STEPS for step in steps):
+        return "test"
+    if steps:
+        return "setup"
+    log = str(job.get("log") or "")
+    if any(pattern.search(log) for pattern in INFRASTRUCTURE_PATTERNS):
+        return "setup"
+    return "unknown"
+
+
+def rerun_setup_failure(
+    gateway: object,
+    *,
+    pr: str,
+    record: Callable[[str, dict[str, object], str], None],
+) -> bool:
+    """Rerun a PR's failed jobs once when every one failed in setup.
+
+    Returns True when a rerun was asked for, so the caller waits for the new
+    run instead of passing the PR over. ``record`` journals why. Returns False
+    (the failure is reported as before) when the gateway cannot tell, a job
+    failed in a test, or the run was already rerun on this head commit.
+    """
+    read = getattr(gateway, "failed_check_jobs", None)
+    rerun = getattr(gateway, "rerun_failed_jobs", None)
+    if not callable(read) or not callable(rerun):
+        return False
+    try:
+        jobs = [job for job in _sequence(read(pr=pr)) if isinstance(job, Mapping)]
+    except (RuntimeError, OSError, TypeError, ValueError) as error:
+        _LOG.warning("failed jobs of PR #%s unreadable: %s", pr, error)
+        return False
+    if not jobs or any(classify_job(job) != "setup" for job in jobs):
+        return False
+    if any(_as_int(job.get("run_attempt")) >= _RERUN_ATTEMPT for job in jobs):
+        _LOG.info("PR #%s failed in setup again on the same head; not rerun twice", pr)
+        return False
+    run_ids = sorted({str(job.get("run_id")) for job in jobs if job.get("run_id")})
+    if not run_ids:
+        return False
+    for run_id in run_ids:
+        rerun(run_id=run_id)
+    checks = sorted(str(job.get("name") or "") for job in jobs)
+    head = str(jobs[0].get("head_sha") or "")
+    message = (
+        f"reran the failed jobs of PR #{pr} once: {', '.join(checks)} failed in setting up "
+        "the job (image pull or runner), not in a test"
+    )
+    record("merge.ci_rerun", {"pr": pr, "head_sha": head, "checks": checks, "runs": run_ids}, message)
+    return True
+
+
+def _sequence(value: object) -> Sequence[object]:
+    if isinstance(value, (list, tuple)):
+        return cast("Sequence[object]", value)
+    return ()
+
+
+def _as_int(value: object) -> int:
+    try:
+        return int(cast("int", value))
+    except TypeError, ValueError:
+        return 0
