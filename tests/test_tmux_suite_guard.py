@@ -104,6 +104,19 @@ def test_a_plain_term_kill_not_naming_tmux_is_left_alone() -> None:
     assert not conftest.is_sigkill(command)
 
 
+def test_a_folder_with_tmux_in_its_name_is_not_tmux() -> None:
+    """A kill run inside a workspace named for a tmux issue is not a tmux kill.
+
+    The delivery for issue #1220 ran in a folder with tmux in its name, and the
+    guard refused every SIGKILL and pkill whose command line named that folder.
+    """
+    folder = "/state/work/1220-a-days-old-tmux-leftover-never"
+    assert not conftest.mentions_tmux(["pkill", "-f", f"^bash {folder}/scripts/night-watch.sh$"])
+    assert not conftest.mentions_tmux(["bash", "-c", f"sleep 60 & echo $! > {folder}/child.pid; wait"])
+    assert conftest.mentions_tmux(["bash", "-c", f"cd {folder} && tmux kill-server"])
+    assert conftest.mentions_tmux(["/usr/bin/tmux", "kill-server"])
+
+
 def test_an_isolated_socket_target_is_allowed(tmp_path: Path) -> None:
     """The throwaway ``-S``/``-L`` sockets the tests use pass the isolation check.
 
