@@ -1,0 +1,133 @@
+"""Check a documentation criterion by the text the branch adds (t-GH-989).
+
+A criterion that asks for a documentation or specification change has no
+test to prove it. When it names a document and the text that document must
+hold -- a section, a heading or a rule's name -- the branch's own diff is the
+proof: the criterion is met when the branch adds that text to that file.
+Judging whether the prose is good stays out of scope.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from dev_org.core.lifecycle import CriterionEvidence
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+DOC_SUFFIXES = (".md", ".rst", ".txt", ".adoc")
+_QUOTED = re.compile(r"`([^`]+)`|\"([^\"]+)\"|“([^”]+)”")
+_RULE_NAME = re.compile(r"\b[A-Z]{2,}-[A-Z]*\d+[a-z]?\b")
+_FILE = re.compile(r"[\w./-]+\.(?:md|rst|txt|adoc)\b")
+
+
+@dataclass(frozen=True)
+class DocTarget:
+    """The documents a criterion names and the texts they must hold."""
+
+    files: tuple[str, ...]
+    texts: tuple[str, ...]
+
+
+def _is_doc_file(token: str) -> bool:
+    return token.lower().endswith(DOC_SUFFIXES) and " " not in token
+
+
+def doc_target(text: str) -> DocTarget | None:
+    """The document and text a criterion names, or None for any other criterion.
+
+    A file is a path ending in a documentation suffix; a text is a quoted
+    phrase that is not itself a path, or a rule's name such as ``GIT-R14``.
+    A criterion naming no document, or no text, is not a documentation one.
+    """
+    files: list[str] = []
+    texts: list[str] = []
+    for match in _QUOTED.finditer(text):
+        phrase = next(group for group in match.groups() if group is not None).strip()
+        if not phrase:
+            continue
+        (files if _is_doc_file(phrase) else texts).append(phrase)
+    files.extend(name for name in _FILE.findall(text) if name not in files)
+    texts.extend(rule for rule in _RULE_NAME.findall(text) if rule not in texts)
+    if not files or not texts:
+        return None
+    return DocTarget(files=tuple(dict.fromkeys(files)), texts=tuple(dict.fromkeys(texts)))
+
+
+def added_lines(diff: str) -> str:
+    """The lines a unified diff adds, joined, without the ``+++`` header."""
+    return "\n".join(
+        line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++")
+    )
+
+
+def _normal(value: str) -> str:
+    return " ".join(value.split()).casefold()
+
+
+def doc_evidence(
+    target: DocTarget,
+    n: int,
+    text: str,
+    *,
+    diff_of: Callable[[str], str],
+    local_checks_passed: bool,
+) -> CriterionEvidence:
+    """The evidence line for a documentation criterion, read from the branch's diff.
+
+    ``diff_of`` returns the branch's diff of one file. Every named text must
+    stand among the lines the branch adds to one of the named files.
+    """
+    added = {path: _normal(added_lines(diff_of(path))) for path in target.files}
+    found: list[str] = []
+    for phrase in target.texts:
+        hit = next((path for path, lines in added.items() if _normal(phrase) in lines), None)
+        if hit is None:
+            files = ", ".join(f"`{path}`" for path in target.files)
+            return CriterionEvidence(n=n, text=text, evidence=f"Not met: {files} gains no `{phrase}`.")
+        found.append(f"`{hit}` adds `{phrase}`")
+    shown = "; ".join(found)
+    if not local_checks_passed:
+        return CriterionEvidence(n=n, text=text, evidence=f"Claimed: {shown}; the checks did not pass.")
+    return CriterionEvidence(n=n, text=text, evidence=f"Checked: {shown}.")
+
+
+def branch_diff_reader(git: Callable[..., str], branch: str) -> Callable[[str], str]:
+    """Read the branch's diff of one file against main; empty when git cannot.
+
+    ``git`` runs git in the delivery's tree and raises a ``RuntimeError`` on
+    failure, as the delivery runner's own does.
+    """
+
+    def diff_of(path: str) -> str:
+        try:
+            base = "origin/main" if git("remote").strip() else "main"
+            return git("diff", "--unified=0", f"{base}...{branch}", "--", path)
+        except RuntimeError:
+            return ""
+
+    return diff_of
+
+
+def with_doc_evidence(
+    evidence: CriterionEvidence,
+    *,
+    git: Callable[..., str],
+    branch: str,
+    passed: bool,
+) -> CriterionEvidence:
+    """Prefer the document's text over a missing test for a documentation criterion.
+
+    A criterion its test already checks keeps that line; so does any
+    criterion that names no document and text. Otherwise the branch's diff
+    decides, and its line names the file and the text. ``passed`` says the
+    local checks passed as a whole.
+    """
+    target = doc_target(evidence.text)
+    if evidence.ticked or target is None:
+        return evidence
+    diff_of = branch_diff_reader(git, branch)
+    return doc_evidence(target, evidence.n, evidence.text, diff_of=diff_of, local_checks_passed=passed)
