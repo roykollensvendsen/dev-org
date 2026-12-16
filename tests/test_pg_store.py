@@ -20,7 +20,7 @@ import _pg
 import psycopg
 import pytest
 
-from dev_org.state import PostgresStore
+from dev_org.state import PostgresStore, pg_schema
 from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
 
 
@@ -308,3 +308,42 @@ def test_a_recent_claim_by_another_worker_is_not_taken_over(store: PostgresStore
     recent = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
     assert store.try_claim_operation(_claim("t-1", "run-a", recent)) is True
     assert store.try_claim_operation(_claim("t-1", "run-b", datetime.now(UTC).isoformat())) is False
+
+
+# -- the versioned schema (issue #291) -------------------------------------
+
+
+def test_opening_a_store_records_the_baseline_version(store: PostgresStore) -> None:
+    """A write-path store brings the database to migration 1 and records it."""
+    assert store.schema_version() == 1
+
+
+def test_a_database_at_version_n_is_brought_to_n_plus_one_only_when_asked(store: PostgresStore) -> None:
+    """Migration 2 is applied by ``migrate``, never by opening a store again."""
+    second = pg_schema.Migration(
+        version=2,
+        description="test: a column added after the baseline",
+        statements=("ALTER TABLE devorg_tasks ADD COLUMN IF NOT EXISTS test_291 TEXT",),
+    )
+    steps = (pg_schema.BASELINE, second)
+    try:
+        assert pg_schema.migrate(store.conn, target=1, migrations=steps) == 1
+        PostgresStore(store.conn)  # reopening applies nothing past the baseline
+        assert store.schema_version() == 1
+        assert pg_schema.migrate(store.conn, migrations=steps) == 2
+        assert store.schema_version() == 2
+        with store.conn.cursor() as cur:
+            cur.execute("SELECT test_291 FROM devorg_tasks LIMIT 0")
+        assert pg_schema.migrate(store.conn, migrations=steps) == 2  # nothing left to apply
+    finally:
+        with store.conn.cursor() as cur:
+            cur.execute("ALTER TABLE devorg_tasks DROP COLUMN IF EXISTS test_291")
+            cur.execute("DELETE FROM devorg_schema_version WHERE version = 2")
+        store.conn.commit()
+
+
+def test_migrations_with_a_gap_are_refused(store: PostgresStore) -> None:
+    """Numbered migrations must run 1, 2, 3 without a missing step."""
+    gap = pg_schema.Migration(version=3, description="test: a gap", statements=())
+    with pytest.raises(ValueError, match="without gaps"):
+        pg_schema.migrate(store.conn, migrations=(pg_schema.BASELINE, gap))
