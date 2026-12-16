@@ -427,6 +427,8 @@ def _add_option(parser: argparse.ArgumentParser, option: Option) -> None:
     kwargs: dict[str, Any] = {"help": option.help}
     if option.action == "store_true":
         kwargs["action"] = "store_true"
+    elif option.action == "append":
+        kwargs["action"] = "append"
     else:
         kwargs["default"] = option.default() if callable(option.default) else option.default
         if option.kind == "float":

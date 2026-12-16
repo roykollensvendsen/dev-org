@@ -22,6 +22,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service, settings
+from dev_org.commands import flow_hourly
 from dev_org.commands.log import parse_time
 from dev_org.core.flow import FlowView
 from dev_org.core.limits import LimitsError, lanes_line
@@ -52,6 +53,8 @@ def flow(args: argparse.Namespace) -> int:
     replaces those rows with the one-row-per-stage table of CLI-R50, so the
     operator sees where the work waits.
     """
+    if bool(getattr(args, "hourly", False)):
+        return flow_hourly.hourly(args)  # the per-bucket chart (t-GH-1157)
     as_json = bool(getattr(args, "json", False))
     as_stages = bool(getattr(args, "stages", False))
     store = service._durable_store(read_only=True)
