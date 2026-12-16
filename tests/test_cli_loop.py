@@ -24,6 +24,7 @@ import pytest
 
 from dev_org import cli, service
 from dev_org.cli_shell import CliError, Code
+from dev_org.commands import doctor
 from dev_org.core.board import BoardIssue
 
 if TYPE_CHECKING:
@@ -35,6 +36,8 @@ def _clear_repo_state(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    # The hub checks of DEL-R33 are tested in test_hub_checks; here the hub is whole.
+    monkeypatch.setattr(doctor, "hub_missing", list)
     return tmp_path / "state" / "dev-org"
 
 

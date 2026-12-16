@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.commands import work
 
 if TYPE_CHECKING:
     import argparse
@@ -28,4 +29,8 @@ def start(args: argparse.Namespace) -> int:
     """
     if getattr(args, "once", False):
         return service.start_once(args)
+    # DEL-R33: a hub that lacks what a delivery needs starts no loop; the
+    # lines name each missing thing and its fix, in doctor's own words.
+    if not work.hub_ready():
+        return 1
     return service.start_loop(args)

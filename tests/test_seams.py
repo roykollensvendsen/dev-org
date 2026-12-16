@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     import pathlib
 
 from dev_org import cli, service
+from dev_org.commands import doctor
 from dev_org.commands import show as show_module
 from dev_org.core.log import FileLogStore
 from dev_org.gateway.board_dir import BOARD_DIR_ENV
@@ -788,8 +789,11 @@ def test_start_once_dry_run_writes_nothing(capsys: pytest.CaptureFixture[str]) -
     assert "dry run" in capsys.readouterr().out
 
 
-def test_bare_start_reports_the_loop_running(capsys: pytest.CaptureFixture[str], tmp_path) -> None:
+def test_bare_start_reports_the_loop_running(
+    capsys: pytest.CaptureFixture[str], tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A bare ``dev-org start`` takes the loop to running and reports it (CLI-R26)."""
+    monkeypatch.setattr(doctor, "hub_missing", list)  # the hub is whole (DEL-R33)
     # Read and set the durable run-state in a throwaway state folder (DEL-R28),
     # so the operator's real state on this machine is never touched.
     state = tmp_path / "state"
