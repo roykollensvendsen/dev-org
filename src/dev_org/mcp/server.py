@@ -10,13 +10,17 @@ server object here is a thin adapter that owns no domain logic (ADR-DEV-013).
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 
 from mcp.server.mcpserver import MCPServer
 
+from dev_org.mcp import views
 from dev_org.mcp.identity import IdentityDeniedError, PrincipalContext, verify_identity
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from dev_org.core.session_registry import SessionRegistry
     from dev_org.mcp.service import McpService
 
@@ -48,6 +52,70 @@ class McpServer:
             name="access.perform_action",
             description="Evaluate one write action and perform it only when the client has mandate.",
         )(self.perform_action)
+        self.watch = views.ViewWatch(read=service.read_resource)
+        self._register_views()
+
+    def _register_views(self) -> None:
+        """One read-only tool and one resource per read view (issue #779)."""
+        for view in views.VIEWS.values():
+            description = f"Return `dev-org {view.command} --json`: one dev-org.view.v1 document."
+            self.server.tool(name=view.tool, description=description)(self._view_tool(view.name))
+            self.server.resource(view.uri, name=view.tool, mime_type="application/json")(
+                self._view_resource(view.name)
+            )
+
+    def _view_tool(self, name: str) -> Callable[..., dict[str, object]]:
+        if views.VIEWS[name].takes_issue:
+
+            def read_issue(claims: dict[str, Any], issue: int) -> dict[str, object]:
+                return self.read_view(claims, name, issue)
+
+            return read_issue
+
+        def read(claims: dict[str, Any]) -> dict[str, object]:
+            return self.read_view(claims, name)
+
+        return read
+
+    def _view_resource(self, name: str) -> Callable[..., str]:
+        if views.VIEWS[name].takes_issue:
+
+            def issue_resource(issue: str) -> str:
+                return json.dumps(self.service.read_resource(f"devorg://view/{name}/{issue}"))
+
+            return issue_resource
+
+        def resource() -> str:
+            return json.dumps(self.service.read_resource(f"devorg://view/{name}"))
+
+        return resource
+
+    def read_view(
+        self, claims: dict[str, Any] | None, view: str, issue: int | None = None
+    ) -> dict[str, object]:
+        """Read tool: one view's document, exactly as its command's ``--json``."""
+        principal = self._principal(claims)
+        return self.service.read_view(principal=principal, view=view, issue=issue)
+
+    def subscribe(self, uri: str) -> None:
+        """Watch one view resource; :meth:`changed_views` names it when it changes."""
+        views.view_of_uri(uri)
+        self.watch.subscribe(uri)
+
+    def unsubscribe(self, uri: str) -> None:
+        """Stop watching one view resource."""
+        self.watch.unsubscribe(uri)
+
+    async def notify_changes(self, notify: Callable[[str], Awaitable[None]]) -> list[str]:
+        """Tell the client of every subscribed view that changed since the last look.
+
+        ``notify`` sends one ``notifications/resources/updated`` for a resource
+        address, as ``ServerSession.send_resource_updated`` does.
+        """
+        changed = self.watch.changed()
+        for uri in changed:
+            await notify(uri)
+        return changed
 
     def _principal(self, claims: dict[str, Any] | None) -> PrincipalContext:
         """Verify the presented identity + session or deny understandably.
