@@ -49,6 +49,7 @@ COMMAND_HELP: dict[str, str] = {
     "completion": "print a shell completion script for bash or zsh",
     "cooperate": "run a composed cooperation recipe and print its evidence",
     "deliver": "run one live delivery: a real issue to a real pull request",
+    "diagnose": "find why merges fell: the flow playbook over the trace and transcripts",
     "doctor": "is everything this program needs in place?",
     "follow": "stream the organisation's event log; look back with a filter",
     "flow": "show throughput from the durable log: how long CI checks take",
@@ -392,6 +393,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             dest="watch",
         ),
         Option(("--json",), "print the overview as one dev-org.view.v1 document", action="store_true"),
+    ),
+    "diagnose": (
+        Option(("--since",), "start the window at this time (default: 2h before now)"),
+        Option(("--budget",), "the engine's seconds for one attempt (default 1320)"),
+        Option(("--json",), "print the findings as one dev-org.view.v1 document", action="store_true"),
     ),
     "needs": (
         Option(("--json",), "print what needs you as one dev-org.view.v1 document", action="store_true"),
