@@ -23,7 +23,6 @@ import pathlib
 import re
 import shlex
 import shutil
-import signal
 import subprocess
 import sys
 import threading
@@ -36,6 +35,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import psycopg
 
 from dev_org import cli_shell, cli_view, hub_log, hub_repo, settings
+from dev_org import loop_control as _loop_control
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
@@ -123,6 +123,7 @@ from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
+from dev_org.loop_control import start_loop, stop_loop
 from dev_org.profile import (
     ProfileError,
     allowed,
@@ -313,14 +314,6 @@ REMOTE_DISPATCH_SWITCH = "DEVORG_REMOTE_DISPATCH"
 #: dev-org's own config folder, read from the settings (issue #1038); the
 #: follow cursor and trace below live in it.
 CONFIG_DIR = settings.CONFIG_DIR
-
-#: The loop-wide graceful-stop marker: `dev-org interrupt` writes it, and a
-#: running `dev-org work --loop` polls it at each cycle boundary so a separate
-#: process can ask the loop to stop between cycles (issue #225). The marker
-#: lives in the shared state folder of DEL-R28, not the config folder: a stop
-#: requested by any generation is seen by the loop of another, so each can stop
-#: the other's loop (GEN-R37).
-STOP_MARKER = forms.loop_stop_path()
 
 
 def _install_hooks() -> None:
@@ -1587,89 +1580,11 @@ def _compose_reconcilers(repo: str) -> list[Reconciler]:
             kill=_kill_process,
         ),
         StaleStopMarkerReconciler(
-            marker_path=str(STOP_MARKER),
-            exists=lambda _p: STOP_MARKER.exists(),
+            marker_path=str(_loop_control.STOP_MARKER),
+            exists=lambda _p: _loop_control.STOP_MARKER.exists(),
         ),
     ]
     return reconcilers
-
-
-def _loop_stop_marker() -> Callable[[], str | None]:
-    """Return who asked for a loop-wide stop, or None when none is pending.
-
-    The marker (``STATE_DIR/loop-stop`` of DEL-R28) is a durable one-line JSON
-    request naming its author (t-GH-828). A request is pending when the marker
-    exists; its author is the ``by`` value. An empty or legacy marker still
-    signals a pending request but its author is unknown and is reported as
-    ``author unknown``, so a stop no one can name stops the loop exactly as
-    before. The marker is consumed by the loop when it handles the request, so
-    one request stops the loop once and a later, intentional start (blue/green
-    take-over) is not stopped by a stale marker.
-    """
-    return _marker_author_caller(STOP_MARKER)
-
-
-def _marker_author_caller(marker: pathlib.Path) -> Callable[[], str | None]:
-    """Bind the author read to one marker path for a loop.
-
-    The cross-process ``stop_requested`` surface (ADR-DEV-012) is a callable
-    the loop polls at each cycle boundary. It returns the author who asked,
-    or None when no stop is pending, so the loop knows both that it must stop
-    and who asked (t-GH-828).
-    """
-
-    def read_author() -> str | None:
-        """The author the marker names, or None when no request is pending."""
-        if not marker.exists():
-            return None
-        try:
-            text = marker.read_text(encoding="utf-8")
-        except OSError:
-            return "author unknown"
-        if not text.strip():
-            return "author unknown"
-        try:
-            data = json.loads(text)
-        except json.JSONDecodeError:
-            return "author unknown"
-        by = data.get("by") if isinstance(data, dict) else None
-        return by if isinstance(by, str) and by else "author unknown"
-
-    return read_author
-
-
-def _consume_stop_marker() -> None:
-    """Acknowledge a loop-wide stop request by removing its marker.
-
-    Best-effort: a failure to remove the marker never fails the loop; the
-    request is considered handled when the loop has stopped at its boundary.
-    """
-    with contextlib.suppress(OSError):
-        STOP_MARKER.unlink()
-
-
-def _install_loop_stop_signals(loop: BoardLoop) -> None:
-    """Route SIGINT/SIGTERM to a graceful loop stop instead of an abrupt abort.
-
-    The default SIGINT handler raises KeyboardInterrupt through the loop, which
-    would cut an active delivery mid-run. This handler only records the request;
-    ``BoardLoop.run`` then stops at the next cycle boundary, so a delivery that
-    is running is allowed to finish first (issue #225). It only
-    installs the handlers when signals can be configured for this process (not,
-    for example, when running as a thread), so a test or embedded caller is not
-    broken.
-    """
-
-    def stop(_signum: int, _frame: object) -> None:
-        loop.request_stop()
-
-    try:
-        signal.signal(signal.SIGINT, stop)
-        signal.signal(signal.SIGTERM, stop)
-    except ValueError:
-        # signal() raises ValueError when the call must run in the main thread
-        # (a threaded caller); the loop still honors a marker-based stop.
-        return
 
 
 def _follow_default_reader() -> str:
@@ -5673,145 +5588,6 @@ def _clean_up(
 
 
 # -- the loop's switches: start, stop, one look, and one issue's stop
-
-
-#: The loop's durable run-state: whether the loop is ``running`` or ``stopped``
-#: since a moment. ``start`` and ``stop`` read and set it, and a look honors
-#: it. A missing file means ``running``, so a fresh install is not stopped.
-_RUN_STATE_FILE = "loop-state.json"
-
-
-def _loop_run_state(state_dir: pathlib.Path | None = None) -> tuple[str, str | None]:
-    """The loop's run-state and when it last changed, as ``(state, since_iso)``.
-
-    ``state`` is ``"running"`` or ``"stopped"`` (CLI-R26). The file lives in
-    the same state folder the looks keep their attempts in, so under the seams
-    of GEN-R44 a test owns it. A missing or unreadable file means ``running``
-    at no remembered moment, so a fresh install is never stopped.
-    """
-    directory = state_dir or _seam_state_dir()
-    path = directory / _RUN_STATE_FILE
-    try:
-        parsed = json.loads(path.read_text(encoding="utf-8"))
-    except OSError, ValueError:
-        return "running", None
-    state = str(parsed.get("state") or "running")
-    since = parsed.get("since")
-    return (state, since if isinstance(since, str) else None)
-
-
-def _set_loop_run_state(state_state: str, state_dir: pathlib.Path | None = None) -> tuple[str, str]:
-    """Set the loop's run-state and say when; returns it for reporting.
-
-    Same storage as :func:`_loop_run_state`. The time is the wall-clock at
-    the change, so the report names when the operator asked (CLI-R26's
-    ``loop stopped at <time>``, CLI-R37's ``stopped by you at <time>``).
-    """
-    directory = state_dir or _seam_state_dir()
-    directory.mkdir(parents=True, exist_ok=True)
-    since = datetime.now(UTC).isoformat()
-    parsed = {"state": state_state, "since": since}
-    (directory / _RUN_STATE_FILE).write_text(
-        json.dumps(parsed, indent=2, sort_keys=True, ensure_ascii=True) + "\n", encoding="utf-8"
-    )
-    return state_state, since
-
-
-def start_loop(args: argparse.Namespace) -> int:
-    """``dev-org start``: take the loop to running and report it (CLI-R26).
-
-    Returns at once and reports the state that now holds. Asking for a state
-    that already holds changes nothing (the durable state is already running)
-    and exits 0 (DEL-R9). The durable run-state lives in the same state folder
-    the looks use, so a later look honors it through the seams of GEN-R44.
-    """
-    del args
-    state, since = _loop_run_state()
-    if state == "running" and since is not None:
-        print("dev-org start: the loop is already running")  # noqa: T201
-        return 0
-    _set_loop_run_state("running")
-    print("dev-org start: the loop is running")  # noqa: T201
-    return 0
-
-
-def stop_loop(args: argparse.Namespace) -> int:
-    """``dev-org stop``: take the loop to stopped and report it (CLI-R26).
-
-    Returns at once and reports the state that now holds. Asking for the
-    stopped state when it already holds changes nothing and exits 0 (DEL-R9).
-    From the moment ``stop`` is asked the loop is stopped (CLI-R26): a look
-    at the board starts nothing new and merges nothing, while an attempt
-    already running runs on to its end. The shared ``loop-stop`` marker is
-    also written, so a ``work --loop`` of any generation running in the
-    foreground obeys the stop at its next boundary too (DEL-R28).
-    """
-    del args
-    state, _ = _loop_run_state()
-    if state == "stopped":
-        print("dev-org stop: the loop is already stopped")  # noqa: T201
-        return 0
-    _set_loop_run_state("stopped")
-    _consume_loop_stop_request()
-    write_loop_stop_request()
-    print("dev-org stop: the loop is stopped; nothing new starts and nothing merges")  # noqa: T201
-    print("  an attempt already running runs on to its pull request or its end")  # noqa: T201
-    print("  dev-org start")  # noqa: T201
-    return 0
-
-
-def write_loop_stop_request() -> None:
-    """Write the shared ``loop-stop`` marker naming its author, best-effort (DEL-R28).
-
-    ``dev-org stop`` writes a one-line JSON object whose ``by`` names it, so a
-    loop that stops on the marker can say who asked (t-GH-828); a marker that
-    cannot be written still cannot stop anything, so the failure is swallowed.
-    """
-    with contextlib.suppress(OSError):
-        _write_stop_marker("dev-org stop")
-
-
-def _write_stop_marker(by: str) -> dict[str, object]:
-    """Write the one-line author marker for a loop-wide stop (t-GH-828).
-
-    The loop reads the marker's ``by`` so ``loop.stopping`` can name who asked;
-    the process id, its parent's command, the working directory, and the time
-    capture who ran the command, so a stop that once looked like an engine death
-    is traced to its own command. Returns the payload so a test or entry can
-    inspect it. May raise OSError; callers decide whether to swallow it.
-    """
-    payload = {
-        "by": by,
-        "pid": os.getpid(),
-        "ppid_cmd": _parent_command(),
-        "cwd": str(pathlib.Path.cwd()),
-        "at": datetime.now(UTC).isoformat(),
-    }
-    STOP_MARKER.parent.mkdir(parents=True, exist_ok=True)
-    STOP_MARKER.write_text(json.dumps(payload) + "\n", encoding="utf-8")
-    return payload
-
-
-def _parent_command() -> str | None:
-    """The command of the requesting process's parent, best-effort.
-
-    ``/proc/<ppid>/comm`` names the parent's command on Linux when readable, so
-    the marker records whether the stay came from the operator's shell, a
-    delivery folder, or something else. Unreadable elsewhere yields None.
-    """
-    ppid = os.getppid()
-    try:
-        return pathlib.Path(f"/proc/{ppid}/comm").read_text(encoding="utf-8").strip()
-    except OSError:
-        return None
-
-
-def _consume_loop_stop_request() -> None:
-    """Remove the loop-stop marker, best-effort (DEL-R28)."""
-    with contextlib.suppress(OSError):
-        STOP_MARKER.unlink()
-
-
 #: The default OpenCode version ``dev-org update`` upgrades to, and the
 #: ``--version`` that pins or rolls back to a named version. The engine is
 #: upgraded only while dev-org is stopped, so an upgrade never lands under a

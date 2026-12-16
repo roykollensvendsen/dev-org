@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, service
+from dev_org import cli_shell, cli_view, loop_control, service
 from dev_org.commands import health as _health
 from dev_org.core import board as board_core
 from dev_org.core.tmux_views import ViewLoop, in_place_frame, render_overview
@@ -82,7 +82,7 @@ def _loop_state(*, board_ok: bool) -> cli_view.Loop:
     """
     if not board_ok:
         return cli_view.Loop(state="paused", at=_now(), cause="the board cannot be reached")
-    if service.STOP_MARKER.exists():
+    if loop_control.STOP_MARKER.exists():
         return cli_view.Loop(state="stopped", at=_now())
     return cli_view.Loop(state="running")
 
