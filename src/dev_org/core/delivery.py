@@ -40,7 +40,15 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
-from dev_org.core import aborted_work, draft_end, draft_retry, keep, live_sessions, retry_failures
+from dev_org.core import (
+    aborted_work,
+    closing_words,
+    draft_end,
+    draft_retry,
+    keep,
+    live_sessions,
+    retry_failures,
+)
 from dev_org.core import fetch_retry as fr
 from dev_org.core import processes as proc
 from dev_org.core.actual_files import record as record_actual_files
@@ -3350,12 +3358,8 @@ class DeliveryRunner:
         parts.extend(
             self._details_part(number=number, branch=branch, verified_head=verified_head, budget_s=budget_s)
         )
-        if outcome.complete:
-            # RULE: a self-delivered PR body always ends with its Closes line
-            parts.append(f"Closes #{number}")
-        else:
-            parts.append(_part_of_line(external_id))
-        return "\n".join(parts).rstrip()
+        # RULE: a self-delivered PR body always ends with its Closes line
+        return closing_words.finish_body(parts, number, complete=outcome.complete)
 
     def _intent_part(self, *, report: EngineReport | None, title: str) -> list[str]:
         """The ``## Intent`` part: the engine's report words, or the title.
@@ -4468,18 +4472,7 @@ def _checked_text(verification: dict[str, object], verified_head: str) -> str:
     return "\n".join(lines)
 
 
-def _part_of_line(external_id: str) -> str:
-    """The last line of a body that does not close its issue (GIT-R16).
-
-    A draft that ended "it does not close" would still close the issue on
-    merge, because GitHub ignores the "not"; the ``Part of`` form carries
-    no closing word at all.
-    """
-    number = external_id.removeprefix("GH-").removeprefix("#")
-    # The pull request rules accept the line only as it stands: "Part of #N"
-    # and nothing after it. With ", which stays open." added, every draft was
-    # refused from 13 December, when dev-org began checking its own bodies.
-    return f"This change does not finish the issue, which stays open.\n\nPart of #{number}"
+_part_of_line = closing_words.part_of_line  # the draft's last line (GIT-R16)
 
 
 def _added_ranges(diff: str) -> list[tuple[int, int]]:
