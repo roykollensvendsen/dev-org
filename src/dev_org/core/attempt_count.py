@@ -9,8 +9,14 @@ reads ``attempt 2 follows, 1 of 3 failed``.
 
 from __future__ import annotations
 
+import pathlib
+from typing import TYPE_CHECKING
+
 from dev_org.core.draft_end import FAILURE_LIMIT
 from dev_org.core.step_ins import STOP_REASON
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 #: The end reasons that are not failures: the attempt was stopped on purpose.
 UNCOUNTED_REASONS = frozenset({STOP_REASON, "stopped"})
@@ -36,4 +42,58 @@ def follow_line(failed: int) -> str:
     return f"attempt {failed + 1} follows, {failed} of {FAILURE_LIMIT} failed"
 
 
-__all__ = ["UNCOUNTED_REASONS", "counts_as_failure", "failures_after", "follow_line", "limit_reached"]
+# The ledger (issue #1139): one small file per issue holds the failed attempts
+# since its last success, so every attempt on the issue, in any run, reads the
+# same number. ``loop.picked``, ``pr.opened`` and ``delivery.ended`` all name
+# ``attempt_number``, and the three-failures close of issue #1108 reads it too.
+
+
+def ledger_dir(git: Callable[..., str]) -> pathlib.Path:
+    """The ledger folder, beside the repository's own git data like the draft streak."""
+    common = pathlib.Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    return common / "dev-org-retry"
+
+
+def _ledger_file(folder: pathlib.Path, issue: str) -> pathlib.Path:
+    return folder / f"issue-{issue.replace('/', '__')}.attempts"
+
+
+def failed_since_success(folder: pathlib.Path, issue: str) -> int:
+    """The failed attempts on ``issue`` since its last success, or none."""
+    try:
+        return max(int(_ledger_file(folder, issue).read_text().strip()), 0)
+    except OSError, ValueError:
+        return 0
+
+
+def attempt_number(folder: pathlib.Path, issue: str) -> int:
+    """The number of the attempt about to start: every failure since success, plus one."""
+    return failed_since_success(folder, issue) + 1
+
+
+def record_end(folder: pathlib.Path, issue: str, *, failed: bool) -> int:
+    """Count one ended attempt; a success starts the count again. Returns the failures."""
+    count = failed_since_success(folder, issue) + 1 if failed else 0
+    path = _ledger_file(folder, issue)
+    try:
+        if count:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"{count}\n")
+        else:
+            path.unlink(missing_ok=True)
+    except OSError:
+        pass  # a ledger that cannot be written never changes the delivery
+    return count
+
+
+__all__ = [
+    "UNCOUNTED_REASONS",
+    "attempt_number",
+    "counts_as_failure",
+    "failed_since_success",
+    "failures_after",
+    "follow_line",
+    "ledger_dir",
+    "limit_reached",
+    "record_end",
+]

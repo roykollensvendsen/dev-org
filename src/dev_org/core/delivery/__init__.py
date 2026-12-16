@@ -40,7 +40,16 @@ from functools import partial
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
-from dev_org.core import aborted_work, draft_body, draft_end, draft_retry, keep, live_sessions, retry_failures
+from dev_org.core import (
+    aborted_work,
+    attempt_count,
+    draft_body,
+    draft_end,
+    draft_retry,
+    keep,
+    live_sessions,
+    retry_failures,
+)
 from dev_org.core import fetch_retry as fr
 from dev_org.core import processes as proc
 from dev_org.core.actual_files import record as record_actual_files
@@ -1016,6 +1025,9 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             payload["draft_released"] = bool(self._draft_released)
             payload["draft_kept"] = bool(self._draft_kept)
             payload |= self._ended_facts
+        if (folder := self._attempt_ledger()) is not None:  # a ready PR resets the attempt ledger (#1139)
+            failed = attempt_count.counts_as_failure(reason) and (pr is None or draft)
+            attempt_count.record_end(folder, external_id, failed=failed)
         self._emit(
             {
                 "event_type": "delivery.ended",
@@ -1029,33 +1041,21 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         )
 
     def _count_prior_attempts(self, external_id: str, *, branch: str) -> int:
-        """How many prior attempts this issue's delivery has made, or one.
+        """The attempt's number: every failed attempt on the issue since its last success, plus one.
 
-        The attempt number ``delivery.ended`` and the loop read comes from
-        the work an earlier attempt left behind: the ``kept/<base>-*``
-        branches the conflict path keeps and the ``dev-org preserved`` stashes
-        of aborted attempts (t-GH-852). When the runner cannot count them (a
-        test double, a workspace not yet set up), the count defaults to one,
-        so the event always carries a number.
+        Read from the attempt ledger (issue #1139), so a kept draft's retries count up;
+        when the runner cannot read it (a test double without git), the number is one.
         """
-        base = branch.removeprefix("devorg/")
-        count = 0
+        del branch  # the ledger is keyed by issue, so every branch of it counts
+        folder = self._attempt_ledger()
+        return attempt_count.attempt_number(folder, external_id) if folder is not None else 1
+
+    def _attempt_ledger(self) -> pathlib.Path | None:
+        """The attempt ledger's folder, or None when git cannot name it."""
         try:
-            kept = self._git("branch", "--list", f"kept/{base}-*").strip()
-        except Exception:  # noqa: BLE001 - a count that fails is a count of one
-            kept = ""
-        for _line in kept.splitlines():
-            if _line.strip():
-                count += 1
-        try:
-            stash = self._git("stash", "list").strip()
-        except Exception:  # noqa: BLE001 - a count that fails is a count of one
-            stash = ""
-        marker = f"dev-org preserved {external_id}"
-        for line in stash.splitlines():
-            if marker in line:
-                count += 1
-        return max(count + 1, 1)
+            return attempt_count.ledger_dir(self._git)
+        except Exception:  # noqa: BLE001 - no ledger is an attempt numbered one
+            return None
 
     def _record_session_usage(self, *, task: Task, attempt: Attempt, external_id: str) -> None:
         """Journal one ``session.usage`` record for the session that just ended.
@@ -1528,7 +1528,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         )
         # A partial draft is tagged and closed (t-GH-488); a failed one stays open (issues #942, #945).
         kept = draft and draft_retry.stays_open(outcome.kind)
-        ended = kept and draft_end.third_failure(self._git, branch, continued=bool(self._continued_pr))
+        ended = kept and attempt_count.limit_reached(self._attempt_number)  # third failure since success
         if kept and not ended:
             self._draft_kept = True
             ids = (task.id, attempt.id, external_id)
