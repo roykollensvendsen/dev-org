@@ -43,6 +43,7 @@ from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnkn
 from dev_org.core import aborted_work, draft_end, draft_retry, keep, live_sessions, retry_failures
 from dev_org.core import fetch_retry as fr
 from dev_org.core import processes as proc
+from dev_org.core.actual_files import record as record_actual_files
 from dev_org.core.branches import SLUG_LIMIT, is_delivery_branch
 from dev_org.core.comments import render_done_comment
 from dev_org.core.doc_criteria import with_doc_evidence
@@ -1521,10 +1522,9 @@ class DeliveryRunner:
             draft=draft,
             labels=tuple(labels),
         )
-        # The delivery's pull request is observable the moment it opens: one ``pr.opened``
-        # event names the branch and the PR number, so the follow stream can tell the operator
-        # "pick -> work -> PR" in one line (2026-12-10 observation); best-effort like every
-        # delivery event, carrying the attempt's own run identity.
+        record_actual_files(self.gateway, external_id, self._changed_paths(branch))  # issue #544
+        # The PR is observable once open: one ``pr.opened`` event names branch and PR number, so the follow
+        # stream says "pick -> work -> PR" in one line (2026-12-10); best-effort, with the run's identity.
         self._step = "opened"
         self._emit(
             {
