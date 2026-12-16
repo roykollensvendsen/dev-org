@@ -55,6 +55,9 @@ class BoardIssue:
     title: str
     labels: frozenset[str] = frozenset()
     has_open_pr: bool = False
+    #: Whether an open, non-draft pull request holds the issue: finished work
+    #: waiting for review or merge, which no attempt may continue (issue #1116).
+    has_ready_pr: bool = False
     has_branch: bool = False
     body: str = ""
     #: Issue number -> ``open``, ``completed`` or ``not_planned``, for the
@@ -142,6 +145,29 @@ def issues_held_by_open_prs(
             held.add(number)
         held |= closed_by_body(str(pr.get("body") or ""))
     return frozenset(held)
+
+
+def issues_held_by_ready_prs(
+    prs: collections.abc.Iterable[collections.abc.Mapping[str, object]],
+    *,
+    branch_issue: collections.abc.Callable[[str], str],
+) -> frozenset[str]:
+    """Every issue an open, non-draft pull request holds by branch or body (issue #1116)."""
+    ready = [pr for pr in prs if not pr.get("isDraft")]
+    return issues_held_by_open_prs(ready, branch_issue=branch_issue)
+
+
+def pr_claims(
+    prs: collections.abc.Iterable[collections.abc.Mapping[str, object]],
+    *,
+    branch_issue: collections.abc.Callable[[str], str],
+) -> tuple[frozenset[str], frozenset[str]]:
+    """The issues held by any open pull request, and those held by a ready one."""
+    listed = list(prs)
+    return (
+        issues_held_by_open_prs(listed, branch_issue=branch_issue),
+        issues_held_by_ready_prs(listed, branch_issue=branch_issue),
+    )
 
 
 def _kept_for_retry(pr: collections.abc.Mapping[str, object]) -> bool:
@@ -651,10 +677,14 @@ def _advanceable_holder(
     through a bare branch has no PR to push to merge and so no live path the
     loop can advance; such a hold is a blockage, not a continuation. Among
     the advanceable holders the first by pick order wins, so the work routes
-    to the most important holder's draft (t-GH-574 AC2).
+    to the most important holder's draft (t-GH-574 AC2). A ready PR is
+    finished work, never a draft to continue: on 16 December this routing
+    picked issue #1110 for its ready PR #1112 and restarted it (issue #1116).
     """
     wanted = set(holding)
-    holders = [peer for peer in peers if peer.external_id in wanted and peer.has_open_pr]
+    holders = [
+        peer for peer in peers if peer.external_id in wanted and peer.has_open_pr and not peer.has_ready_pr
+    ]
     return min(holders, key=_pick_key, default=None) if holders else None
 
 
@@ -712,10 +742,12 @@ __all__ = [
     "held_reason",
     "inherited_priorities",
     "issues_held_by_open_prs",
+    "issues_held_by_ready_prs",
     "lane_files",
     "open_dependencies",
     "overlap_partners",
     "pick",
+    "pr_claims",
     "priority_of",
     "read_slice",
     "ready_reasons",
