@@ -167,8 +167,10 @@ def test_a_read_of_the_operators_folder_fails_the_suite_by_name(
 ) -> None:
     """A child suite whose one test reads an operator file fails on that read.
 
-    The child is written under ``tests/`` so the conftest applies to it, and
-    removed again afterwards, so a clean checkout stays clean. It points the
+    The child is written into the test's own temporary folder, never under
+    ``tests/``, because a nested check in another worker walks the tree and
+    fails on a stray file (t-GH-1122). The project's conftest is loaded as a
+    plugin, with the tests folder on the import path. The child points the
     operator folders at a stand-in so it never reads the real ones, and the
     failure must name both the child test and the file it read (DEL-R62).
     """
@@ -181,19 +183,28 @@ def test_a_read_of_the_operators_folder_fails_the_suite_by_name(
         "    monkeypatch.setattr(conftest, 'OPERATOR_FOLDERS', (str(stand_in),))",
         "    assert settings.read_text(encoding='utf-8') == 'merge = true\\n'",
     ]
-    child = Path(__file__).resolve().parent / f"_operator_read_proof_{uuid.uuid4().hex}_tmp.py"
+    tests = Path(__file__).resolve().parent
+    suite = tmp_path / "child-suite"
+    suite.mkdir()
+    child = suite / f"_operator_read_proof_{uuid.uuid4().hex}_tmp.py"
     settings = _write_a_settings_file(tmp_path / "operator-read-stand-in")
     child.write_text("\n".join(reader).replace("__CONFIG__", str(settings.parent)), encoding="utf-8")
-    try:
-        done = subprocess.run(
-            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:randomly", str(child)],
-            cwd=Path(__file__).resolve().parent.parent,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    finally:
-        child.unlink(missing_ok=True)  # standalone, so unlink (not rmdir) is enough
+    path = os.pathsep.join(p for p in (str(tests), os.environ.get("PYTHONPATH", "")) if p)
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            *("-p", "no:cacheprovider", "-p", "no:randomly", "-p", "conftest"),
+            *("--rootdir", str(suite), str(child)),
+        ],
+        cwd=suite,
+        env={**os.environ, "PYTHONPATH": path},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     report = done.stdout + done.stderr
     assert done.returncode != 0, report
     assert f"{child.name}::test_reads_the_operators_settings read the operator's" in report, report
