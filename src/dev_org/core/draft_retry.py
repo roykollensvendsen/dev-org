@@ -63,23 +63,23 @@ def note_continued(
     *,
     branch: str,
     ids: tuple[str, str, str],
-) -> None:
+) -> str | None:
     """Write ``delivery.continued`` when an open draft already holds ``branch``.
 
     ``ids`` is the task, attempt and issue. The record names the pull request
     and the commit the retry starts from, so the trace says the attempt
-    continued instead of starting again. Nothing is written when there is
-    nothing to continue, or the gateway cannot tell.
+    continued instead of starting again. Returns the pull request continued;
+    None, and nothing written, when there is none or the gateway cannot tell.
     """
     if not isinstance(gateway, OpenPrLookup):
-        return
+        return None
     try:
         pr = gateway.find_pr(branch=branch)
     except OSError, RuntimeError, ValueError:
         # A lookup failure only drops the trace line, never the delivery.
-        return
+        return None
     if not pr:
-        return
+        return None
     head = git("rev-parse", "HEAD").strip()
     task_id, attempt_id, external_id = ids
     payload: dict[str, object] = {"branch": branch, "pr": pr, "from_commit": head, "issue": external_id}
@@ -92,6 +92,7 @@ def note_continued(
             payload=payload,
         )
     )
+    return pr
 
 
 def keep_open(
