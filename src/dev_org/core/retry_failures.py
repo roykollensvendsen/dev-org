@@ -17,6 +17,8 @@ import pathlib
 import re
 from typing import TYPE_CHECKING
 
+from dev_org.core.carry_over import MAX_FAILING_TESTS
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -100,7 +102,10 @@ def prompt(found: list[dict[str, str]]) -> str:
         ),
         "",
     ]
-    lines += [f"- {item['kind']} `{item['name']}`: {item['error']}" for item in found if "name" in item]
+    named = [item for item in found if "name" in item]
+    tests = [item for item in named if item.get("kind") == "test"][:MAX_FAILING_TESTS]
+    shown = [item for item in named if item.get("kind") != "test"] + tests
+    lines += [f"- {item['kind']} `{item['name']}`: {item['error']}" for item in shown]
     return "\n".join(lines) + "\n"
 
 
