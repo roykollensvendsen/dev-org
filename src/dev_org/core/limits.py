@@ -30,7 +30,10 @@ from __future__ import annotations
 import re
 import tomllib
 from dataclasses import dataclass
-from typing import final
+from typing import TYPE_CHECKING, final
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 #: The seven keys of the ``[limits]`` table, in the order the delivery page
 #: lists them. The value each parses to is a duration (seconds) or a count.
@@ -293,3 +296,51 @@ __all__ = [
     "parse_duration",
     "parse_limits",
 ]
+
+
+@final
+@dataclass(frozen=True)
+class Places:
+    """How many deliveries the machine holds, as counted outside the core (issue #352).
+
+    ``count`` is the smallest of the per-resource counts; ``short`` names the
+    resource that set it and ``free`` says how much of that resource is free.
+    The core receives only these counts, never how they were measured.
+    """
+
+    count: int
+    short: str
+    free: str
+
+
+def lanes_for(places: Places | None, running_at_once: int) -> int:
+    """The lanes to run: the smaller of the places and ``running_at_once``, never below one."""
+    if places is None:
+        return max(1, running_at_once)
+    return max(1, min(places.count, running_at_once))
+
+
+def lane_refusal(
+    places: Places | None, named: Mapping[str, object], *, running: int, running_at_once: int
+) -> tuple[str, dict[str, object]] | None:
+    """The event a pick writes when no lane is free, or None when one is.
+
+    ``loop.no_place`` when the machine, not the limit, is what is full: it
+    names the short resource and how much of it is free. ``loop.skipped``
+    when the configured ``running_at_once`` is reached.
+    """
+    if running >= running_at_once:
+        reason = f"the loop already runs {running} deliveries at once (max {running_at_once})"
+        return "loop.skipped", {**named, "reason": reason}
+    if places is not None and running >= lanes_for(places, running_at_once):
+        found = {"resource": places.short, "free": places.free, "places": places.count, "running": running}
+        return "loop.no_place", {**named, **found}
+    return None
+
+
+def lanes_line(places: Places | None, running_at_once: int) -> str:
+    """Name the lane count and what set it, for the loop's start line and ``dev-org flow``."""
+    lanes = lanes_for(places, running_at_once)
+    if places is None or places.count >= running_at_once:
+        return f"{lanes} lane(s), set by running_at_once"
+    return f"{lanes} lane(s), set by {places.short} ({places.free} free)"
