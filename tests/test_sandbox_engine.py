@@ -87,7 +87,8 @@ def test_the_stand_in_delivers_to_a_pull_request_through_the_unchanged_runner(
     result = runner.deliver(external_id="GH-77")
 
     assert (workspace / "docs" / "proof.md").read_text() == "Delivered from a room.\n"
-    assert getattr(result, "pr_url", None) or getattr(result, "pr_number", None) or result
+    assert result
+    assert list(git.prs.values()) == ["PR-1"]
     assert box.live(prefix="") == []
 
 
