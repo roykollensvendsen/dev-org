@@ -56,6 +56,7 @@ from dev_org.core.lifecycle import (
     criterion_evidence,
 )
 from dev_org.core.module_scope import module_brief, refuse_strays
+from dev_org.core.refactor_evidence import is_pure_move
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
@@ -2100,11 +2101,9 @@ class DeliveryRunner:
     ) -> tuple[CriterionEvidence, ...]:
         """One evidence line per criterion of the issue (GIT-R14).
 
-        The criteria are the issue's words, read with the one BOARD-R4
-        parser; an issue naming none has no evidence lines and its outcome
-        rests on the checks alone, as before. Each named test's result is
-        read from the checks' JUnit file, and whether the branch changed a
-        line inside it from the branch's own diff.
+        The criteria are read with the BOARD-R4 parser; with none, the checks
+        alone decide. A test's result comes from the JUnit file; a pure move
+        counts it unchanged, else the branch's diff must change it (issue #1086).
         """
         criteria = parse_slice(str(issue.get("body") or "")).criteria
         if not criteria:
@@ -2117,13 +2116,14 @@ class DeliveryRunner:
         )
         junit = self._read_junit_results()
         evidence: list[CriterionEvidence] = []
+        pure_move = is_pure_move(self._commit_subjects(branch))
         for criterion in criteria:
             named = (report.criteria if report is not None else {}).get(str(criterion.n)) or None
             result: str | None = None
             changed = False
             if named is not None:
                 result = junit_result_for(named.rsplit("::", 1)[-1], junit)
-                changed = self._test_changed_on_branch(branch, named)
+                changed = pure_move or self._test_changed_on_branch(branch, named)
             evidence.append(
                 criterion_evidence(
                     criterion.n,
