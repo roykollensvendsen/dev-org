@@ -21,6 +21,7 @@ from dev_org.core.decisions_carried import (
     decision_lines,
     decisions_reasons,
     missing_decisions,
+    read_epic,
 )
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.split.proposal import SplitPart
@@ -174,3 +175,12 @@ def test_a_split_without_decisions_writes_no_section() -> None:
         when=datetime(2026, 12, 15, tzinfo=UTC),
     )
     assert "## Decisions" not in body
+
+
+def test_a_split_whose_epic_the_board_cannot_read_carries_only_its_own() -> None:
+    def missing(external_id: str) -> dict[str, object]:
+        raise KeyError(int(external_id))
+
+    assert read_epic(missing, 10) is None
+    assert read_epic(missing, None) is None
+    assert carried_decisions("## Decisions\n\n- Own line\n", read_epic(missing, 10)) == ("- Own line",)
