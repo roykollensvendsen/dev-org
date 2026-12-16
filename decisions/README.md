@@ -6,7 +6,7 @@ is not; it is a commit message.
 
 ## The form
 
-Every record is `ADR-DO-NNN-a-short-title.md`, with these sections in
+Every record is `ADR-DEV-NNN-a-short-title.md`, with these sections in
 this order:
 
 | Section | Holds |
@@ -50,11 +50,14 @@ decision nobody writes down.
 | [ADR-DEV-019](ADR-DEV-019-context-profiles.md) | Context profiles: one program, one contract, three scopes (hub/node/session) | Accepted |
 | [ADR-DEV-020](ADR-DEV-020-parallel-delivery-worktrees.md) | Parallel delivery: one git worktree per delivery, independent by file set | Accepted |
 | [ADR-DEV-021](ADR-DEV-021-ci-red-retry-policy-core-contract.md) | The CI red-retry/stuck policy lives in the core as a contract, not in a board adapter | Accepted |
-| [ADR-DEV-023](ADR-DEV-023-delivery-scheduler-kernel-principles.md) | The delivery scheduler borrows the kernel scheduler's principles (work conservation, fresh eligibility, readiness with reasons, classes), not its mechanics | Accepted |
 | [ADR-DEV-022](ADR-DEV-022-risk-classes-from-paths-and-labels.md) | Risk classes are decided from paths and labels, in the core, raise-only, without a human gate | Accepted |
+| [ADR-DEV-023](ADR-DEV-023-delivery-scheduler-kernel-principles.md) | The delivery scheduler borrows the kernel scheduler's principles (work conservation, fresh eligibility, readiness with reasons, classes), not its mechanics | Accepted |
 | [ADR-DEV-024](ADR-DEV-024-rented-machine-sandbox-bundle-transport.md) | Work in a rented machine goes in and out as a git bundle, trust stays on the hub, and a sandbox is not a worker node (amends the remote-node-dispatch record) | Proposed |
 | [ADR-DEV-025](ADR-DEV-025-two-delivery-lanes-in-one-loop.md) | The loop runs two delivery lanes in parallel inside one process, bounded by its file-overlap gate and the durable lease | Accepted |
 | [ADR-DEV-026](ADR-DEV-026-audit-repairs-only-the-mechanically-safe-classes.md) | The audit auto-repairs only the mechanically certain classes and leaves the rest as comments | Accepted |
+| [ADR-DEV-027](ADR-DEV-027-delivery-work-measured-from-the-pr.md) | Delivered work is measured per delivery from the PR, in the loop's caller | Accepted |
+| [ADR-DEV-028](ADR-DEV-028-restart-and-update-as-proven-commands.md) | Restart and update dev-org's engine as proven commands | Proposed |
+| [ADR-DEV-029](ADR-DEV-029-propose-split-offered-once.md) | dev-org offers a split itself, once, never again after the operator keeps it whole | Accepted |
 | [ADR-DEV-030](ADR-DEV-030-project-hubs-under-a-parent-org.md) | One hub per project under a small parent, places the owner chooses, moving at four levels, and one core behind thin interfaces (amends ADR-DEV-024) | Proposed |
 | [ADR-DEV-031](ADR-DEV-031-shorten-a-long-title-instead-of-splitting.md) | An over-long title is shortened through an engine seam, and split only when the engine cannot | Accepted |
 | [ADR-DEV-032](ADR-DEV-032-stale-partial-draft-release-bound.md) | A stale partial draft is released after a no-advancement bound | Accepted |
@@ -62,6 +65,9 @@ decision nobody writes down.
 | [ADR-DEV-034](ADR-DEV-034-pinned-known-good-delivery.md) | Deliveries run a pinned known-good dev-org, adopted only after a green trial delivery | Accepted |
 | [ADR-DEV-035](ADR-DEV-035-complexity-falls-never-rises.md) | Complexity and file length may fall but never rise, held by a recorded baseline | Accepted |
 | [ADR-DEV-036](ADR-DEV-036-modules-own-their-folder.md) | A module owns its folder (code, tests, specification, agent file), and an agent works inside one | Accepted |
+| [ADR-DEV-037](ADR-DEV-037-remote-node-dispatch.md) | Remote-node dispatch is an engine concern, not a new lease (was ADR-DEV-018) | Accepted |
+| [ADR-DEV-038](ADR-DEV-038-interference-gate-one-way.md) | The interference gate is one-way: ownership decides, declarations never block (was ADR-DEV-022) | Accepted |
+| [ADR-DEV-039](ADR-DEV-039-engine-platform-key-from-settings.md) | The delivery engine authenticates with the settings' platform key, never an ambient one (was ADR-DEV-025) | Accepted |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing
