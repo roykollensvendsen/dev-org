@@ -94,6 +94,18 @@ def test_a_second_fall_comments_on_the_open_lesson() -> None:
     assert [number for number, _ in board.comments] == [str(board.issues[0]["external_id"])]
 
 
+def test_a_fall_with_an_open_and_a_new_kind_files_only_the_new_one() -> None:
+    board, started = _Board(), list[str]()
+    board.issues.append({"external_id": "1990", "body": "<!-- dev-org:flow-lesson kind=same-test-fails -->"})
+    records = _fall(NOW, f"checks failed: FAILED {TEST}; the credential guard refused a command")
+    result = _response(records, board, started).on_event(DROPPED, {}, NOW)
+    assert result is not None
+    assert result.commented == {"same-test-fails": "1990"}
+    assert list(result.filed) == ["guard-ended-delivery"]
+    assert len(board.issues) == 2
+    assert [number for number, _ in board.comments] == ["1990"]
+
+
 def test_an_unexplained_fall_starts_one_investigation() -> None:
     board, started = _Board(), list[str]()
     records = _fall(NOW, "Issue is only partly done")
