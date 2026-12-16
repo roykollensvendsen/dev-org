@@ -193,6 +193,11 @@ def loop_draining_path(root: Path | str | None = None) -> Path:
     return _root(root) / "loop-draining"
 
 
+def claims_dir(root: Path | str | None = None) -> Path:
+    """The folder of attempt claims: which live attempt holds which issue (issue #1178)."""
+    return _root(root) / "claims"
+
+
 def log_dir(root: Path | str | None = None) -> Path:
     """The folder of the log's own files: the kept events while the store is down (LOG-R2)."""
     return _root(root) / "log"
