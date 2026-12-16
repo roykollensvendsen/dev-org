@@ -425,10 +425,6 @@ class GitHubAdapter(GitHubCiMixin):
                 return {"number": pr.get("number"), "draft": pr.get("draft"), "labels": pr.get("labels")}
         return None
 
-    def mark_pr_ready(self, pr: str) -> None:
-        """Take a draft pull request out of draft (a ``finish`` proposal)."""
-        self._api("PATCH", f"/repos/{self.repo}/pulls/{pr}", body={"draft": False})
-
     def remove_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
         """Remove the named labels from a pull request, one call each (GIT-R20).
 

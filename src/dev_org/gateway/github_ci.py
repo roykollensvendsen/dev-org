@@ -14,6 +14,8 @@ import urllib.error
 import urllib.request
 from typing import TYPE_CHECKING, Any
 
+from dev_org.gateway import pr_ready
+
 if TYPE_CHECKING:
     JSON = dict[str, Any]
 
@@ -32,6 +34,7 @@ class GitHubCiMixin:
         host: str
 
         def _api(self, method: str, path: str, *, body: JSON | None = None) -> JSON: ...
+        def _graphql(self, query: str, variables: dict[str, object] | None = None) -> JSON: ...
         def _installation_token(self) -> str: ...
         def _required_check_names(self) -> frozenset[str]: ...
         def _request(
@@ -76,6 +79,10 @@ class GitHubCiMixin:
                 }
             )
         return jobs
+
+    def mark_pr_ready(self, pr: str) -> None:
+        """Take a draft out of draft and confirm GitHub shows it ready (issue #1158)."""
+        pr_ready.mark_ready(self._api, self._graphql, f"/repos/{self.repo}/pulls/{pr}")
 
     def edit_pr_body(self, *, pr: str, body: str) -> None:
         """Replace a pull request's body, so a kept draft shows its latest attempt (issue #1117)."""

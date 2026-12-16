@@ -48,6 +48,7 @@ from dev_org.core.comments import render_done_comment
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.pr_body import PrBodyMixin
 from dev_org.core.doc_criteria import with_doc_evidence
+from dev_org.core.draft_promote import require_ready
 from dev_org.core.engine_error import engine_error_record as error_record
 from dev_org.core.junit_results import junit_result_for
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
@@ -1502,6 +1503,8 @@ class DeliveryRunner(PrBodyMixin):
         )
         record_actual_files(self.gateway, external_id, self._changed_paths(branch))  # issue #544
         draft_body.refresh(self.gateway, pr=pr_number, body=body, draft=draft)  # issue #1117
+        # A passing retry turns its kept draft ready before ``pr.opened``, or ends here (issue #1158).
+        require_ready(self.gateway, None if draft else self._continued_pr and pr_number, body, DeliveryError)
         self._ended_facts = draft_body.ended_facts(verification, outcome) if draft else {}
         # One best-effort ``pr.opened`` names branch and PR: "pick -> work -> PR" (2026-12-10).
         self._step = "opened"
@@ -1522,8 +1525,7 @@ class DeliveryRunner(PrBodyMixin):
                 },
             }
         )
-        # A partial draft is tagged and closed, so its issue is picked again (t-GH-488, BH3). A failed
-        # draft stays open for the retry (issue #942) until its third failure in a row (issue #945).
+        # A partial draft is tagged and closed (t-GH-488); a failed one stays open (issues #942, #945).
         kept = draft and draft_retry.stays_open(outcome.kind)
         ended = kept and draft_end.third_failure(self._git, branch, continued=bool(self._continued_pr))
         if kept and not ended:
@@ -1531,9 +1533,7 @@ class DeliveryRunner(PrBodyMixin):
             ids = (task.id, attempt.id, external_id)
             draft_retry.keep_open(self._emit, ids=ids, branch=branch, pr=pr_number, head_sha=verified_head)
             retry_failures.save(self._git, branch, verification)
-        elif not draft and self._continued_pr and isinstance(self.gateway, PrDraftGateway):
-            # A continued draft whose checks now pass is ready for review (issue #944).
-            self.take_out_of_draft(pr=pr_number, outcome=outcome)
+        elif not draft and self._continued_pr:  # turned ready above, before ``pr.opened`` (issue #1158)
             retry_failures.clear(self._git, branch)
         elif draft:
             self._release_partial_if_capable(
