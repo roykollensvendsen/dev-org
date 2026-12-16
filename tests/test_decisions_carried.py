@@ -1,0 +1,127 @@
+"""An epic's decisions travel down to its slices, the brief and the PR (issue #1135).
+
+The case is the real one: epic #780 decided the terminal view is built on
+Textual, and its slice #956 kept the demo's look but dropped "on Textual".
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from dev_org.core.board import BoardIssue
+from dev_org.core.decisions_carried import (
+    carried_decisions,
+    decision_lines,
+    decisions_reasons,
+    missing_decisions,
+)
+from dev_org.core.slice_parser import parse_slice
+from dev_org.core.split.proposal import SplitPart
+from dev_org.core.split.render import render_slice_body
+
+ON_TEXTUAL = "- The terminal view is built on Textual, over the same view models as the JSON (ADR-DEV-030)."
+LOOKS_LIKE_DEMO = "- It looks and behaves like the demo the owner approved."
+
+EPIC_780 = f"""## Why
+
+The owner wants a terminal view.
+
+## Decisions
+
+{ON_TEXTUAL}
+{LOOKS_LIKE_DEMO}
+
+## Acceptance criteria
+
+- [ ] 1. The view shows the board.
+- [ ] 2. The view scrolls.
+"""
+
+# Slice #956 as the split of 15 December wrote it: the demo kept, Textual lost.
+SLICE_956 = f"""Part of epic #780
+
+## Why
+
+Split from #780.
+
+## Acceptance criteria
+
+- [ ] The view shows the board.
+
+## Decisions
+
+{LOOKS_LIKE_DEMO}
+
+## Expected files
+
+- src/dev_org/tui/app.py
+
+## Depends on
+
+- nothing
+"""
+
+
+def _issue(number: str, body: str) -> BoardIssue:
+    return BoardIssue(external_id=number, title=f"#{number}", labels=frozenset(), body=body)
+
+
+def test_ready_check_refuses_956_for_dropping_on_textual() -> None:
+    """The slice that lost "on Textual" is refused, and the reason names the line."""
+    reasons = decisions_reasons(SLICE_956, [_issue("780", EPIC_780)])
+
+    assert len(reasons) == 1
+    assert "epic #780" in reasons[0]
+    assert ON_TEXTUAL in reasons[0]
+    assert LOOKS_LIKE_DEMO not in reasons[0]
+
+
+def test_a_slice_with_every_decision_is_not_refused() -> None:
+    whole = SLICE_956.replace(LOOKS_LIKE_DEMO, f"{ON_TEXTUAL}\n{LOOKS_LIKE_DEMO}")
+    assert decisions_reasons(whole, [_issue("780", EPIC_780)]) == []
+    assert missing_decisions(EPIC_780, whole) == ()
+
+
+def test_an_epic_without_decisions_or_out_of_view_adds_no_reason() -> None:
+    assert decisions_reasons(SLICE_956, [_issue("780", "## Why\n\nNo decisions.\n")]) == []
+    assert decisions_reasons(SLICE_956, []) == []
+    assert decisions_reasons("## Why\n\nNo epic.\n", [_issue("780", EPIC_780)]) == []
+
+
+def test_the_split_copies_the_epics_decisions_unchanged() -> None:
+    """A slice split from an issue of epic #780 carries both lines word for word."""
+    issue_body = "Part of epic #780\n\n## Why\n\nThe view.\n"
+    decisions = carried_decisions(issue_body, {"body": EPIC_780})
+    body = render_slice_body(
+        issue=900,
+        total_criteria=2,
+        epic=780,
+        part=SplitPart(part=1, criteria=(1,), title="The view shows the board"),
+        criteria_texts={1: "1. The view shows the board."},
+        depends_on=(),
+        expected_files=("src/dev_org/tui/app.py",),
+        when=datetime(2026, 12, 15, tzinfo=UTC),
+        decisions=decisions,
+    )
+
+    assert decision_lines(body) == (ON_TEXTUAL, LOOKS_LIKE_DEMO)
+    assert decisions_reasons(body, [_issue("780", EPIC_780)]) == []
+    # The decisions section does not break the slice grammar the loop reads.
+    form = parse_slice(body)
+    assert form.expected_files == ("src/dev_org/tui/app.py",)
+    assert [criterion.text for criterion in form.criteria] == ["1. The view shows the board."]
+
+
+def test_a_split_without_decisions_writes_no_section() -> None:
+    assert carried_decisions("## Why\n\nPlain.\n", None) == ()
+    body = render_slice_body(
+        issue=900,
+        total_criteria=1,
+        epic=None,
+        part=SplitPart(part=1, criteria=(1,), title="t"),
+        criteria_texts={1: "1. One."},
+        depends_on=(),
+        expected_files=("a.py",),
+        when=datetime(2026, 12, 15, tzinfo=UTC),
+    )
+    assert "## Decisions" not in body
