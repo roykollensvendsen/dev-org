@@ -156,3 +156,43 @@ def test_a_failed_draft_does_not_hold_its_own_issue_on_the_board() -> None:
     held = issues_held_by_open_prs(prs, branch_issue=lambda name: name.removeprefix("devorg/").split("-")[0])
 
     assert held == frozenset({"943", "944"})
+
+
+def test_a_continued_draft_is_brought_up_to_date_with_main(tmp_path: pathlib.Path) -> None:
+    """AC1: when main moved, the retry starts from the draft's work rebased onto main."""
+    work = _repo(tmp_path)
+    gateway = _Gateway()
+    engine = _StepEngine()
+
+    def runner() -> DeliveryRunner:
+        return DeliveryRunner(
+            workspace=work,
+            gateway=cast("Any", gateway),
+            engine=cast("Any", engine),
+            engine_budget_s=60,
+            verify_commands=("false",),
+            worktrees_root=tmp_path / "trees",
+        )
+
+    first = runner().deliver(external_id="GH-942")
+    assert first["draft"] is True
+
+    # Someone else lands a change on main while the draft waits.
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "-q", str(tmp_path / "origin.git"), str(other))
+    _git(other, "config", "user.email", "test@dev-org.local")
+    _git(other, "config", "user.name", "dev-org test")
+    (other / "NEWS.md").write_text("News on main.\n")
+    _git(other, "add", ".")
+    _git(other, "commit", "-m", "docs: Add news")
+    _git(other, "push", "-q", "origin", "main")
+
+    second = runner().deliver(external_id="GH-942")
+    start = engine.started_at[1]
+    tree = tmp_path / "trees" / str(first["branch"])
+    main_head = _git(work, "rev-parse", "origin/main").strip()
+    _git(tree, "merge-base", "--is-ancestor", main_head, start)
+    files = _git(tree, "ls-tree", "-r", "--name-only", start)
+    assert "docs/step-1.md" in files  # the first attempt's work is kept
+    assert "NEWS.md" in files  # and main's new change is in
+    assert second["pr"] == first["pr"]
