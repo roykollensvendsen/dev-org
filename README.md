@@ -559,11 +559,11 @@ session) and Esc goes back out, and a key bar names every key. Its surface:
 $ dev-org top --help
 usage: dev-org top [-h]
 
-Follow dev-org in a terminal view: overview, board, issue, session.
+Follow dev-org in a terminal view, on the approved demo's screens.
 
-Enter opens the picked row one level in and Esc goes back out; the path
-stands on the top line and a key bar on every screen names each key and
-the command it runs. Off a terminal it prints the overview once.
+On a terminal it runs the moved screens on the world read from the
+loop's trace, read again every two seconds (issue #1239). Off a
+terminal it prints the overview once.
 
 options:
   -h, --help  show this help message and exit
