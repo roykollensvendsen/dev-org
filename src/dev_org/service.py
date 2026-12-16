@@ -131,6 +131,7 @@ from dev_org.profile import (
     require_hub_dsn,
     resolve_profile,
 )
+from dev_org.providers import engine_factory
 from dev_org.providers.trajrl import PinnedProgram
 from dev_org.reconcilers import (
     BranchWithoutPrReconciler,
@@ -2936,28 +2937,20 @@ def _remote_engine(*, delegate: EngineAdapter, node_id: str) -> EngineAdapter | 
 def _dispatched_engine(
     args: argparse.Namespace, *, delegate: EngineAdapter, node_id: str
 ) -> EngineAdapter | None:
-    """The engine routed to a named remote node, or None with the reason printed.
+    """The engine for the named node, or None with the reason printed.
 
-    Two refusals, neither of which runs the engine locally instead. Remote
-    runs are off until the operator switches them on (issue #292): a rented
-    node costs money, so a switched-off node is refused by name before any
-    transport is built. A switched-on node that cannot be dispatched (no ssh)
-    is a concrete blockage (issue #201). The caller releases its lease.
+    The choice is the one factory's (issue #347); the caller releases its lease.
     """
-    if not _remote_dispatch_enabled():
-        print(  # noqa: T201
-            f"dev-org {_verb(args)}: node {node_id} is switched off; a run on a rented "
-            f"node costs money and stays off until {REMOTE_DISPATCH_SWITCH}=on is set; "
-            "not running locally instead."
-        )
-        return None
-    dispatched = _remote_engine(delegate=delegate, node_id=node_id)
-    if dispatched is None:
-        print(  # noqa: T201
-            f"dev-org {_verb(args)}: node {node_id} is not available for a remote dispatch; "
-            "no ssh transport or no delegated engine; not running locally instead."
-        )
-    return dispatched
+    choice = engine_factory.choose_engine(
+        local=delegate,
+        node_id=node_id,
+        remote_on=_remote_dispatch_enabled(),
+        switch=REMOTE_DISPATCH_SWITCH,
+        build_remote=lambda engine, node: _remote_engine(delegate=engine, node_id=node),
+    )
+    if choice.engine is None:
+        print(f"dev-org {_verb(args)}: {choice.refusal}")  # noqa: T201
+    return choice.engine
 
 
 def _refuse_delivery(labels: tuple[str, ...], refusal: object) -> NoReturn:
@@ -3367,13 +3360,12 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
     # cannot be dispatched (no ssh) makes this a concrete blockage, never a
     # silent local run. claude-code is local-only (refused above), so it never
     # reaches a dispatch.
-    if node_id and node_id != "local":
-        dispatched = _dispatched_engine(args, delegate=engine, node_id=node_id)
-        if dispatched is None:
-            journal.release(claim_key)
-            _journal_delivery_ended(external_id, f"the delivery could not be dispatched to node {node_id}")
-            return 1
-        engine = dispatched
+    dispatched = _dispatched_engine(args, delegate=engine, node_id=node_id or "")
+    if dispatched is None:
+        journal.release(claim_key)
+        _journal_delivery_ended(external_id, f"the delivery could not be dispatched to node {node_id}")
+        return 1
+    engine = dispatched
     # The host project's own documented gates, run on the delivery branch so
     # the PR body's "how verified" is measured, not claimed. dev-org checks
     # itself with its own check command; the runner runs whatever the caller
