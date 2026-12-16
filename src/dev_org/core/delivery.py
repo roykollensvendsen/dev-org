@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
-from dev_org.core import draft_retry, keep, retry_failures
+from dev_org.core import aborted_work, draft_retry, keep, retry_failures
 from dev_org.core import processes as proc
 from dev_org.core.comments import render_done_comment
 from dev_org.core.junit_results import junit_result_for
@@ -967,6 +967,7 @@ class DeliveryRunner:
         self._draft_released = False
         self._draft_kept = False
         self._continued_pr: str | None = None  # the kept draft this attempt continues (issue #942)
+        self._keep_ids: tuple[str, str, str] | None = None  # task, attempt, issue for kept work (t-GH-1103)
 
     def _emit(self, record: dict[str, object]) -> None:
         """Send one trace record to the event sink, best-effort.
@@ -1285,9 +1286,15 @@ class DeliveryRunner:
         # of an earlier aborted attempt is reapplied into the fresh tree after
         # the guard, so the next attempt builds on it instead of starting from
         # origin/main (t-GH-459, the progress requirements).
-        self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)
+        ids = self._keep_ids = (task.id, attempt.id, external_id)
+        try:
+            self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)
+        except DeliveryError as error:  # a stop before the engine starts is journaled too (t-GH-1103)
+            self._emit_delivery_ended(
+                external_id, reason=str(error), step=self._step, pr=None, attempt=attempt
+            )
+            raise
         # A draft kept open for this retry (issue #942) is continued, and the trace says so.
-        ids = (task.id, attempt.id, external_id)
         continued = draft_retry.note_continued(self.gateway, self._git, self._emit, branch=branch, ids=ids)
         self._continued_pr = continued
         # The attempt's ordinal, read after the workspace is ready so the count
@@ -2616,24 +2623,16 @@ class DeliveryRunner:
         return None
 
     def _check_no_aborted_work(self, branch: str) -> None:
-        """Refuse to start a fresh delivery over uncommitted work on the branch.
-
-        An aborted delivery leaves work uncommitted in the tree. Starting a
-        new session over it would silently overwrite or confuse it, so the
-        delivery stops with a concrete message naming the branch and the
-        choice (resume and finish the work, or discard the branch) instead.
-        """
-        status = self._git("status", "--porcelain").strip()
-        if not status:
-            return
-        files = [line.split()[-1] if line.split() else line for line in status.splitlines() if line.strip()]
-        listing = ", ".join(files[:10])
-        message = (
-            f"branch {branch} has uncommitted work from an aborted delivery "
-            f"({listing}); refusing to start a fresh session over it. Resume "
-            "and finish the work, or discard the branch, then retry."
-        )
-        raise DeliveryError(message)
+        """Keep an aborted delivery's uncommitted work aside, then go on (t-GH-1103, aborted_work)."""
+        try:
+            if self.worktrees_root is not None and self._active_worktree is None:
+                aborted_work.refuse_foreign(self._git, branch=branch)
+            else:
+                aborted_work.keep(
+                    self._git, self._emit, branch=branch, workspace=self.workspace, ids=self._keep_ids
+                )
+        except aborted_work.AbortedWorkError as error:
+            raise DeliveryError(str(error)) from None
 
     def _rebase_onto_main(self, *, branch: str) -> None:
         """Rebase the working branch on the latest main before opening the PR.
