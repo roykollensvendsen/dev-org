@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
+from dev_org.state import pg_schema
 from dev_org.state.models import (
     Attempt,
     CiWaitCondition,
@@ -45,7 +46,7 @@ from dev_org.state.models import (
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from psycopg import Connection, Cursor
+    from psycopg import Connection
 
 #: How old a pending delivery claim must be before a newer run may take it
 #: over. A delivery killed mid-run (a connection drop, a crash) never releases
@@ -56,9 +57,8 @@ if TYPE_CHECKING:
 #: the window; the delivery budget (engine_budget) is far below this.
 _LEASE_TTL_S = 60 * 60  # 1 hour
 
-#: The name of the database-wide lock that schema setup holds, so stores that
-#: open at the same moment set the schema up one at a time (issue #964).
-SCHEMA_SETUP_LOCK = "devorg_schema_setup"
+#: Re-exported: schema setup now lives with the migrations (issue #291).
+SCHEMA_SETUP_LOCK = pg_schema.SCHEMA_SETUP_LOCK
 
 
 class PostgresStore:
@@ -94,134 +94,21 @@ class PostgresStore:
     # -- schema ------------------------------------------------------------
 
     def _ensure_schema(self) -> None:
-        """Create the tables if they do not exist (idempotent), one process at a time.
+        """Bring the database to the baseline schema, one process at a time.
 
-        Without a lock, two processes opening a store in the same second
-        replaced the event trigger's function at once, and one failed with
-        "tuple concurrently updated" (issue #964). The setup now first takes
-        a database-wide lock that its own transaction holds until the commit
-        below (or a rollback), so the second process waits, sets up after
-        the first, and both go on.
+        The numbered migrations and the version table live in ``pg_schema``
+        (issue #291). Opening a store applies only migration 1, as the old
+        start-up did; later migrations wait for an explicit ``migrate``.
         """
-        with self.conn.cursor() as cur:
-            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (SCHEMA_SETUP_LOCK,))
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS devorg_tasks (
-                    id TEXT PRIMARY KEY,
-                    data JSONB NOT NULL,
-                    project_id TEXT NOT NULL,
-                    status TEXT NOT NULL
-                )
-                """
-            )
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS devorg_attempts (
-                    id TEXT PRIMARY KEY,
-                    data JSONB NOT NULL,
-                    task_id TEXT NOT NULL
-                )
-                """
-            )
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS devorg_reservations (
-                    id TEXT PRIMARY KEY,
-                    data JSONB NOT NULL,
-                    attempt_id TEXT NOT NULL
-                )
-                """
-            )
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS devorg_wait_conditions (
-                    id TEXT PRIMARY KEY,
-                    data JSONB NOT NULL,
-                    task_id TEXT NOT NULL
-                )
-                """
-            )
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS devorg_events (
-                    id TEXT PRIMARY KEY,
-                    data JSONB NOT NULL,
-                    task_id TEXT,
-                    seq BIGSERIAL UNIQUE
-                )
-                """
-            )
-            self._ensure_event_append_only(cur)
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS devorg_knowledge_records (
-                    id TEXT PRIMARY KEY,
-                    data JSONB NOT NULL
-                )
-                """
-            )
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS devorg_operations (
-                    operation_key TEXT PRIMARY KEY,
-                    data JSONB NOT NULL
-                )
-                """
-            )
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS devorg_sessions (
-                    id TEXT PRIMARY KEY,
-                    data JSONB NOT NULL,
-                    actor_id TEXT NOT NULL
-                )
-                """
-            )
-        self.conn.commit()
+        pg_schema.ensure_baseline(self.conn)
 
-    # -- append-only guarantee ---------------------------------------------
+    def schema_version(self) -> int:
+        """The highest migration this database has had."""
+        return pg_schema.schema_version(self.conn)
 
-    def _ensure_event_append_only(self, cur: Cursor[Any]) -> None:
-        """Refuse DELETE on devorg_events at the storage layer.
-
-        The event log is an append-only archive (issue #154): an operator
-        must be able to scroll back through everything the organisation did,
-        so history cannot be silently dropped by a stray DELETE (the loss
-        that motivated this guard). A trigger raises on any DELETE, so even
-        a direct ``DELETE FROM devorg_events`` from a shell fails loudly
-        instead of wiping the archive. The sanctioned way to empty the table
-        for a staged restore is ``TRUNCATE`` (which deliberately omits row
-        triggers); the schema created here also installs a NOTICE so the
-        intent is recorded. The trigger is recreated idempotently on every
-        store construction.
-        """
-        cur.execute(
-            """
-            CREATE OR REPLACE FUNCTION devorg_events_deny_delete()
-            RETURNS trigger
-            LANGUAGE plpgsql
-            AS $$
-            BEGIN
-                RAISE EXCEPTION 'devorg_events is append-only: DELETE is refused '
-                    '(issue #154); use TRUNCATE for a staged reset';
-            END;
-            $$
-            """
-        )
-        cur.execute(
-            """
-            DROP TRIGGER IF EXISTS devorg_events_no_delete ON devorg_events
-            """
-        )
-        cur.execute(
-            """
-            CREATE TRIGGER devorg_events_no_delete
-            BEFORE DELETE ON devorg_events
-            FOR EACH STATEMENT
-            EXECUTE FUNCTION devorg_events_deny_delete()
-            """
-        )
+    def migrate(self, *, target: int | None = None) -> int:
+        """Apply the pending numbered migrations, in order; return the version."""
+        return pg_schema.migrate(self.conn, target=target)
 
     # -- atomic state+event writes -----------------------------------------
 
