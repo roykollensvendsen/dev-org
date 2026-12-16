@@ -57,6 +57,11 @@ def _text(svg: str) -> str:
 async def _open(app: Any, view: str, screens: dict[str, Any]) -> None:
     async with app.run_test(size=SIZE) as pilot:
         app.speed = 0
+        # The tab strip's underline glides to a newly chosen tab. Two apps
+        # photographed at different points of that glide differ by a few
+        # characters (main failed so on 16 December), so the comparison
+        # turns animation off and waits for any already scheduled.
+        app.animation_level = "none"
         await pilot.pause()
         if view.startswith("section-"):
             app.action_go(view.removeprefix("section-"))
@@ -72,6 +77,7 @@ async def _open(app: Any, view: str, screens: dict[str, Any]) -> None:
         await pilot.pause()
         await pilot.pause(0.2)
         app.screen.refresh_all()
+        await pilot.wait_for_scheduled_animations()
         await pilot.pause()
         svg = app.export_screenshot(title=f"dev-org top: {view}")
         app.result_text = _text(svg)
