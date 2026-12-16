@@ -25,6 +25,8 @@ a module owns a folder with its code, tests, rules and this file.
 - `dev_org.commands.status` and `dev_org.commands.places`, only to read the
   documents their `--json` prints.
 - `dev_org.state.forms`, only for the folder dev-org keeps its state in.
+- `dev_org.core.flow_hourly`, only its pure counting, so "merged today"
+  is counted exactly as `dev-org flow --hourly` counts it (issue #1239).
 
 Nothing else in dev-org may be imported here: [module.toml](module.toml) lists
 these, and `tests/test_architecture.py` refuses an import it does not name. Nothing outside this folder
