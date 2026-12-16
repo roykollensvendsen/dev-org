@@ -1910,3 +1910,52 @@ def _wait_for_cmdline(pid: int, needle: str, *, limit_s: float = 10.0) -> None:
         time.sleep(0.02)
     msg = f"process {pid} never showed {needle!r} in its command line"
     raise AssertionError(msg)
+
+
+def test_a_test_copy_in_another_folder_never_wins_the_election(tmp_path: pathlib.Path) -> None:
+    """t-GH-1081: a script-shaped process in another folder is not a generation.
+
+    Twice on 15 to 16 December a copy of this script run by the test suite, as
+    ``bash <tmp>/scripts/night-watch.sh``, matched the bare-watch pattern with a
+    newer pid, won the election, and the real watch retired itself. Here a
+    harness starts such a copy, orphaned and in another folder, and still elects
+    itself.
+    """
+    funcs = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
+    copy_dir = tmp_path / "elsewhere" / "scripts"
+    copy_dir.mkdir(parents=True)
+    copy_path = copy_dir / "night-watch.sh"
+    copy_path.write_text("sleep 20\n", encoding="utf-8")
+    home = tmp_path / "home"
+    (home / "scripts").mkdir(parents=True)
+    harness_path = home / "scripts" / "night-watch.sh"
+    out_file = tmp_path / "cycler-out.txt"
+    harness_path.write_text(
+        f"set -u\n{funcs}\n"
+        f'LOG="{tmp_path / "r.log"}"\n'
+        "WATCH_PID=$$\n"
+        f'( (cd "{copy_dir.parent}" && exec bash "{copy_path}") & )\n'
+        "sleep 1\n"
+        f'echo "SELF=[$$] CYCLER=[$(the_cycler_pid)]" > "{out_file}"\n',
+        encoding="utf-8",
+    )
+    env = dict(os.environ)
+    env["NIGHT_WATCH_PATTERN"] = (
+        "^bash " + re.escape(str(copy_path)) + "$|^bash " + re.escape(str(harness_path)) + "$"
+    )
+    try:
+        subprocess.run(
+            ["bash", str(harness_path)],
+            cwd=home,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+            env=env,
+        )
+        out = out_file.read_text(encoding="utf-8")
+        self_pid = out.split("[", 1)[1].split("]", 1)[0]
+        cycler = out.split("CYCLER=[", 1)[1].split("]", 1)[0]
+        assert cycler == self_pid, out
+    finally:
+        subprocess.run(["pkill", "-f", f"^bash {copy_path}$"], check=False)
