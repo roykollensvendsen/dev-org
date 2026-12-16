@@ -64,6 +64,7 @@ VIEWS: dict[str, View] = {
         View("issue", "show", takes_issue=True),
         View("needs", "needs"),
         View("places", "places"),
+        View("diagnose", "diagnose"),
     )
 }
 
