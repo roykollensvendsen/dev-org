@@ -13,7 +13,7 @@ from dev_org.commands import evidence_split, flow_lessons
 from dev_org.core import flow_rate, loop_handover, restart_handoff
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.limits import LimitsError, lanes_line
-from dev_org.runtime.capacity import machine_places
+from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -244,7 +244,9 @@ def work(args: argparse.Namespace) -> int:
         service.CONFIG_DIR / "follow.jsonl",
     )
 
-    places = machine_places(forms.work_dir())
+    in_flight = InFlight()  # a running delivery's room is added back to the count (issue #1102)
+    deliver = in_flight.wrap(deliver)
+    places = machine_places(forms.work_dir(), loop_limits, in_flight.count)
     loop = service.BoardLoop(
         places=places,
         fetch=fetch,
