@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
 import time
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
 
+from dev_org.agents.brief import SESSION_GOAL_RULE
+from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.stop_guard import StopGuard, budget_seconds, criteria_numbers
+from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
     from pathlib import Path
 
 MANDATE = """## Acceptance criteria
@@ -105,3 +110,68 @@ def test_the_guard_reads_criteria_and_time_from_the_mandate_and_budget(tmp_path:
     guard = StopGuard.for_delivery(mandate=MANDATE, budget="soon", workspace=str(tmp_path), head=_Heads())
     assert guard.block_reason() is None
     assert list(guard.hooks()) == ["Stop"]
+
+
+class _Client:
+    """A stand-in SDK client that only records the options it was given."""
+
+    seen: ClassVar[list[object]] = []
+
+    def __init__(self, options: object) -> None:
+        self.seen.append(options)
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+    async def query(self, prompt: str) -> None:
+        del prompt
+
+    async def receive_response(self) -> AsyncIterator[object]:
+        nothing: list[object] = []
+        for message in nothing:
+            yield message
+
+
+def test_the_claude_code_delivery_runs_with_the_stop_hook(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(tmp_path),
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        ],
+        check=True,
+    )
+    _report(tmp_path, {})
+    adapter = ClaudeCodeAdapter(client_factory=_Client)
+    task = Task(
+        id="t-GH-1", organization_id="o", project_id="p", external_id="GH-1", title="T", priority="P2"
+    )
+    attempt = Attempt(id="a-1", task_id="t-GH-1")
+    adapter.deliver_issue(task, attempt, MANDATE, "1289s", str(tmp_path))
+    hooks = getattr(_Client.seen[-1], "hooks", None)
+    assert hooks is not None
+    assert list(hooks) == ["Stop"]
+    assert adapter.stop_guard is not None
+    assert adapter.stop_guard.criteria == ["1", "2", "3"]
+
+
+def test_the_brief_asks_for_a_task_list_per_criterion_and_the_whole_issue() -> None:
+    directive = ClaudeCodeAdapter().delivery_directive()
+    assert SESSION_GOAL_RULE in directive
+    assert "task list" in directive
+    assert "one item per acceptance criterion" in directive
+    assert "whole issue is the goal of this session" in directive
+    assert "Commit each step yourself" in directive

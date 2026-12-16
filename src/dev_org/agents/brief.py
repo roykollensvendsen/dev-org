@@ -37,6 +37,14 @@ EDITING_RULE: Final = (
     "another form to reach a credential; a second refusal ends the delivery."
 )
 
+#: On 16 December Claude Code ended its sessions after one step with most of the
+#: budget left, and the issue became a draft (issue #1145).
+SESSION_GOAL_RULE: Final = (
+    "Start by writing a task list with your own task tool, one item per "
+    "acceptance criterion. The whole issue is the goal of this session, not "
+    "its first step: work in small logical steps towards every criterion."
+)
+
 MECHANICAL_FAULTS_RULE: Final = (
     f"Keep every commit subject, type included, at most {SUBJECT_LIMIT} "
     "characters long. Never stage a tool's cache folder: "

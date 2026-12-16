@@ -41,10 +41,11 @@ from claude_agent_sdk import (
     get_session_messages,
 )
 
-from dev_org.agents.brief import MECHANICAL_FAULTS_RULE
+from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE
 from dev_org.agents.claude_stderr import StderrTail
 from dev_org.agents.credential_guard import RefusalCounter
 from dev_org.agents.protocol import Capabilities, EngineError
+from dev_org.agents.stop_guard import StopGuard
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE, is_whole_suite_run
 from dev_org.state.models import Event
 
@@ -189,6 +190,7 @@ class ClaudeCodeAdapter:
         self._now = now if now is not None else lambda: datetime.now(UTC)
         self.trace_path = trace_path
         self.refusals = RefusalCounter(self._reads_credential, trace_path=trace_path)
+        self.stop_guard: StopGuard | None = None  # set per delivery (issue #1145)
 
     # -- capability report ----------------------------------------------
 
@@ -390,6 +392,9 @@ class ClaudeCodeAdapter:
         self.refusals = RefusalCounter(  # one count per delivery (t-GH-1144)
             self._reads_credential, trace_path=self.trace_path, task_id=task.id, attempt_id=attempt.id
         )
+        self.stop_guard = StopGuard.for_delivery(
+            mandate=mandate, budget=budget, workspace=workspace, head=self._delivery_head
+        )
         prior, transcript = attempt.engine_session_id, None
         prompt = self._delivery_prompt(task=task, mandate=mandate, budget=budget, workspace=workspace)
         if prior is not None:  # a used id is resumed, never restarted (t-GH-1066)
@@ -480,6 +485,7 @@ class ClaudeCodeAdapter:
             setting_sources=["user", "project", "local"],
             can_use_tool=self._can_use_tool,
             stderr=self.stderr_tail.keep,
+            hooks=self.stop_guard.hooks() if self.stop_guard else None,  # issue #1145
         )
 
     def _delivery_prompt(self, *, task: Task, mandate: str, budget: str, workspace: str) -> str:
@@ -499,7 +505,7 @@ class ClaudeCodeAdapter:
         contract for the PR body and stays untracked.
         """
         return (
-            "\n\nWork in small logical steps and commit each one yourself with "
+            f"\n\n{SESSION_GOAL_RULE} Commit each step yourself with "
             "`git commit`, following this repository's commit convention "
             "(AGENTS.md, scripts/readable.py): start with a type (feat:/fix:/"
             "docs:/test:/refactor:), then an intent-first subject in English "
