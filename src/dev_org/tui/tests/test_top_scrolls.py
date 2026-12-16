@@ -9,11 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import pathlib
-from collections.abc import Awaitable, Callable
 from typing import Any
 
-import pytest
-from textual.pilot import Pilot
 from textual.widgets import DataTable, TabbedContent
 
 from dev_org.tui import detail, screens, sections
@@ -40,11 +37,20 @@ def _visible(table: DataTable[Any]) -> bool:
     return top <= table.cursor_row < top + height
 
 
-Steps = Callable[[Pilot[Any]], Awaitable[None]]
+# One run of the view walks every scrolling key in turn: starting a fresh
+# view for each key pushed the view's own tests past their one-minute limit.
+WALK: list[tuple[tuple[str, ...], int]] = [
+    (("down",) * (ROWS - 1), ROWS - 1),
+    (("home",), 0),
+    (("end",), ROWS - 1),
+    (("up",), ROWS - 2),
+    (("pageup",) * 10, 0),
+    (("pagedown",) * 10, ROWS - 1),
+]
 
 
-def _run(steps: Steps) -> tuple[int, bool, float, str]:
-    async def go() -> tuple[int, bool, float, str]:
+def _walk() -> tuple[list[tuple[tuple[str, ...], int, bool, float]], str]:
+    async def go() -> tuple[list[tuple[tuple[str, ...], int, bool, float]], str]:
         app: Any = DevOrgTop(_world())
         async with app.run_test(size=SIZE) as pilot:
             app.speed = 0
@@ -57,60 +63,30 @@ def _run(steps: Steps) -> tuple[int, bool, float, str]:
             table = app.screen.query_one("#board_t", DataTable)
             assert table.has_focus
             assert table.row_count == ROWS
-            await steps(pilot)
-            await pilot.pause()
-            app.screen.refresh_all()  # the screen redraws every second; the cursor must stay put
-            await pilot.pause()
             footer = " ".join(
                 f"{b.binding.key_display or b.binding.key} {b.binding.description}"
                 for b in app.screen.active_bindings.values()
                 if b.binding.show
             )
-            return table.cursor_row, _visible(table), table.scroll_y, footer
+            seen = []
+            for keys, _ in WALK:
+                await pilot.press(*keys)
+                await pilot.pause()
+                app.screen.refresh_all()  # the screen redraws every second; the cursor must stay put
+                await pilot.pause()
+                seen.append((keys, table.cursor_row, _visible(table), table.scroll_y))
+            return seen, footer
 
     return asyncio.run(go())
 
 
-def _keys(*keys: str, times: int = 1) -> Steps:
-    async def press(pilot: Pilot[Any]) -> None:
-        for _ in range(times):
-            await pilot.press(*keys)
-
-    return press
-
-
-def test_down_reaches_row_60() -> None:
-    row, shown, scrolled, _ = _run(_keys("down", times=ROWS - 1))
-    assert row == ROWS - 1
-    assert shown
-    assert scrolled > 0
-
-
-def test_end_reaches_row_60() -> None:
-    row, shown, scrolled, _ = _run(_keys("end"))
-    assert row == ROWS - 1
-    assert shown
-    assert scrolled > 0
-
-
-def test_page_down_reaches_row_60() -> None:
-    row, shown, _, _ = _run(_keys("pagedown", times=10))
-    assert row == ROWS - 1
-    assert shown
-
-
-@pytest.mark.parametrize(
-    ("back", "expected"),
-    [(("home",), 0), (("up",), ROWS - 2), (("pageup",) * 10, 0)],
-)
-def test_up_page_up_and_home_come_back(back: tuple[str, ...], expected: int) -> None:
-    row, shown, _, _ = _run(_keys("end", *back))
-    assert row == expected
-    assert shown
-
-
-def test_the_key_bar_names_the_scrolling_keys() -> None:
-    _, _, _, footer = _run(_keys())
+def test_scrolling_keys_reach_row_60_come_back_and_show_in_the_key_bar() -> None:
+    seen, footer = _walk()
+    for (keys, row, shown, scrolled), (_, expected) in zip(seen, WALK, strict=True):
+        assert row == expected, keys
+        assert shown, keys
+        if expected == ROWS - 1:
+            assert scrolled > 0, keys
     assert "↑↓ row" in footer
     assert "PgUp/PgDn screen" in footer
     assert "Home/End first/last" in footer
