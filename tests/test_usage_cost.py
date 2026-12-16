@@ -9,7 +9,7 @@ its model with where that price came from -- and ``dev-org show`` gives the
 issue's cost summed over every attempt and phase, failed ones included, with
 ``unknown`` where tokens or price are missing.
 
-The runner (``core/delivery.py``) journals the record from the engine's own
+The runner (``core/delivery/``) journals the record from the engine's own
 report through the adapter contract (``agents/protocol.py``), so it never
 knows how a specific engine reports usage; the stand-in engine here is the
 honest reporting engine, while a real ACP engine fills the same slots from
