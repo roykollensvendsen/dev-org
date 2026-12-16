@@ -43,6 +43,7 @@ from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnkn
 from dev_org.core import aborted_work, draft_end, draft_retry, keep, retry_failures
 from dev_org.core import processes as proc
 from dev_org.core.comments import render_done_comment
+from dev_org.core.doc_criteria import with_doc_evidence
 from dev_org.core.junit_results import junit_result_for
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
@@ -2123,18 +2124,17 @@ class DeliveryRunner:
             if named is not None:
                 result = junit_result_for(named.rsplit("::", 1)[-1], junit)
                 changed = self._test_changed_on_branch(branch, named) or self._only_moves(branch)
-            evidence.append(
-                criterion_evidence(
-                    criterion.n,
-                    criterion.text,
-                    report_present=report is not None,
-                    named_test=named,
-                    junit_present=junit is not None,
-                    test_result=result,
-                    test_changed=changed,
-                    local_checks_passed=checks_passed,
-                )
+            line = criterion_evidence(
+                criterion.n,
+                criterion.text,
+                report_present=report is not None,
+                named_test=named,
+                junit_present=junit is not None,
+                test_result=result,
+                test_changed=changed,
+                local_checks_passed=checks_passed,
             )
+            evidence.append(with_doc_evidence(line, git=self._git, branch=branch, passed=checks_passed))
         return tuple(evidence)
 
     def _only_moves(self, branch: str) -> bool:
