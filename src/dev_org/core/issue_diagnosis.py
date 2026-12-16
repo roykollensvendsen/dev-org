@@ -1,0 +1,220 @@
+"""An issue that fails three times gets its own diagnosis (issue #1152, epic #1146).
+
+A single issue that keeps failing is a merge-rate fall in small. When an
+issue's attempts end without a ready pull request three times in a row,
+:class:`IssueDiagnosis` runs the flow diagnosis (issue #1148) over that
+issue's attempts only and acts on it:
+
+- the findings, with their evidence, become one comment on the issue;
+- a finding kind with no open lesson issue is filed as one, as the flow
+  response does (issue #1149);
+- when no finding names a cause, the comment says so and the issue gets
+  ``needs:split`` with that reason.
+
+It runs once per streak: an ``issue.diagnosed`` event on the trace records
+the streak it answered, so a fourth failure does not diagnose again. The
+module only reads records and writes through a board contract; it never
+changes a check. The caller supplies the board adapter (ADR-DEV-012).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Protocol
+
+from dev_org.core.flow_diagnosis import Diagnosis, _end, _issue, diagnose
+from dev_org.core.flow_response import LESSON_LABELS, LessonBoard, _evidence, lesson_body, open_lessons
+from dev_org.core.labels import NEEDS_SPLIT_LABEL
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping, Sequence
+
+#: Failed ends in a row that start the diagnosis.
+STREAK = 3
+
+#: The trace event that records an answered streak.
+DIAGNOSED = "issue.diagnosed"
+
+#: The hidden line that marks the diagnosis comment on an issue.
+MARKER = "<!-- dev-org:issue-diagnosis -->"
+
+
+class IssueBoard(LessonBoard, Protocol):
+    """The lesson board plus the one label call a split needs."""
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Put one label on an issue."""
+        ...
+
+
+@dataclass(frozen=True)
+class IssueResult:
+    """What one diagnosis led to: the comment, lessons filed, a split asked."""
+
+    issue: int
+    comment: str
+    filed: dict[str, str]
+    split: bool
+
+
+def _number(record: Mapping[str, object]) -> int | None:
+    return _issue(record)
+
+
+def failed_streak(records: Sequence[Mapping[str, object]], issue: int) -> list[Mapping[str, object]]:
+    """The issue's ``delivery.ended`` records since its last ready end, oldest first."""
+    streak: list[Mapping[str, object]] = []
+    for record in records:
+        if record.get("event_type") != "delivery.ended" or _number(record) != issue:
+            continue
+        end = _end(record)
+        if end is None:
+            continue
+        if end.outcome == "ready":
+            streak = []
+        else:
+            streak.append(record)
+    return streak
+
+
+def _answered(records: Sequence[Mapping[str, object]], issue: int, first: str) -> bool:
+    """Whether a diagnosis already answered the streak that began at ``first``."""
+    for record in records:
+        if record.get("event_type") != DIAGNOSED:
+            continue
+        payload = record.get("payload")
+        data = payload if isinstance(payload, dict) else record
+        if str(data.get("external_id") or "") == str(issue) and data.get("streak_started") == first:
+            return True
+    return False
+
+
+def due(records: Sequence[Mapping[str, object]], issue: int) -> list[Mapping[str, object]] | None:
+    """The streak to diagnose, or ``None`` when it is short or already answered."""
+    streak = failed_streak(records, issue)
+    if len(streak) < STREAK:
+        return None
+    first = str(streak[0].get("occurred_at") or "")
+    return None if _answered(records, issue, first) else streak
+
+
+def comment(issue: int, diagnosis: Diagnosis, failures: int) -> str:
+    """The comment on the failing issue: each finding with its evidence, or no cause."""
+    lines = [
+        MARKER,
+        (
+            f"Issue #{issue} ended without a ready pull request {failures} times in a row, "
+            "so the flow diagnosis ran over its attempts only."
+        ),
+        "",
+    ]
+    if not diagnosis.findings:
+        steps = "\n".join(f"- step {s.number} {s.name}: {s.state} ({s.note})" for s in diagnosis.steps)
+        lines += [
+            (
+                "The diagnosis named no cause. The issue gets `needs:split`: "
+                "the work is likely too large for one attempt."
+            ),
+            "",
+            steps,
+        ]
+        return "\n".join(lines) + "\n"
+    for finding in diagnosis.findings:
+        attempts = ", ".join(finding.attempts) or "no attempt named"
+        lines += [
+            f"### {finding.kind}",
+            "",
+            f"{finding.summary} (attempts: {attempts}).",
+            "",
+            "```json",
+            _evidence(finding),
+            "```",
+            "",
+        ]
+    return "\n".join(lines)
+
+
+def _of_issue(records: Sequence[Mapping[str, object]], issue: int) -> list[Mapping[str, object]]:
+    attempts = {str(r.get("attempt_id") or "") for r in records if _number(r) == issue} - {""}
+    return [r for r in records if _number(r) == issue or str(r.get("attempt_id") or "") in attempts]
+
+
+class IssueDiagnosis:
+    """Diagnose an issue once its attempts have failed three times in a row."""
+
+    def __init__(
+        self,
+        *,
+        read: Callable[[], Sequence[Mapping[str, object]]],
+        board: IssueBoard,
+        emit: Callable[[str, dict[str, object]], None],
+        last_words: Callable[[set[int]], Mapping[str, str]] = lambda _issues: {},
+    ) -> None:
+        """Bind to the trace reader, the board and the event sink that records a diagnosis."""
+        self._read = read
+        self._board = board
+        self._emit = emit
+        self._last_words = last_words
+        self._done: set[tuple[int, str]] = set()
+
+    def after_delivery(self, issue: int) -> IssueResult | None:
+        """Check the issue after one of its attempts ended; diagnose a due streak once."""
+        records = list(self._read())
+        streak = due(records, issue)
+        if streak is None:
+            return None
+        first = str(streak[0].get("occurred_at") or "")
+        if (issue, first) in self._done:
+            return None
+        self._done.add((issue, first))
+        moments = [m for r in streak if (e := _end(r)) is not None for m in (e.at,)]
+        diagnosis = diagnose(
+            _of_issue(records, issue),
+            since=min(moments),
+            until=max(moments),
+            last_words=self._last_words({issue}),
+        )
+        result = self._act(issue, diagnosis, len(streak))
+        self._emit(
+            DIAGNOSED,
+            {
+                "external_id": str(issue),
+                "streak_started": first,
+                "failures": len(streak),
+                "findings": [f.kind for f in diagnosis.findings],
+                "filed": result.filed,
+                "split": result.split,
+            },
+        )
+        return result
+
+    def _act(self, issue: int, diagnosis: Diagnosis, failures: int) -> IssueResult:
+        text = comment(issue, diagnosis, failures)
+        self._board.add_issue_comment(str(issue), text)
+        filed: dict[str, str] = {}
+        if diagnosis.findings:
+            open_by_kind = open_lessons(self._board.fetch_changes())
+            for finding in diagnosis.findings:
+                if finding.kind in open_by_kind or finding.kind in filed:
+                    continue
+                title = re.sub(r"\s+", " ", f"Lesson: {finding.summary}")[:120]
+                filed[finding.kind] = self._board.create_issue(
+                    title=title, body=lesson_body(finding, diagnosis), labels=LESSON_LABELS, milestone=None
+                )
+            return IssueResult(issue, text, filed, split=False)
+        self._board.add_issue_label(str(issue), NEEDS_SPLIT_LABEL)
+        return IssueResult(issue, text, filed, split=True)
+
+
+__all__ = [
+    "DIAGNOSED",
+    "MARKER",
+    "STREAK",
+    "IssueBoard",
+    "IssueDiagnosis",
+    "IssueResult",
+    "comment",
+    "due",
+    "failed_streak",
+]
