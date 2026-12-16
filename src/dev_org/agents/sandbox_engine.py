@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.agents.protocol import EngineError
-from dev_org.providers.bundle_quarantine import QuarantineRefused, git, take_back
+from dev_org.providers.bundle_quarantine import QuarantineRefusedError, git, take_back
 from dev_org.providers.jobs import ROOM_BUNDLE, ROOM_CHECKOUT, bundle_commit
 
 if TYPE_CHECKING:
@@ -96,10 +96,11 @@ class SandboxEngine:
                 commit = take_back(repo, back, base=base, name=str(name))
             git(repo, "merge", "--ff-only", "--no-verify", commit)
             self.progress(f"commit {commit[:12]} taken back")
-            return commit
-        except QuarantineRefused as error:
+        except QuarantineRefusedError as error:
             msg = f"sandbox result refused: {error}"
             raise EngineError(msg) from None
+        else:
+            return commit
         finally:
             stop.set()
             if room:
