@@ -8,7 +8,9 @@ test's environment without ``DEVORG_STATE_DIR``, compared the real log under
 the home folder while the live loop appended to it.
 
 The test stands up a stand-in home whose log a background writer keeps
-appending to, the way the live loop does, and shows the isolated child passes.
+appending to, the way the live loop does. A child left on that home fails
+with the guard's "1 error" (the cause, shown on purpose), and the isolated
+child passes.
 """
 
 from __future__ import annotations
@@ -52,7 +54,8 @@ def _a_loop_writing(log: pathlib.Path) -> Iterator[None]:
         while not done.is_set():
             with log.open("a") as f:
                 f.write('{"event": "loop tick"}\n')
-            done.wait(0.05)
+            # Often enough to land inside a one-test child's short guard window.
+            done.wait(0.001)
 
     writer = threading.Thread(target=write, daemon=True)
     writer.start()
@@ -61,6 +64,19 @@ def _a_loop_writing(log: pathlib.Path) -> Iterator[None]:
     finally:
         done.set()
         writer.join()
+
+
+def test_a_child_on_the_operators_state_errors_while_a_loop_writes_its_log(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The failing run made on purpose: the cause of issue #1176, reproduced."""
+    env, log = _stand_in_home(tmp_path)
+    with _a_loop_writing(log):
+        r = child_pytest(env, QUICK)
+    report = r.stdout + r.stderr
+    assert r.returncode != 0, report
+    assert "1 error" in report
+    assert "the operator's log changed during the suite" in report
 
 
 def test_an_isolated_child_passes_while_a_loop_writes_the_operators_log(
