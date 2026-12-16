@@ -56,9 +56,10 @@ def test_every_changing_command_has_a_tool_that_starts_off() -> None:
     service, fake = _service()
     for command in CHANGING_COMMANDS:
         assert command in cli.COMMANDS
-    offered = {t.name for t in service.tools_visible_to(OWNER)}
-    assert {tool_name(c) for c in CHANGING_COMMANDS} <= offered
-    assert not any(t.name.startswith("act.") for t in service.tools_visible_to(AGENT))
+    registered = {t.name for group in service.registry.groups for t in group.tools}
+    assert {tool_name(c) for c in CHANGING_COMMANDS} <= registered
+    for who in (OWNER, AGENT):
+        assert not any(t.name.startswith("act.") for t in service.tools_visible_to(who))
     result = service.call_action(principal=AGENT, call=ActionCall("restart"))
     assert result["allow"] is False
     assert "not switched this tool on" in result["reason"]
