@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import pathlib
 from datetime import UTC, datetime, timedelta
 
@@ -19,6 +20,9 @@ from dev_org.tui.top import DevOrgTop
 
 NOW = datetime(2026, 12, 16, 14, 0, tzinfo=UTC)
 SHOTS = pathlib.Path(__file__).resolve().parents[4] / "docs" / "design" / "tui-demo" / "shots" / "real"
+# The saved shots change on every run (Textual hashes its style names), so a
+# plain test run leaves them alone; set this to write them again.
+SAVE_SHOTS = os.environ.get("DEV_ORG_SAVE_SHOTS") == "1"
 
 
 def _at(minutes_ago: int) -> str:
@@ -98,13 +102,16 @@ def test_the_screens_draw_the_real_world_and_save_shots() -> None:
                 app.action_go(section)
                 await pilot.pause(0.2)
                 svg = app.export_screenshot(title=f"dev-org top: live {section}")
-                SHOTS.mkdir(parents=True, exist_ok=True)
-                (SHOTS / f"live-{section}.svg").write_text(svg)
+                if SAVE_SHOTS:
+                    SHOTS.mkdir(parents=True, exist_ok=True)
+                    (SHOTS / f"live-{section}.svg").write_text(svg)
                 texts.append(svg)
         return texts
 
     texts = asyncio.run(shoot())
     assert "dev-org" in texts[0]
+    for section in ("org", "needs", "follow", "places", "moves"):
+        assert (SHOTS / f"live-{section}.svg").is_file(), f"the {section} shot is saved for review"
 
 
 def test_dev_org_top_reads_the_loops_trace_file(tmp_path: pathlib.Path) -> None:
