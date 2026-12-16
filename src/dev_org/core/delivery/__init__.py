@@ -45,6 +45,7 @@ from dev_org.core import processes as proc
 from dev_org.core.actual_files import record as record_actual_files
 from dev_org.core.branches import SLUG_LIMIT, is_delivery_branch
 from dev_org.core.comments import render_done_comment
+from dev_org.core.conflict_end import end_on_conflict
 from dev_org.core.delivery.claim import AttemptClaimMixin
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.pr_body import PrBodyMixin
@@ -2713,8 +2714,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         if not self._git("remote").strip():
             return ""  # a local working copy (a test) has no main to move under it
         fr.git_fetch(self._git, self._emit, "origin")
-        # merge-base --is-ancestor exits 0 when already up to date (no rebase
-        # needed) and 1 when the branch is behind main.
+        # merge-base --is-ancestor exits 0 when up to date and 1 when behind main.
         ancestor = subprocess.run(  # noqa: S603 - git with our own arguments
             [self._git_bin(), "merge-base", "--is-ancestor", "origin/main", "HEAD"],
             cwd=self._active_dir(),
@@ -2733,9 +2733,9 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             timeout=120,
             check=False,
         )
-        if done.returncode != 0:
-            self._git("rebase", "--abort")
-            return done.stderr.strip()[-200:] or "conflict"
+        if done.returncode != 0:  # never resolved here: undone, ended FAILED conflict (DEL-R25)
+            end = end_on_conflict(self._git, pr_open=False, write_note=lambda _note: None)
+            return ", ".join(end.files) or done.stderr.strip()[-200:] or "conflict"
         self._last_rebase_happened = True
         return ""
 
