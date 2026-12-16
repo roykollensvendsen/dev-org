@@ -68,6 +68,7 @@ from dev_org.core.ready_pr_guard import READY_PR_HOLDS_BRANCH, ready_pr_on_branc
 from dev_org.core.refactor_evidence import only_moves
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
+from dev_org.core.workspace_prepare import clear_leftover
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state import forms
 from dev_org.state.models import Attempt, Task
@@ -2158,19 +2159,18 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         if not root.exists():
             root.mkdir(parents=True, exist_ok=True)
         worktree = root / branch
-        # Fetch origin only when it exists (a local test repo has none).
-        if self._git_at(self.workspace, "remote").strip():
+        if self._git_at(self.workspace, "remote").strip():  # a local test repo has no origin
             fr.git_fetch(lambda *a: self._git_at(self.workspace, *a), self._emit, "origin")
-        # A worktree for this branch may already exist (a previous run of the
-        # same delivery): reuse it, and still guard its uncommitted work.
+        # A worktree an earlier run of this delivery made is reused, its work still guarded.
         listed = self._git_at(self.workspace, "worktree", "list", "--porcelain")
         if f"worktree {worktree}" in listed:
             self._active_worktree = worktree
             self._check_no_aborted_work(branch)
             return
-        # Refuse to start over uncommitted work on a branch already checked
-        # out anywhere else before creating anything.
+        # Keep any unfinished work, then move a leftover non-worktree folder aside (issue #1210).
         self._check_no_aborted_work(branch)
+        roots = {"state_root": forms.state_dir(), "claims_root": self._claims_dir()}
+        clear_leftover(worktree, **roots, owner=getattr(self, "_attempt", None), emit=self._emit)
         exists = self._git_at(self.workspace, "branch", "--list", branch).strip()
         if exists:
             # An earlier run may have left the branch checked out in a working
