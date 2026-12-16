@@ -112,7 +112,23 @@ def _link_out(clone: pathlib.Path) -> None:
     _git(clone, "commit", "-m", "add a link")
 
 
-@pytest.mark.parametrize("agent", [_wrong_base, _submodule, _link_out], ids=["base", "submodule", "link"])
+def _absolute_link(clone: pathlib.Path) -> None:
+    (clone / "docs" / "root").symlink_to("/etc/passwd")
+    _git(clone, "add", ".")
+    _git(clone, "commit", "-m", "add an absolute link")
+
+
+def _gitmodules(clone: pathlib.Path) -> None:
+    (clone / ".gitmodules").write_text('[submodule "x"]\n\tpath = x\n\turl = ../x\n')
+    _git(clone, "add", ".")
+    _git(clone, "commit", "-m", "add a submodule list")
+
+
+@pytest.mark.parametrize(
+    "agent",
+    [_wrong_base, _submodule, _link_out, _absolute_link, _gitmodules],
+    ids=["base", "submodule", "link", "absolute-link", "gitmodules"],
+)
 def test_each_quarantine_rule_refuses_the_returned_bundle(
     workspace: pathlib.Path, tmp_path: pathlib.Path, agent: Agent
 ) -> None:
