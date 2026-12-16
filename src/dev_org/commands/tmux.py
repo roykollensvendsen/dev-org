@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import sys
 from typing import TYPE_CHECKING
 
@@ -10,6 +11,12 @@ from dev_org.follow import trace as follow_trace
 
 if TYPE_CHECKING:
     import argparse
+
+#: The one line ``--apply`` gives when no tmux is on the path (issue #357).
+_NO_TMUX = (
+    "dev-org tmux: tmux is not installed; install it with your package manager "
+    "(for example `sudo apt install tmux`) and run again.\n"
+)
 
 
 def _tmux_state(row: dict[str, object]) -> str:
@@ -32,6 +39,19 @@ def _tmux_state(row: dict[str, object]) -> str:
     return "running"
 
 
+def _remove_ended_sessions() -> int:
+    """Remove every leftover devorg- session and say how many went.
+
+    Even with no trace, sessions from finished deliveries must be removed,
+    or they would look "in flight" forever (issue #216).
+    """
+    return len(
+        service.TmuxSessions(
+            view_command=service._tmux_view_command, server=service.DEVORG_TMUX_SERVER
+        ).remove_stale([])
+    )
+
+
 def tmux(args: argparse.Namespace) -> int:
     """Show dev-org's deliveries as a tmux group, each in its mark and word.
 
@@ -49,23 +69,21 @@ def tmux(args: argparse.Namespace) -> int:
     in ``tmux list-sessions`` itself — a view over the work view; the ACP
     engine's stdio channel is never touched.
     """
+    if args.apply and shutil.which("tmux") is None:
+        # A rented cloud machine often has no tmux (issue #357): answer in
+        # one plain line, as ready-check does for a missing gh, never with
+        # the FileNotFoundError traceback of the first tmux call.
+        sys.stderr.write(_NO_TMUX)
+        return 1
     trace = service.CONFIG_DIR / "follow.jsonl"
     store = service.InMemoryStore()
     loaded = follow_trace._load_trace(trace, store)
     if not loaded:
-        if args.apply:
-            # Even with no trace, leftover devorg- sessions from finished
-            # deliveries must be removed, or they would look "in flight"
-            # forever (issue #216).
-            removed = service.TmuxSessions(
-                view_command=service._tmux_view_command, server=service.DEVORG_TMUX_SERVER
-            ).remove_stale([])
-            if removed:
-                print(f"dev-org tmux: removed {len(removed)} ended delivery session(s).")  # noqa: T201
-            else:
-                print("dev-org tmux: no deliveries in flight right now.")  # noqa: T201
-            return 0
-        print("dev-org tmux: no deliveries in flight right now.")  # noqa: T201
+        removed = _remove_ended_sessions() if args.apply else 0
+        if removed:
+            print(f"dev-org tmux: removed {removed} ended delivery session(s).")  # noqa: T201
+        else:
+            print("dev-org tmux: no deliveries in flight right now.")  # noqa: T201
         return 0
     rows = service.WorkView(store=store).snapshot()
     if not rows:
