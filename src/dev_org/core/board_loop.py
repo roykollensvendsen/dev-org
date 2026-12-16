@@ -98,6 +98,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.core.attempt_count import FAILED_LIMIT, counts_as_failure, follows_line
 from dev_org.core.board import (
     AttemptText,
     BoardIssue,
@@ -151,10 +152,9 @@ DETERMINISTIC_FAILURE_REASONS = frozenset({"message_table", "verify_failed", "al
 #: tight failure cannot spin within the hold.
 RETRY_HOLD_LOOKS = 3
 
-#: How many failed attempts in one run park the issue for that run (t-GH-752).
-#: The first transient failure gets one retry; a second failed attempt parks
-#: the issue with ``loop.parked``, and only a fresh run may try it again.
-PARK_AFTER_ATTEMPTS = 2
+#: How many counted failures park the issue and ask the operator (DEL-R14);
+#: a stopped end is not counted, and ``dev-org deliver <issue>`` starts at 0.
+PARK_AFTER_ATTEMPTS = FAILED_LIMIT
 
 #: How many deliveries failing in a row on one engine mark it unhealthy
 #: (t-GH-754). The loop then starts no new delivery on that engine — it would
@@ -897,7 +897,8 @@ class BoardLoop:
         if lane is not None:
             payload["lane"] = lane
         self._emit("loop.failed", payload)
-        reason = failure_reason(error)
+        if not counts_as_failure(reason := failure_reason(error)):
+            return  # a stopped end is not a failure and is never counted (DEL-R14)
         count = self._failed_attempts.get(chosen.external_id, 0) + 1
         self._failed_attempts[chosen.external_id] = count
         if reason is not None:
@@ -911,10 +912,9 @@ class BoardLoop:
             # The issue stays in ``_started``, so it is never picked again.
             self._park(chosen, count, lane)
         elif reason in TRANSIENT_FAILURE_REASONS and count < PARK_AFTER_ATTEMPTS:
-            # The one retry: release the issue and hold it a few looks, so a
-            # failure that may pass on a second try is tried again in this run
-            # instead of waiting hours for the next restart (the 2026-12-12
-            # night's ``loop.no_eligible``).
+            # A retry: release the issue and hold it a few looks, so it is tried
+            # again in this run, its log line naming the count (DEL-R14).
+            self._emit("loop.retry", {"external_id": chosen.external_id, "line": follows_line(count)})
             self._started.discard(chosen.external_id)
             self._retry_at[chosen.external_id] = self._round + RETRY_HOLD_LOOKS
         elif count >= PARK_AFTER_ATTEMPTS:
