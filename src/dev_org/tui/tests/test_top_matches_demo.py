@@ -1,0 +1,115 @@
+"""The moved dev-org top shows exactly what the approved demo shows (issue #1230).
+
+Both apps run side by side on the demo's made-up world with the clock
+stopped, at 120 by 40 cells. For each of the six sections, the six tabs of a
+project, an issue and a session, the text of the screen must be the same.
+Each moved screen is also saved as an SVG under the demo's shots folder, so a
+person can lay it beside the demo's own screenshots.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import html
+import importlib.util
+import pathlib
+import re
+import sys
+from typing import TYPE_CHECKING, Any
+
+import pytest
+from textual.widgets import TabbedContent
+
+from dev_org.tui import detail, screens
+from dev_org.tui.top import DevOrgTop
+from dev_org.tui.world import World
+
+if TYPE_CHECKING:
+    from types import ModuleType
+
+ROOT = pathlib.Path(__file__).resolve().parents[4]
+DEMO = ROOT / "docs" / "design" / "tui-demo" / "demo.py"
+SHOTS = DEMO.parent / "shots" / "real"
+SIZE = (120, 40)
+SECTIONS = ["org", "places", "needs", "follow", "moves", "versions"]
+TABS = ["now", "board", "flow", "history", "where", "settings"]
+VIEWS = [f"section-{s}" for s in SECTIONS] + [f"project-shop-{t}" for t in TABS] + ["issue", "session"]
+
+
+def _load_demo() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("tui_demo_reference", DEMO)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _text(svg: str) -> str:
+    """The characters of a screenshot, row by row, without colours or fonts."""
+    rows: dict[str, list[str]] = {}
+    for row, chars in re.findall(r'<text [^>]*y="([0-9.]+)"[^>]*>([^<]*)</text>', svg):
+        rows.setdefault(row, []).append(html.unescape(chars).replace("\xa0", " "))
+    return "\n".join("".join(parts).rstrip() for _, parts in sorted(rows.items(), key=lambda r: float(r[0])))
+
+
+async def _open(app: Any, view: str, screens: dict[str, Any]) -> None:
+    async with app.run_test(size=SIZE) as pilot:
+        app.speed = 0
+        await pilot.pause()
+        if view.startswith("section-"):
+            app.action_go(view.removeprefix("section-"))
+        elif view.startswith("project-shop-"):
+            await app.push_screen(screens["project"]("shop"))
+            await pilot.pause()
+            app.screen.query_one("#tabs", TabbedContent).active = view.removeprefix("project-shop-")
+        elif view == "issue":
+            await app.push_screen(screens["issue"]("shop", 401))
+        else:
+            first = screens["world"]().sessions[0]
+            await app.push_screen(screens["session"](first.project, first.issue))
+        await pilot.pause()
+        await pilot.pause(0.2)
+        app.screen.refresh_all()
+        await pilot.pause()
+        svg = app.export_screenshot(title=f"dev-org top: {view}")
+        app.result_text = _text(svg)
+        if screens.get("svg"):
+            SHOTS.mkdir(parents=True, exist_ok=True)
+            (SHOTS / f"{view}.svg").write_text(svg)
+
+
+@pytest.mark.parametrize("view", VIEWS)
+def test_the_moved_screen_reads_the_same_as_the_demo(view: str) -> None:
+    demo = _load_demo()
+    world = World()
+    moved: Any = DevOrgTop(world)
+    reference = demo.DevOrgTop()
+    asyncio.run(
+        _open(
+            reference,
+            view,
+            {
+                "project": demo.ProjectScreen,
+                "issue": demo.IssueScreen,
+                "session": demo.SessionScreen,
+                "world": lambda: demo.W,
+            },
+        )
+    )
+    asyncio.run(
+        _open(
+            moved,
+            view,
+            {
+                "project": screens.ProjectScreen,
+                "issue": detail.IssueScreen,
+                "session": detail.SessionScreen,
+                "world": lambda: world,
+                "svg": True,
+            },
+        )
+    )
+    assert moved.result_text == reference.result_text
+    assert "dev-org" in moved.result_text
