@@ -346,6 +346,20 @@ MERGED_PR_TIMEOUT_S="${MERGED_PR_TIMEOUT_S:-30}"
 #: a manual kill is exactly this case.
 RESTART_WAIT_BOUND_S="${RESTART_WAIT_BOUND_S:-1200}"    # 20 minutes suggested
 LOOP_CODE_STATE="${LOOP_CODE_STATE:-$HOME/.config/dev-org/loop-code-state}"
+#: The hand-off a restarting loop writes (t-GH-1098): the issues it still
+#: finishes, and its process id. While that process lives, a fresh loop on the
+#: new code may start beside it and fill the free lanes; it treats the named
+#: issues as held, so it never takes one already in flight.
+LOOP_DRAINING="${LOOP_DRAINING:-${DEVORG_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dev-org}/loop-draining}"
+
+#: Whether a restarting loop has handed off and still finishes its deliveries:
+#: the hand-off file names a live process. Returns 0 = start a fresh loop now.
+loop_draining() {
+    local pid
+    [ -f "$LOOP_DRAINING" ] || return 1
+    pid=$(grep -o '"pid": *[0-9]*' "$LOOP_DRAINING" | grep -o '[0-9]*$')
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
 
 #: Whether the merge range ``$1..$2`` changed anything the running loop
 #: executes (DEL-R58). Only a path in ``RESTART_PATHS_REGEX`` — the program's
@@ -431,7 +445,14 @@ loop_code_advanced() {
         # the interrupt at its boundary; a loop that still runs past the bound
         # with no live delivery work does no delivery at all, so the watch
         # kills it and starts a fresh loop on the new code, logging the kill
-        # and its reason (issue #597 AC1).
+        # and its reason (issue #597 AC1). A loop that has handed off its
+        # in-flight issues finishes them itself, so a fresh loop starts beside
+        # it at once and keeps the free lanes working (t-GH-1098).
+        if loop_draining; then
+            log "code advance: old loop finishes its deliveries; fresh loop starts on the free lanes"
+            start_loop
+            return 0
+        fi
         if loop_restart_overdue; then
             log "code advance: loop still running past ${RESTART_WAIT_BOUND_S}s of refused stop ($started -> $now_code); killing and starting fresh"
             kill_loop_processes
