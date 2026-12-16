@@ -404,9 +404,19 @@ class GitHubAdapter(GitHubCiMixin):
         )
 
     def remove_issue_label(self, external_id: str, label: str) -> None:
-        """Take one label off an issue, leaving its other labels alone."""
+        """Take one label off an issue, leaving its other labels alone.
+
+        A label the issue does not carry is already off: GitHub answers that
+        with 404 "Label does not exist", and that counts as done, so turning a
+        draft ready never stops on a label it never had.
+        """
         number = external_id.removeprefix("GH-")
-        self._api_list("DELETE", f"/repos/{self.repo}/issues/{number}/labels/{label}")
+        try:
+            self._api_list("DELETE", f"/repos/{self.repo}/issues/{number}/labels/{label}")
+        except RuntimeError as error:
+            if "404" in str(error) and "Label does not exist" in str(error):
+                return
+            raise
 
     def open_pr_for_issue(self, external_id: str) -> dict[str, object] | None:
         """The open delivery PR of an issue, shaped for the split check.
