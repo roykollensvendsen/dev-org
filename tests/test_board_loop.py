@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, service
+from dev_org import cli, loop_control, service
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import (
     BoardIssue,
@@ -2459,7 +2459,7 @@ def test_an_authorless_legacy_marker_stops_the_loop_as_author_unknown(tmp_path):
     """
     marker = tmp_path / "loop-stop"
     marker.write_text("", encoding="utf-8")  # the legacy empty write
-    stop_requested = service._marker_author_caller(marker)  # noqa: SLF001 - the marker read surface
+    stop_requested = loop_control._marker_author_caller(marker)  # noqa: SLF001 - the marker read surface
     recorded = Recorded()
     loop = BoardLoop(
         fetch=lambda: [issue("1", labels=("type:delivery",))],
@@ -2501,7 +2501,7 @@ def test_work_loop_says_so_when_the_marker_stopped_it(monkeypatch, capsys) -> No
     def deliver_while_a_stop_is_asked(*_args: object, **_kwargs: object) -> int:
         # A marker that is there at start-up is repaired as stale; this one
         # arrives mid-delivery, as `dev-org stop` (or a stray test) writes it.
-        service.write_loop_stop_request()  # the test's own marker (conftest moves it)
+        loop_control.write_loop_stop_request()  # the test's own marker (conftest moves it)
         return 0
 
     monkeypatch.setattr(cli, "_run_delivery", deliver_while_a_stop_is_asked)
@@ -2511,7 +2511,7 @@ def test_work_loop_says_so_when_the_marker_stopped_it(monkeypatch, capsys) -> No
 
     out = capsys.readouterr().out
     assert "graceful stop requested" in out
-    assert not service.STOP_MARKER.exists()  # consumed: one request stops the loop once
+    assert not loop_control.STOP_MARKER.exists()  # consumed: one request stops the loop once
     assert code == 0
 
 
