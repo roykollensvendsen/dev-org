@@ -279,7 +279,7 @@ def _hand_off_restart(issues: list[service.BoardIssue]) -> None:
     """
     restart_handoff.announce([issue.external_id for issue in issues])
     if issues:
-        service._consume_stop_marker()
+        loop_control._consume_stop_marker()
 
 
 def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
