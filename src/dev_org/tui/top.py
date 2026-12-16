@@ -9,6 +9,10 @@ from dev_org.tui.screens import OrgScreen
 from dev_org.tui.sections import FollowScreen, MovesScreen, NeedsScreen, PlacesScreen, VersionsScreen
 from dev_org.tui.world import World
 
+SECTION_KEYS = Binding.Group("sections")
+PROJECT_KEYS = Binding.Group("project filter")
+PLACE_KEYS = Binding.Group("place filter")
+
 
 class DevOrgTop(App):
     TITLE = "dev-org top (demo)"
@@ -35,20 +39,22 @@ class DevOrgTop(App):
     #dlg { width: 96; max-width: 100%; height: auto; max-height: 100%; border: round #bc8cff; background: #161b22; padding: 1 2; }
     TabbedContent { height: 1fr; }
     """
+    # The key bar names each key and what it does (issue #1232): the six
+    # sections share one entry, as do each filter's forward and back keys.
     BINDINGS = [
         Binding("q", "quit", "quit"),
-        Binding("1", "go('org')", "org", show=False),
-        Binding("2", "go('places')", "places", show=False),
-        Binding("3", "go('needs')", "needs you", show=False),
-        Binding("4", "go('follow')", "follow", show=False),
-        Binding("5", "go('moves')", "moves", show=False),
-        Binding("6", "go('versions')", "versions", show=False),
-        Binding("p", "filter_project", "project", show=False),
-        Binding("P", "filter_project(-1)", "project back", show=False),
-        Binding("l,at", "filter_place", "place", show=False),
-        Binding("L", "filter_place(-1)", "place back", show=False),
+        Binding("1", "go('org')", "org", group=SECTION_KEYS),
+        Binding("2", "go('places')", "places", group=SECTION_KEYS),
+        Binding("3", "go('needs')", "needs you", group=SECTION_KEYS),
+        Binding("4", "go('follow')", "follow", group=SECTION_KEYS),
+        Binding("5", "go('moves')", "moves", group=SECTION_KEYS),
+        Binding("6", "go('versions')", "versions", group=SECTION_KEYS),
+        Binding("p", "filter_project", "project", group=PROJECT_KEYS),
+        Binding("P", "filter_project(-1)", "project back", group=PROJECT_KEYS),
+        Binding("l,at", "filter_place", "place", group=PLACE_KEYS),
+        Binding("L", "filter_place(-1)", "place back", group=PLACE_KEYS),
         Binding("exclamation_mark", "attention", "attention", show=False),
-        Binding("0", "clear_filters", "clear filters", show=False),
+        Binding("0", "clear_filters", "clear filters"),
         Binding("plus", "speed(1)", "faster", show=False),
         Binding("minus", "speed(-1)", "slower", show=False),
     ]

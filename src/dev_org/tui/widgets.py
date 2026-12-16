@@ -25,6 +25,8 @@ class Table(DataTable):
     """
 
     BINDINGS = [
+        # Enter opens the picked row; named here, since the focused table's own binding hides the screen's.
+        Binding("enter", "select_cursor", "open"),
         Binding("up", "cursor_up", "row", show=False),
         Binding("down", "cursor_down", "row", key_display="↑↓"),
         Binding("pageup", "page_up", "screen", show=False),
