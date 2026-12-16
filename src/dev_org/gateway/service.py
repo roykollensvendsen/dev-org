@@ -242,6 +242,24 @@ class GatewayService:
             raise PermissionError(msg)
         self._merge_adapter().disarm_auto_merge(pr=pr)
 
+    def merge_pr(self, *, pr: str, actor: str = "promotion-service") -> str:
+        """Merge one armed PR at once when GitHub's auto-merge stalled (issue #1217).
+
+        The same merge mandate as arming is checked first; the adapter merges
+        by rebase and answers the base head afterwards.
+        """
+        decision = self.policy.evaluate(
+            actor=actor,
+            role="promotion",
+            action=MERGE,
+            resource=pr,
+            context={"not_partial": True, "risk_satisfied": True, "review_satisfied": True},
+        )
+        if decision.decision != "allow":
+            msg = f"merge denied for {actor}: {decision.rationale}"
+            raise PermissionError(msg)
+        return str(self._merge_adapter().merge_pr(pr=pr, actor=actor))
+
     def rebase_pr(self, *, pr: str) -> bool:
         """Rebase one PR through the merge adapter (issue 13)."""
         return bool(self._merge_adapter().rebase_pr(pr=pr))
