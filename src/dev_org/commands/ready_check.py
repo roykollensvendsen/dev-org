@@ -115,14 +115,14 @@ def _closed_issue_states(
     *,
     open_numbers: frozenset[str],
 ) -> dict[str, str]:
-    """The closed state of a body's ``## Depends on`` numbers, or ``completed``.
+    """The closed state of a body's ``## Depends on`` numbers.
 
-    Matches the loop's one read: a declared dependency that is not on the
-    open board has already closed, so its state is ``completed`` unless it
-    was closed as ``not_planned`` (which ``slice_reasons`` then reports). A
-    number the closed read cannot show is left out and the parser reports it
-    as no issue here — never guessed. A failed read yields nothing, so the
-    dependency is taken as ``completed`` and the pick stays safe.
+    Matches the loop's one read: a declared dependency found among the
+    closed issues is ``completed`` unless it was closed as ``not_planned``
+    (which ``slice_reasons`` then reports). A number the closed read cannot
+    show is left out, and a failed read yields nothing, so
+    ``dependency_states`` marks it ``unreadable`` and the issue waits for it
+    as for an open one — never guessed done (issue #831).
     """
     depends_on = frozenset(str(number) for number in parse_issue(body).depends_on)
     needed = depends_on - open_numbers

@@ -71,6 +71,11 @@ class BoardIssue:
     edited_by_other: bool = False
 
 
+#: The state of a ``## Depends on`` number that neither the open nor the
+#: closed read could show; it holds its issue exactly as an open one does.
+UNREADABLE = "unreadable"
+
+
 def dependency_states(
     body: str,
     *,
@@ -83,16 +88,18 @@ def dependency_states(
     body's declared dependencies into the states ``slice_reasons`` checks: a
     number still on the open board is ``open``, one that closed is
     ``completed`` unless it closed as ``not_planned``, and one neither read
-    knows is taken as ``completed`` — never guessed, which keeps the pick
-    safe (BOARD-R13). Reading through ``parse_issue`` is the point: it reads
-    the same ``## Depends on`` grammar the loop's ``slice_reasons`` reads, so
-    the loop and a fresh view infer exactly the same dependencies and
-    disagree on none of them (2026-12-09: ready-check resolved only the old
-    ``Blocked by`` line and so judged a body ``is ready`` whose ``## Depends
-    on`` the loop was legitimately waiting on).
+    knows (or every number when the closed read failed) is ``unreadable``,
+    which waits like ``open``: a prerequisite dev-org cannot see never lets
+    work start before it exists (BOARD-R13, issue #831). Reading through
+    ``parse_issue`` is the point: it reads the same ``## Depends on``
+    grammar the loop's ``slice_reasons`` reads, so the loop and a fresh
+    view infer exactly the same dependencies and disagree on none of them
+    (2026-12-09: ready-check resolved only the old ``Blocked by`` line and
+    so judged a body ``is ready`` whose ``## Depends on`` the loop was
+    legitimately waiting on).
     """
     return {
-        str(number): "open" if str(number) in open_numbers else closed.get(str(number), "completed")
+        str(number): "open" if str(number) in open_numbers else closed.get(str(number), UNREADABLE)
         for number in parse_issue(body).depends_on
     }
 
@@ -154,11 +161,13 @@ def open_dependencies(issue: BoardIssue) -> frozenset[str]:
     """The ``## Depends on`` numbers of one issue that are still open.
 
     The one graph the selector reads (BOARD-R4): a number under ``## Depends
-    on`` that resolved to ``open``. Waiting, readiness and the loop's choice
-    all take their edges from here, never from a "Blocked by #N" line
-    elsewhere in the body, which the parser does not read at all.
+    on`` that resolved to ``open``, or to ``unreadable``, which counts as
+    open. Waiting, readiness and the loop's choice all take their edges
+    from here, never from a "Blocked by #N" line elsewhere in the body,
+    which the parser does not read at all.
     """
-    return frozenset(str(number) for number, state in issue.dependencies.items() if state == "open")
+    waiting = ("open", UNREADABLE)
+    return frozenset(str(number) for number, state in issue.dependencies.items() if state in waiting)
 
 
 def has_expected_files(body: str) -> bool:
@@ -559,6 +568,8 @@ def slice_reasons(  # noqa: C901 - one list of independent gates
         state = issue.dependencies.get(str(number))
         if state == "open":
             reasons.append(f"waits for #{number} to merge")
+        elif state == UNREADABLE:
+            reasons.append(f"waits for #{number}, which cannot be read")
         elif state == "not_planned":
             reasons.append(f"#{number} closed, not done")
     if issue.has_open_pr:
@@ -686,6 +697,7 @@ def edit_notice(started: AttemptText, current: BoardIssue) -> dict[str, str] | N
 
 __all__ = [
     "READY_LABEL",
+    "UNREADABLE",
     "AttemptText",
     "BoardIssue",
     "closed_by_body",
