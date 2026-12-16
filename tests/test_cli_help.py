@@ -8,17 +8,18 @@ the everyday workflows reachable by a name a newcomer can read.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+import shlex
+from typing import TYPE_CHECKING, cast
+
+import pytest
 
 from dev_org.cli import COMMANDS, build_parser, main
-from dev_org.cli_shell import Exit
+from dev_org.cli_shell import CliError, Exit
 from dev_org.commands import help as _help
 from dev_org.completion import COMMAND_OPTIONS
 
 if TYPE_CHECKING:
     import argparse
-
-    import pytest
 
 
 def _here(text: str) -> str:
@@ -127,3 +128,38 @@ def test_the_old_names_are_named_for_one_generation() -> None:
     assert _help.old_name_warning("follow") is not None
     assert _help.old_name_warning("status") is None
     assert "ends with this generation" in _help.old_name_warning("follow")
+
+
+_ISSUE_CITATION = re.compile(r"#\d+|\bt-GH-\d+|\bGH-\d+")
+
+
+def _help_page(name: str, capsys: pytest.CaptureFixture[str]) -> str:
+    """The page ``dev-org <name> --help`` prints, read from the real parser."""
+    with pytest.raises(SystemExit) as stop:
+        build_parser().parse_args([name, "--help"])
+    assert stop.value.code == 0, f"{name} --help exited {stop.value.code}"
+    return capsys.readouterr().out
+
+
+def test_every_help_example_parses_with_the_real_parser() -> None:
+    """P8: every example a help page shows is accepted by the real parser."""
+    parser = build_parser()
+    broken = []
+    for entry in _help._COMMAND_HELP.values():  # noqa: SLF001 - the data is this page's own
+        if entry.get("not_built"):
+            continue  # a command this generation lacks prints "not built yet" (CLI-R32)
+        for example in cast("tuple[str, ...]", entry.get("examples", ())):
+            try:
+                parser.parse_args(shlex.split(example)[1:])
+            except CliError, SystemExit:
+                broken.append(example)
+    assert not broken, f"these help examples do not parse: {broken}"
+
+
+def test_no_help_page_cites_an_issue(capsys: pytest.CaptureFixture[str]) -> None:
+    """CLI-R29: no ``--help`` page, options included, cites an issue number."""
+    pages = {"dev-org": build_parser().format_help()}
+    pages.update({name: _help_page(name, capsys) for name in COMMANDS})
+    cited = {name: _ISSUE_CITATION.findall(page) for name, page in pages.items()}
+    cited = {name: found for name, found in cited.items() if found}
+    assert not cited, f"these --help pages cite an issue: {cited}"
