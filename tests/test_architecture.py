@@ -20,6 +20,8 @@ instead of passing silently:
    agents/ or gateway/ (issue #346).
 6. Chain, subnet and wallet words stay inside providers/, so vendor
    details cannot leak into the rest of the code (issue #346).
+7. The terminal view is a Textual app and reads no keys from the terminal
+   by hand (ADR-DEV-030, TUI-0, issue #1141).
 
 This file is the mechanism for the rules, so they are enforced on every
 push rather than carried in a reviewer's memory.
@@ -211,6 +213,73 @@ def test_every_module_imports_only_the_modules_it_declares():
 def test_the_terminal_view_declares_its_uses_and_keeps_to_them():
     assert (SRC / "tui" / DECLARED_USES).is_file()
     assert undeclared_imports(SRC / "tui") == []
+
+
+#: Modules that read keys from the terminal by hand, which the view never uses (TUI-0).
+HAND_KEY_MODULES = ("termios", "tty", "curses")
+#: The file that holds the view's Textual app (TUI-0, issue #1141).
+VIEW_APP = "top.py"
+#: Files still reading keys by hand: only the old ``dev-org top`` loop, until issue #1239
+#: runs it on the Textual app. This list may only shrink.
+HAND_KEY_LEFTOVERS = frozenset({"command.py"})
+
+
+def _top_level_imports(path: pathlib.Path) -> set[str]:
+    """The top-level package of every import in a module, wherever it stands."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            found.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            found.add(node.module.split(".")[0])
+    return found
+
+
+def textual_breaches(folder: pathlib.Path, leftovers: frozenset[str] = frozenset()) -> list[str]:
+    """Each way the view in ``folder`` breaks TUI-0: keys read by hand, or an app without Textual."""
+    code = [path for path in sorted(folder.rglob("*.py")) if "tests" not in path.relative_to(folder).parts]
+    breaches = [
+        f"{path.relative_to(folder)} reads keys by hand through {name}"
+        for path in code
+        if path.name not in leftovers
+        for name in sorted(_top_level_imports(path) & set(HAND_KEY_MODULES))
+    ]
+    app = folder / VIEW_APP
+    if not app.is_file() or "textual" not in _top_level_imports(app):
+        breaches.append(f"{VIEW_APP} does not import Textual")
+    return breaches
+
+
+def test_the_terminal_view_is_a_textual_app_and_reads_no_keys_by_hand() -> None:
+    """ADR-DEV-030 builds the view on Textual; a hand-made key loop is a breach (TUI-0)."""
+    assert textual_breaches(SRC / "tui", HAND_KEY_LEFTOVERS) == []
+
+
+def test_each_leftover_hand_key_reader_still_reads_keys_by_hand() -> None:
+    """A leftover that no longer reads keys by hand must leave the list, so it only shrinks."""
+    for name in HAND_KEY_LEFTOVERS:
+        path = SRC / "tui" / name
+        assert path.is_file(), f"{name} is gone; remove it from HAND_KEY_LEFTOVERS"
+        assert _top_level_imports(path) & set(HAND_KEY_MODULES), (
+            f"{name} no longer reads keys by hand; remove it from HAND_KEY_LEFTOVERS"
+        )
+
+
+def test_the_textual_rule_catches_hand_read_keys_and_an_app_without_textual(tmp_path: pathlib.Path) -> None:
+    view = tmp_path / "tui"
+    (view / "tests").mkdir(parents=True)
+    (view / VIEW_APP).write_text("from textual.app import App\n")
+    (view / "tests" / "test_keys.py").write_text("import termios\n")
+    assert textual_breaches(view) == []
+
+    (view / "keys.py").write_text("import termios\nimport tty\n\ndef f():\n    from curses import wrapper\n")
+    (view / VIEW_APP).write_text("import sys\n")
+    assert textual_breaches(view) == [
+        "keys.py reads keys by hand through curses",
+        "keys.py reads keys by hand through termios",
+        "keys.py reads keys by hand through tty",
+        f"{VIEW_APP} does not import Textual",
+    ]
 
 
 def test_an_import_outside_the_declared_list_is_refused_and_listed_ones_pass(tmp_path: pathlib.Path) -> None:
