@@ -37,6 +37,13 @@ EDITING_RULE: Final = (
     "another form to reach a credential; a second refusal ends the delivery."
 )
 
+#: On 16 December engines inherited the operator's Python environment, and uv
+#: suggested ``--active``, which installs into the operator's (issue #1311).
+PYTHON_ENV_RULE: Final = (
+    "Run Python and its tools with `uv run` in the attempt folder, which uses that "
+    "folder's own `.venv`; never `--active`, and never install into another environment."
+)
+
 #: On 16 December Claude Code ended its sessions after one step with most of the
 #: budget left, and the issue became a draft (issue #1145).
 SESSION_GOAL_RULE: Final = (
@@ -88,4 +95,6 @@ MECHANICAL_FAULTS_RULE: Final = (
     + GROWTH_RULE
     + " "
     + EDITING_RULE
+    + " "
+    + PYTHON_ENV_RULE
 )
