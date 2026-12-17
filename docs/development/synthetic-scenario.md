@@ -33,6 +33,7 @@ issue number there, so a `## Depends on` list points at the real issue.
 
 ## Resetting the test project
 
+<!-- not run: it closes everything open in the test project on GitHub -->
 ```
 dev-org scenario reset --repo roykollensvendsen/dev-org-testprosjekt \
   --file example/scenario/scenario.toml
@@ -47,9 +48,19 @@ Reset, in this order:
 5. files the scenario's issues again, and prints each new number with the
    outcome to expect.
 
+Before it deletes a `devorg/` branch, reset keeps the branch's head as a
+`replaced/<branch>/<time>` tag on the remote, so no work is lost for good;
+when that tag cannot be written, the branch stays.
+
 Reset closes everything open in the repository it is given, so both
 `--repo` and `--file` are required; it never falls back to the hub's own
-project. Point it only at a throwaway test project.
+project. Point it only at a throwaway test project. Without `--repo` it
+refuses and changes nothing:
+
+```console
+$ dev-org scenario reset --file example/scenario/scenario.toml
+dev-org scenario: name the test project and the scenario: reset --repo <owner/name> --file <file>
+```
 
 ## Where the code is
 
