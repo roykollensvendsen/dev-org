@@ -11,6 +11,13 @@ from __future__ import annotations
 
 from typing import Final
 
+#: A criterion is met only in the real flow, and an unwired feature says so (issue #1454).
+WIRED_RULE: Final = (
+    "An acceptance criterion is met only when the feature runs in the real flow, "
+    "not only when a test calls it. If nothing calls the change yet, report it "
+    "as such: say in `weak_points` that it is not yet wired in, and dev-org files the follow-up"
+)
+
 #: The report's literal JSON shape, with every sentence field a list of strings.
 REPORT_SHAPE: Final = (
     'a JSON object shaped like `{"schema": "dev-org.engine-report.v1", '
@@ -18,7 +25,7 @@ REPORT_SHAPE: Final = (
     '"criteria": {"1": "path::test"}}`: `intent`, `changed` and `weak_points` '
     "are each a list of strings, one plain English sentence per string, and "
     "`criteria` maps each acceptance criterion's number to the full "
-    "`path::test` name that proves it"
+    f"`path::test` name that proves it. {WIRED_RULE}"
 )
 
 #: The reminder sent when a turn ends without the report (t-GH-951/t-GH-963).
