@@ -24,7 +24,7 @@ from dev_org.core.limits import parse_limits
 from dev_org.core.split.proposal import SPLIT_MARKER, newest_proposal
 
 BODY = (
-    "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
+    "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n- [ ] 2. Two.\n\n"
     "## Expected files\n\n- src/x.py\n\n## Depends on\n\n- nothing\n"
 )
 ANSWER = (

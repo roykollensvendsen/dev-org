@@ -28,13 +28,21 @@ import subprocess
 from dataclasses import replace
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.backlog_groom import GROOM_MARKER
+from dev_org.agents.groom_rules import SKILL_PATH, with_rules
+from dev_org.core.backlog_groom import (
+    GROOM_MARKER,
+    GroomRefusedError,
+    check_issue_text,
+    criteria_count_faults,
+    title_faults,
+)
 from dev_org.core.released_split import saved_tag, with_saved_tag
 from dev_org.core.split.proposal import SPLIT_MARKER, proposal_from_dict
 from dev_org.core.split.render import render_proposal_comment
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from dev_org.core.backlog_groom import GroomNeed
 
@@ -81,10 +89,19 @@ class CommentBoard(Protocol):
 class GroomProposer:
     """Write an engine's split or groom proposal on an issue, once."""
 
-    def __init__(self, board: CommentBoard, ask: Callable[[str], str]) -> None:
-        """Bind the proposer to the board it writes on and the engine it asks."""
+    def __init__(self, board: CommentBoard, ask: Callable[[str], str], *, skill: Path = SKILL_PATH) -> None:
+        """Bind the proposer to the board, the engine, and the skill whose rules it follows.
+
+        ``skill`` is read on every proposal, so an edit to the skill in the
+        checkout reaches the engine without a code change (issue #1315).
+        """
         self.board = board
         self.ask = ask
+        self.skill = skill
+
+    def _ask(self, brief: str) -> str:
+        """Ask the engine, with the skill's grooming rules ahead of the brief."""
+        return self.ask(with_rules(brief, self.skill))
 
     def __call__(self, need: GroomNeed) -> bool:
         """Write the proposal; False when the issue already carries one."""
@@ -95,14 +112,15 @@ class GroomProposer:
             return False
         number = issue.external_id.removeprefix("GH-")
         if need.kind == "split":
-            answer = self.ask(SPLIT_BRIEF.format(number=number, title=issue.title, body=issue.body))
+            answer = self._ask(SPLIT_BRIEF.format(number=number, title=issue.title, body=issue.body))
             body = split_comment(answer, tag=saved_tag(comments))
         else:
             sections = ", ".join(need.sections)
-            answer = self.ask(
+            answer = self._ask(
                 GROOM_BRIEF.format(number=number, title=issue.title, body=issue.body, sections=sections)
             )
             body = groom_comment(answer, need.sections)
+            check_issue_text(issue.title, f"{issue.body}\n\n{answer}")
         self.board.add_issue_comment(issue.external_id, body)
         return True
 
@@ -124,6 +142,13 @@ def split_comment(answer: str, *, tag: str = "") -> str:
     if not proposal.parts:
         msg = "the engine's split proposal has no parts"
         raise ValueError(msg)
+    faults = [
+        f"part {part.part}: {fault}"
+        for part in proposal.parts
+        for fault in title_faults(part.title or "") + criteria_count_faults(len(part.criteria))
+    ]
+    if faults:
+        raise GroomRefusedError(faults)
     parts = tuple(replace(part, why=with_saved_tag(part.why, tag)) for part in proposal.parts)
     proposal = replace(proposal, parts=parts)
     first = "An idle lane proposes this split. Run `dev-org approve` on this issue to carry it out."
