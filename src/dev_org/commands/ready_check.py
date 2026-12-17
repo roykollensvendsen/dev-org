@@ -6,7 +6,7 @@ import json
 import shutil
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth
+from dev_org import gh_auth, hub_repo
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable
 from dev_org.core import split as _split
 from dev_org.core.board import (
@@ -164,7 +164,7 @@ def ready_check(args: argparse.Namespace) -> int:
     the board.
     """
     number = str(issue_arg(getattr(args, "issue", "") or None, command="ready-check"))
-    repo = str(getattr(args, "repo", "roykollensvendsen/dev-org"))
+    repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
     try:
         issue = _read_one_issue(repo, number)
     except DeliveryError as error:
