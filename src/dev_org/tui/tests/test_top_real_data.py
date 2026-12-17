@@ -135,7 +135,7 @@ def test_the_real_view_reads_again_instead_of_making_up_moves() -> None:
 
 
 def test_follow_and_org_events_come_from_the_trace() -> None:
-    records = [
+    records: list[dict[str, object]] = [
         *_trace(),
         {"event_type": "work.edited", "occurred_at": _at(2), "payload": {"external_id": "GH-1239"}},
         {"event_type": "work.committed", "occurred_at": _at(1), "task_id": "t-GH-1239", "payload": {}},
