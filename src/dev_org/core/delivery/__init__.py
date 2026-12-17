@@ -1501,12 +1501,12 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             labels=tuple(labels),
         )
         record_actual_files(self.gateway, external_id, self._changed_paths(branch))  # issue #544
-        draft_body.refresh(self.gateway, pr=pr_number, body=body, draft=draft)  # issue #1117
         # A passing retry turns its kept draft ready before ``pr.opened``, or ends here (issue #1158).
         require_ready(self.gateway, None if draft else self._continued_pr and pr_number, body, DeliveryError)
         at, named = (pr_number, verified_head, external_id), report.criteria if report else {}  # issue #1264
         changed = self._changed_paths(branch) if draft else []  # a draft may wait on CI
         self._ended_facts = draft_body.kept_facts(verification, outcome, named, changed, at) if draft else {}
+        draft_body.refresh(self.gateway, pr=pr_number, body=body, draft=draft)  # after the reason (#1272)
         # One best-effort ``pr.opened`` names branch and PR: "pick -> work -> PR" (2026-12-10).
         self._step = "opened"
         self._emit(

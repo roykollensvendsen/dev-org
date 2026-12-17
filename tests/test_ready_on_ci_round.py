@@ -1,0 +1,137 @@
+"""Drafts proven by tests really wait on CI, across loop restarts (issue #1272).
+
+Two drafts on 17 December qualified for the ready-on-CI path yet still read
+``Status: checks failed``: their criteria said ``Claimed`` (a red local run
+never says ``Checked``), and the waiting drafts lived only in the loop's
+memory, which a graceful restart wiped.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from dev_org.core import draft_body, ready_on_ci, ready_on_ci_round
+from dev_org.core.board_loop import BoardLoop
+from dev_org.core.lifecycle import OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
+from dev_org.state import forms
+
+if TYPE_CHECKING:
+    import pathlib
+
+_UNRELATED = "tests/test_documented_commands.py::test_flaky"
+_BODY = "Status: checks failed.\nNot ready: the local checks failed.\n\n## Criteria\n"
+
+
+class FakeGitHub:
+    """Answers CI's checks per head and records bodies and ready pull requests."""
+
+    def __init__(self, checks: dict[str, dict[str, str]] | None = None) -> None:
+        self.checks = checks or {}
+        self.ready: list[str] = []
+        self.bodies: dict[str, str] = {}
+
+    def check_conclusions(self, *, sha: str) -> dict[str, str]:
+        return self.checks.get(sha, {})
+
+    def edit_pr_body(self, *, pr: str, body: str) -> None:
+        self.bodies[pr] = body
+
+    def remove_pr_labels(self, pr: str, labels: object) -> None:
+        del pr, labels
+
+    def mark_pr_ready(self, pr: str) -> None:
+        self.ready.append(pr)
+
+
+def _claimed_outcome() -> AttemptOutcome:
+    """Every criterion claimed by a passing named test while the local checks failed."""
+    evidence = (
+        CriterionEvidence(n=1, text="works", evidence="Claimed: `test_works` passed; the checks did not."),
+        CriterionEvidence(n=2, text="also", evidence="Claimed: `test_also` passed; the checks did not."),
+    )
+    return AttemptOutcome(kind=OUTCOME_FAILED, evidence=evidence, checks_failed=True)
+
+
+def _keep_draft(
+    github: FakeGitHub, *, pr: str, head: str, changed: list[str] | None = None
+) -> dict[str, Any]:
+    """The delivery's own draft step: the kept draft's reason, then its body written."""
+    failed = {"command": "pytest", "passed": False, "tail": [f"FAILED {_UNRELATED} - boom"]}
+    verification: dict[str, object] = {"results": [failed]}
+    criteria = {"1": "tests/test_new.py::test_works", "2": "tests/test_new.py::test_also"}
+    facts = draft_body.kept_facts(
+        verification,
+        _claimed_outcome(),
+        criteria,
+        changed if changed is not None else ["src/new.py", "tests/test_new.py"],
+        (pr, head, "GH-1272"),
+    )
+    draft_body.refresh(github, pr=pr, body=_BODY, draft=True)
+    return facts
+
+
+def test_claimed_criteria_write_a_draft_waiting_on_ci() -> None:
+    """AC1: every criterion claimed by a passing test makes the draft's status say waiting on CI."""
+    github = FakeGitHub()
+    facts = _keep_draft(github, pr="1270", head="abc")
+    assert facts["draft_reason"] == ready_on_ci.WAITING_ON_CI
+    assert github.bodies["1270"].startswith("Status: waiting on CI.")
+    assert ready_on_ci_round.WAITING.get("1270") is not None
+
+
+def test_a_workflow_change_still_says_checks_failed() -> None:
+    """AC1: a change to CI's own workflow keeps the old status and is not remembered."""
+    github = FakeGitHub()
+    _keep_draft(github, pr="1271", head="abc", changed=[".github/workflows/ci.yml"])
+    assert github.bodies["1271"].startswith("Status: checks failed.")
+    assert ready_on_ci_round.WAITING.get("1271") is None
+
+
+def test_waiting_draft_survives_a_loop_restart() -> None:
+    """AC2: a register made after a restart still holds the draft, and green CI turns it ready."""
+    github = FakeGitHub({"green": {"ci": "success"}})
+    _keep_draft(github, pr="1270", head="green")
+    assert forms.waiting_on_ci_path().is_file()
+
+    restarted = ready_on_ci_round.WaitingDrafts()  # a fresh process reads the state folder
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def record(kind: str, payload: dict[str, object]) -> None:
+        events.append((kind, payload))
+
+    loop = BoardLoop(
+        fetch=list,
+        deliver=lambda _issue: None,
+        on_event=record,
+        merge_pass=ready_on_ci_round.with_ready_on_ci(None, lambda: github, record, restarted),
+    )
+    loop.run(max_cycles=1, sleep=lambda _s: None)
+    assert github.ready == ["1270"]
+    ready = {"pr": "1270", "head": "green", "local_failures": [_UNRELATED]}
+    assert (ready_on_ci.READY_EVENT, ready) in events
+    assert restarted.all() == ()
+
+
+def test_each_look_writes_one_waiting_event(tmp_path: pathlib.Path) -> None:
+    """AC3: each waiting draft looked at writes one ``delivery.waiting_on_ci`` with its PR and head."""
+    register = ready_on_ci_round.WaitingDrafts(tmp_path / "waiting.json")
+    for pr, head in (("5", "running"), ("6", "none")):
+        draft = ready_on_ci.WaitingDraft(pr=pr, head=head, criteria={"1": "t"}, closing_line="Closes #1")
+        register.add(draft)
+    github = FakeGitHub({"running": {"ci": "in_progress"}})
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def record(kind: str, payload: dict[str, object]) -> None:
+        events.append((kind, payload))
+
+    ready_on_ci_round.look_round(github, record, register)
+    ready_on_ci_round.look_round(github, record, register)
+    looks = [payload for kind, payload in events if kind == ready_on_ci_round.LOOK_EVENT]
+    assert looks == [{"pr": "5", "head": "running"}, {"pr": "6", "head": "none"}] * 2
+
+
+def test_a_damaged_register_file_reads_as_empty(tmp_path: pathlib.Path) -> None:
+    """A register file that cannot be read never stops the round."""
+    path = tmp_path / "waiting.json"
+    path.write_text("not json", encoding="utf-8")
+    assert ready_on_ci_round.WaitingDrafts(path).all() == ()
