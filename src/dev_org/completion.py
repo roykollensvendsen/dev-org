@@ -60,6 +60,7 @@ COMMAND_HELP: dict[str, str] = {
     "inbox": "a session reads its own durable message inbox",
     "interrupt": "ask a running work --loop to stop gracefully at its next boundary",
     "issue-check": "check an issue body against the slice grammar, or sweep every open issue",
+    "iteration": "print one iteration's report from the board and the log",
     "knowledge": "share or query a durable knowledge item (experience memory)",
     "log": "the log page: what happened, one event per line, at any width",
     "login": "give the voice client its token, or take it back",
@@ -317,6 +318,9 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "interrupt": (),
+    "iteration": (
+        Option(("--repo",), "the GitHub repository whose milestone to read", default=_REPO_DEFAULT),
+    ),
     "issue-check": (
         _REPO,
         Option(

@@ -40,6 +40,7 @@ from dev_org.commands import inbox as _inbox
 from dev_org.commands import init as _init
 from dev_org.commands import interrupt as _interrupt
 from dev_org.commands import issue_check as _issue_check
+from dev_org.commands import iteration as _iteration
 from dev_org.commands import knowledge as _knowledge
 from dev_org.commands import log as _log
 from dev_org.commands import login as _login
@@ -101,6 +102,7 @@ COMMANDS: tuple[str, ...] = (
     "inbox",
     "interrupt",
     "issue-check",
+    "iteration",
     "knowledge",
     "log",
     "login",
@@ -156,6 +158,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "inbox": _inbox.inbox,
     "interrupt": _interrupt.interrupt,
     "issue-check": _issue_check.issue_check,
+    "iteration": _iteration.iteration,
     "knowledge": _knowledge.knowledge,
     "log": _log.log,
     "login": _login.login,
@@ -426,6 +429,18 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
         ("words", {"nargs": "*", "help": "your answer (CLI-R1)"}),
     ],
     "stop": ("issue", {"nargs": "?", "help": "the issue number whose running attempt to end"}),
+    "iteration": [
+        (
+            "verb",
+            {
+                "nargs": "?",
+                "choices": ("report",),
+                "default": "report",
+                "help": "report: print the iteration's report, writing nothing",
+            },
+        ),
+        ("number", {"nargs": "?", "help": "the iteration's number, as in its milestone Iteration <n>"}),
+    ],
 }
 
 

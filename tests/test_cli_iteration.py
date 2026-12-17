@@ -1,0 +1,118 @@
+"""``dev-org iteration report <n>``: an iteration's report from the board and the log.
+
+The board and the log are stand-ins, so the test reads no GitHub and no
+real log; what it checks is the command's own work: the right milestone is
+asked for, only the iteration's events are counted, the report text is
+printed, and nothing is written.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from dev_org import cli
+from dev_org.commands import iteration as iteration_module
+from dev_org.completion import bash_script, zsh_script
+from dev_org.core.log import LogRecord
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def _record(event_type: str, **fields: object) -> LogRecord:
+    return LogRecord.from_dict({"event_type": event_type, **fields})
+
+
+#: The two issues of the stand-in milestone ``Iteration 4``.
+_ISSUES = [
+    {"number": 11, "state": "closed", "state_reason": "completed"},
+    {"number": 12, "state": "closed", "state_reason": "completed"},
+]
+
+#: The stand-in log: both issues delivered and merged, and one event of an
+#: issue outside the iteration that must not be counted.
+_RECORDS = [
+    _record("delivery.started", issue=11, attempt=1, occurred_at="2026-12-02T08:00:00Z"),
+    _record("pr.opened", issue=11, attempt=1, occurred_at="2026-12-02T08:20:00Z", payload={"pr": 21}),
+    _record("pr.merged", issue=11, attempt=1, occurred_at="2026-12-02T08:40:00Z", payload={"pr": 21}),
+    _record("delivery.started", issue=12, attempt=1, occurred_at="2026-12-02T09:00:00Z"),
+    _record("pr.opened", issue=12, attempt=1, occurred_at="2026-12-02T09:20:00Z", payload={"pr": 22}),
+    _record("pr.merged", issue=12, attempt=1, occurred_at="2026-12-02T09:40:00Z", payload={"pr": 22}),
+    _record("delivery.started", issue=99, attempt=1, occurred_at="2026-12-02T10:00:00Z"),
+]
+
+
+@pytest.fixture
+def stand_ins(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Replace the board and the log; record which milestone was asked for."""
+    asked: list[str] = []
+
+    def board(repo: str, title: str) -> list[dict[str, object]]:
+        asked.append(f"{repo}: {title}")
+        return list(_ISSUES) if title == "Iteration 4" else []
+
+    monkeypatch.setattr(iteration_module, "_milestone_issues", board)
+    monkeypatch.setattr(iteration_module, "_read_log", lambda: list(_RECORDS))
+    return asked
+
+
+def test_the_report_of_a_two_issue_iteration_is_printed_and_nothing_is_written(
+    stand_ins: list[str],
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    code = cli.main(["iteration", "report", "4", "--repo", "owner/project"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert stand_ins == ["owner/project: Iteration 4"]
+    expected = iteration_module.report_text(4, issues=_ISSUES, records=_RECORDS[:6])
+    assert out == expected
+    assert "Iteration 4" in out
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_only_the_iterations_own_events_are_counted() -> None:
+    with_stranger = iteration_module.report_text(4, issues=_ISSUES, records=_RECORDS)
+    without = iteration_module.report_text(4, issues=_ISSUES, records=_RECORDS[:6])
+    assert with_stranger == without
+
+
+def test_a_milestone_with_no_issues_is_no_such_iteration(
+    stand_ins: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = cli.main(["iteration", "report", "7", "--repo", "owner/project"])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert stand_ins == ["owner/project: Iteration 7"]
+    assert "no such iteration" in err
+
+
+def test_no_number_is_a_usage_error(stand_ins: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    code = cli.main(["iteration", "report"])
+    assert code == 2
+    assert "say which iteration" in capsys.readouterr().err
+    assert stand_ins == []
+
+
+def test_a_closed_not_planned_issue_counts_as_moved_out() -> None:
+    assert iteration_module.slice_state({"state": "closed", "state_reason": "not_planned"}) == "moved out"
+    assert iteration_module.slice_state({"state": "closed", "state_reason": "completed"}) == "done"
+    assert iteration_module.slice_state({"state": "open"}) == "open"
+
+
+def test_the_command_has_a_written_help_entry_and_completes_in_both_shells(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        cli.main(["iteration", "--help"])
+    out = capsys.readouterr().out
+    assert "Examples" in out
+    assert "dev-org iteration report 3" in out
+    assert "See also:" in out
+    assert " iteration " in bash_script()
+    assert "iteration) opts=" in bash_script()
+    assert "'iteration:" in zsh_script()
