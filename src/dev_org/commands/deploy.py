@@ -12,20 +12,21 @@ and the trace as they are. How the host is reached lives in
 
 from __future__ import annotations
 
+import importlib
 import os
 import pathlib
 import shlex
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import settings
-from dev_org.gateway.ssh_host import SshHost
-
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
 
-    from dev_org.gateway.ssh_host import Ran
+    from dev_org.gateway.ssh_host import Ran, SshHost
+
+#: The key file's name in a hub's config folder, as dev_org.settings names it.
+KEY_FILE_NAME = "dev-org-app.pem"
 
 #: Where dev-org's own code is cloned from when ``--source`` is not given.
 DEFAULT_SOURCE = "https://github.com/roykollensvendsen/dev-org.git"
@@ -154,7 +155,7 @@ def run_deploy(host: SshHost, repo: str, *, source: str, key: pathlib.Path, app_
         return 1
     steps = [
         ("the install", lambda: host.script(install_script(name, source, str(app_id)))),
-        ("copying the key", lambda: host.copy(key, f"{HUBS_DIR}/{name}/config/{settings.PEM_FILE.name}")),
+        ("copying the key", lambda: host.copy(key, f"{HUBS_DIR}/{name}/config/{KEY_FILE_NAME}")),
         start,
     ]
     return _steps(steps, f"the hub for {repo} runs on {host.host} as the user service {service_name(name)}")
@@ -176,7 +177,11 @@ def deploy(args: argparse.Namespace) -> int:
             "dev-org deploy <ssh-host> --repo <owner/name>\n"
         )
         return 1
-    key = pathlib.Path(args.key) if getattr(args, "key", None) else settings.PEM_FILE
+    # Loaded here, not with the module: the settings take a quarter second to
+    # load, and every dev-org command would pay for it (dev-org top's start).
+    settings = importlib.import_module("dev_org.settings")
+    ssh_host = importlib.import_module("dev_org.gateway.ssh_host")
+    key = pathlib.Path(args.key) if getattr(args, "key", None) else pathlib.Path(settings.PEM_FILE)
     app_id = getattr(args, "app_id", None) or os.environ.get("GITHUB_APP_ID")
     source = getattr(args, "source", None) or DEFAULT_SOURCE
-    return run_deploy(SshHost(host), repo, source=source, key=key, app_id=app_id)
+    return run_deploy(ssh_host.SshHost(host), repo, source=source, key=key, app_id=app_id)
