@@ -17,11 +17,13 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.conflict_resolve import hand_on
+from dev_org.core.conflict_release import release_if_blocking
+from dev_org.core.conflict_resolve import NO_STEP, hand_on
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from dev_org.core.conflict_release import Wanting
     from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
 
     #: What tending the armed PRs found: an armed PR still in flight (or
@@ -33,7 +35,12 @@ class ArmEvery:
     """The arming step of the merge service: every gated PR, in one pass.
 
     The merge service supplies the state and the helpers declared below.
+    ``ready_wanting`` is set by the caller that reads the board (issue #1411):
+    it names the ready issues a PR's files hold back, so a PR in conflict that
+    no step takes is released. Left None, such a PR waits as before.
     """
+
+    ready_wanting: Wanting | None = None
 
     if TYPE_CHECKING:
         state: MergeState
@@ -88,7 +95,7 @@ class ArmEvery:
             if (merged_since or behind) and not self._rebase(pr):
                 message = f"PR #{pr.number} could not be updated on main; passed over for the next PR"
                 self._record("merge.rebase_blocked", {"pr": pr.number}, message)
-                refused[pr.number] = hand_on(self.gateway, pr.number, self._record)
+                refused[pr.number] = self._place_refused(pr)
                 continue
             self._arm_one(pr, decision)
             armed.append((pr, decision))
@@ -105,6 +112,14 @@ class ArmEvery:
         message = _pass_message(in_flight_reason, armed, passed_over, refused)
         self.state.last_action = message
         return replace(first_decision, action="arm", reason=message, pr=first.number)
+
+    def _place_refused(self, pr: PullRequest) -> str:
+        """Hand a PR that cannot be updated on; release it when it holds ready work (issue #1411)."""
+        step = hand_on(self.gateway, pr.number, self._record)
+        if step != NO_STEP:
+            return step
+        tag = release_if_blocking(self.gateway, pr, self.ready_wanting, self._record)
+        return f"no step, so released as {tag}" if tag else step
 
     def _arm_one(self, pr: PullRequest, decision: MergeDecision) -> None:
         """Arm one PR under the service identity and write its ``merge.armed``."""
