@@ -56,6 +56,7 @@ from dev_org.core import fetch_retry as fr
 from dev_org.core import processes as proc
 from dev_org.core.actual_files import record as record_actual_files
 from dev_org.core.branches import SLUG_LIMIT, is_delivery_branch
+from dev_org.core.checks_handback import hand_back_red_checks
 from dev_org.core.comments import render_done_comment
 from dev_org.core.conflict_end import end_on_conflict
 from dev_org.core.delivery.claim import AttemptClaimMixin
@@ -65,7 +66,7 @@ from dev_org.core.delivery.publish_check import authorize_push
 from dev_org.core.doc_criteria import branch_file_reader, with_doc_evidence
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.engine_error import engine_error_record as error_record
-from dev_org.core.junit_results import case_result, junit_result_for, with_failed_cases
+from dev_org.core.junit_results import junit_result_for, results_by_name, with_failed_cases
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
 from dev_org.core.labels import READY_LABEL as LABEL_READY
@@ -1384,10 +1385,8 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             mandate = f"{body}{directive}{retry_failures.note(self._git, branch, self._continued_pr)}"
             if review_amendment:
                 mandate = f"{mandate}\n\n{review_amendment}"
-            # The engine works only within a budget that leaves the local checks their measured
-            # time plus a margin (t-GH-931), so a session that ignores its own deadline still
-            # stops in time for the checks that decide the delivery. The trace names both numbers.
-            engine_budget = self._engine_work_budget_s()
+            # The engine's budget leaves the local checks their measured time plus a margin (t-GH-931).
+            engine_budget, engine_started = self._engine_work_budget_s(), time.monotonic()
             self._record_checks_time_reserve(task=task, attempt=attempt, external_id=external_id)
             commit = self.engine.deliver_issue(
                 task=task,
@@ -1425,32 +1424,29 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         # conflict goes back to the engine for one turn (issue #1075). The PR records the
         # rebased head, not the pre-rebase sha the engine reported (issue #168).
         self._rebase_onto_main(branch=branch, task=task, attempt=attempt, budget=engine_budget)
-        # GIT-R7/GIT-R3: dev-org writes the delivery trailers (Issue,
-        # Attempt, Engine, Model, Session) from its own record onto every
-        # delivery commit before the message check, then the whole
-        # machine-checked message table runs over the branch. A fault refuses
-        # the delivery with one line per fault and opens nothing, so the
-        # engine (or the next attempt) reads the faults and rewrites, and
-        # nothing is pushed.
-        # A changelog hand edit is taken out before the trailers and message
-        # table, so the changelog check never refuses dev-org's own pull request
-        # (t-GH-868 AC2). A module agent's files must stay in its folder (#1029).
+        # GIT-R7/GIT-R3: dev-org writes the delivery trailers onto every commit, then the message
+        # table runs; a changelog hand edit is taken out first (t-GH-868), strays refused (#1029).
         self._expunge_changelog_edits(branch)
         refuse_strays(issue, self._changed_paths(branch), error=DeliveryError)
         self._ensure_delivery_trailers(branch)
-        # A message fault is mended, not fatal (issue #943): the engine gets
-        # the faults back once and rewrites the messages; only a fault that
-        # survives that one turn stops here.
+        # A message fault goes back to the engine once (issue #943); only one that survives stops here.
         self._mend_delivery_messages(branch, task=task, attempt=attempt, budget=engine_budget)
         self._push(branch=branch)
+        workspace = self._active_dir()
+        verification = hand_back_red_checks(  # a red check with time left goes back once (t-GH-1330)
+            self._verify(branch=branch, external_id=external_id),
+            budget=(engine_budget, time.monotonic() - engine_started),
+            engine_turn=lambda prompt, left: self.engine.deliver_issue(
+                task=task, attempt=attempt, mandate=prompt, budget=f"{left}s", workspace=str(workspace)
+            ),
+            republish=(lambda: self._ensure_delivery_trailers(branch), lambda: self._push(branch=branch)),
+            reverify=lambda: self._verify(branch=branch, external_id=external_id),
+        )
         verified_head = self._head(branch=branch)
-        verification = self._verify(branch=branch, external_id=external_id)
         self._record_checks_measured(
             task=task, attempt=attempt, external_id=external_id, verification=verification
         )
-        # A partial delivery is always a draft: it must not look finished or
-        # merge like one. A failed dev-org check also gives a draft (issue
-        # #251): the work is not verified, so it must not be promoted as done.
+        # A partial delivery, or a failed check (issue #251), is always a draft.
         verify_failed = False
         raw_results = verification.get("results", [])
         if isinstance(raw_results, list):
@@ -1968,16 +1964,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             tree = ET.fromstring(note.read_text(encoding="utf-8"))  # noqa: S314 - the checks wrote this file
         except OSError, ET.ParseError:
             return None
-        results: dict[str, str] = {}
-        for case in tree.iter("testcase"):
-            name = case.get("name") or ""
-            if not name or results.get(name) == "failed":
-                continue  # a failure already recorded stands
-            if case.find("failure") is not None or case.find("error") is not None:
-                results[name] = "failed"
-            elif case.find("skipped") is None or name not in results:
-                results[name] = case_result(case)
-        return results or None
+        return results_by_name(tree) or None
 
     def _criterion_evidence(
         self,
@@ -2010,7 +1997,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             result: str | None = None
             changed = False
             if named is not None:
-                result = junit_result_for(named.rsplit("::", 1)[-1], junit)
+                result = junit_result_for(named, junit) or junit_result_for(named.rsplit("::", 1)[-1], junit)
                 changed = self._test_changed_on_branch(branch, named) or self._only_moves(branch)
             line = criterion_evidence(
                 criterion.n,
