@@ -136,7 +136,9 @@ def top(args: argparse.Namespace) -> int:
             cli_shell.result(line)
         return 0
     # One reader lives as long as the view, so each refresh reads only new lines (issue #1339).
+    # The first screen draws before the trace is read: reading it took 2 s, so the
+    # view starts empty and the first refresh, begun at once, fills it (issue #1391).
     read = _follow.follow_reader()
     held = needs.reused(needs.read_held_prs)
-    DevOrgTop(live(read, held=held), refresh=lambda: live(read, held=held)).run()
+    DevOrgTop(world_from({}), refresh=lambda: live(read, held=held)).run()
     return 0
