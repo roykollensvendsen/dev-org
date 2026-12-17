@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.agents.acp_adapter import OpenCodeApcAdapter
 from dev_org.agents.claude_code import ClaudeCodeAdapter
+from dev_org.agents.scripted_engine import ScriptedEngine
 
 if TYPE_CHECKING:
     import pathlib
@@ -107,7 +108,12 @@ def _build_claude_code(build: EngineBuild) -> ClaudeCodeAdapter:
     )
 
 
+def _build_scripted(build: EngineBuild) -> ScriptedEngine:
+    return ScriptedEngine(event_sink=build.event_sink)
+
+
 register(EngineSpec(name="opencode", build=_build_opencode))
+register(EngineSpec(name="scripted", build=_build_scripted, trace_name="scripted"))
 register(
     EngineSpec(
         name="claude-code",
