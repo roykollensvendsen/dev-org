@@ -371,6 +371,26 @@ jobs:
           path: .coverage
           include-hidden-files: true
 
+  # The rules that guard every module run on every pull request and every push,
+  # whichever files changed and whichever group the split hands them to. PR #1369
+  # passed its own run and still turned main red on an undeclared import
+  # (issue #1373), so these few fast tests no longer depend on the group jobs.
+  architecture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+      - run: uv sync --locked --all-extras
+      - name: Every module keeps to its declared imports and manifest
+        run: |
+          uv run pytest -q -p no:cacheprovider -p no:randomly \
+            tests/test_architecture.py \
+            tests/test_manifest.py
+
   # The aggregate gate: branch protection and the night watch wait on this one
   # name, so a change is admitted only when every group ran and passed. It
   # fails whenever a group failed or was cancelled, which is exactly what a
@@ -381,7 +401,7 @@ jobs:
     name: checks (3.14)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [changes, groups, checks]
+    needs: [changes, groups, checks, architecture]
     # Downloading the coverage artifacts each group uploaded needs read on
     # actions; the top-level permission grants only contents read.
     permissions:
@@ -397,7 +417,7 @@ jobs:
         # so a failure there cannot slip through under a skipped `checks`
         # matrix. The docs-only skip of the planning job is the one accepted
         # skip, exactly as it is for the group jobs.
-        if: needs.checks.result == 'failure' || needs.checks.result == 'cancelled' || needs.groups.result == 'failure' || needs.groups.result == 'cancelled'
+        if: needs.checks.result == 'failure' || needs.checks.result == 'cancelled' || needs.groups.result == 'failure' || needs.groups.result == 'cancelled' || needs.architecture.result != 'success'
         run: |
           echo "::error::a test group or the group planner failed or was cancelled; this aggregate gate is red so the change cannot merge"
           exit 1
