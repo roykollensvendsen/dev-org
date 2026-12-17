@@ -88,16 +88,19 @@ def raw_url(repo: str, path: str) -> str:
 
 
 def comment_body(repo: str, folder: str, head: str, comparison: Comparison) -> str:
-    """The comment: changed screens side by side, unchanged ones only named."""
+    """The comment: changed screens side by side, unchanged ones only named.
+
+    When no screen changed, the comment is one line with no pictures (issue #1422).
+    """
+    if not comparison.changed:
+        names = ", ".join(comparison.unchanged)
+        return f"No screen of the view changed at {head[:12]}: {names} look the same before and after.\n"
     lines = [f"### Pictures of the view at {head[:12]}", ""]
-    if comparison.changed:
-        lines += ["| Screen | Before | After |", "| --- | --- | --- |"]
-        for name in comparison.changed:
-            before = f"![{name} before]({raw_url(repo, f'{folder}/before/{name}.svg')})"
-            after = f"![{name} after]({raw_url(repo, f'{folder}/after/{name}.svg')})"
-            lines.append(f"| {name} | {before} | {after} |")
-    else:
-        lines.append("No screen changed.")
+    lines += ["| Screen | Before | After |", "| --- | --- | --- |"]
+    for name in comparison.changed:
+        before = f"![{name} before]({raw_url(repo, f'{folder}/before/{name}.svg')})"
+        after = f"![{name} after]({raw_url(repo, f'{folder}/after/{name}.svg')})"
+        lines.append(f"| {name} | {before} | {after} |")
     if comparison.unchanged:
         lines += ["", "Unchanged: " + ", ".join(comparison.unchanged) + "."]
     return "\n".join(lines) + "\n"
