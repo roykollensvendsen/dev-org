@@ -17,7 +17,7 @@ from dev_org.gateway.protocol import MergeAdapter, PartialReleaseAdapter
 from dev_org.policy.engine import CREATE_PR, MERGE, PUBLISH_BRANCH
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from dev_org.gateway.protocol import BoardAdapter, GitPrAdapter
     from dev_org.policy.engine import PolicyEngine
@@ -330,6 +330,31 @@ class GatewayService:
         deleter = getattr(self._merge_adapter(), "delete_remote_branch", None)
         if callable(deleter):
             deleter(branch)
+
+    # -- conflict hand-off (issue #1468) -------------------------------------
+
+    def resolve_conflict(self, *, pr: str) -> bool:
+        """Resolve PR ``pr``'s conflict through the adapter; False when it cannot."""
+        step = self._adapter_call("resolve_conflict")
+        return bool(step(pr=pr)) if step is not None else False
+
+    def conflict_hunks(self, *, pr: str) -> Sequence[object]:
+        """The conflicting hunks the adapter reads for PR ``pr``; none when it cannot."""
+        step = self._adapter_call("conflict_hunks")
+        return tuple(cast("Iterable[object]", step(pr=pr))) if step is not None else ()
+
+    def return_to_engine(self, *, pr: str, hunks: Sequence[object]) -> bool:
+        """Send PR ``pr`` back to its engine through the adapter; False when it cannot."""
+        step = self._adapter_call("return_to_engine")
+        return bool(step(pr=pr, hunks=hunks)) if step is not None else False
+
+    def _adapter_call(self, name: str) -> Callable[..., object] | None:
+        """The merge adapter's (else the Git adapter's) operation ``name``, or None when neither offers it."""
+        for adapter in (self.merge, self.git):
+            call = getattr(adapter, name, None)
+            if callable(call):
+                return cast("Callable[..., object]", call)
+        return None
 
     def _merge_adapter(self) -> MergeAdapter:
         """The merge adapter, or the Git adapter when it also implements it."""
