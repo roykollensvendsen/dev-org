@@ -50,7 +50,7 @@ def run_check(tmp_path: pathlib.Path, env_extra: dict[str, str]) -> subprocess.C
     block_file = tmp_path / "BLOCKED.md"
     log_file = tmp_path / "night-watch.log"
     env = {
-        **env_extra,
+        "BLOCKED_DISK_FREE_BYTES": str(1 << 50), **env_extra,  # never the machine's own disk (issue #1381)
         "HOME": str(tmp_path),
         "BLOCKED_FILE": str(block_file),
         "NIGHT_WATCH_LOG": str(log_file),
@@ -1681,7 +1681,7 @@ def run_advance_detection(
     harness = tmp_path / "advance-harness.sh"
     harness.write_text(
         f"set -u\n{funcs}\n"
-        f'LOG="{tmp_path}/night-watch.log"\n'
+        f'LOG="{tmp_path}/night-watch.log"\nBLOCKED_FILE="{tmp_path}/BLOCKED.md"\n'  # never the rig's notice
         f"LOOP_CODE_STATE={state}\n"
         f"DEV_ORG_HOME={work}\n"
         f"live_trace_session() {{ printf '%s\\n' ''; }}\n"
