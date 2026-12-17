@@ -20,6 +20,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from dev_org import cli_shell, cli_view
+from dev_org.commands import graph_detail
 from dev_org.commands import status as _status
 from dev_org.core.dependency_graph import DependencyGraph, circle_text
 
@@ -155,6 +156,20 @@ def lines(facts: Mapping[str, Any], *, colour: bool, ascii_marks: bool) -> list[
     return out
 
 
+def _detail(number: int, issues: list[BoardIssue], store: Store | None, facts: Mapping[str, Any]) -> int:
+    """Print one issue's detail card; exit 1 when the board has no such open issue."""
+    fields = graph_detail.card(number, issues, store, facts)
+    if fields is None:
+        raise cli_shell.no_such_issue(
+            f"issue #{number} is not an open issue on the board",
+            why="the graph holds open issues only, and this number is not one of them",
+            next_step="dev-org graph",
+        )
+    for line in graph_detail.lines(fields):
+        cli_shell.result(line)
+    return int(cli_shell.Exit.OK)
+
+
 def graph(args: argparse.Namespace) -> int:
     """Print the backlog's dependency graph; 3 when the board cannot be read."""
     try:
@@ -163,7 +178,11 @@ def graph(args: argparse.Namespace) -> int:
         raise cli_shell.unreachable(
             "the board cannot be read", why=str(error)[:200], next_step="dev-org doctor"
         ) from None
-    facts = build(issues, _status._store())
+    store = _status._store()
+    facts = build(issues, store)
+    detail = getattr(args, "detail", None)
+    if detail is not None:
+        return _detail(cli_shell.issue_arg(detail, command="graph --detail"), issues, store, facts)
     if getattr(args, "json", False):
         document = cli_view.view_document("graph", read_at=_status._now(), body=facts)
         cli_shell.result(json.dumps(document))

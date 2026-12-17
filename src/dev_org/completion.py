@@ -256,7 +256,12 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             action="append",
         ),
     ),
-    "graph": (Option(("--json",), "print the graph as one dev-org.view.v1 document", action="store_true"),),
+    "graph": (
+        Option(("--json",), "print the graph as one dev-org.view.v1 document", action="store_true"),
+        Option(
+            ("--detail",), "print the detail card of one issue: why it waits, who holds it, its pull request"
+        ),
+    ),
     "health": (),
     "init": (
         Option(("--hub",), "the folder to set one project hub up in (the hub's own two dev-org folders)"),
