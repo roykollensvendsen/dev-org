@@ -20,7 +20,7 @@ import _pg
 import psycopg
 import pytest
 
-from dev_org.state import PostgresStore
+from dev_org.state import PostgresStore, pg_migrations
 from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
 
 
@@ -308,3 +308,34 @@ def test_a_recent_claim_by_another_worker_is_not_taken_over(store: PostgresStore
     recent = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
     assert store.try_claim_operation(_claim("t-1", "run-a", recent)) is True
     assert store.try_claim_operation(_claim("t-1", "run-b", datetime.now(UTC).isoformat())) is False
+
+
+# -- the versioned schema (issue #291) ------------------------------------
+
+
+def _reset_to_baseline(store: PostgresStore) -> None:
+    """Put the database back at version 1, as a hub opened before any migration."""
+    with store.conn.cursor() as cur:
+        cur.execute("DROP INDEX IF EXISTS devorg_operations_kind")
+        cur.execute("DELETE FROM devorg_schema_version WHERE version > %s", (pg_migrations.BASELINE_VERSION,))
+    store.conn.commit()
+
+
+def test_opening_a_store_records_the_baseline_and_applies_no_migration(store: PostgresStore) -> None:
+    """Start-up creates the version table at the baseline; later steps wait to be asked."""
+    _reset_to_baseline(store)
+    PostgresStore(store.conn)  # a second start-up on the same database
+    assert pg_migrations.current_version(store.conn) == pg_migrations.BASELINE_VERSION
+
+
+def test_migrate_brings_version_n_to_n_plus_one(store: PostgresStore) -> None:
+    """Asked to migrate, a database at version 1 gets migration 2 and records it."""
+    _reset_to_baseline(store)
+    assert pg_migrations.migrate(store.conn, target=2) == [2]
+    assert pg_migrations.current_version(store.conn) == 2
+    with store.conn.cursor() as cur:
+        cur.execute("SELECT to_regclass('devorg_operations_kind')")
+        row = cur.fetchone()
+    assert row is not None
+    assert row[0] is not None
+    assert pg_migrations.migrate(store.conn) == []  # nothing left to apply
