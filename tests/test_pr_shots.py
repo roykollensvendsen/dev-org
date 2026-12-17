@@ -1,0 +1,161 @@
+"""Before and after pictures of the view on a pull request (issue #1416)."""
+
+from __future__ import annotations
+
+import functools
+import re
+import subprocess
+from pathlib import Path
+
+from dev_org.gateway import pr_shots
+from dev_org.tui import shots
+
+
+@functools.cache
+def _pictures() -> dict[str, str]:
+    return shots.take()
+
+
+class FakeGitHub:
+    """A forge that keeps files per branch and comments per pull request."""
+
+    def __init__(self, *, fail_put: bool = False) -> None:
+        self.repo = "owner/repo"
+        self.files: dict[tuple[str, str], bytes] = {}
+        self.comments: list[tuple[str, str]] = []
+        self.fail_put = fail_put
+
+    def put_file(self, *, branch: str, path: str, content: bytes, message: str) -> None:
+        assert message
+        if self.fail_put:
+            msg = "contents API refused"
+            raise RuntimeError(msg)
+        self.files[branch, path] = content
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        self.comments.append((external_id, body))
+
+
+def _runner(drawn: dict[Path, dict[str, str]], ran: list[tuple[list[str], Path]]) -> pr_shots.Runner:
+    """Run the pictures command as if in a checkout whose code draws ``drawn``."""
+
+    def run(cmd: list[str] | tuple[str, ...], cwd: Path) -> None:
+        ran.append((list(cmd), cwd))
+        out = Path(cmd[-1])
+        out.mkdir(parents=True)
+        for name, svg in drawn[cwd].items():
+            (out / f"{name}.svg").write_text(svg)
+
+    return run  # type: ignore[return-value]
+
+
+def _delivery(tmp_path: Path, head: str = "a" * 40) -> pr_shots.Delivery:
+    return pr_shots.Delivery(
+        pr="1500", head=head, main_checkout=tmp_path / "main", head_checkout=tmp_path / "head"
+    )
+
+
+def test_every_screen_is_drawn_at_120_by_35_the_same_each_time() -> None:
+    pictures = _pictures()
+    assert tuple(pictures) == shots.SCREENS
+    assert shots.SIZE == (120, 35)
+    for svg in pictures.values():
+        rows = {float(y) for y in re.findall(r'<text [^>]*y="([0-9.]+)"', svg)}
+        # The terminal's 35 rows, and the window title above them.
+        assert len(rows) == 35 + 1
+    assert shots.take() == pictures
+
+
+def test_the_pictures_are_taken_from_main_and_from_the_head(tmp_path: Path) -> None:
+    before = _pictures()
+    after = {**before, "org": before["org"].replace("dev-org", "dev-0rg")}
+    delivery = _delivery(tmp_path)
+    ran: list[tuple[list[str], Path]] = []
+    runner = _runner({delivery.main_checkout: before, delivery.head_checkout: after}, ran)
+    assert pr_shots.post(FakeGitHub(), delivery, lambda _e: None, runner)
+    assert [cwd for _, cwd in ran] == [delivery.main_checkout, delivery.head_checkout]
+    assert all(cmd[:5] == ["uv", "run", "python", "-m", "dev_org.tui.shots"] for cmd, _ in ran)
+
+
+def test_changed_screens_are_pushed_and_shown_side_by_side(tmp_path: Path) -> None:
+    before = _pictures()
+    after = {**before, "org": before["org"].replace("dev-org", "dev-0rg")}
+    delivery = _delivery(tmp_path)
+    github = FakeGitHub()
+    runner = _runner({delivery.main_checkout: before, delivery.head_checkout: after}, [])
+    pr_shots.post(github, delivery, lambda _e: None, runner)
+    folder = f"pr-1500/{'a' * 12}"
+    assert github.files == {
+        ("pr-shots", f"{folder}/before/org.svg"): before["org"].encode(),
+        ("pr-shots", f"{folder}/after/org.svg"): after["org"].encode(),
+    }
+    [(pr, body)] = github.comments
+    assert pr == "1500"
+    assert "| Screen | Before | After |" in body
+    raw = "https://raw.githubusercontent.com/owner/repo/pr-shots"
+    assert f"![org before]({raw}/{folder}/before/org.svg?sanitize=true)" in body
+    assert f"![org after]({raw}/{folder}/after/org.svg?sanitize=true)" in body
+
+
+def test_unchanged_screens_are_named_not_shown(tmp_path: Path) -> None:
+    before = _pictures()
+    after = {**before, "org": before["org"].replace("dev-org", "dev-0rg")}
+    delivery = _delivery(tmp_path)
+    github = FakeGitHub()
+    pr_shots.post(
+        github,
+        delivery,
+        lambda _e: None,
+        _runner({delivery.main_checkout: before, delivery.head_checkout: after}, []),
+    )
+    [(_, body)] = github.comments
+    assert "Unchanged: follow, moves, needs, places, versions." in body
+    assert "places.svg" not in body
+    assert not any("places" in path for _, path in github.files)
+
+
+def test_a_new_push_adds_a_new_comment_and_keeps_the_old(tmp_path: Path) -> None:
+    before = _pictures()
+    first = {**before, "org": before["org"].replace("dev-org", "dev-0rg")}
+    second = {**before, "moves": before["moves"].replace("dev-org", "dev-0rg")}
+    github = FakeGitHub()
+    for head, after in (("a" * 40, first), ("b" * 40, second)):
+        delivery = _delivery(tmp_path / head[0], head)
+        runner = _runner({delivery.main_checkout: before, delivery.head_checkout: after}, [])
+        pr_shots.post(github, delivery, lambda _e: None, runner)
+    assert len(github.comments) == 2
+    assert "aaaaaaaaaaaa" in github.comments[0][1]
+    assert "bbbbbbbbbbbb" in github.comments[1][1]
+    assert ("pr-shots", f"pr-1500/{'a' * 12}/after/org.svg") in github.files
+    assert ("pr-shots", f"pr-1500/{'b' * 12}/after/moves.svg") in github.files
+
+
+def test_a_failure_is_traced_and_the_pr_says_the_pictures_are_missing(tmp_path: Path) -> None:
+    delivery = _delivery(tmp_path)
+    events: list[dict[str, object]] = []
+
+    def broken(_cmd: object, _cwd: Path) -> None:
+        raise subprocess.CalledProcessError(1, ["uv"], stderr="no textual")
+
+    github = FakeGitHub()
+    assert pr_shots.post(github, delivery, lambda e: events.append(dict(e)), broken) is False
+    assert events[0]["event"] == "pr_shots_failed"
+    [(_, body)] = github.comments
+    assert "missing" in body
+
+
+def test_a_refused_push_is_traced_and_never_raises(tmp_path: Path) -> None:
+    before = _pictures()
+    after = {**before, "org": before["org"].replace("dev-org", "dev-0rg")}
+    delivery = _delivery(tmp_path)
+    events: list[dict[str, object]] = []
+    github = FakeGitHub(fail_put=True)
+    runner = _runner({delivery.main_checkout: before, delivery.head_checkout: after}, [])
+    assert pr_shots.post(github, delivery, lambda e: events.append(dict(e)), runner) is False
+    assert "contents API refused" in str(events[0]["reason"])
+    assert "missing" in github.comments[0][1]
+
+
+def test_only_a_pr_that_changes_the_view_wants_pictures() -> None:
+    assert pr_shots.wants_shots(["src/dev_org/tui/top.py", "README.md"])
+    assert not pr_shots.wants_shots(["src/dev_org/core/loop.py"])
