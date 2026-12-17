@@ -49,6 +49,7 @@ from dev_org.core import (
     draft_retry,
     keep,
     live_sessions,
+    maintainers,
     released_split,
     retry_failures,
 )
@@ -1333,24 +1334,23 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
     ) -> dict[str, object]:
         """One attempt: run the engine, then rebase, verify, and open the PR.
 
-        Extracted so ``deliver`` can wrap the whole attempt with its
-        aborted-work self-heal: this method either returns the delivery
-        summary (a PR was opened) or raises ``DeliveryError`` explaining where
-        it stopped without completing the issue. It is the engine adapter that
-        owns how its engine works (commit or not); the engine returns the
-        commit sha the delivery produced. The core never polls git or knows
-        the engine's internals. A partial delivery (budget reached, or a run
-        that committed but left uncommitted work) is signalled with
-        ``DeliveryPartial``: the work is committed and carried, but the
-        delivery is not complete (issue #251). ``review_amendment`` is the
-        operator's request-for-changes, already composed by ``deliver`` from
-        the delivery's own pull request (GIT-R28); it is appended to the
-        mandate so the engine answers the review on the same branch.
+        Extracted so ``deliver`` can wrap the whole attempt with its aborted-work self-heal: this
+        method either returns the delivery summary (a PR was opened) or raises ``DeliveryError``
+        explaining where it stopped without completing the issue. It is the engine adapter that
+        owns how its engine works (commit or not); the engine returns the commit sha the delivery
+        produced. The core never polls git or knows the engine's internals. A partial delivery
+        (budget reached, or a run that committed but left uncommitted work) is signalled with
+        ``DeliveryPartial``: the work is committed and carried, but the delivery is not complete
+        (issue #251). ``review_amendment`` is the operator's request-for-changes, already composed
+        by ``deliver`` from the delivery's own pull request (GIT-R28); it is appended to the
+        mandate so the engine answers the review on the same branch. The module experts of the
+        files the issue expects to touch open the brief's module part (issue #1458).
         """
         partial_reason = ""
         try:
             body = str(issue.get("body") or "")
-            directive = self.architecture_directive() + module_brief(issue)
+            experts = maintainers.brief_for(body, self._active_dir())
+            directive = self.architecture_directive() + module_brief(issue) + experts
             # A continued draft's prompt names what failed last time (issue #944).
             mandate = f"{body}{directive}{retry_failures.note(self._git, branch, self._continued_pr)}"
             if review_amendment:

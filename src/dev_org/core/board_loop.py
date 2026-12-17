@@ -114,6 +114,7 @@ from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.delivery import DeliveryRefusedError
 from dev_org.core.limits import Places, lane_refusal, lanes_for
 from dev_org.core.loop_cycle import CycleBackoff, SplitCadence, fill_free_lanes, sleep_with_tick
+from dev_org.core.maintainers import experts_for
 from dev_org.core.review_retry import ReviewRetry, reopened
 from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
 
@@ -831,16 +832,15 @@ class BoardLoop:
         if number is not None:
             self._running_issues.append(number)
         payload: dict[str, object] = {"external_id": chosen.external_id, "title": chosen.title}
-        # The pick names the attempt's ordinal and how the previous attempt
-        # ended this run, so the watch and ``dev-org status`` tell a retry from
-        # a new start (t-GH-851 AC3). ``attempt`` is the failed-requests count
-        # plus one; ``previous_ended`` is the last failure reason when the issue
-        # was tried earlier this run, or ``new`` for a first pick.
+        # The pick names the attempt's ordinal and how the previous attempt ended this run, so the watch
+        # and ``dev-org status`` tell a retry from a new start (t-GH-851 AC3): ``attempt`` is the failures
+        # plus one, ``previous_ended`` the last failure this run or ``new``; ``experts`` (issue #1458).
         previous = self._failure_reasons.get(chosen.external_id, [])
         payload["attempt"] = self._failed_attempts.get(chosen.external_id, 0) + 1
         payload["previous_ended"] = previous[-1] if previous else "new"
         if lane is not None:
             payload["lane"] = lane
+        payload["experts"] = experts_for(chosen.body)
         self._emit("loop.picked", payload)
         return number, files
 

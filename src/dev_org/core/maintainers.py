@@ -11,10 +11,13 @@ delivery's brief that names their experts and skills, each skill once.
 
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
+
+from dev_org.core.board import expected_files
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -43,11 +46,12 @@ class Module:
 
 
 def _module_files(root: Path) -> list[Path]:
-    return sorted(
-        path
-        for path in root.rglob(MODULE_FILE)
-        if not any(part in _SKIPPED or part.startswith(".") for part in path.relative_to(root).parts[:-1])
-    )
+    found: list[Path] = []
+    for folder, children, files in os.walk(root):
+        children[:] = sorted(name for name in children if name not in _SKIPPED and not name.startswith("."))
+        if MODULE_FILE in files:
+            found.append(Path(folder) / MODULE_FILE)
+    return sorted(found)
 
 
 def _read(root: Path, path: Path) -> Module:
@@ -143,3 +147,16 @@ def brief(paths: Iterable[str], root: Path) -> str:
         lines.append("Load these skills, each once:")
         lines.extend(f"- skills/{skill}/SKILL.md" for skill in picked.skills)
     return "\n".join(lines)
+
+
+def brief_for(body: str, root: Path) -> str:
+    """The experts' brief for an issue body, from its expected files."""
+    return brief(sorted(expected_files(body)), root)
+
+
+def experts_for(body: str, root: Path | None = None) -> list[str]:
+    """The expert files a delivery of an issue body starts with, for its ``loop.picked``.
+
+    ``root`` defaults to the folder the loop runs in, which is the repository's checkout.
+    """
+    return list(pick(sorted(expected_files(body)), root or Path.cwd()).experts)
