@@ -79,15 +79,18 @@ def test_a_big_trace_is_ready_quickly_and_a_refresh_of_new_lines_is_quicker(tmp_
     trace = tmp_path / "follow.jsonl"
     _write_big(trace, 300_000)
     tail = TraceTail(trace)
-    started = time.perf_counter()
+    # Processor time, not the wall clock: beside the full parallel suite the
+    # wall clock measures the machine's load, and failed this bound on 17
+    # December (issue #1377's branch) while the read itself was unchanged.
+    started = time.process_time()
     world = command.world_from(tail, NOW)
-    assert time.perf_counter() - started < 3.0
+    assert time.process_time() - started < 3.0
     assert [s.issue for s in world.sessions] == [77]
     with trace.open("a", encoding="utf-8") as handle:
         handle.write("\n".join(_line(NOW) for _ in range(100)) + "\n")
-    started = time.perf_counter()
+    started = time.process_time()
     command.world_from(tail, NOW)
-    assert time.perf_counter() - started < 0.2
+    assert time.process_time() - started < 0.2
 
 
 def test_tab_changes_the_screen_while_a_slow_refresh_runs() -> None:
