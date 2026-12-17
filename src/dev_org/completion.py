@@ -82,6 +82,7 @@ COMMAND_HELP: dict[str, str] = {
     "sessions": "register or revoke a client session for an actor",
     "send": "send a low-level message to a session or role",
     "needs": "what waits on you, each item with the command that answers it",
+    "modules": "the module graph: each module, the contracts it provides, each use",
     "places": "where work runs: each place, lanes busy, spend against the cap",
     "top": "follow dev-org in a terminal view: overview, board, issue, session",
     "show": "one issue: state, attempts, pull request, checks, what it waits for",
@@ -451,6 +452,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "needs": (
         Option(("--json",), "print what needs you as one dev-org.view.v1 document", action="store_true"),
     ),
+    "modules": (Option(("--json",), "print the module graph as one JSON document", action="store_true"),),
     "places": (Option(("--json",), "print the places as one dev-org.view.v1 document", action="store_true"),),
     "top": (),
     "show": (

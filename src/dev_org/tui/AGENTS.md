@@ -40,6 +40,12 @@ is a change to the documents' contract, and belongs to another issue.
 - dev-org-tui-responsiveness: every key within 0.2 s, measured on the real trace.
 - dev-org-tui-walkthrough: use the view in a real terminal after a change.
 
+## Contract
+
+The view offers others its contract `view@1`, written in
+[contracts/view.md](contracts/view.md) and listed under `provides` in
+`module.toml` (MOD-R9). `dev-org modules` prints the module graph.
+
 ## How to run its tests
 
 <!-- not run: tests/test_tui_owns_its_folder.py runs the module's tests itself -->
