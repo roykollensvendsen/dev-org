@@ -521,7 +521,7 @@ usage: dev-org follow [-h] [--task TASK_ID] [--since SINCE] [--until UNTIL]
                       [--json] [--watch WATCH] [--cursor CURSOR]
                       [issue]
 
-Show the log page, as the log command draws it (OD-CLI-2, CLI-R33).
+Show the log page, as the log command draws it.
 
 dev-org follow is the old name of dev-org log for one generation: it
 prints the one warning and then reads the same log store through the same
@@ -535,7 +535,8 @@ positional arguments:
 
 options:
   -h, --help       show this help message and exit
-  --task TASK_ID   the task id (e.g. t-GH-77) this command works on
+  --task TASK_ID   the task id this command works on: t-GH- and the issue
+                   number
   --since SINCE    look back starting at this ISO time (e.g.
                    2026-12-01T09:00:00)
   --until UNTIL    look back up to this ISO time; or, with an issue, wait
