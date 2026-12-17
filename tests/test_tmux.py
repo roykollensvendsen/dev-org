@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from dev_org import cli, cli_shell, cli_view
+from dev_org import cli, cli_shell, cli_view, service
 from dev_org.cli import _event_from_trace
 from dev_org.commands import attach as _attach_cmd
 from dev_org.commands.tmux import _tmux_state
@@ -109,6 +109,28 @@ def test_apply_tmux_view_is_best_effort_and_silent_on_no_trace(tmp_path, monkeyp
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     cli._apply_tmux_view()  # noqa: SLF001 - direct helper test; no trace -> no-op
     assert True  # reached without raising
+
+
+def test_tmux_apply_without_tmux_gives_one_plain_line(tmp_path, monkeypatch, capsys) -> None:
+    """Issue #357: with no tmux on the path, --apply says so in one line and exits 1.
+
+    A rented cloud machine often has no tmux; a traceback there tells the
+    owner nothing, so the command answers like ready-check does for gh.
+    """
+    empty_bin = tmp_path / "bin"
+    empty_bin.mkdir()
+    monkeypatch.setenv("PATH", str(empty_bin))
+    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+
+    code = cli.main(["tmux", "--apply"])
+
+    captured = capsys.readouterr()
+    lines = [line for line in (captured.out + captured.err).splitlines() if line.strip()]
+    assert code == 1
+    assert len(lines) == 1, lines
+    assert "tmux is not installed" in lines[0]
+    assert "install" in lines[0].split("not installed", 1)[1]
+    assert "Traceback" not in captured.err
 
 
 def test_reconcile_removes_sessions_whose_deliveries_ended(tmp_path, monkeypatch) -> None:
