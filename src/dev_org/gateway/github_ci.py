@@ -14,6 +14,7 @@ import urllib.error
 import urllib.request
 from typing import TYPE_CHECKING, Any
 
+from dev_org.core.ci_handback import failing_tests
 from dev_org.gateway import pr_ready
 from dev_org.gateway.github_ci_checks import GitHubCiChecksMixin
 from dev_org.gateway.github_main_watch import GitHubMainWatchMixin
@@ -129,6 +130,21 @@ class GitHubCiMixin(GitHubPrDiffMixin, GitHubMilestoneMixin, GitHubMainWatchMixi
         GitHub answers 201 with an empty body, so the JSON reader is not used.
         """
         self._raw("POST", f"/repos/{self.repo}/actions/runs/{run_id}/rerun-failed-jobs")
+
+    def main_failed_tests(self) -> list[str]:
+        """The tests main's latest finished push run failed, read from its failed jobs' logs (issue #1383)."""
+        data = self._api(
+            "GET", f"/repos/{self.repo}/actions/runs?branch=main&event=push&status=completed&per_page=1"
+        )
+        runs = [run for run in data.get("workflow_runs") or [] if isinstance(run, dict)]
+        if not runs or str(runs[0].get("conclusion") or "") not in _FAILED:
+            return []
+        jobs = self._api("GET", f"/repos/{self.repo}/actions/runs/{runs[0].get('id')}/jobs?per_page=100")
+        tests: list[str] = []
+        for job in jobs.get("jobs") or []:
+            if isinstance(job, dict) and str(job.get("conclusion") or "") in _FAILED:
+                tests.extend(failing_tests(self._job_log_tail(str(job.get("id") or ""))))
+        return tests
 
     def _job_log_tail(self, job_id: str) -> str:
         """The end of one job's log, or empty when GitHub does not give it."""

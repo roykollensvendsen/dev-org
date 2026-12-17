@@ -49,10 +49,42 @@ class CiReader(Protocol):
         ...
 
 
-def _opener(gateway: Callable[[], CiReader]) -> Callable[[], CiReader]:
-    opened: list[CiReader] = []
+class CiRerun(Protocol):
+    """What the step needs before a hand-back: a rerun and main's failures (issue #1383)."""
 
-    def reader() -> CiReader:
+    def rerun_failed_jobs(self, *, run_id: str) -> None:
+        """Run a workflow run's failed jobs once more."""
+        ...
+
+    def main_failed_tests(self) -> list[str]:
+        """The tests main's latest finished run failed."""
+        ...
+
+
+def rerun_on(gateway: Callable[[], CiRerun]) -> Callable[[RedRun], None]:
+    """Ask GitHub to rerun the failed jobs of a red run, once, before a hand-back."""
+    reader = _opener(gateway)
+
+    def rerun(red: RedRun) -> None:
+        reader().rerun_failed_jobs(run_id=red.run_id)
+
+    return rerun
+
+
+def main_failures_on(gateway: Callable[[], CiRerun]) -> Callable[[], list[str]]:
+    """The tests main's latest run failed, read when a red run is weighed."""
+    reader = _opener(gateway)
+
+    def main_failures() -> list[str]:
+        return reader().main_failed_tests()
+
+    return main_failures
+
+
+def _opener[G](gateway: Callable[[], G]) -> Callable[[], G]:
+    opened: list[G] = []
+
+    def reader() -> G:
         if not opened:
             opened.append(gateway())
         return opened[0]
