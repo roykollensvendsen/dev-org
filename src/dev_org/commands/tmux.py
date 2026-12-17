@@ -6,10 +6,17 @@ import sys
 from typing import TYPE_CHECKING
 
 from dev_org import cli_view, service
+from dev_org.core.tmux_sessions import tmux_available
 from dev_org.follow import trace as follow_trace
 
 if TYPE_CHECKING:
     import argparse
+
+#: What ``--apply`` answers on a machine with no tmux 3.2 or newer (issue #357).
+TMUX_MISSING_LINE = (
+    "dev-org tmux: tmux is not installed (3.2 or newer is needed); "
+    "install it with your package manager, for example: sudo apt install tmux"
+)
 
 
 def _tmux_state(row: dict[str, object]) -> str:
@@ -32,6 +39,27 @@ def _tmux_state(row: dict[str, object]) -> str:
     return "running"
 
 
+def _nothing_in_flight() -> int:
+    """Say that no delivery is in flight; that is an answer, not a failure."""
+    print("dev-org tmux: no deliveries in flight right now.")  # noqa: T201
+    return 0
+
+
+def _apply_without_trace() -> int:
+    """Remove leftover devorg- sessions when there is no trace at all.
+
+    Sessions from finished deliveries must go, or they would look "in
+    flight" forever (issue #216).
+    """
+    removed = service.TmuxSessions(
+        view_command=service._tmux_view_command, server=service.DEVORG_TMUX_SERVER
+    ).remove_stale([])
+    if not removed:
+        return _nothing_in_flight()
+    print(f"dev-org tmux: removed {len(removed)} ended delivery session(s).")  # noqa: T201
+    return 0
+
+
 def tmux(args: argparse.Namespace) -> int:
     """Show dev-org's deliveries as a tmux group, each in its mark and word.
 
@@ -49,24 +77,16 @@ def tmux(args: argparse.Namespace) -> int:
     in ``tmux list-sessions`` itself — a view over the work view; the ACP
     engine's stdio channel is never touched.
     """
+    if args.apply and not tmux_available():
+        # A machine without tmux (a rented cloud hub, issue #357) gets one
+        # plain line, like ready-check gives for gh, never a traceback.
+        print(TMUX_MISSING_LINE, file=sys.stderr)  # noqa: T201
+        return 1
     trace = service.CONFIG_DIR / "follow.jsonl"
     store = service.InMemoryStore()
     loaded = follow_trace._load_trace(trace, store)
     if not loaded:
-        if args.apply:
-            # Even with no trace, leftover devorg- sessions from finished
-            # deliveries must be removed, or they would look "in flight"
-            # forever (issue #216).
-            removed = service.TmuxSessions(
-                view_command=service._tmux_view_command, server=service.DEVORG_TMUX_SERVER
-            ).remove_stale([])
-            if removed:
-                print(f"dev-org tmux: removed {len(removed)} ended delivery session(s).")  # noqa: T201
-            else:
-                print("dev-org tmux: no deliveries in flight right now.")  # noqa: T201
-            return 0
-        print("dev-org tmux: no deliveries in flight right now.")  # noqa: T201
-        return 0
+        return _apply_without_trace() if args.apply else _nothing_in_flight()
     rows = service.WorkView(store=store).snapshot()
     if not rows:
         print(f"dev-org tmux: read {loaded} trace events but no work rows; nothing to show")  # noqa: T201
