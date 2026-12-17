@@ -291,6 +291,14 @@ class GatewayService:
         """Whether one PR can still merge: its merge state and failed required checks."""
         return dict(self._merge_adapter().pr_merge_status(pr=pr))
 
+    def request_reviewers(self, *, pr: str, reviewers: Sequence[str]) -> None:
+        """Ask reviewers to look at one PR again (issue #1333)."""
+        method = getattr(self._merge_adapter(), "request_reviewers", None)
+        if method is None:
+            msg = "this gateway cannot request reviewers"
+            raise RuntimeError(msg)
+        method(pr=pr, reviewers=list(reviewers))
+
     def main_head_sha(self) -> str:
         """The base branch head, for rebase-after-merge detection."""
         return str(self._merge_adapter().main_head_sha())
