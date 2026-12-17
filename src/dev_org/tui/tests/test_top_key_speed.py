@@ -1,13 +1,14 @@
 """dev-org top leaves its tables alone when nothing changed (issue #1356).
 
 After issue #1339 the world was quick to build, but every refresh still rebuilt
-each table and restyled the screen. This test counts the rebuilds on the
-recorded trace of issue #1339.
+each table and restyled the screen. These tests count the rebuilds and time
+each key on the recorded trace of issue #1339.
 """
 
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import TYPE_CHECKING
 
 from textual.widgets import DataTable
@@ -19,6 +20,11 @@ from dev_org.tui.trace_tail import TraceTail
 
 if TYPE_CHECKING:
     import pathlib
+
+# The keys the owner times: Enter opens the project row and Esc comes back, Tab
+# moves to the next table, then each section key.
+KEYS = ("enter", "escape", "tab", "1", "2", "3", "4", "5", "6")
+LIMIT = 0.2
 
 
 def _app(tmp_path: pathlib.Path) -> DevOrgTop:
@@ -65,3 +71,41 @@ def test_five_refreshes_without_new_lines_refill_no_table(tmp_path: pathlib.Path
 
     before, after = asyncio.run(run())
     assert after == before, f"{after - before} tables were refilled with nothing new"
+
+
+def test_tab_enter_esc_and_the_section_keys_each_answer_within_a_fifth_of_a_second(
+    tmp_path: pathlib.Path,
+) -> None:
+    app = _app(tmp_path)
+
+    async def run() -> tuple[dict[str, float], list[str]]:
+        took: dict[str, float] = {}
+        seen: list[str] = []
+        async with app.run_test(size=(160, 50)) as pilot:
+            await pilot.pause()  # the first draw of the overview is paid before timing
+            # The project screen is built on its first visit and kept, so a visit is paid too.
+            await pilot.press("enter", "escape")
+            await pilot.pause()
+            for key in KEYS:
+                started = time.perf_counter()
+                await pilot.press(key)
+                await pilot.pause()
+                took[key] = time.perf_counter() - started
+                focused = app.focused.id if app.focused else None
+                seen.append(f"{type(app.screen).__name__}:{focused}")
+        return took, seen
+
+    took, seen = asyncio.run(run())
+    # Each key really did something: Enter opened the project, Esc came back,
+    # Tab moved to the places table, and each section key showed its screen.
+    assert seen[:3] == ["ProjectScreen:now_t", "OrgScreen:hubs", "OrgScreen:places"], seen
+    assert [s.split(":")[0] for s in seen[3:]] == [
+        "OrgScreen",
+        "PlacesScreen",
+        "NeedsScreen",
+        "FollowScreen",
+        "MovesScreen",
+        "VersionsScreen",
+    ], seen
+    slow = {k: round(t, 3) for k, t in took.items() if t >= LIMIT}
+    assert not slow, f"keys slower than {LIMIT} s: {slow} (all: {took})"
