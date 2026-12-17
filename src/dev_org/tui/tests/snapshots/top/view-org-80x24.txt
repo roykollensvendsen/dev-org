@@ -1,0 +1,24 @@
+  dev-org  org    1 org  2 3 4 5 6  14:32
+ ● 4 of 4 hubs up  ✓ GitHub  ●13 ?7 ⇢0 ✓210 merged today
+ ╭─ Project hubs · Enter zooms in ──────────────────────────────────────────╮
+ │ project hub  runs on       lanes   flow today     last merge   needs you │
+ │ ● dev-org    cloud›srv-1   4/16    ○4   ●4   ◷0   5h14m  ✗14   ?2        │
+ │ ● gen2       cloud›srv-2   2/8     ○4   ●2   ◷0   24m          —         │
+ │ ● shop       cloud›srv-2   5/40    ○4   ●5   ◷0   6m  ✗1       ?5        │
+ │ ● docs       trajrl›tee-h  2/4     ○3   ●2   ◷1   24m          —         │
+ │                                                                          │
+ ╰───────────────────── ○ ready  ● running  ◷ checking  ✗ failed  ✓ merged ─╯
+  ⏸ PAUSED  dev-org: /tmp is 96 % full on cloud›srv-1  · Flow says what frees
+ it
+  Not picked  18 split · 10 no why · 6 overlap · 2 waits · 7 not ready
+ lane free  dev-org 46m
+   yellow waits for you · Flow in a project lists them
+
+ ╭─ Places · Enter opens the place ─────────────────────────────────────────╮
+ │ place         you allow here  machines   states          spent of cap    │
+ │ cloud         hubs, sessions  3          ●0 ○3 idle      $6.00 of $6     │
+ │ trajrl        hubs, sessions  38         ●13 ○26 idle    $24.10 of $40   │
+ │ cathedral     sessions        12         ●0 ○12 idle     $5.90 of $15    │
+ │ laptop        hubs, sessions  1          ●0 ○1 idle      —               │
+  = dev-org status --org
+ ↑↓ row  Home/End first/last  PgUp/PgDn screen  ⏎ open  M move  ? help  q quit

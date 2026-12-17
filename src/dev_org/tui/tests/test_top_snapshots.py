@@ -8,6 +8,8 @@ Each screen is rendered at 40, 80 and 120 columns, in colour and with
 from __future__ import annotations
 
 import argparse
+import asyncio
+import operator
 import os
 import re
 from dataclasses import replace
@@ -16,11 +18,14 @@ from pathlib import Path
 import pytest
 
 from dev_org import cli, cli_view
-from dev_org.tui import app
+from dev_org.tui import app, screens
 from dev_org.tui import command as top_command
+from dev_org.tui.top import DevOrgTop
+from dev_org.tui.world import World
 
 SNAPSHOTS = Path(__file__).parent / "snapshots" / "top"
 WIDTHS = (40, 80, 120)
+SMALL = (80, 24)  # a terminal over SSH from a phone (issue #1389)
 ANSI = re.compile(r"\033\[[0-9;?]*[a-zA-Z]")
 
 
@@ -164,6 +169,51 @@ def test_every_key_names_a_command_of_its_own_on_the_key_bar() -> None:
 
 def replace_depth(top: app.Top, depth: int) -> app.Top:
     return replace(top, depth=depth)
+
+
+def _small_screens() -> dict[str, tuple[str, list[int]]]:
+    """The org and project screens at 80 by 24: their text and the columns drawn black."""
+
+    async def go() -> dict[str, tuple[str, list[int]]]:
+        view = DevOrgTop(World())
+        shots = {}
+        async with view.run_test(size=SMALL) as pilot:
+            view.speed = 0
+            for name in ("org", "project"):
+                if name == "project":
+                    await view.push_screen(screens.ProjectScreen("shop"))
+                await pilot.pause()
+                await pilot.pause()
+                lines, black = [], []
+                # Textual offers the drawn cells with their colours only through its compositor.
+                compositor = operator.attrgetter("_compositor")(view.screen)
+                for y, strip in enumerate(compositor.render_strips()):
+                    lines.append("".join(seg.text for seg in strip).rstrip())
+                    black += [
+                        y
+                        for seg in strip
+                        if seg.style and seg.style.bgcolor and seg.style.bgcolor.name == "#000000"
+                    ]
+                shots[name] = ("\n".join(lines) + "\n", black)
+        return shots
+
+    return asyncio.run(go())
+
+
+def test_at_80_by_24_the_org_and_project_screens_keep_their_keys_and_draw_every_cell() -> None:
+    for name, (drawn, black) in _small_screens().items():
+        path = SNAPSHOTS / f"view-{name}-80x24.txt"
+        if os.environ.get("UPDATE_SNAPSHOTS"):
+            path.write_text(drawn, encoding="utf-8")
+        assert drawn == path.read_text(encoding="utf-8"), name
+        lines = drawn.splitlines()
+        assert len(lines) == SMALL[1], name
+        assert "2 3 4 5 6" in lines[0], name
+        assert " 1 org " in lines[0], name
+        assert lines[-1].endswith("? help  q quit"), name
+        assert not black, (name, black)
+        assert "last merge" in drawn or name != "org"
+        assert "needs you" in drawn or name != "org"
 
 
 def test_off_a_terminal_top_prints_the_overview_once(
