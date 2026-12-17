@@ -69,6 +69,8 @@ class Base(Screen):
 
     def on_mount(self) -> None:
         self.refresh_all()
+        # Once laid out, the tables know their width and fit their columns to it (issue #1389).
+        self.call_after_refresh(self.refresh_all)
         self.set_interval(1.0, self.refresh_all)
 
     def refresh_all(self) -> None:
@@ -156,6 +158,7 @@ def fill(table: DataTable, cols: list[tuple[str, int | None]], rows: list[tuple[
     A table whose columns, row keys and cell text are the same as at the last
     fill is left alone, since rebuilding it restyles the whole screen (issue #1356).
     """
+    cols = fit(cols, table.scrollable_content_region.width if table.size.width else 0)
     seen = (tuple(cols), tuple((key, tuple(_cell_text(c) for c in cells)) for key, cells in rows))
     if getattr(table, "_seen", None) == seen:
         return
@@ -167,7 +170,7 @@ def fill(table: DataTable, cols: list[tuple[str, int | None]], rows: list[tuple[
             keep = table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value
         except Exception:
             keep = None
-    names = tuple(c for c, _ in cols)
+    names = tuple(cols)
     if getattr(table, "_cols", None) != names:
         table.clear(columns=True)
         for c, wdt in cols:
@@ -182,6 +185,23 @@ def fill(table: DataTable, cols: list[tuple[str, int | None]], rows: list[tuple[
             if key == keep:
                 table.move_cursor(row=i)
                 break
+
+
+def fit(cols: list[tuple[str, int | None]], room: int) -> list[tuple[str, int | None]]:
+    """Columns no wider than the table: the widest give way first.
+
+    A table wider than its box scrolled sideways, hiding its right-hand columns
+    behind a black scroll bar (issue #1389). Each column takes two columns of
+    padding beside its own width.
+    """
+    if room <= 0 or any(wdt is None for _, wdt in cols) or not cols:
+        return cols
+    widths = [int(wdt or 0) for _, wdt in cols]
+    over = sum(widths) + 2 * len(widths) - room
+    while over > 0 and max(widths) > 3:
+        widths[widths.index(max(widths))] -= 1
+        over -= 1
+    return [(name, wdt) for (name, _), wdt in zip(cols, widths, strict=True)]
 
 
 def ago(m: int) -> str:

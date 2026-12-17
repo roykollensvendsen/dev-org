@@ -25,6 +25,7 @@ class DevOrgTop(App):
     ENABLE_COMMAND_PALETTE = False
     CSS = """
     Screen { background: #0d1117; }
+    * { scrollbar-background: #0d1117; scrollbar-background-hover: #0d1117; scrollbar-background-active: #0d1117; scrollbar-corner-color: #0d1117; }
     #top, #strip, #cmd, #hubline, #hhead { height: auto; padding: 0 1; }
     #heldline { height: auto; padding: 0 1 1 1; }
     #held_t { max-height: 9; }
