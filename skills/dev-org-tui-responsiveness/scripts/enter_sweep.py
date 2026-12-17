@@ -12,21 +12,19 @@ from __future__ import annotations
 import asyncio
 import traceback
 
+import _world
 from textual.widgets import DataTable
 
-from dev_org.state import forms
-from dev_org.tui import trace_tail
-from dev_org.tui.command import world_from
 from dev_org.tui.top import DevOrgTop
 
-TAIL = trace_tail.TraceTail(forms.config_dir() / "follow.jsonl")
+WORLD = _world.reader()
 STARTS = [[], ["2"], ["3"], ["4"], ["5"], ["6"], ["enter"]] + [["enter"] + ["tab"] * n for n in range(1, 5)]
 ROWS = 12
 
 
 async def probe(path: list[str]) -> tuple[str, int, str | None]:
     """Open the view, press the keys, and return the screen, its rows and any crash."""
-    app = DevOrgTop(world_from(TAIL), refresh=lambda: world_from(TAIL))
+    app = DevOrgTop(WORLD(), refresh=WORLD)
     try:
         async with app.run_test(size=(170, 45)) as pilot:
             await pilot.pause(0.3)
