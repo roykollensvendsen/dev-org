@@ -7,7 +7,7 @@ import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import service, settings
+from dev_org import hub_repo, service, settings
 from dev_org.cli_shell import unreachable
 from dev_org.core.merge import (
     MergeDecision,
@@ -46,7 +46,7 @@ def merge(args: argparse.Namespace) -> int:
     """
     service._gate_privileged("merge")
     store = _merge_state_store(args)
-    repo = str(getattr(args, "repo", "roykollensvendsen/dev-org"))
+    repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
 
     if getattr(args, "off", False):
         state = store.load()
@@ -200,7 +200,7 @@ def _merge_status_line(state: MergeState) -> str:
 
 def _merge_pass(args: argparse.Namespace, *, quiet: bool = False) -> int:
     """Run one merge pass against the live repository."""
-    repo = str(getattr(args, "repo", "roykollensvendsen/dev-org"))
+    repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
     adapter = _merge_adapter(repo)
     if adapter is None:
         if not quiet:

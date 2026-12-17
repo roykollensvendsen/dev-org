@@ -19,7 +19,7 @@ import itertools
 import json
 from typing import TYPE_CHECKING, Any
 
-from dev_org import cli_shell, cli_view
+from dev_org import cli_shell, cli_view, hub_repo
 from dev_org.commands import graph_detail
 from dev_org.commands import status as _status
 from dev_org.core.dependency_graph import DependencyGraph, circle_text
@@ -173,7 +173,7 @@ def _detail(number: int, issues: list[BoardIssue], store: Store | None, facts: M
 def graph(args: argparse.Namespace) -> int:
     """Print the backlog's dependency graph; 3 when the board cannot be read."""
     try:
-        issues = _status._board("roykollensvendsen/dev-org")
+        issues = _status._board(hub_repo.hub_repository())
     except (OSError, RuntimeError, ValueError, KeyError) as error:
         raise cli_shell.unreachable(
             "the board cannot be read", why=str(error)[:200], next_step="dev-org doctor"
