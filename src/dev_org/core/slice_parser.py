@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Mapping
+    from collections.abc import Collection, Iterable
 
 EPIC_LINE = re.compile(r"^Part of epic #(\d+)$")
 SHORT_NAME_LINE = re.compile(r"^Short name: (.+)$")
@@ -475,16 +475,18 @@ def parse_issue(  # noqa: C901, PLR0912, PLR0913, PLR0915 - one walk over every 
     epic_numbers: Collection[int] | None = None,
     known_issues: Collection[int] | None = None,
     self_number: int | None = None,
-    dependency_graph: Mapping[int, Iterable[int]] | None = None,
+    in_circle: bool = False,
 ) -> ParsedSlice:
     """Read one issue body by the whole grammar of BOARD-R4 (BOARD-R6).
 
     The body gives the epic line, the short-name line and the six sections.
     ``labels`` add the two facts the body cannot carry: the type and the
-    priority. ``epic_numbers``, ``known_issues`` and ``dependency_graph``
-    are the board facts for ``bad_epic``, ``bad_depends`` and ``circle``;
-    when one is None that check cannot be made and is left out, never
-    guessed. Every fault is reported once, in the order of BOARD-R6.
+    priority. ``epic_numbers`` and ``known_issues`` are the board facts for
+    ``bad_epic`` and ``bad_depends``; when one is None that check cannot be
+    made and is left out, never guessed. ``in_circle`` is the board's
+    answer for ``circle``, from :mod:`dev_org.core.dependency_graph`; a
+    body that names its own ``self_number`` is a circle on its own.
+    Every fault is reported once, in the order of BOARD-R6.
     """
     lines = _significant_lines(body)
     top, sections = _read_sections(lines)
@@ -540,7 +542,7 @@ def parse_issue(  # noqa: C901, PLR0912, PLR0913, PLR0915 - one walk over every 
             if number not in known_issues:
                 found["bad_depends"] = f"#{number} is not an issue here"
                 break
-    if self_number is not None and _leads_back(self_number, depends_on, dependency_graph):
+    if in_circle or (self_number is not None and self_number in depends_on):
         found["circle"] = FAULT_WORDS["circle"]
 
     notes: dict[str, str] = {}
@@ -562,26 +564,6 @@ def parse_issue(  # noqa: C901, PLR0912, PLR0913, PLR0915 - one walk over every 
         faults=tuple(Fault(code, found[code]) for code in FAULT_ORDER if code in found),
         notes=tuple(Fault(code, notes[code]) for code in FAULT_ORDER if code in notes),
     )
-
-
-def _leads_back(
-    self_number: int,
-    depends_on: tuple[int, ...],
-    graph: Mapping[int, Iterable[int]] | None,
-) -> bool:
-    """Whether following the dependencies from this issue leads back to it."""
-    stack = list(depends_on)
-    seen: set[int] = set()
-    while stack:
-        number = stack.pop()
-        if number == self_number:
-            return True
-        if number in seen:
-            continue
-        seen.add(number)
-        if graph is not None:
-            stack.extend(graph.get(number, ()))
-    return False
 
 
 #: The faults a body's own sections can earn (BOARD-R6), judged with neither

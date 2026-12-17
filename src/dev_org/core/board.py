@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.core.actual_files import actual_files
+from dev_org.core.dependency_graph import DependencyGraph
 from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,
@@ -31,7 +32,7 @@ from dev_org.core.labels import (
     priority_label,
     type_labels,
 )
-from dev_org.core.slice_parser import ParsedSlice, parse_issue
+from dev_org.core.slice_parser import ParsedSlice, parse_issue, parse_slice
 
 if TYPE_CHECKING:
     import collections.abc
@@ -533,15 +534,17 @@ def read_slice(issue: BoardIssue, issues: collections.abc.Iterable[BoardIssue] =
     numbers = {_number(peer) for peer in peers}
     epic_numbers = {_number(peer) for peer in peers if "type:epic" in peer.labels}
     known = numbers | {_number(issue)} | {int(n) for n in issue.dependencies if n.isdigit()}
-    graph = {_number(peer): parse_issue(peer.body).depends_on for peer in peers}
+    graph = DependencyGraph.from_issues(peers)
+    own = _number(issue)
+    in_circle = any(graph.closing_circle(own, number) for number in parse_slice(issue.body).depends_on)
     return parse_issue(
         issue.body,
         title=issue.title,
         labels=issue.labels,
         epic_numbers=epic_numbers,
         known_issues=known,
-        self_number=_number(issue),
-        dependency_graph=graph,
+        self_number=own,
+        in_circle=in_circle,
     )
 
 
