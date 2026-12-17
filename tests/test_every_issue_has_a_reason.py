@@ -11,10 +11,12 @@ alike, so the issue vanished from every event.
 from __future__ import annotations
 
 import dataclasses
+import threading
 from typing import TYPE_CHECKING
 
 from dev_org.core.board import BoardIssue, slice_reasons
 from dev_org.core.board_loop import BoardLoop
+from dev_org.core.limits import Places
 from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
 
 if TYPE_CHECKING:
@@ -41,12 +43,40 @@ class _PrepareRefusedError(RuntimeError):
     """A failure at the prepare step that carries no reason code, like #1200's."""
 
 
+#: The lanes and places the test loop runs with, fixed so the machine's load
+#: never changes a reason (issue #1381).
+_LANES = 2
+_PLACES = Places(count=_LANES, short="memory", free="fixed by the test")
+
+
 def _run(
     deliver: Callable[[BoardIssue], str], board: list[BoardIssue], cycles: int = 4
 ) -> list[tuple[str, dict[str, object]]]:
+    """Run the loop with fixed lanes, each look waiting for the lanes the last one started.
+
+    A delivery runs on its own lane thread. On a loaded runner the next look
+    could come before that thread finished, and name the issue as still
+    running instead of parked (issue #1381); the pause between looks joins it.
+    """
     events: list[tuple[str, dict[str, object]]] = []
-    loop = BoardLoop(fetch=lambda: board, deliver=deliver, on_event=lambda k, p: events.append((k, p)))
-    loop.run(max_cycles=cycles, sleep=lambda _s: None, interval_s=60)
+    lanes: list[threading.Thread] = []
+
+    def tracked(chosen: BoardIssue) -> str:
+        lanes.append(threading.current_thread())
+        return deliver(chosen)
+
+    def pause(_seconds: float) -> None:
+        for lane in lanes:
+            lane.join(timeout=10)
+
+    loop = BoardLoop(
+        fetch=lambda: board,
+        deliver=tracked,
+        on_event=lambda k, p: events.append((k, p)),
+        max_concurrent=_LANES,
+        places=lambda: _PLACES,
+    )
+    loop.run(max_cycles=cycles, sleep=pause, interval_s=60)
     return events
 
 
@@ -67,8 +97,10 @@ def test_an_issue_that_failed_at_the_prepare_step_is_named_every_look_after() ->
     looks = [k for k, _ in events if k == "loop.no_eligible"]
     assert looks, "the loop idled after the failure"
     reasons = _skips(events, "1200")
-    assert len(reasons) >= len(looks)
-    assert all("parked for this run after 1 failed attempt(s)" in reason for reason in reasons)
+    assert len(reasons) >= len(looks), f"{len(looks)} looks but only these reasons: {reasons}"
+    expected = "parked for this run after 1 failed attempt(s)"
+    unmatched = [reason for reason in reasons if expected not in reason]
+    assert not unmatched, f"reasons for issue 1200 without {expected!r}: {unmatched}"
 
 
 def test_every_open_issue_is_picked_or_skipped_each_cycle() -> None:
