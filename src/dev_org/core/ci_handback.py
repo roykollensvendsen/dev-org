@@ -132,6 +132,37 @@ def review_or_ci(
     return source
 
 
+#: Events that start a continuation of an open pull request (issue #1377).
+CONTINUATION_EVENTS = frozenset({"delivery.continued", CI_EVENT})
+
+#: The event that ends any attempt, a continuation included.
+FINISHED_EVENT = "delivery.finished"
+
+
+@dataclass(frozen=True)
+class Continuation:
+    """A hand-back continuation still running: its attempt and when it began."""
+
+    attempt: int
+    started_at: str
+
+
+def running_continuation(events: Iterable[tuple[str, int | None, str]]) -> Continuation | None:
+    """The continuation one issue's events say is running, or None.
+
+    ``events`` are ``(event_type, attempt, occurred_at)`` oldest first. A
+    continuation runs when its start came after the issue's last finish, so
+    ``dev-org stop <issue>`` can reach it as it reaches a first attempt.
+    """
+    running: Continuation | None = None
+    for event_type, attempt, occurred_at in events:
+        if event_type in CONTINUATION_EVENTS:
+            running = Continuation(attempt=attempt or 1, started_at=occurred_at)
+        elif event_type == FINISHED_EVENT:
+            running = None
+    return running
+
+
 def give_up_comment(red: RedRun) -> str:
     """The comment a PR gets when its CI turns are spent."""
     return (
