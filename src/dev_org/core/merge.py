@@ -56,7 +56,7 @@ from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.core.merge_pass import StallWatch, retry_superseded
-from dev_org.core.merge_service import ArmEvery
+from dev_org.core.merge_service import ArmEvery, handed_text
 from dev_org.core.review_facts import review_summary
 from dev_org.core.stale_review import STALE_REASON
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
@@ -976,11 +976,11 @@ class MergeService(ArmEvery):
         decisions: Sequence[tuple[PullRequest, MergeDecision]],
         stuck: set[str],
         passed_over: list[str],
-        refused: set[str],
+        refused: Mapping[str, str],
     ) -> MergeDecision:
         """The pass's answer when no PR is left to arm."""
         if refused:
-            reason = "no merge: could not update " + ", ".join(f"#{number}" for number in sorted(refused))
+            reason = "no merge: " + handed_text(refused)
             self.state.last_action = reason
             return MergeDecision("skip", reason)
         if stuck and not passed_over:
