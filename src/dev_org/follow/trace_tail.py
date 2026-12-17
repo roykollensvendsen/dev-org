@@ -1,4 +1,4 @@
-"""The loop's trace read a piece at a time, keeping only what the screens need (issue #1339).
+"""The loop's trace read a piece at a time, for the ``follow`` document (issues #1339, #1342).
 
 ``dev-org top`` used to read the whole trace again every two seconds; on a
 121 MB trace one refresh took longer than the gap between two. A
@@ -10,15 +10,27 @@ delivery still running, and starts again from the top if the file shrank.
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
-
-from dev_org.tui import real_world
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 Record = dict[str, object]
+
+#: The loop's trace marks a delivery's start with ``loop.picked``; ``delivery.started``
+#: is the event store's name for it, kept for traces that carry it.
+STARTS = ("loop.picked", "delivery.started")
+#: ``loop.delivered`` ends a delivery that stopped before ``delivery.ended`` was written.
+ENDS = ("delivery.ended", "loop.delivered")
+
+
+def issue_number(external_id: object) -> int | None:
+    """The number in an issue's id, ``GH-1239`` or ``#1239`` alike, else None."""
+    found = re.search(r"(\d+)$", str(external_id or ""))
+    return int(found.group(1)) if found else None
+
 
 #: A start older than this with no end is a lost or leaked record, not a busy lane:
 #: a delivery has 30 minutes, and an old loop finishing its work a few more.
@@ -66,13 +78,11 @@ class TraceTail:
 
     def _keep(self, record: Record, midnight: datetime) -> None:
         kind = record.get("event_type")
-        if kind in real_world.STARTS or kind in real_world.ENDS:
+        if kind in STARTS or kind in ENDS:
             payload = record.get("payload")
-            number = real_world.issue_number(
-                payload.get("external_id") if isinstance(payload, dict) else None
-            )
+            number = issue_number(payload.get("external_id") if isinstance(payload, dict) else None)
             if number is not None:
-                if kind in real_world.STARTS:
+                if kind in STARTS:
                     self.open[number] = record
                 else:
                     self.open.pop(number, None)

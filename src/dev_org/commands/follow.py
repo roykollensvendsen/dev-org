@@ -26,15 +26,18 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, service
+from dev_org import cli_shell, cli_view, service
 from dev_org.commands import log as _log
 from dev_org.commands.help import old_name_warning
 from dev_org.core import log_view
 from dev_org.core.log import LogError
+from dev_org.follow import trace_tail
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Sequence
+    from pathlib import Path
 
     from dev_org.core.log import LogRecord
 
@@ -74,6 +77,22 @@ def follow(args: argparse.Namespace) -> int:
     args.issue = str(issue) if issue is not None else None
     args.follow = wants_follow and until is None
     return _log.log(args)
+
+
+def follow_document(tail: trace_tail.TraceTail, now: datetime) -> dict[str, object]:
+    """The ``follow`` view document: today's trace records and the deliveries still running.
+
+    ``dev-org top`` draws its moved screens from this document alone, never from
+    the trace itself (TUI-1, issue #1342); one tail per reader keeps each read to
+    the lines appended since the last (issue #1339).
+    """
+    return cli_view.view_document("follow", read_at=now, body={"records": tail.read(now)})
+
+
+def follow_reader(trace: Path | None = None) -> Callable[[datetime], dict[str, object]]:
+    """A reader of the follow document that remembers how far it has read the loop's trace."""
+    tail = trace_tail.TraceTail(trace or forms.config_dir() / "follow.jsonl")
+    return lambda now: follow_document(tail, now)
 
 
 def _issue_from_task(task_id: object) -> int | None:

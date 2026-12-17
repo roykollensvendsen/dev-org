@@ -13,9 +13,10 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org.commands.follow import follow_document
+from dev_org.follow.trace_tail import TraceTail
 from dev_org.tui import command, model, real_world
 from dev_org.tui.top import DevOrgTop
-from dev_org.tui.trace_tail import TraceTail
 
 if TYPE_CHECKING:
     import pathlib
@@ -83,13 +84,13 @@ def test_a_big_trace_is_ready_quickly_and_a_refresh_of_new_lines_is_quicker(tmp_
     # wall clock measures the machine's load, and failed this bound on 17
     # December (issue #1377's branch) while the read itself was unchanged.
     started = time.process_time()
-    world = command.world_from(tail, NOW)
+    world = command.world_from(follow_document(tail, NOW), NOW)
     assert time.process_time() - started < 3.0
     assert [s.issue for s in world.sessions] == [77]
     with trace.open("a", encoding="utf-8") as handle:
         handle.write("\n".join(_line(NOW) for _ in range(100)) + "\n")
     started = time.process_time()
-    command.world_from(tail, NOW)
+    command.world_from(follow_document(tail, NOW), NOW)
     assert time.process_time() - started < 0.2
 
 
@@ -181,11 +182,11 @@ def test_an_idle_loop_still_has_its_lanes_and_the_view_opens(tmp_path: pathlib.P
     trace = tmp_path / "follow.jsonl"
     trace.write_text(_line(NOW - timedelta(hours=1), "work.edited", "GH-4") + "\n", encoding="utf-8")
     tail = TraceTail(trace)
-    world = command.world_from(tail, NOW)
+    world = command.world_from(follow_document(tail, NOW), NOW)
     assert all(m.lanes >= 1 for m in world.machines)
 
     async def open_org() -> str:
-        app = DevOrgTop(world, refresh=lambda: command.world_from(tail, NOW))
+        app = DevOrgTop(world, refresh=lambda: command.world_from(follow_document(tail, NOW), NOW))
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.pause(0.3)
             return type(app.screen).__name__

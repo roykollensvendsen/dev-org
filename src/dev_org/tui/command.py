@@ -1,7 +1,8 @@
 """``dev-org top``: the terminal view, four levels to move between (issues #956, #957).
 
-On a terminal it runs the demo's screens (:mod:`dev_org.tui.top`) on the world read from the
-loop's trace (issue #1239). Off a terminal it hands the documents of ``dev-org status --json``
+On a terminal it runs the demo's screens (:mod:`dev_org.tui.top`) on the world built from the
+``follow`` view document (issues #1239, #1342): the view never reads the trace itself (TUI-1).
+Off a terminal it hands the documents of ``dev-org status --json``
 and ``dev-org places --json`` to :mod:`dev_org.tui.app`, which prints them once.
 It lives in the view's own folder (ADR-DEV-036); :mod:`dev_org.commands.top` only names it for the CLI.
 """
@@ -17,15 +18,17 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view
+from dev_org.commands import follow as _follow
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
 from dev_org.settings import load_limits
 from dev_org.state import forms
-from dev_org.tui import app, model, real_world, trace_tail
+from dev_org.tui import app, model, real_world
 from dev_org.tui.top import DevOrgTop
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Callable
 
     from dev_org.tui.world import World
 
@@ -76,14 +79,20 @@ def read_health() -> dict[str, object]:
     return cli_view.view_document("health", read_at=now, body={"hub": {}, "machines": [machine]})
 
 
-def world_from(tail: trace_tail.TraceTail, now: datetime | None = None) -> World:
-    """The moved screens' world from what a trace tail has read so far, plus its new lines."""
+def world_from(follow: dict[str, object], now: datetime | None = None) -> World:
+    """The moved screens' world from a ``follow`` view document alone (TUI-1, issue #1342)."""
     moment = now or datetime.now().astimezone()
-    records = tail.read(moment)
+    records = model.as_list(follow.get("records"))
     # The hub's lanes are the configured ones, never fewer than are busy and never
     # none: a loop with nothing running still has its lanes, free.
     lanes = max(len(real_world.running(records)), _configured_lanes(), 1)
     return model.real_world(records, now=moment, lanes=lanes)
+
+
+def live(read: Callable[[datetime], dict[str, object]], now: datetime | None = None) -> World:
+    """The world from what one follow document reader returns at ``now``."""
+    moment = now or datetime.now().astimezone()
+    return world_from(read(moment), moment)
 
 
 def _configured_lanes() -> int:
@@ -95,15 +104,15 @@ def _configured_lanes() -> int:
 
 
 def live_world(trace: Path | None = None, now: datetime | None = None) -> World:
-    """The moved screens' world, read from the trace the loop writes (issue #1239)."""
-    return world_from(trace_tail.TraceTail(trace or forms.config_dir() / "follow.jsonl"), now)
+    """The moved screens' world from the follow document of the loop's trace (issue #1239)."""
+    return live(_follow.follow_reader(trace), now)
 
 
 def top(args: argparse.Namespace) -> int:
     """Follow dev-org in a terminal view, on the approved demo's screens.
 
-    On a terminal it runs the moved screens on the world read from the
-    loop's trace, read again every two seconds. Off a terminal it
+    On a terminal it runs the moved screens on the world built from the
+    follow document, read again every two seconds. Off a terminal it
     prints the overview once.
     """
     del args
@@ -114,7 +123,7 @@ def top(args: argparse.Namespace) -> int:
         for line in app.draw(model.Top(status=status, places=places, health=read_health()), pen):
             cli_shell.result(line)
         return 0
-    # One tail lives as long as the view, so each refresh reads only new lines (issue #1339).
-    tail = trace_tail.TraceTail(forms.config_dir() / "follow.jsonl")
-    DevOrgTop(world_from(tail), refresh=lambda: world_from(tail)).run()
+    # One reader lives as long as the view, so each refresh reads only new lines (issue #1339).
+    read = _follow.follow_reader()
+    DevOrgTop(live(read), refresh=lambda: live(read)).run()
     return 0
