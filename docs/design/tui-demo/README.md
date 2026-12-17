@@ -24,3 +24,11 @@ Things to try:
 - `+` / `-`: speed the made-up clock up or down (`-` to zero pauses it).
 - Bottlenecks: the org page has a "Not picked" line under the hubs, with how many issues the loop passes over for each reason (yellow: waits for you) and how long a lane has stood free (red after 30 minutes). In a project, the Flow tab lists the reasons; Enter shows the issues behind one, and Enter again opens an issue.
 - Stalls: the hubs table has a "last merge" column, red after an hour, with how many deliveries in a row failed (red from three) and ⏸ when the loop paused itself. A paused hub shows a red PAUSED line above "Not picked", and its Flow tab puts the pause first with what frees it; Enter there opens the machines, where free /tmp, disk and memory turn red when low.
+
+## Stats tab (second demo, real data)
+
+`stats_demo.py` tries out a Stats tab next to History, drawn from dev-org's own record (the loop's trace and the pull requests on GitHub), not made-up data. Charts: merges (`v` switches between bars per hour and a curve of the estimated rate right now), pull requests by state, lanes in use, how deliveries end, time in each stage, and why issues are not picked. A panel under the chart names the bottleneck and where to look. `w` changes the window (24 h, 48 h, 7 days), `r` reads again.
+
+    uv run docs/design/tui-demo/stats_demo.py
+
+Pictures: `shots/stats-*.png`.

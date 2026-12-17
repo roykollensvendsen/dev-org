@@ -1,0 +1,565 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["textual>=8", "textual-plotext>=1"]
+# ///
+"""dev-org top, Stats tab: a demo on dev-org's real record.
+
+A prototype for the owner to try before anything is built. It reads the
+delivery loop's own record (follow.jsonl) and the pull requests on GitHub,
+and draws the variables that tell how development is going over time: how
+fast work merges, where pull requests stand, how busy the lanes are, how
+deliveries end, how long work spends in each stage, and why issues are not
+picked. A panel under the chart names the bottleneck and where to look.
+
+Run:  uv run docs/design/tui-demo/stats_demo.py
+Keys: 1-6 chart, v bars or curve, w time window, r read again, Tab tabs, q quit.
+
+This prototype is kept as written and is not held to the repository's lint.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import statistics
+import subprocess
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical
+from textual.widgets import Footer, OptionList, Static, TabbedContent, TabPane
+from textual_plotext import PlotextPlot
+
+OSLO = ZoneInfo("Europe/Oslo")
+REPO = os.environ.get("DEVORG_STATS_REPO", "roykollensvendsen/dev-org")
+WINDOWS = (24, 48, 168)
+CHARTS = (
+    ("merges", "Merges"),
+    ("states", "PRs by state"),
+    ("lanes", "Lanes in use"),
+    ("outcomes", "How deliveries end"),
+    ("stages", "Time in each stage"),
+    ("skips", "Why not picked"),
+)
+WANTED = (
+    b'"loop.picked"', b'"delivery.ended"', b'"pr.opened"', b'"pr.merged"', b'"loop.failed"',
+    b'"delivery.waiting_on_ci"', b'"merge.rebase_blocked"', b'"loop.merge"', b'"loop.skipped"',
+)
+
+
+def _when(text: str) -> datetime:
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+# --------------------------------------------------------------------------- data
+
+
+@dataclass
+class Record:
+    """What the trace and GitHub say, cut to the longest window."""
+
+    now: datetime
+    events: list[dict] = field(default_factory=list)
+    prs: list[dict] = field(default_factory=list)
+
+
+def config_dir() -> Path:
+    return Path(os.environ.get("DEVORG_CONFIG_DIR", Path.home() / ".config" / "dev-org"))
+
+
+def read_record() -> Record:
+    now = datetime.now(UTC)
+    since = now - timedelta(hours=max(WINDOWS) + 24)
+    stamp = since.isoformat()[:19].encode()
+    events = []
+    trace = config_dir() / "follow.jsonl"
+    with trace.open("rb") as handle:
+        for line in handle:
+            if not any(w in line[:60] for w in WANTED):
+                continue
+            at = line.find(b'"occurred_at": "')
+            if at < 0 or line[at + 16 : at + 35] < stamp:
+                continue
+            try:
+                events.append(json.loads(line))
+            except ValueError:
+                continue
+    prs: list[dict] = []
+    cache = os.environ.get("DEVORG_STATS_PRS")
+    try:
+        if cache:
+            prs = json.loads(Path(cache).read_text())
+        else:
+            out = subprocess.run(
+                ["gh", "pr", "list", "-R", REPO, "--state", "all", "--limit", "700",
+                 "--json", "number,createdAt,mergedAt,closedAt,isDraft"],
+                capture_output=True, text=True, timeout=60, check=True,
+            ).stdout
+            prs = json.loads(out)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        prs = []
+    return Record(now=now, events=events, prs=prs)
+
+
+# --------------------------------------------------------------------------- series
+
+
+@dataclass
+class Hours:
+    """Hour buckets over a window, labelled in Oslo time."""
+
+    start: datetime
+    count: int
+
+    @classmethod
+    def ending(cls, now: datetime, hours: int) -> Hours:
+        top = now.replace(minute=0, second=0, microsecond=0)
+        return cls(start=top - timedelta(hours=hours - 1), count=hours)
+
+    def index(self, when: datetime) -> int | None:
+        i = int((when - self.start).total_seconds() // 3600)
+        return i if 0 <= i < self.count else None
+
+    def at(self, i: float) -> datetime:
+        return self.start + timedelta(hours=i)
+
+    def ticks(self) -> tuple[list[float], list[str]]:
+        step = 3 if self.count <= 24 else 6 if self.count <= 48 else 24
+        xs, labels = [], []
+        for i in range(self.count):
+            local = self.at(i).astimezone(OSLO)
+            if local.hour % step == 0:
+                xs.append(i)
+                labels.append(local.strftime("%d.%m") if step == 24 or local.hour == 0 else local.strftime("%H"))
+        return xs, labels
+
+
+def merges(rec: Record) -> list[datetime]:
+    got = [_when(p["mergedAt"]) for p in rec.prs if p.get("mergedAt")]
+    if got:
+        return sorted(got)
+    return sorted(_when(e["occurred_at"]) for e in rec.events if e["event_type"] == "pr.merged")
+
+
+def per_hour(times: list[datetime], hours: Hours) -> list[int]:
+    out = [0] * hours.count
+    for t in times:
+        i = hours.index(t)
+        if i is not None:
+            out[i] += 1
+    return out
+
+
+def rate_curve(times: list[datetime], hours: Hours, tau_h: float = 2.0) -> tuple[list[float], list[float]]:
+    """Merges per hour right now, estimated with an exponential kernel over past merges."""
+    xs, ys = [], []
+    steps = hours.count * 6
+    for s in range(steps + 1):
+        x = s / 6
+        t = hours.at(x)
+        total = 0.0
+        for m in times:
+            age = (t - m).total_seconds() / 3600
+            if 0 <= age < tau_h * 8:
+                total += math.exp(-age / tau_h) / tau_h
+        xs.append(x)
+        ys.append(total)
+    return xs, ys
+
+
+def distinct_per_hour(rec: Record, hours: Hours, pick) -> list[int]:
+    sets: list[set] = [set() for _ in range(hours.count)]
+    for e in rec.events:
+        i = hours.index(_when(e["occurred_at"]))
+        if i is None:
+            continue
+        for key in pick(e):
+            sets[i].add(key)
+    return [len(s) for s in sets]
+
+
+_HELD = re.compile(r"#(\d+) \(a PR the operator holds back")
+
+
+def pr_states(rec: Record, hours: Hours) -> dict[str, list[float]]:
+    open_ = []
+    for i in range(hours.count):
+        t = hours.at(i + 1)
+        n = 0
+        for p in rec.prs:
+            if _when(p["createdAt"]) <= t:
+                end = p.get("mergedAt") or p.get("closedAt")
+                if not end or _when(end) > t:
+                    n += 1
+        open_.append(n)
+    ci = distinct_per_hour(rec, hours, lambda e: [e["payload"].get("pr")] if e["event_type"] == "delivery.waiting_on_ci" else [])
+    conflict = distinct_per_hour(rec, hours, lambda e: [e["payload"].get("pr")] if e["event_type"] == "merge.rebase_blocked" else [])
+    held = distinct_per_hour(
+        rec, hours,
+        lambda e: _HELD.findall(str(e["payload"].get("pass", ""))) if e["event_type"] == "loop.merge" else [],
+    )
+    return {"open": open_, "waiting on CI": ci, "in conflict": conflict, "held for you": held}
+
+
+def busy_intervals(rec: Record) -> list[tuple[datetime, datetime]]:
+    started: dict[str, datetime] = {}
+    spans = []
+    for e in sorted(rec.events, key=lambda e: e["occurred_at"]):
+        t = _when(e["occurred_at"])
+        if e["event_type"] == "loop.picked":
+            started[e["task_id"]] = t
+        elif e["event_type"] in ("delivery.ended", "loop.failed") and e.get("task_id") in started:
+            spans.append((started.pop(e["task_id"]), t))
+    for start in started.values():
+        spans.append((start, min(rec.now, start + timedelta(hours=1))))
+    return spans
+
+
+def configured_lanes() -> int:
+    """``[limits] running_at_once`` from the hub's config, or 0."""
+    try:
+        text = (config_dir() / "config.toml").read_text()
+    except OSError:
+        return 0
+    found = re.search(r"^running_at_once\s*=\s*(\d+)", text, re.M)
+    return int(found.group(1)) if found else 0
+
+
+def lanes(rec: Record, hours: Hours) -> tuple[list[float], list[float], int]:
+    spans = busy_intervals(rec)
+    xs, ys = [], []
+    for s in range(hours.count * 12 + 1):
+        x = s / 12
+        t = hours.at(x)
+        xs.append(x)
+        ys.append(sum(1 for a, b in spans if a <= t < b))
+    ys = [min(y, configured_lanes() or y) for y in ys]
+    capacity = configured_lanes() or len({e["payload"].get("lane") for e in rec.events
+                                           if e["event_type"] == "loop.picked"} - {None}) or 1
+    return xs, ys, capacity
+
+
+def outcomes(rec: Record, hours: Hours) -> dict[str, list[int]]:
+    out = {"PR opened": [0] * hours.count, "draft or partial": [0] * hours.count, "failed": [0] * hours.count}
+    for e in rec.events:
+        i = hours.index(_when(e["occurred_at"]))
+        if i is None:
+            continue
+        if e["event_type"] == "delivery.ended":
+            p = e["payload"]
+            if p.get("pr_opened") and not (p.get("draft") or p.get("partial")):
+                out["PR opened"][i] += 1
+            elif p.get("pr_opened"):
+                out["draft or partial"][i] += 1
+            else:
+                out["failed"][i] += 1
+        elif e["event_type"] == "loop.failed":
+            out["failed"][i] += 1
+    return out
+
+
+@dataclass
+class Passage:
+    pr: str
+    picked: datetime
+    opened: datetime
+    merged: datetime
+
+    @property
+    def engine_h(self) -> float:
+        return (self.opened - self.picked).total_seconds() / 3600
+
+    @property
+    def wait_h(self) -> float:
+        return (self.merged - self.opened).total_seconds() / 3600
+
+
+def passages(rec: Record) -> list[Passage]:
+    picked: dict[str, datetime] = {}
+    opened: dict[str, tuple[str, datetime]] = {}
+    for e in sorted(rec.events, key=lambda e: e["occurred_at"]):
+        t = _when(e["occurred_at"])
+        if e["event_type"] == "loop.picked":
+            picked.setdefault(e["task_id"], t)
+        elif e["event_type"] == "pr.opened" and e.get("task_id") in picked:
+            opened.setdefault(str(e["payload"].get("pr")), (e["task_id"], t))
+    merged_at = {str(p["number"]): _when(p["mergedAt"]) for p in rec.prs if p.get("mergedAt")}
+    for e in rec.events:
+        if e["event_type"] == "pr.merged":
+            merged_at.setdefault(str(e["payload"].get("pr")), _when(e["occurred_at"]))
+    out = []
+    for pr, (task, t_open) in opened.items():
+        if pr in merged_at and merged_at[pr] >= t_open:
+            out.append(Passage(pr, picked[task], t_open, merged_at[pr]))
+    return sorted(out, key=lambda p: p.merged)
+
+
+SKIP_KINDS = (
+    ("lanes full", ("deliveries at once",)),
+    ("files held by an open PR", ("held by #", "overlap a delivery")),
+    ("waits for another issue", ("waits for #",)),
+    ("waits for you", ("needs:human", "operator", "owner")),
+    ("too big, must be split", ("split",)),
+    ("issue not ready", ("no list of files", "missing", "no ## ", "criteria", "does not say why",
+                         "depends on list", "type label")),
+)
+#: Reasons that are no bottleneck: not on the board yet, or already being worked.
+SKIP_IGNORED = ("epic", "already deli", "not a delivery", "closed", "not labelled ready",
+                "already has an open pr", "is running in this loop", "draft waits on ci", "live session holds")
+
+
+def skip_kind(reason: str) -> str | None:
+    low = reason.lower()
+    if any(word in low for word in SKIP_IGNORED):
+        return None
+    for name, words in SKIP_KINDS:
+        if any(word in low for word in words):
+            return name
+    return "other"
+
+
+def skips(rec: Record, hours: Hours) -> dict[str, list[int]]:
+    sets: dict[str, list[set]] = defaultdict(lambda: [set() for _ in range(hours.count)])
+    for e in rec.events:
+        if e["event_type"] != "loop.skipped":
+            continue
+        i = hours.index(_when(e["occurred_at"]))
+        kind = skip_kind(str(e["payload"].get("reason", "")))
+        if i is None or kind is None:
+            continue
+        sets[kind][i].add(e["payload"].get("external_id"))
+    return {k: [len(s) for s in v] for k, v in sets.items()}
+
+
+# --------------------------------------------------------------------------- bottleneck
+
+
+def _fmt_h(h: float) -> str:
+    return f"{h * 60:.0f} min" if h < 1 else f"{h:.1f} h"
+
+
+def bottleneck(rec: Record, hours: Hours) -> str:
+    since = hours.start
+    window_h = hours.count
+    merged = [m for m in merges(rec) if m >= since]
+    pas = [p for p in passages(rec) if p.merged >= since]
+    xs, busy, capacity = lanes(rec, hours)
+    use = sum(busy) / max(len(busy) * capacity, 1)
+    ends = outcomes(rec, hours)
+    total_ends = sum(sum(v) for v in ends.values())
+    failed = sum(ends["failed"]) / total_ends if total_ends else 0.0
+    sk = skips(rec, hours)
+    top_skip = max(sk.items(), key=lambda kv: sum(kv[1]), default=(None, []))
+    merge_passes = [e for e in rec.events if e["event_type"] == "loop.merge" and _when(e["occurred_at"]) >= since]
+    stalled = sum(1 for e in merge_passes if str(e["payload"].get("pass", "")).startswith("no mergeable PR"))
+    reasons = Counter()
+    for e in merge_passes:
+        for why in re.findall(r"#\d+ \(([^)]+)\)", str(e["payload"].get("pass", ""))):
+            reasons[why.split(";")[0][:60]] += 1
+
+    eng = statistics.median([p.engine_h for p in pas]) if pas else None
+    wait = statistics.median([p.wait_h for p in pas]) if pas else None
+    rate = len(merged) / window_h
+
+    lines = [
+        f"[b]Last {window_h} h:[/b] {len(merged)} merged ({rate:.2f}/h)   lanes in use {use:.0%} of {capacity}"
+        f"   deliveries failed {failed:.0%}"
+        + (f"   median: engine {_fmt_h(eng)}, opened→merged {_fmt_h(wait)}" if eng is not None else ""),
+    ]
+    findings: list[tuple[float, str]] = []
+    if use < 0.6:
+        if top_skip[0]:
+            findings.append((1 - use, f"[red]Lanes stand free {1 - use:.0%} of the time.[/red] Most issues are not picked because: "
+                             f"[b]{top_skip[0]}[/b]. Look in Flow (Not picked)."))
+        else:
+            findings.append((1 - use, f"[red]Lanes stand free {1 - use:.0%} of the time[/red] and nothing waits: the board is empty. Look in Board."))
+    if wait is not None and eng is not None and wait > eng:
+        top_reason = reasons.most_common(1)[0][0] if reasons else "no reason recorded"
+        findings.append((wait / (wait + eng), f"[yellow]PRs wait longer to merge ({_fmt_h(wait)}) than the engine works ({_fmt_h(eng)}).[/yellow] "
+                         f"The merge pass most often passes over a PR because: [b]{top_reason}[/b]. Look in Needs you and Flow."))
+    elif eng is not None:
+        findings.append((eng / ((wait or 0) + eng), f"[yellow]The engine is the slow stage ({_fmt_h(eng)} per delivery).[/yellow] "
+                         f"Look in History for the slowest deliveries."))
+    if failed > 0.3:
+        findings.append((failed, f"[red]{failed:.0%} of deliveries fail.[/red] Look in History for the failed ones and why."))
+    if merge_passes and stalled / len(merge_passes) > 0.8 and len(merged) == 0:
+        findings.append((1.0, "[red]Nothing merged in this window.[/red] Look in Flow (merge pass)."))
+    findings.sort(reverse=True)
+    if findings:
+        lines.append("[b]Bottleneck:[/b] " + findings[0][1])
+        for _, text in findings[1:3]:
+            lines.append("[dim]Also:[/dim] " + text)
+    else:
+        lines.append("[green]No bottleneck stands out.[/green]")
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- view
+
+
+class Stats(Vertical):
+    DEFAULT_CSS = """
+    Stats { height: 1fr; }
+    #pick { width: 24; border: round $panel; }
+    #plot { height: 1fr; }
+    #why { height: auto; min-height: 4; padding: 0 1; border: round $warning; }
+    """
+
+    def compose(self) -> ComposeResult:
+        with Horizontal():
+            yield OptionList(*[f"{i + 1} {name}" for i, (_, name) in enumerate(CHARTS)], id="pick")
+            yield PlotextPlot(id="plot")
+        yield Static(id="why")
+
+
+class StatsDemo(App):
+    TITLE = "dev-org top"
+    SUB_TITLE = "Stats demo on dev-org's real record"
+    BINDINGS = [
+        *[Binding(str(i + 1), f"chart({i})", name, show=False) for i, (_, name) in enumerate(CHARTS)],
+        Binding("v", "toggle_view", "bars / curve"),
+        Binding("w", "window", "time window"),
+        Binding("r", "reload", "read again"),
+        Binding("q", "quit", "quit"),
+    ]
+    CSS = "TabbedContent { height: 1fr; } TabPane { padding: 0; }"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rec = read_record()
+        self.chart = 0
+        self.curve = False
+        self.window = 0
+
+    def compose(self) -> ComposeResult:
+        yield Static(" [b]dev-org[/b] ▸ project [b]dev-org[/b]   [dim]1-6 chart · v bars/curve · w window · r read again[/dim]")
+        with TabbedContent(initial="stats"):
+            for name in ("Now", "Board", "Flow", "History"):
+                with TabPane(name, id=name.lower()):
+                    if name == "History":
+                        yield Static(self.history_text())
+                    else:
+                        yield Static(f"\n  {name}: as in the main demo (docs/design/tui-demo/demo.py).")
+            with TabPane("Stats", id="stats"):
+                yield Stats()
+            for name in ("Where", "Settings"):
+                with TabPane(name, id=name.lower()):
+                    yield Static(f"\n  {name}: as in the main demo.")
+        yield Footer()
+
+    def history_text(self) -> str:
+        rows = ["", "  Merged, newest first (Oslo time)", ""]
+        for p in reversed(passages(self.rec)[-20:]):
+            rows.append(f"  #{p.pr:<6} merged {p.merged.astimezone(OSLO):%d.%m %H.%M}"
+                        f"   engine {_fmt_h(p.engine_h):>8}   opened→merged {_fmt_h(p.wait_h):>8}")
+        return "\n".join(rows)
+
+    def on_mount(self) -> None:
+        self.query_one("#pick", OptionList).highlighted = 0
+        self.draw()
+
+    def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
+        self.chart = event.option_index
+        self.draw()
+
+    def action_chart(self, i: int) -> None:
+        self.query_one(TabbedContent).active = "stats"
+        self.query_one("#pick", OptionList).highlighted = i
+
+    def action_toggle_view(self) -> None:
+        self.curve = not self.curve
+        self.draw()
+
+    def action_window(self) -> None:
+        self.window = (self.window + 1) % len(WINDOWS)
+        self.draw()
+
+    def action_reload(self) -> None:
+        self.rec = read_record()
+        self.draw()
+        self.notify("Read the record again")
+
+    def draw(self) -> None:
+        hours = Hours.ending(self.rec.now, WINDOWS[self.window])
+        plot = self.query_one("#plot", PlotextPlot)
+        plt = plot.plt
+        plt.clear_figure()
+        key, name = CHARTS[self.chart]
+        span = f"last {hours.count} h" if hours.count < 168 else "last 7 days"
+        getattr(self, f"_draw_{key}")(plt, hours)
+        plt.title(f"{name} — {span}, Oslo time")
+        xs, labels = hours.ticks()
+        plt.xticks(xs, labels)
+        plt.xlim(0, hours.count)
+        plot.refresh()
+        self.query_one("#why", Static).update(bottleneck(self.rec, hours))
+
+    def _draw_merges(self, plt, hours: Hours) -> None:
+        times = merges(self.rec)
+        if self.curve:
+            xs, ys = rate_curve(times, hours)
+            plt.plot(xs, ys, marker="braille", label="merges per hour, estimated now")
+            avg = sum(per_hour(times, hours)) / hours.count
+            plt.hline(avg, "gray")
+            plt.ylim(0, max(ys + [avg, 1]) * 1.1)
+            plt.ylabel("per hour (line: average)")
+        else:
+            ys = per_hour(times, hours)
+            plt.bar([i + 0.5 for i in range(hours.count)], ys, label="merged in the hour", width=0.8)
+            plt.ylabel("merged")
+
+    def _draw_states(self, plt, hours: Hours) -> None:
+        xs = [i + 0.5 for i in range(hours.count)]
+        for name, ys in pr_states(self.rec, hours).items():
+            plt.plot(xs, ys, marker="braille", label=name)
+        plt.ylabel("PRs")
+
+    def _draw_lanes(self, plt, hours: Hours) -> None:
+        xs, ys, capacity = lanes(self.rec, hours)
+        plt.plot(xs, ys, marker="braille", label="lanes working")
+        plt.hline(capacity, "red")
+        plt.ylim(0, capacity + 1)
+        plt.ylabel(f"of {capacity}")
+
+    def _draw_outcomes(self, plt, hours: Hours) -> None:
+        data = outcomes(self.rec, hours)
+        xs = [i + 0.5 for i in range(hours.count)]
+        if self.curve:
+            for name, ys in data.items():
+                plt.plot(xs, ys, marker="braille", label=name)
+        else:
+            plt.stacked_bar(xs, list(data.values()), labels=list(data.keys()), width=0.8, color=["green", "yellow", "red"])
+        plt.ylabel("deliveries")
+
+    def _draw_stages(self, plt, hours: Hours) -> None:
+        pas = [p for p in passages(self.rec) if p.merged >= hours.start]
+        xs = [(p.merged - hours.start).total_seconds() / 3600 for p in pas]
+        plt.scatter(xs, [p.engine_h for p in pas], marker="●", label="engine (picked → PR)", color="cyan")
+        plt.scatter(xs, [p.wait_h for p in pas], marker="●", label="waiting (PR → merged)", color="orange")
+        plt.yscale("log")
+        plt.ylabel("hours (log), by merge time")
+
+    def _draw_skips(self, plt, hours: Hours) -> None:
+        data = skips(self.rec, hours)
+        if not data:
+            plt.text("nothing was skipped", 1, 0)
+            return
+        ordered = sorted(data.items(), key=lambda kv: -sum(kv[1]))[:5]
+        xs = [i + 0.5 for i in range(hours.count)]
+        if self.curve:
+            for name, ys in ordered:
+                plt.plot(xs, ys, marker="braille", label=name)
+        else:
+            plt.stacked_bar(xs, [v for _, v in ordered], labels=[k for k, _ in ordered], width=0.8)
+        plt.ylabel("issues not picked")
+
+
+if __name__ == "__main__":
+    StatsDemo().run()
