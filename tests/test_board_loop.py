@@ -594,6 +594,8 @@ def test_work_dry_run_shows_the_chosen_issue_without_delivering(monkeypatch, cap
         )
     ]
     monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: list(issued))
+    # DEL-R34: the dry run also meets the hub's checks; this hub passes them.
+    monkeypatch.setattr(service.hub_facts, "refused_attempt", lambda *_a, **_k: None)
     calls: list[str] = []
 
     def fake_deliver(*args: object, **kwargs: object) -> int:
