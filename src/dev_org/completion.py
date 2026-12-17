@@ -55,6 +55,7 @@ COMMAND_HELP: dict[str, str] = {
     "doctor": "is everything this program needs in place?",
     "follow": "stream the organisation's event log; look back with a filter",
     "flow": "show throughput from the durable log: how long CI checks take",
+    "graph": "the backlog's dependency graph, one state per issue",
     "health": "one screen answers the tilsyn's agenda: sessions, next, holds, chain, last",
     "init": "map the repo, CI, board, and resources; establish project links",
     "api": "serve the local API socket a session outside the hub reads and sends through",
@@ -255,6 +256,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             action="append",
         ),
     ),
+    "graph": (Option(("--json",), "print the graph as one dev-org.view.v1 document", action="store_true"),),
     "health": (),
     "init": (
         Option(("--hub",), "the folder to set one project hub up in (the hub's own two dev-org folders)"),
