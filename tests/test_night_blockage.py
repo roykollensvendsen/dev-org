@@ -1466,7 +1466,7 @@ def test_ghost_delivery_processes_do_not_block_a_restart_when_the_loop_is_down(
             f"set -u\n{funcs}\n"
             f'LOG="{tmp_path / "g.log"}"\n'
             f'SCRIPT_DIR="{ROOT / "scripts"}"\n'
-            f'LEFTOVER_SEEN="{tmp_path / "seen"}"\n'
+            f'LEFTOVER_SEEN="{tmp_path / "seen"}"\nLOOP_EVENTS="{tmp_path / "follow.jsonl"}"\n'
             "loop_running() { return 1; }\n"  # loop down: ghosts must not count
             f'echo "DOWN=[$(live_delivery_issue)]" > "{out}"\n'
             "loop_running() { return 0; }\n"  # loop up: real tags still count
@@ -1995,7 +1995,7 @@ def run_leftover_restart(tmp_path: pathlib.Path, *, tag_pid: int, tag_age_s: int
         f'SCRIPT_DIR="{ROOT / "scripts"}"\n'
         f'LEFTOVER_SEEN="{tmp_path}/leftovers"\n'
         f"LOOP_CODE_STATE={state}\n"
-        f"DEV_ORG_HOME={ROOT}\n"
+        f"DEV_ORG_HOME={ROOT}\nLOOP_EVENTS={tmp_path}/follow.jsonl\n"  # the test's trace (issue #1302)
         "now_s() { echo 1002000; }\n"
         "live_trace_session() { :; }\n"
         "pgrep() {\n"
