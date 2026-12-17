@@ -144,10 +144,32 @@ def hold_for_likeness(
             _emit(record, "merge.waits_for_likeness", {"pr": number})
         if snapshot.get("auto_merge_armed"):
             _call(gateway, "disarm_auto_merge", pr=number)
-        shaped.append({**snapshot, "needs_human": True, "auto_merge_armed": False})
+        waits = not snapshot.get("needs_human")  # an operator's hold keeps its own words
+        held = {"needs_human": True, "waits_for_likeness": waits, "auto_merge_armed": False}
+        shaped.append({**snapshot, **held})
     memory["announced"] = sorted(announced)
     _save(path, memory)
     return shaped
+
+
+#: Why the gates skip a PR the operator holds back with ``needs:human`` (GIT-R29).
+OPERATOR_HOLD_REASON = "a PR the operator holds back with needs:human is never armed"
+
+#: Why the gates skip a terminal-view PR no person has compared yet (issue #1341).
+LIKENESS_WAIT_REASON = f"waits for a person to compare it with the demo ({LIKENESS_LABEL})"
+
+
+def held_reason(pr: object) -> str:
+    """The merge message for a held PR, naming which hold it really is.
+
+    The likeness wait reuses the ``needs:human`` hold, so on 17.12 PR #1337
+    was reported as held with ``needs:human`` while it had no label at all.
+    A real ``needs:human`` label always keeps the operator's message.
+    """
+    labelled = any(str(label).strip().lower() == "needs:human" for label in getattr(pr, "labels", ()))
+    if getattr(pr, "waits_for_likeness", False) and not labelled:
+        return LIKENESS_WAIT_REASON
+    return OPERATOR_HOLD_REASON
 
 
 def _approved(
