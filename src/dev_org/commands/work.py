@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, loop_control, service, settings
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
-from dev_org.commands import evidence_split, flow_lessons
+from dev_org.commands import evidence_split, flow_lessons, loop_drain
 from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.dependency_graph import GraphKeeper
@@ -291,7 +291,7 @@ def work(args: argparse.Namespace) -> int:
         escalate=service._loop_escalate(args.repo),
         writing_code=_loop_writing_code,
         held_issues=restart_handoff.held,
-        on_draining=_hand_off_restart,
+        on_draining=loop_drain.DrainHandOff(on_event, loop_control._consume_stop_marker),
     )
     # An idle lane prepares the backlog (issue #1224): the caller supplies the proposer (issue #1243).
     loop.idle_groom = idle_groom_step(args.repo)
@@ -343,17 +343,6 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
     return propose
 
 
-def _hand_off_restart(issues: list[service.BoardIssue]) -> None:
-    """Name a restarting loop's in-flight issues and clear its stop (t-GH-1098).
-
-    The stop marker is consumed here, at the start of the hand-off, so the
-    fresh loop the watch starts beside this one is not stopped by it.
-    """
-    restart_handoff.announce([issue.external_id for issue in issues])
-    if issues:
-        loop_control._consume_stop_marker()
-
-
 def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
     """Run the periodic loop to its stop or its budget, and report the end.
 
@@ -383,8 +372,11 @@ def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
     # always saw no request and a marker stop ended the loop without a word.
     requested_stop = loop.requested_stop
     # A graceful stop request is one-shot: consume it so a later, intentional
-    # start (a new version taking over) is not stopped by a stale request.
-    loop_control._consume_stop_marker()
+    # start (a new version taking over) is not stopped by a stale request. A
+    # loop that drained took its request when draining began; the request there
+    # now is a newer one for the loop beside it, so it stays (t-GH-1297).
+    if not getattr(loop.on_draining, "handed_off", False):
+        loop_control._consume_stop_marker()
     if requested_stop:
         print(  # noqa: T201
             "dev-org work: graceful stop requested; the active delivery finished "
