@@ -44,6 +44,14 @@ TAIL_LINES = 80
 
 _COLOUR = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 
+#: A pytest summary line naming one failed test: ``FAILED tests/test_x.py::test_y - ...``.
+_FAILED_TEST = re.compile(r"(?:^|\s)(?:FAILED|ERROR) (\S+::\S+)")
+
+#: The events of the rerun and the main check before a hand-back (issue #1383).
+RERUN_EVENT = "ci.rerun"
+MAIN_FAILURE_EVENT = "ci.main_failure"
+FAILED_AGAIN_EVENT = "ci.failed_again"
+
 
 @dataclass(frozen=True)
 class RedRun:
@@ -54,6 +62,17 @@ class RedRun:
     run_id: str
     head_sha: str
     log: str = ""
+    attempt: str = ""
+
+
+def failing_tests(log: str) -> tuple[str, ...]:
+    """The pytest test ids a job log names as failed, in order, each once (issue #1383)."""
+    names: dict[str, None] = {}
+    for line in _COLOUR.sub("", log).splitlines():
+        match = _FAILED_TEST.search(line)
+        if match:
+            names[match.group(1)] = None
+    return tuple(names)
 
 
 def log_tail(log: str, lines: int = TAIL_LINES) -> str:
@@ -79,6 +98,7 @@ def red_run(
                 run_id=str(job.get("run_id") or job.get("job_id") or ""),
                 head_sha=head_sha,
                 log=str(job.get("log") or ""),
+                attempt=str(job.get("run_attempt") or ""),
             )
     return None
 
@@ -89,24 +109,53 @@ class CiHandback:
 
     ``source`` answers an issue's red run or None; ``give_up`` marks the PR
     ``partial`` and comments on it once its turns are spent. ``turns`` counts
-    the hand-backs per PR; each red run (its PR, head and run) is handled once.
+    the hand-backs per PR; each red run (its PR, head, run and attempt) is
+    handled once.
+
+    Before a hand-back (issue #1383), ``rerun`` asks for the failed jobs to run
+    once more on the same head; only a second red run goes back to the
+    engine. ``emit`` writes each such decision to the trace with the tests.
     """
 
     source: Callable[[BoardIssue], RedRun | None]
     give_up: Callable[[RedRun], None]
+    rerun: Callable[[RedRun], None] | None = None
+    emit: Callable[[str, dict[str, object]], None] | None = None
     turns: dict[str, int] = field(default_factory=dict)
     gave_up: set[str] = field(default_factory=set)
-    _handled: set[tuple[str, str, str]] = field(default_factory=set)
+    _handled: set[tuple[str, str, str, str]] = field(default_factory=set)
+    _rerun_heads: set[tuple[str, str]] = field(default_factory=set)
 
     def __call__(self, issue: BoardIssue) -> SentBack | None:
         """The hand-back for one issue's red run, or None when there is nothing to do."""
         red = self.source(issue)
         if red is None or red.pr in self.gave_up:
             return None
-        key = (red.pr, red.head_sha, red.run_id)
+        key = (red.pr, red.head_sha, red.run_id, red.attempt)
         if key in self._handled:
             return None
+        reran = self._reran(red)  # a refused rerun raises, so the red run is asked about again
         self._handled.add(key)
+        return None if reran else self._hand_back(red)
+
+    def _reran(self, red: RedRun) -> bool:
+        """Rerun a head's failed jobs the first time it is red; say whether it was rerun now."""
+        if self.rerun is None:
+            return False
+        head = (red.pr, red.head_sha)
+        if head in self._rerun_heads:
+            self._trace(FAILED_AGAIN_EVENT, red)
+            return False
+        self.rerun(red)
+        self._rerun_heads.add(head)
+        self._trace(RERUN_EVENT, red)
+        return True
+
+    def _trace(self, event: str, red: RedRun, **extra: object) -> None:
+        if self.emit is not None:
+            self.emit(event, {**_red_payload(red), **extra})
+
+    def _hand_back(self, red: RedRun) -> SentBack:
         done = self.turns.get(red.pr, 0)
         if done < MAX_TURNS:
             self.turns[red.pr] = done + 1
@@ -170,6 +219,17 @@ def give_up_comment(red: RedRun) -> str:
         f"{MAX_TURNS} turns handed back to the engine. This pull request is now `partial`, "
         "and its issue may be picked again."
     )
+
+
+def _red_payload(red: RedRun) -> dict[str, object]:
+    return {
+        "pr": red.pr,
+        "check": red.check,
+        "head_sha": red.head_sha,
+        "run_id": red.run_id,
+        "attempt": red.attempt,
+        "tests": list(failing_tests(red.log)),
+    }
 
 
 def _sent(red: RedRun, event: str, lead: str) -> SentBack:
