@@ -16,6 +16,32 @@ if TYPE_CHECKING:
     from decimal import Decimal
 
     from dev_org.state.pg_store import PostgresStore
+    from dev_org.state.store import JournalStore
+
+
+class StoreOperationJournal:
+    """The journal surface (``record``, ``get``, ``recorded``) over any store.
+
+    Any store that keeps the journal (:class:`JournalStore`, the in-memory one
+    and the PostgreSQL one alike) backs it, so the store contract suite proves
+    both stores give the same answers (issue #291).
+    """
+
+    def __init__(self, *, store: JournalStore) -> None:
+        """Bind the journal to a store that keeps it."""
+        self.store = store
+
+    def record(self, operation: object) -> None:
+        """Record the intent before the call is made."""
+        self.store.save_operation(_as_dict(operation))
+
+    def get(self, operation_key: str) -> dict[str, object] | None:
+        """Return the recorded operation for a key, or None."""
+        return self.store.get_operation(operation_key)
+
+    def recorded(self, operation: str) -> list[dict[str, object]]:
+        """Return every recorded operation of a given kind."""
+        return self.store.operations_of(operation)
 
 
 class PostgresOperationJournal:
@@ -30,18 +56,19 @@ class PostgresOperationJournal:
     def __init__(self, *, store: PostgresStore) -> None:
         """Bind the journal to the durable store."""
         self.store = store
+        self._journal = StoreOperationJournal(store=store)
 
     def record(self, operation: object) -> None:
         """Record the intent before the call is made (durably)."""
-        self.store.save_operation(_as_dict(operation))
+        self._journal.record(operation)
 
     def get(self, operation_key: str) -> dict[str, object] | None:
         """Return the recorded operation for a key, or None."""
-        return self.store.get_operation(operation_key)
+        return self._journal.get(operation_key)
 
     def recorded(self, operation: str) -> list[dict[str, object]]:
         """Return every recorded operation of a given kind, in order."""
-        return self.store.operations_of(operation)
+        return self._journal.recorded(operation)
 
     def claim(self, operation: dict[str, object]) -> bool:
         """Acquire a durable lease on the operation's key (issue #168).
@@ -91,4 +118,4 @@ def _as_dict(operation: object) -> dict[str, object]:
     }
 
 
-__all__ = ["PostgresOperationJournal"]
+__all__ = ["PostgresOperationJournal", "StoreOperationJournal"]
