@@ -75,6 +75,8 @@ def _ready_check_issue(monkeypatch, closed: tuple[int, str]) -> BoardIssue:
     view = {"number": 7, "title": "dependent", "labels": [], "body": body, "state": "OPEN"}
 
     def fake_run(cmd, **kwargs):
+        if "pr" in cmd and "view" in cmd:
+            return _result(1, "")
         if "view" in cmd:
             return _result(0, json.dumps(view))
         if "pr" in cmd:
