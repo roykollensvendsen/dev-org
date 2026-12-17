@@ -156,6 +156,16 @@ def test_two_group_parts_combine_into_the_whole_figure(
     assert "TOTAL" in capsys.readouterr().out
 
 
+def test_the_measured_time_before_and_after_the_split_is_recorded() -> None:
+    """The guide keeps the measured medians that show the split paid off."""
+    guide = " ".join((ROOT / "CONTRIBUTING.md").read_text().split())
+    before = re.search(r"before the split \(\d+ runs\) the median was ([\d.]+) minutes", guide)
+    after = re.search(r"after it \(\d+ runs\) the median was ([\d.]+) minutes", guide)
+    assert before
+    assert after
+    assert float(after.group(1)) < float(before.group(1))
+
+
 def test_no_uploaded_file_fails_the_combine(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
