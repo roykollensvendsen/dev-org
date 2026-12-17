@@ -283,3 +283,31 @@ What becomes of the existing issues:
   measured size, not from this map.
 - The map is drawn from main at `41513a6`. A slice that starts much later
   re-reads its line ranges before moving anything.
+
+## The module graph
+
+`dev-org modules` prints each module, the contracts it provides (MOD-R9) and
+each use as an edge; add `--json` for the same graph as one document:
+
+```console
+$ dev-org modules
+MODULES 3
+dev_org.agents
+  provides engine@1 (protocol): dev_org.agents.protocol
+  uses (not yet declared)
+dev_org.gateway
+  provides gateway@1 (protocol): dev_org.gateway.protocol
+  uses (not yet declared)
+dev_org.tui
+  provides view@1 (command): dev_org.tui.command, dev_org.tui.shots
+  -> dev_org.cli_shell [module]
+  -> dev_org.cli_view [module]
+  -> dev_org.commands.follow [module]
+  -> dev_org.commands.places [module]
+  -> dev_org.commands.status [module]
+  -> dev_org.core.flow_hourly [module]
+  -> dev_org.follow.needs [module]
+  -> dev_org.follow.trace_tail [module]
+  -> dev_org.settings [module]
+  -> dev_org.state.forms [module]
+```
