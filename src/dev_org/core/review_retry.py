@@ -96,12 +96,13 @@ class ReviewRetry:
 
         ``started`` is the loop's set of issues this run started; a sent-back
         issue is removed from it so the selection may pick it again. An issue
-        a lane delivers now (``running``) is never asked about.
+        with an open pull request from an earlier run is asked too (issue #1326).
+        An issue a lane delivers now (``running``) is never asked about.
         """
         busy = {str(number) for number in running}
         for issue in issues:
             key = issue.external_id
-            if key not in started or key in busy:
+            if (key not in started and not issue.has_open_pr) or key in busy:
                 continue
             try:
                 sent = self.source(issue)

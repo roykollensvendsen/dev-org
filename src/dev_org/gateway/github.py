@@ -897,8 +897,7 @@ mutation($project: ID!, $text: String!) {
         asked for and who approved. ``status_only`` marks a review that is
         present but neither approves nor requests changes -- evidence of a
         look, not a decision, which is why it never counts as an approval.
-        The ``state`` and ``blocking`` keys keep the shape the merge gate's
-        ``review_summary`` already reads, so a gated caller is unchanged.
+        ``state``/``blocking`` keep the merge gate's shape; ``commit_id`` is the head reviewed.
         """
         reviews = self._api_list("GET", f"/repos/{self.repo}/pulls/{pr}/reviews?per_page=100")
         comments = self._api_list("GET", f"/repos/{self.repo}/pulls/{pr}/comments?per_page=100")
@@ -912,6 +911,7 @@ mutation($project: ID!, $text: String!) {
                     "state": state,
                     "body": str(review.get("body") or ""),
                     "submitted_at": review.get("submitted_at") or None,
+                    "commit_id": str(review.get("commit_id") or ""),
                     "blocking": state == "CHANGES_REQUESTED" or bool(review.get("blocking")),
                     "status_only": state in {"COMMENTED", "PENDING", ""},
                     "line_comments": [
