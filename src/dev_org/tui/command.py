@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, cli_view
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
+from dev_org.settings import load_limits
 from dev_org.state import forms
 from dev_org.tui import app, model, real_world, trace_tail
 from dev_org.tui.top import DevOrgTop
@@ -79,8 +80,18 @@ def world_from(tail: trace_tail.TraceTail, now: datetime | None = None) -> World
     """The moved screens' world from what a trace tail has read so far, plus its new lines."""
     moment = now or datetime.now().astimezone()
     records = tail.read(moment)
-    lanes = len(real_world.running(records))
+    # The hub's lanes are the configured ones, never fewer than are busy and never
+    # none: a loop with nothing running still has its lanes, free.
+    lanes = max(len(real_world.running(records)), _configured_lanes(), 1)
     return model.real_world(records, now=moment, lanes=lanes)
+
+
+def _configured_lanes() -> int:
+    """The loop's ``[limits] running_at_once``, or 0 when the settings cannot be read."""
+    try:
+        return int(load_limits().running_at_once)
+    except Exception:  # noqa: BLE001 - the view still draws when the settings are unreadable
+        return 0
 
 
 def live_world(trace: Path | None = None, now: datetime | None = None) -> World:
