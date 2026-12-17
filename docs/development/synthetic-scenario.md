@@ -1,0 +1,62 @@
+# The synthetic scenario: a test project with known rig faults
+
+To debug the rig quickly, a throwaway test project (today
+`roykollensvendsen/dev-org-testprosjekt`) holds one issue per fault class the
+rig met in December, each with the outcome a healthy rig reaches on it. After
+a run, one command puts the project back to the start, so the next run begins
+from the same backlog.
+
+## The scenario file
+
+[`example/scenario/scenario.toml`](../../example/scenario/scenario.toml) lists
+the cases in the order they are filed. Each `[[case]]` has:
+
+- `key`: a short name, unique in the file;
+- `title`, `body` and `labels`: the issue as it is filed;
+- `outcome`: `merged`, `split`, `refused` or `merged-after-retry`;
+- `reason`: for a `refused` case, the fault the rig must name (in the words
+  `issue-check` uses, for example `no list of files`).
+
+A body may name an earlier case as `{issue:<key>}`; reset writes that case's
+issue number there, so a `## Depends on` list points at the real issue.
+
+| Case | Fault class | Expected outcome |
+|------|-------------|------------------|
+| `plain` | a plain slice | merged |
+| `same-file-a`, `same-file-b` | two issues on one file | both merged |
+| `chain-first`, `chain-second` | a dependency chain | merged, in order |
+| `too-many-criteria` | six criteria in one slice | split |
+| `missing-section` | no `## Expected files` | refused: no list of files |
+| `long-title` | a 61-character title | merged (the long title is only a note) |
+| `ci-only-test` | a test that only runs in CI | merged |
+| `first-attempt-fails` | a first attempt that fails | merged after a retry |
+
+## Resetting the test project
+
+```
+dev-org scenario reset --repo roykollensvendsen/dev-org-testprosjekt \
+  --file example/scenario/scenario.toml
+```
+
+Reset, in this order:
+
+1. closes every open pull request, without merging;
+2. closes every open issue, as not planned;
+3. deletes every branch whose name starts with `devorg/`;
+4. creates any label the scenario uses that the project lacks;
+5. files the scenario's issues again, and prints each new number with the
+   outcome to expect.
+
+Reset closes everything open in the repository it is given, so both
+`--repo` and `--file` are required; it never falls back to the hub's own
+project. Point it only at a throwaway test project.
+
+## Where the code is
+
+- `dev_org.core.scenario` reads and checks the file and runs the reset
+  against the `ScenarioBoard` contract; it knows nothing of GitHub.
+- `dev_org.gateway.scenario_board` is the adapter that offers that contract
+  through the `gh` command.
+- `dev_org.commands.scenario` is the command that joins the two.
+- `tests/test_scenario_reset.py` runs the reset against an in-memory
+  stand-in board.
