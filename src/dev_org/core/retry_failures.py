@@ -18,6 +18,7 @@ import re
 from typing import TYPE_CHECKING
 
 from dev_org.core.carry_over import MAX_FAILING_TESTS
+from dev_org.core.junit_results import JUNIT_FAILED
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -55,7 +56,28 @@ def failures(verification: dict[str, object]) -> list[dict[str, str]]:
             if match:
                 error = match.group(2) or "(no message)"
                 found.append({"kind": "test", "name": match.group(1), "error": error})
+    if found and not any(item["kind"] == "test" for item in found):  # a count-only summary (issue #1175)
+        found += junit_failures(verification)
     return found[:MOST_NAMED]
+
+
+def junit_failures(verification: dict[str, object]) -> list[dict[str, str]]:
+    """The failed tests the checks' JUnit file named, as the delivery put them in ``verification``."""
+    raw = verification.get(JUNIT_FAILED)
+    cases = raw if isinstance(raw, list) else []
+    return [
+        {k: str(v) for k, v in case.items()} for case in cases if isinstance(case, dict) and "name" in case
+    ]
+
+
+def test_source(verification: dict[str, object]) -> str:
+    """Where a verification's failing test names come from: ``output``, ``junit`` or ``unknown``."""
+    results = verification.get("results")
+    for result in results if isinstance(results, list) else []:
+        tail = result.get("tail") if isinstance(result, dict) and not result.get("passed") else None
+        if isinstance(tail, list) and any(_FAILED_TEST.match(str(line).strip()) for line in tail):
+            return "output"
+    return "junit" if junit_failures(verification) else "unknown"
 
 
 def _record_path(git: Callable[..., str], branch: str) -> pathlib.Path:
