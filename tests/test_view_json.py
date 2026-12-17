@@ -23,6 +23,7 @@ from dev_org import cli, cli_view, settings
 from dev_org.commands import places as places_module
 from dev_org.commands import show as show_module
 from dev_org.commands import status as status_module
+from dev_org.follow import needs as follow_needs
 from dev_org.gateway.local import LocalBoard
 
 SCHEMA_PATH = pathlib.Path(cli.__file__).parent / "schemas" / "dev-org.view.v1.json"
@@ -43,6 +44,12 @@ def no_spend_ledger(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> 
     monkeypatch.setattr(settings, "claude_spend_ledger", lambda: ledger)
     monkeypatch.setattr(settings, "claude_code_budget", lambda: 20.0)
     return ledger
+
+
+@pytest.fixture(autouse=True)
+def no_held_prs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No pull request held on GitHub, so ``needs`` never asks the real board."""
+    monkeypatch.setattr(follow_needs, "read_held_prs", lambda _repo=None: [])
 
 
 def _run(capsys: pytest.CaptureFixture[str], *argv: str) -> str:
