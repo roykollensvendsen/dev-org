@@ -349,3 +349,27 @@ def test_the_real_view_is_not_titled_a_demo() -> None:
     real = DevOrgTop(model.real_world(_trace(), now=NOW, lanes=2, zone=UTC))
     assert real.title == "dev-org top"
     assert "(demo)" in DevOrgTop(World()).title
+
+
+def _empty_line(section: str, line_id: str) -> tuple[bool, str]:
+    """Draw one section of a world with nothing in it, and read the line that says why."""
+    world = model.real_world(_trace(), now=NOW, lanes=2, zone=UTC)
+    world.needs.clear()
+    app = DevOrgTop(world, refresh=lambda: world)
+
+    async def draw() -> tuple[bool, str]:
+        async with app.run_test(size=(120, 40)) as pilot:
+            app.speed = 0
+            app.action_go(section)
+            await pilot.pause()
+            line = app.screen.query_one(line_id, Static)
+            return line.display, str(line.content)
+
+    return asyncio.run(draw())
+
+
+def test_an_empty_needs_you_screen_says_nothing_waits_for_you() -> None:
+    """Empty, the screen reads as empty, not as loading or broken (issue #1386)."""
+    shown, line = _empty_line("needs", "#no-needs")
+    assert shown
+    assert "Nothing waits for you" in line

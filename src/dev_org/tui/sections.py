@@ -13,6 +13,14 @@ from dev_org.tui.dialogs import MoveDialog
 from dev_org.tui.widgets import Base, Scroll, Table, fill
 from dev_org.tui.world import GREEN, MAG, MARK, RED, bar, mk, ref
 
+#: The line an empty Needs you screen shows, so nothing reads as loading or broken (issue #1386).
+NO_NEEDS = " Nothing waits for you: no approval, decision or failed attempt is open right now."
+#: The line an empty Places table shows, with the command that brings a place in (issue #1386).
+NO_PLACES = (
+    " No place is known yet: one appears when a delivery runs on a machine elsewhere,"
+    " as with dev-org work --node targon. dev-org node lists the machines."
+)
+
 
 class PlacesScreen(Base):
     section = "places"
@@ -315,6 +323,7 @@ class NeedsScreen(Base):
 
     def body(self) -> ComposeResult:
         yield Table(id="nd", cursor_type="row")
+        yield Static(NO_NEEDS, id="no-needs", classes="dim")
         yield Static(id="sel", classes="box")
 
     def update_body(self, w: int) -> None:
@@ -339,6 +348,8 @@ class NeedsScreen(Base):
             [("", 2), ("project", 9), ("what", 10), ("why you", 50), ("waiting", 8)],
             rows,
         )
+        self.query_one("#no-needs", Static).display = not rows
+        self.query_one("#sel", Static).display = bool(rows)
         k = self.sel()
         if k is not None:
             p, what, why, _ = self.app.world.needs[k]
