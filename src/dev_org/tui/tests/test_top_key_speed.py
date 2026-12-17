@@ -38,7 +38,14 @@ async def _settle(app: DevOrgTop) -> None:
         if not app.refreshing:
             break
         await asyncio.sleep(0.01)
-    app.screen.refresh_all()
+    _draw(app)
+
+
+def _draw(app: DevOrgTop) -> None:
+    """Draw the shown screen from the world as it is now."""
+    screen = app.screen
+    assert isinstance(screen, widgets.Base)
+    screen.refresh_all()
 
 
 def test_five_refreshes_without_new_lines_refill_no_table(tmp_path: pathlib.Path) -> None:
@@ -47,7 +54,7 @@ def test_five_refreshes_without_new_lines_refill_no_table(tmp_path: pathlib.Path
     async def run() -> tuple[int, int]:
         async with app.run_test(size=(160, 50)) as pilot:
             await pilot.pause()
-            app.screen.refresh_all()
+            _draw(app)
             before = _refills(app)
             assert before > 0, "the first draw filled the tables"
             for _ in range(5):
