@@ -1,0 +1,177 @@
+"""An engine that applies a prepared change in seconds (issue #1346).
+
+A live delivery takes 10 to 20 minutes and spends quota, so the loop's own
+steps (pick, branch, checks, PR, CI wait, merge, retry) cannot be exercised
+quickly. This engine does no thinking: the test project keeps the finished
+change for an issue on its ``solutions/<issue>`` branch, and the engine
+applies that branch's diff against ``main`` in the workspace, commits it with
+the issue's title, and reports what it did.
+
+An issue line ``Scripted: fail-first`` makes the first attempt leave the
+work undone and a later one apply it; ``Scripted: never`` always leaves it
+undone. Which attempts the engine has already seen for an issue is kept in
+the repository's shared git folder, so every worktree of the test project
+sees the same count.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal
+
+from dev_org.agents.protocol import Capabilities, EngineError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from dev_org.state.models import Attempt, Task
+
+Mode = Literal["apply", "fail-first", "never"]
+
+_MODE_LINE = re.compile(r"^\s*Scripted:\s*(?P<mode>[a-z-]+)\s*$", re.IGNORECASE | re.MULTILINE)
+_IDENTITY = ("-c", "user.name=dev-org scripted engine", "-c", "user.email=scripted@dev-org.invalid")
+
+
+def scripted_mode(text: str) -> Mode:
+    """The mode an issue's ``Scripted:`` line asks for; ``apply`` without one."""
+    found = _MODE_LINE.search(text)
+    if found is None:
+        return "apply"
+    mode = found.group("mode").lower()
+    if mode == "fail-first":
+        return "fail-first"
+    if mode == "never":
+        return "never"
+    msg = f"unknown Scripted mode {mode!r}: expected fail-first or never"
+    raise EngineError(msg)
+
+
+def issue_number(task: Task) -> str:
+    """The issue's number, read from the end of the board id or the task id."""
+    for source in (task.external_id or "", task.id):
+        found = re.search(r"(\d+)$", source)
+        if found:
+            return found.group(1)
+    msg = f"task {task.id} names no issue number"
+    raise EngineError(msg)
+
+
+@dataclass(frozen=True)
+class ScriptedReport:
+    """What the engine did in one delivery."""
+
+    issue: str
+    mode: Mode
+    applied: bool
+    commit: str
+    summary: str
+
+
+def _git(workspace: str, *args: str, stdin: bytes | None = None) -> bytes:
+    git = shutil.which("git")
+    if git is None:
+        msg = "git is not installed"
+        raise EngineError(msg)
+    done = subprocess.run(  # noqa: S603 - git with our own arguments
+        [git, *args],
+        cwd=workspace,
+        timeout=60,
+        input=stdin,
+        capture_output=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        msg = f"git {' '.join(args)} failed: {done.stderr.decode(errors='replace').strip()}"
+        raise EngineError(msg)
+    return done.stdout
+
+
+def _resolve(workspace: str, branch: str) -> str:
+    """The commit of ``branch``: local, then the remote's copy, then fetched."""
+    for ref in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}"):
+        try:
+            return _git(workspace, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").decode().strip()
+        except EngineError:
+            continue
+    try:
+        _git(workspace, "fetch", "--quiet", "origin", branch)
+        return _git(workspace, "rev-parse", "FETCH_HEAD").decode().strip()
+    except EngineError as exc:
+        msg = f"the test project has no branch {branch}"
+        raise EngineError(msg) from exc
+
+
+class ScriptedEngine:
+    """Apply the change stored on ``solutions/<issue>`` instead of writing one."""
+
+    engine_name = "scripted"
+
+    def __init__(
+        self,
+        *,
+        event_sink: Callable[[dict[str, object]], None] | None = None,
+        memory_dir: Path | None = None,
+    ) -> None:
+        """Send each report to ``event_sink``; keep seen attempts in ``memory_dir``."""
+        self.event_sink = event_sink
+        self.memory_dir = memory_dir
+        self.report: ScriptedReport | None = None
+
+    def report_capabilities(self) -> Capabilities:
+        """The engine only applies a prepared change; it holds no session."""
+        return Capabilities(version="1", deliver="supported")
+
+    def session_usage(self) -> object | None:
+        """The engine calls no model, so it has no usage to report."""
+        return None
+
+    def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
+        """Apply the stored change (or leave it undone, as asked); return the head."""
+        del budget  # the engine finishes in seconds
+        issue = issue_number(task)
+        mode = scripted_mode("\n".join([mandate, *task.acceptance_criteria]))
+        first = self._note_attempt(workspace, issue, attempt.id)
+        if mode == "never" or (mode == "fail-first" and first):
+            head = _git(workspace, "rev-parse", "HEAD").decode().strip()
+            why = "never applies" if mode == "never" else "leaves the first attempt undone"
+            summary = f"Scripted: {mode} {why}"
+            return self._finish(ScriptedReport(issue, mode, applied=False, commit=head, summary=summary))
+        base = _resolve(workspace, "main")
+        solution = _resolve(workspace, f"solutions/{issue}")
+        diff = _git(workspace, "diff", "--binary", f"{base}...{solution}")
+        if not diff.strip():
+            msg = f"solutions/{issue} holds no change against main"
+            raise EngineError(msg)
+        _git(workspace, "apply", "--index", "-", stdin=diff)
+        _git(workspace, *_IDENTITY, "commit", "--quiet", "-m", task.title)
+        head = _git(workspace, "rev-parse", "HEAD").decode().strip()
+        summary = f"applied solutions/{issue} as {head[:12]}"
+        return self._finish(ScriptedReport(issue, mode, applied=True, commit=head, summary=summary))
+
+    def _finish(self, report: ScriptedReport) -> str:
+        self.report = report
+        if self.event_sink is not None:
+            self.event_sink({"type": "scripted.report", **report.__dict__})
+        return report.commit
+
+    def _note_attempt(self, workspace: str, issue: str, attempt_id: str) -> bool:
+        """Record ``attempt_id`` for ``issue``; whether it is the issue's first attempt."""
+        folder = self.memory_dir
+        if folder is None:
+            common = _git(workspace, "rev-parse", "--git-common-dir").decode().strip()
+            folder = (Path(workspace) / common).resolve() / "dev-org-scripted"
+        folder.mkdir(parents=True, exist_ok=True)
+        record = folder / f"{issue}.json"
+        seen: list[str] = json.loads(record.read_text()) if record.exists() else []
+        if attempt_id not in seen:
+            seen.append(attempt_id)
+            record.write_text(json.dumps(seen))
+        return seen.index(attempt_id) == 0
+
+
+__all__ = ["ScriptedEngine", "ScriptedReport", "issue_number", "scripted_mode"]
