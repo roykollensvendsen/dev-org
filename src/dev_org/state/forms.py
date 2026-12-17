@@ -178,6 +178,11 @@ def loop_lock_path(root: Path | str | None = None) -> Path:
     return _root(root) / "loop.lock"
 
 
+def waiting_on_ci_path(root: Path | str | None = None) -> Path:
+    """The drafts waiting on CI, kept so a restarted loop still turns them ready (issue #1272)."""
+    return _root(root) / "waiting-on-ci.json"
+
+
 def loop_stop_path(root: Path | str | None = None) -> Path:
     """A request to stop the loop; removed when the loop obeys.
 

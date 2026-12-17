@@ -9,48 +9,95 @@ loop round then looks at every waiting draft once: a green CI turns it
 ready, a red CI keeps it a draft and forgets it, a running CI keeps it
 waiting.
 
-The waiting drafts live in this process, beside the lanes that deliver
-them; a restarted loop forgets them and the next attempt retries as before.
+The waiting drafts are kept in a file in the state folder (issue #1272): the
+loop restarts gracefully after most merges, and a register held only in
+memory forgot every draft registered before the restart.
 """
 
 from __future__ import annotations
 
+import json
 import threading
+from dataclasses import asdict
 from typing import TYPE_CHECKING
 
 from dev_org.core import ready_on_ci
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+    from pathlib import Path
 
     from dev_org.core.lifecycle import AttemptOutcome
 
 #: The reason a draft carries when its checks failed and it does not wait on CI.
 CHECKS_FAILED = "checks failed"
 
+#: The event each look at a waiting draft writes, so the round is seen running (issue #1272).
+LOOK_EVENT = "delivery.waiting_on_ci"
+
 
 class WaitingDrafts:
-    """The drafts waiting on CI, shared by the delivery lanes and the loop."""
+    """The drafts waiting on CI, shared by the delivery lanes and the loop.
 
-    def __init__(self) -> None:
-        """Start with no draft waiting."""
+    They are kept in ``path`` (the state folder's file when None), so a
+    restarted loop reads back every draft registered before it stopped.
+    """
+
+    def __init__(self, path: Path | None = None) -> None:
+        """Keep the drafts in ``path``, or in the state folder's file."""
         self._lock = threading.Lock()
-        self._drafts: dict[str, ready_on_ci.WaitingDraft] = {}
+        self._path = path
+
+    def _file(self) -> Path:
+        return self._path if self._path is not None else forms.waiting_on_ci_path()
+
+    def _read(self) -> dict[str, ready_on_ci.WaitingDraft]:
+        try:
+            raw = json.loads(self._file().read_text(encoding="utf-8"))
+        except OSError, ValueError:
+            return {}
+        drafts: dict[str, ready_on_ci.WaitingDraft] = {}
+        for item in raw if isinstance(raw, list) else []:
+            try:
+                item["local_failures"] = tuple(item.get("local_failures") or ())
+                draft = ready_on_ci.WaitingDraft(**item)
+            except TypeError, AttributeError:
+                continue
+            drafts[draft.pr] = draft
+        return drafts
+
+    def _write(self, drafts: dict[str, ready_on_ci.WaitingDraft]) -> None:
+        path = self._file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        rows = [asdict(draft) | {"criteria": dict(draft.criteria)} for draft in drafts.values()]
+        spare = path.with_suffix(".tmp")
+        spare.write_text(json.dumps(rows, indent=1), encoding="utf-8")
+        spare.replace(path)
 
     def add(self, draft: ready_on_ci.WaitingDraft) -> None:
         """Remember ``draft``; a later attempt on the same pull request replaces it."""
         with self._lock:
-            self._drafts[draft.pr] = draft
+            drafts = self._read()
+            drafts[draft.pr] = draft
+            self._write(drafts)
 
     def drop(self, pr: str) -> None:
         """Forget the draft on pull request ``pr``."""
         with self._lock:
-            self._drafts.pop(pr, None)
+            drafts = self._read()
+            if drafts.pop(pr, None) is not None:
+                self._write(drafts)
+
+    def get(self, pr: str) -> ready_on_ci.WaitingDraft | None:
+        """The draft waiting on pull request ``pr``, if any."""
+        with self._lock:
+            return self._read().get(str(pr))
 
     def all(self) -> tuple[ready_on_ci.WaitingDraft, ...]:
         """Every draft waiting now."""
         with self._lock:
-            return tuple(self._drafts.values())
+            return tuple(self._read().values())
 
 
 #: The one register this process keeps.
@@ -59,6 +106,15 @@ WAITING = WaitingDrafts()
 
 def _test_path(name: str) -> str:
     return name.split("::", 1)[0]
+
+
+def _proven(item: object) -> bool:
+    """A criterion its named test passed: ``Checked``, or ``Claimed`` when the checks failed (issue #1272).
+
+    A red local run turns every ``Checked`` into ``Claimed``, so counting only
+    the ticked ones meant no draft ever waited on CI.
+    """
+    return bool(getattr(item, "ticked", False)) or str(getattr(item, "evidence", "")).startswith("Claimed:")
 
 
 def draft_reason(
@@ -76,9 +132,11 @@ def draft_reason(
     the change touched. ``where`` is the pull request, its head and the issue.
     """
     pr, head, external_id = where
+    if pr:
+        WAITING.drop(str(pr))  # this attempt decides afresh whether the draft waits
     if not outcome.checks_failed:
         return outcome.kind
-    named = {str(item.n): criteria.get(str(item.n)) if item.ticked else None for item in outcome.evidence}
+    named = {str(item.n): criteria.get(str(item.n)) if _proven(item) else None for item in outcome.evidence}
     touched = set(changed)
     outside = all(_test_path(name) not in touched for name in failing_tests)
     reason = ready_on_ci.waiting_reason(criteria=named, local_run_passed=False, changed_files=tuple(changed))
@@ -102,8 +160,15 @@ def look_round(
     emit: Callable[[str, dict[str, object]], None],
     register: WaitingDrafts = WAITING,
 ) -> dict[str, str]:
-    """One round's look at every waiting draft; only a draft still waiting is kept."""
-    outcomes = ready_on_ci.look_all(gateway, register.all(), emit)
+    """One round's look at every waiting draft; only a draft still waiting is kept.
+
+    Each look writes :data:`LOOK_EVENT` with the pull request and its head
+    first, so the supervisor sees the step running (issue #1272).
+    """
+    drafts = register.all()
+    for draft in drafts:
+        emit(LOOK_EVENT, {"pr": draft.pr, "head": draft.head})
+    outcomes = ready_on_ci.look_all(gateway, drafts, emit)
     for pr, outcome in outcomes.items():
         if outcome != ready_on_ci.WAITING:
             register.drop(pr)
