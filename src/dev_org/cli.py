@@ -31,6 +31,7 @@ from dev_org.commands import compare as _compare
 from dev_org.commands import completion as _completion
 from dev_org.commands import cooperate as _cooperate
 from dev_org.commands import deliver as _deliver
+from dev_org.commands import deploy as _deploy
 from dev_org.commands import diagnose as _diagnose
 from dev_org.commands import doctor as _doctor
 from dev_org.commands import flow as _flow
@@ -97,6 +98,7 @@ COMMANDS: tuple[str, ...] = (
     "completion",
     "cooperate",
     "deliver",
+    "deploy",
     "diagnose",
     "doctor",
     "follow",
@@ -157,6 +159,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "completion": _completion.completion,
     "cooperate": _cooperate.cooperate,
     "deliver": _deliver.deliver,
+    "deploy": _deploy.deploy,
     "diagnose": _diagnose.diagnose_cmd,
     "doctor": _doctor.doctor,
     "follow": _follow.follow,
@@ -416,6 +419,10 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
             "choices": ("register", "revoke", "list"),
             "help": "register, revoke, or list client sessions (default list)",
         },
+    ),
+    "deploy": (
+        "host",
+        {"nargs": "?", "help": "the machine to deploy to, as ssh reaches it: a host name or user@address"},
     ),
     # A bare ``dev-org deliver 17`` is the form every next step prints; the
     # suppressed default leaves ``--issue 17`` its own value when it is absent.
