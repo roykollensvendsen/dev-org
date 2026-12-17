@@ -77,6 +77,9 @@ class DevOrgTop(App):
         # A sliding tab underline redrew the whole screen for 0.3 s after each Tab,
         # so a key waited on it; the view moves at once instead (issue #1375).
         self.animation_level = "none"
+        if world.real:
+            # Real data is no demo; the title says so (issue #1338).
+            self.title = "dev-org top"
 
     def on_mount(self) -> None:
         self.push_screen(OrgScreen())

@@ -84,11 +84,16 @@ def build(
     now: datetime,
     project: str = "dev-org",
     lanes: int = 0,
-    needs: list[tuple[str, str, str, int]] | None = None,
+    zone: tzinfo | None = None,
 ) -> World:
-    """A world whose every figure comes from the trace; nothing is made up or random."""
-    zone = now.tzinfo
+    """A world whose every figure comes from the trace; nothing is made up or random.
+
+    Every time is shown in ``zone``; None means the machine's own local zone,
+    whatever zone ``now`` was given in (issue #1338).
+    """
+    zone = zone or now.astimezone().tzinfo
     world = World.__new__(World)
+    world.real = True
     world.rng = random.SystemRandom()  # only the owner's actions draw on it; the figures never do
     local = now.astimezone(zone)
     world.clock = local.hour * 60 + local.minute
@@ -125,6 +130,6 @@ def build(
     world.idle = {project: 0}
     world.moves = []
     world.events = real_events.events(records, project=project, zone=zone)
-    world.needs = list(needs or [])
+    world.needs = []
     world.banner = None
     return world

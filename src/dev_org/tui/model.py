@@ -14,7 +14,7 @@ from dev_org.tui import health as health_view
 from dev_org.tui import real_world as real_world_builder
 
 if TYPE_CHECKING:
-    from datetime import datetime
+    from datetime import datetime, tzinfo
 
     from dev_org.tui.world import World
 
@@ -208,10 +208,18 @@ def clamp_row(row: int, size: int) -> int:
 
 
 def real_world(
-    records: list[dict[str, object]], *, now: datetime, lanes: int, project: str = "dev-org"
+    records: list[dict[str, object]],
+    *,
+    now: datetime,
+    lanes: int,
+    project: str = "dev-org",
+    zone: tzinfo | None = None,
 ) -> World:
-    """The demo's world filled from dev-org's own trace, for the moved screens (issue #1239)."""
-    return real_world_builder.build(records, now=now, lanes=lanes, project=project)
+    """The demo's world filled from dev-org's own trace, for the moved screens (issue #1239).
+
+    Times are shown in ``zone``, the machine's local zone when None (issue #1338).
+    """
+    return real_world_builder.build(records, now=now, lanes=lanes, project=project, zone=zone)
 
 
 def machines(top: Top) -> list[health_view.Machine]:
