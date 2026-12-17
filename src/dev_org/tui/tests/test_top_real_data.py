@@ -99,7 +99,7 @@ def test_the_screens_draw_the_real_world_and_save_shots() -> None:
     world = model.real_world(_trace(), now=NOW, lanes=2)
     assert world.places == {}
     assert world.moves == []
-    app = DevOrgTop(world)
+    app = DevOrgTop(world, refresh=lambda: world)
 
     async def shoot() -> list[str]:
         texts = []
@@ -156,7 +156,7 @@ def test_follow_and_org_events_come_from_the_trace() -> None:
     assert whats[-3:] == ["changed a file", "committed", "opened a PR: #12"]
     assert [e[2].plain for e in world.events[-3:]] == ["dev-org#1239"] * 3
     assert world.events[-1][0] == "13:59"
-    app = DevOrgTop(world)
+    app = DevOrgTop(world, refresh=lambda: world)
 
     async def screens() -> tuple[str, str]:
         async with app.run_test(size=(120, 40)) as pilot:
@@ -192,7 +192,7 @@ def test_follow_and_org_events_read_in_time_order_though_recorded_out_of_order()
     times = [e[0] for e in world.events]
     assert times == sorted(times)
     assert times[0] == "13:10"
-    app = DevOrgTop(world)
+    app = DevOrgTop(world, refresh=lambda: world)
 
     async def screens() -> tuple[str, str]:
         async with app.run_test(size=(120, 40)) as pilot:
@@ -217,7 +217,7 @@ def test_follow_and_org_events_read_in_time_order_though_recorded_out_of_order()
 def test_enter_on_the_real_org_screen_opens_the_project() -> None:
     """Enter on the hub row opens its project even though real data names no places."""
     world = model.real_world(_trace(), now=NOW, lanes=2)
-    app = DevOrgTop(world)
+    app = DevOrgTop(world, refresh=lambda: world)
 
     async def press_enter() -> str:
         # Wait for the screen to change rather than a fixed pause: beside the
