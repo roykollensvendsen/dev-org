@@ -130,7 +130,7 @@ def _stub_delivery(monkeypatch, tmp_path) -> dict:
             return {"external_id": external_id, "pr": 1, "branch": "devorg-t-GH-208-fix"}
 
     monkeypatch.setattr(cli, "GitHubAdapter", _Gateway)
-    monkeypatch.setattr(cli, "OpenCodeApcAdapter", _Adapter)
+    monkeypatch.setattr(cli.engine_registry, "opencode_adapter", lambda: _Adapter)
     monkeypatch.setattr(cli, "DeliveryRunner", _Runner)
     monkeypatch.setattr(
         cli,

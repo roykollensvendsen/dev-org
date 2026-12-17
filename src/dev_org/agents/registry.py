@@ -9,16 +9,20 @@ itself, so adding an engine is one :func:`register` call, not a core change
 
 from __future__ import annotations
 
+import importlib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.acp_adapter import OpenCodeApcAdapter
-from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.scripted_engine import ScriptedEngine
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable, Mapping
+
+    # Each engine's library is loaded when its adapter is first built, never at import:
+    # loading both took over a second before ``dev-org top`` drew anything.
+    from dev_org.agents.acp_adapter import OpenCodeApcAdapter
+    from dev_org.agents.claude_code import ClaudeCodeAdapter
 
 
 @dataclass(frozen=True)
@@ -89,8 +93,15 @@ def capped_engine() -> EngineSpec | None:
     return next((spec for spec in _REGISTRY.values() if spec.daily_cap), None)
 
 
+def opencode_adapter() -> type[OpenCodeApcAdapter]:
+    """The OpenCode adapter class, its library loaded on this first call."""
+    module = importlib.import_module("dev_org.agents.acp_adapter")
+    loaded: type[OpenCodeApcAdapter] = module.OpenCodeApcAdapter
+    return loaded
+
+
 def _build_opencode(build: EngineBuild) -> OpenCodeApcAdapter:
-    adapter = build.default_adapter or OpenCodeApcAdapter
+    adapter = build.default_adapter or opencode_adapter()
     return adapter(
         trace_path=build.trace_path,
         event_sink=build.event_sink,
@@ -101,7 +112,8 @@ def _build_opencode(build: EngineBuild) -> OpenCodeApcAdapter:
 
 
 def _build_claude_code(build: EngineBuild) -> ClaudeCodeAdapter:
-    return ClaudeCodeAdapter(
+    loaded: type[ClaudeCodeAdapter] = importlib.import_module("dev_org.agents.claude_code").ClaudeCodeAdapter
+    return loaded(
         budget_per_window=build.budget_per_window,
         spend_ledger=build.spend_ledger,
         trace_path=build.trace_path,
@@ -130,6 +142,7 @@ __all__ = [
     "capped_engine",
     "lookup",
     "names",
+    "opencode_adapter",
     "register",
     "unregister",
 ]
