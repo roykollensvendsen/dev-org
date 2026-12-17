@@ -13,19 +13,24 @@ import json
 import os
 import pathlib
 import re
+import time
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 from textual.widgets import Static
 
 from dev_org.core import flow_hourly
 from dev_org.tui import command, model
 from dev_org.tui.top import DevOrgTop
+from dev_org.tui.world import World
 
 if TYPE_CHECKING:
     import pytest
 
 NOW = datetime(2026, 12, 16, 14, 0, tzinfo=UTC)
+#: The owner's zone; the saved shots are drawn in it, as the owner reads them (issue #1338).
+OSLO = ZoneInfo("Europe/Oslo")
 SHOTS = pathlib.Path(__file__).resolve().parents[4] / "docs" / "design" / "tui-demo" / "shots" / "real"
 # The saved shots change on every run (Textual hashes its style names), so a
 # plain test run leaves them alone; set this to write them again.
@@ -72,21 +77,21 @@ def _trace() -> list[dict[str, object]]:
 
 def test_merged_today_matches_flow_hourly() -> None:
     records = _trace()
-    world = model.real_world(records, now=NOW, lanes=2)
+    world = model.real_world(records, now=NOW, lanes=2, zone=UTC)
     midnight = NOW.replace(hour=0, minute=0)
     rows = flow_hourly.buckets(records, since=midnight, now=NOW, width=timedelta(hours=1), zone=UTC)
     assert world.hubs[0].merged == sum(row.merged for row in rows) > 0
 
 
 def test_lanes_match_the_running_deliveries() -> None:
-    world = model.real_world(_trace(), now=NOW, lanes=2)
+    world = model.real_world(_trace(), now=NOW, lanes=2, zone=UTC)
     assert sorted(s.issue for s in world.sessions) == [1239, 1240]
     assert world.machines[0].busy == 2
     assert world.hubs[0].lanes == 2
 
 
 def test_board_follows_the_latest_skips() -> None:
-    world = model.real_world(_trace(), now=NOW, lanes=2)
+    world = model.real_world(_trace(), now=NOW, lanes=2, zone=UTC)
     waiting = [i for i in world.issues if i.state == "waiting"]
     assert [(i.n, i.title, i.why, i.prio) for i in waiting] == [
         (901, "Split me", "must be split first", 2),
@@ -100,7 +105,9 @@ SECTIONS = ("org", "needs", "follow", "places", "moves")
 
 
 def test_the_screens_draw_the_real_world_and_save_shots() -> None:
-    world = model.real_world(_trace(), now=NOW, lanes=2)
+    # The loop skips the same issue on every look; the shots show it once (issue #1338).
+    repeats = [_skip(minute, "GH-901", "must be split first") for minute in range(9, 3, -1)]
+    world = model.real_world([*_trace(), *repeats], now=NOW, lanes=2, zone=OSLO)
     assert world.places == {}
     assert world.moves == []
     app = DevOrgTop(world, refresh=lambda: world)
@@ -140,8 +147,8 @@ def test_dev_org_top_reads_the_loops_trace_file(
 
 
 def test_the_real_view_reads_again_instead_of_making_up_moves() -> None:
-    first = model.real_world(_trace(), now=NOW, lanes=2)
-    second = model.real_world(_trace()[:3], now=NOW, lanes=0)
+    first = model.real_world(_trace(), now=NOW, lanes=2, zone=UTC)
+    second = model.real_world(_trace()[:3], now=NOW, lanes=0, zone=UTC)
     app = DevOrgTop(first, refresh=lambda: second)
     app.reload()
     assert app.world is second
@@ -157,7 +164,7 @@ def test_follow_and_org_events_come_from_the_trace() -> None:
         {"event_type": "pr.opened", "occurred_at": _at(1), "external_id": "GH-1239", "payload": {"pr": "12"}},
         {"event_type": "loop.engine_chosen", "occurred_at": _at(1), "payload": {}},
     ]
-    world = model.real_world(records, now=NOW, lanes=2)
+    world = model.real_world(records, now=NOW, lanes=2, zone=UTC)
     whats = [e[4] for e in world.events]
     assert len(whats) == len(records) - 1, "every shown event is listed, the unknown one left out"
     assert sum(w.startswith("merged") for w in whats) == 81
@@ -196,7 +203,7 @@ def test_follow_and_org_events_read_in_time_order_though_recorded_out_of_order()
         {"event_type": "delivery.started", "occurred_at": _at(50), "payload": {"external_id": "GH-7"}},
         {"event_type": "work.edited", "occurred_at": _at(1), "payload": {"external_id": "GH-7"}},
     ]
-    world = model.real_world(records, now=NOW, lanes=1)
+    world = model.real_world(records, now=NOW, lanes=1, zone=UTC)
     times = [e[0] for e in world.events]
     assert times == sorted(times)
     assert times[0] == "13:10"
@@ -262,3 +269,83 @@ def test_enter_on_every_project_tab_of_the_real_view_opens_without_a_crash() -> 
 
     for tabs in range(6):
         assert asyncio.run(enter_on_tab(tabs)), f"tab {tabs}"
+
+
+def test_every_time_is_shown_in_the_local_zone_header_clock_included() -> None:
+    """A trace written in UTC reads in Oslo time on an Oslo machine (issue #1338)."""
+    records: list[dict[str, object]] = [
+        {"event_type": "pr.opened", "occurred_at": _at(50), "external_id": "GH-7", "payload": {"pr": 7}},
+        {"event_type": "pr.merged", "occurred_at": _at(10), "payload": {"pr": 7}},
+    ]
+    world = model.real_world(records, now=NOW, lanes=1, zone=OSLO)
+    assert world.now() == "15:00", "the header clock is 14:00 UTC in Oslo"
+    assert [e[0] for e in world.events] == ["14:10", "14:50"]
+    app = DevOrgTop(world)
+
+    async def header() -> str:
+        async with app.run_test(size=(120, 40)) as pilot:
+            app.speed = 0
+            app.action_go("follow")
+            await pilot.pause()
+            return app.export_screenshot()
+
+    shot = asyncio.run(header())
+    assert "15:00" in shot
+    assert "14:50" in shot
+
+
+def test_the_machines_own_zone_is_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    time.tzset()
+    try:
+        world = model.real_world(_trace(), now=NOW, lanes=2)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert world.now() == "23:00", "14:00 UTC is 23:00 in Tokyo"
+    assert world.events[-1][0] == "22:57"
+
+
+def _skip(minutes_ago: int, issue: str, reason: str) -> dict[str, object]:
+    payload = {"external_id": issue, "title": "t", "reason": reason}
+    return {"event_type": "loop.skipped", "occurred_at": _at(minutes_ago), "payload": payload}
+
+
+def test_repeated_skips_fold_into_one_row_until_the_reason_changes() -> None:
+    """Forty skips a minute leave the work rows on screen (issue #1338)."""
+    records: list[dict[str, object]] = [
+        {"event_type": "delivery.started", "occurred_at": _at(20), "payload": {"external_id": "GH-7"}},
+        {"event_type": "work.committed", "occurred_at": _at(12), "task_id": "t-GH-7", "payload": {}},
+        {"event_type": "pr.opened", "occurred_at": _at(2), "external_id": "GH-7", "payload": {"pr": 7}},
+    ]
+    records.extend(
+        _skip(minute, f"GH-{100 + n}", "not labelled ready") for minute in range(19, 0, -1) for n in range(40)
+    )
+    records.append(_skip(1, "GH-100", "waits for another issue"))
+    world = model.real_world(records, now=NOW, lanes=1, zone=UTC)
+    skips = [e for e in world.events if e[4].startswith("not picked")]
+    assert len(skips) == 41, "one row per issue, and one more where a reason changed"
+    assert skips[-1][4] == "not picked: waits for another issue"
+    whats = [e[4] for e in world.events]
+    assert {"started", "committed", "opened a PR: #7"} <= set(whats)
+    app = DevOrgTop(world)
+
+    async def screens() -> tuple[str, str]:
+        async with app.run_test(size=(120, 40)) as pilot:
+            app.speed = 0
+            app.action_go("follow")
+            await pilot.pause()
+            follow = str(app.screen.query_one("#flog", Static).content)
+            app.action_go("org")
+            await pilot.pause()
+            return follow, str(app.screen.query_one("#events", Static).content)
+
+    follow, org = asyncio.run(screens())
+    for shown in (follow, org):
+        assert "opened a PR" in shown
+
+
+def test_the_real_view_is_not_titled_a_demo() -> None:
+    real = DevOrgTop(model.real_world(_trace(), now=NOW, lanes=2, zone=UTC))
+    assert real.title == "dev-org top"
+    assert "(demo)" in DevOrgTop(World()).title
