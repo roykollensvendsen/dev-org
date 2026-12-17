@@ -50,7 +50,7 @@ class HeldScreen(Base):
                     f"i{i.n}",
                     [
                         ref(self.project, i.n) + Text(" " + i.title, style="grey85"),
-                        Text(f"{i.held_min // 60}h {i.held_min % 60:02d}m", style="grey70"),
+                        Text(_held_for(i), style="grey70"),
                     ],
                 )
                 for i in lst
@@ -60,6 +60,12 @@ class HeldScreen(Base):
     @on(DataTable.RowSelected)
     def _open(self, ev: DataTable.RowSelected) -> None:
         self.app.push_screen(IssueScreen(self.project, int(ev.row_key.value[1:])))
+
+
+def _held_for(issue: object) -> str:
+    """How long an issue has been held, or a dash: real data does not know it yet."""
+    held = getattr(issue, "held_min", None)
+    return f"{held // 60}h {held % 60:02d}m" if isinstance(held, int) else "\u2013"
 
 
 # ---------------------------------------------------------------- issue

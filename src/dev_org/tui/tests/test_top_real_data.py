@@ -227,3 +227,25 @@ def test_enter_on_the_real_org_screen_opens_the_project() -> None:
             return type(app.screen).__name__
 
     assert asyncio.run(press_enter()) == "ProjectScreen"
+
+
+def test_enter_on_every_project_tab_of_the_real_view_opens_without_a_crash() -> None:
+    """Enter on the first row of each project tab works with real data (owner, 17 December).
+
+    Flow opened a held list that asked real issues how long they were held, and
+    Where opened a place the real data does not name; both crashed the view.
+    """
+    world = model.real_world(_trace(), now=NOW, lanes=2)
+
+    async def enter_on_tab(tabs: int) -> str:
+        # As `dev-org top` runs it: real data is read again, never simulated forward.
+        app = DevOrgTop(world, refresh=lambda: world)
+        async with app.run_test(size=(170, 45)) as pilot:
+            await pilot.pause(0.2)
+            for key in ["enter", *["tab"] * tabs, "enter"]:
+                await pilot.press(key)
+                await pilot.pause(0.2)
+            return type(app.screen).__name__
+
+    for tabs in range(6):
+        assert asyncio.run(enter_on_tab(tabs)), f"tab {tabs}"
