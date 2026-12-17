@@ -46,7 +46,7 @@ def approve(args: argparse.Namespace) -> int:
     """Carry out the newest split proposal of one issue (BOARD-R30).
 
     ``dev-org approve 16`` reads the newest ``devorg:split`` proposal on
-    #16 and carries it out exactly once: new slices are created, #16 keeps
+    issue 16 and carries it out exactly once: new slices are created, it keeps
     only its own criteria with a line naming what moved, the ``answered``
     comment is written, and ``needs:split`` comes off the issue and its
     pull request. For an umbrella no part keeps, ``ready`` also comes off
