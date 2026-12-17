@@ -217,6 +217,38 @@ def test_the_terminal_view_declares_its_uses_and_keeps_to_them():
     assert undeclared_imports(SRC / "tui") == []
 
 
+#: What reading the loop's trace by hand looks like: its file, or the reader that tails it.
+#: The view draws from the view documents alone (TUI-1, issue #1342).
+TRACE_READS = ("follow.jsonl", "TraceTail")
+
+
+def trace_reads(folder: pathlib.Path) -> list[str]:
+    """Each place the view's own code in ``folder`` reads the loop's trace instead of a document."""
+    code = [path for path in sorted(folder.rglob("*.py")) if "tests" not in path.relative_to(folder).parts]
+    return [
+        f"{path.relative_to(folder)} reads the trace through {word}"
+        for path in code
+        for word in TRACE_READS
+        if word in path.read_text(encoding="utf-8")
+    ]
+
+
+def test_the_terminal_view_never_reads_the_loops_trace_itself() -> None:
+    """``dev-org top`` builds its world from view documents only, so it agrees with ``--json`` (TUI-1)."""
+    assert trace_reads(SRC / "tui") == []
+
+
+def test_the_trace_rule_catches_a_view_that_opens_the_trace(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text('TRACE = "follow.jsonl"\n')
+    (tmp_path / "ok.py").write_text("from dev_org.commands import follow\n")
+    (tmp_path / "bad.py").write_text('open(home / "follow.jsonl")\nTraceTail(path)\n')
+    assert trace_reads(tmp_path) == [
+        "bad.py reads the trace through follow.jsonl",
+        "bad.py reads the trace through TraceTail",
+    ]
+
+
 #: Modules that read keys from the terminal by hand, which the view never uses (TUI-0).
 HAND_KEY_MODULES = ("termios", "tty", "curses")
 #: The file that holds the view's Textual app (TUI-0, issue #1141).
