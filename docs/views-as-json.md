@@ -58,3 +58,33 @@ PLACES 1
 hub  1 of 2 lanes busy  #777
   spent 3.50 USD in 5h, cap 20.00 USD
 ```
+
+## What waits for what
+
+`dev-org graph` draws the backlog's dependency graph: every open issue in
+order, its state (waiting, in work, problem, circle or delivered) and the
+issues it waits for. A circle of issues waiting on each other is drawn red,
+with its members named. The issues come from the live board, so the page
+shows the command's own help instead:
+
+```console
+$ dev-org graph --help
+usage: dev-org graph [-h] [--json]
+
+Print the backlog's dependency graph; 3 when the board cannot be read.
+
+options:
+  -h, --help  show this help message and exit
+  --json      print the graph as one dev-org.view.v1 document
+
+the backlog's dependency graph: each open issue in order, its state and its waits
+
+Examples
+  dev-org graph
+  dev-org graph --json
+Options
+  --help  show these words and exit
+Exit codes
+  0 printed; 3 the board cannot be read
+See also: dev-org status, dev-org next
+```
