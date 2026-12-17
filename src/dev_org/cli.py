@@ -401,9 +401,9 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
         "action",
         {
             "nargs": "?",
-            "choices": ("reset",),
+            "choices": ("reset", "run"),
             "default": "reset",
-            "help": "reset: bring a test project back to its scenario's start (default reset)",
+            "help": "reset: bring a test project back to its start; run: reset, loop, report (default reset)",
         },
     ),
     "sessions": (
