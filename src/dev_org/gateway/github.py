@@ -27,6 +27,7 @@ import jwt
 from dev_org.core.board_states import BoardCard, BoardSnapshot, BoardUnreadableError, BoardWriteError
 from dev_org.core.branches import GENERATED_FILES, is_delivery_branch
 from dev_org.gateway.github_ci import GitHubCiMixin
+from dev_org.gateway.github_sent_back import ConflictReturnMixin
 from dev_org.gateway.migration import WORK_V1
 
 if TYPE_CHECKING:
@@ -36,10 +37,9 @@ if TYPE_CHECKING:
 #: as Any and shape it into the contract's dict[str, object] at the edge.
 JSON = dict[str, Any]
 
-#: Check-run conclusions that mean the run failed and the PR cannot merge on it.
 #: GitHub's words when a branch update has nothing to do, lower case.
 _ALREADY_UPDATED = ("up to date", "up-to-date", "no new commits on the base branch")
-
+#: Check-run conclusions that mean the run failed and the PR cannot merge on it.
 _FAILED_CONCLUSIONS = frozenset({"failure", "timed_out", "cancelled", "action_required", "startup_failure"})
 
 #: The subject of the commit a conflict repair pushes after regenerating the
@@ -155,7 +155,7 @@ def _card_column(item: dict[str, Any]) -> str:
     return ""
 
 
-class GitHubAdapter(GitHubCiMixin):
+class GitHubAdapter(GitHubCiMixin, ConflictReturnMixin):
     """Talk to GitHub as the dev-org-app installation."""
 
     def __init__(  # noqa: PLR0913 - credentials, target and test seam are distinct inputs
