@@ -561,8 +561,8 @@ usage: dev-org top [-h]
 
 Follow dev-org in a terminal view, on the approved demo's screens.
 
-On a terminal it runs the moved screens on the world read from the
-loop's trace, read again every two seconds. Off a terminal it
+On a terminal it runs the moved screens on the world built from the
+follow document, read again every two seconds. Off a terminal it
 prints the overview once.
 
 options:
