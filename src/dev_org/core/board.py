@@ -78,6 +78,9 @@ class BoardIssue:
 #: The state of a ``## Depends on`` number that neither the open nor the
 #: closed read could show; it holds its issue exactly as an open one does.
 UNREADABLE = "unreadable"
+#: The state of a ``## Depends on`` number the board answered for and that is
+#: neither an issue nor a pull request; it holds its issue too (issue #1472).
+NOT_FOUND = "not_found"
 
 
 def dependency_states(
@@ -100,7 +103,9 @@ def dependency_states(
     view infer exactly the same dependencies and disagree on none of them
     (2026-12-09: ready-check resolved only the old ``Blocked by`` line and
     so judged a body ``is ready`` whose ``## Depends on`` the loop was
-    legitimately waiting on).
+    legitimately waiting on). ``closed`` may also carry a pull request's
+    state, or ``not_found`` for a number that is no issue or pull request
+    (issue #1472).
     """
     return {
         str(number): "open" if str(number) in open_numbers else closed.get(str(number), UNREADABLE)
@@ -193,7 +198,7 @@ def open_dependencies(issue: BoardIssue) -> frozenset[str]:
     from here, never from a "Blocked by #N" line elsewhere in the body,
     which the parser does not read at all.
     """
-    waiting = ("open", UNREADABLE)
+    waiting = ("open", UNREADABLE, NOT_FOUND)
     return frozenset(str(number) for number, state in issue.dependencies.items() if state in waiting)
 
 
@@ -565,7 +570,30 @@ def files_overlap(one: collections.abc.Iterable[str], other: collections.abc.Ite
     return any(_paths_overlap(a, b) for a in one for b in other)
 
 
-def slice_reasons(  # noqa: C901 - one list of independent gates
+#: The wording of each ``## Depends on`` state that holds an issue; ``{n}`` is
+#: the number. A ``completed`` dependency holds nothing and has no entry.
+_DEPENDENCY_WORDS = {
+    "open": "waits for #{n} to merge",
+    UNREADABLE: "waits for #{n}, which cannot be read",
+    NOT_FOUND: "waits for #{n}, which was not found as an issue or pull request",
+    "not_planned": "#{n} closed, not done",
+}
+
+
+def _dependency_reasons(
+    depends_on: collections.abc.Iterable[int],
+    states: collections.abc.Mapping[str, str],
+) -> list[str]:
+    """Why each ``## Depends on`` number still holds its issue, in reading order."""
+    reasons: list[str] = []
+    for number in depends_on:
+        text = _DEPENDENCY_WORDS.get(states.get(str(number), ""))
+        if text:
+            reasons.append(text.format(n=number))
+    return reasons
+
+
+def slice_reasons(
     issue: BoardIssue,
     issues: collections.abc.Iterable[BoardIssue] = (),
 ) -> list[str]:
@@ -593,14 +621,7 @@ def slice_reasons(  # noqa: C901 - one list of independent gates
         reasons.append("it needs a human decision")
     if "needs:split" in issue.labels:
         reasons.append("it must be split first")
-    for number in parsed.depends_on:
-        state = issue.dependencies.get(str(number))
-        if state == "open":
-            reasons.append(f"waits for #{number} to merge")
-        elif state == UNREADABLE:
-            reasons.append(f"waits for #{number}, which cannot be read")
-        elif state == "not_planned":
-            reasons.append(f"#{number} closed, not done")
+    reasons.extend(_dependency_reasons(parsed.depends_on, issue.dependencies))
     if issue.has_open_pr:
         reasons.append("it already has an open PR")
     if issue.has_branch:
@@ -729,6 +750,7 @@ def edit_notice(started: AttemptText, current: BoardIssue) -> dict[str, str] | N
 
 
 __all__ = [
+    "NOT_FOUND",
     "READY_LABEL",
     "UNREADABLE",
     "AttemptText",
