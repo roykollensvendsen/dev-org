@@ -24,7 +24,7 @@ from textual.pilot import Pilot
 from textual.widgets import DataTable, Static
 
 from dev_org import cli_view
-from dev_org.tui import app, command, screens, sections
+from dev_org.tui import app, command, dialogs, screens, sections
 from dev_org.tui.keybar import KeyBar
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
@@ -405,3 +405,43 @@ def test_piped_top_prints_the_screen_once_as_plain_text_and_exits(
     assert "\x1b" not in out  # no colour, no cursor moves
     assert out.count("dev-org status") >= 1
     assert out.count(out.splitlines()[0]) == 1  # the screen is printed once
+
+
+# ------------------------------------------------ ? opens the help of its own mode
+
+
+def _help_text(*, real: bool) -> str:
+    """Press ? on the overview and read the help it opens."""
+
+    async def go() -> str:
+        world = World()
+        world.real = real
+        view: Any = DevOrgTop(world)
+        async with view.run_test(size=WIDE) as pilot:
+            view.speed = 0
+            await pilot.press("question_mark")
+            await pilot.pause()
+            assert isinstance(view.screen, dialogs.Help)
+            return str(view.screen.query_one(Static).render())
+
+    return asyncio.run(go())
+
+
+def test_help_in_the_real_view_is_titled_for_live_data_without_demo_keys() -> None:
+    text = _help_text(real=True)
+    assert text.startswith("dev-org top · live data from dev-org")
+    assert "made-up" not in text
+    assert "simulate" not in text
+    assert "nothing here" not in text
+    for key in ("1 2 3 4 5 6", "Enter / Esc", "p / P", "l / L", "0", "q"):
+        assert f" {key:<12}" in text, key
+    for key in ("x / u", "+ / -"):
+        assert f" {key:<12}" not in text, key
+
+
+def test_help_in_the_demo_keeps_its_title_and_every_demo_key() -> None:
+    text = _help_text(real=False)
+    assert text.startswith("dev-org top · demo on made-up data")
+    for key in ("1 2 3 4 5 6", "x / u", "+ / -", "q"):
+        assert f" {key:<12}" in text, key
+    assert "nothing here\ntalks to dev-org, GitHub or any machine." in text
