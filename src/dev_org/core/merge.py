@@ -56,6 +56,7 @@ from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.core.merge_pass import StallWatch, retry_superseded
+from dev_org.core.passed_over import asker, name_passed_over
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
 from dev_org.state import forms
 
@@ -951,8 +952,7 @@ class MergeService:
         main_sha = self._main_sha(open_prs)
         merged_since = False
 
-        # A PR armed by an earlier pass is the one in flight. Never arm a
-        # second one while it is still open.
+        # A PR armed by an earlier pass is the one in flight: never arm a second one while it is open.
         waiting, stuck, merged_since = self._tend_in_flight(open_prs)
         if waiting is not None:
             return waiting
@@ -989,14 +989,15 @@ class MergeService:
             if repair is not None and repair.action != "skip":
                 return repair
 
-        # A candidate whose branch update is refused (GitHub refuses the app's
-        # update of a branch that changes a workflow file, PR #735 on 12.12)
-        # is passed over for this pass, so it never holds every PR behind it.
+        # A candidate whose branch update is refused (GitHub refuses the app's update of a branch that
+        # changes a workflow file, PR #735 on 12.12) is passed over, so it never holds every PR behind it.
         refused: set[str] = set()
         while True:
             candidate, passed_over, behind = self._pick_candidate(decisions, stuck | refused)
-            if candidate is None:
-                return self._no_candidate(decisions, stuck, passed_over, refused)
+            if candidate is None:  # every PR passed over is named (issue #1333)
+                ask = asker(self._merge_status, self.gateway, self._record)
+                named = name_passed_over(raw_prs, decisions, passed_over, ask)
+                return self._no_candidate(decisions, stuck, named, refused)
             pr, decision = candidate
             if self.state.shadow_active():
                 return self._shadow_round(pr, decision)
@@ -1039,8 +1040,7 @@ class MergeService:
             reason = "no merge: could not update " + ", ".join(f"#{number}" for number in sorted(refused))
             self.state.last_action = reason
             return MergeDecision("skip", reason)
-        if stuck and not passed_over:
-            # This pass disarmed a stuck PR; say so rather than a gate reason.
+        if stuck and not passed_over:  # this pass disarmed a stuck PR; say so, not a gate reason
             return MergeDecision("skip", self.state.last_action)
         if passed_over:
             reason = "no mergeable PR; passed over " + "; ".join(passed_over)
