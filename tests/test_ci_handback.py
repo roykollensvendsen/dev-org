@@ -1,0 +1,151 @@
+"""A red CI run on an open delivery PR goes back to the engine (issue #1350)."""
+
+from __future__ import annotations
+
+from dev_org.commands import work
+from dev_org.core.board import BoardIssue
+from dev_org.core.board_loop import BoardLoop
+from dev_org.core.ci_handback import (
+    CI_EVENT,
+    CI_HEADING,
+    GAVE_UP_EVENT,
+    CiHandback,
+    log_tail,
+    red_run,
+    review_or_ci,
+)
+from dev_org.core.review_retry import ReviewRetry
+from dev_org.gateway.github_ci_handback import give_up_on, red_run_source
+
+HEAD = "abc123def4567890"
+LOG = "\n".join(f"line {n}" for n in range(1, 121)) + "\n\x1b[31mFAILED tests/test_x.py::test_y\x1b[0m"
+
+
+class FakeGitHub:
+    """A stand-in PR source, shaped as the GitHub gateway reports it."""
+
+    def __init__(self) -> None:
+        self.head = HEAD
+        self.running = False
+        self.failed_on = HEAD
+        self.labels: list[tuple[str, str]] = []
+        self.comments: list[tuple[str, str]] = []
+        self.drafts: list[str] = []
+        self.run = 1
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        return [
+            {"number": "1343", "branch": "devorg/1335-hub-at-home", "draft": False, "head_sha": self.head}
+        ]
+
+    def failed_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
+        assert pr == "1343"
+        return [
+            {"name": "tests", "job_id": "9", "run_id": str(self.run), "head_sha": self.failed_on, "log": LOG}
+        ]
+
+    def checks_in_progress(self, *, pr: str) -> bool:
+        assert pr == "1343"
+        return self.running
+
+    def mark_pr_draft(self, pr: str) -> None:
+        self.drafts.append(pr)
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        self.labels.append((external_id, label))
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        self.comments.append((external_id, body))
+
+
+def _issue() -> BoardIssue:
+    return BoardIssue(
+        external_id="1335",
+        title="the hub at home",
+        labels=frozenset({"ready", "type:delivery", "prio:2"}),
+        has_open_pr=True,
+        body="## Why\n\nNeeded.\n",
+    )
+
+
+def _retry(github: FakeGitHub) -> ReviewRetry:
+    step = CiHandback(source=red_run_source(lambda: github), give_up=give_up_on(lambda: github))
+    return ReviewRetry(source=review_or_ci(lambda _issue: None, step))
+
+
+def _round(retry: ReviewRetry, events: list[tuple[str, dict[str, object]]]) -> list[BoardIssue]:
+    return retry.reopen([_issue()], started={"1335"}, running=[], emit=lambda t, p: events.append((t, p)))
+
+
+def test_a_red_run_hands_the_engine_one_more_turn_with_the_log_tail() -> None:
+    github = FakeGitHub()
+    events: list[tuple[str, dict[str, object]]] = []
+    issues = _round(_retry(github), events)
+    assert [kind for kind, _ in events] == [CI_EVENT]
+    body = issues[0].body
+    assert CI_HEADING in body
+    assert "PR #1343 failed the check tests" in body
+    assert "FAILED tests/test_x.py::test_y" in body
+    assert "\x1b[" not in body
+    assert "line 41\n" not in body
+    assert "line 42\n" in body
+    assert not issues[0].has_open_pr
+
+
+def test_the_same_red_run_is_handed_back_once() -> None:
+    github = FakeGitHub()
+    retry = _retry(github)
+    events: list[tuple[str, dict[str, object]]] = []
+    _round(retry, events)
+    _round(retry, events)
+    assert [kind for kind, _ in events] == [CI_EVENT]
+
+
+def test_after_two_turns_the_pr_becomes_partial_and_the_issue_is_released() -> None:
+    github = FakeGitHub()
+    retry = _retry(github)
+    events: list[tuple[str, dict[str, object]]] = []
+    for run in (1, 2, 3, 4):
+        github.run = run
+        started = {"1335"}
+        retry.reopen([_issue()], started=started, running=[], emit=lambda t, p: events.append((t, p)))
+        if run == 3:
+            assert started == set()
+    assert [kind for kind, _ in events] == [CI_EVENT, CI_EVENT, GAVE_UP_EVENT]
+    assert github.labels == [("1343", "partial")]
+    assert github.drafts == ["1343"]
+    assert len(github.comments) == 1
+    assert "`tests`" in github.comments[0][1]
+
+
+def test_no_hand_back_while_a_run_is_in_progress() -> None:
+    github = FakeGitHub()
+    github.running = True
+    events: list[tuple[str, dict[str, object]]] = []
+    _round(_retry(github), events)
+    assert events == []
+
+
+def test_no_hand_back_after_a_newer_push() -> None:
+    github = FakeGitHub()
+    github.failed_on = "0ld0ld0ld"
+    events: list[tuple[str, dict[str, object]]] = []
+    _round(_retry(github), events)
+    assert events == []
+
+
+def test_red_run_and_log_tail_decide_alone() -> None:
+    jobs = [{"name": "tests", "run_id": "7", "head_sha": HEAD, "log": "x"}]
+    assert red_run(pr="1", head_sha=HEAD, jobs=jobs, in_progress=True) is None
+    assert red_run(pr="1", head_sha="other", jobs=jobs, in_progress=False) is None
+    found = red_run(pr="1", head_sha=HEAD, jobs=jobs, in_progress=False)
+    assert found is not None
+    assert found.check == "tests"
+    assert log_tail("\x1b[1;32mok\x1b[0m\nb\nc", lines=2) == "b\nc"
+
+
+def test_the_work_loop_wires_the_red_ci_step() -> None:
+    loop = BoardLoop(fetch=list, deliver=lambda _issue: "", on_event=lambda _t, _p: None)
+    work.wire_steps(loop, "owner/repo")
+    assert loop.review_retry is not None
+    assert loop.review_retry.source.__qualname__.startswith("review_or_ci")

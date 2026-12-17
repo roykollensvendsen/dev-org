@@ -1,0 +1,99 @@
+"""Read a delivery PR's red CI run on GitHub, and mark it partial (issue #1350).
+
+The loop's red-CI step (``core.ci_handback``) only knows a callable that
+answers, for one issue, its red run or None, and one that gives up on a PR.
+These are those callables over the GitHub gateway: the issue's open delivery
+pull request, its failed required jobs on the head, and whether a run is
+still going.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Protocol
+
+from dev_org.core.branches import is_delivery_branch
+from dev_org.core.ci_handback import RedRun, give_up_comment, red_run
+from dev_org.core.labels import PARTIAL_LABEL
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from dev_org.core.board import BoardIssue
+
+
+class CiReader(Protocol):
+    """What the step reads and writes on the pull request."""
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        """The open pull requests, with branch and head commit."""
+        ...
+
+    def failed_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
+        """The failed required jobs on the PR's head, with their log tail."""
+        ...
+
+    def checks_in_progress(self, *, pr: str) -> bool:
+        """Whether a check on the PR's head is still running."""
+        ...
+
+    def mark_pr_draft(self, pr: str) -> None:
+        """Turn the pull request back into a draft."""
+        ...
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Add one label to an issue or pull request."""
+        ...
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Comment on an issue or pull request."""
+        ...
+
+
+def _opener(gateway: Callable[[], CiReader]) -> Callable[[], CiReader]:
+    opened: list[CiReader] = []
+
+    def reader() -> CiReader:
+        if not opened:
+            opened.append(gateway())
+        return opened[0]
+
+    return reader
+
+
+def red_run_source(gateway: Callable[[], CiReader]) -> Callable[[BoardIssue], RedRun | None]:
+    """The source the step asks; the gateway is opened at the first question."""
+    reader = _opener(gateway)
+
+    def source(issue: BoardIssue) -> RedRun | None:
+        if not issue.has_open_pr:
+            return None
+        github = reader()
+        number = issue.external_id.removeprefix("GH-")
+        for pr in github.list_open_prs():
+            branch = str(pr.get("branch") or "")
+            if is_delivery_branch(branch) and branch.startswith(f"devorg/{number}-"):
+                return _red(github, pr)
+        return None
+
+    return source
+
+
+def give_up_on(gateway: Callable[[], CiReader]) -> Callable[[RedRun], None]:
+    """Mark a PR whose turns are spent: a ``partial`` draft with a comment naming the check."""
+    reader = _opener(gateway)
+
+    def give_up(red: RedRun) -> None:
+        github = reader()
+        github.mark_pr_draft(red.pr)
+        github.add_issue_label(red.pr, PARTIAL_LABEL)
+        github.add_issue_comment(red.pr, give_up_comment(red))
+
+    return give_up
+
+
+def _red(github: CiReader, pr: dict[str, object]) -> RedRun | None:
+    number = str(pr.get("number") or "")
+    head = str(pr.get("head_sha") or "")
+    if github.checks_in_progress(pr=number):
+        return None
+    return red_run(pr=number, head_sha=head, jobs=github.failed_check_jobs(pr=number), in_progress=False)

@@ -89,6 +89,30 @@ class GitHubCiMixin(GitHubPrDiffMixin, GitHubMilestoneMixin, GitHubMainWatchMixi
             )
         return jobs
 
+    def checks_in_progress(self, *, pr: str) -> bool:
+        """Whether any check run on the PR's head has not finished yet (issue #1350)."""
+        data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
+        head = data.get("head")
+        sha = str(head.get("sha") or "") if isinstance(head, dict) else ""
+        if not sha:
+            return False
+        runs = self._api("GET", f"/repos/{self.repo}/commits/{sha}/check-runs?per_page=100&filter=latest")
+        return any(
+            isinstance(run, dict) and str(run.get("status") or "") != "completed"
+            for run in runs.get("check_runs") or []
+        )
+
+    def mark_pr_draft(self, pr: str) -> None:
+        """Turn a ready pull request back into a draft (issue #1350)."""
+        data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
+        if data.get("draft"):
+            return
+        query = (
+            "mutation($id: ID!) { convertPullRequestToDraft(input: {pullRequestId: $id})"
+            " { clientMutationId } }"
+        )
+        self._graphql(query, {"id": str(data.get("node_id") or "")})
+
     def mark_pr_ready(self, pr: str) -> None:
         """Take a draft out of draft and confirm GitHub shows it ready (issue #1158)."""
         pr_ready.mark_ready(self._api, self._graphql, f"/repos/{self.repo}/pulls/{pr}")

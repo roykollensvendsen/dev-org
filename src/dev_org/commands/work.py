@@ -13,12 +13,14 @@ from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import evidence_split, flow_lessons, loop_drain
 from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff
 from dev_org.core.board import pick
+from dev_org.core.ci_handback import CiHandback, review_or_ci
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.gateway.github import GitHubAdapter
+from dev_org.gateway.github_ci_handback import give_up_on, red_run_source
 from dev_org.gateway.github_sent_back import sent_back_source
 from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.state import forms
@@ -334,8 +336,14 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     """Set the loop's optional steps; each one the core only knows by contract (ADR-DEV-012)."""
     # An idle lane prepares the backlog (issue #1224): the caller supplies the proposer (issue #1243).
     loop.idle_groom = idle_groom_step(repo)
-    # A pull request sent back with a review goes back to the engine (issues #1236, #1326).
-    loop.review_retry = ReviewRetry(source=sent_back_source(lambda: _groom_board(repo)))
+
+    # A pull request sent back with a review, or with a red CI run, goes back to the engine
+    # (issues #1236, #1326, #1350).
+    def board() -> GitHubAdapter:
+        return _groom_board(repo)
+
+    red_ci = CiHandback(source=red_run_source(board), give_up=give_up_on(board))
+    loop.review_retry = ReviewRetry(source=review_or_ci(sent_back_source(board), red_ci))
 
 
 def _groom_board(repo: str) -> GitHubAdapter:
