@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.board import BoardIssue
+from dev_org.core.board import BoardIssue, read_slice
 from dev_org.core.dependency_graph import CircleError, DependencyGraph, circle_text
 
 
@@ -56,3 +56,13 @@ def test_three_issue_circle_is_named() -> None:
     assert caught.value.circle == (1, 2, 3, 1)
     open_chain = DependencyGraph.from_edges({1: [2], 2: [3]})
     assert open_chain.closing_circle(3, 1) == (3, 1, 2, 3)
+
+
+def test_read_slice_finds_a_circle_through_the_board_graph() -> None:
+    peers = [_issue(1, (2,)), _issue(2, (3,)), _issue(3, (1,)), _issue(4, (1,))]
+
+    def codes(issue: BoardIssue) -> set[str]:
+        return {fault.code for fault in read_slice(issue, peers).faults}
+
+    assert "circle" in codes(peers[2])
+    assert "circle" not in codes(peers[3])
