@@ -26,8 +26,23 @@ RETRIES = 3
 PAUSE_S = (0.5, 2.0)
 #: The words git uses when a fetch loses a race for a ref's lock.
 RACE_MARKERS = ("unable to update local ref", "cannot lock ref", "but expected")
+#: The words that mark the lines of git's stderr that carry the real error.
+ERROR_WORDS = ("error", "fatal", "rejected")
 #: The ref git names in a quoted form inside its refusal.
 _REF = re.compile(r"'(refs/[^']+)'")
+
+
+def failure_detail(stderr: str, limit: int = 400) -> str:
+    """The lines of git's stderr that say what went wrong (issue #1307).
+
+    git writes progress and the list of new tags to stderr too, so its tail
+    can hide the real error. The lines holding ``error``, ``fatal`` or
+    ``rejected`` are kept; when none do, the tail is kept as before.
+    """
+    lines = [line.strip() for line in stderr.splitlines()]
+    errors = [line for line in lines if any(word in line.lower() for word in ERROR_WORDS)]
+    detail = "\n".join(errors) if errors else stderr.strip()
+    return detail[-limit:]
 
 
 def is_lock_race(message: str) -> bool:
@@ -76,5 +91,5 @@ def _retried(retry: int, message: str) -> dict[str, object]:
         "event_type": "delivery.fetch_retried",
         "source": "dev-org",
         "occurred_at": datetime.now(UTC).isoformat(),
-        "payload": {"ref": ref_named(message), "retry": retry, "of": RETRIES, "reason": message[-200:]},
+        "payload": {"ref": ref_named(message), "retry": retry, "of": RETRIES, "reason": failure_detail(message)},
     }

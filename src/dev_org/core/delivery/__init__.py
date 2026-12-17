@@ -3200,7 +3200,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             [git_bin, *args], cwd=cwd, capture_output=True, text=True, timeout=60, check=False
         )
         if done.returncode != 0:
-            message = f"git {' '.join(args)} failed: {done.stderr.strip()[-200:]}"
+            message = f"git {' '.join(args)} failed: {fr.failure_detail(done.stderr)}"
             raise DeliveryError(message)
         return done.stdout
 

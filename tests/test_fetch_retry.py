@@ -96,3 +96,25 @@ def test_git_fetch_passes_its_arguments_to_git(monkeypatch: pytest.MonkeyPatch) 
     fetch_retry.git_fetch(git, events.append, "origin")
     assert seen == [("fetch", "origin"), ("fetch", "origin")]
     assert len(events) == 1
+
+
+TAGS_THEN_ERROR = (
+    "From github.com:o/r\n"
+    "error: cannot lock ref 'refs/remotes/origin/main': is at 1111 but expected 2222\n"
+    + "".join(f" * [new tag]         v{n} -> v{n}\n" for n in range(40))
+)
+
+
+def test_failure_detail_keeps_the_error_lines_not_the_tag_tail() -> None:
+    detail = fetch_retry.failure_detail(TAGS_THEN_ERROR)
+    assert detail == "error: cannot lock ref 'refs/remotes/origin/main': is at 1111 but expected 2222"
+    assert fetch_retry.is_lock_race(detail)
+
+
+def test_failure_detail_keeps_fatal_and_rejected_lines() -> None:
+    stderr = "remote: counting\n ! [rejected] main -> main (fetch first)\nfatal: the end\n"
+    assert fetch_retry.failure_detail(stderr) == "! [rejected] main -> main (fetch first)\nfatal: the end"
+
+
+def test_failure_detail_falls_back_to_the_tail() -> None:
+    assert fetch_retry.failure_detail("  something odd  \n") == "something odd"
