@@ -20,6 +20,7 @@ import json
 import logging
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -286,6 +287,121 @@ def _save(path: Path, memory: Mapping[str, object]) -> None:
         path.write_text(json.dumps(memory, sort_keys=True), encoding="utf-8")
     except OSError as error:
         _LOG.warning("likeness state not saved: %s", error)
+
+
+#: Upper bound on rebase stops one retry walks through before it gives up.
+_SKIP_STEP_LIMIT = 50
+
+
+def is_test_path(path: str) -> bool:
+    """Whether a path is a test file: under ``tests/`` or named ``test_*.py``."""
+    name = path.rsplit("/", 1)[-1]
+    return path.startswith("tests/") or (name.startswith("test_") and name.endswith(".py"))
+
+
+def rebase_skipping_superseded(git: Callable[..., tuple[int, str]], base: str) -> list[dict[str, str]] | None:
+    """Rebase onto ``base``, skipping each stop main already superseded (issue #1283).
+
+    ``git(*args)`` runs one git command in the PR's checkout and answers its
+    exit code and output. A stop is skipped only when the stopped commit
+    touches test files alone and main changed every one of them after the
+    branch was cut. Any other stop aborts the rebase and answers None, so a
+    conflict in source code is left exactly as before. The answer lists each
+    skipped commit with the newest main commit that superseded it.
+    """
+    _, cut = git("merge-base", "HEAD", base)
+    cut = cut.strip()
+    skipped: list[dict[str, str]] = []
+    code, _ = git("rebase", base)
+    for _step in range(_SKIP_STEP_LIMIT):
+        if code == 0:
+            return skipped
+        superseded = _superseded_stop(git, base, cut)
+        if superseded is None:
+            git("rebase", "--abort")
+            return None
+        skipped.append(superseded)
+        code, _ = git("rebase", "--skip")
+    git("rebase", "--abort")
+    return None
+
+
+def _superseded_stop(git: Callable[..., tuple[int, str]], base: str, cut: str) -> dict[str, str] | None:
+    """The stopped commit and the main commit that superseded it, else None."""
+    code, stopped = git("rev-parse", "REBASE_HEAD")
+    if code != 0 or not cut:
+        return None
+    stopped = stopped.strip()
+    _, listed = git("diff-tree", "--no-commit-id", "--name-only", "-r", stopped)
+    paths = [line.strip() for line in listed.splitlines() if line.strip()]
+    if not paths or not all(is_test_path(path) for path in paths):
+        return None
+    newest = ""
+    for path in paths:
+        _, log = git("log", "-1", "--format=%H", f"{cut}..{base}", "--", path)
+        if not log.strip():
+            return None  # main never touched this test: the conflict is the PR's own
+        newest = newest or log.strip()
+    return {"commit": stopped, "superseded_by": newest}
+
+
+@dataclass(frozen=True)
+class Checkout:
+    """A PR branch checked out by the gateway, and what can be done in it.
+
+    ``git`` runs one git command and answers exit code and output;
+    ``run_tests`` runs the named test files; ``push`` force-pushes the branch
+    with a lease; ``comment`` writes one comment on the PR.
+    """
+
+    git: Callable[..., tuple[int, str]]
+    run_tests: Callable[[list[str]], bool]
+    push: Callable[[], bool]
+    comment: Callable[[str], None] | None = None
+
+
+def update_skipping_superseded(
+    pr: str,
+    checkout: Checkout,
+    base: str,
+    record: Callable[[str, dict[str, object]], None] | None = None,
+) -> bool:
+    """Retry a refused update by skipping superseded test commits, then push.
+
+    The PR's own named tests (the test files its branch changes against
+    ``base``) run after the rebase, and the branch is pushed only when they
+    pass. Each skipped commit is written as ``merge.commit_skipped`` and named
+    in a PR comment. Answers whether the branch was updated.
+    """
+    skipped = rebase_skipping_superseded(checkout.git, base)
+    if not skipped:
+        return False
+    _, changed = checkout.git("diff", "--name-only", f"{base}...HEAD")
+    named = sorted(path for path in changed.split() if is_test_path(path))
+    if not checkout.run_tests(named) or not checkout.push():
+        return False
+    for item in skipped:
+        _emit(record, "merge.commit_skipped", {"pr": pr, **item})
+    if checkout.comment is not None:
+        lines = [f"- {item['commit']} (superseded by {item['superseded_by']} on main)" for item in skipped]
+        checkout.comment(
+            "The merge pass skipped test commits main had already superseded:\n" + "\n".join(lines)
+        )
+    return True
+
+
+def retry_superseded(
+    gateway: object, pr: str, record: Callable[[str, dict[str, object]], None] | None
+) -> bool:
+    """Ask a gateway that offers a PR checkout to retry the update; else False."""
+    method = getattr(gateway, "update_in_checkout", None)
+    if not callable(method):
+        return False
+    try:
+        return bool(method(pr=pr, work=update_skipping_superseded, record=record))
+    except (RuntimeError, OSError, ValueError) as error:
+        _LOG.warning("skip-superseded retry for PR #%s failed: %s", pr, error)
+        return False
 
 
 def _parse(value: str | None) -> datetime | None:

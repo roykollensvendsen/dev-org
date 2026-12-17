@@ -55,7 +55,7 @@ from dev_org.core.branches import issue_number_from_branch as _issue_number_from
 from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
-from dev_org.core.merge_pass import StallWatch
+from dev_org.core.merge_pass import StallWatch, retry_superseded
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
 from dev_org.state import forms
 
@@ -1118,7 +1118,7 @@ class MergeService:
         for name in ("rebase_pr", "rebase_pull_request", "update_branch"):
             method = getattr(self.gateway, name, None)
             if callable(method):
-                return bool(method(pr=pr.number))
+                return bool(method(pr=pr.number)) or retry_superseded(self.gateway, pr.number, self.on_event)
         return True  # the gateway has no rebase operation; strict checks still apply
 
     def _tend_in_flight(self, open_prs: Sequence[PullRequest]) -> tuple[MergeDecision | None, set[str], bool]:
