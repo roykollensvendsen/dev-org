@@ -128,6 +128,61 @@ def verdict_for(n: int, text: str, evidence: CriterionEvidence) -> CriterionVerd
     return CriterionVerdict(n, text, kind, line, shown)
 
 
+_NAMED_DOCUMENT = re.compile(
+    r"^\s*`?(?P<path>[\w./-]+\.\w+)`?\s*(?:::|:|,)?\s*"
+    r"(?:\"(?P<plain>[^\"]+)\"|“(?P<curly>[^”]+)”)\s*\.?\s*$"
+)
+
+
+@dataclass(frozen=True)
+class NamedDocument:
+    """A file and the quoted phrase it must hold, named in place of a test."""
+
+    path: str
+    phrase: str
+
+
+def named_document(named: str) -> NamedDocument | None:
+    """The file and phrase an engine named for a criterion, or None for a test.
+
+    The engine may prove a documentation criterion by naming a file and a
+    quoted phrase -- ``docs/guide.md "Run the checks first"`` -- instead
+    of a test. A test's node id carries no quoted phrase, so it is never
+    read as one.
+    """
+    match = _NAMED_DOCUMENT.match(named)
+    if match is None:
+        return None
+    phrase = (match.group("plain") or match.group("curly") or "").strip()
+    if not phrase:
+        return None
+    return NamedDocument(path=match.group("path"), phrase=phrase)
+
+
+def _flat(value: str) -> str:
+    return " ".join(value.split())
+
+
+def document_evidence_line(
+    document: NamedDocument,
+    content: str | None,
+    *,
+    local_checks_passed: bool,
+) -> str:
+    """The evidence line for a file and phrase, read from the branch head.
+
+    ``content`` is the file as the branch head holds it, or None when the
+    head has no such file. The phrase is matched with its whitespace
+    flattened, so a sentence wrapped over two lines still counts.
+    """
+    shown = f'"{document.phrase}"'
+    if content is None or _flat(document.phrase) not in _flat(content):
+        return f"Not met: {shown} is not in {document.path}."
+    if not local_checks_passed:
+        return f"Claimed: {shown} is in {document.path}; the checks did not pass."
+    return f"Checked: {shown} is in {document.path}."
+
+
 def verdicts_for(
     criteria: Sequence[Criterion],
     evidence_by_n: Mapping[int, CriterionEvidence],
@@ -177,8 +232,11 @@ def tick_criteria_in_body(body: str, verdicts: Sequence[CriterionVerdict]) -> st
 __all__ = [
     "CriterionEvidence",
     "CriterionVerdict",
+    "NamedDocument",
     "VerdictKind",
     "display_test_name",
+    "document_evidence_line",
+    "named_document",
     "tick_criteria_in_body",
     "verdict_for",
     "verdicts_for",
