@@ -51,6 +51,7 @@ COMMAND_HELP: dict[str, str] = {
     "completion": "print a shell completion script for bash or zsh",
     "cooperate": "run a composed cooperation recipe and print its evidence",
     "deliver": "run one live delivery: a real issue to a real pull request",
+    "deploy": "set up or upgrade a hub on another machine over SSH, as a user service",
     "diagnose": "find why merges fell: the flow playbook over the trace and transcripts",
     "doctor": "is everything this program needs in place?",
     "follow": "stream the organisation's event log; look back with a filter",
@@ -191,6 +192,12 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--knowledge-approach",), "the lesson's approach, shared after", dest="knowledge_approach"),
         Option(("--node-a",), "the asking session's node (default node-local)", dest="node_a"),
         Option(("--node-b",), "the answering session's node (default node-local)", dest="node_b"),
+    ),
+    "deploy": (
+        _REPO,
+        Option(("--key",), "the GitHub App key to copy (default: the one in this machine's config folder)"),
+        Option(("--app-id",), "the GitHub App's id (default: GITHUB_APP_ID)", dest="app_id"),
+        Option(("--source",), "where the host clones dev-org from (default: dev-org's GitHub repository)"),
     ),
     "deliver": (
         _REPO,
