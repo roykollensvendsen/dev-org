@@ -114,12 +114,15 @@ class CiHandback:
 
     Before a hand-back (issue #1383), ``rerun`` asks for the failed jobs to run
     once more on the same head; only a second red run goes back to the
-    engine. ``emit`` writes each such decision to the trace with the tests.
+    engine. ``main_failures`` answers the tests main's latest run failed; a
+    red run whose failing tests all failed there too is main's, never handed
+    back. ``emit`` writes each such decision to the trace with the tests.
     """
 
     source: Callable[[BoardIssue], RedRun | None]
     give_up: Callable[[RedRun], None]
     rerun: Callable[[RedRun], None] | None = None
+    main_failures: Callable[[], Iterable[str]] | None = None
     emit: Callable[[str, dict[str, object]], None] | None = None
     turns: dict[str, int] = field(default_factory=dict)
     gave_up: set[str] = field(default_factory=set)
@@ -134,9 +137,24 @@ class CiHandback:
         key = (red.pr, red.head_sha, red.run_id, red.attempt)
         if key in self._handled:
             return None
+        if self._mains(red):
+            self._handled.add(key)
+            return None
         reran = self._reran(red)  # a refused rerun raises, so the red run is asked about again
         self._handled.add(key)
         return None if reran else self._hand_back(red)
+
+    def _mains(self, red: RedRun) -> bool:
+        """Whether every test the red run failed also failed on main's latest run."""
+        tests = failing_tests(red.log)
+        if self.main_failures is None or not tests:
+            return False
+        on_main = set(self.main_failures())
+        if not on_main.issuperset(tests):
+            return False
+        names = ", ".join(tests)
+        self._trace(MAIN_FAILURE_EVENT, red, reason=f"main's failure: {names} also failed on main")
+        return True
 
     def _reran(self, red: RedRun) -> bool:
         """Rerun a head's failed jobs the first time it is red; say whether it was rerun now."""
