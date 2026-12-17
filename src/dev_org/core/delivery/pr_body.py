@@ -264,7 +264,7 @@ class PrBodyMixin:
         parts = ["## Acceptance criteria", ""]
         for item in outcome.evidence:
             box = "x" if item.ticked else " "
-            parts.append(f"- [{box}] {item.n}. {item.text}")
+            parts.append(f"- [{box}] {item.n}. {_whole_sentence(item.text)}")
             parts.append(f"      {item.evidence}")
         parts.append("")
         return parts
@@ -315,6 +315,18 @@ class PrBodyMixin:
             return [line.strip() for line in log.splitlines() if line.strip()]
         except DeliveryError:
             return []  # a test worktree may not resolve the range; stay honest
+
+
+def _whole_sentence(text: str) -> str:
+    """A criterion's words ending as a sentence, so its evidence line below is no broken line.
+
+    The pr-body check refuses a line that ends inside a sentence while the
+    paragraph goes on, and the evidence line follows every criterion. An
+    issue's criterion often has no full stop, so dev-org's own body,
+    rebuilt included, was refused for it (issue #1278).
+    """
+    text = text.rstrip()
+    return text if text.rstrip(")\"'*_`]")[-1:] in ".!?:" else f"{text}."
 
 
 def _split_request(external_id: str) -> str:
