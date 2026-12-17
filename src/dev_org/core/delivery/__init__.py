@@ -60,7 +60,7 @@ from dev_org.core.delivery.claim import AttemptClaimMixin
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.pr_body import PrBodyMixin
 from dev_org.core.delivery.publish_check import authorize_push
-from dev_org.core.doc_criteria import with_doc_evidence
+from dev_org.core.doc_criteria import branch_file_reader, with_doc_evidence
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.engine_error import engine_error_record as error_record
 from dev_org.core.junit_results import junit_result_for
@@ -1992,9 +1992,8 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
 
         The criteria are the issue's words, read with the one BOARD-R4
         parser; an issue naming none has no evidence lines and its outcome
-        rests on the checks alone, as before. Each named test's result is
-        read from the checks' JUnit file, and whether the branch changed a
-        line inside it from the branch's own diff.
+        rests on the checks alone. A named test is read from the JUnit file
+        and the diff; a named file and phrase from the branch head.
         """
         criteria = parse_slice(str(issue.get("body") or "")).criteria
         if not criteria:
@@ -2023,6 +2022,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
                 test_result=result,
                 test_changed=changed,
                 local_checks_passed=checks_passed,
+                read_file=branch_file_reader(self._git, branch),
             )
             evidence.append(with_doc_evidence(line, git=self._git, branch=branch, passed=checks_passed))
         return tuple(evidence)

@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.labels import NEEDS_HUMAN_LABEL as LABEL_NEEDS_HUMAN
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
+from dev_org.core.verdicts import document_evidence_line, named_document
 from dev_org.state.models import Attempt, Event, Reservation, Task
 
 if TYPE_CHECKING:
@@ -184,6 +185,7 @@ def criterion_evidence(  # noqa: PLR0913 - each flag is one read the caller alre
     test_result: str | None,
     test_changed: bool,
     local_checks_passed: bool,
+    read_file: Callable[[str], str | None] | None = None,
 ) -> CriterionEvidence:
     """Write the one evidence line under a criterion (GIT-R14).
 
@@ -192,12 +194,21 @@ def criterion_evidence(  # noqa: PLR0913 - each flag is one read the caller alre
     criterion, ``test_result`` is ``passed`` or ``failed`` when that test
     stands in the results, and ``test_changed`` says the branch changed a
     line inside it. The line shows the test's name, the part after ``::``.
+
+    When the report names a file and a quoted phrase instead of a test, and
+    ``read_file`` reads a file at the branch head, the file's text is the
+    evidence: the phrase must stand in it (t-GH-1265).
     """
     if not report_present:
         line = "Unknown: the engine left no report."
         return CriterionEvidence(n=n, text=text, evidence=line)
     if not named_test:
         line = "Not met: no evidence was named."
+        return CriterionEvidence(n=n, text=text, evidence=line)
+    document = named_document(named_test) if read_file is not None else None
+    if document is not None and read_file is not None:
+        content = read_file(document.path)
+        line = document_evidence_line(document, content, local_checks_passed=local_checks_passed)
         return CriterionEvidence(n=n, text=text, evidence=line)
     shown = named_test.partition("::")[2] or named_test
     if not junit_present:

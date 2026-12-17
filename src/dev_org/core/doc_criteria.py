@@ -112,6 +112,18 @@ def branch_diff_reader(git: Callable[..., str], branch: str) -> Callable[[str], 
     return diff_of
 
 
+def branch_file_reader(git: Callable[..., str], branch: str) -> Callable[[str], str | None]:
+    """Read one file as the branch head holds it; None when the head has none (t-GH-1265)."""
+
+    def read_file(path: str) -> str | None:
+        try:
+            return git("show", f"{branch}:{path}")
+        except RuntimeError:
+            return None
+
+    return read_file
+
+
 def with_doc_evidence(
     evidence: CriterionEvidence,
     *,
