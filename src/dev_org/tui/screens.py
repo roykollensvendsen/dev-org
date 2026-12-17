@@ -405,13 +405,15 @@ class ProjectScreen(Base):
             )
         ]
         for pl, lst in wh.items():
+            if pl == "hub":  # sessions on the hub itself are its own row, not a second "hub" key
+                continue
             wrows.append(
                 (
                     pl,
                     [
                         Text(pl, style="bold"),
                         Text(f"{len(lst)} sessions", style="grey85"),
-                        Text(self.app.world.places[pl]["allow"], style="grey70"),
+                        Text(self.app.world.places.get(pl, {}).get("allow", ""), style="grey70"),
                     ],
                 )
             )
