@@ -11,9 +11,8 @@ from __future__ import annotations
 import asyncio
 import time
 
-from dev_org.state import forms
-from dev_org.tui import trace_tail
-from dev_org.tui.command import world_from
+import _world
+
 from dev_org.tui.top import DevOrgTop
 
 KEYS = ["enter", "tab", "tab", "tab", "escape", "2", "3", "4", "1"] * 2
@@ -22,8 +21,8 @@ KEYS = ["enter", "tab", "tab", "tab", "escape", "2", "3", "4", "1"] * 2
 async def main() -> None:
     """Time start-up, each key, and a key during a refresh."""
     started = time.monotonic()
-    tail = trace_tail.TraceTail(forms.config_dir() / "follow.jsonl")
-    app = DevOrgTop(world_from(tail), refresh=lambda: world_from(tail))
+    world = _world.reader()
+    app = DevOrgTop(world(), refresh=world)
     async with app.run_test(size=(170, 45)) as pilot:
         await pilot.pause(0.1)
         print("ready after", round(time.monotonic() - started, 2), "s")
