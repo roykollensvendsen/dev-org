@@ -2333,7 +2333,7 @@ def test_a_complete_pr_body_follows_the_template_shape(workspace: pathlib.Path) 
     assert body.index("Delivery budget:") > body.index("## The details")
     assert body.rstrip().endswith("Closes #77")
     assert "## Risk" not in body
-    assert f"- Made by: unknown, unknown, session {runner.session_id}." in body
+    assert f"- Made by: unknown, session {runner.session_id}." in body
 
 
 def test_the_pr_body_names_the_maker_under_the_details(workspace: pathlib.Path) -> None:
@@ -2445,7 +2445,7 @@ def test_a_complete_pr_body_passes_the_pr_body_check(workspace: pathlib.Path) ->
     # The gate ran (the script was present) and let the delivery through.
     assert result["pr"] == "PR-1"
     body = git.bodies[next(iter(git.bodies))]
-    assert f"- Made by: unknown, unknown, session {runner.session_id}." in body
+    assert f"- Made by: unknown, session {runner.session_id}." in body
     assert "## Risk" not in body
     assert body.rstrip().endswith("Closes #77")
 
