@@ -78,14 +78,14 @@ class Base(Screen):
         t = Text()
         t.append(" dev-org ", style="bold black on #58a6ff")
         t.append(f" {self.crumbs} ", style="bold white on grey23")
-        if w >= 100:
-            t.append("  ")
-            for key, name in SECTIONS:
-                if name == self.section:
-                    t.append(f" {key} {name} ", style="bold black on #8b949e")
-                else:
-                    t.append(f" {key}", style=f"bold {AMBER}")
-                    t.append(f" {name} ", style="grey62")
+        t.append("  ")
+        for key, name in SECTIONS:
+            if name == self.section:
+                t.append(f" {key} {name} ", style="bold black on #8b949e")
+            else:
+                # A narrow screen keeps every section's key, if not its name (issue #1389).
+                t.append(f" {key}", style=f"bold {AMBER}")
+                t.append(f" {name} " if w >= 100 else "", style="grey62")
         if w >= 170:
             t.append("  org roy · parent on cloud›srv-1", style="grey50")
         f = self.app.filters()
