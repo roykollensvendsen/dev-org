@@ -1476,8 +1476,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             budget_s=self.engine_budget_s,
             issue_body=str(issue.get("body") or ""),
         )
-        # GIT-R13: dev-org's own body must pass CI's ``pr-body`` check before it is sent; a faulty
-        # body (a misplaced heading, no Made by: line, a tool's signature) never reaches GitHub.
+        # GIT-R13: a body failing CI's ``pr-body`` check never reaches GitHub, save as a draft (#1426).
         body = self._mended_pr_body(
             body,
             external_id=external_id,
@@ -1490,6 +1489,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             attempt=attempt,
             issue_body=str(issue.get("body") or ""),
         )
+        draft = self._opens_as_draft(draft=draft)  # only a path in the intent was left (issue #1426)
         stop_after_merge(self.gateway, external_id, emit=self._emit, error=DeliveryError)  # issue #1409
         pr_number = self.gateway.open_pr(
             actor=DEV_ORG_ACTOR,

@@ -39,6 +39,9 @@ _OSLO_TZ = ZoneInfo("Europe/Oslo")
 class PrBodyMixin:
     """Writing, checking and mending a pull request body, mixed into ``DeliveryRunner``."""
 
+    #: The faults the last mend left, when they were only a path in the intent (issue #1426).
+    _path_faults: tuple[str, ...] = ()
+
     if TYPE_CHECKING:
         engine_budget_s: int
         engine_name: str
@@ -120,6 +123,7 @@ class PrBodyMixin:
         the commits and the checks. A body that passes is returned as it
         is; a rebuilt body that still fails refuses the delivery.
         """
+        self._path_faults = ()
         faults = self._pr_body_faults(body)
         if not faults:
             return body
@@ -150,8 +154,17 @@ class PrBodyMixin:
         faults = self._pr_body_faults(rebuilt)
         if faults:
             self._emit_pr_body_refused(where, faults=faults, text="rebuilt")
+        if faults and all(_PATH_FAULT in line for line in faults):
+            # Only a path in the intent is left: the work is kept as a draft
+            # with the faults listed, never left on a branch (issue #1426).
+            self._path_faults = tuple(faults)
+            return _with_faults(rebuilt, faults)
         self._refuse_pr_body(faults=faults)
         return rebuilt
+
+    def _opens_as_draft(self, *, draft: bool) -> bool:
+        """Whether the PR opens as a draft: as decided, or for a path the mend left (issue #1426)."""
+        return draft or bool(self._path_faults)
 
     def _pr_body_faults(self, body: str) -> list[str]:
         """The pr-body check's fault lines for ``body``; empty when it passes."""
@@ -351,6 +364,22 @@ class PrBodyMixin:
             return [line.strip() for line in log.splitlines() if line.strip()]
         except DeliveryError:
             return []  # a test worktree may not resolve the range; stay honest
+
+
+#: The words of the pr-body check's fault for a path in the intent.
+_PATH_FAULT = "the intent holds a path"
+
+
+def _with_faults(body: str, faults: list[str]) -> str:
+    """``body`` with the check's faults listed in its details, before their closing blank line."""
+    marker = "\n- Made by: "
+    head, _, tail = body.partition(marker)
+    if not tail:
+        return body
+    note = "\n- The pr-body check still refuses this text, so it opens as a draft: "
+    listed = "".join(note + fault for fault in faults)
+    made_by, _, rest = tail.partition("\n")
+    return f"{head}{marker}{made_by}{listed}\n{rest}"
 
 
 def _whole_sentence(text: str) -> str:
