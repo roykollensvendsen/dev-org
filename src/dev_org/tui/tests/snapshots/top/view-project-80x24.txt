@@ -1,0 +1,24 @@
+  dev-org  org › shop    1 org  2 3 4 5 6  14:32
+ ● 4 of 4 hubs up  ✓ GitHub  ●13 ?7 ⇢0 ✓210 merged today
+ ● shop on cloud›srv-2 · dev-org 0.42.3 · $22.70 of $40 today · automatic;
+ payments wait for you
+  last merge 6m ago · 1 failed in a row
+ Now  Board  Flow  History  Where  Settings
+╸━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ╭────────────────────────────────────────────────────────────────────────────╮
+ │ issue                     state       where                                │
+ │ shop#416 Order mail in N  ‖ quiet     trajrl›tee-613a›a                    │
+ │ shop#404 Shipping zones   ● running   trajrl›tee-e79e›a                    │
+ │ shop#419 Search ranks by  ● running   trajrl›tee-f397›a                    │
+ │ shop#425 Gift cards at c  ● running   trajrl›tee-e4a7›a                    │
+ │ shop#491 Stock alert mai  ● running   trajrl›tee-cad5›a                    │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+  5 running · attention first · Enter opens the session
+
+
+
+
+
+
+  = dev-org status --project shop
+ ↑↓ row  Home/End first/last  PgUp/PgDn screen  ⏎ open  M move  ? help  q quit
