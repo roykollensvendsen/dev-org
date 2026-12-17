@@ -74,6 +74,7 @@ from dev_org.commands import top as _top
 from dev_org.commands import transcript as _transcript
 from dev_org.commands import update as _update
 from dev_org.commands import upgrade as _upgrade
+from dev_org.commands import who as _who
 from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
 from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
@@ -141,6 +142,7 @@ COMMANDS: tuple[str, ...] = (
     "transcript",
     "update",
     "upgrade",
+    "who",
     "work",
     "workload",
 )
@@ -202,6 +204,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "transcript": _transcript.transcript,
     "update": _update.update,
     "upgrade": _upgrade.upgrade,
+    "who": _who.who,
     "work": _work.work,
     "workload": _workload.workload,
 }
@@ -253,6 +256,7 @@ top = _top.top
 thread = _thread.thread
 tmux = _tmux.tmux
 update = _update.update
+who = _who.who
 work = _work.work
 workload = _workload.workload
 
@@ -432,6 +436,7 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
     "issue-check": ("issue", {"nargs": "?", "help": "the issue number whose grammar to check"}),
     "show": ("issue", {"nargs": "?", "help": "the issue number to show or read"}),
     "transcript": ("issue", {"nargs": "?", "help": "the issue number to show or read"}),
+    "who": ("target", {"nargs": "?", "help": "a path, or an issue whose expected files to look up"}),
     "follow": (
         "issue",
         {"nargs": "?", "help": "the issue to wait on with --until <state>"},

@@ -76,6 +76,12 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
         "exit": "0 the body follows (or none breaks with --all); 1 a body breaks it; 3 board unreadable",
         "see_also": ("dev-org ready-check", "dev-org show"),
     },
+    "who": {
+        "purpose": "name the module experts, engine and owner of a path or an issue",
+        "examples": ("dev-org who src/dev_org/tui/app.py", "dev-org who 1458"),
+        "exit": "0 printed; 1 no such issue; 2 nothing to look up; 3 board unreadable",
+        "see_also": ("dev-org show", "dev-org issue-check"),
+    },
     "show": {
         "purpose": "one issue: state, attempts, pull request, checks",
         "examples": ("dev-org show 13",),

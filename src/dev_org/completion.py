@@ -94,6 +94,7 @@ COMMAND_HELP: dict[str, str] = {
     "transcript": "what the engine said and did",
     "update": "upgrade OpenCode while dev-org is stopped, then verify its version",
     "upgrade": "move the hub's own dev-org checkout to the newest main and sync it",
+    "who": "name the module experts, engine and owner of a path or an issue",
     "work": "pick the next clear issue from the board and deliver it",
     "workload": "show workload by role and by agent from the durable log",
 }
@@ -540,6 +541,10 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             "how many deliveries the loop may run at once (DEL-R15: default from the settings)",
             default=None,
         ),
+    ),
+    "who": (
+        _REPO,
+        Option(("--json",), "print the modules as one JSON object", action="store_true"),
     ),
     "workload": (
         Option(
