@@ -49,6 +49,49 @@ that gives the view a folder of its own is
   filters that are on, with the one key that clears them all. A step that
   would be refused says why before the key is pressed, not after.
 
+## The Stats tab: how development goes over time
+
+The owner asked on 17 December 2026 for a view that shows how development
+goes over time and points to where it gets stuck. The approved demo is
+[`stats_demo.py`](../../../docs/design/tui-demo/stats_demo.py), with
+pictures in `docs/design/tui-demo/shots/stats-*.png`; TUI-0 holds for it as
+for the first demo. It serves section 8.7 of the
+[specification](../../../dev-org-specification.md#87-modular-dashboard-and-insight-into-own-development):
+development flow and bottlenecks, derived from the verified event history.
+
+- **TUI-8. Stats comes from its own document.** A project's tabs end Now,
+  Board, Flow, History, **Stats**, Where, Settings. The tab draws the
+  `dev-org.view.v1` stats document that `dev-org stats --json` prints for a
+  window of 24 hours, 48 hours or 7 days, so TUI-1 still holds: the view
+  reads no trace and no board of its own. The document holds per-hour series
+  built from the loop's record and the pull requests on GitHub, the window's
+  totals, and the bottleneck finding of TUI-10. Reading it never stops the
+  view; while it is read the tab says so.
+- **TUI-9. Seven charts, one key each.** `1` to `7` or the arrows pick a
+  chart: merges, pull requests by state, lanes in use, how deliveries end,
+  time in each stage, why issues are not picked, and time in checks. Time
+  in each stage splits a delivery into the engine writing, the local checks
+  inside the delivery, CI on GitHub, and the wait after CI until the merge,
+  so a slow check is never counted as a slow engine. Time in checks shows
+  the median minutes of the local checks and of CI runs per time block, and
+  how many CI runs failed (on 17 December 2026 the local checks took a
+  median of 7.8 minutes and CI 7.1, with 15 of 157 runs red).
+  `v` switches a chart between bars and a curve: for merges, bars per hour or the rate right now
+  estimated from past merges, each counting less as it ages, with the
+  window's average as a line. `w` steps through the windows. Times are in
+  Oslo time. Tab and Shift+Tab change the project's tab, never the focus
+  (TUI-6). Every number on a chart is explained in its legend, not only on
+  an axis.
+- **TUI-10. The panel names the bottleneck and where to look.** Under every
+  chart a panel gives the window's numbers (merged and per hour, lanes in
+  use, deliveries failed, and the median minutes of each stage of TUI-9)
+  and names the biggest bottleneck in words, with the tab or
+  screen to open next. A stall the owner or the loop can act on (free lanes
+  with issues held, pull requests waiting for the owner, failing deliveries,
+  slow or failing checks, nothing merged) ranks above one that only reflects how the backlog is
+  ordered (issues waiting for other issues). When nothing stands out, it
+  says so.
+
 ## How it is checked
 
 - **TUI-7. Every screen has a recorded screen.** Each screen is drawn at 40,
