@@ -882,14 +882,12 @@ def test_the_cross_process_stop_surface_is_honored_at_a_boundary():
     writes). The loop stops between cycles: the in-flight delivery finishes and
     no later delivery starts.
     """
-    calls = {"n": 0}
+    recorded = Recorded()
 
     def stop_requested() -> str | None:
-        calls["n"] += 1
         # pending at the boundary after the first pick
-        return "dev-org interrupt" if calls["n"] >= 2 else None
+        return "dev-org interrupt" if recorded.started else None
 
-    recorded = Recorded()
     loop = BoardLoop(
         fetch=lambda: [issue("1", labels=("type:delivery",))],
         deliver=recorded.deliver,
