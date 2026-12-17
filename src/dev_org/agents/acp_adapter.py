@@ -41,6 +41,7 @@ from dev_org.agents.protocol import (
     EngineError,
     ModelUnknownError,
     SessionUsage,
+    attempt_mark,
 )
 from dev_org.agents.retry_count import RetryCount, RetryCounting
 from dev_org.agents.session_steer import SessionSteer
@@ -301,7 +302,7 @@ class AcpAdapter:
         ``follow.jsonl``. Only dev-org's folders move; the engine's own
         ``XDG_*`` folders, where it keeps its login, are left alone.
         """
-        env = {OWNER_ENV: str(os.getpid())}
+        env = {OWNER_ENV: str(os.getpid()), **attempt_mark(self._current_attempt_id)}  # issue #1252
         tree = workspace or self._workspace
         if tree:
             env.update(forms.attempt_sandbox(tree))
@@ -318,9 +319,8 @@ class AcpAdapter:
         # t-GH-688: a delivery engine must never reach the operator's tmux
         # server — on 2026-12-11 a delivery experimenting with tmux commands
         # while the server died helped take the operator's whole session
-        # group down. Strip TMUX and give the engine its own throwaway
-        # TMUX_TMPDIR, so any ``tmux`` a model runs creates its own isolated
-        # server, structurally unable to touch the operator's sessions.
+        # group down. Strip TMUX and give the engine its own throwaway TMUX_TMPDIR, so any
+        # ``tmux`` a model runs creates its own isolated server, unable to touch the operator's.
         env.pop("TMUX", None)
         env["TMUX_TMPDIR"] = tempfile.mkdtemp(prefix="dev-org-engine-tmux-")
         # On 2026-12-14 a delivery engine opened pull request #881 itself,
@@ -541,11 +541,11 @@ class AcpAdapter:
         async def _start() -> None:
             self._workspace = workspace  # the engine runs in this attempt's dev-org home (#647)
             self._scratch = self._make_scratch(task)
+            # The attempt's own run identity, so every event this session journals is
+            # attributed to it (issue #193) and the engine carries its mark (issue #1252).
+            self._current_attempt_id = attempt.id
             try:
                 async with self._connection() as conn:
-                    # The attempt's own run identity, so every event this session
-                    # journals is attributed to this attempt (issue #193).
-                    self._current_attempt_id = attempt.id
                     # Send the configured model (if any) so the session does not
                     # fall back to OpenCode's free default ("Free usage limit
                     # reached" bug); the caller chooses the model, the adapter
@@ -596,11 +596,11 @@ class AcpAdapter:
         async def _deliver() -> str:
             self._workspace = workspace  # the engine runs in this attempt's dev-org home (#647)
             self._scratch = self._make_scratch(task)
+            # The attempt's own run identity: every event journaled by this delivery is
+            # attributed to it (issue #193) and the engine carries its mark (issue #1252).
+            self._current_attempt_id = attempt.id
             try:
                 async with self._connection() as conn:
-                    # The attempt's own run identity: every event journaled by
-                    # this delivery is attributed to this attempt (issue #193).
-                    self._current_attempt_id = attempt.id
                     # The delivery session carries the chosen model too. Before
                     # DEL-R41 only start_work did, so a real delivery ran on the
                     # engine's default while the log named the configured model.
