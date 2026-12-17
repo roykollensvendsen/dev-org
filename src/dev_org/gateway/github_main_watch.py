@@ -122,6 +122,15 @@ class GitHubMainWatchMixin:
         )
         return str(made["number"])
 
+    def close_main_issue(self, number: str, *, comment: str) -> None:
+        """Comment on the watch's issue, naming the green run, and close it."""
+        self._api("POST", f"/repos/{self.repo}/issues/{number}/comments", body={"body": comment})
+        self._api(
+            "PATCH",
+            f"/repos/{self.repo}/issues/{number}",
+            body={"state": "closed", "state_reason": "completed"},
+        )
+
     def open_revert_pr(self, *, merge: Merge, reason: str) -> str:
         """Open GitHub's revert pull request for one merge; return its number."""
         node = str(self._api("GET", f"/repos/{self.repo}/pulls/{merge.number}")["node_id"])

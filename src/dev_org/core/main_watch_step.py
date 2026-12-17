@@ -46,6 +46,10 @@ class MainWatchGateway(Protocol):
         """Open a revert pull request; return its number."""
         ...
 
+    def close_main_issue(self, number: str, *, comment: str) -> None:
+        """Comment on the watch's issue and close it."""
+        ...
+
 
 class MainWatchStep:
     """One look of the main watch: read, decide, act, and say whether main is red."""
@@ -78,8 +82,9 @@ class MainWatchStep:
         last_green, red = main_watch.red_stretch(runs)
         was_red, self.red = self.red, bool(red)
         if not red:
-            if was_red:
-                self.on_event("main.green", {"held": False})
+            closed = self._close_issue(last_green)
+            if was_red or closed:
+                self.on_event("main.green", {"held": False, "closed": closed})
             return False
         since = main_watch.merges_since(merges, last_green)
         failing = list(red[-1].failing_tests)
@@ -101,6 +106,15 @@ class MainWatchStep:
         payload["issue"] = self.watch_issue
         self.on_event("main.red", payload)
         return True
+
+    def _close_issue(self, last_green: main_watch.MainRun | None) -> str | None:
+        """Close the watch's open issue once a green run proves main green (t-GH-1324)."""
+        number = self.watch_issue
+        if number is None or last_green is None:
+            return None
+        self.gateway.close_main_issue(number, comment=main_watch.green_note(last_green))
+        self.watch_issue = None
+        return number
 
     def guard[T](self, fetch: Callable[[], list[T]]) -> Callable[[], list[T]]:
         """Wrap the loop's board read: while main is red, only the watch's issue is offered."""
