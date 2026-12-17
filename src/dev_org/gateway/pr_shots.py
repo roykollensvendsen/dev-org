@@ -14,12 +14,13 @@ and the pull request is told the pictures are missing.
 from __future__ import annotations
 
 import base64
+import shlex
 import subprocess
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 #: The branch every pull request's pictures are pushed to.
 BRANCH = "pr-shots"
@@ -30,7 +31,7 @@ VIEW_FOLDER = "src/dev_org/tui/"
 FAILURES = (OSError, subprocess.SubprocessError, RuntimeError, ValueError, KeyError, TypeError)
 
 Runner = Callable[[Sequence[str], Path], None]
-Trace = Callable[[Mapping[str, object]], None]
+Trace = Callable[[dict[str, object]], None]
 
 
 class ShotsHost(Protocol):
@@ -162,6 +163,55 @@ def post(host: ShotsHost, delivery: Delivery, trace: Trace, runner: Runner) -> b
     return True
 
 
+#: The paths a pull request changes, read from the forge.
+ChangedFiles = Callable[[str], Sequence[str]]
+#: The name main has in the delivery's checkout.
+MAIN = "origin/main"
+
+
+@dataclass(frozen=True)
+class AfterDelivery:
+    """Post the pictures once a delivery opened a pull request that changes the view (issue #1428).
+
+    The delivery's own checkout lends two throwaway checkouts, one of main
+    and one of the head, which are removed again; nothing here fails the
+    delivery.
+    """
+
+    host: ShotsHost
+    changed: ChangedFiles
+    checkout: Path
+    trace: Trace
+    run: Runner
+
+    def __call__(self, *, pr: str, head: str) -> None:
+        """Post the pictures on ``pr`` at ``head`` when its change touches the view."""
+        try:
+            files = self.changed(pr)
+        except FAILURES as exc:
+            self.trace({"event": "pr_shots_failed", "pr": pr, "head": head, "reason": f"files: {exc}"})
+            return
+        if not wants_shots(files):
+            return
+        with tempfile.TemporaryDirectory(prefix="pr-shots-trees-") as tmp:
+            main, tip = Path(tmp) / "main", Path(tmp) / "head"
+            made: list[Path] = []
+            try:
+                for tree, ref in ((main, MAIN), (tip, head)):
+                    self.run(["git", "worktree", "add", "--detach", str(tree), ref], self.checkout)
+                    made.append(tree)
+                post(self.host, Delivery(pr, head, main, tip), self.trace, self.run)
+            except FAILURES as exc:
+                reason = f"checkout: {exc}"
+                self.trace({"event": "pr_shots_failed", "pr": pr, "head": head, "reason": reason})
+            finally:
+                for tree in made:
+                    try:
+                        self.run(["git", "worktree", "remove", "--force", str(tree)], self.checkout)
+                    except FAILURES:
+                        self.trace({"event": "pr_shots_tree_left", "pr": pr, "path": str(tree)})
+
+
 class GitHubShotsHost:
     """Put a picture on the pictures branch through GitHub's contents API."""
 
@@ -191,3 +241,30 @@ class GitHubShotsHost:
     def add_issue_comment(self, external_id: str, body: str) -> None:
         """Write one comment on a pull request."""
         self._comment(external_id, body)
+
+
+class GitHubShotsMixin:
+    """Make the pictures step for this repository, mixed into ``GitHubAdapter``."""
+
+    if TYPE_CHECKING:
+        repo: str
+
+        def _api(self, method: str, path: str, *, body: dict[str, Any] | None = None) -> dict[str, Any]: ...
+        @staticmethod
+        def _run_shell_in(folder: str, command: str) -> None: ...
+        def add_issue_comment(self, external_id: str, body: str) -> None:
+            """Write one comment on an issue or pull request."""
+
+        def pr_file_changes(self, *, pr: str) -> list[dict[str, str]]:
+            """Each changed file of a pull request."""
+
+    def after_delivery(self, checkout: Path, trace: Trace) -> AfterDelivery:
+        """The step that posts the pictures after a delivery from ``checkout``."""
+        host = GitHubShotsHost(self._api, self.repo, self.add_issue_comment)
+        return AfterDelivery(host, self._pr_paths, checkout, trace, self._run_quoted)
+
+    def _pr_paths(self, pr: str) -> list[str]:
+        return [f["filename"] for f in self.pr_file_changes(pr=pr)]
+
+    def _run_quoted(self, cmd: Sequence[str], cwd: Path) -> None:
+        self._run_shell_in(str(cwd), shlex.join(cmd))
