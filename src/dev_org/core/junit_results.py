@@ -86,6 +86,29 @@ def with_failed_cases(verification: dict[str, object], folder: pathlib.Path) -> 
     return verification if found is None else verification | {JUNIT_FAILED: found}
 
 
+def results_by_name(root: Element) -> dict[str, str]:
+    """Each case's result under its bare name and its full ``path::name`` (t-GH-1330).
+
+    The full name holds the folder, so a test in a module's own folder
+    (``src/dev_org/tui/tests/``) is found by the name the engine reports.
+    A failure already recorded stands over a later run of the same name.
+    """
+    results: dict[str, str] = {}
+    for case in root.iter("testcase"):
+        name = case.get("name") or ""
+        if not name:
+            continue
+        failed = case.find("failure") is not None or case.find("error") is not None
+        for key in (name, _test_id(case)):
+            if results.get(key) == "failed":
+                continue
+            if failed:
+                results[key] = "failed"
+            elif case.find("skipped") is None or key not in results:
+                results[key] = case_result(case)
+    return results
+
+
 def junit_result_for(name: str, results: Mapping[str, str] | None) -> str | None:
     """One test's aggregate result from the checks' JUnit names, or None.
 
