@@ -11,5 +11,6 @@ uses = [
     "dev_org.commands.places",
     "dev_org.commands.status",
     "dev_org.core.flow_hourly",
+    "dev_org.settings",
     "dev_org.state.forms",
 ]
