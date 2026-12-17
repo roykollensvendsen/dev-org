@@ -257,7 +257,7 @@ def test_enter_on_every_project_tab_of_the_real_view_opens_without_a_crash() -> 
             await pilot.pause(0.2)
             for key in ["enter", *["tab"] * tabs, "enter"]:
                 await pilot.press(key)
-                await pilot.pause(0.2)
+                await pilot.pause()
             return type(app.screen).__name__
 
     for tabs in range(6):
