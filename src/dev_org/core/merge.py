@@ -55,7 +55,7 @@ from dev_org.core.branches import issue_number_from_branch as _issue_number_from
 from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
-from dev_org.core.merge_pass import StallWatch, retry_superseded
+from dev_org.core.merge_pass import StallWatch, held_reason, retry_superseded
 from dev_org.core.review_facts import review_summary
 from dev_org.core.stale_review import STALE_REASON
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
@@ -178,6 +178,7 @@ class PullRequest:
     protected_class: str | None = None
     labels: frozenset[str] = frozenset()
     needs_human: bool = False
+    waits_for_likeness: bool = False  # held only until a person adds likeness:ok (issue #1341)
     risk: str = "low"
     review_present: bool = False
     review_required: bool = False
@@ -748,6 +749,7 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
         protected_class=cast("str | None", data.get("protected_class") or data.get("protected_class_name")),
         labels=frozenset(labels),
         needs_human=bool(data.get("needs_human") or data.get("is_held")),
+        waits_for_likeness=bool(data.get("waits_for_likeness")),
         risk=str(data.get("risk") or data.get("risk_class") or "low"),
         review_present=bool(data.get("review_present") or data.get("review_exists") or data.get("review")),
         review_required=bool(data.get("review_required")),
@@ -824,12 +826,8 @@ class MergeService:
             return self._partial_release_decision(pr)
         # GIT-R29: the operator holds a green PR back with the needs:human
         # label; dev-org never merges it and never takes the label off itself.
-        if pr.is_held:
-            return MergeDecision(
-                "skip",
-                "a PR the operator holds back with needs:human is never armed",
-                pr.number,
-            )
+        if pr.is_held:  # the likeness wait reuses this hold, named apart (issue #1341)
+            return MergeDecision("skip", held_reason(pr), pr.number)
         # GIT-R22: dev-org merges only a PR its own record opened. A delivery
         # runs on a devorg- branch; a PR on any other branch is a person's and
         # must never be merged under dev-org's identity.
