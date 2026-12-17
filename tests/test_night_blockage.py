@@ -50,7 +50,7 @@ def run_check(tmp_path: pathlib.Path, env_extra: dict[str, str]) -> subprocess.C
     block_file = tmp_path / "BLOCKED.md"
     log_file = tmp_path / "night-watch.log"
     env = {
-        "BLOCKED_DISK_FREE_BYTES": str(1 << 50), **env_extra,  # never the machine's own disk (issue #1381)
+        **env_extra,
         "HOME": str(tmp_path),
         "BLOCKED_FILE": str(block_file),
         "NIGHT_WATCH_LOG": str(log_file),
@@ -60,7 +60,7 @@ def run_check(tmp_path: pathlib.Path, env_extra: dict[str, str]) -> subprocess.C
     # delivery session matching the worktrees' issue (from a parallel test or
     # the rig) hid an aborted worktree, so the check wrongly declared healthy
     # and failed only in a parallel shuffled run (t-GH-836).
-    env.setdefault("LIVE_ISSUE_TAGS", "")
+    env = {"LIVE_ISSUE_TAGS": "", "BLOCKED_DISK_FREE_BYTES": str(1 << 50), **env}  # nor its disk (GH-1381)
     return subprocess.run(
         ["bash", str(SCRIPT)],
         env=env,
