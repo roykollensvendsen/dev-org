@@ -160,9 +160,14 @@ def test_dry_runs_write_nothing(
     monkeypatch.setattr(service, "_fetch_open_issues", lambda repo: calls.append(repo) or [_CLEAR])
     for writer in ("_journal_trace_record", "_ensure_loop_labels", "_loop_startup_cleanup", "_run_delivery"):
         monkeypatch.setattr(service, writer, _must_not_write)
+    # Both dev-org folders and the log hold something before the dry runs.
+    for seeded in ("config/dev-org/settings.toml", "state/dev-org/trace.jsonl", "state/dev-org/dev-org.log"):
+        (tmp_path / seeded).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / seeded).write_text("# seed\n", encoding="utf-8")
     before = _snapshot(tmp_path)
     assert cli.main(["deliver", "--issue", "17", "--dry-run"]) == 0
     assert cli.main(["work", "--dry-run"]) == 0
     assert _snapshot(tmp_path) == before
     # GitHub was only read: the board, and nothing else.
     assert calls
+    assert set(calls) == {calls[0]}
