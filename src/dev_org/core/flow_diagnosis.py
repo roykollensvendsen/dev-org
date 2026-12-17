@@ -8,7 +8,8 @@ the window clear, or says its data is missing, and never guesses.
 
 A finding names its kind (``same-test-fails``, ``engine-stops-early``,
 ``ran-out-of-time``, ``repicked-with-ready-pr``, ``guard-ended-delivery``,
-``lanes-idle``), the issues and attempts it covers, and its evidence. The
+``lanes-idle``, or ``criteria-<verdict>`` for an attempt its criteria's
+verdict refused), the issues and attempts it covers, and its evidence. The
 findings come most attempts affected first.
 """
 
@@ -19,6 +20,8 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+
+from dev_org.core.verdicts import VerdictKind
 
 #: The engine's time for one attempt when the caller names none: 22 minutes.
 DEFAULT_BUDGET_S = 22 * 60
@@ -86,6 +89,30 @@ class _End:
     outcome: str
     reason: str
     pr: str | None
+    verdict: str = ""
+    why: tuple[str, ...] = ()
+
+
+def _verdict(payload: Mapping[str, object]) -> tuple[str, tuple[str, ...]]:
+    """The verdict kind that refused the attempt's criteria, and each reason given.
+
+    ``delivery.ended`` lists the criteria left unchecked with the evidence
+    line saying why (issue #1117); a refusal with a reason is a verdict, not
+    an engine that stopped early (issue #1291).
+    """
+    items = payload.get("unchecked_criteria")
+    reasons = tuple(
+        why
+        for item in (items if isinstance(items, list) else [])
+        if isinstance(item, Mapping) and (why := str(item.get("why") or "").strip())
+    )
+    if not reasons:
+        return "", ()
+    kinds = Counter(
+        next((kind.value for kind in VerdictKind if why.startswith(kind.label)), "unchecked")
+        for why in reasons
+    )
+    return kinds.most_common(1)[0][0].replace("_", "-"), reasons
 
 
 def _moment(record: Mapping[str, object]) -> datetime | None:
@@ -127,9 +154,13 @@ def _end(record: Mapping[str, object]) -> _End | None:
     payload = _payload(record)
     attempt = str(record.get("attempt_id") or payload.get("attempt_id") or "")
     pr = payload.get("pr")
-    return _End(
-        issue, attempt, at, _outcome(payload), str(payload.get("reason") or ""), str(pr) if pr else None
-    )
+    reason = str(payload.get("reason") or "")
+    return _End(issue, attempt, at, _outcome(payload), reason, str(pr) if pr else None, *_verdict(payload))
+
+
+def _words(end: _End, last_words: Mapping[str, str]) -> str | None:
+    """The transcript's last words for an end, keyed by its attempt or by its issue."""
+    return last_words.get(end.attempt) or last_words.get(str(end.issue))
 
 
 def _of(records: Iterable[Mapping[str, object]], kind: str) -> list[Mapping[str, object]]:
@@ -183,17 +214,18 @@ def _step_durations(
         e for e in unfinished if e.attempt in durations and durations[e.attempt] < budget_s * EARLY_SHARE
     ]
     late = [e for e in unfinished if e.attempt in durations and durations[e.attempt] >= budget_s * LATE_SHARE]
-    findings: list[Finding] = []
-    if early:
-        words = {e.attempt: last_words[e.attempt] for e in early if e.attempt in last_words}
+    findings = _refused_on_criteria([e for e in early if e.verdict])
+    stopped = [e for e in early if not e.verdict]
+    if stopped:
+        words = {e.attempt: w for e in stopped if (w := _words(e, last_words))}
         evidence = {
-            "count": len(early),
+            "count": len(stopped),
             "budget_s": budget_s,
-            "durations_s": {e.attempt: durations[e.attempt] for e in early},
+            "durations_s": {e.attempt: durations[e.attempt] for e in stopped},
             "last_words": words,
         }
-        summary = f"{len(early)} attempts ended unfinished well under the engine's {budget_s // 60} minutes"
-        findings.append(_finding("engine-stops-early", summary, early, evidence))
+        summary = f"{len(stopped)} attempts ended unfinished well under the engine's {budget_s // 60} minutes"
+        findings.append(_finding("engine-stops-early", summary, stopped, evidence))
     if late:
         evidence = {
             "count": len(late),
@@ -209,10 +241,30 @@ def _step_durations(
     return [step2, _transcript_step(early, last_words)], findings
 
 
+def _refused_on_criteria(refused: list[_End]) -> list[Finding]:
+    """Attempts ended early on criteria a verdict refused: one finding per verdict kind."""
+    by_kind: dict[str, list[_End]] = defaultdict(list)
+    for end in refused:
+        by_kind[end.verdict].append(end)
+    return [
+        _finding(
+            f"criteria-{kind}",
+            f"{len(ends)} attempts ended with criteria the verdict left {kind.replace('-', ' ')}",
+            ends,
+            {
+                "count": len(ends),
+                "verdict": kind,
+                "why": {e.attempt or str(e.issue): list(e.why) for e in ends},
+            },
+        )
+        for kind, ends in sorted(by_kind.items())
+    ]
+
+
 def _transcript_step(early: list[_End], last_words: Mapping[str, str]) -> Step:
     if not early:
         return Step(4, "transcripts", "clear", "no engine stopped early")
-    read = [e for e in early if e.attempt in last_words]
+    read = [e for e in early if _words(e, last_words)]
     if not read:
         return Step(4, "transcripts", "missing", "no transcript found for the attempts that stopped early")
     return Step(4, "transcripts", "found", f"read the last words of {len(read)} of {len(early)} attempts")
@@ -320,8 +372,8 @@ def diagnose(
     """Run the seven steps over the window and return the findings, heaviest first.
 
     ``records`` are the trace's events (older ones too: a re-pick needs the
-    ready PR that came before the window); ``last_words`` maps an attempt id
-    to its transcript's last assistant message.
+    ready PR that came before the window); ``last_words`` maps an attempt id,
+    or an issue number, to its transcript's last assistant message.
     """
     every = list(records)
     window = _in(every, since, until)

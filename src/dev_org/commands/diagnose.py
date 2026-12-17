@@ -9,13 +9,14 @@ document. It only reads: it changes no check and files no issue.
 
 from __future__ import annotations
 
+import glob
 import json
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view
-from dev_org.agents.session_history import claude_code_projects_path
+from dev_org.agents.session_history import claude_code_folder, claude_code_projects_path
 from dev_org.commands.log import parse_time
 from dev_org.core.flow_diagnosis import DEFAULT_BUDGET_S, Diagnosis, diagnose
 from dev_org.state import forms
@@ -61,15 +62,18 @@ def _entries(path: Path) -> Iterator[Mapping[str, object]]:
             yield entry
 
 
-def last_words(projects: Path, issues: set[int]) -> dict[str, str]:
+def last_words(projects: Path, issues: set[int], *, work: Path | None = None) -> dict[str, str]:
     """Each delivery transcript's last assistant words, keyed by its issue number.
 
-    Claude Code keeps a delivery's sessions under a folder named after the
-    workspace, ``...-work-devorg-<n>-<slug>``; the newest session counts.
+    A delivery works in ``<work>/<project>/<n>-<slug>``, and Claude Code keeps
+    its sessions under the folder it derives from that path (issue #1291);
+    the newest session counts.
     """
+    prefix = glob.escape(claude_code_folder(work if work is not None else forms.work_dir()))
     words: dict[str, str] = {}
     for issue in sorted(issues):
-        sessions = sorted(projects.glob(f"*-work-devorg-{issue}-*/*.jsonl"), key=lambda p: p.stat().st_mtime)
+        found = projects.glob(f"{prefix}-*-{issue}-*/*.jsonl")
+        sessions = sorted(found, key=lambda p: p.stat().st_mtime)
         if not sessions:
             continue
         texts = [text for entry in _entries(sessions[-1]) if (text := _assistant_text(entry))]
