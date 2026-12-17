@@ -44,8 +44,8 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
     },
     "graph": {
         "purpose": "the backlog's dependency graph: each open issue in order, its state and its waits",
-        "examples": ("dev-org graph", "dev-org graph --json"),
-        "exit": "0 printed; 3 the board cannot be read",
+        "examples": ("dev-org graph", "dev-org graph --json", "dev-org graph --detail 13"),
+        "exit": "0 printed; 1 no such open issue; 3 the board cannot be read",
         "see_also": ("dev-org status", "dev-org next"),
     },
     "health": {
