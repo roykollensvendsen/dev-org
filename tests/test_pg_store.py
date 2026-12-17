@@ -318,7 +318,9 @@ def _reset_to_baseline(store: PostgresStore) -> None:
     with store.conn.cursor() as cur:
         cur.execute("DROP INDEX IF EXISTS devorg_operations_kind")
         cur.execute("DELETE FROM devorg_schema_version WHERE version > %s", (pg_migrations.BASELINE_VERSION,))
+        pg_migrations.ensure_version_table(cur)  # the wipe between tests empties the version table too
     store.conn.commit()
+    assert pg_migrations.current_version(store.conn) == pg_migrations.BASELINE_VERSION
 
 
 def test_opening_a_store_records_the_baseline_and_applies_no_migration(store: PostgresStore) -> None:
