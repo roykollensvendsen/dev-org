@@ -46,7 +46,7 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
-from dev_org.core import keep, merge_pass, stale_review, tmux_ending
+from dev_org.core import delivery_hooks, keep, merge_pass, stale_review, tmux_ending
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core import split as _split
 from dev_org.core.board import (
@@ -3384,10 +3384,9 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
     # session. Best-effort; never blocks the delivery.
     task_id = f"t-{external_id}"
     engine_name = engine_spec.traced_as(engine)
-    # This run's own stable identity (issue #193): the same run token that
-    # fences the delivery lease becomes the attempt's id, so the recorded
-    # session start below, the events the engine journals, and the work view
-    # all attribute this attempt to the same run — distinct from any earlier
+    # This run's own stable identity (issue #193): the same run token that fences the delivery lease
+    # becomes the attempt's id, so the recorded session start below, the events the engine journals,
+    # and the work view all attribute this attempt to the same run — distinct from any earlier
     # attempt of the same issue after a retry or a restart.
     attempt_id = f"a-{task_id}-{run_token}"
     start = {
@@ -3395,9 +3394,8 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
         "external_id": external_id,
         "title": external_id,
         "engine": engine_name,
-        # The model that actually runs, never a word like "default": the
-        # started line must name the model of the settings or --model
-        # (DEL-R41, LOG-R6).
+        # The model that actually runs, never a word like "default": the started line must name
+        # the model of the settings or --model (DEL-R41, LOG-R6).
         "model": chosen_model,
         "attempt_id": attempt_id,
         "node": node_id or "local",
@@ -3407,8 +3405,10 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
     else:
         _record_session_start(start)
     _apply_tmux_view(start=start)
+    sink = _delivery_event_sink(durable=durable_sink)  # a stand-in forge may post no pictures (issue #1428)
+    after = getattr(adapter, "after_delivery", delivery_hooks.no_step)(workspace, sink)
     try:
-        result = runner.deliver(external_id=external_id, attempt_id=attempt_id)
+        result = delivery_hooks.deliver_then(runner, after, external_id=external_id, attempt_id=attempt_id)
     except DeliveryError as error:
         # The delivery failed; release this run's own claim so the issue stays
         # retryable on the board (a genuine retry, not a concurrent duplicate).
