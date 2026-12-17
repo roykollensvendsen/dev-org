@@ -57,6 +57,7 @@ from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.core.merge_pass import StallWatch, retry_superseded
 from dev_org.core.review_facts import review_summary
+from dev_org.core.stale_review import STALE_REASON
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
 from dev_org.state import forms
 
@@ -183,6 +184,7 @@ class PullRequest:
     approvals: int = 0
     required_reviews: int = 0
     blocking_findings: int = 0
+    review_stale: bool = False  # the blocking review predates the head (issue #1333)
     auto_merge_armed: bool = False
     merged: bool = False
     required_checks: bool = True
@@ -752,6 +754,7 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
         approvals=_as_int(data.get("approvals"), 0),
         required_reviews=_as_int(data.get("required_reviews"), 0),
         blocking_findings=_as_int(data.get("blocking_findings", data.get("blocking_reviews")), 0),
+        review_stale=bool(data.get("review_stale")),
         auto_merge_armed=bool(
             data.get("auto_merge_armed") or data.get("is_auto_merge_armed") or data.get("auto_merge")
         ),
@@ -891,11 +894,8 @@ class MergeService:
                 pr.number,
             )
         if review_present and pr.blocking_findings:
-            return MergeDecision(
-                "skip",
-                f"review has {pr.blocking_findings} blocking finding(s)",
-                pr.number,
-            )
+            reason = f"review has {pr.blocking_findings} blocking finding(s)"
+            return MergeDecision("skip", STALE_REASON if pr.review_stale else reason, pr.number)
         return MergeDecision(
             "arm",
             f"risk {pr.risk}, required reviews satisfied, no blocking review finding",

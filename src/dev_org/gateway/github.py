@@ -851,12 +851,7 @@ mutation($project: ID!, $text: String!) {
     # -- MergeAdapter contract (t-GH-266) ------------------------------------
 
     def list_open_prs(self) -> list[dict[str, object]]:
-        """Return open PRs shaped for the merge decision.
-
-        The list endpoint carries draft, labels, author, and the auto-merge
-        request; reviews, files, and branch protection are read separately
-        by the caller that needs them.
-        """
+        """Open PRs shaped for the merge decision; reviews and files are read separately."""
         prs = self._api_list("GET", f"/repos/{self.repo}/pulls?state=open&per_page=100")
         shaped: list[dict[str, object]] = []
         for pr in prs:
@@ -882,6 +877,10 @@ mutation($project: ID!, $text: String!) {
                 }
             )
         return shaped
+
+    def request_reviewers(self, *, pr: str, reviewers: list[str]) -> None:
+        """Ask reviewers to review the PR again (issue #1333)."""
+        self._api("POST", f"/repos/{self.repo}/pulls/{pr}/requested_reviewers", body={"reviewers": reviewers})
 
     def pr_files(self, *, pr: str) -> list[str]:
         """The paths a PR changes, for the caller's risk classifier."""
