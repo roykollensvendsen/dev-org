@@ -1436,7 +1436,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             partial_reason=partial_reason,
             checks_failed=verify_failed,
         )
-        draft = outcome.draft
+        draft, self._wire_in = outcome.draft, self._unwired(external_id, title, report, outcome)  # #1454
         labels = list(outcome.labels)
         body = self._pr_body(
             external_id=external_id,

@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.file_drift import drift_lines, issue_expected_files, untouched_named_line
+from dev_org.core.delivery.unwired import file_unwired_followup, wired_in_line
 from dev_org.core.lifecycle import OUTCOME_PARTIAL, OUTCOME_STOPPED, AttemptOutcome
 
 if TYPE_CHECKING:
@@ -42,6 +43,9 @@ class PrBodyMixin:
     #: The faults the last mend left, when they were only a path in the intent (issue #1426).
     _path_faults: tuple[str, ...] = ()
 
+    #: The "Wire in" follow-up filed for this attempt, when its feature is not yet called (issue #1454).
+    _wire_in: str | None = None
+
     if TYPE_CHECKING:
         engine_budget_s: int
         engine_name: str
@@ -53,6 +57,26 @@ class PrBodyMixin:
         def _active_dir(self) -> pathlib.Path: ...
         def _git(self, *args: str) -> str: ...
         def _changed_paths(self, branch: str) -> list[str]: ...
+
+    def _unwired(
+        self, external_id: str, title: str, report: EngineReport | None, outcome: AttemptOutcome
+    ) -> str | None:
+        """File the "Wire in" follow-up when the report says the feature is not called (issue #1454).
+
+        Writes ``delivery.unwired_followup`` and returns the follow-up's
+        number, which turns the body's last line from ``Closes`` to ``Part of``.
+        """
+        filed = file_unwired_followup(
+            getattr(self, "gateway", None),
+            external_id=external_id,
+            title=title,
+            report=report,
+            outcome=outcome,
+        )
+        if filed is None:
+            return None
+        self._emit(filed[1])
+        return filed[0]
 
     def _check_pr_body(self, *, body: str) -> None:
         """Refuse ``body`` when the pr-body check finds a fault (GIT-R13)."""
@@ -270,7 +294,10 @@ class PrBodyMixin:
         # expected list disagree on are named just before it (issue #668).
         details[-1:-1] = drift_lines(issue_expected_files(issue_body), self._changed_paths(branch))
         parts.extend(details)
-        if outcome.complete:
+        if outcome.complete and self._wire_in:
+            # A feature not yet called keeps its issue open until the follow-up merges (issue #1454).
+            parts.append(wired_in_line(number=number, followup=self._wire_in))
+        elif outcome.complete:
             # RULE: a self-delivered PR body always ends with its Closes line
             parts.append(f"Closes #{number}")
         else:
