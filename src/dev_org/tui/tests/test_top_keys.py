@@ -21,10 +21,11 @@ from typing import Any
 
 import pytest
 from textual.pilot import Pilot
-from textual.widgets import DataTable, Footer, Static
+from textual.widgets import DataTable, Static
 
 from dev_org import cli_view
 from dev_org.tui import app, command, screens, sections
+from dev_org.tui.keybar import KeyBar
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
@@ -346,8 +347,7 @@ async def _filter_keys_step_each_filter_and_0_clears_them(view: Any, pilot: Pilo
 
 def _key_bar(view: Any) -> str:
     """The key bar as text: each key with what it does, and each group's name."""
-    footer = view.screen.query_one(Footer)
-    return " ".join(str(part.render()) for part in footer.query("FooterKey, FooterLabel"))
+    return view.screen.query_one(KeyBar).line().plain
 
 
 async def _key_bar_names_every_key_and_what_it_does(view: Any, _pilot: Pilot[Any]) -> None:
