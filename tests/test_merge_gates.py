@@ -308,12 +308,11 @@ def _pass_service(gateway: _PassGateway) -> MergeService:
     )
 
 
-def test_the_pass_arms_at_most_one_pr_per_round() -> None:
-    """t-GH-462 AC5: one PR merged per round, never two at once.
+def test_the_pass_arms_both_green_prs_in_one_round() -> None:
+    """Issue #1376: two green, own, unprotected PRs are both armed in one pass.
 
-    When two green, own, unprotected PRs are open, one ``run_once`` pass arms
-    only the first and leaves the second for a later round, so the one-at-a-
-    time rhythm the night watch kept survives the loop owning the pass.
+    Main no longer needs a PR up to date before it merges, so the second PR
+    has no reason to wait for a later round; the first stays the tracked one.
     """
     gateway = _PassGateway()
     service = _pass_service(gateway)
@@ -323,7 +322,7 @@ def test_the_pass_arms_at_most_one_pr_per_round() -> None:
     decision = service.run_once([first, second])
 
     assert decision.action == "arm"
-    assert gateway.read_calls("arm") == ["11"]  # only the first candidate is armed per round
+    assert gateway.read_calls("arm") == ["11", "22"]
     assert service.state.armed_pr == "11"
 
 

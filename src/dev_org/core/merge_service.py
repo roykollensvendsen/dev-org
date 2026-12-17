@@ -1,0 +1,127 @@
+"""Arm every PR that clears the gates in one merge pass (issue #1376).
+
+The merge pass used to arm one PR and arm the next only on a later pass,
+after the first had merged. Main no longer needs a PR to be up to date before
+it merges (15.12: fix a red main forward), so a green, gated PR has no reason
+to wait for the one ahead of it. This step walks every evaluated PR once:
+it arms each one that clears the gates and that GitHub could merge, and names
+each one it passed over with the reason.
+
+The merge service owns the gates, the gateway and the durable state; this
+mixin only decides the order of the arming and the one message the pass
+gives back.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
+
+    #: What tending the armed PRs found: an armed PR still in flight (or
+    #: None), the PRs disarmed as stuck, and whether a PR merged since.
+    InFlight = tuple[MergeDecision | None, set[str], bool]
+
+
+class ArmEvery:
+    """The arming step of the merge service: every gated PR, in one pass.
+
+    The merge service supplies the state and the helpers declared below.
+    """
+
+    if TYPE_CHECKING:
+        state: MergeState
+
+        def _merge_status(self, pr: PullRequest) -> MergeStatus | None: ...
+        def _shadow_round(self, pr: PullRequest, decision: MergeDecision) -> MergeDecision: ...
+        def _rebase(self, pr: PullRequest) -> bool: ...
+        def _record(self, event_type: str, payload: dict[str, object], message: str) -> None: ...
+        def _merge_rule(self, pr: PullRequest) -> str: ...
+        def _arm(self, pr: PullRequest, context: Mapping[str, object]) -> None: ...
+        def _no_candidate(
+            self,
+            decisions: Sequence[tuple[PullRequest, MergeDecision]],
+            stuck: set[str],
+            passed_over: list[str],
+            refused: set[str],
+        ) -> MergeDecision: ...
+
+    def _arm_every(
+        self,
+        decisions: Sequence[tuple[PullRequest, MergeDecision]],
+        in_flight: InFlight,
+        main_sha: str,
+    ) -> MergeDecision:
+        """Arm each candidate that clears the gates; return the pass's decision.
+
+        A PR the gates refuse, or one GitHub could not merge (a conflict or a
+        failed check), is passed over with its reason. A candidate whose
+        branch update is refused is passed over too, so it never holds the PRs
+        behind it. In shadow mode the first candidate counts a shadow round
+        and nothing is armed. When nothing new is armed, an armed PR still in
+        flight is the pass's answer.
+        """
+        waiting, stuck, merged_since = in_flight
+        passed_over: list[str] = []
+        refused: set[str] = set()
+        armed: list[tuple[PullRequest, MergeDecision]] = []
+        for pr, decision in decisions:
+            if pr.number in stuck:
+                continue
+            if not decision.ok:
+                passed_over += [f"#{pr.number} ({decision.reason})"] if decision.action == "skip" else []
+                continue
+            status = self._merge_status(pr)
+            if status is not None and status.stuck:
+                passed_over.append(f"#{pr.number} ({status.stuck})")
+                continue
+            if self.state.shadow_active():
+                return self._shadow_round(pr, decision)
+            behind = status is not None and status.behind
+            if (merged_since or behind) and not self._rebase(pr):
+                message = f"PR #{pr.number} could not be updated on main; passed over for the next PR"
+                self._record("merge.rebase_blocked", {"pr": pr.number}, message)
+                refused.add(pr.number)
+                continue
+            self._arm_one(pr, decision)
+            armed.append((pr, decision))
+        if not armed:
+            if waiting is not None and not refused:
+                return waiting
+            return self._no_candidate(decisions, stuck, passed_over, refused)
+        first, first_decision = armed[0]
+        if waiting is None:  # the PR in flight stays the one whose merge is written down
+            self.state.armed_pr = first.number
+            self.state.armed_rule = self._merge_rule(first)
+        self.state.last_main_sha = main_sha or self.state.last_main_sha
+        in_flight_reason = waiting.reason if waiting is not None else ""
+        message = _pass_message(in_flight_reason, armed, passed_over, refused)
+        self.state.last_action = message
+        return replace(first_decision, action="arm", reason=message, pr=first.number)
+
+    def _arm_one(self, pr: PullRequest, decision: MergeDecision) -> None:
+        """Arm one PR under the service identity and write its ``merge.armed``."""
+        not_partial = not (pr.draft or pr.is_partial)
+        self._arm(pr, {"not_partial": not_partial, "risk_satisfied": True, "review_satisfied": True})
+        message = f"armed auto-merge for PR #{pr.number}: {decision.reason}"
+        self._record("merge.armed", {"pr": pr.number, "risk": pr.risk, "reason": decision.reason}, message)
+
+
+def _pass_message(
+    in_flight: str,
+    armed: Sequence[tuple[PullRequest, MergeDecision]],
+    passed_over: Sequence[str],
+    refused: set[str],
+) -> str:
+    """The pass's one message: each PR armed, each passed over, each not updated, with why."""
+    parts = [in_flight] if in_flight else []
+    parts += [f"armed auto-merge for PR #{pr.number}: {why.reason}" for pr, why in armed]
+    message = "; ".join(parts)
+    message += "; passed over " + "; ".join(passed_over) if passed_over else ""
+    if refused:
+        message += "; could not update " + ", ".join(f"#{number}" for number in sorted(refused))
+    return message
