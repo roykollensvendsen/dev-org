@@ -52,6 +52,10 @@ class PrBodyMixin:
         def _changed_paths(self, branch: str) -> list[str]: ...
 
     def _check_pr_body(self, *, body: str) -> None:
+        """Refuse ``body`` when the pr-body check finds a fault (GIT-R13)."""
+        self._refuse_pr_body(faults=self._pr_body_faults(body))
+
+    def _refuse_pr_body(self, *, faults: list[str]) -> None:
         """Refuse a pull request body that a fault would block (GIT-R13).
 
         Before any pull request opens, dev-org's own body runs through the
@@ -59,15 +63,41 @@ class PrBodyMixin:
         so a body with a fault — a heading out of layout, a ``## Risk`` part
         the rules dropped, no ``Made by:`` line, a tool's signature — is never
         sent to GitHub. A fault prints one stderr line per problem and raises
-        here, before anything opens.
+        here, before anything opens; the trace already holds the same lines
+        in ``pr_body.refused`` (issue #1278).
         """
-        faults = self._pr_body_faults(body)
         if not faults:
             return
         for line in faults:
             print(line, file=sys.stderr)  # noqa: T201
         detail = "the pull request body fails the pr-body check"
         raise DeliveryError(detail)
+
+    def _emit_pr_body_refused(self, where: dict[str, str], *, faults: list[str], text: str) -> None:
+        """Write one ``pr_body.refused`` to the trace, with every fault line (issue #1278).
+
+        ``where`` names the task, attempt, issue and branch. ``text`` says
+        whose words the check refused: ``engine`` for the body built on the
+        engine's report, ``rebuilt`` for dev-org's own rebuild. Without it
+        the fault lines reached only stderr, and nobody could tell which rule
+        a refused body broke.
+        """
+        self._emit(
+            {
+                "event_type": "pr_body.refused",
+                "task_id": where["task_id"],
+                "attempt_id": where["attempt_id"],
+                "external_id": where["external_id"],
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {
+                    "issue": where["external_id"],
+                    "branch": where["branch"],
+                    "text": text,
+                    "faults": list(faults),
+                },
+            }
+        )
 
     def _mended_pr_body(  # noqa: PLR0913 - the body's evidence fields plus the run identity
         self,
@@ -90,8 +120,11 @@ class PrBodyMixin:
         the commits and the checks. A body that passes is returned as it
         is; a rebuilt body that still fails refuses the delivery.
         """
-        if not self._pr_body_faults(body):
+        faults = self._pr_body_faults(body)
+        if not faults:
             return body
+        where = {"task_id": task.id, "attempt_id": attempt.id, "external_id": external_id, "branch": branch}
+        self._emit_pr_body_refused(where, faults=faults, text="engine")
         self._emit(
             {
                 "event_type": "pr_body.rebuilt",
@@ -114,7 +147,10 @@ class PrBodyMixin:
             budget_s=self.engine_budget_s,
             issue_body=issue_body,
         )
-        self._check_pr_body(body=rebuilt)
+        faults = self._pr_body_faults(rebuilt)
+        if faults:
+            self._emit_pr_body_refused(where, faults=faults, text="rebuilt")
+        self._refuse_pr_body(faults=faults)
         return rebuilt
 
     def _pr_body_faults(self, body: str) -> list[str]:
