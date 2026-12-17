@@ -34,6 +34,7 @@ from dev_org.commands import diagnose as _diagnose
 from dev_org.commands import doctor as _doctor
 from dev_org.commands import flow as _flow
 from dev_org.commands import follow as _follow
+from dev_org.commands import graph as _graph
 from dev_org.commands import health as _health
 from dev_org.commands import help as _help
 from dev_org.commands import inbox as _inbox
@@ -97,6 +98,7 @@ COMMANDS: tuple[str, ...] = (
     "doctor",
     "follow",
     "flow",
+    "graph",
     "health",
     "init",
     "inbox",
@@ -153,6 +155,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "doctor": _doctor.doctor,
     "follow": _follow.follow,
     "flow": _flow.flow,
+    "graph": _graph.graph,
     "health": _health.health,
     "init": _init.init,
     "inbox": _inbox.inbox,
