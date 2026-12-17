@@ -12,18 +12,12 @@ empty, so their panels still draw.
 from __future__ import annotations
 
 import random
-import re
 from datetime import datetime, timedelta, tzinfo
 
 from dev_org.core import flow_hourly
+from dev_org.follow.trace_tail import ENDS, STARTS, issue_number
 from dev_org.tui import real_events
 from dev_org.tui.world import Hub, Issue, Machine, Session, World
-
-
-def issue_number(external_id: object) -> int | None:
-    """The number in an issue's id, ``GH-1239`` or ``#1239`` alike, else None."""
-    found = re.search(r"(\d+)$", str(external_id or ""))
-    return int(found.group(1)) if found else None
 
 
 def merged_today(records: list[dict[str, object]], *, now: datetime, zone: tzinfo | None = None) -> int:
@@ -37,13 +31,6 @@ def merged_today(records: list[dict[str, object]], *, now: datetime, zone: tzinf
 def _payload(record: dict[str, object]) -> dict[str, object]:
     payload = record.get("payload")
     return payload if isinstance(payload, dict) else {}
-
-
-#: The loop's trace marks a delivery's start with ``loop.picked``; ``delivery.started``
-#: is the event store's name for it, kept for traces that carry it.
-STARTS = ("loop.picked", "delivery.started")
-#: ``loop.delivered`` ends a delivery that stopped before ``delivery.ended`` was written.
-ENDS = ("delivery.ended", "loop.delivered")
 
 
 def running(records: list[dict[str, object]]) -> dict[int, dict[str, object]]:

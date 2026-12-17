@@ -13,13 +13,16 @@ from typing import TYPE_CHECKING
 
 from textual.widgets import DataTable
 
+from dev_org.commands.follow import follow_document
+from dev_org.follow.trace_tail import TraceTail
 from dev_org.tui import command, widgets
 from dev_org.tui.tests.test_top_live_refresh import NOW, _write_big
 from dev_org.tui.top import DevOrgTop
-from dev_org.tui.trace_tail import TraceTail
 
 if TYPE_CHECKING:
     import pathlib
+
+    from dev_org.tui.world import World
 
 # The keys the owner times: Enter opens the project row and Esc comes back, Tab
 # moves to the next table, then each section key.
@@ -34,7 +37,11 @@ def _app(tmp_path: pathlib.Path) -> DevOrgTop:
     if not trace.exists():
         _write_big(trace, 300_000)
     tail = TraceTail(trace)
-    return DevOrgTop(command.world_from(tail, NOW), refresh=lambda: command.world_from(tail, NOW))
+
+    def world() -> World:
+        return command.world_from(follow_document(tail, NOW), NOW)
+
+    return DevOrgTop(world(), refresh=world)
 
 
 def _refills(app: DevOrgTop) -> int:
