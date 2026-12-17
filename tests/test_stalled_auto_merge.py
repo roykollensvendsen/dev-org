@@ -113,7 +113,7 @@ def _pass(service: MergeService, github: FakeGitHub) -> MergeDecision:
 
 def test_a_clean_green_armed_pr_is_merged_directly_after_five_minutes() -> None:
     """AC1: still open five minutes after it stood clean, the PR is merged directly."""
-    github = FakeGitHub([_pr("1214", armed=True), _pr("1215")], {"1214": "clean"})
+    github = FakeGitHub([_pr("1214", armed=True)], {"1214": "clean"})
     clock = Clock()
     events: list[tuple[str, dict[str, object]]] = []
     service = _service(github, clock, events)
@@ -135,7 +135,11 @@ def test_a_clean_green_armed_pr_is_merged_directly_after_five_minutes() -> None:
 
 
 def test_an_armed_pr_still_running_checks_is_left_to_wait() -> None:
-    """AC2: a PR whose checks are still running holds the queue, however long it takes."""
+    """AC2: a PR whose checks are still running is left to wait, however long it takes.
+
+    Since issue #1376 the green PR behind it is armed in the first pass rather
+    than held back, and the waiting PR stays the one the pass tracks.
+    """
     github = FakeGitHub([_pr("1214", armed=True), _pr("1215")], {"1214": "blocked"})
     clock = Clock()
     events: list[tuple[str, dict[str, object]]] = []
@@ -144,11 +148,12 @@ def test_an_armed_pr_still_running_checks_is_left_to_wait() -> None:
     for minutes in (0, 5, 30):
         clock.at = START + timedelta(minutes=minutes)
         decision = _pass(service, github)
-        assert decision.action == "wait"
+        assert decision.action == ("arm" if minutes == 0 else "wait")
         assert "one PR at a time" in decision.reason
+        assert service.state.armed_pr == "1214"
 
     assert github.merged == []
-    assert ("arm", "1215") not in github.calls
+    assert github.calls.count(("arm", "1215")) == 1
     assert not [kind for kind, _ in events if kind == "merge.direct_after_stall"]
 
 
@@ -169,22 +174,25 @@ def test_the_clock_starts_only_when_the_pr_turns_clean() -> None:
 
 
 def test_the_next_pr_is_taken_once_the_stalled_one_is_merged() -> None:
-    """AC3: after the direct merge, the next pass records the merge and arms the next PR."""
+    """AC3: after the direct merge, the next pass records the merge once and moves on.
+
+    Since issue #1376 the PRs behind the stalled one are armed in the first
+    pass; the next pass writes the one merge and tracks the next armed PR.
+    """
     github = FakeGitHub([_pr("1214", armed=True), _pr("1215"), _pr("1216")], {"1214": "clean"})
     clock = Clock()
     events: list[tuple[str, dict[str, object]]] = []
     service = _service(github, clock, events)
 
-    _pass(service, github)
+    assert _pass(service, github).action == "arm"
+    assert ("arm", "1215") in github.calls
+    assert ("arm", "1216") in github.calls
     clock.at = START + STALL_AFTER
     assert _pass(service, github).action == "merge"
 
-    decision = _pass(service, github)
+    _pass(service, github)
 
-    assert decision.action == "arm"
-    assert decision.pr == "1215"
     assert service.state.armed_pr == "1215"
-    assert ("rebase", "1215") in github.calls  # main moved, so the next PR is updated first
     assert [kind for kind, _ in events].count("pr.merged") == 1
 
 

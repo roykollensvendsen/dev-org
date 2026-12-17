@@ -1,4 +1,4 @@
-"""The ``merge`` command: arm gated auto-merge for one PR at a time (t-GH-266)."""
+"""The ``merge`` command: arm gated auto-merge for every PR that clears the gates (t-GH-266)."""
 
 from __future__ import annotations
 
@@ -34,10 +34,11 @@ from dev_org.gateway.service import GatewayService
 
 
 def merge(args: argparse.Namespace) -> int:
-    """Arm gated auto-merge for one PR at a time, or switch the service off.
+    """Arm gated auto-merge for every PR that clears the gates, or switch it off.
 
     The default is one merge pass: it reads the open PRs, applies the gates,
-    and arms at most one PR through ``gh pr merge --auto --rebase``. Shadow
+    and arms each PR that clears them through ``gh pr merge --auto --rebase``,
+    naming each PR it passed over and why (issue #1376). Shadow
     mode logs ``would merge`` for the configured rounds before any live arm.
     ``--off`` is the one command that stops automatic merging (and disarms
     live auto-merges when GitHub is reachable); ``--on`` resumes it.
