@@ -18,6 +18,13 @@ restarted in the evening, the hub was simply gone. Every step below was done
 by hand that day. `dev-org deploy` (#1433) and `dev-org upgrade` (#1432) are
 to replace them; until they merge, this is the recipe.
 
+`dev-org deploy <ssh-host> --repo <owner/name>` now does the set-up below in
+one go: it clones dev-org under `~/dev-org-hub/<name>`, writes the hub's
+`config/` and `state/`, copies the GitHub App key, and runs the loop as the
+user service `dev-org-hub-<name>.service`, so it starts again after a
+restart. Run it again to upgrade the hub in place; config and trace stay.
+The steps below remain the way to do it by hand and to check the result.
+
 Keep the machine's address, user name and keys out of anything that reaches
 GitHub. Say "a machine on the owner's home network".
 
