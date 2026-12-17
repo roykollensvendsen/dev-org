@@ -190,7 +190,8 @@ def test_follow_and_org_events_read_in_time_order_though_recorded_out_of_order()
     ]
     world = model.real_world(records, now=NOW, lanes=1)
     times = [e[0] for e in world.events]
-    assert times == sorted(times) and times[0] == "13:10"
+    assert times == sorted(times)
+    assert times[0] == "13:10"
     app = DevOrgTop(world)
 
     async def screens() -> tuple[str, str]:
@@ -208,4 +209,6 @@ def test_follow_and_org_events_read_in_time_order_though_recorded_out_of_order()
         assert len(shown) >= 4
         assert shown == sorted(shown), "the shown times never go down"
     # The merges at 13:20 and 13:30 fold into one row placed at the newer one.
-    assert "13:30" in follow and "13:20" not in follow and "×2" in follow
+    assert "13:30" in follow
+    assert "13:20" not in follow
+    assert "\N{MULTIPLICATION SIGN}2" in follow
