@@ -42,9 +42,10 @@ from claude_agent_sdk import (
 )
 
 from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE, decided_first
+from dev_org.agents.claude_model import reported_model
 from dev_org.agents.claude_stderr import StderrTail
 from dev_org.agents.credential_guard import RefusalCounter
-from dev_org.agents.protocol import Capabilities, EngineError, attempt_mark
+from dev_org.agents.protocol import Capabilities, EngineError, SessionUsage, attempt_mark
 from dev_org.agents.python_env import scrub_python_env
 from dev_org.agents.report_place import ReportPlace, workspace_live
 from dev_org.agents.report_shape import REPORT_REMINDER, REPORT_SHAPE
@@ -187,6 +188,7 @@ class ClaudeCodeAdapter:
         self.refusals = RefusalCounter(self._reads_credential, trace_path=trace_path)
         self.stop_guard: StopGuard | None = None  # set per delivery (issue #1145)
         self.report_place = ReportPlace()  # set per delivery (issue #1210)
+        self._model: str | None = None  # the model the last delivery ran on (issue #1445)
 
     # -- capability report ----------------------------------------------
 
@@ -406,7 +408,7 @@ class ClaudeCodeAdapter:
             attempt.engine_session_id = str(uuid.uuid4())
             options = self._delivery_options(cwd=workspace, session_id=attempt.engine_session_id)
             transcript = self._delivery_run(options, prompt, workspace=workspace)
-        cost_usd = _reported_cost_usd(transcript)
+        cost_usd, self._model = _reported_cost_usd(transcript), reported_model(transcript)
         self._reject_credential_read(transcript)
         self._record_window_spend(cost_usd)
         return self._delivery_head(workspace)
@@ -415,10 +417,10 @@ class ClaudeCodeAdapter:
         """What a delivery session reported it used (LOG-R24).
 
         The delivery path reads the session's own reported cost (``total_cost_usd``)
-        for the window budget, but dev-org does not know the token figures, so the
-        usage record stays unknown rather than claiming numbers it does not hold.
+        for the window budget, but dev-org does not know the token figures, so they
+        stay unknown. The model the session named is reported (issue #1445).
         """
-        return None
+        return SessionUsage(model=self._model) if self._model else None
 
     async def _can_use_tool(
         self, tool_name: str, tool_input: dict[str, object], _ctx: object

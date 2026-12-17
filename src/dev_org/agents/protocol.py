@@ -65,6 +65,8 @@ class SessionUsage:
     request_id: str | None = None
     #: Model calls retried before they worked in this session (LOG-R25), ``None`` when unknown.
     retries: int | None = None
+    #: The model the session itself says it ran on, ``None`` when it named none (issue #1445).
+    model: str | None = None
 
 
 class Capabilities:

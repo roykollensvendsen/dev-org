@@ -66,6 +66,7 @@ from dev_org.core.delivery.engine_report import EngineReport, parse_engine_repor
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.pr_body import PrBodyMixin
 from dev_org.core.delivery.publish_check import authorize_push
+from dev_org.core.delivery.session_model import read_session_usage, session_model
 from dev_org.core.doc_criteria import branch_file_reader, with_doc_evidence
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.engine_error import engine_error_record as error_record
@@ -1043,17 +1044,12 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         source (LOG-R34). What the engine did not report stays unknown, never 0. The record
         goes through the best-effort sink, so a logging failure never changes the delivery (A28).
         """
-        usage = None
-        report_usage = getattr(self.engine, "session_usage", None)
-        if callable(report_usage):
-            try:
-                usage = report_usage()
-            except Exception:  # noqa: BLE001 - a usage read never fails the delivery
-                usage = None
+        usage = read_session_usage(self.engine)  # a usage read never fails the delivery
+        self.model = session_model(usage, self.model)  # the model the session ran on (issue #1445)
         tokens_in = _usage_part(usage, "tokens_in")
         tokens_out = _usage_part(usage, "tokens_out")
         latency_ms = _usage_part(usage, "latency_ms")
-        request_id = usage.request_id if usage is not None and isinstance(usage.request_id, str) else None
+        request_id = found if isinstance(found := getattr(usage, "request_id", None), str) else None
         tokens_per_s = None
         if latency_ms is not None and latency_ms > 0 and tokens_in is not None and tokens_out is not None:
             seconds = Decimal(latency_ms) / 1000
