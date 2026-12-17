@@ -39,7 +39,7 @@ def store(request: pytest.FixtureRequest, pg_test_dsn: str | None) -> Iterator[_
         pytest.skip("PostgreSQL is not reachable; skipping the PostgreSQL run of the contract")
     try:
         conn = psycopg.connect(pg_test_dsn)
-    except Exception:  # noqa: BLE001 - any failure to reach PostgreSQL skips
+    except psycopg.OperationalError:
         pytest.skip("PostgreSQL is not reachable; skipping the PostgreSQL run of the contract")
     try:
         pg = PostgresStore(conn)
