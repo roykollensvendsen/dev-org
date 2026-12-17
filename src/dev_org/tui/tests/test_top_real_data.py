@@ -131,4 +131,36 @@ def test_the_real_view_reads_again_instead_of_making_up_moves() -> None:
     app.tick()
     assert app.world is second
     assert second.moves == []
-    assert second.events == []
+    assert [e[4] for e in second.events] == ["merged: PR #2000", "merged: PR #2001", "merged: PR #2002"]
+
+
+def test_follow_and_org_events_come_from_the_trace() -> None:
+    records = [
+        *_trace(),
+        {"event_type": "work.edited", "occurred_at": _at(2), "payload": {"external_id": "GH-1239"}},
+        {"event_type": "work.committed", "occurred_at": _at(1), "task_id": "t-GH-1239", "payload": {}},
+        {"event_type": "pr.opened", "occurred_at": _at(1), "external_id": "GH-1239", "payload": {"pr": "12"}},
+        {"event_type": "loop.engine_chosen", "occurred_at": _at(1), "payload": {}},
+    ]
+    world = model.real_world(records, now=NOW, lanes=2)
+    whats = [e[4] for e in world.events]
+    assert len(whats) == len(records) - 1, "every shown event is listed, the unknown one left out"
+    assert sum(w.startswith("merged") for w in whats) == 81
+    assert whats[-3:] == ["changed a file", "committed", "opened a PR: #12"]
+    assert [e[2].plain for e in world.events[-3:]] == ["dev-org#1239"] * 3
+    assert world.events[-1][0] == "13:59"
+    app = DevOrgTop(world)
+
+    async def screens() -> tuple[str, str]:
+        async with app.run_test(size=(120, 40)) as pilot:
+            app.speed = 0
+            app.action_go("follow")
+            await pilot.pause(0.2)
+            follow = app.export_screenshot()
+            app.action_go("org")
+            await pilot.pause(0.2)
+            return follow, app.export_screenshot()
+
+    follow, org = asyncio.run(screens())
+    assert "opened" in follow
+    assert "opened" in org
