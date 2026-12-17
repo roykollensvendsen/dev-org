@@ -539,12 +539,28 @@ class StatsDemo(App):
         plt.ylabel("deliveries")
 
     def _draw_stages(self, plt, hours: Hours) -> None:
+        """Median minutes per time block: engine work, then the wait to merge, stacked."""
+        block = 2 if hours.count <= 24 else 4 if hours.count <= 48 else 12
         pas = [p for p in passages(self.rec) if p.merged >= hours.start]
-        xs = [(p.merged - hours.start).total_seconds() / 3600 for p in pas]
-        plt.scatter(xs, [p.engine_h for p in pas], marker="●", label="engine (picked → PR)", color="cyan")
-        plt.scatter(xs, [p.wait_h for p in pas], marker="●", label="waiting (PR → merged)", color="orange")
-        plt.yscale("log")
-        plt.ylabel("hours (log), by merge time")
+        xs, engine, wait, counts = [], [], [], []
+        for start in range(0, hours.count, block):
+            inside = [p for p in pas if start <= (p.merged - hours.start).total_seconds() / 3600 < start + block]
+            xs.append(start + block / 2)
+            engine.append(statistics.median([p.engine_h * 60 for p in inside]) if inside else 0)
+            wait.append(statistics.median([p.wait_h * 60 for p in inside]) if inside else 0)
+            counts.append(len(inside))
+        if self.curve:
+            plt.plot(xs, engine, marker="braille", label="engine works (picked → PR)", color="cyan")
+            plt.plot(xs, wait, marker="braille", label="PR waits (opened → merged)", color="orange")
+        else:
+            plt.stacked_bar(xs, [engine, wait], labels=["engine works (picked → PR)", "PR waits (opened → merged)"],
+                            width=block * 0.55, color=["cyan", "orange"])
+        top = max([e + w for e, w in zip(engine, wait)] + [1])
+        for x, n in zip(xs, counts):
+            if n:
+                plt.text(f"{n}", x, top * 1.05, alignment="center", color="gray")
+        plt.ylim(0, top * 1.15)
+        plt.ylabel(f"median minutes per {block} h (number: PRs merged)")
 
     def _draw_skips(self, plt, hours: Hours) -> None:
         data = skips(self.rec, hours)
