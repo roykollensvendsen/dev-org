@@ -10,6 +10,8 @@ text, and writes it as a comment on the issue.
   reads it with, so an unreadable proposal is never posted.
 - A ``groom`` need gets the engine's proposed sections, closed by the
   ``devorg:groom`` marker.
+- A split need whose issue was released as partial (issue #1274) names the
+  saved work's tag in every slice's ``## Why``, read from the release comment.
 
 An issue that already carries the matching marker is passed over (False),
 so the walk moves to the next issue. The engine is a plain ``ask`` callable
@@ -23,9 +25,11 @@ import json
 import re
 import shutil
 import subprocess
+from dataclasses import replace
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.backlog_groom import GROOM_MARKER
+from dev_org.core.released_split import saved_tag, with_saved_tag
 from dev_org.core.split.proposal import SPLIT_MARKER, proposal_from_dict
 from dev_org.core.split.render import render_proposal_comment
 
@@ -86,12 +90,13 @@ class GroomProposer:
         """Write the proposal; False when the issue already carries one."""
         issue = need.issue
         marker = SPLIT_MARKER if need.kind == "split" else GROOM_MARKER
-        if any(marker in comment for comment in self.board.issue_comments(issue.external_id)):
+        comments = self.board.issue_comments(issue.external_id)
+        if any(marker in comment for comment in comments):
             return False
         number = issue.external_id.removeprefix("GH-")
         if need.kind == "split":
             answer = self.ask(SPLIT_BRIEF.format(number=number, title=issue.title, body=issue.body))
-            body = split_comment(answer)
+            body = split_comment(answer, tag=saved_tag(comments))
         else:
             sections = ", ".join(need.sections)
             answer = self.ask(
@@ -102,8 +107,11 @@ class GroomProposer:
         return True
 
 
-def split_comment(answer: str) -> str:
-    """The ``devorg:split`` comment for an engine's answer; ValueError when unreadable."""
+def split_comment(answer: str, *, tag: str = "") -> str:
+    """The ``devorg:split`` comment for an engine's answer; ValueError when unreadable.
+
+    ``tag`` names a released partial's saved work, added to every slice's why.
+    """
     match = _JSON_BLOCK.search(answer)
     text = match.group(1) if match else answer
     try:
@@ -116,6 +124,8 @@ def split_comment(answer: str) -> str:
     if not proposal.parts:
         msg = "the engine's split proposal has no parts"
         raise ValueError(msg)
+    parts = tuple(replace(part, why=with_saved_tag(part.why, tag)) for part in proposal.parts)
+    proposal = replace(proposal, parts=parts)
     first = "An idle lane proposes this split. Run `dev-org approve` on this issue to carry it out."
     return render_proposal_comment(proposal, first_paragraph=first)
 
