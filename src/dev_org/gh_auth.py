@@ -73,6 +73,15 @@ def gh_env(repo: str) -> dict[str, str]:
     return token_env(lambda: app_token(repo))
 
 
+def git_token(repo: str) -> str:
+    """The token a delivery's own ``git push`` and ``git fetch`` carry (issue #1359).
+
+    Chosen as for ``gh``: a token in the environment wins, else the app's
+    installation token, else empty, and git then fails without a prompt.
+    """
+    return token_env(lambda: app_token(repo)).get("GH_TOKEN", "")
+
+
 def run_gh(command: Sequence[str], *, repo: str, timeout: float = 30) -> subprocess.CompletedProcess[str]:
     """Run one ``gh`` command (its absolute path first) as the app, never raising on its exit code."""
     return subprocess.run(  # noqa: S603 - gh with our own arguments

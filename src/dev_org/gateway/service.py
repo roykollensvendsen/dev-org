@@ -109,13 +109,16 @@ class GatewayService:
         journal: OperationJournal | PostgresOperationJournal | None = None,
         ownership: Callable[[], bool] = lambda: True,
         merge: MergeAdapter | None = None,
+        git_token: Callable[[], str] = lambda: "",
     ) -> None:
         """Bind the gateway to its adapters, policy, journal, and ownership check.
 
         ``merge`` is the separate PR-merge surface (t-GH-266). It is optional
         because a delivery gateway only opens PRs; the promotion service wires
-        the same GitHub adapter here under the merge policy.
+        the same GitHub adapter here under the merge policy. ``git_token``
+        mints the token the delivery's own git pushes with (issue #1359).
         """
+        self._git_token = git_token
         self.board = board
         self.git = git
         self.policy = policy
@@ -307,6 +310,10 @@ class GatewayService:
         """
         adapter = self._release_adapter()
         return adapter.release_partial_pr(pr=pr, branch=branch, head_sha=head_sha, issue=issue)
+
+    def git_token(self) -> str:
+        """The token the delivery's git pushes with, or empty when none can be minted (issue #1359)."""
+        return self._git_token()
 
     def closed_issue_numbers(self, *, issues: Sequence[str]) -> set[str]:
         """The named issues that are closed on the board (issue #830)."""

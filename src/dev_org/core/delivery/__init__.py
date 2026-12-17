@@ -59,6 +59,7 @@ from dev_org.core.branches import SLUG_LIMIT, is_delivery_branch
 from dev_org.core.checks_handback import hand_back_red_checks
 from dev_org.core.comments import render_done_comment
 from dev_org.core.conflict_end import end_on_conflict
+from dev_org.core.delivery import git_auth
 from dev_org.core.delivery.claim import AttemptClaimMixin
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.pr_body import PrBodyMixin
@@ -1321,7 +1322,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             note = " ".join(part for part in (tag_note, note) if part)
             if note:
                 message = f"{error} {note}"
-                raise DeliveryError(message) from None
+                raise DeliveryError(message, reason=error.reason) from None
             raise
         except BaseException as error:  # noqa: BLE001 - any crash must still self-heal
             # A dropped engine connection is a delivery failure, never a loop
@@ -3178,16 +3179,14 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         """
         return self._git_at(self._active_dir(), *args)
 
-    @staticmethod
-    def _git_at(cwd: pathlib.Path, *args: str) -> str:
-        """Run git in a given working tree path; stdout, or an error on failure."""
-        git_bin = DeliveryRunner._git_bin()
+    def _git_at(self, cwd: pathlib.Path, *args: str) -> str:
+        """Run git in a working tree, never on a prompt, as the app on a remote call (issue #1359)."""
+        git_bin, env = self._git_bin(), git_auth.git_env(args, self.gateway)
         done = subprocess.run(  # noqa: S603 - git with our own arguments
-            [git_bin, *args], cwd=cwd, capture_output=True, text=True, timeout=60, check=False
+            [git_bin, *args], cwd=cwd, capture_output=True, text=True, timeout=60, check=False, env=env
         )
         if done.returncode != 0:
-            message = f"git {' '.join(args)} failed: {fr.failure_detail(done.stderr)}"
-            raise DeliveryError(message)
+            raise git_auth.failure(args, fr.failure_detail(done.stderr))
         return done.stdout
 
     def _active_dir(self) -> pathlib.Path:
