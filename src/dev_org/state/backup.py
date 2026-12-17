@@ -44,6 +44,7 @@ STORE_TABLES = (
     "devorg_knowledge_records",
     "devorg_operations",
     "devorg_sessions",
+    "devorg_dependency_edges",
 )
 
 

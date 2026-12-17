@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
+from dev_org.state import pg_graph
 from dev_org.state.models import (
     Attempt,
     CiWaitCondition,
@@ -43,7 +44,7 @@ from dev_org.state.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping
 
     from psycopg import Connection, Cursor
 
@@ -178,6 +179,7 @@ class PostgresStore:
                 )
                 """
             )
+            pg_graph.ensure_graph_table(cur)  # the backlog's dependency graph (issue #1249)
         self.conn.commit()
 
     # -- append-only guarantee ---------------------------------------------
@@ -749,6 +751,14 @@ class PostgresStore:
             if not session.revoked:
                 live.append(session)
         return live
+
+    def save_dependency_graph(self, edges: Mapping[int, tuple[int, ...]]) -> None:
+        """Replace the kept dependency graph (issue #1249)."""
+        pg_graph.save_graph(self.conn, edges, commit=self._tx_depth == 0)
+
+    def load_dependency_graph(self) -> dict[int, tuple[int, ...]]:
+        """The kept dependency graph, read back without GitHub (issue #1249)."""
+        return pg_graph.load_graph(self.conn)
 
 
 #: The model classes the JSONB rows are rebuilt as (section 10.1).

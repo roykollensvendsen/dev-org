@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from dev_org.state.models import (
         Attempt,
         CiWaitCondition,
@@ -158,6 +160,23 @@ class Store(Protocol):
         ...
 
 
+@runtime_checkable
+class GraphStore(Protocol):
+    """Where the backlog's dependency graph is kept (issue #1249).
+
+    Kept apart from :class:`Store` so the many store doubles need not grow;
+    both real stores, in memory and PostgreSQL, offer it.
+    """
+
+    def save_dependency_graph(self, edges: Mapping[int, tuple[int, ...]]) -> None:
+        """Replace the kept graph: each node with the nodes it waits on."""
+        ...
+
+    def load_dependency_graph(self) -> dict[int, tuple[int, ...]]:
+        """The kept graph, empty when nothing was kept yet."""
+        ...
+
+
 #: Dispatch order for the queue, most urgent first (specification section 1).
 PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2}
 
@@ -178,6 +197,15 @@ class InMemoryStore:
     knowledge_records: dict[str, KnowledgeRecord] = field(default_factory=dict)
     sessions: dict[str, ClientSession] = field(default_factory=dict)
     events: list[Event] = field(default_factory=list)
+    dependency_edges: dict[int, tuple[int, ...]] = field(default_factory=dict)
+
+    def save_dependency_graph(self, edges: Mapping[int, tuple[int, ...]]) -> None:
+        """Replace the kept dependency graph (issue #1249)."""
+        self.dependency_edges = {node: tuple(targets) for node, targets in edges.items()}
+
+    def load_dependency_graph(self) -> dict[int, tuple[int, ...]]:
+        """The kept dependency graph, a copy the caller may change."""
+        return dict(self.dependency_edges)
 
     def save_task(self, task: Task) -> None:
         """Store a task under its ID."""
