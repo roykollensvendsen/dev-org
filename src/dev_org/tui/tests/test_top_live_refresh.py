@@ -1,0 +1,128 @@
+"""dev-org top reads only new trace lines, and off the thread that answers keys (issue #1339).
+
+On 17 December the trace held 298 495 records and one refresh took 11.5 s, so
+the view froze and ignored Tab. These tests hold the view to the issue's limits.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import threading
+import time
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
+
+from dev_org.tui import command, model
+from dev_org.tui.top import DevOrgTop
+from dev_org.tui.trace_tail import TraceTail
+
+if TYPE_CHECKING:
+    import pathlib
+
+NOW = datetime(2026, 12, 17, 14, 0, tzinfo=UTC)
+PAD = "x" * 300  # about the size of a real trace line
+
+
+def _line(when: datetime, kind: str = "work.edited", ext: str = "GH-5") -> str:
+    record = {
+        "event_type": kind,
+        "occurred_at": when.isoformat(),
+        "payload": {"external_id": ext, "note": PAD},
+    }
+    return json.dumps(record)
+
+
+def _write_big(path: pathlib.Path, lines: int) -> None:
+    old = NOW - timedelta(days=10)
+    body = [_line(old + timedelta(seconds=n)) for n in range(lines - 1000)]
+    body.append(_line(old, "delivery.started", "GH-77"))
+    body += [_line(NOW - timedelta(minutes=n % 600)) for n in range(999)]
+    path.write_text("\n".join(body) + "\n", encoding="utf-8")
+
+
+def test_a_refresh_parses_only_the_lines_appended_since_the_last_read(tmp_path: pathlib.Path) -> None:
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(_line(NOW) + "\n" + _line(NOW)[:20], encoding="utf-8")
+    tail = TraceTail(trace)
+    assert len(tail.read(NOW)) == 1, "a half-written last line waits"
+    first = tail.offset
+    with trace.open("a", encoding="utf-8") as handle:
+        handle.write(_line(NOW)[20:] + "\n" + _line(NOW - timedelta(days=2)) + "\n")
+    assert len(tail.read(NOW)) == 2, "the completed line is read, the old day left out"
+    assert tail.offset > first
+    trace.write_text(_line(NOW) + "\n", encoding="utf-8")
+    assert len(tail.read(NOW)) == 1, "a file that shrank is read again from the top"
+
+
+def test_only_todays_records_and_running_deliveries_are_kept(tmp_path: pathlib.Path) -> None:
+    trace = tmp_path / "follow.jsonl"
+    old = NOW - timedelta(days=2)
+    lines = [
+        _line(old, "delivery.started", "GH-1"),
+        _line(old, "delivery.started", "GH-2"),
+        _line(old, "work.edited", "GH-3"),
+        _line(NOW - timedelta(hours=1), "delivery.ended", "GH-2"),
+        _line(NOW - timedelta(hours=1), "work.edited", "GH-4"),
+    ]
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    world = command.live_world(trace, now=NOW)
+    assert [s.issue for s in world.sessions] == [1], "the delivery still running is kept from an older day"
+    kept = TraceTail(trace).read(NOW)
+    assert len(kept) == 3
+
+
+def test_a_big_trace_is_ready_quickly_and_a_refresh_of_new_lines_is_quicker(tmp_path: pathlib.Path) -> None:
+    trace = tmp_path / "follow.jsonl"
+    _write_big(trace, 300_000)
+    tail = TraceTail(trace)
+    started = time.perf_counter()
+    world = command.world_from(tail, NOW)
+    assert time.perf_counter() - started < 3.0
+    assert [s.issue for s in world.sessions] == [77]
+    with trace.open("a", encoding="utf-8") as handle:
+        handle.write("\n".join(_line(NOW) for _ in range(100)) + "\n")
+    started = time.perf_counter()
+    command.world_from(tail, NOW)
+    assert time.perf_counter() - started < 0.2
+
+
+def test_tab_changes_the_screen_while_a_slow_refresh_runs() -> None:
+    world = model.real_world([], now=NOW, lanes=1)
+    release = threading.Event()
+    began = threading.Event()
+
+    def slow() -> object:
+        began.set()
+        release.wait(5)
+        return world
+
+    app = DevOrgTop(world, refresh=slow)  # type: ignore[arg-type]
+
+    async def run() -> float:
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.press("tab")  # the first key pays for drawing the screen once
+            await pilot.pause()
+            app.tick()
+            for _ in range(50):
+                if began.is_set():
+                    break
+                await asyncio.sleep(0.01)
+            assert began.is_set()
+            assert app.refreshing
+            focused = app.focused
+            started = time.perf_counter()
+            app.simulate_key("tab")
+            for _ in range(400):
+                if app.focused is not focused:
+                    break
+                await asyncio.sleep(0.005)
+            took = time.perf_counter() - started
+            assert app.focused is not focused, "Tab moved the focus while the refresh ran"
+            release.set()
+            return took
+
+    try:
+        assert asyncio.run(run()) < 0.2
+    finally:
+        release.set()

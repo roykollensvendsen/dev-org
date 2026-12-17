@@ -125,7 +125,7 @@ def test_dev_org_top_reads_the_loops_trace_file(tmp_path: pathlib.Path) -> None:
     trace = tmp_path / "follow.jsonl"
     lines = [json.dumps(record) for record in _trace()]
     trace.write_text("\n".join([*lines, "not json"]) + "\n", encoding="utf-8")
-    world = command.live_world(trace)
+    world = command.live_world(trace, now=NOW)
     assert sorted(s.issue for s in world.sessions) == [1239, 1240]
     assert world.hubs[0].lanes == 2
     assert {i.n for i in world.issues if i.state == "waiting"} == {900, 901}
@@ -135,7 +135,7 @@ def test_the_real_view_reads_again_instead_of_making_up_moves() -> None:
     first = model.real_world(_trace(), now=NOW, lanes=2)
     second = model.real_world(_trace()[:3], now=NOW, lanes=0)
     app = DevOrgTop(first, refresh=lambda: second)
-    app.tick()
+    app.reload()
     assert app.world is second
     assert second.moves == []
     assert [e[4] for e in second.events] == ["merged: PR #2002", "merged: PR #2001", "merged: PR #2000"]
