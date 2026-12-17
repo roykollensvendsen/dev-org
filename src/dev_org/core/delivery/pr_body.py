@@ -28,7 +28,7 @@ from dev_org.core.lifecycle import OUTCOME_PARTIAL, OUTCOME_STOPPED, AttemptOutc
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.delivery import EngineReport
+    from dev_org.core.delivery.engine_report import EngineReport
     from dev_org.state.models import Attempt, Task
 
 #: The operator's zone, in which the body's written-when line reads a time

@@ -33,7 +33,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Mapping
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from functools import partial
@@ -62,6 +62,7 @@ from dev_org.core.comments import render_done_comment
 from dev_org.core.conflict_end import end_on_conflict
 from dev_org.core.delivery import git_auth
 from dev_org.core.delivery.claim import AttemptClaimMixin
+from dev_org.core.delivery.engine_report import EngineReport, parse_engine_report, unread_record
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.pr_body import PrBodyMixin
 from dev_org.core.delivery.publish_check import authorize_push
@@ -734,35 +735,6 @@ class DeliveryRefusedError(DeliveryError):
         super().__init__(error)
 
 
-@dataclass(frozen=True)
-class EngineReport:
-    """The engine's report, read from ``.devorg/report.json`` (GIT-R27).
-
-    The report is the engine's own words for the PR body: ``intent`` is what
-    the change is for and where it stood, ``changed`` is what is different
-    now (each string becomes one line of its part), ``weak_points`` are the
-    weakest parts for the reviewer to push on, and ``criteria`` names one
-    test per criterion of the issue (GIT-E18). Dev-org reads the file and
-    removes it, so the report is never committed.
-    """
-
-    intent: tuple[str, ...] = ()
-    changed: tuple[str, ...] = ()
-    weak_points: tuple[str, ...] = ()
-    criteria: dict[str, str] = field(default_factory=dict)
-
-
-def _string_lines(value: object) -> tuple[str, ...]:
-    """The report's sentence lists as non-empty lines (GIT-E18).
-
-    Each string becomes one line of its part; a value that is not a list of
-    strings (or is missing) is no lines at all, so the part falls back.
-    """
-    if not isinstance(value, list):
-        return ()
-    return tuple(line for item in value if isinstance(item, str) if (line := item.strip()))
-
-
 #: How long the reaping of a timed-out check may take once its group is
 #: killed; only a process that left the group could still hold its pipes.
 _REAP_GRACE_S = 30
@@ -1422,6 +1394,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         # The engine has committed (or ran out of budget): the work step (t-GH-851).
         self._step = "work"
         report = self._read_engine_report()
+        self._note_report_unread(report, task=task, attempt=attempt, external_id=external_id)
         # Main may have moved while the engine worked; dev-org rebases its own branch, and a
         # conflict goes back to the engine for one turn (issue #1075). The PR records the
         # rebased head, not the pre-rebase sha the engine reported (issue #168).
@@ -1939,21 +1912,16 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         with suppress(OSError):
             note.unlink()  # best-effort; the read already happened
         try:
-            data = json.loads(raw)
+            return parse_engine_report(json.loads(raw))
         except ValueError:
             return None
-        if not isinstance(data, dict) or data.get("schema") != "dev-org.engine-report.v1":
-            return None
-        criteria_raw = data.get("criteria")
-        if not isinstance(criteria_raw, dict):
-            criteria_raw = {}
-        criteria = {str(key): value for key, value in criteria_raw.items() if isinstance(value, str)}
-        return EngineReport(
-            intent=_string_lines(data.get("intent")),
-            changed=_string_lines(data.get("changed")),
-            weak_points=_string_lines(data.get("weak_points")),
-            criteria=criteria,
-        )
+
+    def _note_report_unread(
+        self, report: EngineReport | None, *, task: Task, attempt: Attempt, external_id: str
+    ) -> None:
+        """Name in the trace each report field of a shape dev-org cannot read (issue #1431)."""
+        if record := unread_record(report, task_id=task.id, attempt_id=attempt.id, external_id=external_id):
+            self._emit(record)
 
     def _read_junit_results(self) -> dict[str, str] | None:
         """Each test's result from the checks' ``.devorg/junit.xml`` (GIT-R27), or None.
