@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.flow_diagnosis import Diagnosis, Finding, diagnose
 from dev_org.core.flow_rate import DROPPED, RECENT, _moment
-from dev_org.core.labels import READY_LABEL
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -72,6 +72,78 @@ _FALLBACK = (
     "The cause named in the evidence is fixed in a pull request.",
     "A test keeps it from coming back.",
 )
+
+#: The files a fix for each kind is expected to touch (issue #1423): the loop
+#: takes no issue without an "Expected files" section.
+_FILES: dict[str, tuple[str, ...]] = {
+    "same-test-fails": (),  # the failing test's own file, read from the evidence
+    "engine-stops-early": ("src/dev_org/agents/stop_guard.py", "tests/test_stop_guard.py"),
+    "ran-out-of-time": ("src/dev_org/core/limits.py", "tests/test_limits.py"),
+    "repicked-with-ready-pr": ("src/dev_org/core/ready_pr_guard.py", "tests/test_ready_pr_never_repicked.py"),
+    "guard-ended-delivery": (
+        "src/dev_org/agents/credential_guard.py",
+        "tests/test_guard_refusal_continues.py",
+    ),
+    "lanes-idle": ("src/dev_org/core/limits.py", "tests/test_limits.py"),
+}
+
+
+def expected_files(finding: Finding) -> tuple[str, ...]:
+    """The files a lesson for ``finding`` names; empty when they are not known."""
+    if finding.kind == "same-test-fails":
+        test = str(finding.evidence.get("test") or "").split("::")[0]
+        return (test,) if test.startswith("tests/") else ()
+    return _FILES.get(finding.kind, ())
+
+
+def lesson_labels(finding: Finding) -> tuple[str, ...]:
+    """Ready when the lesson names its files; waiting for the operator when it cannot."""
+    if expected_files(finding):
+        return LESSON_LABELS
+    return tuple(NEEDS_HUMAN_LABEL if label == READY_LABEL else label for label in LESSON_LABELS)
+
+
+def _files_section(finding: Finding) -> list[str]:
+    files = expected_files(finding)
+    if files:
+        return ["## Expected files", "", *(f"- {path}" for path in files)]
+    return [
+        "## Expected files",
+        "",
+        f"Unknown: dev-org knows no files for the lesson kind `{finding.kind}`; "
+        "the operator names them before the loop can take this issue.",
+    ]
+
+
+def _merged_files(record: Mapping[str, object]) -> set[str]:
+    payload = record.get("payload")
+    files = payload.get("files") if isinstance(payload, dict) else None
+    return {str(f) for f in files} if isinstance(files, list) else set()
+
+
+def already_met(finding: Finding, window: Sequence[Mapping[str, object]]) -> bool:
+    """Whether a fix touching the lesson's files merged and the cause did not repeat after it."""
+    files = set(expected_files(finding))
+    fixes = [
+        m
+        for r in window
+        if r.get("event_type") == "pr.merged" and files & _merged_files(r) and (m := _moment(dict(r)))
+    ]
+    if not fixes:
+        return False
+    fixed_at = min(fixes)
+    attempts, issues = set(finding.attempts), set(finding.issues)
+    for record in window:
+        if (
+            record.get("event_type") != "delivery.ended"
+            or (at := _moment(dict(record))) is None
+            or at <= fixed_at
+        ):
+            continue
+        issue = re.sub(r"\D", "", str(record.get("task_id") or ""))
+        if str(record.get("attempt_id") or "") in attempts or (issue and int(issue) in issues):
+            return False
+    return True
 
 
 class LessonBoard(Protocol):
@@ -138,6 +210,8 @@ def lesson_body(finding: Finding, diagnosis: Diagnosis) -> str:
         "## Acceptance criteria",
         "",
         *(f"- [ ] {n}. {text}" for n, text in enumerate(criteria, start=1)),
+        "",
+        *_files_section(finding),
     ]
     return "\n".join(lines) + "\n"
 
@@ -217,10 +291,12 @@ class FlowResponse:
                 self._board.add_issue_comment(number, comment_body(finding, diagnosis))
                 commented[finding.kind] = number
                 continue
+            if already_met(finding, window):
+                continue
             title = f"Lesson: {finding.summary}"[:120]
             body = lesson_body(finding, diagnosis)
             filed[finding.kind] = self._board.create_issue(
-                title=title, body=body, labels=LESSON_LABELS, milestone=None
+                title=title, body=body, labels=lesson_labels(finding), milestone=None
             )
         investigated = False
         if not explained(diagnosis) and fall not in self._investigated:
@@ -235,9 +311,12 @@ __all__ = [
     "FlowResponse",
     "LessonBoard",
     "Response",
+    "already_met",
     "comment_body",
+    "expected_files",
     "explained",
     "investigation_prompt",
     "lesson_body",
+    "lesson_labels",
     "open_lessons",
 ]
