@@ -1684,6 +1684,7 @@ def run_advance_detection(
         f'LOG="{tmp_path}/night-watch.log"\nBLOCKED_FILE="{tmp_path}/BLOCKED.md"\n'  # never the rig's notice
         f"LOOP_CODE_STATE={state}\n"
         f"DEV_ORG_HOME={work}\n"
+        f"BLOCKED_FILE={tmp_path}/BLOCKED.md\n"
         f"live_trace_session() {{ printf '%s\\n' ''; }}\n"
         f"live_delivery_running() {{ false; }}\n"
         f"kill_loop_processes() {{ echo 'KILL'; }}\n"
