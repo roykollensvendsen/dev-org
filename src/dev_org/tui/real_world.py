@@ -16,6 +16,7 @@ import re
 from datetime import datetime, timedelta, tzinfo
 
 from dev_org.core import flow_hourly
+from dev_org.tui import real_events
 from dev_org.tui.world import Hub, Issue, Machine, Session, World
 
 
@@ -116,7 +117,7 @@ def build(
         )
     world.idle = {project: 0}
     world.moves = []
-    world.events = []
+    world.events = real_events.events(records, project=project, zone=zone)
     world.needs = list(needs or [])
     world.banner = None
     return world
