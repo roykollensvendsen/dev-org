@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.mcp import views
+from dev_org.mcp import acts, views
 from dev_org.mcp.registry import Tool, ToolGroup, ToolRegistry, role_access_level
 from dev_org.service import EntryService
 
@@ -45,19 +45,25 @@ class McpService:
         policy: PolicyEngine,
         registry: ToolRegistry | None = None,
         run_view: Callable[[list[str]], str] | None = None,
+        run_act: Callable[[list[str]], str] | None = None,
     ) -> None:
         """Bind the service to the store, the policy engine, and the tool registry.
 
         The read views' group (issue #779) is offered at read level unless the
         registry already holds a group of that id. ``run_view`` runs a view's
         command and returns what it prints; it defaults to dev-org's own CLI.
+        The changing tools' group (issue #781) is offered at work level, but
+        each tool stays off until the owner allows it; ``run_act`` runs them.
         """
         self.store = store
         self.policy = policy
         self.registry = registry or ToolRegistry()
         if all(group.id != "views" for group in self.registry.groups):
             self.registry.register(views.views_group())
+        if all(group.id != "acts" for group in self.registry.groups):
+            self.registry.register(acts.acts_group())
         self._run_view = run_view
+        self.acts = acts.Acts(run=run_act or acts.run_cli)
         self._entries = EntryService(store=store, policy=policy, source="mcp")
 
     def register_group(self, group: ToolGroup) -> None:
@@ -76,7 +82,36 @@ class McpService:
         and whose required access the level reaches. This is a profile filter,
         not an authorization: the ``PolicyEngine`` still decides each call.
         """
-        return self.registry.tools_for(role_access_level(principal.role))
+        offered = self.registry.tools_for(role_access_level(principal.role))
+        allowed = set(self.acts.grants.tools_for(agent=principal.actor_id, project=principal.project_id))
+        return tuple(
+            tool for tool in offered if not tool.name.startswith(acts.TOOL_PREFIX) or tool.name in allowed
+        )
+
+    def allow_tool(self, *, agent: str, project: str, tool: str) -> None:
+        """The owner switches one changing tool on for one agent and project."""
+        self.acts.grants.allow(agent=agent, project=project, tool=tool)
+
+    def act(
+        self, *, principal: PrincipalContext, tool: str, project: str, args: tuple[str, ...] = ()
+    ) -> dict[str, object]:
+        """Run one changing tool for a verified agent, within what the owner allowed.
+
+        An owner-only command is refused and waits among what needs the owner,
+        naming the agent; a call outside the agent's project, or one the owner
+        has not switched on, is refused and runs nothing.
+        """
+        return self.acts.call(
+            agent=principal.actor_id,
+            agent_project=principal.project_id,
+            project=project,
+            tool=tool,
+            args=args,
+        )
+
+    def needs_owner(self) -> list[dict[str, object]]:
+        """The owner-only calls agents asked for, each with the agent that asked."""
+        return self.acts.owner_requests.as_needs()
 
     def read_view(
         self, *, principal: PrincipalContext, view: str, issue: int | None = None
