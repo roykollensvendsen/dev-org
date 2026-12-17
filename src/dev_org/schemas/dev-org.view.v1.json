@@ -7,15 +7,46 @@
   "required": ["format", "view"],
   "properties": {
     "format": {"const": "dev-org.view.v1"},
-    "view": {"enum": ["status", "issue", "needs", "places", "diagnose"]}
+    "view": {"enum": ["status", "issue", "needs", "places", "diagnose", "graph"]}
   },
   "allOf": [
     {"if": {"properties": {"view": {"const": "status"}}}, "then": {"$ref": "#/$defs/status"}},
     {"if": {"properties": {"view": {"const": "issue"}}}, "then": {"$ref": "#/$defs/issue"}},
     {"if": {"properties": {"view": {"const": "needs"}}}, "then": {"$ref": "#/$defs/needs"}},
-    {"if": {"properties": {"view": {"const": "places"}}}, "then": {"$ref": "#/$defs/places"}}
+    {"if": {"properties": {"view": {"const": "places"}}}, "then": {"$ref": "#/$defs/places"}},
+    {"if": {"properties": {"view": {"const": "graph"}}}, "then": {"$ref": "#/$defs/graph"}}
   ],
   "$defs": {
+    "graph": {
+      "required": ["read_at", "issues", "circles"],
+      "properties": {
+        "read_at": {"$ref": "#/$defs/moment"},
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["issue", "title", "state", "waits_on"],
+            "properties": {
+              "issue": {"type": "integer"},
+              "title": {"type": "string"},
+              "state": {"enum": ["waiting", "in work", "problem", "circle", "delivered"]},
+              "waits_on": {"type": "array", "items": {"type": "integer"}}
+            }
+          }
+        },
+        "circles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["members", "text"],
+            "properties": {
+              "members": {"type": "array", "items": {"type": "integer"}},
+              "text": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
     "moment": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T.*Z$"},
     "item": {
       "type": "object",
