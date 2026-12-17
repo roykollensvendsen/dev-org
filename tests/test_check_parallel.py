@@ -37,14 +37,17 @@ def test_ci_names_a_group_the_split_returns_the_split_flags(monkeypatch: pytest.
     """CI names a group and the pytest gate then runs only that group."""
     monkeypatch.setenv("DEVORG_TEST_SPLITS", "4")
     monkeypatch.setenv("DEVORG_TEST_GROUP", "3")
-    assert check._split_args() == "--splits 4 --group 3"  # noqa: SLF001
+    monkeypatch.delenv("DEVORG_TEST_SEED", raising=False)
+    assert check.split_args() == "--splits 4 --group 3 --randomly-seed=0"
+    monkeypatch.setenv("DEVORG_TEST_SEED", "4711")
+    assert check.split_args() == "--splits 4 --group 3 --randomly-seed=4711"
 
 
 def test_an_unnamed_group_runs_the_whole_suite(monkeypatch: pytest.MonkeyPatch) -> None:
     """Without a split no group is dropped: the full suite still runs."""
     monkeypatch.delenv("DEVORG_TEST_SPLITS", raising=False)
     monkeypatch.delenv("DEVORG_TEST_GROUP", raising=False)
-    assert check._split_args() == ""  # noqa: SLF001
+    assert check.split_args() == ""
 
 
 def test_a_senseless_split_pair_is_ignored_not_half_applied(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -57,10 +60,10 @@ def test_a_senseless_split_pair_is_ignored_not_half_applied(monkeypatch: pytest.
     """
     monkeypatch.setenv("DEVORG_TEST_SPLITS", "4")
     monkeypatch.setenv("DEVORG_TEST_GROUP", "9")
-    assert check._split_args() == ""  # noqa: SLF001
+    assert check.split_args() == ""
     monkeypatch.setenv("DEVORG_TEST_SPLITS", "zero")
     monkeypatch.setenv("DEVORG_TEST_GROUP", "3")
-    assert check._split_args() == ""  # noqa: SLF001
+    assert check.split_args() == ""
 
 
 def test_a_named_group_prints_a_full_replay_command(monkeypatch: pytest.MonkeyPatch) -> None:

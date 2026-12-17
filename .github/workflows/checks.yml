@@ -354,6 +354,10 @@ jobs:
           PYTEST_ADDOPTS: -p no:cacheprovider --strict-markers -n auto -p randomly --cov --cov-report=
           DEVORG_TEST_SPLITS: ${{ needs.groups.outputs.count }}
           DEVORG_TEST_GROUP: ${{ matrix.group }}
+          # One shuffle seed for every group of the run: pytest-split cuts the
+          # shuffled list, so groups with seeds of their own drop tests
+          # (issue #1373).
+          DEVORG_TEST_SEED: ${{ github.run_id }}
           DEVORG_TEST_PG_DSN: host=localhost port=5432 dbname=devorg user=postgres password=devorg
         run: uv run dev-org check
       - name: Keep this group's coverage for the combine
