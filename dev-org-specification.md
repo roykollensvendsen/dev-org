@@ -191,6 +191,8 @@ Many agents must be able to work on one codebase at once without colliding, and 
 
 **MOD-R6. Experts are started for the modules in work, and they talk through contracts.** An agent that needs something from another module asks that module's expert, started on demand from the module's agent file, specification and code, and stopped when idle. It does not read the other module's code; when it must, the trace records it, so a leaking boundary shows. A question that needs a change in the other module, or in the contract between them, becomes an issue for that module or for the manager (MOD-R3). The manager of a subsystem starts and stops the experts for the modules in work and assigns the issues between them, filling the maintainer role of section 3.4.
 
+**MOD-R8. Agents are built from small skills, kept apart from the experts that load them.** So that a weaker model can do focused work, three kinds of building block stay apart. A *skill* (`skills/<name>/SKILL.md`) is a recipe for one task, at most 120 lines; where it needs another skill's steps it points to that skill instead of repeating them. A *module expert* is the module's agent file (`AGENTS.md`, MOD-R1). A *domain expert* (`experts/<domain>.md`) works across modules, such as GitHub and merging, continuous integration, the terminal view's usability, or the specification. Each expert is at most 60 lines, names the modules or areas it covers and the skills it loads, and points to those skills rather than copying them. `tests/test_agent_files.py` checks the limits and that every skill an expert names exists (issue #1461).
+
 Open issues: issue #1022, issue #1027, issue #1028, issue #1029, issue #1030, issue #1032.
 
 ### 3.2 Policy, mandates, and enforcement
