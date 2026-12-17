@@ -187,8 +187,8 @@ class GraphKeeper:
     store: GraphStore
     emit: Callable[[str, dict[str, object]], None]
 
-    def __call__(self, issues: Iterable[BoardIssue]) -> DependencyGraph:
-        """Take in this look's board and return the graph now kept."""
+    def __call__(self, issues: Iterable[BoardIssue]) -> None:
+        """Take in this look's board and keep the result."""
         kept = DependencyGraph.from_edges(self.store.load_dependency_graph())
         graph, refused = take_in(kept, DependencyGraph.from_issues(issues))
         if graph.edges != kept.edges:
@@ -198,4 +198,3 @@ class GraphKeeper:
                 CIRCLE_REFUSED,
                 {"source": circle[0], "target": circle[1], "circle": circle_text(circle)},
             )
-        return graph
