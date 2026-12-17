@@ -47,8 +47,30 @@ class KeyBar(Static):
             else:
                 name = binding.group.description
                 entries.setdefault(f"group:{name}", ([], name))[0].append(key)
+        # Help and quit always show, at the end; on a narrow screen the other
+        # keys that do not fit give way to them (issue #1389).
+        pinned = [e for k, e in entries.items() if k in PINNED]
+        room = (self.size.width or 10**6) - sum(_width(e) for e in pinned)
+        shown = []
+        for k, e in entries.items():
+            if k not in PINNED and _width(e) <= room:
+                shown.append(e)
+                room -= _width(e)
         t = Text(no_wrap=True, overflow="ellipsis")
-        for keys, does in entries.values():
+        for keys, does in shown + pinned:
             t.append(" " + " ".join(keys), style=KEY)
             t.append(f" {does} ", style=DOES)
         return t
+
+    def on_resize(self) -> None:
+        """A new width may fit more keys, or fewer."""
+        self.redraw()
+
+
+PINNED = ("key:question_mark", "key:q")
+
+
+def _width(entry: tuple[list[str], str]) -> int:
+    """How many columns one key's entry takes on the bar."""
+    keys, does = entry
+    return Text(" " + " ".join(keys) + f" {does} ").cell_len
