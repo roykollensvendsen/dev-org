@@ -128,6 +128,19 @@ def verdict_for(n: int, text: str, evidence: CriterionEvidence) -> CriterionVerd
     return CriterionVerdict(n, text, kind, line, shown)
 
 
+#: The opening words of the line for a test the local run skipped (issue #1289).
+SKIPPED_HERE = "Skipped here:"
+
+
+def skipped_here_line(shown: str, reason: str) -> str:
+    """The evidence line for a named test this machine skipped: CI decides it.
+
+    A test that needs something this machine lacks (a database, a scanner)
+    has no local result, which is not the same as a test that is missing.
+    """
+    return f"{SKIPPED_HERE} `{shown}` ({reason}); CI decides."
+
+
 _NAMED_DOCUMENT = re.compile(
     r"^\s*`?(?P<path>[\w./-]+\.\w+)`?\s*(?:::|:|,)?\s*"
     r"(?:\"(?P<plain>[^\"]+)\"|“(?P<curly>[^”]+)”)\s*\.?\s*$"
@@ -230,6 +243,7 @@ def tick_criteria_in_body(body: str, verdicts: Sequence[CriterionVerdict]) -> st
 
 
 __all__ = [
+    "SKIPPED_HERE",
     "CriterionEvidence",
     "CriterionVerdict",
     "NamedDocument",
@@ -237,6 +251,7 @@ __all__ = [
     "display_test_name",
     "document_evidence_line",
     "named_document",
+    "skipped_here_line",
     "tick_criteria_in_body",
     "verdict_for",
     "verdicts_for",
