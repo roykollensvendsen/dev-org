@@ -65,26 +65,31 @@ hub  1 of 2 lanes busy  #777
 order, its state (waiting, in work, problem, circle or delivered) and the
 issues it waits for. A circle of issues waiting on each other is drawn red,
 with its members named. The issues come from the live board, so the page
-shows the command's own help instead:
+shows the command's own help instead. `--detail` prints the card of one
+issue: what it waits for, the delivery holding it, its last event and the
+state of its pull request, with `none` or `unknown` where dev-org has no data.
 
 ```console
 $ dev-org graph --help
-usage: dev-org graph [-h] [--json]
+usage: dev-org graph [-h] [--json] [--detail DETAIL]
 
 Print the backlog's dependency graph; 3 when the board cannot be read.
 
 options:
-  -h, --help  show this help message and exit
-  --json      print the graph as one dev-org.view.v1 document
+  -h, --help       show this help message and exit
+  --json           print the graph as one dev-org.view.v1 document
+  --detail DETAIL  print the detail card of one issue: why it waits, who holds
+                   it, its pull request
 
 the backlog's dependency graph: each open issue in order, its state and its waits
 
 Examples
   dev-org graph
   dev-org graph --json
+  dev-org graph --detail 13
 Options
   --help  show these words and exit
 Exit codes
-  0 printed; 3 the board cannot be read
+  0 printed; 1 no such open issue; 3 the board cannot be read
 See also: dev-org status, dev-org next
 ```
