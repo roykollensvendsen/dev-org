@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core import ready_on_ci, ready_on_ci_round, retry_failures
+from dev_org.core import ci_budget, ready_on_ci, ready_on_ci_round, retry_failures
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -100,4 +100,4 @@ def kept_facts(
     reason = ready_on_ci_round.draft_reason(
         outcome, criteria=criteria, failing_tests=named, changed=changed, where=where
     )
-    return facts | {"draft_reason": reason}
+    return facts | {"draft_reason": reason, ci_budget.COUNTED: ci_budget.counts(outcome)}  # issue #1308
