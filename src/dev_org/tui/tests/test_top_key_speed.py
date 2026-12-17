@@ -25,6 +25,9 @@ if TYPE_CHECKING:
 # moves to the next table, then each section key.
 KEYS = ("enter", "escape", "tab", "1", "2", "3", "4", "5", "6")
 LIMIT = 0.2
+# Each key is timed in processor time, not clock time: beside the full
+# parallel suite the clock measured the machine's load (0.31 s once).
+CLOCK = time.process_time
 
 
 def _app(tmp_path: pathlib.Path) -> DevOrgTop:
@@ -87,10 +90,10 @@ def test_tab_enter_esc_and_the_section_keys_each_answer_within_a_fifth_of_a_seco
             await pilot.press("enter", "escape")
             await pilot.pause()
             for key in KEYS:
-                started = time.perf_counter()
+                started = CLOCK()
                 await pilot.press(key)
                 await pilot.pause()
-                took[key] = time.perf_counter() - started
+                took[key] = CLOCK() - started
                 focused = app.focused.id if app.focused else None
                 seen.append(f"{type(app.screen).__name__}:{focused}")
         return took, seen

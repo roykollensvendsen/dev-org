@@ -8,13 +8,12 @@ recorded trace of issue #1339 and check that a Tab rebuilds nothing.
 from __future__ import annotations
 
 import asyncio
-import time
 from typing import TYPE_CHECKING
 
 from textual.widgets import DataTable, TabbedContent
 
 from dev_org.tui import screens, widgets
-from dev_org.tui.tests.test_top_key_speed import LIMIT, _app
+from dev_org.tui.tests.test_top_key_speed import CLOCK, LIMIT, _app
 
 if TYPE_CHECKING:
     import pathlib
@@ -51,10 +50,10 @@ def test_each_tab_on_a_project_screen_answers_within_a_fifth_of_a_second(tmp_pat
             await pilot.pause()
             screen = _open_project(app)
             for tab in TABS:
-                started = time.perf_counter()
+                started = CLOCK()
                 await pilot.press("tab")
                 await pilot.pause()
-                took[tab] = time.perf_counter() - started
+                took[tab] = CLOCK() - started
                 active.append(screen.query_one("#tabs", TabbedContent).active)
         return took, active
 
