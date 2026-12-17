@@ -13,6 +13,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import time
 from typing import TYPE_CHECKING
 
 from dev_org import service
@@ -146,6 +147,7 @@ class HubWatch:
         busy: Callable[[], int],
         on_event: Callable[[str, dict[str, object]], None],
         root: pathlib.Path | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> HubWatch:
         """The watch for this run; ``--upgrade-every`` adds the scheduled upgrade."""
         if not getattr(args, "loop", False):
@@ -158,7 +160,7 @@ class HubWatch:
         scheduled = None
         if every_s is not None:
             scheduled = IdleUpgrade(
-                lambda: upgrade_checkout(checkout), busy=busy, every_s=every_s, on_event=on_event
+                lambda: upgrade_checkout(checkout), busy=busy, every_s=every_s, on_event=on_event, clock=clock
             )
         return cls(CodeWatch(lambda: head(checkout)), scheduled)
 

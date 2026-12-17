@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import argparse
-import pathlib
 import subprocess
 import threading
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -22,6 +22,9 @@ from dev_org.core.hub_upgrade import (
     parse_period,
     stop_for_upgrade,
 )
+
+if TYPE_CHECKING:
+    import pathlib
 
 
 def _git(cwd: pathlib.Path, *words: str) -> str:
@@ -52,7 +55,9 @@ def hub(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
 
 
 def test_upgrade_moves_the_checkout_to_the_newest_main_syncs_and_prints_both_commits(
-    hub: tuple[pathlib.Path, pathlib.Path], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    hub: tuple[pathlib.Path, pathlib.Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """AC1: the hub's checkout moves to main, the sync runs, and both commits are printed."""
     checkout, writer = hub
@@ -71,7 +76,9 @@ def test_upgrade_moves_the_checkout_to_the_newest_main_syncs_and_prints_both_com
 
 
 def test_upgrade_on_the_newest_main_says_so_and_skips_the_sync(
-    hub: tuple[pathlib.Path, pathlib.Path], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    hub: tuple[pathlib.Path, pathlib.Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     checkout, _writer = hub
     monkeypatch.setattr(upgrade, "SYNC_COMMAND", ("false",))
@@ -167,7 +174,11 @@ def test_the_scheduled_upgrade_waits_for_an_idle_hub_and_traces_both_commits() -
         return Upgraded(old="aaa", new="bbb")
 
     scheduled = IdleUpgrade(
-        run, busy=lambda: busy[0], every_s=3600, on_event=lambda k, p: events.append((k, p)), clock=lambda: now[0]
+        run,
+        busy=lambda: busy[0],
+        every_s=3600,
+        on_event=lambda k, p: events.append((k, p)),
+        clock=lambda: now[0],
     )
     scheduled()
     assert runs == []  # not due yet
@@ -186,7 +197,8 @@ def test_a_failed_scheduled_upgrade_is_traced_and_the_loop_runs_on() -> None:
     events: list[tuple[str, dict[str, object]]] = []
 
     def run() -> Upgraded:
-        raise UpgradeError("git fetch failed")
+        msg = "git fetch failed"
+        raise UpgradeError(msg)
 
     now = [0.0]
     scheduled = IdleUpgrade(
@@ -200,7 +212,7 @@ def test_a_failed_scheduled_upgrade_is_traced_and_the_loop_runs_on() -> None:
 def test_work_loop_upgrade_every_upgrades_the_real_checkout_and_the_loop_stops_for_it(
     hub: tuple[pathlib.Path, pathlib.Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """AC3: ``--upgrade-every`` runs the upgrade while idle, traces it, and the loop stops for the new code."""
+    """AC3: ``--upgrade-every`` upgrades while idle, traces it, and the loop stops for the new code."""
     checkout, writer = hub
     old = _git(checkout, "rev-parse", "HEAD")
     new = _commit(writer, "second")
@@ -208,12 +220,18 @@ def test_work_loop_upgrade_every_upgrades_the_real_checkout_and_the_loop_stops_f
     monkeypatch.setattr(upgrade, "SYNC_COMMAND", ("true",))
     events: list[tuple[str, dict[str, object]]] = []
     args = argparse.Namespace(loop=True, upgrade_every="1s")
-    hub_watch = upgrade.HubWatch.for_loop(args, lambda: 0, lambda k, p: events.append((k, p)), root=checkout)
+    now = [0.0]
+    hub_watch = upgrade.HubWatch.for_loop(
+        args, lambda: 0, lambda k, p: events.append((k, p)), root=checkout, clock=lambda: now[0]
+    )
     assert hub_watch.scheduled is not None
-    hub_watch.scheduled._due = 0  # the period has passed
+    now[0] = 1.0  # the period has passed
 
     loop = BoardLoop(
-        fetch=list, deliver=lambda _issue: "", on_event=lambda _k, _p: None, stop_requested=hub_watch.wrap(lambda: None)
+        fetch=list,
+        deliver=lambda _issue: "",
+        on_event=lambda _k, _p: None,
+        stop_requested=hub_watch.wrap(lambda: None),
     )
     loop.run(max_cycles=3, sleep=lambda _s: None, interval_s=0)
 
