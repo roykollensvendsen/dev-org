@@ -54,6 +54,12 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
         "exit": "0 printed; 2 a time that cannot be read; 3 the log cannot be read",
         "see_also": ("dev-org transcript", "dev-org status"),
     },
+    "iteration": {
+        "purpose": "print one iteration's report from the board and the log, writing nothing",
+        "examples": ("dev-org iteration report 3",),
+        "exit": "0 printed; 1 no such iteration; 2 no number given; 3 the board or the log cannot be read",
+        "see_also": ("dev-org log", "dev-org needs"),
+    },
     "issue-check": {
         "purpose": "check an issue body against the slice grammar, or sweep every open issue",
         "examples": (
