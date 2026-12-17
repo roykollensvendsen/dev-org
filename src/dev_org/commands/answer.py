@@ -135,7 +135,7 @@ def answer(args: argparse.Namespace) -> int:
     """Answer a question that waits on one issue (CLI-R12, A53, BOARD-E7).
 
     ``dev-org answer 15 "Use the card provider's own invoice product."``
-    reads the newest unanswered question on #15's task thread and sends the
+    reads the newest unanswered question on issue 15's task thread and sends the
     operator's reply back to the worker who asked: the answer is recorded on
     the issue's timeline (a ``task.answer`` event) and delivered to the
     running session through the engine adapter. The command the ``status``

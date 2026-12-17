@@ -7,8 +7,10 @@ the everyday workflows reachable by a name a newcomer can read.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
+import shlex
 from typing import TYPE_CHECKING, Any
 
 from dev_org import service
@@ -123,6 +125,66 @@ def test_an_example_can_be_typed_as_it_stands() -> None:
             assert " t-GH-" not in example, f"{name} example cites an issue: {example}"
             assert " #" not in example, f"{name} example cites an issue: {example}"
             assert "GH-#" not in example, f"{name} example cites an issue: {example}"
+
+
+def _examples() -> list[str]:
+    """Every example a ``--help`` page shows: each command's, and the workflows'."""
+    examples: list[str] = []
+    for name in COMMANDS:
+        block = _help.command_help(name)
+        if block is None or _help.not_built(name):
+            continue
+        shown = block.split("\nExamples\n", 1)[1].split("\nOptions\n", 1)[0]
+        examples += [line.strip() for line in shown.splitlines()]
+    workflows = build_parser().epilog or ""
+    examples += re.findall(r"^ {2}\w+ +(dev-org .+?)(?: {2,}\(.*)?$", workflows, flags=re.MULTILINE)
+    return examples
+
+
+def test_every_help_example_parses_with_the_real_parser() -> None:
+    """P8, issue #283: an example a newcomer types as it stands is one the parser takes."""
+    examples = _examples()
+    assert "dev-org deliver 17" in examples
+    assert 'dev-org steer --task t-GH-77 --text "..."' in examples
+    for example in examples:
+        argv = shlex.split(example)[1:]
+        args = build_parser().parse_args(argv)
+        assert args.command == argv[0], example
+
+
+def test_a_bare_issue_number_and_the_issue_option_both_reach_deliver() -> None:
+    """Issue #283: ``deliver 17`` and ``deliver --issue 17`` name the same issue."""
+    assert build_parser().parse_args(["deliver", "17"]).issue == "17"
+    assert build_parser().parse_args(["deliver", "--issue", "17"]).issue == "17"
+    assert build_parser().parse_args(["deliver"]).issue is None
+
+
+#: An issue citation: ``#123``, ``t-GH-123``, ``GH-123`` or ``issue #123``.
+#: A task id given to ``--task`` in an example is an argument, not a citation.
+_CITES_AN_ISSUE = re.compile(r"(?<![\w-])(?<!--task )(?:t-GH-\d+|GH-\d+|#\d+)")
+
+
+def _help_page(argv: list[str], capsys: pytest.CaptureFixture[str]) -> str:
+    with contextlib.suppress(SystemExit):
+        build_parser().parse_args([*argv, "--help"])
+    return capsys.readouterr().out
+
+
+def test_no_help_page_cites_an_issue_number(capsys: pytest.CaptureFixture[str]) -> None:
+    """Issue #283: no ``--help`` page, options included, cites an issue number."""
+    for argv in ([], *([name] for name in COMMANDS)):
+        page = _help_page(argv, capsys)
+        assert page.startswith("usage: dev-org"), argv
+        cited = _CITES_AN_ISSUE.findall(page)
+        assert not cited, f"dev-org {' '.join(argv)} --help cites {cited}"
+
+
+def test_plain_words_drops_a_bracket_of_citations_and_keeps_the_rest() -> None:
+    """Issue #283: the description keeps its sentence and loses the citation."""
+    assert _help.plain_words("Send a message (t-GH-209).") == "Send a message."
+    assert _help.plain_words("a key (ADR-DEV-025, t-GH-436). Next") == "a key. Next"
+    assert _help.plain_words("report (issue\n t-GH-267).") == "report."
+    assert _help.plain_words("one node (local|targon) (UTC)") == "one node (local|targon) (UTC)"
 
 
 def test_the_old_names_are_named_for_one_generation() -> None:
