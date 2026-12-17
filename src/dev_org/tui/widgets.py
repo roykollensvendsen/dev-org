@@ -7,9 +7,10 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.screen import ModalScreen, Screen
-from textual.widgets import DataTable, Footer, Static
+from textual.widgets import DataTable, Static
 
 from dev_org.tui.dialogs import Help
+from dev_org.tui.keybar import KeyBar
 from dev_org.tui.world import AMBER, ATTENTION, GREEN, HELD, MAG, RED, YEL, Hub, Session, World, mk
 
 
@@ -61,7 +62,7 @@ class Base(Screen):
         yield Static(id="strip")
         yield from self.body()
         yield Static(id="cmd")
-        yield Footer()
+        yield KeyBar()
 
     def body(self) -> ComposeResult:
         yield Static()
