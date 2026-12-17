@@ -1,0 +1,113 @@
+"""Tab on a project screen answers within 0.2 s on the big trace (issue #1375).
+
+A project screen fills all six tabs on each refresh, so moving between them
+only shows rows that are already there. These tests time each Tab on the
+recorded trace of issue #1339 and check that a Tab rebuilds nothing.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import TYPE_CHECKING
+
+from textual.widgets import DataTable, TabbedContent
+
+from dev_org.tui import screens, widgets
+from dev_org.tui.tests.test_top_key_speed import LIMIT, _app
+
+if TYPE_CHECKING:
+    import pathlib
+
+    from dev_org.tui.top import DevOrgTop
+
+TABS = ("board", "flow", "history", "where", "settings", "now")
+
+
+def _shown(app: DevOrgTop) -> list[tuple[str, int, tuple[str, ...], tuple[int, ...]]]:
+    """Each table's id, refill count, row keys and cursor on the shown screen."""
+    out = []
+    for t in app.screen.query(DataTable):
+        keys = tuple(str(k.value) for k in t.rows)
+        out.append((t.id or "", widgets.refills(t), keys, tuple(t.cursor_coordinate)))
+    return out
+
+
+def _open_project(app: DevOrgTop) -> screens.ProjectScreen:
+    screen = app.screen
+    assert isinstance(screen, screens.ProjectScreen), type(screen).__name__
+    return screen
+
+
+def test_each_tab_on_a_project_screen_answers_within_a_fifth_of_a_second(tmp_path: pathlib.Path) -> None:
+    app = _app(tmp_path)
+
+    async def run() -> tuple[dict[str, float], list[str]]:
+        took: dict[str, float] = {}
+        active: list[str] = []
+        async with app.run_test(size=(160, 50)) as pilot:
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause()
+            screen = _open_project(app)
+            for tab in TABS:
+                started = time.perf_counter()
+                await pilot.press("tab")
+                await pilot.pause()
+                took[tab] = time.perf_counter() - started
+                active.append(screen.query_one("#tabs", TabbedContent).active)
+        return took, active
+
+    took, active = asyncio.run(run())
+    assert active == list(TABS), active
+    slow = {k: round(t, 3) for k, t in took.items() if t >= LIMIT}
+    assert not slow, f"tabs slower than {LIMIT} s: {slow} (all: {took})"
+
+
+def test_a_tab_rebuilds_no_rows_and_keeps_rows_and_cursor_as_a_refresh_draws_them(
+    tmp_path: pathlib.Path,
+) -> None:
+    app = _app(tmp_path)
+
+    async def run() -> None:
+        async with app.run_test(size=(160, 50)) as pilot:
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause()
+            screen = _open_project(app)
+            # Count the row builds made while a Tab is handled; the screen's own
+            # one-second refresh may build them too, and that is a refresh.
+            builds: list[int] = []
+            in_tab = [False]
+            real_body, real_after = screen.update_body, screen.after_tab
+
+            def counted(w: int) -> None:
+                if in_tab[0]:
+                    builds.append(w)
+                real_body(w)
+
+            def counted_tab() -> None:
+                in_tab[0] = True
+                try:
+                    real_after()
+                finally:
+                    in_tab[0] = False
+
+            screen.update_body = counted  # type: ignore[method-assign]
+            screen.after_tab = counted_tab  # type: ignore[method-assign]
+            await pilot.press("down")
+            await pilot.pause()
+            for tab in TABS:
+                before = _shown(app)
+                await pilot.press("tab")
+                await pilot.pause()
+                after_tab = _shown(app)
+                assert builds == [], f"Tab to {tab} built the rows again"
+                # What a full refresh would draw is what the Tab already shows.
+                screen.refresh_all()
+                await pilot.pause()
+                assert _shown(app) == after_tab == before, tab
+                assert screen.command == screen.CMDS[tab].format(p=screen.project)
+                builds.clear()
+
+    asyncio.run(run())
