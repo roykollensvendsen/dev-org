@@ -8,9 +8,11 @@ name = "dev_org.tui"
 uses = [
     "dev_org.cli_shell",
     "dev_org.cli_view",
+    "dev_org.commands.follow",
     "dev_org.commands.places",
     "dev_org.commands.status",
     "dev_org.core.flow_hourly",
+    "dev_org.follow.trace_tail",
     "dev_org.settings",
     "dev_org.state.forms",
 ]
