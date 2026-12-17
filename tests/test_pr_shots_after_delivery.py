@@ -1,0 +1,128 @@
+"""A delivery posts the view's pictures on its own pull request (issue #1428)."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from dev_org.core import delivery_hooks
+from dev_org.gateway import pr_shots
+from dev_org.gateway.github import GitHubAdapter
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
+HEAD = "b" * 40
+
+
+class FakeHost:
+    """A forge that keeps files and comments in memory."""
+
+    def __init__(self) -> None:
+        self.repo = "owner/repo"
+        self.files: dict[str, bytes] = {}
+        self.comments: list[tuple[str, str]] = []
+
+    def put_file(self, *, branch: str, path: str, content: bytes, message: str) -> None:
+        assert branch == pr_shots.BRANCH
+        assert message
+        self.files[path] = content
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        self.comments.append((external_id, body))
+
+
+class FakeRunner:
+    """Answers git and draws pictures as if each checkout held its own code."""
+
+    def __init__(self) -> None:
+        self.ran: list[list[str]] = []
+        self.trees: dict[Path, str] = {}
+
+    def __call__(self, cmd: Sequence[str], cwd: Path) -> None:
+        cmd = list(cmd)
+        self.ran.append(cmd)
+        if cmd[:3] == ["git", "worktree", "add"]:
+            tree = Path(cmd[-2])
+            tree.mkdir(parents=True)
+            self.trees[tree] = cmd[-1]
+            return
+        if cmd[:3] == ["git", "worktree", "remove"]:
+            return
+        out = Path(cmd[-1])
+        out.mkdir(parents=True)
+        ref = self.trees[cwd]
+        (out / "home.svg").write_text(f"<svg>{'new' if ref == HEAD else 'old'}</svg>")
+        (out / "help.svg").write_text("<svg>same</svg>")
+
+
+class FakeDelivery:
+    """A delivery runner that opened a pull request."""
+
+    def __init__(self, result: dict[str, object]) -> None:
+        self.result = result
+
+    def deliver(self, *, external_id: str, attempt_id: str | None = None) -> dict[str, object]:
+        assert external_id == "GH-1428"
+        assert attempt_id == "a-1"
+        return self.result
+
+
+def _deliver(changed: Sequence[str], tmp_path: Path) -> tuple[FakeHost, FakeRunner, list[dict[str, object]]]:
+    host, runner = FakeHost(), FakeRunner()
+    traced: list[dict[str, object]] = []
+    asked: list[str] = []
+
+    def files(pr: str) -> Sequence[str]:
+        asked.append(pr)
+        return changed
+
+    after = pr_shots.AfterDelivery(host, files, tmp_path, traced.append, runner)
+    opened = FakeDelivery({"pr": "1500", "verified_head": HEAD, "branch": "dev-org/1428"})
+    result = delivery_hooks.deliver_then(opened, after, external_id="GH-1428", attempt_id="a-1")
+    assert result["pr"] == "1500"
+    assert asked == ["1500"]
+    return host, runner, traced
+
+
+def test_a_delivery_that_changes_the_view_posts_its_pictures(tmp_path: Path) -> None:
+    host, runner, traced = _deliver(["src/dev_org/tui/top.py", "tests/test_top.py"], tmp_path)
+    assert [pr for pr, _ in host.comments] == ["1500"]
+    body = host.comments[0][1]
+    assert "| home |" in body
+    assert "Unchanged: help." in body
+    folder = pr_shots.folder_for("1500", HEAD)
+    assert host.files[f"{folder}/after/home.svg"] == b"<svg>new</svg>"
+    assert host.files[f"{folder}/before/home.svg"] == b"<svg>old</svg>"
+    assert sum(cmd[:3] == ["git", "worktree", "remove"] for cmd in runner.ran) == 2
+    assert {"event": "pr_shots_posted", "pr": "1500", "head": HEAD, "changed": ["home"]} in traced
+
+
+def test_a_delivery_that_leaves_the_view_alone_posts_no_pictures(tmp_path: Path) -> None:
+    host, runner, _ = _deliver(["src/dev_org/core/board.py", "docs/readme.md"], tmp_path)
+    assert host.comments == []
+    assert host.files == {}
+    assert runner.ran == []
+
+
+def test_a_delivery_that_opened_no_pull_request_runs_no_step() -> None:
+    calls: list[tuple[str, str]] = []
+
+    def after(*, pr: str, head: str) -> None:
+        calls.append((pr, head))
+
+    delivery_hooks.deliver_then(FakeDelivery({"pr": None}), after, external_id="GH-1428", attempt_id="a-1")
+    assert calls == []
+
+
+def test_the_core_reaches_the_pictures_only_through_its_own_protocol() -> None:
+    tree = ast.parse((SRC / "core" / "delivery_hooks.py").read_text())
+    imported = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)] + [
+        alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
+    ]
+    assert not [m for m in imported if m.startswith(("dev_org.gateway", "dev_org.agents"))]
+    assert "delivery_hooks.deliver_then(" in (SRC / "service.py").read_text()
+    assert '"after_delivery"' in (SRC / "service.py").read_text()
+    assert callable(GitHubAdapter.after_delivery)
