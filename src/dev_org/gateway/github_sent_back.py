@@ -10,15 +10,99 @@ not answered it yet.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.branches import is_delivery_branch
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 from dev_org.core.review_retry import Review, SentBack, changes_requested
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from dev_org.core.board import BoardIssue
+
+#: The hidden line a conflict send-back comment carries, with the head it was made on (issue #1441).
+CONFLICT_MARK = "<!-- dev-org:conflict-return head="
+_MARK = re.compile(r"<!-- dev-org:conflict-return head=([0-9a-f]*) -->")
+#: How many send-backs a pull request gets before it waits for a person.
+SEND_BACK_LIMIT = 2
+#: The heading the conflict is put under in the re-delivery's brief.
+CONFLICT_HEADING = "## Conflict to resolve"
+
+
+def _issue_of(branch: str) -> str:
+    """The issue number a delivery branch ``devorg/<n>-<slug>`` names, or ``""``."""
+    if not is_delivery_branch(branch):
+        return ""
+    return branch.removeprefix("devorg/").split("-", 1)[0]
+
+
+def _marks(comments: Sequence[str]) -> list[str]:
+    """The head commit of every earlier conflict send-back, oldest first."""
+    return [found.group(1) for body in comments for found in _MARK.finditer(body)]
+
+
+class _Writer(Protocol):
+    """What the send-back uses of the adapter: its pull requests, comments and labels."""
+
+    def list_open_prs(self) -> list[dict[str, object]]: ...
+    def issue_comments(self, external_id: str) -> list[str]: ...
+    def add_issue_comment(self, external_id: str, body: str) -> None: ...
+    def add_issue_label(self, external_id: str, label: str) -> None: ...
+
+
+class ConflictReturnMixin:
+    """Send a conflicted pull request back to its engine through GitHub (issue #1441).
+
+    The merge pass asks for ``return_to_engine`` by name (issue #1397). It
+    comments the conflicting hunks on the pull request, under a hidden mark
+    holding the head commit, and puts the issue back in ``Ready``. The
+    sent-back source reads that mark, so the loop re-delivers the issue on
+    its own branch. A pull request sent back twice that is still in conflict
+    gets ``needs:human`` instead of a third round.
+    """
+
+    def return_to_engine(self: _Writer, *, pr: str, hunks: Sequence[object]) -> bool:
+        """Send PR ``pr`` back to the engine that wrote it; False when nothing could."""
+        found = next((p for p in self.list_open_prs() if str(p.get("number")) == str(pr)), None)
+        if found is None:
+            return False
+        issue = _issue_of(str(found.get("branch") or ""))
+        head = str(found.get("head_sha") or "")
+        labels = found.get("labels")
+        if not issue or (isinstance(labels, list) and NEEDS_HUMAN_LABEL in labels):
+            return False
+        marks = _marks(self.issue_comments(pr))
+        if marks and marks[-1] == head:
+            return True  # already sent back on this head; the engine has not answered yet
+        if len(marks) >= SEND_BACK_LIMIT:
+            self.add_issue_comment(pr, _give_up_note(len(marks)))
+            self.add_issue_label(pr, NEEDS_HUMAN_LABEL)
+            self.add_issue_label(f"GH-{issue}", NEEDS_HUMAN_LABEL)
+            return False
+        self.add_issue_comment(pr, conflict_note(head, hunks))
+        self.add_issue_label(f"GH-{issue}", READY_LABEL)
+        return True
+
+
+def conflict_note(head: str, hunks: Sequence[object]) -> str:
+    """The comment that sends a pull request back, with its conflicting files and hunks."""
+    listed = "\n".join(f"- `{hunk}`" for hunk in hunks) or "- (git names them on a rebase onto main)"
+    return (
+        f"{CONFLICT_MARK}{head} -->\n"
+        "This pull request conflicts with main, and no step could resolve it. "
+        "It goes back to its engine, which re-delivers it on this branch, on top of main.\n\n"
+        f"Conflicting files and hunks:\n\n{listed}\n"
+    )
+
+
+def _give_up_note(rounds: int) -> str:
+    return (
+        f"This pull request was sent back to its engine {rounds} times and still conflicts with main. "
+        "It now waits for a person instead of going round again: resolve the conflict, "
+        f"then take off `{NEEDS_HUMAN_LABEL}`."
+    )
 
 
 class PullRequestReader(Protocol):
@@ -67,4 +151,21 @@ def _sent_back(reader: PullRequestReader, pr: dict[str, object]) -> SentBack | N
         if head and raw.get("commit_id") == head
     ]
     review = changes_requested(draft=bool(pr.get("draft")), reviews=on_head, last_push_at="")
-    return None if review is None else SentBack(pr=number, review=review)
+    if review is not None:
+        return SentBack(pr=number, review=review)
+    return _conflict_sent_back(reader, number, head)
+
+
+def _conflict_sent_back(reader: PullRequestReader, number: str, head: str) -> SentBack | None:
+    """The conflict send-back on the current head, which the re-delivery has not answered."""
+    comments = getattr(reader, "issue_comments", None)
+    if not callable(comments) or not head:
+        return None
+    bodies = [str(body) for body in comments(number)]
+    unanswered = [body for body in bodies if f"{CONFLICT_MARK}{head} -->" in body]
+    if not unanswered:
+        return None
+    review = Review(state="CONFLICT", submitted_at=head, body=unanswered[-1], review_id=f"conflict-{head}")
+    lead = f"PR #{number} conflicts with main and was sent back:"
+    event = "loop.retry_after_conflict"
+    return SentBack(pr=number, review=review, event=event, heading=CONFLICT_HEADING, lead=lead)
