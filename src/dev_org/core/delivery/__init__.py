@@ -57,6 +57,7 @@ from dev_org.core import processes as proc
 from dev_org.core.actual_files import record as record_actual_files
 from dev_org.core.branches import SLUG_LIMIT, is_delivery_branch
 from dev_org.core.checks_handback import hand_back_red_checks
+from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.comments import render_done_comment
 from dev_org.core.conflict_end import end_on_conflict
 from dev_org.core.delivery import git_auth
@@ -1454,9 +1455,8 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             verify_failed = any(isinstance(raw, dict) and not raw.get("passed") for raw in raw_results)
         # The one record of how this attempt ended (GIT-R15): evidence from the engine's report
         # and the JUnit results; draft flag, labels, ticks, status and last line all derive from
-        # the outcome below, so they cannot disagree. A criterion that is not Checked -- or a
-        # failed check, or a budget expiry -- leaves a draft, never a
-        # finished-looking pull request.
+        # the outcome below, so they cannot disagree. A criterion not Checked, a failed check
+        # or a budget expiry leaves a draft, never a finished-looking pull request.
         evidence = self._criterion_evidence(issue, branch=branch, report=report, verification=verification)
         outcome = attempt_outcome(
             evidence=evidence,
@@ -1476,9 +1476,8 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             budget_s=self.engine_budget_s,
             issue_body=str(issue.get("body") or ""),
         )
-        # GIT-R13: dev-org's own body must pass CI's ``pr-body`` check before it is sent. A body
-        # with a fault (a misplaced heading, no Made by: line, a tool's signature, a dropped Risk
-        # part) is refused here, so a faulty body never reaches GitHub.
+        # GIT-R13: dev-org's own body must pass CI's ``pr-body`` check before it is sent; a faulty
+        # body (a misplaced heading, no Made by: line, a tool's signature) never reaches GitHub.
         body = self._mended_pr_body(
             body,
             external_id=external_id,
@@ -1491,6 +1490,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             attempt=attempt,
             issue_body=str(issue.get("body") or ""),
         )
+        stop_after_merge(self.gateway, external_id, emit=self._emit, error=DeliveryError)  # issue #1409
         pr_number = self.gateway.open_pr(
             actor=DEV_ORG_ACTOR,
             task_id=task.id,
