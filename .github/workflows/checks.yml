@@ -362,11 +362,14 @@ jobs:
         # merge the parts into one whole-suite figure. No `if-no-files-found`
         # error here: a group that ran no tests uploads nothing, and a missing
         # data file is caught downstream, by the combine job failing on it.
+        # Since v4.4 the upload skips a file whose name starts with a dot
+        # unless told otherwise, and `.coverage` is one, so it is asked for.
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: coverage-${{ matrix.group }}
           path: .coverage
+          include-hidden-files: true
 
   # The aggregate gate: branch protection and the night watch wait on this one
   # name, so a change is admitted only when every group ran and passed. It
