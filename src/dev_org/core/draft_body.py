@@ -80,8 +80,15 @@ def unchecked_criteria(outcome: AttemptOutcome) -> list[dict[str, object]]:
 
 
 def ended_facts(verification: dict[str, object], outcome: AttemptOutcome) -> dict[str, object]:
-    """What ``delivery.ended`` adds for a draft: failing tests and unchecked criteria."""
-    return {"failing_tests": failing_tests(verification), "unchecked_criteria": unchecked_criteria(outcome)}
+    """What ``delivery.ended`` adds for a draft: failing tests, where they were read, unchecked criteria.
+
+    The source is ``output`` or ``junit``, and ``unknown`` when neither named a test (issue #1175).
+    """
+    return {
+        "failing_tests": failing_tests(verification),
+        "failing_tests_source": retry_failures.test_source(verification),
+        "unchecked_criteria": unchecked_criteria(outcome),
+    }
 
 
 def kept_facts(

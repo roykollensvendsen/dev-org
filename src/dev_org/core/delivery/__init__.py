@@ -65,7 +65,7 @@ from dev_org.core.delivery.publish_check import authorize_push
 from dev_org.core.doc_criteria import branch_file_reader, with_doc_evidence
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.engine_error import engine_error_record as error_record
-from dev_org.core.junit_results import case_result, junit_result_for
+from dev_org.core.junit_results import case_result, junit_result_for, with_failed_cases
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
 from dev_org.core.labels import READY_LABEL as LABEL_READY
@@ -3143,12 +3143,11 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         finally:
             if tmpdir is not None:
                 shutil.rmtree(tmpdir, ignore_errors=True)
-        return {
-            "branch": branch,
-            "results": results,
-            "ran_any": bool(self.verify_commands),
-            "budget_s": self.verify_budget_s,
-        }
+        return with_failed_cases(  # the JUnit file names what a count-only summary hides (issue #1175)
+            {"branch": branch, "results": results, "ran_any": bool(self.verify_commands)}
+            | {"budget_s": self.verify_budget_s},
+            self._active_dir(),
+        )
 
     def _checks_scratch(self) -> pathlib.Path | None:
         """A per-attempt scratch folder for the checks' own temporary files.
