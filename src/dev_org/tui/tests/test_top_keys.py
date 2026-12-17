@@ -395,7 +395,7 @@ def test_piped_top_prints_the_screen_once_as_plain_text_and_exits(
     def never(*_args: object, **_kwargs: object) -> int:
         pytest.fail("the interactive view started")
 
-    monkeypatch.setattr(command, "run", never)
+    monkeypatch.setattr(DevOrgTop, "run", never)
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: False)
     assert command.top(argparse.Namespace()) == 0

@@ -221,9 +221,9 @@ def test_the_terminal_view_declares_its_uses_and_keeps_to_them():
 HAND_KEY_MODULES = ("termios", "tty", "curses")
 #: The file that holds the view's Textual app (TUI-0, issue #1141).
 VIEW_APP = "top.py"
-#: Files still reading keys by hand: only the old ``dev-org top`` loop, until issue #1239
-#: runs it on the Textual app. This list may only shrink.
-HAND_KEY_LEFTOVERS = frozenset({"command.py"})
+#: Files still reading keys by hand. Issue #1239 moved ``dev-org top`` onto the Textual app,
+#: so none is left; this list may only shrink.
+HAND_KEY_LEFTOVERS: frozenset[str] = frozenset()
 
 
 def _top_level_imports(path: pathlib.Path) -> set[str]:
