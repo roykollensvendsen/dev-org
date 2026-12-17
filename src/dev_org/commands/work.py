@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, loop_control, service, settings
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
-from dev_org.commands import evidence_split, flow_lessons, loop_drain
+from dev_org.commands import evidence_split, flow_lessons, loop_drain, upgrade
 from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff
 from dev_org.core.board import pick
 from dev_org.core.ci_handback import CiHandback, review_or_ci
@@ -269,6 +269,8 @@ def work(args: argparse.Namespace) -> int:
     in_flight = InFlight()  # a running delivery's room is added back to the count (issue #1102)
     deliver = in_flight.wrap(deliver)
     places = machine_places(forms.work_dir(), loop_limits, in_flight.count)
+    # A hub that upgrades itself stops at a boundary and starts again on the new code (issue #1432).
+    hub = upgrade.HubWatch.for_loop(args, in_flight.count, on_event)
     # The store keeps the dependency graph; each look's board only proposes (issue #1249).
     graph_store = service._durable_store()
     loop = service.BoardLoop(
@@ -282,7 +284,7 @@ def work(args: argparse.Namespace) -> int:
         # An issue whose draft waits on CI is not picked again (issue #1322).
         select_fn=ready_on_ci_round.skipping_waiting(pick),
         on_event=on_event,
-        stop_requested=loop_handover.guarded_stop(loop_control._loop_stop_marker()),
+        stop_requested=loop_handover.guarded_stop(hub.wrap(loop_control._loop_stop_marker())),
         reconcile=service._reconcile_hook(args.repo),
         check_checkout=service.checkout_staleness,
         max_concurrent=effective_concurrent,
@@ -318,9 +320,11 @@ def work(args: argparse.Namespace) -> int:
             sys.stdout.write(f"dev-org work: loop {blocking} still picks work; no second loop starts\n")
             return 1
         try:
-            return _run_loop(args, loop)
+            code = _run_loop(args, loop)
         finally:
             on_event(loop_handover.DRAINED_EVENT, loop_handover.drained())
+        hub.restart_on_new_code()
+        return code
     chosen = loop.run_once()
     if chosen is None:
         issues = fetch()
