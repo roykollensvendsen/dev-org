@@ -256,6 +256,10 @@ class ClaudeCodeAdapter:
 
         return asyncio.run(_run())
 
+    def review_text(self, prompt: str, cwd: str) -> str:
+        """One short, fresh session that reviews a delivery's text (issue #1443)."""
+        return self._turn(session_id=str(uuid.uuid4()), cwd=cwd, prompt=prompt, resume=False)
+
     # -- AgentAdapter contract -------------------------------------------
 
     def start_work(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> None:
