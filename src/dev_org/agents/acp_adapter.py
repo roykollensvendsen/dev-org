@@ -28,9 +28,13 @@ import uuid
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any
 
-from acp.client.connection import Client, InitialSessionConfigOption2, TextContentBlock  # type: ignore[attr-defined]  # SDK does not export these in __all__
+from acp.client.connection import (  # type: ignore[attr-defined]  # SDK does not export these in __all__
+    Client,
+    InitialSessionConfigOption2,
+    TextContentBlock,
+)
 from acp.stdio import spawn_agent_process
 
 from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, decided_first
@@ -44,6 +48,7 @@ from dev_org.agents.protocol import (
     attempt_mark,
 )
 from dev_org.agents.python_env import scrub_python_env
+from dev_org.agents.report_shape import REPORT_REMINDER, REPORT_SHAPE
 from dev_org.agents.retry_count import RetryCount, RetryCounting
 from dev_org.agents.session_steer import SessionSteer
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
@@ -86,17 +91,6 @@ _MODEL_UNKNOWN_MARKERS = (
     "not available",
     "invalid model",
     "no such model",
-)
-
-#: The exact words used to ask the engine once more for a missing report
-#: (t-GH-951/t-GH-963). The engine writes the report file into its own
-#: workspace and leaves it untracked for the delivery to read and remove.
-REPORT_REMINDER: Final = (
-    "You have not written the delivery's report yet. Write `.devorg/report.json` "
-    'in the workspace now: a JSON object with `"schema": "dev-org.engine-report.v1"`, '
-    "`intent` and `changed` (plain English sentences), `weak_points`, and "
-    "`criteria` (a map from each acceptance criterion's number to the full "
-    "`path::test` name that proves it). Do not commit it, and change nothing else."
 )
 
 
@@ -685,17 +679,12 @@ class AcpAdapter:
             f"{AFFECTED_TESTS_RULE} "
             f"{MECHANICAL_FAULTS_RULE} "
             "When the work is complete, write the delivery's report to "
-            "`.devorg/report.json` in the workspace: a JSON object with "
-            '`"schema": "dev-org.engine-report.v1"` and four keys — `intent` '
-            "(two to five plain sentences: what this change is for and where "
-            "it stood before. Write the intent for someone who does not know "
-            "the code, and explain any word a newcomer would not know), "
-            "`changed` (one short sentence per thing that "
-            "is different now), `weak_points` (the weakest parts a reviewer "
-            "should push on), and `criteria` (a map from each acceptance "
-            "criterion's number to the full `path::test` name that proves "
-            "it). Write the words in plain English with no commit hashes, no "
-            "file names up front, no AI phrasing. Do not commit that file; "
+            f"`.devorg/report.json` in the workspace: {REPORT_SHAPE}. "
+            "Write the intent for someone who does not know the code in two "
+            "to five sentences: what the change is for and where it stood "
+            "before, and explain any word a newcomer would not know. Use no "
+            "commit hashes, no file names up front, no AI phrasing. Do not "
+            "commit that file; "
             "it stays untracked for the delivery to read and remove."
         )
 
