@@ -8,6 +8,7 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.ci_handback import (
     CI_EVENT,
     FAILED_AGAIN_EVENT,
+    MAIN_FAILURE_EVENT,
     RERUN_EVENT,
     CiHandback,
     RedRun,
@@ -103,3 +104,37 @@ def test_a_refused_rerun_leaves_the_red_run_to_be_asked_again() -> None:
 def test_failing_tests_are_read_from_the_log_each_once() -> None:
     log = LOG + "ERROR tests/test_z.py::test_w\nFAILED tests/test_x.py::test_y\nFAILED to start\n"
     assert failing_tests(log) == ("tests/test_x.py::test_y", "tests/test_z.py::test_w")
+
+
+def test_a_test_that_also_failed_on_main_is_named_main_s_failure_and_not_handed_back() -> None:
+    pr = Pr()
+    events: Events = []
+    step = CiHandback(
+        source=pr.source,
+        give_up=lambda _red: None,
+        rerun=pr.rerun,
+        main_failures=lambda: ["tests/test_x.py::test_y"],
+        emit=lambda kind, payload: events.append((kind, payload)),
+    )
+    assert step(_issue()) is None
+    assert step(_issue()) is None
+    assert pr.reruns == []
+    assert step.turns == {}
+    assert [kind for kind, _ in events] == [MAIN_FAILURE_EVENT]
+    payload = events[0][1]
+    assert payload["tests"] == ["tests/test_x.py::test_y"]
+    assert "main's failure: tests/test_x.py::test_y" in str(payload["reason"])
+
+
+def test_a_test_main_does_not_share_is_still_rerun() -> None:
+    pr = Pr()
+    events: Events = []
+    step = CiHandback(
+        source=pr.source,
+        give_up=lambda _red: None,
+        rerun=pr.rerun,
+        main_failures=lambda: ["tests/test_other.py::test_z"],
+        emit=lambda kind, payload: events.append((kind, payload)),
+    )
+    assert step(_issue()) is None
+    assert [kind for kind, _ in events] == [RERUN_EVENT]
