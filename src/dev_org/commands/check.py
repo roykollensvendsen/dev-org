@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import os
+import pathlib
 import subprocess
+import tempfile
 from typing import TYPE_CHECKING
 
 from dev_org import service
 from dev_org.cli_shell import failed
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     import argparse
-    import pathlib
+    from collections.abc import Mapping
 
 #: The opt-in that lets a test start a real engine (tests/conftest.py). The
 #: gates are never that opt-in: a check must start no engine and spend no
@@ -76,8 +79,9 @@ def check(args: argparse.Namespace) -> int:
             backup = None  # a copy failure leaves the live trace untouched
         else:
             backup = backup_path
+    home = tempfile.TemporaryDirectory(prefix="dev-org-check-")
     try:
-        gate_env = {key: value for key, value in os.environ.items() if key != _REAL_ENGINES_ENV}
+        gate_env = gate_environment(os.environ, pathlib.Path(home.name))
         for gate in gates:
             result = subprocess.run(  # noqa: S602
                 gate, shell=True, capture_output=True, text=True, check=False, env=gate_env
@@ -110,8 +114,25 @@ def check(args: argparse.Namespace) -> int:
         print("All checks passed!")  # noqa: T201
         return 0
     finally:
+        home.cleanup()
         if had_trace and backup is not None and backup.exists():
             service._merge_trace_back(backup, trace)
+
+
+def gate_environment(base: Mapping[str, str], home: pathlib.Path) -> dict[str, str]:
+    """The environment every gate runs in: a dev-org home of the check's own.
+
+    The suite's log guard (LOG-R9) compares the log it sees before and after
+    the run. Run straight on the operator's machine, that was the live
+    loop's log, so a delivery writing it at the same time failed a clean
+    check (issue #1402). The gates now get config, state and log folders
+    under ``home``, a throwaway folder per run, so the guard watches only
+    what this run's tests could write, and two checks at once never share
+    one. The real-engine opt-in is dropped as before (t-GH-384).
+    """
+    env = {key: value for key, value in base.items() if key != _REAL_ENGINES_ENV}
+    env.update(forms.check_sandbox(home))
+    return env
 
 
 #: How many lines of a failed gate's output the check prints: enough for
