@@ -64,3 +64,17 @@ trace. A folder that is not a checkout is refused, and nothing changes:
 $ dev-org upgrade --checkout /nonexistent-hub
 dev-org upgrade: /nonexistent-hub is not a git checkout; nothing changed
 ```
+
+## Set up a hub on another machine
+
+`dev-org deploy <ssh-host> --repo <owner/name>` installs dev-org on that
+machine over SSH, writes the hub's config and folders under
+`~/dev-org-hub/<name>`, copies the GitHub App key, and starts the loop as a
+user service that comes back after the machine restarts. Run it again on a
+machine that already has the hub and it upgrades the hub in place, keeping its
+config and trace. Without a machine it says how to call it, and does nothing:
+
+```console
+$ dev-org deploy
+dev-org deploy: give the machine and the project: dev-org deploy <ssh-host> --repo <owner/name>
+```
