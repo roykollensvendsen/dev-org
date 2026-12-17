@@ -1162,14 +1162,13 @@ run_pin_trial() {
 #: Grow and restart the delivery loop: if it is not running, start it (never
 #: over a live delivery); otherwise restart it on a code advance, and kill and
 #: restart a genuinely stuck one (silent-past-the-bound with no live session).
-#: Everything here is the watch's own decision, separated from the gh/board
-#: reachability that precedes it in a round.
+#: A loop that refused a stale checkout gets the rig synced first (t-GH-1404).
+. "$SCRIPT_DIR/night-watch-stale-sync.sh" 2>/dev/null || stale_sync_before_start() { return 0; }
 ensure_loop_healthy() {
     if ! loop_running; then
         # Test hook: a --health test never starts the real loop.
         [ "${NIGHT_WATCH_NO_START:-0}" = "1" ] && return 0
-        start_loop_without_stepping_on_live_delivery
-        return
+        stale_sync_before_start && start_loop_without_stepping_on_live_delivery; return 0
     fi
     # Graceful restart when the rig code advanced past the running loop
     # (operator decision 2026-12-09): the request is boundary-graceful, so a
