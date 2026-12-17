@@ -13,6 +13,12 @@ from __future__ import annotations
 import importlib.util
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+import coverage
+
+if TYPE_CHECKING:
+    import pytest
 
 ROOT = Path(__file__).parent.parent
 WORKFLOW = (ROOT / ".github/workflows/checks.yml").read_text()
@@ -20,9 +26,9 @@ WORKFLOW = (ROOT / ".github/workflows/checks.yml").read_text()
 _spec = importlib.util.spec_from_file_location(  # scripts/ is not a package
     "ci_coverage", ROOT / "scripts" / "ci_coverage.py"
 )
-_ci_coverage = importlib.util.module_from_spec(_spec)
 assert _spec is not None
 assert _spec.loader is not None
+_ci_coverage = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_ci_coverage)
 
 
@@ -89,7 +95,7 @@ def test_the_criterion_scopes_to_the_code_path() -> None:
     assert "needs.changes.outputs.code == 'true'" in aggregate
 
 
-def test_the_finder_names_every_downloaded_group_file(tmp_path) -> None:
+def test_the_finder_names_every_downloaded_group_file(tmp_path: Path) -> None:
     """A recursive walk collects one data file per group in its own folder."""
     for group in ("coverage-1", "coverage-2"):
         (tmp_path / group).mkdir()
@@ -100,27 +106,60 @@ def test_the_finder_names_every_downloaded_group_file(tmp_path) -> None:
     assert [f.name for f in files] == [".coverage", ".coverage"]
 
 
-def test_the_split_reports_the_measured_before_and_after_time() -> None:
-    """Criterion 2's numbers, the PR's before and after, both come from the plan.
+def test_the_upload_asks_for_the_dot_file() -> None:
+    """The upload action skips dot files by default, and `.coverage` is one.
 
-    The suite's measured serial duration is the "before" (read from the
-    committed durations file); the target minutes per group turn it into the
-    split count, the "after". Together they are the two measured times a pull
-    request would cite to show the split made the gate faster — neither is
-    invented, both follow from the one measured file.
+    Without `include-hidden-files: true` every group uploads nothing and the
+    combine fails on every code change.
     """
-    groups_spec = importlib.util.spec_from_file_location("ci_groups", ROOT / "scripts" / "ci_groups.py")
-    assert groups_spec is not None
-    assert groups_spec.loader is not None
-    groups_module = importlib.util.module_from_spec(groups_spec)
-    groups_spec.loader.exec_module(groups_module)
+    assert "include-hidden-files: true" in _job("checks")
 
-    before = groups_module.load_total(ROOT / ".test_durations")
-    assert before is not None  # a measured serial total exists
-    assert before > 0
 
-    after_count = groups_module.group_count(before, target_min=3, max_groups=4)
-    assert 1 <= after_count <= 4  # the ceiling binds, and zero groups never happens
-    after_per_group = before / after_count  # each group takes a like share
-    if after_count > 1:
-        assert after_per_group < before  # the split makes each job quicker than serial
+def _measure(data_file: Path, source: Path, call: str) -> None:
+    """Run one call of a tiny module under coverage, like one group's share."""
+    cov = coverage.Coverage(data_file=str(data_file), config_file=False, source=[str(source.parent)])
+    cov.start()
+    try:
+        spec = importlib.util.spec_from_file_location("half", source)
+        assert spec is not None
+        assert spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        getattr(module, call)()
+    finally:
+        cov.stop()
+        cov.save()
+
+
+def test_two_group_parts_combine_into_the_whole_figure(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Two groups that each run half the code combine into full coverage.
+
+    Each part alone covers half the functions; the combined report must count
+    both halves, which is exactly what a whole-suite run would have printed.
+    """
+    code = tmp_path / "src" / "half.py"
+    code.parent.mkdir()
+    code.write_text("def one():\n    return 1\n\n\ndef two():\n    return 2\n")
+    for group, call in (("coverage-1", "one"), ("coverage-2", "two")):
+        (tmp_path / "art" / group).mkdir(parents=True)
+        _measure(tmp_path / "art" / group / ".coverage", code, call)
+    config = tmp_path / "empty.toml"
+    config.write_text("")
+
+    files = _ci_coverage.coverage_data_files(tmp_path / "art")
+    total = _ci_coverage.combine_and_report(files, tmp_path / ".coverage", config)
+
+    assert len(files) == 2
+    assert total == 100.0
+    assert "TOTAL" in capsys.readouterr().out
+
+
+def test_no_uploaded_file_fails_the_combine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A run where no group uploaded coverage is a broken workflow, not a pass."""
+    monkeypatch.setenv("CI_COVERAGE_ARTIFACTS_DIR", str(tmp_path))
+    assert _ci_coverage.main() == 1
+    assert "::error::" in capsys.readouterr().out
