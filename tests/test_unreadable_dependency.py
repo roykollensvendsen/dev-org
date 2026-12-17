@@ -82,7 +82,7 @@ def _ready_check_issue(monkeypatch, closed: tuple[int, str]) -> BoardIssue:
         return _fake_gh([{"number": 7}], closed)(cmd, **kwargs)
 
     monkeypatch.setattr(ready_check_module, "_gh", lambda: "gh")
-    monkeypatch.setattr(ready_check_module.subprocess, "run", fake_run)
+    monkeypatch.setattr(ready_check_module.gh_auth.subprocess, "run", fake_run)
     issue = vars(ready_check_module)["_read_one_issue"]("owner/repo", "7")
     assert issue is not None
     return issue

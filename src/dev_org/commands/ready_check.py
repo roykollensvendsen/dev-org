@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 from typing import TYPE_CHECKING
 
+from dev_org import gh_auth
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable
 from dev_org.core import split as _split
 from dev_org.core.board import (
@@ -35,12 +35,9 @@ def _gh() -> str:
 
 def _open_numbers(gh: str, repo: str) -> list[dict[str, object]]:
     """Every open issue number on the board (for dependency resolution)."""
-    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
+    probe = gh_auth.run_gh(
         [gh, "issue", "list", "-R", repo, "--state", "open", "--limit", "500", "--json", "number"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
+        repo=repo,
     )
     if probe.returncode != 0:
         return []
@@ -59,12 +56,9 @@ def _read_one_issue(repo: str, number: str) -> BoardIssue | None:
     so the caller can report that plainly.
     """
     gh = _gh()
-    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
+    probe = gh_auth.run_gh(
         [gh, "issue", "view", number, "-R", repo, "--json", "number,title,labels,body,state"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
+        repo=repo,
     )
     if probe.returncode != 0:
         return None
@@ -77,7 +71,7 @@ def _read_one_issue(repo: str, number: str) -> BoardIssue | None:
         title=str(raw.get("title") or number),
         labels=labels,
         has_open_pr=bool(
-            subprocess.run(  # noqa: S603 - gh with our own arguments
+            gh_auth.run_gh(
                 [
                     gh,
                     "pr",
@@ -89,10 +83,7 @@ def _read_one_issue(repo: str, number: str) -> BoardIssue | None:
                     "--head",
                     f"devorg-t-GH-{raw.get('number')}-fix",
                 ],
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=30,
+                repo=repo,
             ).stdout.strip()
         ),
         body=body,
@@ -129,7 +120,7 @@ def _closed_issue_states(
     needed = depends_on - open_numbers
     if not needed:
         return {}
-    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
+    probe = gh_auth.run_gh(
         [
             gh,
             "issue",
@@ -143,10 +134,7 @@ def _closed_issue_states(
             "--json",
             "number,stateReason",
         ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
+        repo=repo,
     )
     if probe.returncode != 0:
         return {}
@@ -234,7 +222,7 @@ def _read_peers(repo: str, number: str) -> list[BoardIssue]:
     cannot be read is skipped, never guessed.
     """
     gh = _gh()
-    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
+    probe = gh_auth.run_gh(
         [
             gh,
             "issue",
@@ -248,10 +236,7 @@ def _read_peers(repo: str, number: str) -> list[BoardIssue]:
             "--json",
             "number,title,labels,body",
         ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
+        repo=repo,
     )
     if probe.returncode != 0:
         return []

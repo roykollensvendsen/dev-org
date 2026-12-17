@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import psycopg
 
-from dev_org import cli_shell, hub_facts, hub_log, hub_repo, issued_tokens, settings
+from dev_org import cli_shell, gh_auth, hub_facts, hub_log, hub_repo, issued_tokens, settings
 from dev_org import loop_control as _loop_control
 from dev_org.agents import registry as engine_registry
 from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
@@ -1382,13 +1382,8 @@ def _branch_has_pr(branch: str) -> bool:
     gh = shutil.which("gh")
     if gh is None:
         return True  # no way to check: do not discard anything
-    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
-        [gh, "pr", "list", "-R", hub_repo.hub_repository(), "--head", branch, "--json", "number"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
+    repo = hub_repo.hub_repository()
+    probe = gh_auth.run_gh([gh, "pr", "list", "-R", repo, "--head", branch, "--json", "number"], repo=repo)
     return bool(probe.stdout.strip() and probe.stdout.strip() != "[]")
 
 
@@ -1895,13 +1890,7 @@ def _ensure_loop_labels(repo: str) -> tuple[str, ...]:
     if repo.startswith("local:"):
         return ()
     gh = _gh()
-    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
-        [gh, "label", "list", "-R", repo, "--limit", "200", "--json", "name"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
+    probe = gh_auth.run_gh([gh, "label", "list", "-R", repo, "--limit", "200", "--json", "name"], repo=repo)
     if probe.returncode != 0:
         return ()
     try:
@@ -1911,13 +1900,7 @@ def _ensure_loop_labels(repo: str) -> tuple[str, ...]:
     existing = {str(item.get("name")) for item in listed if isinstance(item, dict) and item.get("name")}
 
     def create(name: str, description: str) -> None:
-        subprocess.run(  # noqa: S603 - gh with our own arguments
-            [gh, "label", "create", name, "-R", repo, "--description", description],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
-        )
+        gh_auth.run_gh([gh, "label", "create", name, "-R", repo, "--description", description], repo=repo)
 
     return ensure_labels(existing, create)
 
@@ -1935,10 +1918,11 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
     if repo.startswith("local:"):
         return _fetch_local_issues(repo.removeprefix("local:"))
     gh = _gh()
-    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
-        # --limit 500: gh defaults to the 30 newest open issues, so with more
-        # than 30 open issues the oldest (the highest-priority, created first)
-        # are invisible to the loop (HANDOVER §0.3, issue #254).
+    # --limit 500: gh defaults to the 30 newest open issues, so with more
+    # than 30 open issues the oldest (the highest-priority, created first)
+    # are invisible to the loop (HANDOVER §0.3, issue #254). The call runs as
+    # the app, so a hub with no gh login reads the board too (issue #1335).
+    probe = gh_auth.run_gh(
         [
             gh,
             "issue",
@@ -1952,10 +1936,7 @@ def _fetch_open_issues(repo: str) -> list[BoardIssue]:
             "--json",
             "number,title,labels,body",
         ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
+        repo=repo,
     )
     if probe.returncode != 0:
         message = f"dev-org work: cannot read the board: {probe.stderr.strip()[-200:]}"
@@ -2000,7 +1981,7 @@ def _open_prs(gh: str, repo: str) -> list[dict[str, object]]:
     effort: a failed read or unparsable answer yields no pull requests, so
     the flag reads false and the command the board backs never crashes.
     """
-    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
+    probe = gh_auth.run_gh(
         [
             gh,
             "pr",
@@ -2014,10 +1995,7 @@ def _open_prs(gh: str, repo: str) -> list[dict[str, object]]:
             "--json",
             "number,headRefName,body,isDraft,labels",
         ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
+        repo=repo,
     )
     if probe.returncode != 0:
         return []
@@ -2039,7 +2017,7 @@ def _closed_dependency_states(gh: str, repo: str, numbers: set[str]) -> dict[str
     """
     if not numbers:
         return {}
-    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
+    probe = gh_auth.run_gh(
         [
             gh,
             "issue",
@@ -2053,10 +2031,7 @@ def _closed_dependency_states(gh: str, repo: str, numbers: set[str]) -> dict[str
             "--json",
             "number,stateReason",
         ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
+        repo=repo,
     )
     if probe.returncode != 0:
         return {}
