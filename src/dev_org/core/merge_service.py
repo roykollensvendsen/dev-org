@@ -17,6 +17,8 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from dev_org.core.conflict_resolve import hand_on
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -35,6 +37,7 @@ class ArmEvery:
 
     if TYPE_CHECKING:
         state: MergeState
+        gateway: object
 
         def _merge_status(self, pr: PullRequest) -> MergeStatus | None: ...
         def _shadow_round(self, pr: PullRequest, decision: MergeDecision) -> MergeDecision: ...
@@ -47,7 +50,7 @@ class ArmEvery:
             decisions: Sequence[tuple[PullRequest, MergeDecision]],
             stuck: set[str],
             passed_over: list[str],
-            refused: set[str],
+            refused: Mapping[str, str],
         ) -> MergeDecision: ...
 
     def _arm_every(
@@ -67,7 +70,7 @@ class ArmEvery:
         """
         waiting, stuck, merged_since = in_flight
         passed_over: list[str] = []
-        refused: set[str] = set()
+        refused: dict[str, str] = {}
         armed: list[tuple[PullRequest, MergeDecision]] = []
         for pr, decision in decisions:
             if pr.number in stuck:
@@ -85,7 +88,7 @@ class ArmEvery:
             if (merged_since or behind) and not self._rebase(pr):
                 message = f"PR #{pr.number} could not be updated on main; passed over for the next PR"
                 self._record("merge.rebase_blocked", {"pr": pr.number}, message)
-                refused.add(pr.number)
+                refused[pr.number] = hand_on(self.gateway, pr.number, self._record)
                 continue
             self._arm_one(pr, decision)
             armed.append((pr, decision))
@@ -115,7 +118,7 @@ def _pass_message(
     in_flight: str,
     armed: Sequence[tuple[PullRequest, MergeDecision]],
     passed_over: Sequence[str],
-    refused: set[str],
+    refused: Mapping[str, str],
 ) -> str:
     """The pass's one message: each PR armed, each passed over, each not updated, with why."""
     parts = [in_flight] if in_flight else []
@@ -123,5 +126,10 @@ def _pass_message(
     message = "; ".join(parts)
     message += "; passed over " + "; ".join(passed_over) if passed_over else ""
     if refused:
-        message += "; could not update " + ", ".join(f"#{number}" for number in sorted(refused))
+        message += "; " + handed_text(refused)
     return message
+
+
+def handed_text(refused: Mapping[str, str]) -> str:
+    """Name each PR the pass could not update and the step it went to."""
+    return "; ".join(f"#{number} not updated, handed to {refused[number]}" for number in sorted(refused))
