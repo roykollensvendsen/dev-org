@@ -133,12 +133,12 @@ DEFAULT_INTERVAL_S = 60
 DEFAULT_TICK_S = 5
 
 #: The failure reasons a retry can pass on the next try (t-GH-752): the
-#: engine's channel closed, the attempt ran out of time, or the engine made
-#: no change. A failure carrying any other (or no) reason is permanent for
+#: engine's channel closed, the attempt ran out of time, the engine made no
+#: change, or the push failed (issue #1359). A failure carrying any other (or no) reason is permanent for
 #: this run and is never re-picked here; :data:`DETERMINISTIC_FAILURE_REASONS`
 #: park with a named ``loop.parked`` at once (t-GH-753), and the rest stay
 #: parked in ``_started`` with no park event, exactly as before.
-TRANSIENT_FAILURE_REASONS = frozenset({"engine_closed", "timeout", "no_change"})
+TRANSIENT_FAILURE_REASONS = frozenset({"engine_closed", "timeout", "no_change", "push_failed"})
 
 #: The failure reasons a retry would only repeat (t-GH-753): a commit
 #: message the message rules refuse, a result that cannot be verified, or an
