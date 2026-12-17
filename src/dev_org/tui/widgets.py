@@ -96,6 +96,10 @@ class Base(Screen):
         self.query_one("#top", Static).update(t)
         self.query_one("#strip", Static).update(self.strip(w))
         self.update_body(w)
+        self.show_command(w)
+
+    def show_command(self, w: int) -> None:
+        """Show the command line that prints what this screen shows."""
         c = Text(" = ", style="grey50")
         c.append(self.command, style="grey70")
         c.append("   (the same as text, --json, or the MCP tool)", style="grey35") if w >= 110 else None
