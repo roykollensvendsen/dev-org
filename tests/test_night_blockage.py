@@ -61,6 +61,10 @@ def run_check(tmp_path: pathlib.Path, env_extra: dict[str, str]) -> subprocess.C
     # the rig) hid an aborted worktree, so the check wrongly declared healthy
     # and failed only in a parallel shuffled run (t-GH-836).
     env.setdefault("LIVE_ISSUE_TAGS", "")
+    # Nor on the machine's own disk: with under 5 GB free on /home every test
+    # that expected a healthy state saw "disk nearly full" instead. A test
+    # about the disk pins its own value, which wins over this default.
+    env.setdefault("BLOCKED_DISK_FREE_BYTES", str(100 * 1024**3))
     return subprocess.run(
         ["bash", str(SCRIPT)],
         env=env,
