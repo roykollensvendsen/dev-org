@@ -46,7 +46,7 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
-from dev_org.core import keep, merge_pass, tmux_ending
+from dev_org.core import keep, merge_pass, review_retry, tmux_ending
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core import split as _split
 from dev_org.core.board import (
@@ -808,9 +808,8 @@ def _loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
             paths = adapter.pr_files(pr=number)
         except Exception:  # noqa: BLE001 - an unreadable diff cannot raise the class
             paths = []
-        # ``**raw`` carries the labels into the merge decision's mapping so
-        # its own label gates (risk fallback, needs:human) see them; this
-        # snapshot only adds the enriched review and protection facts.
+        # ``**raw`` carries the labels into the merge decision's mapping for its label gates (risk,
+        # needs:human); this snapshot adds the review facts and protection, and who reviewed a stale head.
         review_present = False
         approvals = 0
         blocking = 0
@@ -831,6 +830,7 @@ def _loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
                 "review_present": review_present,
                 "approvals": approvals,
                 "blocking_findings": blocking,
+                "stale_reviewers": review_retry.stale_reviewers(reviews, head_sha=raw.get("head_sha")),
                 "required_checks": bool(protection.get("required_checks")),
                 "strict_up_to_date": bool(protection.get("strict")),
             }

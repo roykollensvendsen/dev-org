@@ -20,12 +20,15 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Mapping
 
     from dev_org.core.board import BoardIssue
 
 #: The heading the review's text is put under in the retry's brief.
 REVIEW_HEADING = "## Review to answer"
+
+#: Review states that decide; a plain comment leaves the earlier decision standing.
+_DECIDING = frozenset({"APPROVED", "CHANGES_REQUESTED", "DISMISSED"})
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,28 @@ def changes_requested(*, draft: bool, reviews: Iterable[Review], last_push_at: s
         return None
     asked = [r for r in reviews if r.state.upper() == "CHANGES_REQUESTED" and r.submitted_at > last_push_at]
     return max(asked, key=lambda review: review.submitted_at, default=None)
+
+
+def stale_reviewers(reviews: Iterable[Mapping[str, object]], *, head_sha: object) -> tuple[str, ...]:
+    """Who still blocks a PR with a "changes requested" review an older commit answered.
+
+    A reviewer counts when their latest deciding review asks for changes on
+    a commit other than the head: a push came after it (issue #1333). The
+    reviews come in the order GitHub gives, oldest first.
+    """
+    head = str(head_sha or "")
+    latest: dict[str, Mapping[str, object]] = {}
+    for review in reviews:
+        author = str(review.get("user") or review.get("author") or "")
+        if author and str(review.get("state") or "").upper() in _DECIDING:
+            latest[author] = review
+    return tuple(
+        author
+        for author, review in latest.items()
+        if str(review.get("state") or "").upper() == "CHANGES_REQUESTED"
+        and head
+        and str(review.get("commit_id") or "") not in {"", head}
+    )
 
 
 def with_review(issue: BoardIssue, sent: SentBack) -> BoardIssue:
