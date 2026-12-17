@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from dev_org.state import pg_graph
+from dev_org.state import pg_graph, pg_migrations
 from dev_org.state.models import (
     Attempt,
     CiWaitCondition,
@@ -180,6 +180,7 @@ class PostgresStore:
                 """
             )
             pg_graph.ensure_graph_table(cur)  # the backlog's dependency graph (issue #1249)
+            pg_migrations.ensure_version_table(cur)  # baseline only; later steps run on request (issue #291)
         self.conn.commit()
 
     # -- append-only guarantee ---------------------------------------------
