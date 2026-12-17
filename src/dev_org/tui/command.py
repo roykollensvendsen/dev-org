@@ -8,7 +8,6 @@ It lives in the view's own folder (ADR-DEV-036); :mod:`dev_org.commands.top` onl
 
 from __future__ import annotations
 
-import json
 import platform
 import shutil
 import sys
@@ -21,7 +20,7 @@ from dev_org import cli_shell, cli_view
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
 from dev_org.state import forms
-from dev_org.tui import app, model, real_world
+from dev_org.tui import app, model, real_world, trace_tail
 from dev_org.tui.top import DevOrgTop
 
 if TYPE_CHECKING:
@@ -76,26 +75,17 @@ def read_health() -> dict[str, object]:
     return cli_view.view_document("health", read_at=now, body={"hub": {}, "machines": [machine]})
 
 
-def read_trace(path: Path) -> list[dict[str, object]]:
-    """Every readable event of the loop's trace; an unreadable line is skipped."""
-    if not path.is_file():
-        return []
-    records: list[dict[str, object]] = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(record, dict):
-            records.append(record)
-    return records
-
-
-def live_world(trace: Path | None = None) -> World:
-    """The moved screens' world, read from the trace the loop writes (issue #1239)."""
-    records = read_trace(trace or forms.config_dir() / "follow.jsonl")
+def world_from(tail: trace_tail.TraceTail, now: datetime | None = None) -> World:
+    """The moved screens' world from what a trace tail has read so far, plus its new lines."""
+    moment = now or datetime.now().astimezone()
+    records = tail.read(moment)
     lanes = len(real_world.running(records))
-    return model.real_world(records, now=datetime.now().astimezone(), lanes=lanes)
+    return model.real_world(records, now=moment, lanes=lanes)
+
+
+def live_world(trace: Path | None = None, now: datetime | None = None) -> World:
+    """The moved screens' world, read from the trace the loop writes (issue #1239)."""
+    return world_from(trace_tail.TraceTail(trace or forms.config_dir() / "follow.jsonl"), now)
 
 
 def top(args: argparse.Namespace) -> int:
@@ -113,5 +103,7 @@ def top(args: argparse.Namespace) -> int:
         for line in app.draw(model.Top(status=status, places=places, health=read_health()), pen):
             cli_shell.result(line)
         return 0
-    DevOrgTop(live_world(), refresh=live_world).run()
+    # One tail lives as long as the view, so each refresh reads only new lines (issue #1339).
+    tail = trace_tail.TraceTail(forms.config_dir() / "follow.jsonl")
+    DevOrgTop(world_from(tail), refresh=lambda: world_from(tail)).run()
     return 0
