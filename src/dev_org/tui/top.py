@@ -85,6 +85,9 @@ class DevOrgTop(App):
     def on_mount(self) -> None:
         self.push_screen(OrgScreen())
         self.timer = self.set_interval(2.0, self.tick)
+        if self.refresh_world is not None:
+            # Read the real world at once, after the first draw, not two seconds later (issue #1391).
+            self.call_after_refresh(self.tick)
 
     def tick(self) -> None:
         if self.refresh_world is not None:
