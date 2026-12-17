@@ -1,7 +1,7 @@
 ---
 name: dev-org-backlog
 description: Manage dev-org's backlog and epics as board-authoritative work: break epics into concrete issues on the board, keep an epic open until its children are closed, and never restate the plan as a parallel task list in the repository. Use when splitting an epic, closing an issue that another issue names as its epic, or writing any plan that describes future issues. Read this before implementing any change that crosses a layer or touches how the rig operates: it is the automatic plan-first step, not a step the operator has to ask for.
-last_reviewed: 2026-12-04 (backlog breakdown run; the over-big issue checklist)
+last_reviewed: 2026-12-17 (grooming a stuck backlog: the rules applied by hand on 16 and 17 December)
 ---
 
 # Backlog and epic management in dev-org
@@ -100,6 +100,73 @@ the run that split eight surfaces into 46 slices.
 The full run — rule extraction, grouping, creation, verification —
 is recorded in the hand-off runbook `issue-splitting.md`; read it
 when a breakdown is larger than one surface.
+
+## Grooming a stuck backlog
+
+When the loop has free lanes and no eligible issue, read its skip reasons
+(`loop.skipped` in the trace, or `dev-org board`) and work the board in this
+order. These are the rules a supervisor and a grooming agent applied by hand
+on 16 and 17 December 2026, when 28 of 81 open issues carried `ready` but
+almost none could be picked.
+
+**What makes an issue pickable.** Every rule below exists because the loop
+skipped an issue for it:
+
+- A title of at most 60 characters. Count it before creating the issue: a
+  61-character title gets `needs:split` from the split pass, and the loop
+  skips it.
+- Four sections: `## Why`, `## Acceptance criteria`, `## Expected files`,
+  and `## Depends on`, with `- nothing` when there is no dependency.
+- At most 3 criteria, written as `- [ ] N.` lines.
+- Each criterion is provable by a named test. A criterion that only adds
+  text to a document gets a test that asserts the text is in the file.
+- At most 8 expected files, each checked on main
+  (`git cat-file -e origin/main:<path>`) or a new test file.
+- Exactly one `type:` label, one `prio:` label, and `ready`.
+
+**Old issues.**
+
+- Close an issue as done when the code its criteria name is on main and a
+  test covers it. Find it with `git grep` on main and the merged PRs. The
+  comment names the commit or PR.
+- Close it as superseded when a later rule or module meets the same need
+  another way, and name what replaced it.
+- Otherwise rewrite it. Keep only the criteria main still lacks, and say in
+  the Why what is already done. A criterion no delivery may meet, such as an
+  edit to the changelog, goes under "Out of scope" with the reason.
+- A Why says what the user loses today and how it behaves now. Name the file
+  or function, found on main.
+
+**Splitting.**
+
+- Cut along layers in dependency order: core model, then storage, then views.
+- List the parts already on main in the parent's `## Split into`; do not
+  slice them again.
+- Leave a part that waits on an owner choice unsliced, and name it in the
+  parent.
+- Take `ready` and `needs:split` off the parent once its slices exist.
+- Before removing a stale `needs:split`, recount the three causes the split
+  pass uses: more than 3 criteria, more than 8 files, or a title over 60
+  characters. Remove the label only when none applies.
+
+**Diagnosis reports.**
+
+- Check each cause against main and the issues, open and closed.
+- Close it when a commit or closed issue covers it, and name them.
+- Fold it into an existing issue when the fix is the same.
+- File a new delivery only when main still lacks the fix, for example when a
+  hook has no caller.
+- A diagnosis that has been split becomes the parent, with `type:epic`.
+
+**An issue that keeps failing.** Read the verdict lines before blaming the
+size of the issue. On 17 December, #274 and #291 failed nine and five times
+on "not found" for tests that were only skipped on this machine. A split
+would not have helped; the fix was in the verdict (#1289).
+
+**Owner or supervisor.** A question goes to the owner only when it is about
+how the owner uses or sees dev-org, money beyond a cap already decided, or
+outside machines and hardware. Criteria, splitting, order and engineering
+are the supervisor's to decide. Ask the owner one question at a time.
 
 ## Keeping an epic open
 
