@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from dev_org.core.dependency_graph import DependencyGraph
 from dev_org.core.labels import READY_LABEL
 
 if TYPE_CHECKING:
@@ -261,22 +262,8 @@ def _coverage_errors(numbers: Iterable[Any], universe: Iterable[Any], *, what: s
 
 def _has_cycle(parts: Sequence[SplitPart]) -> bool:
     """Whether following depends_on_parts leads back to its own part."""
-    graph = {part.part: part.depends_on_parts for part in parts}
-    visiting: set[int] = set()
-    visited: set[int] = set()
-
-    def visit(node: int) -> bool:
-        if node in visited:
-            return False
-        if node in visiting:
-            return True
-        visiting.add(node)
-        found = any(visit(neighbour) for neighbour in graph.get(node, ()))
-        visiting.discard(node)
-        visited.add(node)
-        return found
-
-    return any(visit(part.part) for part in parts)
+    graph = DependencyGraph.from_edges({part.part: part.depends_on_parts for part in parts})
+    return graph.find_circle() is not None
 
 
 def validate_proposal(  # noqa: C901, PLR0912, PLR0913 - walks every part and field against BOARD-R29; one reader for review
