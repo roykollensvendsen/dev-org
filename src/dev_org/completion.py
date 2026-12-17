@@ -92,6 +92,7 @@ COMMAND_HELP: dict[str, str] = {
     "tmux": "render the ongoing deliveries as a colour-coded tmux group",
     "transcript": "what the engine said and did",
     "update": "upgrade OpenCode while dev-org is stopped, then verify its version",
+    "upgrade": "move the hub's own dev-org checkout to the newest main and sync it",
     "work": "pick the next clear issue from the board and deliver it",
     "workload": "show workload by role and by agent from the durable log",
 }
@@ -501,6 +502,9 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             action="store_true",
         ),
     ),
+    "upgrade": (
+        Option(("--checkout",), "the checkout to upgrade (default: the one this program runs from)"),
+    ),
     "work": (
         _REPO,
         _NODE,
@@ -518,6 +522,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(
             ("--max-cycles",),
             "stop the loop after this many cycles (default: run until interrupted)",
+        ),
+        Option(
+            ("--upgrade-every",),
+            "with --loop: bring the hub code up to date this often while idle, such as 1h",
+            default=None,
         ),
         Option(
             ("--max-concurrent",),

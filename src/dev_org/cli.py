@@ -72,6 +72,7 @@ from dev_org.commands import tmux as _tmux
 from dev_org.commands import top as _top
 from dev_org.commands import transcript as _transcript
 from dev_org.commands import update as _update
+from dev_org.commands import upgrade as _upgrade
 from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
 from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
@@ -137,6 +138,7 @@ COMMANDS: tuple[str, ...] = (
     "tmux",
     "transcript",
     "update",
+    "upgrade",
     "work",
     "workload",
 )
@@ -196,6 +198,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "tmux": _tmux.tmux,
     "transcript": _transcript.transcript,
     "update": _update.update,
+    "upgrade": _upgrade.upgrade,
     "work": _work.work,
     "workload": _workload.workload,
 }
