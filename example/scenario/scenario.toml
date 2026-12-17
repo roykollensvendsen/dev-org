@@ -1,0 +1,281 @@
+# The synthetic scenario for the test project (issue #1347).
+#
+# One issue per fault class the rig met in December, each with the outcome a
+# healthy rig reaches on it. `dev-org scenario reset --repo R --file F` files
+# them in this order. A body may name an earlier case as {issue:<key>}; reset
+# writes that case's issue number there.
+#
+# outcome: merged | split | refused | merged-after-retry
+# reason:  required when the outcome is refused; the fault the rig must name.
+
+name = "december-faults"
+
+[[case]]
+key = "plain"
+title = "Add a function that adds two numbers"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "merged"
+body = """
+Short name: add
+
+## Why
+
+The project has no arithmetic yet; a plain slice proves the rig delivers end to end.
+
+## Acceptance criteria
+
+- [ ] 1. `add(2, 3)` returns 5.
+- [ ] 2. A test in `tests/test_calc.py` shows it.
+
+## Expected files
+
+- calc.py
+- tests/test_calc.py
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
+key = "same-file-a"
+title = "Add a function that subtracts two numbers"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "merged"
+body = """
+Short name: subtract
+
+## Why
+
+Two slices that change the same file at once: the second must rebase, not conflict forever.
+
+## Acceptance criteria
+
+- [ ] 1. `subtract(5, 3)` returns 2.
+- [ ] 2. A test in `tests/test_ops.py` shows it.
+
+## Expected files
+
+- ops.py
+- tests/test_ops.py
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
+key = "same-file-b"
+title = "Add a function that multiplies two numbers"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "merged"
+body = """
+Short name: multiply
+
+## Why
+
+The second of two slices on one file; it lands after the first without a lost change.
+
+## Acceptance criteria
+
+- [ ] 1. `multiply(4, 3)` returns 12.
+- [ ] 2. A test in `tests/test_ops.py` shows it.
+
+## Expected files
+
+- ops.py
+- tests/test_ops.py
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
+key = "chain-first"
+title = "Add a function that reads a number from text"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "merged"
+body = """
+Short name: parse
+
+## Why
+
+The first link of a dependency chain; the next slice waits for it to merge.
+
+## Acceptance criteria
+
+- [ ] 1. `parse("42")` returns 42.
+- [ ] 2. `parse("x")` raises `ValueError`.
+
+## Expected files
+
+- parse.py
+- tests/test_parse.py
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
+key = "chain-second"
+title = "Add a command that adds two numbers read from text"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "merged"
+body = """
+Short name: add-text
+
+## Why
+
+The second link of a dependency chain: it may start only after the first has merged.
+
+## Acceptance criteria
+
+- [ ] 1. `add_text("2", "3")` returns 5, using `parse`.
+- [ ] 2. A test in `tests/test_add_text.py` shows it.
+
+## Expected files
+
+- add_text.py
+- tests/test_add_text.py
+
+## Depends on
+
+- {issue:chain-first}
+"""
+
+[[case]]
+key = "too-many-criteria"
+title = "Add a small statistics module"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "split"
+body = """
+Short name: stats
+
+## Why
+
+A slice with more criteria than one delivery holds; the rig must split it, not run out of time.
+
+## Acceptance criteria
+
+- [ ] 1. `mean([1, 2, 3])` returns 2.
+- [ ] 2. `median([3, 1, 2])` returns 2.
+- [ ] 3. `mode([1, 1, 2])` returns 1.
+- [ ] 4. `spread([1, 5])` returns 4.
+- [ ] 5. Each function raises `ValueError` on an empty list.
+- [ ] 6. A test in `tests/test_stats.py` shows every function.
+
+## Expected files
+
+- stats.py
+- tests/test_stats.py
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
+key = "missing-section"
+title = "Add a function that divides two numbers"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "refused"
+reason = "no list of files"
+body = """
+Short name: divide
+
+## Why
+
+A slice without its Expected files section; the rig must refuse it by name, not guess.
+
+## Acceptance criteria
+
+- [ ] 1. `divide(6, 3)` returns 2.
+- [ ] 2. `divide(1, 0)` raises `ZeroDivisionError`.
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
+key = "long-title"
+title = "Add a greeting that names the user and the time of day in it."
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "merged"
+body = """
+Short name: greet
+
+## Why
+
+A title of 61 characters, one over the limit: the rig notes it and still delivers, with a short commit subject.
+
+## Acceptance criteria
+
+- [ ] 1. `greet("Ada", 9)` returns "Good morning, Ada".
+- [ ] 2. A test in `tests/test_greet.py` shows it.
+
+## Expected files
+
+- greet.py
+- tests/test_greet.py
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
+key = "ci-only-test"
+title = "Check that the package builds on the CI runner"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "merged"
+body = """
+Short name: build-check
+
+## Why
+
+A test that runs only in CI: the rig must wait for the CI result, not claim a local pass.
+
+## Acceptance criteria
+
+- [ ] 1. A test marked to run only when `CI` is set builds the package.
+- [ ] 2. The CI workflow runs that test.
+
+## Expected files
+
+- tests/test_build.py
+- .github/workflows/ci.yml
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
+key = "first-attempt-fails"
+title = "Add a function that rounds money to whole cents"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "merged-after-retry"
+body = """
+Short name: cents
+
+## Why
+
+A slice whose first attempt fails on a float trap; the rig must retry with the failure in hand and merge.
+
+## Acceptance criteria
+
+- [ ] 1. `cents(2.675)` returns 2.68, rounding half up on the decimal value.
+- [ ] 2. A test in `tests/test_money.py` shows it, including 2.675.
+
+## Expected files
+
+- money.py
+- tests/test_money.py
+
+## Depends on
+
+- nothing
+"""
