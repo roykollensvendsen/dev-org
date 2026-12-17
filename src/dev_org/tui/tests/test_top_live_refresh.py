@@ -13,7 +13,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.tui import command, model
+from dev_org.tui import command, model, real_world
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.trace_tail import TraceTail
 
@@ -36,7 +36,7 @@ def _line(when: datetime, kind: str = "work.edited", ext: str = "GH-5") -> str:
 def _write_big(path: pathlib.Path, lines: int) -> None:
     old = NOW - timedelta(days=10)
     body = [_line(old + timedelta(seconds=n)) for n in range(lines - 1000)]
-    body.append(_line(old, "delivery.started", "GH-77"))
+    body.append(_line(NOW - timedelta(hours=2), "delivery.started", "GH-77"))
     body += [_line(NOW - timedelta(minutes=n % 600)) for n in range(999)]
     path.write_text("\n".join(body) + "\n", encoding="utf-8")
 
@@ -59,15 +59,18 @@ def test_only_todays_records_and_running_deliveries_are_kept(tmp_path: pathlib.P
     trace = tmp_path / "follow.jsonl"
     old = NOW - timedelta(days=2)
     lines = [
-        _line(old, "delivery.started", "GH-1"),
+        _line(NOW - timedelta(hours=3), "delivery.started", "GH-1"),
         _line(old, "delivery.started", "GH-2"),
+        _line(old, "delivery.started", "GH-6"),
         _line(old, "work.edited", "GH-3"),
         _line(NOW - timedelta(hours=1), "delivery.ended", "GH-2"),
         _line(NOW - timedelta(hours=1), "work.edited", "GH-4"),
     ]
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     world = command.live_world(trace, now=NOW)
-    assert [s.issue for s in world.sessions] == [1], "the delivery still running is kept from an older day"
+    assert [s.issue for s in world.sessions] == [1], (
+        "a delivery still running is kept; a start days old with no end is not"
+    )
     kept = TraceTail(trace).read(NOW)
     assert len(kept) == 3
 
@@ -126,3 +129,45 @@ def test_tab_changes_the_screen_while_a_slow_refresh_runs() -> None:
         assert asyncio.run(run()) < 0.2
     finally:
         release.set()
+
+
+def test_a_start_from_days_ago_with_no_end_is_not_a_running_delivery(tmp_path: pathlib.Path) -> None:
+    """A delivery start leaked into the trace days ago never shows as busy (owner, 17 December)."""
+    trace = tmp_path / "follow.jsonl"
+    now = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
+    lines = [
+        {
+            "event_type": "delivery.started",
+            "occurred_at": "2026-12-05T06:37:34+00:00",
+            "payload": {"external_id": "1"},
+        },
+        {
+            "event_type": "delivery.started",
+            "occurred_at": "2026-12-17T09:00:00+00:00",
+            "payload": {"external_id": "GH-77"},
+        },
+    ]
+    trace.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+
+    records = TraceTail(trace).read(now)
+
+    assert sorted(real_world.running(records)) == [77]
+
+
+def test_the_loops_own_pick_is_a_running_delivery_until_it_is_delivered(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The loop's trace starts a delivery with loop.picked, not delivery.started (17 December)."""
+    trace = tmp_path / "follow.jsonl"
+    lines = [
+        _line(NOW - timedelta(minutes=30), "loop.picked", "1350"),
+        _line(NOW - timedelta(minutes=20), "loop.picked", "1351"),
+        _line(NOW - timedelta(minutes=5), "loop.delivered", "1350"),
+        _line(NOW - timedelta(minutes=10), "loop.picked", "1352"),
+        _line(NOW - timedelta(minutes=2), "delivery.ended", "GH-1352"),
+    ]
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    records = TraceTail(trace).read(NOW)
+
+    assert sorted(real_world.running(records)) == [1351]

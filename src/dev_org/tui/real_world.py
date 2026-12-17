@@ -39,6 +39,13 @@ def _payload(record: dict[str, object]) -> dict[str, object]:
     return payload if isinstance(payload, dict) else {}
 
 
+#: The loop's trace marks a delivery's start with ``loop.picked``; ``delivery.started``
+#: is the event store's name for it, kept for traces that carry it.
+STARTS = ("loop.picked", "delivery.started")
+#: ``loop.delivered`` ends a delivery that stopped before ``delivery.ended`` was written.
+ENDS = ("delivery.ended", "loop.delivered")
+
+
 def running(records: list[dict[str, object]]) -> dict[int, dict[str, object]]:
     """The deliveries that started and have not ended, by issue number: the busy lanes."""
     open_: dict[int, dict[str, object]] = {}
@@ -46,9 +53,9 @@ def running(records: list[dict[str, object]]) -> dict[int, dict[str, object]]:
         number = issue_number(_payload(record).get("external_id"))
         if number is None:
             continue
-        if record.get("event_type") == "delivery.started":
+        if record.get("event_type") in STARTS:
             open_[number] = _payload(record)
-        elif record.get("event_type") == "delivery.ended":
+        elif record.get("event_type") in ENDS:
             open_.pop(number, None)
     return open_
 

@@ -20,6 +20,10 @@ if TYPE_CHECKING:
 
 Record = dict[str, object]
 
+#: A start older than this with no end is a lost or leaked record, not a busy lane:
+#: a delivery has 30 minutes, and an old loop finishing its work a few more.
+STALE_START = timedelta(hours=6)
+
 
 def _moment(record: Record) -> datetime | None:
     raw = record.get("occurred_at")
@@ -62,13 +66,13 @@ class TraceTail:
 
     def _keep(self, record: Record, midnight: datetime) -> None:
         kind = record.get("event_type")
-        if kind in ("delivery.started", "delivery.ended"):
+        if kind in real_world.STARTS or kind in real_world.ENDS:
             payload = record.get("payload")
             number = real_world.issue_number(
                 payload.get("external_id") if isinstance(payload, dict) else None
             )
             if number is not None:
-                if kind == "delivery.started":
+                if kind in real_world.STARTS:
                     self.open[number] = record
                 else:
                     self.open.pop(number, None)
@@ -98,7 +102,11 @@ class TraceTail:
             dates = _dates(midnight, now)
             for line in chunk[:end].splitlines():
                 # Most of a long trace is older days; only lines that may matter are parsed.
-                if b"delivery." not in line and not any(d in line for d in dates):
+                if (
+                    b"delivery." not in line
+                    and b"loop.picked" not in line
+                    and not any(d in line for d in dates)
+                ):
                     continue
                 try:
                     record = json.loads(line)
@@ -107,5 +115,10 @@ class TraceTail:
                 if isinstance(record, dict):
                     self._keep(record, midnight)
         today = {id(r) for r in self.today}
-        older = [r for r in self.open.values() if id(r) not in today]
+        since = now - STALE_START
+        older = [
+            r
+            for r in self.open.values()
+            if id(r) not in today and (m := _moment(r)) is not None and m >= since
+        ]
         return [*older, *self.today]
