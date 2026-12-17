@@ -195,6 +195,9 @@ def criterion_evidence(  # noqa: PLR0913 - each flag is one read the caller alre
     criterion, ``test_result`` is ``passed`` or ``failed`` when that test
     stands in the results, and ``test_changed`` says the branch changed a
     line inside it. The line shows the test's name, the part after ``::``.
+    A test the branch left alone that still passed in the local run stands
+    on main already and proves its criterion; one the run did not find is
+    "not found" (t-GH-1290).
 
     When the report names a file and a quoted phrase instead of a test, and
     ``read_file`` reads a file at the branch head, the file's text is the
@@ -220,10 +223,10 @@ def criterion_evidence(  # noqa: PLR0913 - each flag is one read the caller alre
         line = f"Not met: `{shown}` failed."
     elif (reason := skip_reason(test_result)) is not None:
         line = skipped_here_line(shown, reason)
-    elif not test_changed:
-        line = f"Not met: `{shown}` was not found."
     elif not local_checks_passed:
         line = f"Claimed: `{shown}` passed; the checks did not."
+    elif not test_changed:
+        line = f"Checked: `{shown}` passed (already on main)."
     else:
         line = f"Checked: `{shown}` passed."
     return CriterionEvidence(n=n, text=text, evidence=line)
