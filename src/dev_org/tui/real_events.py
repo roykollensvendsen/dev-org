@@ -105,13 +105,32 @@ def _when(record: dict[str, object]) -> datetime:
     return when if when.tzinfo else when.replace(tzinfo=UTC)
 
 
+def fold_skips(records: list[dict[str, object]]) -> list[dict[str, object]]:
+    """The records with each issue's ``loop.skipped`` kept only when its reason changes (issue #1338).
+
+    The loop writes a skip for every issue it passes over on every look, about
+    forty a minute, which would push the work rows off the screen.
+    """
+    last: dict[object, object] = {}
+    kept = []
+    for record in records:
+        if record.get("event_type") == "loop.skipped":
+            key = issue_of(record)
+            reason = _payload(record).get("reason")
+            if key in last and last[key] == reason:
+                continue
+            last[key] = reason
+        kept.append(record)
+    return kept
+
+
 def events(records: list[dict[str, object]], *, project: str, zone: tzinfo | None) -> list[Row]:
     """The newest shown events of the trace in time order, oldest first (issue #1331).
 
     The trace is written by several writers, so its lines are not always in
     time order; a stable sort keeps same-time events in the order written.
     """
-    ordered = sorted(records, key=_when)
+    ordered = fold_skips(sorted(records, key=_when))
     # Only the newest KEEP rows are shown, so format from the newest back and
     # stop there: a day's trace holds over ten thousand events (issue #1339).
     newest: list[Row] = []
