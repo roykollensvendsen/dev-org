@@ -2,6 +2,9 @@
 
 It offers the ``CaseWatch`` contract of ``dev_org.core.scenario_run``: an
 issue closed as completed counts as merged, one closed otherwise as refused.
+The step times come from the pull request that closed the issue: its first
+commit stands for the pick, its creation for the PR, the last finished check
+for green CI, and its merge for the merge.
 """
 
 from __future__ import annotations
@@ -9,9 +12,13 @@ from __future__ import annotations
 import json
 import shutil
 from datetime import datetime
+from typing import Any
 
 from dev_org.core.scenario_run import CaseObservation
 from dev_org.gh_auth import run_gh
+
+_ISSUE_FIELDS = "state,stateReason,closedAt,closedByPullRequestsReferences"
+_PR_FIELDS = "createdAt,mergedAt,commits,statusCheckRollup"
 
 
 def _stamp(value: object) -> float | None:
@@ -19,6 +26,18 @@ def _stamp(value: object) -> float | None:
     if not isinstance(value, str) or not value:
         return None
     return datetime.fromisoformat(value).timestamp()
+
+
+def _earliest(values: list[float | None]) -> float | None:
+    """The first of the known times, or None."""
+    known = [value for value in values if value is not None]
+    return min(known) if known else None
+
+
+def _latest(values: list[float | None]) -> float | None:
+    """The last of the known times, or None."""
+    known = [value for value in values if value is not None]
+    return max(known) if known else None
 
 
 class GhCaseWatch:
@@ -29,16 +48,33 @@ class GhCaseWatch:
         self._gh = shutil.which("gh") or "gh"
         self._repo = repo
 
-    def observe(self, number: str) -> CaseObservation:
-        """The issue's outcome; pending while it is open or ``gh`` cannot answer."""
-        fields = "state,stateReason,closedAt"
+    def _view(self, kind: str, number: str, fields: str) -> dict[str, Any] | None:
+        """One issue or PR as JSON, or None when ``gh`` cannot answer."""
         done = run_gh(
-            [self._gh, "issue", "view", number, "--repo", self._repo, "--json", fields], repo=self._repo
+            [self._gh, kind, "view", number, "--repo", self._repo, "--json", fields], repo=self._repo
         )
         if done.returncode != 0:
-            return CaseObservation()
+            return None
         data = json.loads(done.stdout or "{}")
-        if data.get("state") != "CLOSED":
+        return data if isinstance(data, dict) else None
+
+    def observe(self, number: str) -> CaseObservation:
+        """The issue's outcome and step times; pending while it is open or ``gh`` cannot answer."""
+        issue = self._view("issue", number, _ISSUE_FIELDS)
+        if issue is None or issue.get("state") != "CLOSED":
             return CaseObservation()
-        outcome = "merged" if data.get("stateReason") == "COMPLETED" else "refused"
-        return CaseObservation(outcome=outcome, merged=_stamp(data.get("closedAt")))
+        outcome = "merged" if issue.get("stateReason") == "COMPLETED" else "refused"
+        closed = _stamp(issue.get("closedAt"))
+        prs = issue.get("closedByPullRequestsReferences") or []
+        pr = self._view("pr", str(prs[0].get("number")), _PR_FIELDS) if prs else None
+        if pr is None:
+            return CaseObservation(outcome=outcome, merged=closed)
+        commits = pr.get("commits") or []
+        checks = pr.get("statusCheckRollup") or []
+        return CaseObservation(
+            outcome=outcome,
+            picked=_earliest([_stamp(c.get("authoredDate")) for c in commits]),
+            pr_opened=_stamp(pr.get("createdAt")),
+            ci_green=_latest([_stamp(c.get("completedAt")) for c in checks]),
+            merged=_stamp(pr.get("mergedAt")) or closed,
+        )
