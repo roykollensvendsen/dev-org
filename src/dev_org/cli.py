@@ -20,6 +20,7 @@ from dev_org import _version as _ver
 from dev_org import cli_shell
 from dev_org import service as _service
 from dev_org.commands import answer as _answer
+from dev_org.commands import api as _api
 from dev_org.commands import approve as _approve
 from dev_org.commands import attach as _attach
 from dev_org.commands import audit as _audit
@@ -99,6 +100,7 @@ COMMANDS: tuple[str, ...] = (
     "flow",
     "health",
     "init",
+    "api",
     "inbox",
     "interrupt",
     "issue-check",
@@ -155,6 +157,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "flow": _flow.flow,
     "health": _health.health,
     "init": _init.init,
+    "api": _api.api,
     "inbox": _inbox.inbox,
     "interrupt": _interrupt.interrupt,
     "issue-check": _issue_check.issue_check,
@@ -399,6 +402,7 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
     # A bare ``dev-org deliver 17`` is the form every next step prints; the
     # suppressed default leaves ``--issue 17`` its own value when it is absent.
     "deliver": ("issue", {"nargs": "?", "default": argparse.SUPPRESS, "help": "the issue number to deliver"}),
+    "api": ("action", {"nargs": "?", "help": "serve: listen on the local API socket (hub only)"}),
     "ready-check": ("issue", {"nargs": "?", "help": "the issue number whose readiness to report"}),
     "issue-check": ("issue", {"nargs": "?", "help": "the issue number whose grammar to check"}),
     "show": ("issue", {"nargs": "?", "help": "the issue number to show or read"}),

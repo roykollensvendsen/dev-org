@@ -57,6 +57,7 @@ COMMAND_HELP: dict[str, str] = {
     "flow": "show throughput from the durable log: how long CI checks take",
     "health": "one screen answers the tilsyn's agenda: sessions, next, holds, chain, last",
     "init": "map the repo, CI, board, and resources; establish project links",
+    "api": "serve the local API socket a session outside the hub reads and sends through",
     "inbox": "a session reads its own durable message inbox",
     "interrupt": "ask a running work --loop to stop gracefully at its next boundary",
     "issue-check": "check an issue body against the slice grammar, or sweep every open issue",
@@ -277,6 +278,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             dest="node",
         ),
     ),
+    "api": (Option(("--socket",), "the Unix socket to listen on (default in the state folder)"),),
     "inbox": (Option(("--session",), "the session id whose inbox to read", dest="session_id"),),
     "merge": (
         _REPO,
