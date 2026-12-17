@@ -18,10 +18,11 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from textual.widgets import Static
+from textual.widgets import DataTable, Static
 
 from dev_org.core import flow_hourly
 from dev_org.tui import command, model
+from dev_org.tui.screens import ProjectScreen
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
@@ -343,6 +344,49 @@ def test_repeated_skips_fold_into_one_row_until_the_reason_changes() -> None:
     follow, org = asyncio.run(screens())
     for shown in (follow, org):
         assert "opened a PR" in shown
+
+
+def _live_pick() -> list[dict[str, object]]:
+    """A pick as the loop writes it to its trace, then the engine it chose (issue #1387)."""
+    payload = {"external_id": "1376", "title": "The merge pass", "attempt": 1, "lane": "a"}
+    chosen = {"external_id": "1376", "title": "The merge pass", "engine": "claude-code", "why": "configured"}
+    return [
+        {"event_type": "loop.picked", "occurred_at": _at(18), "payload": payload},
+        {"event_type": "loop.engine_chosen", "occurred_at": _at(18), "payload": chosen},
+    ]
+
+
+def test_a_running_deliverys_time_counts_from_its_pick() -> None:
+    world = model.real_world(_live_pick(), now=NOW, lanes=2, zone=UTC)
+    assert [(s.issue, int(s.minutes)) for s in world.sessions] == [(1376, 18)]
+
+
+def test_the_engine_column_names_the_engine_the_loop_chose() -> None:
+    world = model.real_world(_live_pick(), now=NOW, lanes=2, zone=UTC)
+    assert [s.engine for s in world.sessions] == ["claude-code"]
+
+
+def test_number_and_title_keep_their_space_in_every_now_row() -> None:
+    """Rows that are not selected drew "#1376The merge pass" (issue #1387)."""
+    records = [*_live_pick(), *_trace()]
+    world = model.real_world(records, now=NOW, lanes=2, zone=UTC)
+    app = DevOrgTop(world, refresh=lambda: world)
+
+    async def now_tab() -> list[str]:
+        async with app.run_test(size=(120, 35)) as pilot:
+            app.push_screen(ProjectScreen("dev-org"))
+            await pilot.pause(0.2)
+            strips = [app.screen.query_one("#now_t", DataTable).render_line(y) for y in range(1, 5)]
+            return [strip.text for strip in strips], [[seg.text for seg in strip] for strip in strips]
+
+    lines, pieces = asyncio.run(now_tab())
+    # A piece that opens with the space is where a drawn picture lost it; the number keeps it.
+    assert not [text for row in pieces for text in row if re.search(r"#\d+$", text)]
+    rows = [line for line in lines if "#" in line]
+    assert len(rows) == 3, lines
+    for line in rows:
+        assert re.search(r"#\d+ \S", line), line
+    assert any("18m" in line and "claude-code" in line for line in rows), rows
 
 
 def test_the_real_view_is_not_titled_a_demo() -> None:
