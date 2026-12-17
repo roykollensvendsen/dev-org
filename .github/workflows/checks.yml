@@ -192,6 +192,10 @@ jobs:
     outputs:
       code: ${{ steps.changed.outputs.code }}
       docs: ${{ steps.changed.outputs.docs }}
+      # A pull request that changes code only inside the terminal view's
+      # leaf folder (ADR-DEV-036): the groups skip, and the aggregate job runs
+      # that folder's own tests beside the documentation tests.
+      tui: ${{ steps.changed.outputs.tui }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -216,18 +220,11 @@ jobs:
             echo "docs=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          code=false
-          docs=false
-          for f in $(git diff --name-only "$range"); do
-            case "$f" in
-              src/*|tests/*|pyproject.toml|uv.lock|.github/workflows/*|scripts/*.py)
-                code=true ;;
-              *)
-                docs=true ;;
-            esac
-          done
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "docs=$docs" >> "$GITHUB_OUTPUT"
+          # The script sorts the files: `tui` is true only on a pull request
+          # whose code all lies in the terminal view's leaf folder; a push to
+          # main or any code elsewhere (the workflow included) sets `code`.
+          git diff --name-only "$range" \
+            | python scripts/ci_changes.py "${{ github.event_name }}" >> "$GITHUB_OUTPUT"
 
   # A fixed list of groups goes stale as the suite grows, so the group count
   # comes from the task itself: this small job reads the committed durations,
@@ -450,6 +447,22 @@ jobs:
             tests/test_acceptance_references.py
         name: Documents stay English and the reading tests still pass
         if: needs.changes.outputs.code != 'true'
+      # A pull request whose code lies only in the terminal view's leaf folder
+      # skips the groups (ADR-DEV-036): nothing else imports that folder, so
+      # its lint, types and own tests, with the test that keeps it a leaf,
+      # cover what it can break. The push to main after the merge still runs
+      # the full groups, so a miss here shows as a red main within minutes.
+      - name: The terminal view's own checks and tests pass
+        if: needs.changes.outputs.tui == 'true'
+        run: |
+          uv run ruff check src/dev_org/tui
+          uv run ruff format --check src/dev_org/tui
+          uv run mypy src/dev_org/tui
+          uv run pytest -q -p no:cacheprovider -n 4 \
+            src/dev_org/tui \
+            tests/test_tui_owns_its_folder.py \
+            tests/test_architecture.py \
+            tests/test_manifest.py
       # On the code path the suite split among the group jobs could hide a test
       # that runs in no group (or two): every group passes while the aggregate
       # count shrinks. Each group re-collects only its own share, so no single
