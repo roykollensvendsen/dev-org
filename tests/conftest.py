@@ -28,6 +28,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import _log_guard
 import _pg
 import _tree_guard
 import pytest
@@ -35,7 +36,7 @@ import pytest
 from dev_org import loop_control, service, settings
 from dev_org.core import merge as merge_core
 from dev_org.core import tmux_ending
-from dev_org.core.log import KEPT_FILENAME, LOG_DIR_ENV, STORE_FILENAME, operator_place
+from dev_org.core.log import LOG_DIR_ENV, operator_place
 from dev_org.follow import watch as follow_watch
 from dev_org.state import forms
 
@@ -347,14 +348,6 @@ def the_operators_loop_is_left_alone(
         )
 
 
-def _operator_log_bytes(place: Path, name: str) -> bytes | None:
-    """One operator log file's bytes, or None when it does not exist."""
-    try:
-        return (place / name).read_bytes()
-    except FileNotFoundError:
-        return None
-
-
 @pytest.fixture(scope="session", autouse=True)
 def the_operators_log_is_left_alone(
     tmp_path_factory: pytest.TempPathFactory,
@@ -372,21 +365,19 @@ def the_operators_log_is_left_alone(
     truncated file fails as well as an appended entry.
     """
     place = operator_place()
-    names = (STORE_FILENAME, KEPT_FILENAME)
-    before = {name: _operator_log_bytes(place, name) for name in names}
+    before = _log_guard.snapshot(place)
     own_place = pytest.MonkeyPatch()
     own_place.setenv(LOG_DIR_ENV, str(tmp_path_factory.mktemp("log")))
     yield
     own_place.undo()
-    after = {name: _operator_log_bytes(place, name) for name in names}
-    changed = [name for name in names if before[name] != after[name]]
+    changed = _log_guard.changed(place, before)
     if changed:
         pytest.fail(
             "the operator's log changed during the suite ("
             + ", ".join(changed)
             + "); a test must write to a store and state folder of its own (LOG-R9). "
-            "A delivery running on this machine at the same time also changes the log, "
-            "so run the suite while no delivery is in flight."
+            "`dev-org check` gives the suite a dev-org home of its own, so the live "
+            "loop's writes reach this place only when pytest runs straight in a shell."
         )
 
 
