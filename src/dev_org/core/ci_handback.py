@@ -230,6 +230,50 @@ def running_continuation(events: Iterable[tuple[str, int | None, str]]) -> Conti
     return running
 
 
+#: The event a continuation writes when it stops because its issue is already done (issue #1409).
+DONE_ELSEWHERE_EVENT = "delivery.stopped_after_merge"
+
+
+def merged_pr(issue: Mapping[str, object], pull_request: Mapping[str, object] | None) -> str | None:
+    """The merged PR that already delivered an issue, or ``""`` for a closed issue without one.
+
+    None means the issue is still open with no merged PR, so a new PR may open.
+    """
+    if pull_request and str(pull_request.get("state") or "") == "merged":
+        return str(pull_request.get("number") or "")
+    return "" if str(issue.get("state") or "").lower() == "closed" else None
+
+
+def stop_after_merge(
+    gateway: object, external_id: str, *, emit: Callable[[dict[str, object]], None], error: type[Exception]
+) -> None:
+    """Raise ``error`` before a PR opens when the issue's PR merged or the issue closed (issue #1409).
+
+    The branch was pushed before this check, so the work stays on it as
+    ``dev-org stop`` keeps it. The stop goes to the trace with the merged PR.
+    """
+    issue = gateway.read_issue(external_id)  # type: ignore[attr-defined]
+    find = getattr(getattr(gateway, "git", None), "pull_request_v1", None)
+    try:
+        pull_request = find(external_id) if callable(find) else None
+    except RuntimeError:
+        pull_request = None
+    pr = merged_pr(issue, pull_request)
+    if pr is None:
+        return
+    reason = f"PR #{pr} has merged" if pr else "the issue is closed"
+    emit(
+        {
+            "event_type": DONE_ELSEWHERE_EVENT,
+            "external_id": external_id,
+            "source": "dev-org",
+            "payload": {"issue": external_id, "pr": int(pr) if pr.isdigit() else None, "reason": reason},
+        }
+    )
+    message = f"no new PR for issue #{external_id}: {reason}; the work stays on its branch"
+    raise error(message)
+
+
 def give_up_comment(red: RedRun) -> str:
     """The comment a PR gets when its CI turns are spent."""
     return (
