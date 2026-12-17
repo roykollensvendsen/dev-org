@@ -47,6 +47,11 @@ WAITING = "waiting"
 READY = "ready"
 KEPT_DRAFT = "kept_draft"
 REFUSED = "refused"
+#: The draft was closed, merged, or its head moved: nothing is left to judge (issue #1367).
+GONE = "gone"
+
+#: The event a look writes when it forgets a draft that is no longer waiting.
+GONE_EVENT = "delivery.ci_wait_dropped"
 
 
 @runtime_checkable
@@ -55,6 +60,15 @@ class CiChecks(Protocol):
 
     def check_conclusions(self, *, sha: str) -> Mapping[str, str]:
         """Return each check's name and its conclusion, or its state while running."""
+        ...
+
+
+@runtime_checkable
+class PrHeads(Protocol):
+    """What the look needs to tell a draft still waiting from one closed, merged or moved on."""
+
+    def pr_head(self, *, pr: str) -> Mapping[str, object]:
+        """Return the pull request's ``state``, whether it is ``merged``, and its ``head`` commit."""
         ...
 
 
@@ -114,10 +128,34 @@ def red_body(draft: WaitingDraft, failing: tuple[str, ...]) -> str:
     return "\n".join(lines)
 
 
+def _gone(gateway: object, draft: WaitingDraft) -> str | None:
+    """Why ``draft`` no longer waits (merged, closed, or a new head), or None while it does."""
+    if not isinstance(gateway, PrHeads):
+        return None
+    now = gateway.pr_head(pr=draft.pr)
+    if now.get("merged"):
+        return "merged"
+    if str(now.get("state") or "open") != "open":
+        return "closed"
+    head = str(now.get("head") or "")
+    if head and head != draft.head:
+        return f"head moved to {head}"
+    return None
+
+
 def look(gateway: object, draft: WaitingDraft, emit: Callable[[str, dict[str, object]], None]) -> str:
     """Judge one waiting draft on CI's checks for its head; return the outcome."""
     if not isinstance(gateway, CiChecks):
         return WAITING
+    gone = _gone(gateway, draft)
+    if gone:
+        emit(GONE_EVENT, {"pr": draft.pr, "head": draft.head, "reason": gone})
+        return GONE
+    return _judge(gateway, draft, emit)
+
+
+def _judge(gateway: CiChecks, draft: WaitingDraft, emit: Callable[[str, dict[str, object]], None]) -> str:
+    """Judge a draft still open on its head by CI's checks there."""
     checks = gateway.check_conclusions(sha=draft.head)
     if not checks:
         return WAITING
