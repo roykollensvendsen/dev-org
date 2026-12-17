@@ -1,0 +1,8 @@
+# The board, pull request and merge adapters (MOD-R9, issue #1462). The module
+# states the contract it provides; its own uses are not declared yet.
+
+[module]
+name = "dev_org.gateway"
+provides = [
+    { contract = "gateway", version = 1, form = "protocol", names = ["dev_org.gateway.protocol"], file = "contracts/gateway.md" },
+]

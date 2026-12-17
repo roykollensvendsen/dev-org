@@ -1,0 +1,8 @@
+# The engine adapters (MOD-R9, issue #1462). The module states the contract it
+# provides; its own uses are not declared yet, so they are not checked yet.
+
+[module]
+name = "dev_org.agents"
+provides = [
+    { contract = "engine", version = 1, form = "protocol", names = ["dev_org.agents.protocol"], file = "contracts/engine.md" },
+]

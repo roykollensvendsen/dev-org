@@ -1,0 +1,10 @@
+# Contract `gateway`, version 1
+
+Provided by `dev_org.gateway` (MOD-R9). Form: a Python protocol.
+
+What the core may ask of the board and the code host, never how GitHub or
+Redmine answers. It is carried by `dev_org.gateway.protocol`: `Gateway`,
+`BoardAdapter`, `GitPrAdapter`, `PartialReleaseAdapter` and `MergeAdapter`.
+
+A consumer names it as `dev_org.gateway:gateway@1`. A change that breaks a
+consumer raises the major version and is a manager's issue (MOD-R3).

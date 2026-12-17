@@ -17,3 +17,7 @@ uses = [
     "dev_org.settings",
     "dev_org.state.forms",
 ]
+# What the view offers others (MOD-R9, issue #1462); written down under contracts/.
+provides = [
+    { contract = "view", version = 1, form = "command", names = ["dev_org.tui.command", "dev_org.tui.shots"], file = "contracts/view.md" },
+]
