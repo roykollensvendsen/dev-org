@@ -1,0 +1,74 @@
+"""Pictures of every screen of ``dev-org top``, for a pull request (issue #1416).
+
+A pull request that changes the view carries pictures of each screen before
+and after the change. Both sides are taken here, by the code of the checkout
+that runs this module, at one fixed size and on one fixed demo trace, so
+that the only difference between the two sets is the change itself.
+
+Run as ``python -m dev_org.tui.shots <folder>``: one SVG per screen lands in
+the folder, named after the screen.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import sys
+from pathlib import Path
+
+from dev_org.tui.top import DevOrgTop
+from dev_org.tui.world import World
+
+#: The terminal size of every picture: columns, rows.
+SIZE = (120, 35)
+#: The seed of the demo trace every picture is drawn from.
+SEED = 11
+#: The six sections a key opens, in the order of their keys.
+SCREENS = ("org", "places", "needs", "follow", "moves", "versions")
+
+
+async def _take(world: World) -> dict[str, str]:
+    pictures: dict[str, str] = {}
+    app = DevOrgTop(world)
+    async with app.run_test(size=SIZE) as pilot:
+        app.speed = 0
+        app.animation_level = "none"
+        app.timer.pause()
+        await pilot.pause()
+        for name in SCREENS:
+            app.action_go(name)
+            await pilot.pause()
+            app.screen.refresh_all()
+            await pilot.wait_for_scheduled_animations()
+            await pilot.pause()
+            pictures[name] = app.export_screenshot(title=f"dev-org top: {name}")
+    return pictures
+
+
+def take(world: World | None = None) -> dict[str, str]:
+    """An SVG picture of each screen, by name, drawn from the fixed trace."""
+    return asyncio.run(_take(world if world is not None else World(seed=SEED)))
+
+
+def write(folder: Path, world: World | None = None) -> list[Path]:
+    """Write each screen's picture to ``folder`` as ``<screen>.svg``."""
+    folder.mkdir(parents=True, exist_ok=True)
+    written = []
+    for name, svg in take(world).items():
+        path = folder / f"{name}.svg"
+        path.write_text(svg, encoding="utf-8")
+        written.append(path)
+    return written
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Write the pictures to the one folder named on the command line."""
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 1:
+        sys.stderr.write("usage: python -m dev_org.tui.shots <folder>\n")
+        return 2
+    write(Path(args[0]))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
