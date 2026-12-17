@@ -280,7 +280,7 @@ def _wire_delivery_entry(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
     def make_engine(**kwargs: object) -> object:  # noqa: ARG001 - the engine is not exercised
         return object()
 
-    monkeypatch.setattr(service, "OpenCodeApcAdapter", staticmethod(make_engine))
+    monkeypatch.setattr(service.engine_registry, "opencode_adapter", lambda: make_engine)
     monkeypatch.setattr(service, "_durable_event_sink", staticmethod(lambda: None))
     monkeypatch.setattr(service, "_apply_tmux_view", staticmethod(lambda **_: None))
     monkeypatch.setattr(

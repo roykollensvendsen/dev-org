@@ -34,7 +34,7 @@ import psycopg
 from dev_org import cli_shell, gh_auth, hub_facts, hub_log, hub_repo, issued_tokens, settings
 from dev_org import loop_control as _loop_control
 from dev_org.agents import registry as engine_registry
-from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
+from dev_org.agents.protocol import OWNER_ENV
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.agents.session_history import (
     Entry,
@@ -102,7 +102,7 @@ from dev_org.core.log import (
     measure_delivery_work,
 )
 from dev_org.core.merge import MergeService, MergeStateStore, make_merge_policy
-from dev_org.core.message_channel import MessageChannel
+from dev_org.core.message_channel import MessageChannel, MessageSink
 from dev_org.core.protected_paths import protected_classes_for
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
@@ -1574,7 +1574,7 @@ def _compose_reconcilers(repo: str) -> list[Reconciler]:
     return reconcilers
 
 
-def _delivery_sink() -> OpenCodeApcAdapter | None:
+def _delivery_sink() -> MessageSink | None:
     """The delivery sink for channel messages (best-effort).
 
     The engine adapter's ``deliver_message`` carries a message to a running
@@ -1583,7 +1583,7 @@ def _delivery_sink() -> OpenCodeApcAdapter | None:
     channel passes the recipient's session id as ``recipient``.
     """
     try:
-        return OpenCodeApcAdapter(
+        return engine_registry.opencode_adapter()(
             model=_engine_model(),
             engine_env=_engine_env(_engine_model()),
             scratch_root=_scratch_dir(),
@@ -3323,7 +3323,7 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
             scratch_root=_scratch_dir(),
             budget_per_window=claude_budget,
             spend_ledger=_claude_spend_ledger() if engine_spec.own_login else None,
-            default_adapter=OpenCodeApcAdapter,
+            default_adapter=engine_registry.opencode_adapter(),
         )
     )
     # Named remote-node dispatch (issue #201, ADR-DEV-018): when the caller

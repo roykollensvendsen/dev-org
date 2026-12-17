@@ -356,7 +356,7 @@ def test_a_non_delivery_error_releases_the_lease_so_a_retry_can_run(
     monkeypatch.setattr(settings, "read_key", staticmethod(lambda _name: app_id))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
     monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
-    monkeypatch.setattr(cli, "OpenCodeApcAdapter", staticmethod(lambda **_: object()))
+    monkeypatch.setattr(cli.engine_registry, "opencode_adapter", lambda: lambda **_: object())
     monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
     monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
     monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda **_: None))
@@ -450,7 +450,7 @@ def _entry(  # noqa: PLR0913 - the entry's fixed doubles plus settings: model, o
         captured["engine"] = kwargs
         return object()
 
-    monkeypatch.setattr(cli, "OpenCodeApcAdapter", staticmethod(make_engine))
+    monkeypatch.setattr(cli.engine_registry, "opencode_adapter", lambda: make_engine)
     monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
     monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda **_: None))
     monkeypatch.setattr(
@@ -894,7 +894,7 @@ def _run_with_result(
     monkeypatch.setattr(settings, "read_key", staticmethod(lambda _name: "1234"))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
     monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
-    monkeypatch.setattr(cli, "OpenCodeApcAdapter", staticmethod(lambda **_: object()))
+    monkeypatch.setattr(cli.engine_registry, "opencode_adapter", lambda: lambda **_: object())
     monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
     monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
     monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda **_: None))
