@@ -17,7 +17,9 @@ from dev_org.core.delivery import DeliveryError
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
+from dev_org.core.review_retry import ReviewRetry
 from dev_org.gateway.github import GitHubAdapter
+from dev_org.gateway.github_sent_back import sent_back_source
 from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.state import forms
 
@@ -306,8 +308,7 @@ def work(args: argparse.Namespace) -> int:
         held_issues=restart_handoff.held,
         on_draining=loop_drain.DrainHandOff(on_event, loop_control._consume_stop_marker),
     )
-    # An idle lane prepares the backlog (issue #1224): the caller supplies the proposer (issue #1243).
-    loop.idle_groom = idle_groom_step(args.repo)
+    wire_steps(loop, args.repo)
     if getattr(args, "loop", False):
         # At most one loop picks new work (t-GH-1200): refuse beside a live picker.
         blocking = loop_handover.claim()
@@ -327,6 +328,14 @@ def work(args: argparse.Namespace) -> int:
             print(f"  {reason}")  # noqa: T201
         return 1
     return 0
+
+
+def wire_steps(loop: service.BoardLoop, repo: str) -> None:
+    """Set the loop's optional steps; each one the core only knows by contract (ADR-DEV-012)."""
+    # An idle lane prepares the backlog (issue #1224): the caller supplies the proposer (issue #1243).
+    loop.idle_groom = idle_groom_step(repo)
+    # A pull request sent back with a review goes back to the engine (issues #1236, #1326).
+    loop.review_retry = ReviewRetry(source=sent_back_source(lambda: _groom_board(repo)))
 
 
 def _groom_board(repo: str) -> GitHubAdapter:
