@@ -267,6 +267,20 @@ class TmuxSessions:
                 removed.append("__server_exited__")
         return removed
 
+    def remove_ended(self, name: str) -> str | None:
+        """Remove one ended delivery's own session; return why it stayed, or ``None``.
+
+        Only a session carrying the ownership marker is removed (t-GH-688). A
+        missing session or server leaves nothing to remove (t-GH-1302).
+        """
+        code, out = self.run(["tmux", "display-message", "-p", "-t", name, "#{@devorg_owned}"])
+        if code != 0 or out.strip() != "1":
+            return None
+        code, out = self.run(["tmux", "kill-session", "-t", name])
+        if code != 0 and self._exists(name):
+            return out.strip() or "tmux kill-session failed"
+        return None
+
     def write_window_drawn(
         self,
         target: str,
