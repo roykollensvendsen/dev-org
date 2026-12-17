@@ -14,12 +14,16 @@ import os
 import pathlib
 import re
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from textual.widgets import Static
 
 from dev_org.core import flow_hourly
 from dev_org.tui import command, model
 from dev_org.tui.top import DevOrgTop
+
+if TYPE_CHECKING:
+    import pytest
 
 NOW = datetime(2026, 12, 16, 14, 0, tzinfo=UTC)
 SHOTS = pathlib.Path(__file__).resolve().parents[4] / "docs" / "design" / "tui-demo" / "shots" / "real"
@@ -121,7 +125,11 @@ def test_the_screens_draw_the_real_world_and_save_shots() -> None:
         assert (SHOTS / f"live-{section}.svg").is_file(), f"the {section} shot is saved for review"
 
 
-def test_dev_org_top_reads_the_loops_trace_file(tmp_path: pathlib.Path) -> None:
+def test_dev_org_top_reads_the_loops_trace_file(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The lanes come from the settings; pin them so this machine's own do not count.
+    monkeypatch.setattr(command, "_configured_lanes", lambda: 1)
     trace = tmp_path / "follow.jsonl"
     lines = [json.dumps(record) for record in _trace()]
     trace.write_text("\n".join([*lines, "not json"]) + "\n", encoding="utf-8")

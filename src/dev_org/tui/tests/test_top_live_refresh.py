@@ -171,3 +171,20 @@ def test_the_loops_own_pick_is_a_running_delivery_until_it_is_delivered(
     records = TraceTail(trace).read(NOW)
 
     assert sorted(real_world.running(records)) == [1351]
+
+
+def test_an_idle_loop_still_has_its_lanes_and_the_view_opens(tmp_path: pathlib.Path) -> None:
+    """With nothing running the hub's lanes are not zero, so the org screen draws (17 December)."""
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(_line(NOW - timedelta(hours=1), "work.edited", "GH-4") + "\n", encoding="utf-8")
+    tail = TraceTail(trace)
+    world = command.world_from(tail, NOW)
+    assert all(m.lanes >= 1 for m in world.machines)
+
+    async def open_org() -> str:
+        app = DevOrgTop(world, refresh=lambda: command.world_from(tail, NOW))
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause(0.3)
+            return type(app.screen).__name__
+
+    assert asyncio.run(open_org()) == "OrgScreen"
