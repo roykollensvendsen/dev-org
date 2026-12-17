@@ -1,0 +1,262 @@
+"""A review step that mends a delivery's text before its pull request opens (issue #1443).
+
+dev-org's checks only refuse a text that breaks a rule. This step reads the
+finished text as a reader would: a short engine session gets the issue, the
+diff, the commit messages and the drafted body, and returns a rewritten
+Intent, What changed and What a reviewer should push on, plus new wording
+for any commit message the message checks flag. The core knows only the
+contract (``ReviewEngine``); which engine answers is the caller's choice.
+
+A failed review never stops the delivery: the drafted body opens with the
+``review:missing`` label, and the placeholder lines a missing engine report
+leaves are replaced by dev-org's own facts, so none of them is ever opened.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+REVIEW_MISSING_LABEL = "review:missing"
+PLACEHOLDERS = ("The engine left no report", "The engine named no weak point")
+INTENT, CHANGED, PUSH_ON = "## Intent", "## What changed", "## What a reviewer should push on"
+
+OWNER_CHECKLIST = (
+    "The Intent says in plain words what the change is for and where things stood before.",
+    "A change to a screen shows pictures before and after.",
+    "A change to speed shows a table of times before and after.",
+    "How the change was checked is said in words.",
+    "The pull request links its issues, and links the specification at the requirement it rests on.",
+)
+
+
+class ReviewEngine(Protocol):
+    """What the review step needs from an engine: one short session, text in, text out."""
+
+    def review_text(self, prompt: str, cwd: str) -> str:
+        """Run one session on ``prompt`` in ``cwd`` and return its answer text."""
+        ...
+
+
+@dataclass(frozen=True)
+class ReviewInput:
+    """Everything the reviewing session reads."""
+
+    issue: str
+    diff: str
+    commits: dict[str, str]
+    body: str
+    cwd: str = "."
+
+
+@dataclass
+class ReviewOutcome:
+    """What the delivery opens with after the review step."""
+
+    body: str
+    labels: list[str] = field(default_factory=list)
+    comment: str = ""
+    reworded: dict[str, str] = field(default_factory=dict)
+    changed_parts: list[str] = field(default_factory=list)
+    missing: bool = False
+
+
+def review_prompt(given: ReviewInput, flagged: dict[str, list[str]]) -> str:
+    """The prompt for the reviewing session: the material, the owner's list, the answer's shape."""
+    commits = "\n\n".join(f"commit {sha}\n{msg}" for sha, msg in given.commits.items())
+    flags = "\n".join(f"{sha}: {'; '.join(found)}" for sha, found in flagged.items()) or "none"
+    checklist = "\n".join(f"- {line}" for line in OWNER_CHECKLIST)
+    return (
+        "Review this pull request's text as its reader would, and mend it within the "
+        "write-commit rules: intent first, plain English, sentences under 30 words.\n"
+        f"Check each point of the owner's list:\n{checklist}\n\n"
+        f"## The issue\n{given.issue}\n\n## The commits\n{commits}\n\n"
+        f"## Commit messages the checks flagged\n{flags}\n\n"
+        f"## The drafted body\n{given.body}\n\n## The diff\n{given.diff}\n\n"
+        'Answer with one JSON object only: {"intent": [...], "changed": [...], '
+        '"push_on": [...], "findings": [...], "commits": {"<sha>": "<new message>"}}. '
+        "Each list holds plain sentences; reword only the flagged commits."
+    )
+
+
+def replace_part(body: str, heading: str, lines: list[str]) -> str:
+    """The body with the part under ``heading`` replaced by ``lines``, up to the next heading."""
+    rows = body.split("\n")
+    if heading not in rows:
+        return body
+    start = rows.index(heading) + 1
+    end = next((i for i in range(start, len(rows)) if rows[i].startswith("## ")), len(rows))
+    return "\n".join([*rows[:start], *lines, "", *rows[end:]])
+
+
+def has_placeholder(body: str) -> bool:
+    """Whether the body still carries a line a missing engine report leaves."""
+    return any(text in body for text in PLACEHOLDERS)
+
+
+def _sentences(raw: object) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    return [str(item).strip() for item in raw if str(item).strip()]
+
+
+def _parse(answer: str) -> dict[str, object]:
+    start, end = answer.find("{"), answer.rfind("}")
+    parsed = json.loads(answer[start : end + 1]) if 0 <= start < end else None
+    if not isinstance(parsed, dict):
+        raise ReviewAnswerError
+    return parsed
+
+
+class ReviewAnswerError(ValueError):
+    """The reviewing session answered with no JSON object."""
+
+    def __init__(self) -> None:
+        """Say what was missing from the answer."""
+        super().__init__("the review answer holds no JSON object")
+
+
+def _factual_body(given: ReviewInput) -> str:
+    """The drafted body with every placeholder line replaced by dev-org's own facts."""
+    body = given.body
+    subjects = [msg.split("\n", 1)[0] for msg in given.commits.values()]
+    if PLACEHOLDERS[0] in body:
+        title = given.issue.split("\n", 1)[0].strip() or "the issue"
+        body = replace_part(body, INTENT, [f"This delivery answers the issue: {title}."])
+        body = replace_part(body, CHANGED, [f"- {s}" for s in subjects] or ["See the commits below."])
+    if PLACEHOLDERS[1] in body:
+        body = replace_part(body, PUSH_ON, ["No review ran, so read the whole diff before approving."])
+    return body
+
+
+class GitRunner(Protocol):
+    """One Git command in the delivery's working copy; its stripped stdout, or it raises."""
+
+    def __call__(self, *args: str, env: dict[str, str] | None = None) -> str:
+        """Run ``git`` with ``args`` and, when given, the whole environment ``env``."""
+        ...
+
+
+def reword_commits(git: GitRunner, *, base: str, branch: str, messages: dict[str, str]) -> dict[str, str]:
+    """Rewrite the messages of the named commits on ``branch`` above ``base``; trees stay identical.
+
+    Each commit is rebuilt with ``git commit-tree`` on its own tree, author and
+    committer, so only the message changes. Returns old sha to new sha for
+    every rebuilt commit; a history with a merge commit is left untouched.
+    """
+    if not messages:
+        return {}
+    shas = git("rev-list", "--reverse", f"{base}..{branch}").split()
+    one_parent = 2  # the commit's own sha plus a single parent
+    if any(len(git("rev-list", "--parents", "-n1", sha).split()) != one_parent for sha in shas):
+        return {}
+    parent, mapping, rewriting = git("rev-parse", base), {}, False
+    for sha in shas:
+        rewriting = rewriting or sha in messages
+        if not rewriting:
+            parent = sha
+            continue
+        fmt = git("show", "-s", "--format=%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%B", sha).split("\0")
+        env = dict(os.environ)
+        keys = (
+            "AUTHOR_NAME",
+            "AUTHOR_EMAIL",
+            "AUTHOR_DATE",
+            "COMMITTER_NAME",
+            "COMMITTER_EMAIL",
+            "COMMITTER_DATE",
+        )
+        env.update({f"GIT_{key}": value for key, value in zip(keys, fmt[:6], strict=True)})
+        message = messages.get(sha, fmt[6])
+        new = git("commit-tree", f"{sha}^{{tree}}", "-p", parent, "-m", message, env=env)
+        mapping[sha], parent = new, new
+    git("update-ref", f"refs/heads/{branch}", parent)
+    return mapping
+
+
+def review_delivery(
+    engine: ReviewEngine,
+    given: ReviewInput,
+    *,
+    flags: Callable[[str], list[str]],
+    emit: Callable[[dict[str, object]], None],
+    where: dict[str, str],
+) -> ReviewOutcome:
+    """Run the review step and say what the delivery opens with.
+
+    ``flags`` is the message check (``check_message`` plus ``readable``) as
+    the caller wires it. A reworded message is kept only when ``flags``
+    passes it. The step writes ``pr.reviewed`` to the trace either way.
+    """
+    flagged = {sha: found for sha, msg in given.commits.items() if (found := flags(msg))}
+    try:
+        answer = _parse(engine.review_text(review_prompt(given, flagged), given.cwd))
+    except (RuntimeError, OSError, ValueError, TimeoutError) as exc:  # a failed session opens the draft
+        outcome = ReviewOutcome(body=_factual_body(given), labels=[REVIEW_MISSING_LABEL], missing=True)
+        _emit_reviewed(emit, where, outcome, error=str(exc) or type(exc).__name__)
+        return outcome
+    body, parts = given.body, list[str]()
+    for heading, key in ((INTENT, "intent"), (CHANGED, "changed"), (PUSH_ON, "push_on")):
+        lines = _sentences(answer.get(key))
+        if lines:
+            shaped = [f"- {line}" for line in lines] if key == "push_on" else lines
+            mended = replace_part(body, heading, shaped)
+            if mended != body:
+                body, parts = mended, [*parts, heading.removeprefix("## ")]
+    raw = answer.get("commits")
+    offered = raw if isinstance(raw, dict) else {}
+    reworded = {
+        sha: str(msg)
+        for sha, msg in offered.items()
+        if sha in flagged and isinstance(msg, str) and msg.strip() and not flags(msg)
+    }
+    findings = _sentences(answer.get("findings"))
+    outcome = ReviewOutcome(body=_factual_body(ReviewInput(given.issue, given.diff, given.commits, body)))
+    outcome.reworded, outcome.changed_parts = reworded, parts
+    outcome.comment = review_comment(findings, parts, sorted(reworded))
+    _emit_reviewed(emit, where, outcome, findings=findings)
+    return outcome
+
+
+def review_comment(findings: list[str], parts: list[str], reworded: list[str]) -> str:
+    """The one comment the review leaves on the pull request."""
+    lines = ["**Review before opening** (issue #1443)", ""]
+    lines += [f"- {item}" for item in findings] or ["- The review found nothing to add."]
+    if parts:
+        lines += ["", f"Rewritten parts: {', '.join(parts)}."]
+    if reworded:
+        lines += [f"Reworded commits: {', '.join(sha[:12] for sha in reworded)}."]
+    return "\n".join(lines)
+
+
+def _emit_reviewed(
+    emit: Callable[[dict[str, object]], None],
+    where: dict[str, str],
+    outcome: ReviewOutcome,
+    *,
+    findings: list[str] | None = None,
+    error: str = "",
+) -> None:
+    payload: dict[str, object] = {
+        "changed_parts": list(outcome.changed_parts),
+        "reworded": sorted(outcome.reworded),
+        "findings": list(findings or []),
+        "missing": outcome.missing,
+    }
+    if error:
+        payload["error"] = error
+    emit(
+        {
+            "event_type": "pr.reviewed",
+            **{key: where[key] for key in ("task_id", "attempt_id", "external_id") if key in where},
+            "source": "dev-org",
+            "occurred_at": datetime.now(UTC).isoformat(),
+            "payload": payload,
+        }
+    )
