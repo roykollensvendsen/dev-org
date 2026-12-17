@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+from typing import Any
 
 from dev_org.core.board import BoardIssue
 from dev_org.core.ci_handback import (
@@ -14,6 +15,8 @@ from dev_org.core.ci_handback import (
     RedRun,
     failing_tests,
 )
+from dev_org.gateway.github_ci import GitHubCiMixin
+from dev_org.gateway.github_ci_handback import main_failures_on, rerun_on
 
 HEAD = "abc123def4567890"
 LOG = "collected 9 items\n\x1b[31mFAILED tests/test_x.py::test_y - AssertionError\x1b[0m\n"
@@ -138,3 +141,37 @@ def test_a_test_main_does_not_share_is_still_rerun() -> None:
     )
     assert step(_issue()) is None
     assert [kind for kind, _ in events] == [RERUN_EVENT]
+
+
+class MainOnGitHub(GitHubCiMixin):
+    """The CI mixin over canned GitHub answers: main's latest run failed one job."""
+
+    repo = "o/r"
+
+    def __init__(self, conclusion: str = "failure") -> None:
+        self.conclusion = conclusion
+        self.reruns: list[str] = []
+
+    def _api(self, method: str, path: str, *, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        assert method == "GET"
+        assert body is None
+        if "/actions/runs?branch=main" in path:
+            return {"workflow_runs": [{"id": 5, "conclusion": self.conclusion}]}
+        assert path == "/repos/o/r/actions/runs/5/jobs?per_page=100"
+        return {"jobs": [{"id": 8, "conclusion": "failure"}, {"id": 9, "conclusion": "success"}]}
+
+    def _job_log_tail(self, job_id: str) -> str:
+        assert job_id == "8"
+        return LOG
+
+    def rerun_failed_jobs(self, *, run_id: str) -> None:
+        self.reruns.append(run_id)
+
+
+def test_main_s_failed_tests_and_the_rerun_go_through_github() -> None:
+    github = MainOnGitHub()
+    assert main_failures_on(lambda: github)() == ["tests/test_x.py::test_y"]
+    assert MainOnGitHub("success").main_failed_tests() == []
+    red = RedRun(pr="1366", check="tests", run_id="77", head_sha=HEAD, log=LOG)
+    rerun_on(lambda: github)(red)
+    assert github.reruns == ["77"]

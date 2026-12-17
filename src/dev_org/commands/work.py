@@ -20,7 +20,7 @@ from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.github_ci_handback import give_up_on, red_run_source
+from dev_org.gateway.github_ci_handback import give_up_on, main_failures_on, red_run_source, rerun_on
 from dev_org.gateway.github_sent_back import sent_back_source
 from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.state import forms
@@ -342,7 +342,14 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     def board() -> GitHubAdapter:
         return _groom_board(repo)
 
-    red_ci = CiHandback(source=red_run_source(board), give_up=give_up_on(board))
+    # A red run is rerun once, and a failure main shares stays out of the hand-back (issue #1383).
+    red_ci = CiHandback(
+        source=red_run_source(board),
+        give_up=give_up_on(board),
+        rerun=rerun_on(board),
+        main_failures=main_failures_on(board),
+        emit=loop.on_event,
+    )
     loop.review_retry = ReviewRetry(source=review_or_ci(sent_back_source(board), red_ci))
 
 
