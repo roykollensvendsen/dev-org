@@ -9,13 +9,16 @@ read as unmet.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from xml.etree.ElementTree import Element, ParseError, XMLPullParser
 
 if TYPE_CHECKING:
+    import pathlib
     from collections.abc import Mapping
-    from xml.etree.ElementTree import Element
 
 #: How a test the local run skipped is stored: this prefix and pytest's reason (issue #1289).
 SKIPPED_PREFIX = "skipped:"
+#: The verification key holding the failed cases the checks' JUnit file names (issue #1175).
+JUNIT_FAILED = "junit_failed"
 
 
 def case_result(case: Element) -> str:
@@ -36,6 +39,51 @@ def skip_reason(result: str | None) -> str | None:
     if result is None or not result.startswith(SKIPPED_PREFIX):
         return None
     return result.removeprefix(SKIPPED_PREFIX).strip()
+
+
+def _test_id(case: Element) -> str:
+    """A JUnit case as pytest names it: ``tests/test_x.py::TestY::test_z``.
+
+    pytest's JUnit file stores the module and any class, dotted, in
+    ``classname``; a part that starts in upper case is read as a class.
+    """
+    parts = (case.get("classname") or "").split(".")
+    classes: list[str] = []
+    while len(parts) > 1 and parts[-1][:1].isupper():
+        classes.insert(0, parts.pop())
+    module = "/".join(part for part in parts if part)
+    head = f"{module}.py" if module else ""
+    return "::".join(part for part in (head, *classes, case.get("name") or "") if part)
+
+
+def failed_cases(path: pathlib.Path) -> list[dict[str, str]] | None:
+    """Each failed or errored case in a JUnit file, with its first error line (issue #1175).
+
+    None when there is no readable file, so a missing file is told apart
+    from a run in which nothing failed.
+    """
+    try:
+        parser: XMLPullParser[Element] = XMLPullParser(events=("start",))
+        parser.feed(path.read_text(encoding="utf-8"))
+        parser.close()
+        root = next(event[-1] for event in parser.read_events() if isinstance(event[-1], Element))
+    except OSError, ParseError, StopIteration:
+        return None
+    found: list[dict[str, str]] = []
+    for case in root.iter("testcase"):
+        fault = case.find("failure")
+        fault = fault if fault is not None else case.find("error")
+        if fault is None or not case.get("name"):
+            continue
+        lines = (fault.get("message") or fault.text or "").strip().splitlines()
+        found.append({"kind": "test", "name": _test_id(case), "error": lines[0] if lines else "(no message)"})
+    return found
+
+
+def with_failed_cases(verification: dict[str, object], folder: pathlib.Path) -> dict[str, object]:
+    """``verification`` with the failed cases of ``folder``'s ``.devorg/junit.xml``, when it is there."""
+    found = failed_cases(folder / ".devorg" / "junit.xml")
+    return verification if found is None else verification | {JUNIT_FAILED: found}
 
 
 def junit_result_for(name: str, results: Mapping[str, str] | None) -> str | None:
