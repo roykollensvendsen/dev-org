@@ -22,6 +22,8 @@ instead of passing silently:
    details cannot leak into the rest of the code (issue #346).
 7. The terminal view is a Textual app and reads no keys from the terminal
    by hand (ADR-DEV-030, TUI-0, issue #1141).
+8. Every optional step on the board loop is set by a caller outside core/,
+   so a merged hook never sits unwired (issue #1326).
 
 This file is the mechanism for the rules, so they are enforced on every
 push rather than carried in a reviewer's memory.
@@ -403,3 +405,47 @@ def test_the_chain_word_rule_catches_a_sample_and_spares_plain_chains(tmp_path: 
         "core/leak.py:2: wallet",
         "core/leak.py:3: Subnets",
     ]
+
+
+def _optional_steps(cls_file: pathlib.Path, cls_name: str) -> list[str]:
+    """The class's fields declared ``X | None = None``: optional steps a caller sets."""
+    tree = ast.parse(cls_file.read_text())
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name == cls_name:
+            return [
+                item.target.id
+                for item in node.body
+                if isinstance(item, ast.AnnAssign)
+                and isinstance(item.target, ast.Name)
+                and isinstance(item.value, ast.Constant)
+                and item.value.value is None
+                and "| None" in ast.unparse(item.annotation)
+            ]
+    return []
+
+
+def unwired_steps(src: pathlib.Path, cls_file: pathlib.Path, cls_name: str) -> list[str]:
+    """Optional steps nothing outside core/ ever assigns (issue #1326)."""
+    assigned: set[str] = set()
+    for path in src.rglob("*.py"):
+        if path.relative_to(src).parts[0] == "core":
+            continue
+        for node in ast.walk(ast.parse(path.read_text())):
+            targets = node.targets if isinstance(node, ast.Assign) else []
+            assigned |= {t.attr for t in targets if isinstance(t, ast.Attribute)}
+    return [name for name in _optional_steps(cls_file, cls_name) if name not in assigned]
+
+
+def test_every_optional_board_loop_step_is_wired_by_a_caller() -> None:
+    unwired = unwired_steps(SRC, CORE / "board_loop.py", "BoardLoop")
+    assert not unwired, f"BoardLoop steps no caller outside core/ sets: {unwired}"
+
+
+def test_the_unwired_step_rule_catches_a_sample(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "core").mkdir()
+    (tmp_path / "commands").mkdir()
+    loop = tmp_path / "core" / "loop.py"
+    loop.write_text("class Loop:\n    a: int | None = None\n    b: str | None = None\n    c: int = 0\n")
+    (tmp_path / "core" / "self.py").write_text("loop.b = 1\n")
+    (tmp_path / "commands" / "work.py").write_text("loop.a = 1\n")
+    assert unwired_steps(tmp_path, loop, "Loop") == ["b"]
