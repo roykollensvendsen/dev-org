@@ -12,7 +12,10 @@ import asyncio
 import json
 import os
 import pathlib
+import re
 from datetime import UTC, datetime, timedelta
+
+from textual.widgets import Static
 
 from dev_org.core import flow_hourly
 from dev_org.tui import command, model
@@ -135,7 +138,7 @@ def test_the_real_view_reads_again_instead_of_making_up_moves() -> None:
     app.tick()
     assert app.world is second
     assert second.moves == []
-    assert [e[4] for e in second.events] == ["merged: PR #2000", "merged: PR #2001", "merged: PR #2002"]
+    assert [e[4] for e in second.events] == ["merged: PR #2002", "merged: PR #2001", "merged: PR #2000"]
 
 
 def test_follow_and_org_events_come_from_the_trace() -> None:
@@ -168,3 +171,41 @@ def test_follow_and_org_events_come_from_the_trace() -> None:
     follow, org = asyncio.run(screens())
     assert "opened" in follow
     assert "opened" in org
+
+
+def _shown_times(text: str) -> list[str]:
+    return re.findall(r"^(\d\d:\d\d) ", text, flags=re.MULTILINE)
+
+
+def test_follow_and_org_events_read_in_time_order_though_recorded_out_of_order() -> None:
+    """Rows recorded grouped by kind still read oldest first on both screens (issue #1331)."""
+    records: list[dict[str, object]] = [
+        {"event_type": "pr.opened", "occurred_at": _at(3), "external_id": "GH-7", "payload": {"pr": 7}},
+        {"event_type": "pr.merged", "occurred_at": _at(5), "payload": {"pr": 1}},
+        {"event_type": "pr.merged", "occurred_at": _at(30), "payload": {"pr": 2}},
+        {"event_type": "pr.merged", "occurred_at": _at(40), "payload": {"pr": 3}},
+        {"event_type": "work.committed", "occurred_at": _at(10), "task_id": "t-GH-7", "payload": {}},
+        {"event_type": "delivery.started", "occurred_at": _at(50), "payload": {"external_id": "GH-7"}},
+        {"event_type": "work.edited", "occurred_at": _at(1), "payload": {"external_id": "GH-7"}},
+    ]
+    world = model.real_world(records, now=NOW, lanes=1)
+    times = [e[0] for e in world.events]
+    assert times == sorted(times) and times[0] == "13:10"
+    app = DevOrgTop(world)
+
+    async def screens() -> tuple[str, str]:
+        async with app.run_test(size=(120, 40)) as pilot:
+            app.speed = 0
+            app.action_go("follow")
+            await pilot.pause()
+            follow = str(app.screen.query_one("#flog", Static).content)
+            app.action_go("org")
+            await pilot.pause()
+            return follow, str(app.screen.query_one("#events", Static).content)
+
+    follow, org = asyncio.run(screens())
+    for shown in (_shown_times(follow), _shown_times(org)):
+        assert len(shown) >= 4
+        assert shown == sorted(shown), "the shown times never go down"
+    # The merges at 13:20 and 13:30 fold into one row placed at the newer one.
+    assert "13:30" in follow and "13:20" not in follow and "×2" in follow
