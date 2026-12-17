@@ -209,11 +209,11 @@ class GitHubAdapter(GitHubCiMixin):
             algorithm="RS256",
         )
 
-    def _installation_token(self) -> str:
+    def installation_token(self) -> str:
         """Exchange the JWT for a short-lived installation access token.
 
-        Two steps: find the installation ID for this repo, then POST to the
-        app's access-tokens endpoint with that ID.
+        Public for the loop's own ``gh`` calls (issue #1335). Find this repo's
+        installation ID, then POST to the app's access-tokens endpoint.
         """
         install = self._api_authed("GET", f"/repos/{self.repo}/installation", token=self.make_jwt())
         install_id = install["id"]
@@ -256,12 +256,12 @@ class GitHubAdapter(GitHubCiMixin):
 
     def _api(self, method: str, path: str, *, body: JSON | None = None) -> JSON:
         """Call the GitHub API with an installation token."""
-        token = self._installation_token()
+        token = self.installation_token()
         return self._api_authed(method, path, token=token, body=body)
 
     def _api_list(self, method: str, path: str, *, body: JSON | None = None) -> list[JSON]:
         """Call the GitHub API and require the result to be a JSON list."""
-        token = self._installation_token()
+        token = self.installation_token()
         req = self._request(method, path, headers={"Authorization": f"Bearer {token}"}, body=body)
         result = self._call_raw(req)
         if not isinstance(result, list):
@@ -454,7 +454,7 @@ class GitHubAdapter(GitHubCiMixin):
         written here. A GraphQL answer with ``errors`` is a concrete
         failure, never a silently empty board.
         """
-        token = self._installation_token()
+        token = self.installation_token()
         req = self._request(
             "POST",
             "/graphql",
@@ -1409,7 +1409,7 @@ mutation($project: ID!, $text: String!) {
         """
         if self.repo.startswith("/") or self.repo.startswith("file:") or self.repo.startswith("ssh"):
             return self.repo
-        token = self._installation_token()
+        token = self.installation_token()
         return f"https://x-access-token:{token}@github.com/{self.repo}.git"
 
     @staticmethod
@@ -1477,7 +1477,7 @@ mutation($project: ID!, $text: String!) {
             msg = "gh is not installed"
             raise RuntimeError(msg)
         env = dict(os.environ)
-        token = env.get("GH_TOKEN") or env.get("GITHUB_TOKEN") or self._installation_token()
+        token = env.get("GH_TOKEN") or env.get("GITHUB_TOKEN") or self.installation_token()
         env["GH_TOKEN"] = token
         if self._gh_runner is not None:
             returncode, stdout, stderr = self._gh_runner([gh, *args], env)

@@ -42,7 +42,9 @@ class GitHubCiMixin(GitHubPrDiffMixin, GitHubMilestoneMixin, GitHubMainWatchMixi
 
         def _api(self, method: str, path: str, *, body: JSON | None = None) -> JSON: ...
         def _graphql(self, query: str, variables: dict[str, object] | None = None) -> JSON: ...
-        def _installation_token(self) -> str: ...
+        def installation_token(self) -> str:
+            """The app's short-lived installation token."""
+
         def _required_check_names(self) -> frozenset[str]: ...
         def _request(
             self,
@@ -113,7 +115,7 @@ class GitHubCiMixin(GitHubPrDiffMixin, GitHubMilestoneMixin, GitHubMainWatchMixi
 
     def _raw(self, method: str, path: str) -> str:
         """Call the GitHub API and return the plain text of the answer."""
-        token = self._installation_token()
+        token = self.installation_token()
         req = self._request(method, path, headers={"Authorization": f"Bearer {token}"})
         with urllib.request.build_opener().open(req, timeout=30) as resp:
             return str(resp.read().decode(errors="replace"))
