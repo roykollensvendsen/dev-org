@@ -232,6 +232,23 @@ class MachinesScreen(Base):
 
 
 # ---------------------------------------------------------------- follow
+def fold(events: list[tuple]) -> list[tuple[tuple, int]]:
+    """Runs of the same kind of row for the same issue folded into one, with how many (issue #1331).
+
+    A folded row shows its newest event, so it stands at its newest merge
+    and the times read down the list never go back.
+    """
+    folded: list[tuple[tuple, int]] = []
+    for row in events:
+        if folded:
+            last, times = folded[-1]
+            if (str(last[2]), last[4].split(" ")[0]) == (str(row[2]), row[4].split(" ")[0]):
+                folded[-1] = (row, times + 1)
+                continue
+        folded.append((row, 1))
+    return folded
+
+
 class FollowScreen(Base):
     section = "follow"
     crumbs = "follow"
@@ -256,20 +273,10 @@ class FollowScreen(Base):
             + (" --errors" if self.errors else "")
         )
         t = Text()
-        last = None
-        rep = 0
         evs = [e for e in self.app.world.events if self.app.keep_event(e)]
         if self.errors:
             evs = [e for e in evs if e[1] in ("failed", "down", "needs you")]
-        for tm, st, who, where, what in evs[-200:]:
-            key = (str(who), what.split(" ")[0])
-            if key == last:
-                rep += 1
-                continue
-            if rep:
-                t.append(f"   ×{rep + 1}", style="grey50")
-            rep = 0
-            last = key
+        for (tm, st, who, where, what), times in fold(evs[-200:]):
             t.append("\n" + tm + " ", style="grey50")
             t.append_text(mk(st, False))
             t.append(" ")
@@ -279,6 +286,8 @@ class FollowScreen(Base):
                 t.append_text(where)
                 t.append(" " * max(1, 26 - len(where.plain)))
             t.append(what, style="grey85")
+            if times > 1:
+                t.append(f"   ×{times}", style="grey50")
         self.query_one("#flog", Static).update(t)
         self.query_one("#fbox", Scroll).scroll_end(animate=False)
 

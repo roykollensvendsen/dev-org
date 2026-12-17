@@ -9,7 +9,7 @@ failed. Events the view has no row for are left out.
 from __future__ import annotations
 
 import re
-from datetime import datetime, tzinfo
+from datetime import UTC, datetime, tzinfo
 
 from rich.text import Text
 
@@ -96,7 +96,21 @@ def event_row(record: dict[str, object], *, project: str, zone: tzinfo | None) -
     return (_clock(record, zone), state, who, where, _what(event_type, words, payload))
 
 
+def _when(record: dict[str, object]) -> datetime:
+    """When an event happened, for sorting; an unreadable time sorts first (issue #1331)."""
+    try:
+        when = datetime.fromisoformat(str(record.get("occurred_at") or ""))
+    except ValueError:
+        return datetime.min.replace(tzinfo=UTC)
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
+
+
 def events(records: list[dict[str, object]], *, project: str, zone: tzinfo | None) -> list[Row]:
-    """The newest shown events of the trace, oldest first, as the follow screen reads them."""
-    rows = [event_row(record, project=project, zone=zone) for record in records]
+    """The newest shown events of the trace in time order, oldest first (issue #1331).
+
+    The trace is written by several writers, so its lines are not always in
+    time order; a stable sort keeps same-time events in the order written.
+    """
+    ordered = sorted(records, key=_when)
+    rows = [event_row(record, project=project, zone=zone) for record in ordered]
     return [row for row in rows if row is not None][-KEEP:]
