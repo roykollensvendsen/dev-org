@@ -352,15 +352,31 @@ LOOP_CODE_STATE="${LOOP_CODE_STATE:-$HOME/.config/dev-org/loop-code-state}"
 #: finishes, and its process id. While that process lives, a fresh loop on the
 #: new code may start beside it and fill the free lanes; it treats the named
 #: issues as held, so it never takes one already in flight.
+#: The picking lease (t-GH-1200): the one loop allowed to pick new work. A
+#: loop asked to stop gives it up at its next cycle boundary and only drains.
+LOOP_PICKER="${LOOP_PICKER:-${DEVORG_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dev-org}/loops/picker.json}"
+
 LOOP_DRAINING="${LOOP_DRAINING:-${DEVORG_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dev-org}/loop-draining}"
 
-#: Whether a restarting loop has handed off and still finishes its deliveries:
-#: the hand-off file names a live process. Returns 0 = start a fresh loop now.
-loop_draining() {
+#: Whether the pid file ``$1`` names at least one live process.
+names_live_pid() {
     local pid
-    [ -f "$LOOP_DRAINING" ] || return 1
-    pid=$(grep -o '"pid": *[0-9]*' "$LOOP_DRAINING" | grep -o '[0-9]*$')
-    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+    [ -f "$1" ] || return 1
+    for pid in $(grep -o '"pid": *[0-9]*' "$1" | grep -o '[0-9]*$'); do
+        kill -0 "$pid" 2>/dev/null && return 0
+    done
+    return 1
+}
+
+#: Whether the loop asked to stop has handed off, so a fresh loop on the new
+#: code starts on the free lanes now: a live loop drains (the hand-off file
+#: names it; it may name several, t-GH-1297) and no live loop still holds the
+#: picking lease. Asking the lease keeps a second code advance during draining
+#: from starting a third loop beside the one still picking, while the older
+#: draining loop never holds the hand-off back. Returns 0 = start a fresh loop.
+loop_handed_off() {
+    names_live_pid "$LOOP_DRAINING" || return 1
+    ! names_live_pid "$LOOP_PICKER"
 }
 
 #: Whether the merge range ``$1..$2`` changed anything the running loop
@@ -449,8 +465,9 @@ loop_code_advanced() {
         # kills it and starts a fresh loop on the new code, logging the kill
         # and its reason (issue #597 AC1). A loop that has handed off its
         # in-flight issues finishes them itself, so a fresh loop starts beside
-        # it at once and keeps the free lanes working (t-GH-1098).
-        if loop_draining; then
+        # it at once and keeps the free lanes working (t-GH-1098). Every code
+        # advance takes this path once the old loop stops picking (t-GH-1297).
+        if loop_handed_off; then
             log "code advance: old loop finishes its deliveries; fresh loop starts on the free lanes"
             start_loop
             return 0
