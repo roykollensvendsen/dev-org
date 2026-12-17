@@ -10,7 +10,7 @@ from textual.widgets import DataTable, Static, TabbedContent, TabPane
 
 from dev_org.tui.detail import HeldScreen, IssueScreen, SessionScreen
 from dev_org.tui.dialogs import MoveDialog
-from dev_org.tui.sections import FollowScreen, MachinesScreen, PlacesScreen
+from dev_org.tui.sections import NO_PLACES, FollowScreen, MachinesScreen, PlacesScreen
 from dev_org.tui.widgets import (
     Base,
     Scroll,
@@ -54,6 +54,7 @@ class OrgScreen(Base):
             yield Table(id="hubs", cursor_type="row", zebra_stripes=False)
             yield Static(id="heldline")
             yield Table(id="places", cursor_type="row")
+            yield Static(NO_PLACES, id="no-places", classes="dim")
             yield Static("[b]Org events[/]", classes="title")
             yield Static(id="events")
 
@@ -158,6 +159,7 @@ class OrgScreen(Base):
             ],
             prow,
         )
+        self.query_one("#no-places", Static).display = not prow
         self.query_one("#heldline", Static).update(held_line(self.app.world, self.app.project_filter, w))
         ev = Text()
         for tm, st, who, where, what in [e for e in self.app.world.events if self.app.keep_event(e)][-6:]:

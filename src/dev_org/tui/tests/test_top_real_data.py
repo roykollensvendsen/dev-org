@@ -373,3 +373,12 @@ def test_an_empty_needs_you_screen_says_nothing_waits_for_you() -> None:
     shown, line = _empty_line("needs", "#no-needs")
     assert shown
     assert "Nothing waits for you" in line
+
+
+def test_an_empty_places_table_says_no_place_is_known_and_how_one_comes() -> None:
+    """Both the org screen and the places screen name the command (issue #1386)."""
+    for section in ("org", "places"):
+        shown, line = _empty_line(section, "#no-places")
+        assert shown, f"the {section} screen shows its empty line"
+        assert "No place is known" in line
+        assert "dev-org work --node" in line
