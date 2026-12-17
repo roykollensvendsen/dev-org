@@ -22,6 +22,8 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING
 
 from dev_org.core import ready_on_ci
+from dev_org.core.lifecycle import OUTCOME_FAILED
+from dev_org.core.verdicts import SKIPPED_HERE
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -114,7 +116,22 @@ def _proven(item: object) -> bool:
     A red local run turns every ``Checked`` into ``Claimed``, so counting only
     the ticked ones meant no draft ever waited on CI.
     """
-    return bool(getattr(item, "ticked", False)) or str(getattr(item, "evidence", "")).startswith("Claimed:")
+    line = str(getattr(item, "evidence", ""))
+    return bool(getattr(item, "ticked", False)) or line.startswith(("Claimed:", SKIPPED_HERE))
+
+
+def _skipped_here_only(outcome: AttemptOutcome) -> bool:
+    """A failed outcome whose every unticked criterion is a test this machine skipped (issue #1289).
+
+    Its local checks may well have passed, since a skip fails nothing; CI,
+    which runs the test, decides it like a ``Claimed`` one.
+    """
+    unticked = [item for item in outcome.evidence if not item.ticked]
+    return (
+        outcome.kind == OUTCOME_FAILED
+        and bool(unticked)
+        and all(item.evidence.startswith(SKIPPED_HERE) for item in unticked)
+    )
 
 
 def draft_reason(
@@ -134,7 +151,7 @@ def draft_reason(
     pr, head, external_id = where
     if pr:
         WAITING.drop(str(pr))  # this attempt decides afresh whether the draft waits
-    if not outcome.checks_failed:
+    if not outcome.checks_failed and not _skipped_here_only(outcome):
         return outcome.kind
     named = {str(item.n): criteria.get(str(item.n)) if _proven(item) else None for item in outcome.evidence}
     touched = set(changed)
