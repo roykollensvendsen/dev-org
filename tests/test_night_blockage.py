@@ -61,6 +61,9 @@ def run_check(tmp_path: pathlib.Path, env_extra: dict[str, str]) -> subprocess.C
     # the rig) hid an aborted worktree, so the check wrongly declared healthy
     # and failed only in a parallel shuffled run (t-GH-836).
     env.setdefault("LIVE_ISSUE_TAGS", "")
+    # Nor on the machine's own disk: with under 5 GB free on /home every
+    # check here read "disk full" and failed (issue #1377's gate, 17 December).
+    env.setdefault("BLOCKED_DISK_FREE_BYTES", str(100 * 1024**3))
     return subprocess.run(
         ["bash", str(SCRIPT)],
         env=env,
@@ -904,6 +907,7 @@ def run_code_advance_restart(  # noqa: PLR0913 - a hand-picked decision surface
     harness.write_text(
         f"set -u\n{funcs}\n"
         f'LOG="{tmp_path}/night-watch.log"\n'
+        f'BLOCKED_FILE="{tmp_path}/BLOCKED.md"\n'
         f"LOOP_CODE_STATE={state}\n"
         f"DEV_ORG_HOME={ROOT}\n"  # a real git repo, so the HEAD read yields a code
         f"now_s() {{ echo {now}; }}\n"
@@ -1033,6 +1037,7 @@ def test_ensure_loop_healthy_forces_the_refusing_restart_past_the_bound(tmp_path
     harness.write_text(
         f"set -u\n{funcs}\n"
         f'LOG="{tmp_path}/night-watch.log"\n'
+        f'BLOCKED_FILE="{tmp_path}/BLOCKED.md"\n'
         f"LOOP_CODE_STATE={state}\n"
         f"DEV_ORG_HOME={ROOT}\n"  # a real git repo, so the HEAD read yields a code
         f"now_s() {{ echo {asked_at + 1200 + 10}; }}\n"
@@ -1682,6 +1687,7 @@ def run_advance_detection(
     harness.write_text(
         f"set -u\n{funcs}\n"
         f'LOG="{tmp_path}/night-watch.log"\n'
+        f'BLOCKED_FILE="{tmp_path}/BLOCKED.md"\n'
         f"LOOP_CODE_STATE={state}\n"
         f"DEV_ORG_HOME={work}\n"
         f"live_trace_session() {{ printf '%s\\n' ''; }}\n"
