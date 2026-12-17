@@ -14,7 +14,9 @@ instead of passing silently:
    layers below it (state <- policy/agents/gateway <- core), so a change
    in one module cannot ripple backward.
 4. A module folder with a ``module.toml`` imports only the modules it lists
-   there, so modules stay loosely coupled (ADR-DEV-036, issue #1028).
+   there, so modules stay loosely coupled (ADR-DEV-036, issue #1028), and
+   imports from a module that provides contracts only the names that carry
+   them (MOD-R9, issue #1462).
 5. The core never imports the rented-machine vendors (providers/) or the
    container runtime (runtime/), and a provider adapter never imports
    agents/ or gateway/ (issue #346).
@@ -34,9 +36,9 @@ from __future__ import annotations
 import ast
 import pathlib
 import re
-import tomllib
 
 from dev_org.agents import CodexAdapter
+from dev_org.commands import modules as module_map
 from dev_org.core import ExtensionLifecycle
 from dev_org.gateway import A2AAdapter, GitHubAdapter, RedmineAdapter
 
@@ -189,24 +191,33 @@ def _within(target: str, module: str) -> bool:
     return target == module or target.startswith(module + ".")
 
 
-def undeclared_imports(folder: pathlib.Path) -> list[str]:
-    """Each import from a module folder's code into a module its list does not name.
+def undeclared_imports(folder: pathlib.Path, modules: list[module_map.Module] | None = None) -> list[str]:
+    """Each import into a module or contract the folder does not name, or of a name not provided.
+
+    A module that provides contracts may be reached only through their names (MOD-R9).
 
     The folder's own ``tests/`` are left out: they may drive the whole command line.
     """
-    declared = tomllib.loads((folder / DECLARED_USES).read_text())["module"]
-    allowed = [declared["name"], *declared["uses"]]
+    declared = module_map.read_module(folder / DECLARED_USES)
+    known = module_map.read_modules(SRC) if modules is None else modules
+    known = [other for other in known if other.name != declared.name] + [declared]
+    allowed = module_map.allowed_names(declared, known)
     code = [path for path in sorted(folder.rglob("*.py")) if "tests" not in path.relative_to(folder).parts]
-    return [
-        f"{declared['name']} ({path.name}) imports {target}, which it does not declare"
-        for path in code
-        for target in sorted(_dev_org_targets(path))
-        if not any(_within(target, module) for module in allowed)
-    ]
+    offenders = []
+    for path in code:
+        targets = _dev_org_targets(path)
+        offenders += [
+            f"{declared.name} ({path.name}) imports {target}, which it does not declare"
+            for target in sorted(targets)
+            if not any(_within(target, name) for name in allowed)
+        ]
+        offenders += [f"{line} ({path.name})" for line in module_map.unprovided(declared, targets, known)]
+    return offenders
 
 
 def test_every_module_imports_only_the_modules_it_declares():
-    folders = [path.parent for path in SRC.rglob(DECLARED_USES)]
+    # A module that so far states only what it provides has its uses checked once it lists them.
+    folders = [module.folder for module in module_map.read_modules(SRC) if module.uses is not None]
     assert folders, "no module folder declares what it uses"
     offenders = [line for folder in folders for line in undeclared_imports(folder)]
     assert not offenders, "\n".join(offenders)
@@ -326,14 +337,66 @@ def test_an_import_outside_the_declared_list_is_refused_and_listed_ones_pass(tmp
         "from dev_org import cli_view\nfrom dev_org.state import forms\nfrom dev_org.tui import model\n"
     )
     (module / "tests" / "test_x.py").write_text("from dev_org import cli\n")
-    assert undeclared_imports(module) == []
+    assert undeclared_imports(module, []) == []
 
     (module / "bad.py").write_text(
         "def f():\n    from dev_org.core import service\n    import dev_org.gateway.github\n"
     )
-    assert undeclared_imports(module) == [
+    assert undeclared_imports(module, []) == [
         "dev_org.tui (bad.py) imports dev_org.core.service, which it does not declare",
         "dev_org.tui (bad.py) imports dev_org.gateway.github, which it does not declare",
+    ]
+
+
+#: One provided contract, as a module.toml lists it, for the samples below.
+ENGINE_ENTRY = (
+    '{ contract = "engine", version = 1, form = "protocol", '
+    'names = ["dev_org.agents.protocol"], file = "e.md" }'
+)
+
+
+def _declare(folder: pathlib.Path, text: str) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / DECLARED_USES).write_text(text)
+
+
+def test_an_import_of_a_name_another_module_does_not_provide_is_refused(tmp_path: pathlib.Path) -> None:
+    engine = ENGINE_ENTRY
+    _declare(tmp_path / "agents", f'[module]\nname = "dev_org.agents"\nprovides = [{engine}]\n')
+    _declare(tmp_path / "tui", '[module]\nname = "dev_org.tui"\nuses = ["dev_org.agents:engine@1"]\n')
+    known = [module_map.read_module(tmp_path / name / DECLARED_USES) for name in ("agents", "tui")]
+    (tmp_path / "tui" / "fine.py").write_text("from dev_org.agents.protocol import AgentAdapter\n")
+    assert undeclared_imports(tmp_path / "tui", known) == []
+
+    (tmp_path / "tui" / "bad.py").write_text("from dev_org.agents import acp_adapter\n")
+    assert undeclared_imports(tmp_path / "tui", known) == [
+        "dev_org.tui (bad.py) imports dev_org.agents.acp_adapter, which it does not declare",
+        "dev_org.tui imports dev_org.agents.acp_adapter, which dev_org.agents does not provide (bad.py)",
+    ]
+
+
+def test_a_module_naming_the_whole_provider_still_may_not_reach_its_internals(tmp_path: pathlib.Path) -> None:
+    engine = ENGINE_ENTRY
+    _declare(tmp_path / "agents", f'[module]\nname = "dev_org.agents"\nprovides = [{engine}]\n')
+    _declare(tmp_path / "tui", '[module]\nname = "dev_org.tui"\nuses = ["dev_org.agents"]\n')
+    known = [module_map.read_module(tmp_path / name / DECLARED_USES) for name in ("agents", "tui")]
+    (tmp_path / "tui" / "bad.py").write_text("import dev_org.agents.claude_code\n")
+    assert undeclared_imports(tmp_path / "tui", known) == [
+        "dev_org.tui imports dev_org.agents.claude_code, which dev_org.agents does not provide (bad.py)",
+    ]
+
+
+def test_every_contract_is_written_down_and_every_used_contract_is_provided() -> None:
+    found = module_map.read_modules(SRC)
+    assert {"dev_org.agents", "dev_org.gateway", "dev_org.tui"} <= {module.name for module in found}
+    assert module_map.contract_problems(found) == []
+
+
+def test_a_use_of_a_contract_version_nobody_provides_is_reported(tmp_path: pathlib.Path) -> None:
+    _declare(tmp_path / "tui", '[module]\nname = "dev_org.tui"\nuses = ["dev_org.agents:engine@2"]\n')
+    found = [module_map.read_module(tmp_path / "tui" / DECLARED_USES)]
+    assert module_map.contract_problems(found) == [
+        "dev_org.tui uses dev_org.agents:engine@2, which is not provided"
     ]
 
 
