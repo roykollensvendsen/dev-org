@@ -1,0 +1,151 @@
+"""The real pull request gateway turns a green draft ready (issue #1367).
+
+Until issue #1367 the gateway the loop hands the ready-on-CI look offered no
+``check_conclusions``, so every look waited for ever while fakes in the
+tests offered it. Here the loop's own gateway is built and only its HTTP
+calls to GitHub are stood in.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from dev_org import settings
+from dev_org.commands import work
+from dev_org.core import ready_on_ci, ready_on_ci_round
+from dev_org.core.draft_promote import DraftPromoter
+from dev_org.gateway.github import GitHubAdapter
+
+if TYPE_CHECKING:
+    import urllib.request
+    from pathlib import Path
+
+HEAD = "abc123"
+
+
+class FakeGitHub:
+    """GitHub's HTTP answers for one draft pull request, number 7."""
+
+    def __init__(self, *, state: str = "open", head: str = HEAD, conclusion: str = "success") -> None:
+        self.pull: dict[str, Any] = {
+            "number": 7,
+            "state": state,
+            "merged": False,
+            "draft": True,
+            "node_id": "PR_7",
+            "head": {"sha": head},
+            "body": "",
+        }
+        self.conclusion = conclusion
+        self.labels_removed: list[str] = []
+
+    def __call__(self, req: urllib.request.Request) -> Any:
+        method, url = req.get_method(), req.full_url
+        if url.endswith("/graphql"):
+            self.pull["draft"] = False
+            return {"data": {"markPullRequestReadyForReview": {"pullRequest": {"isDraft": False}}}}
+        if "/check-runs" in url:
+            run = {"name": "tests", "status": "completed", "conclusion": self.conclusion}
+            return {"check_runs": [run, {"name": "lint", "status": "completed", "conclusion": "success"}]}
+        if "/issues/7/labels/" in url and method == "DELETE":
+            self.labels_removed.append(url.rsplit("/", 1)[-1])
+            return []
+        if url.endswith("/pulls/7"):
+            if method == "PATCH":
+                self.pull["body"] = json.loads(req.data or b"{}")["body"]  # type: ignore[arg-type]
+            return self.pull
+        msg = f"unexpected call {method} {url}"
+        raise AssertionError(msg)
+
+
+def _gateway(monkeypatch: pytest.MonkeyPatch, github: FakeGitHub) -> object:
+    monkeypatch.setattr(settings, "read_key", lambda _name: "1")
+    gateway = vars(work)["_pr_gateway"]("owner/repo")
+    assert isinstance(gateway, GitHubAdapter)
+    monkeypatch.setattr(gateway, "installation_token", lambda: "token")
+    monkeypatch.setattr(gateway, "_call_raw", github)
+    return gateway
+
+
+def _register(tmp_path: Path) -> ready_on_ci_round.WaitingDrafts:
+    register = ready_on_ci_round.WaitingDrafts(tmp_path / "waiting.json")
+    register.add(
+        ready_on_ci.WaitingDraft(
+            pr="7",
+            head=HEAD,
+            criteria={"1": "tests/test_x.py::test_one"},
+            closing_line="Closes #1367",
+            local_failures=("tests/test_other.py::test_flaky",),
+        )
+    )
+    return register
+
+
+def test_the_loops_gateway_offers_what_the_look_needs(monkeypatch: pytest.MonkeyPatch) -> None:
+    gateway = _gateway(monkeypatch, FakeGitHub())
+    assert isinstance(gateway, ready_on_ci.CiChecks)
+    assert isinstance(gateway, ready_on_ci.PrHeads)
+    assert isinstance(gateway, DraftPromoter)
+
+
+def test_a_green_head_turns_the_draft_ready(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    github = FakeGitHub()
+    gateway = _gateway(monkeypatch, github)
+    register = _register(tmp_path)
+    events: list[tuple[str, dict[str, object]]] = []
+
+    step = ready_on_ci_round.with_ready_on_ci(
+        None, lambda: gateway, lambda n, p: events.append((n, p)), register
+    )
+    step()
+
+    assert github.pull["draft"] is False
+    assert "partial" in github.labels_removed
+    assert "Closes #1367" in github.pull["body"]
+    assert (
+        ready_on_ci.READY_EVENT,
+        {"pr": "7", "head": HEAD, "local_failures": ["tests/test_other.py::test_flaky"]},
+    ) in events
+    assert register.all() == ()
+
+
+def test_a_red_head_keeps_the_draft(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    github = FakeGitHub(conclusion="failure")
+    outcomes = ready_on_ci_round.look_round(
+        _gateway(monkeypatch, github), lambda *_: None, _register(tmp_path)
+    )
+    assert outcomes == {"7": ready_on_ci.KEPT_DRAFT}
+    assert github.pull["draft"] is True
+
+
+@pytest.mark.parametrize(
+    ("github", "reason"),
+    [
+        (FakeGitHub(state="closed"), "closed"),
+        (FakeGitHub(head="def456"), "head moved to def456"),
+    ],
+)
+def test_a_closed_or_moved_draft_leaves_the_register(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, github: FakeGitHub, reason: str
+) -> None:
+    register = _register(tmp_path)
+    events: list[tuple[str, dict[str, object]]] = []
+    outcomes = ready_on_ci_round.look_round(
+        _gateway(monkeypatch, github), lambda n, p: events.append((n, p)), register
+    )
+    assert outcomes == {"7": ready_on_ci.GONE}
+    assert register.all() == ()
+    assert (ready_on_ci.GONE_EVENT, {"pr": "7", "head": HEAD, "reason": reason}) in events
+    assert github.pull["draft"] is True
+
+
+def test_a_merged_draft_leaves_the_register(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    github = FakeGitHub(state="closed")
+    github.pull["merged"] = True
+    register = _register(tmp_path)
+    outcomes = ready_on_ci_round.look_round(_gateway(monkeypatch, github), lambda *_: None, register)
+    assert outcomes == {"7": ready_on_ci.GONE}
+    assert register.all() == ()
