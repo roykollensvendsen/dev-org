@@ -90,7 +90,7 @@ def _configured_lanes() -> int:
     """The loop's ``[limits] running_at_once``, or 0 when the settings cannot be read."""
     try:
         return int(load_limits().running_at_once)
-    except Exception:  # noqa: BLE001 - the view still draws when the settings are unreadable
+    except ValueError:  # an unreadable or malformed settings file; the view still draws
         return 0
 
 
