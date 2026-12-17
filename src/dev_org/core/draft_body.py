@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core import ready_on_ci_round, retry_failures
+from dev_org.core import ready_on_ci, ready_on_ci_round, retry_failures
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -25,6 +25,10 @@ if TYPE_CHECKING:
 
 #: The most failing tests ``delivery.ended`` names, so a broken suite does not flood it.
 MOST_TESTS = 10
+
+#: The status line of a draft whose checks failed, and the one it reads while it waits on CI.
+_CHECKS_FAILED_LINE = "Status: checks failed."
+_WAITING_LINE = f"Status: {ready_on_ci.WAITING_ON_CI}."
 
 
 @runtime_checkable
@@ -47,10 +51,21 @@ def refresh(gateway: object, *, pr: object, body: str, draft: bool) -> bool:
     if not draft or not pr or not isinstance(gateway, PrBodyEditor):
         return False
     try:
-        gateway.edit_pr_body(pr=str(pr), body=body)
+        gateway.edit_pr_body(pr=str(pr), body=waiting_status(body, pr=pr))
     except OSError, RuntimeError, ValueError:
         return False
     return True
+
+
+def waiting_status(body: str, *, pr: object) -> str:
+    """``body`` with its status saying ``waiting on CI`` when draft ``pr`` waits on CI (issue #1272).
+
+    The reason was recorded only in the trace, so a waiting draft still read
+    ``Status: checks failed.`` on the pull request itself.
+    """
+    if ready_on_ci_round.WAITING.get(str(pr)) is None:
+        return body
+    return body.replace(_CHECKS_FAILED_LINE, _WAITING_LINE, 1)
 
 
 def failing_tests(verification: dict[str, object]) -> list[str]:
