@@ -97,7 +97,11 @@ def test_an_issue_labelled_needs_human_is_never_groomed():
     _, events = run_one_cycle([human_split, human_no_why], proposer)
 
     assert proposer.needs == []
-    assert not [e for e in events if e[0].startswith("backlog.")]
+    # The lane proposes nothing, and says why (issue #1325).
+    skipped = {"external_id": "3", "title": "issue 3", "why": "it needs a person"}
+    assert [e for e in events if e[0].startswith("backlog.")] == [
+        ("backlog.groom_skipped", {"candidates": [skipped]})
+    ]
     assert groom_needs([human_split, human_no_why]) == []
 
 
