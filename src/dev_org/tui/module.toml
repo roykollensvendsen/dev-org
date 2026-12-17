@@ -17,3 +17,11 @@ uses = [
     "dev_org.settings",
     "dev_org.state.forms",
 ]
+
+# Who looks after this module (issue #1458): `dev-org who` reads it, and a
+# delivery that touches the folder starts with these experts and their skills.
+[maintainers]
+expert = "src/dev_org/tui/AGENTS.md"
+experts = ["experts/terminal-usability.md", "experts/testing.md"]
+engine = "claude"
+owner = "roykollensvendsen"
