@@ -372,7 +372,7 @@ def test_number_and_title_keep_their_space_in_every_now_row() -> None:
     world = model.real_world(records, now=NOW, lanes=2, zone=UTC)
     app = DevOrgTop(world, refresh=lambda: world)
 
-    async def now_tab() -> list[str]:
+    async def now_tab() -> tuple[list[str], list[list[str]]]:
         async with app.run_test(size=(120, 35)) as pilot:
             app.push_screen(ProjectScreen("dev-org"))
             await pilot.pause(0.2)
