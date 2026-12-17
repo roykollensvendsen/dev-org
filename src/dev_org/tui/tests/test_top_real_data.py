@@ -220,10 +220,15 @@ def test_enter_on_the_real_org_screen_opens_the_project() -> None:
     app = DevOrgTop(world)
 
     async def press_enter() -> str:
+        # Wait for the screen to change rather than a fixed pause: beside the
+        # loaded full suite 0.2 s was not always enough for the push to land.
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.pause(0.2)
             await pilot.press("enter")
-            await pilot.pause(0.2)
+            for _ in range(100):
+                if type(app.screen).__name__ == "ProjectScreen":
+                    break
+                await pilot.pause(0.05)
             return type(app.screen).__name__
 
     assert asyncio.run(press_enter()) == "ProjectScreen"
