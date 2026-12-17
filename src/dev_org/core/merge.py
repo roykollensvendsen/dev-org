@@ -56,6 +56,7 @@ from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.core.merge_pass import StallWatch, retry_superseded
+from dev_org.core.review_facts import review_summary
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
 from dev_org.state import forms
 
@@ -695,26 +696,6 @@ def make_merge_policy() -> PolicyEngine:
     )
 
 
-def review_summary(reviews: Sequence[Mapping[str, object]]) -> tuple[bool, int, int]:
-    """Summarise reviews as ``(present, approvals, blocking_findings)``.
-
-    A ``CHANGES_REQUESTED`` review is a blocking finding. A review record may
-    also carry an explicit ``blocking`` flag from a future review mechanism.
-    """
-    present = False
-    approvals = 0
-    blocking = 0
-    for review in reviews:
-        state = str(review.get("state") or "").upper()
-        if state in {"APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"}:
-            present = True
-        if state == "APPROVED":
-            approvals += 1
-        if state == "CHANGES_REQUESTED" or bool(review.get("blocking")):
-            blocking += 1
-    return present, approvals, blocking
-
-
 def risk_from_labels(labels: Sequence[str]) -> RiskClass:
     """A conservative fallback risk class from labels alone.
 
@@ -1017,6 +998,7 @@ class MergeService:
         self.state.armed_rule = self._merge_rule(pr)
         self.state.last_main_sha = main_sha or self.state.last_main_sha
         message = f"armed auto-merge for PR #{pr.number}: {decision.reason}"
+        message += "; passed over " + "; ".join(passed_over) if passed_over else ""
         if refused:
             message += "; could not update " + ", ".join(f"#{number}" for number in sorted(refused))
         self.state.last_action = message
@@ -1159,13 +1141,17 @@ class MergeService:
         """The first PR that passes the gates and GitHub could still merge.
 
         A candidate with a conflict or a failed required check is passed over,
-        so one red PR first in the list does not starve the rest. Returns the
-        candidate, what was passed over and why, and whether the candidate is
-        behind main and must be updated before it is armed.
+        so one red PR first in the list does not starve the rest. A PR the
+        gates refuse is named with the gate's reason, never dropped silently
+        (issue #1334). Returns the candidate, what was passed over and why,
+        and whether the candidate is behind main and must be updated first.
         """
         passed_over: list[str] = []
         for pr, decision in decisions:
-            if not decision.ok or pr.number in stuck:
+            if pr.number in stuck:
+                continue
+            if not decision.ok:
+                passed_over += [f"#{pr.number} ({decision.reason})"] if decision.action == "skip" else []
                 continue
             status = self._merge_status(pr)
             if status is not None and status.stuck:

@@ -105,6 +105,7 @@ from dev_org.core.message_channel import MessageChannel
 from dev_org.core.protected_paths import protected_classes_for
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
+from dev_org.core.review_facts import review_summary
 from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.slice_parser import parse_issue
 from dev_org.core.tmux_sessions import DEVORG_TMUX_SERVER, TmuxSessions
@@ -811,17 +812,8 @@ def _loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
         # ``**raw`` carries the labels into the merge decision's mapping so
         # its own label gates (risk fallback, needs:human) see them; this
         # snapshot only adds the enriched review and protection facts.
-        review_present = False
-        approvals = 0
-        blocking = 0
-        for review in reviews:
-            state = str(review.get("state") or "").upper()
-            if state in {"APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"}:
-                review_present = True
-            if state == "APPROVED":
-                approvals += 1
-            if state == "CHANGES_REQUESTED" or bool(review.get("blocking")):
-                blocking += 1
+        # Only each reviewer's latest review counts, as on GitHub (issue #1334).
+        review_present, approvals, blocking = review_summary(reviews)
         protected_classes = protected_classes_for(paths)
         snapshots.append(
             {
