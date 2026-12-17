@@ -43,6 +43,7 @@ from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnkn
 from dev_org.core import (
     aborted_work,
     attempt_count,
+    ci_budget,
     draft_body,
     draft_end,
     draft_retry,
@@ -1028,7 +1029,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             payload["draft_kept"] = bool(self._draft_kept)
             payload |= self._ended_facts
         if (folder := self._attempt_ledger()) is not None:  # a ready PR resets the attempt ledger (#1139)
-            failed = attempt_count.counts_as_failure(reason) and (pr is None or draft)
+            failed = ci_budget.failed(reason, pr=pr, draft=draft, facts=self._ended_facts)  # issue #1308
             attempt_count.record_end(folder, external_id, failed=failed)
         self._emit(
             {
@@ -1529,8 +1530,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             }
         )
         kept = draft and draft_retry.stays_open(outcome.kind)  # a failed draft stays open (#942, #945)
-        streak_ended = kept and draft_end.third_failure(self._git, branch, continued=bool(self._continued_pr))
-        ended = streak_ended or (kept and attempt_count.limit_reached(self._attempt_number))  # issue #1139
+        ended = kept and ci_budget.spent(outcome, self._git, branch, self._continued_pr, self._attempt_number)
         ids = (task.id, attempt.id, external_id)
         if kept and not ended:
             self._draft_kept = True
