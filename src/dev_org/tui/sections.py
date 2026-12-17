@@ -44,6 +44,7 @@ class PlacesScreen(Base):
                 classes="dim",
             )
             yield Table(id="pl", cursor_type="row")
+            yield Static(NO_PLACES, id="no-places", classes="dim")
             yield Static(id="grid", classes="box")
 
     def update_body(self, w: int) -> None:
@@ -80,6 +81,9 @@ class PlacesScreen(Base):
                 if k == self.focus_place:
                     tbl.move_cursor(row=i)
             self.focus_place = None
+        self.query_one("#no-places", Static).display = not rows
+        # With no place there is no machine to mark, so the grid would name a place that is not there.
+        self.query_one("#grid", Static).display = bool(rows)
         self.draw_grid(w)
 
     def draw_grid(self, w: int) -> None:
