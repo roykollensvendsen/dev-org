@@ -18,7 +18,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from dev_org.core.conflict_release import release_if_blocking
-from dev_org.core.conflict_resolve import NO_STEP, hand_on
+from dev_org.core.conflict_resolve import NO_STEP, hand_on_any
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -115,7 +115,7 @@ class ArmEvery:
 
     def _place_refused(self, pr: PullRequest) -> str:
         """Hand a PR that cannot be updated on; release it when it holds ready work (issue #1411)."""
-        step = hand_on(self.gateway, pr.number, self._record)
+        step = hand_on_any(self.gateway, pr.number, self._record)
         if step != NO_STEP:
             return step
         tag = release_if_blocking(self.gateway, pr, self.ready_wanting, self._record)
