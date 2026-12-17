@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, tzinfo
 
 from dev_org.core import flow_hourly
 from dev_org.follow.trace_tail import ENDS, STARTS, issue_number
-from dev_org.tui import real_events
+from dev_org.tui import board_order, real_events
 from dev_org.tui.world import Hub, Issue, Machine, Session, World
 
 
@@ -118,7 +118,7 @@ def build(
                 project,
                 number,
                 str(payload.get("title") or ""),
-                "waiting",
+                "ready" if board_order.readiness(reason) == "ready" else "waiting",
                 prio=_priority(payload),
                 why=reason,
             )

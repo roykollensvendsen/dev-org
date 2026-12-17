@@ -797,11 +797,18 @@ class ProjectScreen(Base):
             f"  {len(ss)} running · attention first · Enter opens the session", style="grey50"))
         # board
         q = [i for i in W.issues if i.project == p and i.state in ("ready", "waiting", "needs you", "failed")]
-        q.sort(key=lambda i: ({"failed": 0, "needs you": 1, "ready": 2, "waiting": 3}[i.state], i.prio, i.n))
+        # Only the issues the loop picks next are numbered; the rest follow by reason (issue #1388).
+        held_words = ("a live session holds it", "held ", "its expected files", "a delivery of this issue is running",
+                      "parked for this run", "already delivered in this run")
+        def group(i):
+            if i.state != "waiting":
+                return {"ready": 0, "failed": 1, "needs you": 2}[i.state]
+            return 3 if i.why.lower().startswith(held_words) else 4
+        q.sort(key=lambda i: (group(i), i.why if group(i) else "", i.prio, i.n))
         brows = []
         for k, i in enumerate(q[:40], 1):
             why = i.why or (f"blocked by #{i.blocked_by}" if i.blocked_by else ("prio 1" if i.prio == 1 else ""))
-            brows.append((f"i{i.n}", [Text(str(k), style="grey50"), ref(p, i.n) + Text(" " + i.title, style="grey85"),
+            brows.append((f"i{i.n}", [Text(str(k) if i.state == "ready" else "", style="grey50"), ref(p, i.n) + Text(" " + i.title, style="grey85"),
                                       mk(i.state), Text(str(i.prio), style="grey85"), Text(why, style="grey70")]))
         fill(self.query_one("#board_t", DataTable), [("next", 5), ("issue", 36), ("state", 12), ("prio", 5), ("why here", 36)], brows)
         frows = [("a", ["picked → engine done", "19m", "30m", "$0.14", Text("—", style="grey50")]),
