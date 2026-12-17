@@ -25,7 +25,8 @@ if TYPE_CHECKING:
 # moves to the next table, then each section key.
 KEYS = ("enter", "escape", "tab", "1", "2", "3", "4", "5", "6")
 LIMIT = 0.2
-ROUNDS = 3
+#: Five rounds, since three still caught Enter and 2 at 0.24 s in a loaded full-suite run (issue #1348).
+ROUNDS = 5
 
 
 def _app(tmp_path: pathlib.Path) -> DevOrgTop:
