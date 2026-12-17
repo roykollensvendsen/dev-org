@@ -80,6 +80,7 @@ from dev_org.core.delivery import (
     make_policy,
     scratch_pause_reason,
 )
+from dev_org.core.delivery.git_auth import PUSH_FAILED
 from dev_org.core.escalation import (
     EscalationPolicy,
     EscalationProbe,
@@ -3293,9 +3294,9 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
         git=adapter,
         policy=make_policy(),
         journal=journal,
-        # Ownership is the durable lease: this run owns external actions only
-        # while it still holds the claim it just acquired.
+        # Ownership is the durable lease: external actions only while this run holds its claim.
         ownership=lambda: journal.holds(claim_key, run_token),
+        git_token=lambda: gh_auth.git_token(args.repo),  # the push carries the app's token (issue #1359)
     )
     # Choosing the engine is the caller's job (adapter selection), never the
     # core's: the runner only knows the EngineAdapter contract. The ACP engine
@@ -3413,10 +3414,9 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
         # retryable on the board (a genuine retry, not a concurrent duplicate).
         journal.release(claim_key)
         cause = str(error)
-        # The runner itself writes the one ``delivery.ended`` event on this path
-        # (t-GH-851), so the reason reaches follow and the watch even when the
-        # delivery process's own stdout was lost; nothing extra is journaled here
-        # to avoid a second ending line. Only the operator's shell output follows.
+        # The runner wrote ``delivery.ended`` (t-GH-851); a failed push goes back to the loop (issue #1359).
+        if _delivered is not None and error.reason == PUSH_FAILED:
+            raise
         if cause.lower().startswith("model unknown"):
             # CLI-R7: what is wrong, the cause, and one step. The model is
             # the one thing the operator can change for the next run.
