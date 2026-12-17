@@ -98,6 +98,13 @@ def test_the_terminal_view_s_agent_file_names_its_skills_the_same_way() -> None:
     assert all((SKILLS / n / "SKILL.md").is_file() for n in named)
 
 
+def test_the_specification_states_mod_r8_with_its_limits() -> None:
+    spec = (ROOT / "dev-org-specification.md").read_text(encoding="utf-8")
+    rule = spec[spec.index("**MOD-R8.") :].split("\n\n", 1)[0]
+    for phrase in ("one task", "at most 120 lines", "at most 60 lines", "experts/<domain>.md"):
+        assert phrase in rule
+
+
 def test_named_skills_reads_only_the_skills_section(tmp_path: Path) -> None:
     path = tmp_path / "x.md"
     path.write_text(
