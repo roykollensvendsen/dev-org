@@ -1,0 +1,175 @@
+"""The ``graph`` command: the backlog's dependency graph, one state per issue.
+
+``dev-org graph`` prints every open issue in dependency order: its state
+mark, its number and title, and the issues it waits for. The links come
+from the graph the store keeps (issue #1249); the state of each issue comes
+from the same checks ``dev-org status`` makes, so the two views cannot
+disagree. Five states are drawn: waiting (grey), in work (blue), a problem
+such as a partial delivery or a failed attempt (amber), a circle (red) and
+delivered (green). A circle is always drawn, with its members named.
+
+With ``NO_COLOR`` or a pipe the marks are plain characters and no escape
+code is written (CLI-R15); ``--json`` prints one ``dev-org.view.v1``
+document of the same graph.
+"""
+
+from __future__ import annotations
+
+import itertools
+import json
+from typing import TYPE_CHECKING, Any
+
+from dev_org import cli_shell, cli_view
+from dev_org.commands import status as _status
+from dev_org.core.dependency_graph import DependencyGraph, circle_text
+
+if TYPE_CHECKING:
+    import argparse
+    from collections.abc import Iterable, Mapping
+
+    from dev_org.core.board import BoardIssue
+    from dev_org.state.store import Store
+
+#: The graph's five states, each drawn with a mark of the shared vocabulary.
+WAITING = "waiting"
+WORKING = "in work"
+PROBLEM = "problem"
+CIRCLE = "circle"
+DELIVERED = "delivered"
+
+#: Each graph state: the vocabulary entry whose marks it wears, and its colour.
+_LOOK = {
+    WAITING: ("waiting", "grey"),
+    WORKING: ("running", "blue"),
+    PROBLEM: ("partial", "amber"),
+    CIRCLE: ("failed", "red"),
+    DELIVERED: ("done", "green"),
+}
+
+#: The status view's block states, folded into the graph's states.
+_FROM_STATUS = {
+    "running": WORKING,
+    "quiet": WORKING,
+    "checking": WORKING,
+    "done": DELIVERED,
+    "ready": WAITING,
+    "waiting": WAITING,
+}
+
+
+def graph_state(status_state: str) -> str:
+    """The graph state of one status state; anything that needs a hand is a problem."""
+    return _FROM_STATUS.get(status_state, PROBLEM)
+
+
+def issue_states(issues: list[BoardIssue], store: Store | None) -> dict[int, str]:
+    """The graph state of every open issue, from the checks ``dev-org status`` makes."""
+    blocks = _status._classify(issues, store, now=_status._now())
+    states = {int(issue.external_id): WAITING for issue in issues if issue.external_id.isdigit()}
+    for entries in blocks.values():
+        for issue, _attempt, state in entries:
+            if issue.external_id.isdigit():
+                states[int(issue.external_id)] = graph_state(state)
+    return states
+
+
+def find_circles(*graphs: DependencyGraph) -> list[tuple[int, ...]]:
+    """Every distinct circle the graphs hold, each named once."""
+    circles: list[tuple[int, ...]] = []
+    seen: set[frozenset[int]] = set()
+    for graph in graphs:
+        for node in graph.nodes():
+            for target in graph.edges.get(node, ()):
+                back = (node,) if target == node else graph.path(target, node)
+                if back is None:
+                    continue
+                circle = (node, node) if target == node else (node, *back)
+                members = frozenset(circle)
+                if members not in seen:
+                    seen.add(members)
+                    circles.append(circle)
+    return circles
+
+
+def ordered(edges: Mapping[int, Iterable[int]], nodes: Iterable[int]) -> list[int]:
+    """The nodes, each after what it waits on; a circle's back link is skipped."""
+    done: dict[int, None] = {}
+    visiting: set[int] = set()
+
+    def visit(node: int) -> None:
+        if node in done or node in visiting:
+            return
+        visiting.add(node)
+        for target in edges.get(node, ()):
+            visit(target)
+        visiting.discard(node)
+        done[node] = None
+
+    for node in nodes:
+        visit(node)
+    return list(done)
+
+
+def build(issues: list[BoardIssue], store: Store | None) -> dict[str, Any]:
+    """The graph's facts: its issues in order, and its circles."""
+    # The graph is kept apart from the Store contract (GraphStore), so a log
+    # that does not keep it shows the board's links only.
+    load = getattr(store, "load_dependency_graph", None)
+    kept = DependencyGraph.from_edges(load() if callable(load) else {})
+    board = DependencyGraph.from_issues(issues)
+    circles = find_circles(kept, board)
+    states = issue_states(issues, store)
+    for circle in circles:
+        for member in circle:
+            if member in states:
+                states[member] = CIRCLE
+    titles = {int(i.external_id): i.title for i in issues if i.external_id.isdigit()}
+    edges = {node: list(kept.edges.get(node, ())) for node in states}
+    for circle in circles:
+        for source, target in itertools.pairwise(circle):
+            if source in edges and target not in edges[source]:
+                edges[source].append(target)
+    rows = [
+        {"issue": node, "title": titles[node], "state": states[node], "waits_on": edges[node]}
+        for node in ordered(edges, sorted(states))
+        if node in states
+    ]
+    return {"issues": rows, "circles": [{"members": list(c), "text": circle_text(c)} for c in circles]}
+
+
+def lines(facts: Mapping[str, Any], *, colour: bool, ascii_marks: bool) -> list[str]:
+    """The text of the graph: one line per issue, then each circle by name."""
+    out: list[str] = []
+    rows = facts["issues"]
+    circles = facts["circles"]
+    for row in rows:
+        vocabulary, tint = _LOOK[row["state"]]
+        entry = cli_view.mark_for(vocabulary)
+        drawn = cli_view.paint(entry.ascii if ascii_marks else entry.utf8, tint, enabled=colour)
+        waits = row["waits_on"]
+        tail = f"  waits on {', '.join(f'#{n}' for n in waits)}" if waits else ""
+        out.append(f"{drawn} #{row['issue']} {row['state']:<9} {row['title']}{tail}")
+    out.extend(cli_view.paint(f"circle: {circle['text']}", "red", enabled=colour) for circle in circles)
+    if not rows:
+        out.append("no open issue")
+    return out
+
+
+def graph(args: argparse.Namespace) -> int:
+    """Print the backlog's dependency graph; 3 when the board cannot be read."""
+    try:
+        issues = _status._board("roykollensvendsen/dev-org")
+    except (OSError, RuntimeError, ValueError, KeyError) as error:
+        raise cli_shell.unreachable(
+            "the board cannot be read", why=str(error)[:200], next_step="dev-org doctor"
+        ) from None
+    facts = build(issues, _status._store())
+    if getattr(args, "json", False):
+        document = cli_view.view_document("graph", read_at=_status._now(), body=facts)
+        cli_shell.result(json.dumps(document))
+        return int(cli_shell.Exit.OK)
+    colour = cli_view.colour_allowed()
+    plain = not colour or cli_view.ascii_marks()
+    for line in lines(facts, colour=colour, ascii_marks=plain):
+        cli_shell.result(line)
+    return int(cli_shell.Exit.OK)
