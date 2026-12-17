@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from dev_org.tui.world import World
 
 
-def _org_and_follow(world: World) -> tuple[list[int], list[tuple]]:
+def _org_and_follow(world: World) -> tuple[list[int], list[tuple[object, ...]]]:
     """What the org screen (busy lanes) and the follow screen (events) show of a world."""
     return sorted(s.issue for s in world.sessions), list(world.events)
 
