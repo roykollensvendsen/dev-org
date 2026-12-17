@@ -164,6 +164,11 @@ def _root(root: Path | str | None) -> Path:
     return state_dir() if root is None else Path(root)
 
 
+def api_socket_path() -> Path:
+    """The Unix socket the hub's local API listens on, mode 600 (issue #294)."""
+    return state_dir() / "api.sock"
+
+
 def store_dsn_path() -> Path:
     """The file holding the log store's connection string, password included.
 
