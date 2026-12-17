@@ -197,19 +197,31 @@ def draft_reason(
     touched = set(changed)
     outside = all(_test_path(name) not in touched for name in failing_tests)
     reason = ready_on_ci.waiting_reason(criteria=named, local_run_passed=False, changed_files=tuple(changed))
-    if reason is None or not outside or not pr:
-        return CHECKS_FAILED
-    number = external_id.rsplit("-", 1)[-1]
-    WAITING.add(
-        ready_on_ci.WaitingDraft(
-            pr=str(pr),
-            head=head,
-            criteria={key: str(test) for key, test in named.items()},
-            closing_line=f"Closes #{number}",
-            local_failures=tuple(failing_tests),
+    waits = reason is not None and outside and bool(pr)
+    if waits or _kept_for_retry(outcome, pr, changed):
+        number = external_id.rsplit("-", 1)[-1]
+        WAITING.add(
+            ready_on_ci.WaitingDraft(
+                pr=str(pr),
+                head=head,
+                criteria={key: str(test or "named in the report") for key, test in named.items()},
+                closing_line=f"Closes #{number}",
+                local_failures=tuple(failing_tests),
+            )
         )
-    )
-    return reason
+    return reason if waits and reason else CHECKS_FAILED
+
+
+def _kept_for_retry(outcome: AttemptOutcome, pr: object, changed: list[str]) -> bool:
+    """A failed draft kept open for the retry also waits for CI's judgement (issue #1401).
+
+    On 17 December such drafts sat green on CI for an hour because only the
+    local run, slowed by the machine's load, had failed. CI is the evidence
+    the project trusts; a change to CI's own workflow still never qualifies.
+    """
+    if not pr or outcome.kind != OUTCOME_FAILED:
+        return False
+    return not any(path.startswith(ready_on_ci.WORKFLOW_PREFIX) for path in changed)
 
 
 def look_round(
