@@ -34,17 +34,34 @@ def _payload(record: dict[str, object]) -> dict[str, object]:
 
 
 def running(records: list[dict[str, object]]) -> dict[int, dict[str, object]]:
-    """The deliveries that started and have not ended, by issue number: the busy lanes."""
+    """The deliveries that started and have not ended, by issue number: the busy lanes.
+
+    Each payload also carries ``picked_at``, the start's own time, and the
+    ``engine`` the loop's ``loop.engine_chosen`` named after the pick (issue #1387).
+    """
     open_: dict[int, dict[str, object]] = {}
     for record in records:
         number = issue_number(_payload(record).get("external_id"))
         if number is None:
             continue
         if record.get("event_type") in STARTS:
-            open_[number] = _payload(record)
+            open_[number] = {**_payload(record), "picked_at": record.get("occurred_at")}
+        elif record.get("event_type") == "loop.engine_chosen" and number in open_:
+            open_[number]["engine"] = _payload(record).get("engine")
         elif record.get("event_type") in ENDS:
             open_.pop(number, None)
     return open_
+
+
+def minutes_since(when: object, now: datetime) -> float:
+    """Whole minutes from a trace time to ``now``; 0 for a time that cannot be read."""
+    try:
+        start = datetime.fromisoformat(str(when or ""))
+    except ValueError:
+        return 0.0
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=now.tzinfo)
+    return max(0.0, (now - start).total_seconds() / 60)
 
 
 def skipped(records: list[dict[str, object]]) -> dict[int, dict[str, object]]:
@@ -112,7 +129,15 @@ def build(
         world.issues.append(Issue(project, number, title, "running", prio=_priority(payload)))
         lane = str(payload.get("lane") or "a")
         world.sessions.append(
-            Session(project, number, "hub", "this machine", lane, str(payload.get("engine") or ""))
+            Session(
+                project,
+                number,
+                "hub",
+                "this machine",
+                lane,
+                str(payload.get("engine") or ""),
+                minutes=minutes_since(payload.get("picked_at"), now),
+            )
         )
     world.idle = {project: 0}
     world.moves = []
