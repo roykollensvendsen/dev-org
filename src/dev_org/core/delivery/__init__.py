@@ -2126,7 +2126,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         self._check_no_aborted_work(branch)
         # Fetch origin only when it exists (a local test repo has none).
         if self._git("remote").strip():
-            fr.git_fetch(self._git, self._emit, "origin")
+            fr.git_fetch(self._git, self._emit, "origin", lock=self.workspace)
         # A repeat delivery reuses the branch; a first delivery creates it
         # from the fetched origin/main (never by resetting local main).
         existing = self._git("branch", "--list", branch).strip()
@@ -2159,7 +2159,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             root.mkdir(parents=True, exist_ok=True)
         worktree = root / branch
         if self._git_at(self.workspace, "remote").strip():  # a local test repo has no origin
-            fr.git_fetch(lambda *a: self._git_at(self.workspace, *a), self._emit, "origin")
+            fr.git_fetch(partial(self._git_at, self.workspace), self._emit, "origin", lock=self.workspace)
         # A worktree an earlier run of this delivery made is reused, its work still guarded.
         listed = self._git_at(self.workspace, "worktree", "list", "--porcelain")
         if f"worktree {worktree}" in listed:
@@ -2610,7 +2610,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             return
         if not self._git("remote").strip():
             return  # a local working copy (a test) has no main to move under it
-        fr.git_fetch(self._git, self._emit, "origin")
+        fr.git_fetch(self._git, self._emit, "origin", lock=self.workspace)
         base = self._git("rev-parse", "origin/main").strip()
         head = self._git("rev-parse", branch).strip()
         if head != base:
@@ -2694,7 +2694,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         self._last_rebase_happened = False
         if not self._git("remote").strip():
             return ""  # a local working copy (a test) has no main to move under it
-        fr.git_fetch(self._git, self._emit, "origin")
+        fr.git_fetch(self._git, self._emit, "origin", lock=self.workspace)
         # merge-base --is-ancestor exits 0 when up to date and 1 when behind main.
         ancestor = subprocess.run(  # noqa: S603 - git with our own arguments
             [self._git_bin(), "merge-base", "--is-ancestor", "origin/main", "HEAD"],
@@ -2762,7 +2762,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             return
         old = listed[0]
         local = self._git("rev-parse", branch).strip()
-        fr.git_fetch(self._git, self._emit, "-q", "origin", f"refs/heads/{branch}")
+        fr.git_fetch(self._git, self._emit, "-q", "origin", f"refs/heads/{branch}", lock=self.workspace)
         ancestor = subprocess.run(  # noqa: S603 - git with our own arguments
             [self._git_bin(), "merge-base", "--is-ancestor", old, local],
             cwd=self._active_dir(),

@@ -1,10 +1,19 @@
-"""A fetch that loses a ref-lock race is retried; any other failure is not (issue #1110)."""
+"""A fetch is locked and retried: a lock race up to three times, else once (issues #1110, #1307)."""
 
 from __future__ import annotations
+
+import subprocess
+import threading
+import time
+from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org.core import fetch_retry
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Callable
 
 RACE = (
     "git fetch origin failed: error: cannot lock ref 'refs/remotes/origin/main': "
@@ -47,13 +56,97 @@ def test_lock_race_is_retried_and_passes_on_second_try() -> None:
     assert payload["retry"] == 1
 
 
-def test_other_failure_is_not_retried() -> None:
-    fetch = _Fetch("git fetch origin failed: fatal: could not read from remote repository")
+def test_other_failure_is_retried_once_then_raised() -> None:
+    other = "git fetch origin failed: fatal: could not read from remote repository"
+    fetch = _Fetch(other, other)
     events: list[dict[str, object]] = []
     with pytest.raises(RuntimeError, match="could not read from remote"):
         fetch_retry.fetch(fetch, events.append, sleep=lambda _s: None, pause=lambda: 0.0)
-    assert fetch.calls == 1
-    assert events == []
+    assert fetch.calls == 1 + fetch_retry.OTHER_RETRIES
+    assert len(events) == fetch_retry.OTHER_RETRIES
+
+
+def test_unknown_failure_from_a_fake_git_is_retried_once(tmp_path: pathlib.Path) -> None:
+    (tmp_path / ".git").mkdir()
+    calls: list[tuple[str, ...]] = []
+
+    def git(*args: str) -> str:
+        calls.append(args)
+        if len(calls) == 1:
+            message = "git fetch origin failed: something git never said before"
+            raise RuntimeError(message)
+        return "fetched"
+
+    events: list[dict[str, object]] = []
+    out = fetch_retry.git_fetch(git, events.append, "origin", lock=tmp_path)
+    assert out == "fetched"
+    assert calls == [("fetch", "origin"), ("fetch", "origin")]
+    assert [e["event_type"] for e in events] == ["delivery.fetch_retried"]
+    assert events[0]["payload"]["reason"] == "git fetch origin failed: something git never said before"  # type: ignore[index]
+
+
+def test_fetches_into_one_clone_never_overlap(tmp_path: pathlib.Path) -> None:
+    (tmp_path / ".git").mkdir()
+    inside = threading.Lock()
+    overlaps: list[bool] = []
+
+    def git(*_args: str) -> str:
+        overlaps.append(not inside.acquire(blocking=False))
+        time.sleep(0.05)
+        if not overlaps[-1]:
+            inside.release()
+        return ""
+
+    threads = [
+        threading.Thread(
+            target=fetch_retry.git_fetch, args=(git, lambda _e: None, "origin"), kwargs={"lock": tmp_path}
+        )
+        for _ in range(4)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert overlaps == [False] * 4
+
+
+def _git_in(cwd: pathlib.Path) -> Callable[..., str]:
+    def git(*args: str) -> str:
+        done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
+        if done.returncode != 0:
+            message = f"git {' '.join(args)} failed: {fetch_retry.failure_detail(done.stderr)}"
+            raise RuntimeError(message)
+        return done.stdout
+
+    return git
+
+
+def test_two_concurrent_fetches_into_a_scratch_clone_both_succeed(tmp_path: pathlib.Path) -> None:
+    origin, shared = tmp_path / "origin", tmp_path / "shared"
+    setup = _git_in(tmp_path)
+    setup("init", "-q", "-b", "main", str(origin))
+    work = _git_in(origin)
+    work("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first")
+    setup("clone", "-q", str(origin), str(shared))
+    for n in range(20):
+        work("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", f"c{n}")
+        work("tag", f"v{n}")
+    errors: list[BaseException] = []
+
+    def lane() -> None:
+        try:
+            fetch_retry.git_fetch(_git_in(shared), lambda _e: None, "origin", "--tags", lock=shared)
+        except RuntimeError as error:
+            errors.append(error)
+
+    threads = [threading.Thread(target=lane) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
+    assert _git_in(shared)("rev-parse", "origin/main") == work("rev-parse", "main")
+    assert (shared / ".git" / fetch_retry.LOCK_NAME).exists()
 
 
 def test_race_retried_three_times_then_raised() -> None:

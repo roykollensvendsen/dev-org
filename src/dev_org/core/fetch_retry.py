@@ -6,11 +6,17 @@ lock a ref the other is moving. The race is harmless: a second fetch a moment
 later succeeds. So a fetch that fails with one of those messages is tried
 again, up to ``RETRIES`` more times after a short random pause, and each
 retry is written to the trace as ``delivery.fetch_retried`` naming the ref.
-Any other failure is raised at once, exactly as before.
+
+Issue #1307 found races whose message did not reach the retry check. So each
+fetch into the shared clone now holds a file lock in its ``.git`` folder, and
+any other failure is tried once more after the same short pause before it is
+raised.
 """
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import random
 import re
 import time
@@ -18,10 +24,15 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    import pathlib
+    from collections.abc import Callable, Iterator
 
 #: How many times a fetch that lost a ref-lock race is tried again.
 RETRIES = 3
+#: How many times a fetch that failed for any other reason is tried again.
+OTHER_RETRIES = 1
+#: The lock file, in the shared clone's ``.git`` folder, that one fetch holds at a time.
+LOCK_NAME = "dev-org-fetch.lock"
 #: The shortest and longest random pause before a retry, in seconds.
 PAUSE_S = (0.5, 2.0)
 #: The words git uses when a fetch loses a race for a ref's lock.
@@ -64,32 +75,69 @@ def fetch(
     sleep: Callable[[float], None] = time.sleep,
     pause: Callable[[], float] = lambda: random.SystemRandom().uniform(*PAUSE_S),
 ) -> str:
-    """Run ``run`` (one fetch); retry it while it fails with a ref-lock race.
+    """Run ``run`` (one fetch); retry a ref-lock race, and once any other failure.
 
-    ``emit`` receives one ``delivery.fetch_retried`` record per retry. The
-    last failure, or any failure that is not a lock race, is raised as is.
+    ``emit`` receives one ``delivery.fetch_retried`` record per retry. A lock
+    race is tried again up to ``RETRIES`` times, any other failure up to
+    ``OTHER_RETRIES`` times; the failure after that is raised as is.
     """
-    for retry in range(1, RETRIES + 1):
+    races = others = 0
+    while True:
         try:
             return run()
         except Exception as error:
-            if not is_lock_race(str(error)):
+            message = str(error)
+            race = is_lock_race(message)
+            if race and races < RETRIES:
+                races += 1
+                emit(_retried(races, RETRIES, message))
+            elif not race and others < OTHER_RETRIES:
+                others += 1
+                emit(_retried(others, OTHER_RETRIES, message))
+            else:
                 raise
-            emit(_retried(retry, str(error)))
             sleep(pause())
-    return run()
 
 
-def git_fetch(git: Callable[..., str], emit: Callable[[dict[str, object]], None], *args: str) -> str:
-    """Run ``git fetch <args>`` through ``git``, retrying a lost ref-lock race."""
-    return fetch(lambda: git("fetch", *args), emit)
+def git_fetch(
+    git: Callable[..., str],
+    emit: Callable[[dict[str, object]], None],
+    *args: str,
+    lock: pathlib.Path | None = None,
+) -> str:
+    """Run ``git fetch <args>`` through ``git``, one fetch at a time, with retries.
+
+    ``lock`` is the shared clone; each try holds its fetch lock, so two lanes
+    never fetch into it at once. Without it the fetch runs unlocked.
+    """
+
+    def once() -> str:
+        with fetch_lock(lock):
+            return git("fetch", *args)
+
+    return fetch(once, emit)
 
 
-def _retried(retry: int, message: str) -> dict[str, object]:
-    """The trace record for one retry of a fetch that lost a ref-lock race."""
+@contextlib.contextmanager
+def fetch_lock(repo: pathlib.Path | None) -> Iterator[None]:
+    """Hold the shared clone's fetch lock; a no-op when ``repo`` has no ``.git`` folder."""
+    git_dir = repo / ".git" if repo is not None else None
+    if git_dir is None or not git_dir.is_dir():
+        yield
+        return
+    with (git_dir / LOCK_NAME).open("a") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _retried(retry: int, of: int, message: str) -> dict[str, object]:
+    """The trace record for one retry of a failed fetch."""
     return {
         "event_type": "delivery.fetch_retried",
         "source": "dev-org",
         "occurred_at": datetime.now(UTC).isoformat(),
-        "payload": {"ref": ref_named(message), "retry": retry, "of": RETRIES, "reason": failure_detail(message)},
+        "payload": {"ref": ref_named(message), "retry": retry, "of": of, "reason": failure_detail(message)},
     }
