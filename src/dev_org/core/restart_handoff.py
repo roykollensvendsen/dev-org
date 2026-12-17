@@ -4,12 +4,18 @@ A restart used to park every free lane until the last delivery in flight
 ended. Now the restarting loop names its in-flight issues in one small file
 and finishes them itself, while a fresh loop on the new code fills the free
 lanes. The fresh loop reads the file as issues a live session holds, so it
-never takes one of them. The file names the draining process, so a file left
-by a loop that died is ignored rather than holding issues forever.
+never takes one of them. Each entry names its draining process, so an entry
+left by a loop that died is ignored rather than holding issues forever.
+
+Main can advance again while an old loop still drains, so the file keeps one
+entry per draining loop (t-GH-1297): a second loop that drains never wipes the
+first one's issues, and a loop that ends clears only its own entry.
 """
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import os
 from typing import TYPE_CHECKING
@@ -17,7 +23,7 @@ from typing import TYPE_CHECKING
 from dev_org.state import forms
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
     from pathlib import Path
 
 
@@ -31,28 +37,55 @@ def _alive(pid: int) -> bool:
     return True
 
 
-def announce(issues: Sequence[str], *, root: Path | None = None, pid: int | None = None) -> None:
-    """Name the issues this loop still finishes; an empty list clears the file."""
-    path = forms.loop_draining_path(root)
-    if not issues:
-        path.unlink(missing_ok=True)
-        return
+def _entries(path: Path) -> list[tuple[int, list[str]]]:
+    """Every (pid, issues) entry the file holds; the one-loop form is read too."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return []
+    raw = data.get("loops", [data]) if isinstance(data, dict) else []
+    found: list[tuple[int, list[str]]] = []
+    for entry in raw if isinstance(raw, list) else []:
+        try:
+            found.append((int(entry["pid"]), [str(issue) for issue in entry["issues"]]))
+        except KeyError, TypeError, ValueError:
+            continue
+    return found
+
+
+@contextlib.contextmanager
+def _locked(path: Path) -> Iterator[None]:
+    """Hold the hand-off's lock, so two loops never rewrite the file at once."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"pid": pid if pid is not None else os.getpid(), "issues": list(issues)}
-    path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+    with path.with_name(f"{path.name}.lock").open("a", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def announce(issues: Sequence[str], *, root: Path | None = None, pid: int | None = None) -> None:
+    """Name the issues this loop still finishes; an empty list clears its own entry."""
+    own = pid if pid is not None else os.getpid()
+    path = forms.loop_draining_path(root)
+    with _locked(path):
+        kept = [(p, held) for p, held in _entries(path) if p != own and _alive(p)]
+        if issues:
+            kept.append((own, list(issues)))
+        if not kept:
+            path.unlink(missing_ok=True)
+            return
+        payload = {"loops": [{"pid": p, "issues": held} for p, held in kept]}
+        tmp = path.with_name(f"{path.name}.{own}.tmp")
+        tmp.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+        tmp.replace(path)
 
 
 def held(*, root: Path | None = None) -> Mapping[str, str]:
-    """The issues a live draining loop still finishes, issue to holder; empty when none."""
-    try:
-        data = json.loads(forms.loop_draining_path(root).read_text(encoding="utf-8"))
-        pid = int(data["pid"])
-        issues = [str(issue) for issue in data["issues"]]
-    except OSError, ValueError, KeyError, TypeError:
-        return {}
-    if not _alive(pid):
-        return {}
-    return dict.fromkeys(issues, f"draining loop {pid}")
+    """The issues the live draining loops still finish, issue to holder; empty when none."""
+    found: dict[str, str] = {}
+    for pid, issues in _entries(forms.loop_draining_path(root)):
+        if _alive(pid):
+            found.update(dict.fromkeys(issues, f"draining loop {pid}"))
+    return found
 
 
 __all__ = ["announce", "held"]
