@@ -34,6 +34,7 @@ import pytest
 
 from dev_org import loop_control, service, settings
 from dev_org.core import merge as merge_core
+from dev_org.core import tmux_ending
 from dev_org.core.log import KEPT_FILENAME, LOG_DIR_ENV, STORE_FILENAME, operator_place
 from dev_org.follow import watch as follow_watch
 from dev_org.state import forms
@@ -152,6 +153,12 @@ def the_machine_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     yield reached
     if reached:
         pytest.fail(f"this test reached {', '.join(reached)}, which change the machine for real")
+
+
+@pytest.fixture(autouse=True)
+def the_operators_views_are_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A delivery a test runs never removes a real view session at its end (issue #1302)."""
+    monkeypatch.setattr(tmux_ending, "real_remover", lambda: lambda _name: None)
 
 
 #: The operator's own dev-org folders, fixed before any test can move them:

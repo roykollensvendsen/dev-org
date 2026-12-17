@@ -46,7 +46,7 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
-from dev_org.core import keep, merge_pass
+from dev_org.core import keep, merge_pass, tmux_ending
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core import split as _split
 from dev_org.core.board import (
@@ -3461,15 +3461,15 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
             print(f"dev-org deliver: {error}")  # noqa: T201
         return 1
     except Exception as error:  # noqa: BLE001 - any failure must give the lease back
-        # A failure that is not a DeliveryError (e.g. a gateway RuntimeError
-        # on open_pr) must still release the durable lease, or the issue is
-        # stuck on the board — a retry is refused as "already started by
-        # another worker" (issue #190). Release, surface, and fail. The runner
-        # wrote ``delivery.ended`` for this end, so the trace keeps it past the
-        # stdout log; only the operator's line follows here.
+        # Any other failure (e.g. a gateway RuntimeError on open_pr) must still
+        # release the durable lease, or a retry is refused (issue #190). The
+        # runner wrote ``delivery.ended`` for this end already.
         journal.release(claim_key)
         print(f"dev-org deliver: {error}")  # noqa: T201
         return 1
+    finally:  # The view goes with its delivery, whatever the loop is doing (issue #1302).
+        remover = tmux_ending.real_remover()
+        tmux_ending.remove_ended_view(task_id, remove=remover, journal=_journal_trace_record)
     print(f"dev-org deliver: {result['external_id']} -> PR #{result['pr']} on {result['branch']}")  # noqa: T201
     if result.get("draft"):
         # An unfinished attempt ends as a draft that is closed at once, and its
