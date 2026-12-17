@@ -13,8 +13,9 @@ text, and writes it as a comment on the issue.
 - A split need whose issue was released as partial (issue #1274) names the
   saved work's tag in every slice's ``## Why``, read from the release comment.
 
-An issue that already carries the matching marker is passed over (False),
-so the walk moves to the next issue. The engine is a plain ``ask`` callable
+An issue that already carries the matching proposal is passed over (False),
+so the walk moves to the next issue. A split note that proposes no parts is
+not a proposal, so it never blocks a new one (issue #1325). The engine is a plain ``ask`` callable
 (prompt in, text out), and the board offers only reading and writing
 comments; the caller chooses both (ADR-DEV-012).
 """
@@ -37,11 +38,11 @@ from dev_org.core.backlog_groom import (
     title_faults,
 )
 from dev_org.core.released_split import saved_tag, with_saved_tag
-from dev_org.core.split.proposal import SPLIT_MARKER, proposal_from_dict
+from dev_org.core.split.proposal import SplitError, newest_proposal, proposal_from_dict
 from dev_org.core.split.render import render_proposal_comment
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from dev_org.core.backlog_groom import GroomNeed
@@ -106,9 +107,12 @@ class GroomProposer:
     def __call__(self, need: GroomNeed) -> bool:
         """Write the proposal; False when the issue already carries one."""
         issue = need.issue
-        marker = SPLIT_MARKER if need.kind == "split" else GROOM_MARKER
         comments = self.board.issue_comments(issue.external_id)
-        if any(marker in comment for comment in comments):
+        if need.kind == "split":
+            already = proposes_parts(comments)
+        else:
+            already = any(GROOM_MARKER in comment for comment in comments)
+        if already:
             return False
         number = issue.external_id.removeprefix("GH-")
         if need.kind == "split":
@@ -123,6 +127,21 @@ class GroomProposer:
             check_issue_text(issue.title, f"{issue.body}\n\n{answer}")
         self.board.add_issue_comment(issue.external_id, body)
         return True
+
+
+def proposes_parts(comments: Sequence[str]) -> bool:
+    """Whether the issue's newest split comment proposes at least one part.
+
+    A split note that says ``No split is proposed.`` carries no parts, so it
+    does not stand in the way of a new proposal (issue #1325). A marked
+    comment too malformed to read still counts, so the lane does not pile
+    new proposals on a comment a person has to fix first.
+    """
+    try:
+        newest = newest_proposal(comments)
+    except SplitError:
+        return True
+    return newest is not None and bool(newest[0].parts)
 
 
 def split_comment(answer: str, *, tag: str = "") -> str:
