@@ -112,5 +112,14 @@ def events(records: list[dict[str, object]], *, project: str, zone: tzinfo | Non
     time order; a stable sort keeps same-time events in the order written.
     """
     ordered = sorted(records, key=_when)
-    rows = [event_row(record, project=project, zone=zone) for record in ordered]
-    return [row for row in rows if row is not None][-KEEP:]
+    # Only the newest KEEP rows are shown, so format from the newest back and
+    # stop there: a day's trace holds over ten thousand events (issue #1339).
+    newest: list[Row] = []
+    for record in reversed(ordered):
+        row = event_row(record, project=project, zone=zone)
+        if row is not None:
+            newest.append(row)
+            if len(newest) == KEEP:
+                break
+    newest.reverse()
+    return newest
