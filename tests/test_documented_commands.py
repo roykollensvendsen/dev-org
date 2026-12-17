@@ -394,6 +394,14 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
             f"`doctor` must end with the generation lines:\n{got}"
         )
         return
+    # A `deliver --dry-run` makes the real start's checks on the live board
+    # (DEL-R34), so it either would deliver or names why it would not.
+    if "deliver --issue" in command and "--dry-run" in command:
+        assert got.startswith(("dev-org deliver: would deliver GH-", "error: ")), (
+            f"{page} says:\n{expected}\nit prints:\n{got}"
+        )
+        assert "was refused" not in got
+        return
     # A `work --dry-run` names the next issue from the live board, so its
     # output depends on the board at that moment (and on whether the board is
     # reachable at all): the exact number/title is not deterministic. The test
