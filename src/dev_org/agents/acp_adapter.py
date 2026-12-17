@@ -43,6 +43,7 @@ from dev_org.agents.protocol import (
     SessionUsage,
     attempt_mark,
 )
+from dev_org.agents.python_env import scrub_python_env
 from dev_org.agents.retry_count import RetryCount, RetryCounting
 from dev_org.agents.session_steer import SessionSteer
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
@@ -310,8 +311,7 @@ class AcpAdapter:
         # The engine keeps its own scratch in this attempt's folder under the
         # work folder (t-GH-823): ``TMPDIR`` points at it, and the process
         # starts in it, so nothing the engine writes transiently lands in
-        # ``/tmp`` (which lives in memory on the rig). The adapter created the
-        # folder at start; it removes it when the attempt ends.
+        # ``/tmp`` (which lives in memory on the rig); the adapter removes it when the attempt ends.
         if self._scratch is not None:
             scratch = str(self._scratch)
             env["TMPDIR"] = scratch
@@ -331,7 +331,7 @@ class AcpAdapter:
         for name in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN"):
             env.pop(name, None)
         env["GH_CONFIG_DIR"] = tempfile.mkdtemp(prefix="dev-org-engine-gh-")
-        return env
+        return scrub_python_env(env, tree)  # never the operator's Python (issue #1311)
 
     @asynccontextmanager
     async def _connection(self) -> AsyncIterator[ClientSideConnection]:

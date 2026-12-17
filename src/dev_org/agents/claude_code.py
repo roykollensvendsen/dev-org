@@ -45,6 +45,7 @@ from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE, deci
 from dev_org.agents.claude_stderr import StderrTail
 from dev_org.agents.credential_guard import RefusalCounter
 from dev_org.agents.protocol import Capabilities, EngineError, attempt_mark
+from dev_org.agents.python_env import scrub_python_env
 from dev_org.agents.report_place import ReportPlace, workspace_live
 from dev_org.agents.stop_guard import StopGuard
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE, is_whole_suite_run
@@ -224,9 +225,8 @@ class ClaudeCodeAdapter:
         """The SDK options for one turn of the pinned conversation.
 
         ``resume`` reopens the conversation by its session id, so a turn
-        survives this process and the conversation lives in Claude Code's
-        own session store. The user's own settings and permission rules
-        apply; nothing is silently pre-approved.
+        survives this process and the conversation lives in Claude Code's own
+        session store. The user's settings and permission rules apply.
         """
         return ClaudeAgentOptions(
             cwd=cwd,
@@ -235,6 +235,7 @@ class ClaudeCodeAdapter:
             resume=session_id if resume else None,
             setting_sources=["user", "project", "local"],
             permission_mode="default",
+            env=scrub_python_env({}, cwd, blank=True),  # never the operator's Python (issue #1311)
         )
 
     def _turn(self, *, session_id: str, cwd: str, prompt: str, resume: bool) -> str:
@@ -490,7 +491,7 @@ class ClaudeCodeAdapter:
             can_use_tool=self._can_use_tool,
             stderr=self.stderr_tail.keep,
             hooks=self.stop_guard.hooks() if self.stop_guard else None,  # issue #1145
-            env=attempt_mark(self.refusals.attempt_id),  # which attempt this is (issue #1252)
+            env=scrub_python_env(attempt_mark(self.refusals.attempt_id), cwd, blank=True),  # #1252, #1311
         )
 
     def _delivery_prompt(self, *, task: Task, mandate: str, budget: str, workspace: str) -> str:
