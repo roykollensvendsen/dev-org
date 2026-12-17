@@ -123,6 +123,33 @@ def _groom_sections(issue: BoardIssue, issues: Sequence[BoardIssue], reasons: li
     return tuple(GROOMABLE_SECTIONS[fault.code] for fault in missing)
 
 
+def _held_back(issue: BoardIssue) -> str:
+    """Why grooming leaves an issue to a person; empty when it may groom it."""
+    if HUMAN_LABEL in issue.labels:
+        return "it needs a person"
+    if "type:epic" in issue.labels:
+        return "it is an epic"
+    return ""
+
+
+def _skipped(issue: BoardIssue, why: str) -> dict[str, object]:
+    return {"external_id": issue.external_id, "title": issue.title, "why": why}
+
+
+def held_back_candidates(issues: Iterable[BoardIssue]) -> list[dict[str, object]]:
+    """Issues that wait on a split or a section but are left to a person (issue #1325)."""
+    board = list(issues)
+    held: list[dict[str, object]] = []
+    for issue in sorted(board, key=_order):
+        why = _held_back(issue)
+        if not why:
+            continue
+        reasons = slice_reasons(issue, board)
+        if SPLIT_REASON in reasons or _groom_sections(issue, board, reasons):
+            held.append(_skipped(issue, why))
+    return held
+
+
 def groom_needs(issues: Iterable[BoardIssue]) -> list[GroomNeed]:
     """Every issue an idle lane may prepare: splits first, then sections.
 
@@ -133,7 +160,7 @@ def groom_needs(issues: Iterable[BoardIssue]) -> list[GroomNeed]:
     splits: list[GroomNeed] = []
     grooms: list[GroomNeed] = []
     for issue in sorted(board, key=_order):
-        if HUMAN_LABEL in issue.labels or "type:epic" in issue.labels:
+        if _held_back(issue):
             continue
         reasons = slice_reasons(issue, board)
         if SPLIT_REASON in reasons:
@@ -159,12 +186,15 @@ def groom_idle_lane(
     never delays a delivery. A raising ``propose`` is journaled as
     ``backlog.groom_failed`` and the loop carries on; one that raises
     :class:`GroomRefusedError` is journaled as ``backlog.groom_refused`` with
-    its reasons (issue #1315).
+    its reasons (issue #1315). When the lane serves no need, the loop writes
+    ``backlog.groom_skipped`` naming each candidate and why it wrote nothing
+    (issue #1325), so an idle lane is never silent about it.
     """
     if propose is None or not lane_free:
         return None
     if any(not slice_reasons(issue, issues) for issue in issues):
         return None
+    skipped = held_back_candidates(issues)
     for need in groom_needs(issues):
         named: dict[str, object] = {"external_id": need.issue.external_id, "title": need.issue.title}
         try:
@@ -176,10 +206,13 @@ def groom_idle_lane(
             emit("backlog.groom_failed", {**named, "kind": need.kind, "error": str(error)})
             return None
         if not wrote:
+            skipped.append(_skipped(need.issue, f"it already carries a {need.kind} proposal"))
             continue
         if need.kind == "split":
             emit("backlog.split_proposed", named)
         else:
             emit("backlog.groom_proposed", {**named, "sections": list(need.sections)})
         return need
+    if skipped:
+        emit("backlog.groom_skipped", {"candidates": skipped})
     return None
