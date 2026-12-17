@@ -49,7 +49,8 @@ def _stand_in_gh(folder: Path) -> Path:
         "  exit 4\n"
         "fi\n"
         'case "$1 $*" in\n'
-        f"  'issue '*'--state open'*) echo '{json.dumps(BOARD)}' ;;\n"
+        # printf, not echo: dash's echo (CI's /bin/sh) turns the JSON's backslash-n into a newline.
+        f"  'issue '*'--state open'*) printf '%s\\n' '{json.dumps(BOARD)}' ;;\n"
         "  *) echo '[]' ;;\n"
         "esac\n"
     )
