@@ -70,7 +70,7 @@ def test_default_engine_environment_never_carries_an_ambient_credential(
     adapter = _adapter(model="engy/deepseek-v4-flash-0731")
     env = adapter._engine_environment()  # noqa: SLF001 - direct contract test
     assert "OPENAI_API_KEY" not in env
-    assert set(env) == {OWNER_ENV, "TMUX_TMPDIR", "GH_CONFIG_DIR"}
+    assert set(env) == {OWNER_ENV, "TMUX_TMPDIR", "GH_CONFIG_DIR", "PATH"}  # PATH: issue #1311
 
 
 def test_the_engine_environment_can_never_reach_the_operators_tmux_server() -> None:
