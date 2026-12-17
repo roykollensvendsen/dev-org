@@ -13,6 +13,7 @@ from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import evidence_split, flow_lessons
 from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff
 from dev_org.core.delivery import DeliveryError
+from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.runtime.capacity import InFlight, machine_places
@@ -256,7 +257,10 @@ def work(args: argparse.Namespace) -> int:
     in_flight = InFlight()  # a running delivery's room is added back to the count (issue #1102)
     deliver = in_flight.wrap(deliver)
     places = machine_places(forms.work_dir(), loop_limits, in_flight.count)
+    # The store keeps the dependency graph; each look's board only proposes (issue #1249).
+    graph_store = service._durable_store()
     loop = service.BoardLoop(
+        keep_board=GraphKeeper(graph_store, on_event) if graph_store is not None else None,
         places=places,
         fetch=fetch,
         deliver=deliver,
