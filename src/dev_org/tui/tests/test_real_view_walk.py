@@ -10,9 +10,10 @@ fails on any exception with the keys that led to it.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
+from textual.widget import Widget
 from textual.widgets import DataTable
 
 from dev_org.tui.tests import real_trace_fixture
@@ -23,10 +24,14 @@ if TYPE_CHECKING:
 
 #: Rows pressed per table, at most.
 ROWS = 20
+#: Rows of one kind pressed per table, at most: the first, a second, and a third that differs in data.
+SAME_KIND = 3
 #: The project screen's tabs: Now, Board, Flow, History, Where, Settings.
 TABS = 6
-#: The keys pressed after the rows: back, next table or tab, help and close, each section.
-AFTER = ["escape", "tab", "question_mark", "escape", "1", "2", "3", "4", "5", "6"]
+#: Section keys: each one first goes back to the org screen, so it acts the same from anywhere.
+SECTIONS = ["2", "3", "4", "5", "6", "1"]
+#: The keys pressed on each screen after its rows: help, close it again, next table or tab.
+AFTER = ["question_mark", "escape", "tab"]
 
 
 class Walk:
@@ -55,53 +60,93 @@ class Walk:
             self.check()
 
     async def back_to(self, depth: int) -> None:
-        while len(self.app.screen_stack) > depth:
+        for _ in range(10):
+            if len(self.app.screen_stack) <= depth:
+                return
             await self.press("escape")
+        msg = f"Esc never led back after keys {' '.join(self.path)}"
+        raise AssertionError(msg)
 
 
-def _tables(app: DevOrgTop) -> list[DataTable[Any]]:
-    """The tables on the current screen the cursor can reach."""
-    return [t for t in app.screen.query(DataTable) if t.can_focus and t.display and t.visible]
+def _shown(widget: Widget) -> bool:
+    """Whether the widget and every widget around it are shown: a hidden tab hides its tables."""
+    return all(node.display for node in widget.ancestors_with_self if isinstance(node, Widget))
 
 
-async def _start(walk: Walk, tabs: int | None) -> int:
-    """Go to the starting screen: the org screen, or a project's tab; returns its stack depth."""
-    await walk.pilot.pause(0.2)
-    if tabs is not None:
-        await walk.press("enter", *["tab"] * tabs)
-    return len(walk.app.screen_stack)
+def _tables(app: DevOrgTop) -> list[str]:
+    """The tables on the current screen, in the shown tab, that the cursor can reach."""
+    return [t.id or "" for t in app.screen.query(DataTable) if t.can_focus and _shown(t)]
 
 
-async def _walk(world_name: str, tabs: int | None) -> list[str]:
+async def _rows(walk: Walk, depth: int, pressed: list[str]) -> None:
+    """Enter on every row of every table shown (at most ``ROWS`` each), back after each."""
+    for name in _tables(walk.app):
+        rows = min(walk.app.screen.query_one(f"#{name}", DataTable).row_count, ROWS)
+        seen: dict[str, int] = {}
+        for row in range(rows):
+            start = len(walk.path)
+            table = walk.app.screen.query_one(f"#{name}", DataTable)
+            # Rows of one kind (a key's letters, digits dropped) open one screen; a few of each will do.
+            kind = "".join(c for c in str(table.ordered_rows[row].key.value) if not c.isdigit())
+            seen[kind] = seen.get(kind, 0) + 1
+            if seen[kind] > SAME_KIND:
+                continue
+            table.focus()
+            table.move_cursor(row=row)
+            walk.path.append(f"[{name} row {row}]")
+            await walk.press("enter")
+            await walk.back_to(depth)
+            pressed.append(" ".join(walk.path[start:]))
+
+
+async def _org(walk: Walk, org: int, pressed: list[str]) -> None:
+    """The org screen: every row, help, next table, then each section and back."""
+    walk.path[:] = ["<org>"]
+    await _rows(walk, org, pressed)
+    await walk.press(*AFTER)
+    for key in SECTIONS:
+        await walk.press(key)
+        await walk.back_to(org)
+    await walk.press("escape")
+    pressed.append(" ".join(walk.path))
+
+
+async def _project(walk: Walk, org: int, pressed: list[str]) -> None:
+    """A project's screen: each tab's rows and help, Tab on to the next, then Esc and a section key."""
+    walk.path[:] = ["<org>", "[hubs row 0]"]
+    hubs = walk.app.screen.query_one("#hubs", DataTable)
+    hubs.focus()
+    hubs.move_cursor(row=0)
+    await walk.press("enter")
+    depth = len(walk.app.screen_stack)
+    assert depth > org, "Enter on the org screen opens the first project"
+    for tab in range(TABS):
+        walk.path[:] = [f"<project tab {tab}>"]
+        await _rows(walk, depth, pressed)
+        await walk.press(*AFTER)
+    await walk.press("escape")
+    hubs.focus()
+    await walk.press("enter", "3")
+    await walk.back_to(org)
+    pressed.append(" ".join(walk.path))
+
+
+async def _walk(world_name: str) -> list[str]:
+    """One run of the view per world: the org screen, then a project's every tab."""
     world = real_trace_fixture.world(world_name)
     # As `dev-org top` runs it: real data read again, never simulated forward.
     app = DevOrgTop(world, refresh=lambda: real_trace_fixture.world(world_name))
     pressed: list[str] = []
     async with app.run_test(size=(170, 45)) as pilot:
         walk = Walk(app, pilot)
-        depth = await _start(walk, tabs)
-        names = [t.id or "" for t in _tables(app)]
-        for name in names:
-            rows = min(app.screen.query_one(f"#{name}", DataTable).row_count, ROWS)
-            for row in range(rows):
-                start = len(walk.path)
-                table = app.screen.query_one(f"#{name}", DataTable)
-                table.focus()
-                table.move_cursor(row=row)
-                walk.path.append(f"[{name} row {row}]")
-                await walk.press("enter")
-                await walk.back_to(depth)
-                pressed.append(" ".join(walk.path[start:]))
-        await walk.press(*AFTER)
-        pressed.append(" ".join(walk.path))
+        await pilot.pause(0.2)
+        org = len(app.screen_stack)
+        await _org(walk, org, pressed)
+        await _project(walk, org, pressed)
     return pressed
 
 
-STARTS = [None, *range(TABS)]
-
-
 @pytest.mark.parametrize("world_name", list(real_trace_fixture.TRACES))
-@pytest.mark.parametrize("tabs", STARTS, ids=["org", *[f"tab{n}" for n in range(TABS)]])
-def test_every_key_on_the_real_view_opens_without_a_crash(world_name: str, tabs: int | None) -> None:
-    pressed = asyncio.run(_walk(world_name, tabs))
-    assert pressed, "the walk pressed keys"
+def test_every_key_on_the_real_view_opens_without_a_crash(world_name: str) -> None:
+    pressed = asyncio.run(_walk(world_name))
+    assert len(pressed) >= 2, "the walk pressed keys on the org screen and in a project"
