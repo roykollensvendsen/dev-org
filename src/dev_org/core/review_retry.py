@@ -45,6 +45,9 @@ class SentBack:
 
     pr: str
     review: Review
+    event: str = "loop.retry_after_review"  # another step (a red CI run, issue #1350) names its own
+    heading: str = REVIEW_HEADING
+    lead: str = ""  # the line before the text; empty gives the review's own
 
 
 def changes_requested(*, draft: bool, reviews: Iterable[Review], last_push_at: str) -> Review | None:
@@ -66,7 +69,8 @@ def with_review(issue: BoardIssue, sent: SentBack) -> BoardIssue:
     so it no longer counts as a holder that keeps the issue out of the pick.
     """
     who = f" by {sent.review.author}" if sent.review.author else ""
-    note = f"{REVIEW_HEADING}\n\nPR #{sent.pr} was sent back{who} with this review:\n\n{sent.review.body}\n"
+    lead = sent.lead or f"PR #{sent.pr} was sent back{who} with this review:"
+    note = f"{sent.heading}\n\n{lead}\n\n{sent.review.body}\n"
     body = f"{issue.body.rstrip()}\n\n{note}"
     return replace(issue, body=body, has_open_pr=False, has_ready_pr=False, has_branch=False)
 
@@ -113,7 +117,7 @@ class ReviewRetry:
             self._seen.add((key, sent.pr, _review_key(sent.review)))
             self.answered[key] = sent
             started.discard(key)
-            emit("loop.retry_after_review", _payload(issue, sent))
+            emit(sent.event, _payload(issue, sent))
         answered = self.answered
         return [with_review(i, answered[i.external_id]) if i.external_id in answered else i for i in issues]
 
