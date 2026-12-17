@@ -76,7 +76,7 @@ COMMAND_HELP: dict[str, str] = {
     "restart": "stop, then start the OpenCode services safely (--update between them)",
     "roles": "resolve a role address to its current live sessions",
     "sandbox": "run one job in a rented room and bring the result home",
-    "scenario": "reset a test project: close its work and file the scenario's issues again",
+    "scenario": "reset a test project, or run its scenario and report expected and actual",
     "session": "drill into one delivery's engine session and print its transcript",
     "sessions": "register or revoke a client session for an actor",
     "send": "send a low-level message to a session or role",
@@ -411,6 +411,8 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "scenario": (
         Option(("--repo",), "the test project to reset, as owner/name (required)", dest="scenario_repo"),
         Option(("--file",), "the scenario file whose issues are filed again (required)"),
+        Option(("--limit",), "run: seconds before an open case times out (default 1800)", kind="float"),
+        Option(("--json",), "run: print the report as one JSON object", action="store_true"),
     ),
     "session": (_TASK, _ATTEMPT, *_IDENTITY),
     "sessions": (

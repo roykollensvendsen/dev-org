@@ -1,4 +1,4 @@
-"""The ``scenario`` command: bring a test project back to its known start (issue #1347)."""
+"""The ``scenario`` command: reset a test project (issue #1347), or run its scenario (issue #1348)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org.commands import scenario_run
 from dev_org.core.scenario import ScenarioBoard, ScenarioError, load_scenario, reset
 from dev_org.gateway.scenario_board import GhScenarioBoard
 
@@ -33,14 +34,16 @@ def scenario(args: argparse.Namespace) -> int:
     the repository, so it never falls back to the hub's own project.
     """
     action = getattr(args, "action", None) or "reset"
-    if action != "reset":
-        _say(f"{_PREFIX} unknown action {action!r}; the only action is reset")
+    if action not in {"reset", "run"}:
+        _say(f"{_PREFIX} unknown action {action!r}; the actions are reset and run")
         return 2
     repo = getattr(args, "scenario_repo", None) or ""
     file = getattr(args, "file", None) or ""
     if not repo or not file:
-        _say(f"{_PREFIX} name the test project and the scenario: reset --repo <owner/name> --file <file>")
+        _say(f"{_PREFIX} name the test project and the scenario: {action} --repo <owner/name> --file <file>")
         return 2
+    if action == "run":
+        return scenario_run.run_command(args, repo, file, BOARD_FACTORY)
     try:
         loaded = load_scenario(Path(file))
     except ScenarioError as error:
