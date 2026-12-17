@@ -177,6 +177,28 @@ class GraphStore(Protocol):
         ...
 
 
+@runtime_checkable
+class JournalStore(Protocol):
+    """Where the operations journal is kept (issue #291).
+
+    The journal lets a retry find an external operation it already made (a
+    pull request opened) instead of making it twice. Both real stores offer
+    it, and one contract suite proves they behave alike.
+    """
+
+    def save_operation(self, operation: dict[str, object]) -> None:
+        """Record an operation under its ``operation_key``, replacing an older one."""
+        ...
+
+    def get_operation(self, operation_key: str) -> dict[str, object] | None:
+        """The recorded operation for a key, or None."""
+        ...
+
+    def operations_of(self, operation: str) -> list[dict[str, object]]:
+        """Every recorded operation of one kind."""
+        ...
+
+
 #: Dispatch order for the queue, most urgent first (specification section 1).
 PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2}
 
@@ -198,6 +220,24 @@ class InMemoryStore:
     sessions: dict[str, ClientSession] = field(default_factory=dict)
     events: list[Event] = field(default_factory=list)
     dependency_edges: dict[int, tuple[int, ...]] = field(default_factory=dict)
+    operations: dict[str, dict[str, object]] = field(default_factory=dict)
+
+    def save_operation(self, operation: dict[str, object]) -> None:
+        """Record an operation under its key, as the PostgreSQL journal does."""
+        key = str(operation.get("operation_key") or "")
+        if not key:
+            msg = "operation has no operation_key; cannot journal it"
+            raise ValueError(msg)
+        self.operations[key] = dict(operation)
+
+    def get_operation(self, operation_key: str) -> dict[str, object] | None:
+        """The recorded operation for a key (a copy), or None."""
+        found = self.operations.get(operation_key)
+        return dict(found) if found is not None else None
+
+    def operations_of(self, operation: str) -> list[dict[str, object]]:
+        """Every recorded operation of one kind (copies)."""
+        return [dict(o) for o in self.operations.values() if o.get("operation") == operation]
 
     def save_dependency_graph(self, edges: Mapping[int, tuple[int, ...]]) -> None:
         """Replace the kept dependency graph (issue #1249)."""
