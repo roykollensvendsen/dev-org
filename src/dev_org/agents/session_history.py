@@ -513,6 +513,16 @@ def claude_code_projects_path() -> Path:
     return Path.home() / ".claude" / "projects"
 
 
+def claude_code_folder(workspace: Path | str) -> str:
+    """The folder Claude Code keeps a workspace's transcripts in (issue #1291).
+
+    Claude Code derives the name from the workspace's absolute path: every
+    ``/`` and every ``.`` becomes ``-``, so ``/home/x/.local/w`` is
+    ``-home-x--local-w``.
+    """
+    return str(workspace).replace("/", "-").replace(".", "-")
+
+
 def opencode_session_store() -> SqliteSessionStore:
     """The engine's read-only session store (never written to)."""
     return SqliteSessionStore(opencode_store_path())
@@ -538,6 +548,7 @@ __all__ = [
     "SessionHistory",
     "SqliteSessionStore",
     "Store",
+    "claude_code_folder",
     "claude_code_projects_path",
     "opencode_session_store",
     "opencode_store_path",

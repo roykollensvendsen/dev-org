@@ -7,8 +7,10 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org.agents.session_history import claude_code_folder
 from dev_org.commands import diagnose as command
 from dev_org.core.flow_diagnosis import diagnose
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -138,7 +140,8 @@ def test_json_is_a_view_document_with_kinds(
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     monkeypatch.setenv("DEVORG_CONFIG_DIR", str(tmp_path))
     monkeypatch.setenv("HOME", str(tmp_path))
-    session = tmp_path / ".claude" / "projects" / "-home-x-work-devorg-419-slug" / "s.jsonl"
+    folder = claude_code_folder(forms.work_dir() / "devorg" / "419-slug")
+    session = tmp_path / ".claude" / "projects" / folder / "s.jsonl"
     session.parent.mkdir(parents=True)
     session.write_text(
         json.dumps(
