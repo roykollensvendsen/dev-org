@@ -48,6 +48,7 @@ from dev_org.core import (
     draft_retry,
     keep,
     live_sessions,
+    released_split,
     retry_failures,
 )
 from dev_org.core import fetch_retry as fr
@@ -1530,15 +1531,15 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         kept = draft and draft_retry.stays_open(outcome.kind)  # a failed draft stays open (#942, #945)
         streak_ended = kept and draft_end.third_failure(self._git, branch, continued=bool(self._continued_pr))
         ended = streak_ended or (kept and attempt_count.limit_reached(self._attempt_number))  # issue #1139
+        ids = (task.id, attempt.id, external_id)
         if kept and not ended:
             self._draft_kept = True
-            ids = (task.id, attempt.id, external_id)
             draft_retry.keep_open(self._emit, ids=ids, branch=branch, pr=pr_number, head_sha=verified_head)
             retry_failures.save(self._git, branch, verification)
         elif not draft and self._continued_pr:  # turned ready above, before ``pr.opened`` (issue #1158)
             retry_failures.clear(self._git, branch)
         elif draft:
-            self._release_partial_if_capable(
+            tag = self._release_partial_if_capable(
                 external_id=external_id,
                 pr=pr_number,
                 branch=branch,
@@ -1546,6 +1547,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
                 task=task,
                 attempt=attempt,
             )
+            released_split.mark(self.gateway, self._emit, ids, tag=tag, outcome=outcome)  # issue #1274
             if outcome.kind == OUTCOME_PARTIAL or ended:
                 self._mark_waiting_for_split(
                     external_id=external_id,
@@ -1701,13 +1703,10 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         A partial (timeout) delivery keeps ``ready`` on the issue and only the
         closed draft PR carries ``needs:split``, so without this the next fetch
         re-picks the issue and the half-done work runs out of time again
-        (13 December: issue #754 was re-picked within thirteen minutes, and the
-        second delivery ended in a second). Tagging the issue itself hands the
+        (13 December: issue #754 was re-picked within thirteen minutes). Tagging the issue itself hands the
         selector its existing BOARD-R9 gate: an issue marked ``needs:split`` is
-        never picked until ``dev-org approve`` carries the split out. The step
-        is best-effort and anonymous (ADR-DEV-012): a gateway without the
-        issue-label operation leaves the issue pickable, exactly as before, and
-        a failed write is journaled, never a reason the delivery fails.
+        never picked until ``dev-org approve`` carries the split out. Best-effort
+        and anonymous, like ``released_split.mark`` (issue #1274).
         """
         if not isinstance(self.gateway, IssueLabelGateway):
             return
