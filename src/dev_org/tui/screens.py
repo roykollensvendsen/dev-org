@@ -465,20 +465,23 @@ class ProjectScreen(Base):
         tabs = ["now", "board", "flow", "history", "where", "settings"]
         tc = self.query_one("#tabs", TabbedContent)
         tc.active = tabs[(tabs.index(tc.active or "now") + step) % len(tabs)]
-        self._after_tab()
+        self.after_tab()
 
     def action_prev_tab(self) -> None:
         self.action_next_tab(-1)
 
     @on(TabbedContent.TabActivated)
     def _tab_clicked(self) -> None:
-        self._after_tab()
+        self.after_tab()
 
-    def _after_tab(self) -> None:
+    def after_tab(self) -> None:
+        # Every refresh fills all six tabs, so a Tab only moves the focus and
+        # the command line; building the rows again cost 0.5 s a press (issue #1375).
         tab = self.query_one("#tabs", TabbedContent).active or "now"
         if tab in self.TABLE:
             self.query_one(self.TABLE[tab], DataTable).focus()
-        self.refresh_all()
+        self.command = self.CMDS[tab].format(p=self.project)
+        self.show_command(self.size.width or 120)
 
     @on(DataTable.RowSelected)
     def _open(self, ev: DataTable.RowSelected) -> None:
