@@ -12,7 +12,8 @@ deliveries end, how long work spends in each stage, and why issues are not
 picked. A panel under the chart names the bottleneck and where to look.
 
 Run:  uv run docs/design/tui-demo/stats_demo.py
-Keys: 1-6 chart, v bars or curve, w time window, r read again, Tab tabs, q quit.
+Keys: 1-6 or Up/Down chart, v bars or curve, w time window, r read again,
+Tab/Shift+Tab project tabs (as in the main view), q quit.
 
 This prototype is kept as written and is not held to the repository's lint.
 """
@@ -424,6 +425,10 @@ class StatsDemo(App):
     SUB_TITLE = "Stats demo on dev-org's real record"
     BINDINGS = [
         *[Binding(str(i + 1), f"chart({i})", name, show=False) for i, (_, name) in enumerate(CHARTS)],
+        Binding("tab", "next_tab", "next tab", priority=True, show=False),
+        Binding("shift+tab", "next_tab(-1)", "previous tab", priority=True, show=False),
+        Binding("up", "chart_step(-1)", "previous chart", show=False),
+        Binding("down", "chart_step(1)", "next chart", show=False),
         Binding("v", "toggle_view", "bars / curve"),
         Binding("w", "window", "time window"),
         Binding("r", "reload", "read again"),
@@ -439,7 +444,7 @@ class StatsDemo(App):
         self.window = 0
 
     def compose(self) -> ComposeResult:
-        yield Static(" [b]dev-org[/b] ▸ project [b]dev-org[/b]   [dim]1-6 chart · v bars/curve · w window · r read again[/dim]")
+        yield Static(" [b]dev-org[/b] ▸ project [b]dev-org[/b]   [dim]Tab tabs · 1-6 ↑↓ chart · v bars/curve · w window · r read again[/dim]")
         with TabbedContent(initial="stats"):
             for name in ("Now", "Board", "Flow", "History"):
                 with TabPane(name, id=name.lower()):
@@ -462,7 +467,9 @@ class StatsDemo(App):
         return "\n".join(rows)
 
     def on_mount(self) -> None:
-        self.query_one("#pick", OptionList).highlighted = 0
+        pick = self.query_one("#pick", OptionList)
+        pick.can_focus = False
+        pick.highlighted = 0
         self.draw()
 
     def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
@@ -472,6 +479,16 @@ class StatsDemo(App):
     def action_chart(self, i: int) -> None:
         self.query_one(TabbedContent).active = "stats"
         self.query_one("#pick", OptionList).highlighted = i
+
+    def action_next_tab(self, step: int = 1) -> None:
+        """Tab and Shift+Tab change the project's tab, as in the main view; never the focus."""
+        tabs = self.query_one(TabbedContent)
+        ids = ["now", "board", "flow", "history", "stats", "where", "settings"]
+        tabs.active = ids[(ids.index(tabs.active) + step) % len(ids)]
+
+    def action_chart_step(self, step: int) -> None:
+        if self.query_one(TabbedContent).active == "stats":
+            self.action_chart((self.chart + step) % len(CHARTS))
 
     def action_toggle_view(self) -> None:
         self.curve = not self.curve
