@@ -70,6 +70,12 @@ SIGNATURES = (
 )
 
 PATH = re.compile(r"(?<![\w.])(?:[\w.-]+/)+[\w.-]+|\b[\w-]+\.(?:py|md|toml|ya?ml|json|sh|txt|cfg|ini)\b")
+#: Two plain words joined by one slash, as "before/after" or "and/or": prose, not a path.
+WORD_PAIR = re.compile(r"[A-Za-z]+/[A-Za-z]+")
+#: The repository whose folders make a slash-joined word a path ("src/dev_org").
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+#: The gap between two sentences: a stop followed by space, or a line's end.
+SENTENCE_GAP = re.compile(r"(?<=[.!?])[^\S\n]+|\s*\n\s*")
 #: A link to an entry of the word list explains a word, so it is no jargon:
 #: its address is taken out of the intent before the jargon is looked for.
 VOCABULARY_LINK = re.compile(
@@ -83,10 +89,7 @@ MIN_TERM = 3
 #: Jargon in the intent, by its shape: code, a path, an issue number, a rule number.
 JARGON = (
     (re.compile(r"`"), "code in backticks"),
-    (
-        re.compile(r"(?<![\w.])(?:[\w.-]+/)+[\w.-]+|\b[\w-]+\.(?:py|md|toml|ya?ml|json|sh|txt|cfg|ini)\b"),
-        "a path",
-    ),
+    (PATH, "a path"),
     (re.compile(r"(?<![\w&])#\d+\b"), "an issue or pull request number"),
     (re.compile(r"\b(?:OD-[A-Z]+-\d+|[A-Z]{2,}-[RE]\d+)\b"), "a rule or example number"),
 )
@@ -192,10 +195,42 @@ def _intent_faults(body: str, found: list[str]) -> list[str]:
         faults.append("the intent is empty")
     plain = VOCABULARY_LINK.sub("]", intent)
     for pattern, what in JARGON:
-        match = pattern.search(plain)
+        match = _path_match(plain) if pattern is PATH else pattern.search(plain)
         if match:
-            faults.append(f"the intent holds {what} ({match.group(0)!r}); keep those for the details")
+            fault = f"the intent holds {what} ({match.group(0)!r}); keep those for the details"
+            if pattern is PATH:
+                fault += f", in the sentence {_sentence_at(plain, match.start())!r}"
+            faults.append(fault)
     return faults
+
+
+def is_word_pair(word: str, root: pathlib.Path = ROOT) -> bool:
+    """Whether a slash-joined word is two plain words, as "before/after", not a path (issue #1426).
+
+    The words of an issue's own title ("gets before/after pictures") were
+    taken for a path, so every rebuilt body was refused. A word with a file
+    ending, a second slash, or a first part that is a folder of the
+    repository ("src/dev_org") is still a path.
+    """
+    word = word.rstrip(".-")  # a sentence's own full stop is no file ending
+    if not WORD_PAIR.fullmatch(word):
+        return False
+    return not (root / word.split("/", 1)[0]).is_dir()
+
+
+def _path_match(text: str) -> re.Match[str] | None:
+    """The first path in ``text``, leaving plain word pairs out."""
+    return next((m for m in PATH.finditer(text) if not is_word_pair(m.group(0))), None)
+
+
+def _sentence_at(text: str, at: int) -> str:
+    """The sentence of ``text`` that holds the character at ``at``, cut to fit one line."""
+    start = 0
+    for gap in SENTENCE_GAP.finditer(text):
+        if gap.start() > at:
+            return text[start : gap.start()].strip()[:120]
+        start = gap.end()
+    return text[start:].strip()[:120]
 
 
 def _prose_warnings(body: str) -> list[str]:
