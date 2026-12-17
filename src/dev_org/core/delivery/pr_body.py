@@ -340,7 +340,7 @@ class PrBodyMixin:
         parts = ["## Acceptance criteria", ""]
         for item in outcome.evidence:
             box = "x" if item.ticked else " "
-            parts.append(f"- [{box}] {item.n}. {_whole_sentence(item.text)}")
+            parts.append(f"- [{box}] {item.n}. {_whole_sentence(_unnumbered(item.text))}")
             parts.append(f"      {item.evidence}")
         parts.append("")
         return parts
@@ -407,6 +407,15 @@ def _with_faults(body: str, faults: list[str]) -> str:
     listed = "".join(note + fault for fault in faults)
     made_by, _, rest = tail.partition("\n")
     return f"{head}{marker}{made_by}{listed}\n{rest}"
+
+
+def _unnumbered(text: str) -> str:
+    """A criterion's words without the issue's own leading number, which dev-org writes itself.
+
+    An issue often numbers its criteria ("1. Foo"), and dev-org numbers each
+    one again, so the body showed "1. 1. Foo" (issue #1445).
+    """
+    return re.sub(r"^\s*\d+[.)]\s+", "", text)
 
 
 def _whole_sentence(text: str) -> str:
