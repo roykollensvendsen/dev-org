@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.main_watch import MainRun, Merge
+from dev_org.core.main_watch import NO_VERDICT, MainRun, Merge
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -37,6 +37,22 @@ def _when(text: object) -> dt.datetime:
     return dt.datetime.fromisoformat(str(text))
 
 
+def _main_run(run: JSON) -> MainRun:
+    """One workflow run as the watch sees it; a cancelled or skipped run is no verdict."""
+    conclusion = str(run.get("conclusion") or "")
+    green = conclusion == "success"
+    verdict = conclusion not in NO_VERDICT
+    failing = () if green or not verdict else (str(run.get("name") or "checks"),)
+    return MainRun(
+        str(run.get("head_sha") or ""),
+        _when(run.get("updated_at")),
+        green,
+        failing,
+        verdict=verdict,
+        run_id=str(run.get("id") or ""),
+    )
+
+
 class GitHubMainWatchMixin:
     """The main watch's reads and writes, mixed into ``GitHubAdapter``."""
 
@@ -56,9 +72,7 @@ class GitHubMainWatchMixin:
         for run in data.get("workflow_runs") or []:
             if not isinstance(run, dict) or run.get("event") != "push":
                 continue
-            green = run.get("conclusion") == "success"
-            failing = () if green else (str(run.get("name") or "checks"),)
-            runs.append(MainRun(str(run.get("head_sha") or ""), _when(run.get("updated_at")), green, failing))
+            runs.append(_main_run(run))
         return runs
 
     def main_merges(self) -> list[Merge]:
