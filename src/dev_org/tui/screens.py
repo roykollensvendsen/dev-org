@@ -8,6 +8,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import DataTable, Static, TabbedContent, TabPane
 
+from dev_org.tui import board_order
 from dev_org.tui.detail import HeldScreen, IssueScreen, SessionScreen
 from dev_org.tui.dialogs import MoveDialog
 from dev_org.tui.sections import NO_PLACES, FollowScreen, MachinesScreen, PlacesScreen
@@ -314,9 +315,8 @@ class ProjectScreen(Base):
             for i in self.app.world.issues
             if i.project == p and i.state in ("ready", "waiting", "needs you", "failed")
         ]
-        q.sort(key=lambda i: ({"failed": 0, "needs you": 1, "ready": 2, "waiting": 3}[i.state], i.prio, i.n))
         brows = []
-        for k, i in enumerate(q, 1):
+        for k, i in board_order.ordered(q):
             why = i.why or (
                 f"blocked by #{i.blocked_by}" if i.blocked_by else ("prio 1" if i.prio == 1 else "")
             )
@@ -324,7 +324,7 @@ class ProjectScreen(Base):
                 (
                     f"i{i.n}",
                     [
-                        Text(str(k), style="grey50"),
+                        Text(str(k) if k else "", style="grey50"),
                         titled(p, i.n, i.title),
                         mk(i.state),
                         Text(str(i.prio), style="grey85"),
