@@ -19,6 +19,7 @@ from dev_org.core.decisions_carried import decisions_reasons
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
 from dev_org.core.slice_parser import parse_issue
+from dev_org.gateway import dependency_reads
 
 if TYPE_CHECKING:
     import argparse
@@ -107,44 +108,15 @@ def _closed_issue_states(
     *,
     open_numbers: frozenset[str],
 ) -> dict[str, str]:
-    """The closed state of a body's ``## Depends on`` numbers.
+    """The state of a body's ``## Depends on`` numbers off the open board.
 
-    Matches the loop's one read: a declared dependency found among the
-    closed issues is ``completed`` unless it was closed as ``not_planned``
-    (which ``slice_reasons`` then reports). A number the closed read cannot
-    show is left out, and a failed read yields nothing, so
+    Matches the loop's one read: a closed issue or a pull request, resolved
+    by the same gateway reader. A number no read can show is left out, so
     ``dependency_states`` marks it ``unreadable`` and the issue waits for it
-    as for an open one — never guessed done (issue #831).
+    as for an open one — never guessed done (issue #831, issue #1472).
     """
     depends_on = frozenset(str(number) for number in parse_issue(body).depends_on)
-    needed = depends_on - open_numbers
-    if not needed:
-        return {}
-    probe = gh_auth.run_gh(
-        [
-            gh,
-            "issue",
-            "list",
-            "-R",
-            repo,
-            "--state",
-            "closed",
-            "--limit",
-            "500",
-            "--json",
-            "number,stateReason",
-        ],
-        repo=repo,
-    )
-    if probe.returncode != 0:
-        return {}
-    states: dict[str, str] = {}
-    for item in json.loads(probe.stdout):
-        number = str(item.get("number"))
-        if number in needed:
-            reason = str(item.get("stateReason") or "").upper()
-            states[number] = "not_planned" if reason == "NOT_PLANNED" else "completed"
-    return states
+    return dependency_reads.closed_dependency_states(gh, repo, depends_on - open_numbers)
 
 
 def ready_check(args: argparse.Namespace) -> int:

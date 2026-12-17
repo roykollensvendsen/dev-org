@@ -114,6 +114,7 @@ from dev_org.core.work_view import WorkView
 from dev_org.follow import watch as _follow_watch
 from dev_org.follow.trace import _event_from_trace, _load_trace, _read_trace_records, _TraceTail
 from dev_org.follow.watch import _durable_events
+from dev_org.gateway import dependency_reads
 from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirError
 from dev_org.gateway.clock import Clock
 from dev_org.gateway.engine_script import SCRIPT_ENV, ScriptedEngine, ScriptError
@@ -2010,39 +2011,12 @@ def _open_prs(gh: str, repo: str) -> list[dict[str, object]]:
 
 
 def _closed_dependency_states(gh: str, repo: str, numbers: set[str]) -> dict[str, str]:
-    """The state of each closed dependency: completed, or not planned.
+    """The state of each dependency off the open board: a closed issue or a pull request.
 
-    One read of the closed issues, made only when a ``## Depends on`` number
-    is not on the open board. A dependency it cannot show is left out, and
-    ``dependency_states`` marks it unreadable, which waits (issue #831).
+    A dependency no read can show is left out, and ``dependency_states``
+    marks it unreadable, which waits (issue #831, issue #1472).
     """
-    if not numbers:
-        return {}
-    probe = gh_auth.run_gh(
-        [
-            gh,
-            "issue",
-            "list",
-            "-R",
-            repo,
-            "--state",
-            "closed",
-            "--limit",
-            "500",
-            "--json",
-            "number,stateReason",
-        ],
-        repo=repo,
-    )
-    if probe.returncode != 0:
-        return {}
-    states: dict[str, str] = {}
-    for item in json.loads(probe.stdout):
-        number = str(item.get("number"))
-        if number in numbers:
-            reason = str(item.get("stateReason") or "").upper()
-            states[number] = "not_planned" if reason == "NOT_PLANNED" else "completed"
-    return states
+    return dependency_reads.closed_dependency_states(gh, repo, numbers)
 
 
 def _fetch_local_issues(directory: str) -> list[BoardIssue]:
