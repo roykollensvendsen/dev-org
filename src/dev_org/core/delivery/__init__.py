@@ -64,7 +64,7 @@ from dev_org.core.delivery.publish_check import authorize_push
 from dev_org.core.doc_criteria import branch_file_reader, with_doc_evidence
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.engine_error import engine_error_record as error_record
-from dev_org.core.junit_results import junit_result_for
+from dev_org.core.junit_results import case_result, junit_result_for
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
 from dev_org.core.labels import READY_LABEL as LABEL_READY
@@ -1975,8 +1975,8 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
                 continue  # a failure already recorded stands
             if case.find("failure") is not None or case.find("error") is not None:
                 results[name] = "failed"
-            elif case.find("skipped") is None:
-                results[name] = "passed"
+            elif case.find("skipped") is None or name not in results:
+                results[name] = case_result(case)
         return results or None
 
     def _criterion_evidence(

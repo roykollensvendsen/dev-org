@@ -21,10 +21,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org.core.junit_results import skip_reason
 from dev_org.core.labels import NEEDS_HUMAN_LABEL as LABEL_NEEDS_HUMAN
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
-from dev_org.core.verdicts import document_evidence_line, named_document
+from dev_org.core.verdicts import document_evidence_line, named_document, skipped_here_line
 from dev_org.state.models import Attempt, Event, Reservation, Task
 
 if TYPE_CHECKING:
@@ -217,6 +218,8 @@ def criterion_evidence(  # noqa: PLR0913 - each flag is one read the caller alre
         line = f"Not met: `{shown}` was not found."
     elif test_result == "failed":
         line = f"Not met: `{shown}` failed."
+    elif (reason := skip_reason(test_result)) is not None:
+        line = skipped_here_line(shown, reason)
     elif not test_changed:
         line = f"Not met: `{shown}` was not found."
     elif not local_checks_passed:
