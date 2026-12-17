@@ -22,6 +22,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING
 
 from dev_org.core import ready_on_ci
+from dev_org.core.board import closed_by_body
 from dev_org.core.lifecycle import OUTCOME_FAILED
 from dev_org.core.verdicts import SKIPPED_HERE
 from dev_org.state import forms
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from pathlib import Path
 
+    from dev_org.core.board import BoardIssue
     from dev_org.core.lifecycle import AttemptOutcome
 
 #: The reason a draft carries when its checks failed and it does not wait on CI.
@@ -37,6 +39,12 @@ CHECKS_FAILED = "checks failed"
 
 #: The event each look at a waiting draft writes, so the round is seen running (issue #1272).
 LOOK_EVENT = "delivery.waiting_on_ci"
+
+#: The event a look writes when CI failed on a waiting draft's head.
+RED_EVENT = "delivery.ci_red"
+
+#: The reason the loop skips an issue whose draft waits on CI (issue #1322).
+DRAFT_WAITS = "its draft waits on CI"
 
 
 class WaitingDrafts:
@@ -100,6 +108,38 @@ class WaitingDrafts:
         """Every draft waiting now."""
         with self._lock:
             return tuple(self._read().values())
+
+    def issues(self) -> frozenset[str]:
+        """The issue numbers whose draft waits on CI, read from each draft's closing line (issue #1322)."""
+        return frozenset(number for draft in self.all() for number in closed_by_body(draft.closing_line))
+
+    def _red_file(self) -> Path:
+        return self._file().with_name(self._file().stem + "-red.json")
+
+    def keep_red(self, pr: str, failing: list[str]) -> None:
+        """Remember the CI checks that failed on ``pr``, for the retry's prompt (issue #1322)."""
+        with self._lock:
+            red = self._read_red()
+            red[str(pr)] = [str(name) for name in failing]
+            path = self._red_file()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(red, indent=1), encoding="utf-8")
+
+    def _read_red(self) -> dict[str, list[str]]:
+        try:
+            raw = json.loads(self._red_file().read_text(encoding="utf-8"))
+        except OSError, ValueError:
+            return {}
+        return (
+            {str(k): [str(n) for n in v] for k, v in raw.items() if isinstance(v, list)}
+            if isinstance(raw, dict)
+            else {}
+        )
+
+    def red(self, pr: str) -> list[str]:
+        """The CI checks that failed on ``pr`` at its last look, or none."""
+        with self._lock:
+            return self._read_red().get(str(pr), [])
 
 
 #: The one register this process keeps.
@@ -185,11 +225,46 @@ def look_round(
     drafts = register.all()
     for draft in drafts:
         emit(LOOK_EVENT, {"pr": draft.pr, "head": draft.head})
-    outcomes = ready_on_ci.look_all(gateway, drafts, emit)
+
+    def _emit(name: str, payload: dict[str, object]) -> None:
+        if name == RED_EVENT:  # the retry is told which CI checks failed (issue #1322)
+            failing = payload.get("failing")
+            register.keep_red(
+                str(payload.get("pr")), [str(n) for n in failing] if isinstance(failing, list) else []
+            )
+        emit(name, payload)
+
+    outcomes = ready_on_ci.look_all(gateway, drafts, _emit)
     for pr, outcome in outcomes.items():
         if outcome != ready_on_ci.WAITING:
             register.drop(pr)
     return outcomes
+
+
+def skipping_waiting(
+    select: Callable[..., BoardIssue | None],
+    register: WaitingDrafts = WAITING,
+) -> Callable[..., BoardIssue | None]:
+    """The loop's selection with every issue whose draft waits on CI left out (issue #1322).
+
+    On 17 December the loop picked issue #291 three times while its draft
+    waited on CI; each attempt pushed a new head and restarted CI. The issue
+    is pickable again once the round has judged the draft and forgotten it.
+    """
+
+    def _select(issues: list[BoardIssue], **kwargs: object) -> BoardIssue | None:
+        waiting = register.issues()
+        on_skip = kwargs.get("on_skip")
+        kept = []
+        for issue in issues:
+            if issue.external_id.rsplit("-", 1)[-1] in waiting:
+                if callable(on_skip):
+                    on_skip(issue, DRAFT_WAITS)
+                continue
+            kept.append(issue)
+        return select(kept, **kwargs)
+
+    return _select
 
 
 def with_ready_on_ci(

@@ -17,6 +17,7 @@ import pathlib
 import re
 from typing import TYPE_CHECKING
 
+from dev_org.core import ready_on_ci_round
 from dev_org.core.carry_over import MAX_FAILING_TESTS
 from dev_org.core.junit_results import JUNIT_FAILED
 
@@ -133,4 +134,13 @@ def prompt(found: list[dict[str, str]]) -> str:
 
 def note(git: Callable[..., str], branch: str, continued_pr: str | None) -> str:
     """The retry paragraph for ``branch``, or nothing when no kept draft is continued."""
-    return prompt(load(git, branch)) if continued_pr else ""
+    if not continued_pr:
+        return ""
+    return prompt(load(git, branch) + ci_failures(continued_pr))
+
+
+def ci_failures(pr: str) -> list[dict[str, str]]:
+    """The CI checks that failed on the draft ``pr`` while it waited on CI (issue #1322)."""
+    return [
+        {"kind": "check", "name": name, "error": "failed on CI"} for name in ready_on_ci_round.WAITING.red(pr)
+    ]
