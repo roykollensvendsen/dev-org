@@ -22,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.loop_lanes import then, wait_for_lanes
 
 from dev_org import cli, loop_control, service
 from dev_org.commands import ready_check as ready_check_module
@@ -120,7 +121,7 @@ def make_loop(issues: list[BoardIssue]) -> tuple[BoardLoop, Recorded, list[float
 
 def run_with(loop: BoardLoop, sleeps: list[float], *, max_cycles: int) -> int:
     """Run the loop with an injected recording sleep and return deliveries."""
-    return loop.run(max_cycles=max_cycles, sleep=sleeps.append, interval_s=60)
+    return loop.run(max_cycles=max_cycles, sleep=then(sleeps.append), interval_s=60)
 
 
 def test_the_loop_picks_and_delivers_the_one_clear_issue():
@@ -476,7 +477,7 @@ def test_the_ordering_tick_runs_through_the_sleep_at_its_cadence():
         tmux_tick=tick,
     )
 
-    loop.run(max_cycles=2, sleep=slept.append, interval_s=60, tick_interval_s=5)
+    loop.run(max_cycles=2, sleep=then(slept.append), interval_s=60, tick_interval_s=5)
 
     # Two cycles sleep once, 60 s each; the tick runs at each 5 s mark. The
     # first tick of each round also fires at the cycle's top, so the cadence is
@@ -496,7 +497,7 @@ def test_the_ordering_tick_swallows_a_failure():
     loop.tmux_tick = raising
 
     # The loop still completes a run; the tick raised but did not stop it.
-    assert loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=60, tick_interval_s=5) == 1
+    assert loop.run(max_cycles=1, sleep=wait_for_lanes, interval_s=60, tick_interval_s=5) == 1
 
 
 def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
@@ -896,7 +897,7 @@ def test_the_cross_process_stop_surface_is_honored_at_a_boundary():
     )
     sleeps: list[float] = []
 
-    deliveries = loop.run(max_cycles=4, sleep=sleeps.append, interval_s=60)
+    deliveries = loop.run(max_cycles=4, sleep=then(sleeps.append), interval_s=60)
 
     assert deliveries == 1
     assert recorded.started == ["1"]
@@ -953,7 +954,7 @@ def test_interrupt_writes_a_marker_the_loop_stops_on_and_then_consumes(monkeypat
         on_event=recorded.on_event,
         stop_requested=loop_control._loop_stop_marker(),  # noqa: SLF001 - the loop-wide marker surface
     )
-    assert loop.run(max_cycles=3, sleep=lambda _s: None, interval_s=60) == 0
+    assert loop.run(max_cycles=3, sleep=wait_for_lanes, interval_s=60) == 0
     assert recorded.started == []
     # The marker names its author, so the stopping event says who asked.
     stopping = [payload for kind, payload in recorded.events if kind == "loop.stopping"]
@@ -1146,7 +1147,7 @@ def test_an_unreadable_held_issue_source_picks_nothing():
         held_issues=broken,
     )
 
-    deliveries = loop.run(max_cycles=1, sleep=lambda _seconds: None, interval_s=60)
+    deliveries = loop.run(max_cycles=1, sleep=wait_for_lanes, interval_s=60)
 
     assert deliveries == 0
     assert recorded.started == []
@@ -1391,7 +1392,7 @@ def test_an_edit_after_an_attempt_writes_one_issue_edited_line(tmp_path):
     boards = iter([[first], [edited]])
     loop = BoardLoop(fetch=lambda: list(next(boards)), deliver=lambda _issue: None, log=log)
 
-    loop.run(max_cycles=2, sleep=lambda _seconds: None, interval_s=60)
+    loop.run(max_cycles=2, sleep=wait_for_lanes, interval_s=60)
 
     lines = [record for record in log.store.read_all() if record.event_type == "issue.edited"]
     assert len(lines) == 1
@@ -1408,7 +1409,7 @@ def test_the_board_is_kept_at_every_look():
         keep_board=lambda issues: looks.append([item.external_id for item in issues]),
     )
 
-    loop.run(max_cycles=2, sleep=lambda _seconds: None, interval_s=60)
+    loop.run(max_cycles=2, sleep=wait_for_lanes, interval_s=60)
 
     assert looks == [["1"], ["1"]]
 
@@ -1428,7 +1429,7 @@ def test_an_unreadable_board_makes_the_loop_pick_nothing():
         keep_board=unreadable,
     )
 
-    deliveries = loop.run(max_cycles=1, sleep=lambda _seconds: None, interval_s=60)
+    deliveries = loop.run(max_cycles=1, sleep=wait_for_lanes, interval_s=60)
 
     assert deliveries == 0
     assert recorded.started == []
@@ -1450,7 +1451,7 @@ def test_a_failed_board_write_does_not_stop_a_delivery():
         keep_board=failing,
     )
 
-    deliveries = loop.run(max_cycles=1, sleep=lambda _seconds: None, interval_s=60)
+    deliveries = loop.run(max_cycles=1, sleep=wait_for_lanes, interval_s=60)
 
     assert deliveries == 1
     assert recorded.started == ["1"]
@@ -1496,7 +1497,7 @@ def test_a_closed_engine_connection_is_journaled_and_keeps_the_loop_running():
         on_event=lambda kind, payload: events.append((kind, payload)),
     )
 
-    deliveries = loop.run(max_cycles=2, sleep=lambda _seconds: None, interval_s=0)
+    deliveries = loop.run(max_cycles=2, sleep=wait_for_lanes, interval_s=0)
 
     # The loop did not exit: both cycles moved (each started a lane, whose
     # connection then closed). A ConnectionError from a lane is a journaled
@@ -1652,7 +1653,7 @@ def test_a_transient_failure_is_picked_again_after_three_looks():
         on_event=held_events.on_event,
     )
 
-    assert held.run(max_cycles=3, sleep=lambda _s: None, interval_s=60) == 1
+    assert held.run(max_cycles=3, sleep=wait_for_lanes, interval_s=60) == 1
     assert calls["n"] == 1  # held through the three looks: not retried early
     assert not [kind for kind, _ in held_events.events if kind == "loop.parked"]
 
@@ -1664,7 +1665,7 @@ def test_a_transient_failure_is_picked_again_after_three_looks():
         on_event=retried_events.on_event,
     )
 
-    assert retried.run(max_cycles=4, sleep=lambda _s: None, interval_s=60) == 2
+    assert retried.run(max_cycles=4, sleep=wait_for_lanes, interval_s=60) == 2
     assert calls["ids"] == ["752", "752"]  # picked again once the hold passed
     picked = [payload for kind, payload in retried_events.events if kind == "loop.picked"]
     assert [payload["external_id"] for payload in picked] == ["752", "752"]
@@ -1690,7 +1691,7 @@ def test_the_other_transient_reasons_are_retried_too(reason: str):
         on_event=events.on_event,
     )
 
-    assert loop.run(max_cycles=4, sleep=lambda _s: None, interval_s=60) == 2
+    assert loop.run(max_cycles=4, sleep=wait_for_lanes, interval_s=60) == 2
     assert calls["ids"] == ["752", "752"]
     kinds = [kind for kind, _ in events.events]
     assert kinds.count("loop.failed") == 1
@@ -1706,7 +1707,7 @@ def test_a_retry_logs_which_attempt_follows_and_how_many_failed():
         on_event=events.on_event,
     )
 
-    loop.run(max_cycles=4, sleep=lambda _s: None, interval_s=60)
+    loop.run(max_cycles=4, sleep=wait_for_lanes, interval_s=60)
 
     retries = [payload for kind, payload in events.events if kind == "loop.retry"]
     assert retries == [{"external_id": "419", "line": "attempt 2 follows, 1 of 3 failed"}]
@@ -1727,7 +1728,7 @@ def test_an_issue_is_parked_for_the_run_after_its_second_failure():
         on_event=events.on_event,
     )
 
-    deliveries = loop.run(max_cycles=12, sleep=lambda _s: None, interval_s=60)
+    deliveries = loop.run(max_cycles=12, sleep=wait_for_lanes, interval_s=60)
 
     picked = [payload["external_id"] for kind, payload in events.events if kind == "loop.picked"]
     assert picked == ["753", "753"]  # attempt 1, its one retry, then parked
@@ -1749,7 +1750,7 @@ def test_an_issue_is_parked_for_the_run_after_its_second_failure():
         deliver=_always_fails(reason="no_change"),
         on_event=fresh.on_event,
     )
-    assert again.run(max_cycles=1, sleep=lambda _s: None, interval_s=60) == 1
+    assert again.run(max_cycles=1, sleep=wait_for_lanes, interval_s=60) == 1
     fresh_picked = [payload for kind, payload in fresh.events if kind == "loop.picked"]
     assert fresh_picked[0]["external_id"] == "753"
 
@@ -1772,7 +1773,7 @@ def test_a_permanent_failure_is_never_retried_in_the_run():
         on_event=events.on_event,
     )
 
-    deliveries = loop.run(max_cycles=5, sleep=lambda _s: None, interval_s=60)
+    deliveries = loop.run(max_cycles=5, sleep=wait_for_lanes, interval_s=60)
 
     assert deliveries == 1
     picked = [payload["external_id"] for kind, payload in events.events if kind == "loop.picked"]
@@ -1799,7 +1800,7 @@ def test_a_deterministic_failure_parks_its_issue_at_once(reason: str):
         on_event=events.on_event,
     )
 
-    deliveries = loop.run(max_cycles=6, sleep=lambda _s: None, interval_s=60)
+    deliveries = loop.run(max_cycles=6, sleep=wait_for_lanes, interval_s=60)
 
     picked = [payload["external_id"] for kind, payload in events.events if kind == "loop.picked"]
     assert picked == ["753"]  # parked at once: never re-picked this run
@@ -2086,7 +2087,7 @@ def test_the_loop_refuses_a_checkout_behind_origin_main() -> None:
     )
 
     with pytest.raises(CheckoutStaleError) as raised:
-        loop.run(max_cycles=3, sleep=lambda _seconds: None, interval_s=60)
+        loop.run(max_cycles=3, sleep=wait_for_lanes, interval_s=60)
 
     assert recorded.started == []  # no session started
     assert raised.value.status.head == "abc1234"
@@ -2105,7 +2106,7 @@ def test_the_loop_runs_normally_on_an_up_to_date_checkout() -> None:
         check_checkout=lambda: CheckoutStatus(head="abc1234", needed="abc1234", behind=False),
     )
 
-    deliveries = loop.run(max_cycles=1, sleep=lambda _seconds: None, interval_s=60)
+    deliveries = loop.run(max_cycles=1, sleep=wait_for_lanes, interval_s=60)
 
     assert deliveries == 1
     assert recorded.started == ["1"]
@@ -2126,7 +2127,7 @@ def test_an_incomparable_checkout_runs_normally() -> None:
         check_checkout=lambda: None,
     )
 
-    deliveries = loop.run(max_cycles=1, sleep=lambda _seconds: None, interval_s=60)
+    deliveries = loop.run(max_cycles=1, sleep=wait_for_lanes, interval_s=60)
 
     assert deliveries == 1
     assert recorded.started == ["1"]
@@ -2393,7 +2394,7 @@ def test_a_restart_does_not_double_start_either_lane():
         issue("2", labels=("prio:1",), body="## Expected files\n- src/b.py\n", has_branch=True),
     ]
     second = BoardLoop(fetch=lambda: list(fresh_board), deliver=lambda c: restarted.append(c.external_id))
-    deliveries = second.run(max_cycles=3, sleep=lambda _s: None, interval_s=0)
+    deliveries = second.run(max_cycles=3, sleep=wait_for_lanes, interval_s=0)
     assert deliveries == 0
     assert restarted == []
 
@@ -2453,10 +2454,8 @@ def test_a_stop_that_arrives_during_the_pause_is_written_down():
         stop_requested=lambda: "dev-org interrupt" if marker["set"] else None,
     )
 
-    def pause(_seconds: float) -> None:
-        marker["set"] = True  # the request lands while the loop waits
-
-    deliveries = loop.run(max_cycles=5, sleep=pause, interval_s=60)
+    # The request lands while the loop waits.
+    deliveries = loop.run(max_cycles=5, sleep=then(lambda _s: marker.update(set=True)), interval_s=60)
 
     assert deliveries == 1
     stopping = [payload for kind, payload in recorded.events if kind == "loop.stopping"]
@@ -2480,7 +2479,7 @@ def test_an_authorless_legacy_marker_stops_the_loop_as_author_unknown(tmp_path):
         on_event=recorded.on_event,
         stop_requested=stop_requested,
     )
-    assert loop.run(max_cycles=2, sleep=lambda _s: None, interval_s=60) == 0
+    assert loop.run(max_cycles=2, sleep=wait_for_lanes, interval_s=60) == 0
     stopping = [payload for kind, payload in recorded.events if kind == "loop.stopping"]
     assert stopping == [{"deliveries": 0, "cycles": 0, "requested_by": "author unknown"}]
 
@@ -2558,7 +2557,7 @@ def test_after_three_failures_in_a_row_the_loop_stops_picking_that_engine():
         clock=lambda: 0.0,
     )
 
-    deliveries = loop.run(max_cycles=20, sleep=lambda _s: None, interval_s=60)
+    deliveries = loop.run(max_cycles=20, sleep=wait_for_lanes, interval_s=60)
 
     assert deliveries == 3  # 3 in a row, then nothing new starts
     assert calls["n"] == 3
@@ -2596,7 +2595,7 @@ def test_a_success_between_failures_resets_the_engine_streak():
         clock=lambda: 0.0,
     )
 
-    deliveries = loop.run(max_cycles=20, sleep=lambda _s: None, interval_s=60)
+    deliveries = loop.run(max_cycles=20, sleep=wait_for_lanes, interval_s=60)
 
     # Without a reset the third failure after the success would have stopped
     # it at 4 deliveries; with the reset it takes a fifth (the three fresh
@@ -2634,15 +2633,15 @@ def test_the_loop_starts_an_unhealthy_engine_again_after_the_wait():
         max_concurrent=1,  # one lane, so one start per cycle (t-GH-1070)
     )
 
-    stopped = loop.run(max_cycles=10, sleep=lambda _s: None, interval_s=60)
+    stopped = loop.run(max_cycles=10, sleep=wait_for_lanes, interval_s=60)
     assert stopped == ENGINE_UNHEALTHY_AFTER  # three in a row stopped it
 
     now["t"] = ENGINE_RECOVERY_S - 1.0  # still before the wait ends
-    waiting = loop.run(max_cycles=6, sleep=lambda _s: None, interval_s=60)
+    waiting = loop.run(max_cycles=6, sleep=wait_for_lanes, interval_s=60)
     assert waiting == 0  # nothing new starts before the wait
 
     now["t"] = ENGINE_RECOVERY_S  # the wait has passed
-    resumed = loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=60)
+    resumed = loop.run(max_cycles=1, sleep=wait_for_lanes, interval_s=60)
     assert resumed == 1  # the engine starts again on its own
     assert calls["n"] == ENGINE_UNHEALTHY_AFTER + 1
 
@@ -2678,7 +2677,7 @@ def test_a_successful_probe_starts_an_unhealthy_engine_again():
         clock=lambda: now["t"],
     )
 
-    deliveries = loop.run(max_cycles=20, sleep=lambda _s: None, interval_s=60)
+    deliveries = loop.run(max_cycles=20, sleep=wait_for_lanes, interval_s=60)
 
     assert len([p for kind, p in events.events if kind == "loop.engine_unhealthy"]) == 1
     assert probes["n"] >= 1  # the loop asked whether the engine answered
@@ -2727,7 +2726,7 @@ def test_two_local_check_failures_with_the_same_test_pause_the_loop():
         clock=lambda: now["t"],
     )
 
-    deliveries = loop.run(max_cycles=20, sleep=lambda _s: None, interval_s=60)
+    deliveries = loop.run(max_cycles=20, sleep=wait_for_lanes, interval_s=60)
 
     assert deliveries == CHECKS_BROKEN_AFTER  # two in a row, then nothing new
     assert calls["n"] == CHECKS_BROKEN_AFTER
@@ -2766,7 +2765,7 @@ def test_two_different_failing_tests_do_not_pause_the_loop():
         clock=lambda: 0.0,
     )
 
-    deliveries = loop.run(max_cycles=8, sleep=lambda _s: None, interval_s=60)
+    deliveries = loop.run(max_cycles=8, sleep=wait_for_lanes, interval_s=60)
 
     assert calls["n"] == 8  # no pause: the tests differ, so neither ran twice
     assert deliveries == 8
@@ -2833,7 +2832,7 @@ def test_a_success_between_failures_resets_the_checks_streak():
         clock=lambda: now["t"],
     )
 
-    deliveries = loop.run(max_cycles=20, sleep=lambda _s: None, interval_s=60)
+    deliveries = loop.run(max_cycles=20, sleep=wait_for_lanes, interval_s=60)
 
     # The issue 1 failure before the success is reset by it, so the pause needs
     # two fresh same-test failures after it (issues 3 and 4): 4 deliveries in
@@ -2874,16 +2873,16 @@ def test_the_loop_starts_again_after_the_checks_recovery_wait():
         max_concurrent=1,  # one lane, so one start per cycle (t-GH-1070)
     )
 
-    stopped = loop.run(max_cycles=10, sleep=lambda _s: None, interval_s=60)
+    stopped = loop.run(max_cycles=10, sleep=wait_for_lanes, interval_s=60)
     assert stopped == CHECKS_BROKEN_AFTER  # two same-test failures paused it
     assert len([p for kind, p in events.events if kind == "loop.paused"]) == 1
 
     now["t"] = CHECKS_BROKEN_RECOVERY_S - 1.0  # still before the wait ends
-    waiting = loop.run(max_cycles=6, sleep=lambda _s: None, interval_s=60)
+    waiting = loop.run(max_cycles=6, sleep=wait_for_lanes, interval_s=60)
     assert waiting == 0  # nothing new starts before the wait
 
     now["t"] = CHECKS_BROKEN_RECOVERY_S  # the wait has passed
-    resumed = loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=60)
+    resumed = loop.run(max_cycles=1, sleep=wait_for_lanes, interval_s=60)
     assert resumed == 1  # a delivery starts again on its own
     assert calls["n"] == CHECKS_BROKEN_AFTER + 1
 
@@ -2904,7 +2903,7 @@ def test_two_checks_failures_do_not_count_against_their_issues():
         clock=lambda: 0.0,
     )
 
-    deliveries = loop.run(max_cycles=10, sleep=lambda _s: None, interval_s=60)
+    deliveries = loop.run(max_cycles=10, sleep=wait_for_lanes, interval_s=60)
 
     assert deliveries == CHECKS_BROKEN_AFTER
     # Two failed events, never a park: the failures do not count as attempts
