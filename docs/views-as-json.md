@@ -17,6 +17,12 @@ further. The schema is checked in at `src/dev_org/schemas/dev-org.view.v1.json`.
 The text and the JSON of a screen are drawn from one view model, so the two
 never disagree.
 
+The terminal view, `dev-org top`, reads these documents and nothing else
+(TUI-1). Its org and follow screens draw from a `follow` document: today's
+events of the loop's trace and the deliveries still running, built by the
+follow command. The view never opens the trace itself, so a hub elsewhere
+can draw it from a recorded copy.
+
 ## The command line itself
 
 An agent learns what dev-org can do without reading `--help`:
