@@ -12,6 +12,7 @@ uses = [
     "dev_org.commands.places",
     "dev_org.commands.status",
     "dev_org.core.flow_hourly",
+    "dev_org.follow.needs",
     "dev_org.follow.trace_tail",
     "dev_org.settings",
     "dev_org.state.forms",

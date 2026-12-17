@@ -21,6 +21,7 @@ from dev_org import cli_shell, cli_view
 from dev_org.commands import follow as _follow
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
+from dev_org.follow import needs
 from dev_org.settings import load_limits
 from dev_org.state import forms
 from dev_org.tui import app, model, real_world
@@ -79,20 +80,31 @@ def read_health() -> dict[str, object]:
     return cli_view.view_document("health", read_at=now, body={"hub": {}, "machines": [machine]})
 
 
-def world_from(follow: dict[str, object], now: datetime | None = None) -> World:
-    """The moved screens' world from a ``follow`` view document alone (TUI-1, issue #1342)."""
+def world_from(
+    follow: dict[str, object], now: datetime | None = None, held: list[dict[str, object]] | None = None
+) -> World:
+    """The moved screens' world from a ``follow`` view document (TUI-1, issue #1342).
+
+    ``held`` adds the pull requests held for the operator to Needs you (issue #1419).
+    """
     moment = now or datetime.now().astimezone()
     records = model.as_list(follow.get("records"))
     # The hub's lanes are the configured ones, never fewer than are busy and never
     # none: a loop with nothing running still has its lanes, free.
     lanes = max(len(real_world.running(records)), _configured_lanes(), 1)
-    return model.real_world(records, now=moment, lanes=lanes)
+    world = model.real_world(records, now=moment, lanes=lanes)
+    world.needs = [*needs.held_rows(held or [], now=moment, project="dev-org"), *world.needs]
+    return world
 
 
-def live(read: Callable[[datetime], dict[str, object]], now: datetime | None = None) -> World:
-    """The world from what one follow document reader returns at ``now``."""
+def live(
+    read: Callable[[datetime], dict[str, object]],
+    now: datetime | None = None,
+    held: Callable[[], list[dict[str, object]]] | None = None,
+) -> World:
+    """The world from what one follow document reader, and the held pull requests, give at ``now``."""
     moment = now or datetime.now().astimezone()
-    return world_from(read(moment), moment)
+    return world_from(read(moment), moment, held() if held else None)
 
 
 def _configured_lanes() -> int:
@@ -125,5 +137,6 @@ def top(args: argparse.Namespace) -> int:
         return 0
     # One reader lives as long as the view, so each refresh reads only new lines (issue #1339).
     read = _follow.follow_reader()
-    DevOrgTop(live(read), refresh=lambda: live(read)).run()
+    held = needs.reused(needs.read_held_prs)
+    DevOrgTop(live(read, held=held), refresh=lambda: live(read, held=held)).run()
     return 0
