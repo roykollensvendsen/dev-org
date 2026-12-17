@@ -179,6 +179,15 @@ def issue_for(red: Sequence[MainRun], merges: Sequence[Merge]) -> FileIssue:
     return FileIssue(title=f"{TITLE_MARK}: {tests[0]}", body="\n".join(lines))
 
 
+def green_note(green: MainRun) -> str:
+    """The comment that closes the watch's issue once a green run is seen."""
+    run = f"run {green.run_id}" if green.run_id else "the run"
+    return (
+        f"Main is green again: {run} at {green.sha[:12]} passed "
+        f"({green.finished:%H:%M} UTC). The watch closes its own issue."
+    )
+
+
 def decide(
     runs: Sequence[MainRun],
     merges: Sequence[Merge],

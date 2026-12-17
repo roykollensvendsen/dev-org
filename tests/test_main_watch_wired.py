@@ -54,6 +54,9 @@ class StandIn:
         self.reverts.append(merge.number)
         return "990"
 
+    def close_main_issue(self, number: str, **_: object) -> None:
+        del self.issues[number]
+
 
 def _setup(minutes: int) -> tuple[StandIn, list[tuple[str, dict[str, object]]], MainWatchStep]:
     gateway, events = StandIn(), []
