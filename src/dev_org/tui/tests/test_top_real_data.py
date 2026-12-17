@@ -88,6 +88,10 @@ def test_board_follows_the_latest_skips() -> None:
     assert set(world.held()) == {"must be split first", "waits for another issue"}
 
 
+#: The sections whose shots are saved for review; a plain run draws only the first.
+SECTIONS = ("org", "needs", "follow", "places", "moves")
+
+
 def test_the_screens_draw_the_real_world_and_save_shots() -> None:
     world = model.real_world(_trace(), now=NOW, lanes=2)
     assert world.places == {}
@@ -98,9 +102,9 @@ def test_the_screens_draw_the_real_world_and_save_shots() -> None:
         texts = []
         async with app.run_test(size=(120, 40)) as pilot:
             app.speed = 0
-            for section in ("org", "needs", "follow", "places", "moves"):
+            for section in SECTIONS if SAVE_SHOTS else SECTIONS[:1]:
                 app.action_go(section)
-                await pilot.pause(0.2)
+                await pilot.pause()
                 svg = app.export_screenshot(title=f"dev-org top: live {section}")
                 if SAVE_SHOTS:
                     SHOTS.mkdir(parents=True, exist_ok=True)
@@ -110,7 +114,7 @@ def test_the_screens_draw_the_real_world_and_save_shots() -> None:
 
     texts = asyncio.run(shoot())
     assert "dev-org" in texts[0]
-    for section in ("org", "needs", "follow", "places", "moves"):
+    for section in SECTIONS:
         assert (SHOTS / f"live-{section}.svg").is_file(), f"the {section} shot is saved for review"
 
 
@@ -155,10 +159,10 @@ def test_follow_and_org_events_come_from_the_trace() -> None:
         async with app.run_test(size=(120, 40)) as pilot:
             app.speed = 0
             app.action_go("follow")
-            await pilot.pause(0.2)
+            await pilot.pause()
             follow = app.export_screenshot()
             app.action_go("org")
-            await pilot.pause(0.2)
+            await pilot.pause()
             return follow, app.export_screenshot()
 
     follow, org = asyncio.run(screens())
