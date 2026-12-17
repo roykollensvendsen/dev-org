@@ -19,6 +19,7 @@ labelled ``needs:human`` or an epic.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -49,6 +50,63 @@ class GroomNeed:
 
 Propose = Callable[[GroomNeed], bool]
 Emit = Callable[[str, dict[str, object]], None]
+
+#: The longest title the split pass lets through (skills/dev-org-backlog, issue #1315).
+MAX_TITLE = 60
+#: The most criteria one pickable issue may carry.
+MAX_CRITERIA = 3
+#: The four sections every pickable issue has.
+REQUIRED_SECTIONS = ("Why", "Acceptance criteria", "Expected files", "Depends on")
+
+_CRITERION = re.compile(r"^\s*- \[[ xX]\] ", re.MULTILINE)
+_NUMBERED = re.compile(r"^\s*- \[[ xX]\] \d+\. ", re.MULTILINE)
+
+
+class GroomRefusedError(ValueError):
+    """An engine's proposal broke the grooming rules, so it is not posted."""
+
+    def __init__(self, reasons: Sequence[str]) -> None:
+        """Keep every reason the proposal was refused for."""
+        self.reasons = tuple(reasons)
+        super().__init__("; ".join(self.reasons))
+
+
+def title_faults(title: str) -> list[str]:
+    """Why a title would get an issue skipped; empty when it may stand."""
+    if len(title) > MAX_TITLE:
+        return [f"the title has {len(title)} characters, more than {MAX_TITLE}"]
+    return []
+
+
+def criteria_count_faults(count: int) -> list[str]:
+    """Why a number of criteria would get an issue skipped."""
+    if count > MAX_CRITERIA:
+        return [f"{count} criteria, more than {MAX_CRITERIA}"]
+    return []
+
+
+def issue_text_faults(title: str, body: str) -> list[str]:
+    """Why an issue's title and body, as proposed, would not be pickable.
+
+    The title is at most 60 characters, the body has at most 3 criteria, all
+    written as ``- [ ] N.`` lines, and all four sections.
+    """
+    faults = title_faults(title)
+    criteria = _CRITERION.findall(body)
+    faults += criteria_count_faults(len(criteria))
+    unnumbered = len(criteria) - len(_NUMBERED.findall(body))
+    if unnumbered:
+        faults.append(f"{unnumbered} criteria not written as `- [ ] N.` lines")
+    headings = {match.strip() for match in re.findall(r"^##\s+(.+)$", body, re.MULTILINE)}
+    faults += [f"no `## {name}` section" for name in REQUIRED_SECTIONS if name not in headings]
+    return faults
+
+
+def check_issue_text(title: str, body: str) -> None:
+    """Raise :class:`GroomRefusedError` when a proposed issue text breaks the rules."""
+    faults = issue_text_faults(title, body)
+    if faults:
+        raise GroomRefusedError(faults)
 
 
 def _order(issue: BoardIssue) -> tuple[int, int]:
@@ -99,7 +157,9 @@ def groom_idle_lane(
     Nothing happens without a ``propose`` callable, without a free lane, or
     while any issue on the board is eligible: grooming fills idle time and
     never delays a delivery. A raising ``propose`` is journaled as
-    ``backlog.groom_failed`` and the loop carries on.
+    ``backlog.groom_failed`` and the loop carries on; one that raises
+    :class:`GroomRefusedError` is journaled as ``backlog.groom_refused`` with
+    its reasons (issue #1315).
     """
     if propose is None or not lane_free:
         return None
@@ -109,6 +169,9 @@ def groom_idle_lane(
         named: dict[str, object] = {"external_id": need.issue.external_id, "title": need.issue.title}
         try:
             wrote = propose(need)
+        except GroomRefusedError as refused:  # the engine broke the grooming rules: nothing is posted
+            emit("backlog.groom_refused", {**named, "kind": need.kind, "reasons": list(refused.reasons)})
+            return None
         except (RuntimeError, OSError, ValueError) as error:  # a failed proposal must not stop the loop
             emit("backlog.groom_failed", {**named, "kind": need.kind, "error": str(error)})
             return None
