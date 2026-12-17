@@ -35,6 +35,11 @@ these, and `tests/test_architecture.py` refuses an import it does not name. Noth
 imports it, except `dev_org/commands/top.py`. A change to what the view reads
 is a change to the documents' contract, and belongs to another issue.
 
+## Skills
+
+- dev-org-tui-responsiveness: every key within 0.2 s, measured on the real trace.
+- dev-org-tui-walkthrough: use the view in a real terminal after a change.
+
 ## How to run its tests
 
 <!-- not run: tests/test_tui_owns_its_folder.py runs the module's tests itself -->
