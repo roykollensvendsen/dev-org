@@ -57,7 +57,7 @@ def check(args: argparse.Namespace) -> int:
         # an aggregate check can still run the whole suite across the jobs.
         gates.append(
             "mkdir -p .devorg && uv run pytest -q "
-            f"-n {_test_workers()} {_split_args()} --junitxml={_JUNIT_XML}"
+            f"-n {_test_workers()} {split_args()} --junitxml={_JUNIT_XML}"
         )
     trace = service.CONFIG_DIR / "follow.jsonl"
     backup: pathlib.Path | None = None
@@ -167,13 +167,23 @@ def _split_identity() -> tuple[int, int] | None:
     return None
 
 
-def _split_args() -> str:
-    """pytest-split's group selection, or nothing when no group is named."""
+def split_args() -> str:
+    """pytest-split's group selection, or nothing when no group is named.
+
+    pytest-randomly shuffles the tests before pytest-split cuts them into
+    groups, so every group must shuffle with the same seed: with a seed of its
+    own each group cut a different list, and in PR #1369's run a fifth of the
+    suite, the architecture tests among them, ran in no group (issue #1373).
+    CI passes one seed for the whole run in DEVORG_TEST_SEED; without it the
+    seed is 0, which is still the same in every group.
+    """
     identity = _split_identity()
     if identity is None:
         return ""
     splits, group = identity
-    return f"--splits {splits} --group {group}"
+    seed = os.environ.get("DEVORG_TEST_SEED", "").strip()
+    seed = seed if seed.isdigit() else "0"
+    return f"--splits {splits} --group {group} --randomly-seed={seed}"
 
 
 def _group_replay(seed_line: str) -> str:
