@@ -8,6 +8,7 @@ this protocol.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -21,6 +22,28 @@ if TYPE_CHECKING:
 #: that carries the mark whose starter is gone is a leftover a past session
 #: left running; the delivery's own check and the doctor name and end it.
 OWNER_ENV = "DEVORG_OWNER_PID"
+
+#: The mark that says "this process is attempt N of issue M" (issue #1252):
+#: ``<issue>.<attempt>``. Every engine session dev-org starts carries it, so a
+#: ``dev-org`` command the engine runs can tell itself apart from the
+#: operator's and refuse to decide for the operator (DEL-R23).
+ATTEMPT_ENV = "DEVORG_ATTEMPT"
+
+
+def attempt_mark(attempt_id: str | None) -> dict[str, str]:
+    """The attempt mark for an engine's environment, or nothing without an attempt.
+
+    An attempt id reads ``a-<task id>-<run part>`` (``new_attempt_id``): the
+    issue is the task id's trailing number and the attempt is the run part. An
+    id of another shape is carried whole, so the mark is never left out.
+    """
+    if not attempt_id:
+        return {}
+    head, _, run = attempt_id.rpartition("-")
+    issue = re.search(r"(\d+)$", head)
+    if issue is None or not run:
+        return {ATTEMPT_ENV: attempt_id}
+    return {ATTEMPT_ENV: f"{issue.group(1)}.{run}"}
 
 
 @dataclass(frozen=True)
@@ -146,10 +169,12 @@ class AgentAdapter(Protocol):
 
 
 __all__ = [
+    "ATTEMPT_ENV",
     "OWNER_ENV",
     "AgentAdapter",
     "Capabilities",
     "EngineError",
     "ModelUnknownError",
     "SessionUsage",
+    "attempt_mark",
 ]

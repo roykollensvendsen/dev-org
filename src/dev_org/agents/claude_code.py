@@ -44,7 +44,7 @@ from claude_agent_sdk import (
 from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE, decided_first
 from dev_org.agents.claude_stderr import StderrTail
 from dev_org.agents.credential_guard import RefusalCounter
-from dev_org.agents.protocol import Capabilities, EngineError
+from dev_org.agents.protocol import Capabilities, EngineError, attempt_mark
 from dev_org.agents.report_place import ReportPlace, workspace_live
 from dev_org.agents.stop_guard import StopGuard
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE, is_whole_suite_run
@@ -490,6 +490,7 @@ class ClaudeCodeAdapter:
             can_use_tool=self._can_use_tool,
             stderr=self.stderr_tail.keep,
             hooks=self.stop_guard.hooks() if self.stop_guard else None,  # issue #1145
+            env=attempt_mark(self.refusals.attempt_id),  # which attempt this is (issue #1252)
         )
 
     def _delivery_prompt(self, *, task: Task, mandate: str, budget: str, workspace: str) -> str:
