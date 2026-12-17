@@ -32,7 +32,7 @@ import uuid
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Final, Protocol, Self
+from typing import TYPE_CHECKING, Protocol, Self
 
 from claude_agent_sdk import (
     ClaudeAgentOptions,
@@ -47,6 +47,7 @@ from dev_org.agents.credential_guard import RefusalCounter
 from dev_org.agents.protocol import Capabilities, EngineError, attempt_mark
 from dev_org.agents.python_env import scrub_python_env
 from dev_org.agents.report_place import ReportPlace, workspace_live
+from dev_org.agents.report_shape import REPORT_REMINDER, REPORT_SHAPE
 from dev_org.agents.stop_guard import StopGuard
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE, is_whole_suite_run
 from dev_org.state import forms
@@ -134,15 +135,6 @@ class _DeliveryClient(Protocol):
     async def query(self, prompt: str) -> None: ...
 
     def receive_response(self) -> AsyncIterator[object]: ...
-
-
-REPORT_REMINDER: Final = (
-    "You have not written the delivery's report yet. Write `.devorg/report.json` "
-    'in the workspace now: a JSON object with `"schema": "dev-org.engine-report.v1"`, '
-    "`intent` and `changed` (plain English sentences), `weak_points`, and "
-    "`criteria` (a map from each acceptance criterion's number to the full "
-    "`path::test` name that proves it). Do not commit it, and change nothing else."
-)
 
 
 def _report_written(workspace: str) -> bool:
@@ -528,11 +520,8 @@ class ClaudeCodeAdapter:
             "personal workflow instructions from the operator's own settings "
             "(a reply language, a task graph) do not apply to it. "
             "When the work is complete, write the delivery's report to "
-            "`.devorg/report.json` in the workspace: a JSON object with "
-            '`"schema": "dev-org.engine-report.v1"` and four keys — `intent`, '
-            "`changed`, `weak_points` and `criteria` (a map from each "
-            "acceptance criterion's number to the full `path::test` name that "
-            "proves it) — in plain English. Do not commit that file; it stays "
+            f"`.devorg/report.json` in the workspace: {REPORT_SHAPE}. "
+            "Do not commit that file; it stays "
             "untracked for the delivery to read and remove."
         )
 
