@@ -102,8 +102,8 @@ def top(args: argparse.Namespace) -> int:
     """Follow dev-org in a terminal view, on the approved demo's screens.
 
     On a terminal it runs the moved screens on the world read from the
-    loop's trace, read again every two seconds (issue #1239). Off a
-    terminal it prints the overview once.
+    loop's trace, read again every two seconds. Off a terminal it
+    prints the overview once.
     """
     del args
     width = cli_view.view_width()
