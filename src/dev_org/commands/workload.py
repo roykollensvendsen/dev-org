@@ -18,8 +18,8 @@ def workload(args: argparse.Namespace) -> int:
     on dispatch and handover) and counts each status, so an operator sees
     how much work several agents sharing a role carry, and what one agent
     with several roles holds — including handed-over work. The rows come
-    from the stored attempts' own role, agent, and status (issue #97's data
-    basis), never from guessing; an unknown identity keeps its defaults and
+    from the stored attempts' own role, agent, and status (the data each
+    attempt records), never from guessing; an unknown identity keeps its defaults and
     is shown as such. With ``--json`` the report is one object on stdout
     with ``"schema": "dev-org.workload.v1"``, and an error one
     ``dev-org.error.v1`` object on stderr (CLI-R35).

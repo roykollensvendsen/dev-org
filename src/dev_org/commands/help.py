@@ -19,6 +19,7 @@ words ``--help`` adds around them, not the grammar itself.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
@@ -225,9 +226,27 @@ def command_help(name: str) -> str | None:
     return "\n".join(lines)
 
 
+#: One reference a help page must not show a user: an issue, an epic, or a
+#: decision record or rule the code came with.
+_REFERENCE = r"(?:(?:issue|epic)\s+)?(?:t-GH-\d+|#\d+(?:-AC\d+)?|[A-Z]+(?:-[A-Z]+)*-?\d+)"
+
+#: A bracket that holds nothing but such references, with the space before it.
+_CITATION = re.compile(rf"\s*\(\s*{_REFERENCE}(?:\s*[,;]\s*{_REFERENCE})*\s*\)")
+
+
+def plain_words(text: str) -> str:
+    """``text`` without the bracketed issue citations a user cannot act on.
+
+    A command's description is its handler's docstring, written for the next
+    developer: ``(t-GH-209)`` or ``(issue #97)`` there names where it came
+    from. The help page keeps the sentence and drops the bracket (P8).
+    """
+    return _CITATION.sub("", text)
+
+
 def _strings(value: object) -> tuple[object, ...]:
     """A stored tuple of strings, or the empty tuple when the value is not one."""
     return tuple(cast("Iterable[object]", value)) if value else ()
 
 
-__all__ = ["REPORTS", "command_help", "not_built", "old_name_warning", "old_option_warning"]
+__all__ = ["REPORTS", "command_help", "not_built", "old_name_warning", "old_option_warning", "plain_words"]
