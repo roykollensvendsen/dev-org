@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from textual.widgets import DataTable, TabbedContent
 
 from dev_org.tui import screens, widgets
-from dev_org.tui.tests.test_top_key_speed import LIMIT, _app
+from dev_org.tui.tests.test_top_key_speed import LIMIT, ROUNDS, _app
 
 if TYPE_CHECKING:
     import pathlib
@@ -58,7 +58,18 @@ def test_each_tab_on_a_project_screen_answers_within_a_fifth_of_a_second(tmp_pat
                 active.append(screen.query_one("#tabs", TabbedContent).active)
         return took, active
 
-    took, active = asyncio.run(run())
+    # One wall-clock sample is noisy on a busy machine (a local check beside
+    # other deliveries put a Tab over the limit, issue #1402), so a Tab is
+    # slow only if it is slow in every round, as in test_top_key_speed.
+    best: dict[str, float] = {}
+    for round_number in range(ROUNDS):
+        if round_number:
+            app = _app(tmp_path)
+        took, active = asyncio.run(run())
+        best = {k: min(t, best.get(k, t)) for k, t in took.items()}
+        if all(t < LIMIT for t in best.values()):
+            break
+    took = best
     assert active == list(TABS), active
     slow = {k: round(t, 3) for k, t in took.items() if t >= LIMIT}
     assert not slow, f"tabs slower than {LIMIT} s: {slow} (all: {took})"
