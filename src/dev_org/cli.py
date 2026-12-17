@@ -58,6 +58,7 @@ from dev_org.commands import reconstruct as _reconstruct
 from dev_org.commands import restart as _restart
 from dev_org.commands import roles as _roles
 from dev_org.commands import sandbox as _sandbox
+from dev_org.commands import scenario as _scenario
 from dev_org.commands import send as _send
 from dev_org.commands import session as _session
 from dev_org.commands import sessions as _sessions
@@ -122,6 +123,7 @@ COMMANDS: tuple[str, ...] = (
     "restart",
     "roles",
     "sandbox",
+    "scenario",
     "session",
     "sessions",
     "send",
@@ -180,6 +182,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "restart": _restart.restart,
     "roles": _roles.roles_cmd,
     "sandbox": _sandbox.sandbox,
+    "scenario": _scenario.scenario,
     "session": _session.session,
     "sessions": _sessions.sessions_cmd,
     "send": _send.send,
@@ -392,6 +395,15 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
             "choices": ("run",),
             "default": "run",
             "help": "run: one job in a rented room, with its result brought home (default run)",
+        },
+    ),
+    "scenario": (
+        "action",
+        {
+            "nargs": "?",
+            "choices": ("reset",),
+            "default": "reset",
+            "help": "reset: bring a test project back to its scenario's start (default reset)",
         },
     ),
     "sessions": (

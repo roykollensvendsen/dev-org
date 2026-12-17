@@ -76,6 +76,7 @@ COMMAND_HELP: dict[str, str] = {
     "restart": "stop, then start the OpenCode services safely (--update between them)",
     "roles": "resolve a role address to its current live sessions",
     "sandbox": "run one job in a rented room and bring the result home",
+    "scenario": "reset a test project: close its work and file the scenario's issues again",
     "session": "drill into one delivery's engine session and print its transcript",
     "sessions": "register or revoke a client session for an actor",
     "send": "send a low-level message to a session or role",
@@ -406,6 +407,10 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--out",), "where the untrusted results go (default: a new directory outside the tree)"),
         Option(("--lifetime",), "seconds after which the provider ends the room (default 2400)"),
         Option(("--timeout",), "seconds the command may run (default 1800)"),
+    ),
+    "scenario": (
+        Option(("--repo",), "the test project to reset, as owner/name (required)", dest="scenario_repo"),
+        Option(("--file",), "the scenario file whose issues are filed again (required)"),
     ),
     "session": (_TASK, _ATTEMPT, *_IDENTITY),
     "sessions": (
