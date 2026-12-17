@@ -347,7 +347,8 @@ async def _filter_keys_step_each_filter_and_0_clears_them(view: Any, pilot: Pilo
 
 def _key_bar(view: Any) -> str:
     """The key bar as text: each key with what it does, and each group's name."""
-    return view.screen.query_one(KeyBar).line().plain
+    bar: KeyBar = view.screen.query_one(KeyBar)
+    return bar.line().plain
 
 
 async def _key_bar_names_every_key_and_what_it_does(view: Any, _pilot: Pilot[Any]) -> None:
