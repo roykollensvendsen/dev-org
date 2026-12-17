@@ -25,7 +25,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, service, settings
+from dev_org import cli_shell, cli_view, gh_auth, service, settings
 from dev_org.commands import status as _status
 from dev_org.commands.ready_check import _read_one_issue
 from dev_org.core import board as board_core
@@ -161,12 +161,8 @@ def _issue_is_known(repo: str, number: str) -> bool:
     if gh is None:
         return True
     try:
-        probe = subprocess.run(  # noqa: S603 - gh with our own arguments
-            [gh, "api", f"repos/{repo}/issues/{number}", "--jq", ".number"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=15,
+        probe = gh_auth.run_gh(
+            [gh, "api", f"repos/{repo}/issues/{number}", "--jq", ".number"], repo=repo, timeout=15
         )
     except OSError, subprocess.TimeoutExpired:
         return True

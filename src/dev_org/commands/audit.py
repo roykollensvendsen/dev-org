@@ -29,7 +29,7 @@ import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, service
+from dev_org import cli_shell, gh_auth, service
 from dev_org.cli_shell import unreachable
 from dev_org.core import audit as audit_core
 from dev_org.core.work_view import WorkView as _WorkView
@@ -229,12 +229,9 @@ def _gh_open_prs(repo: str) -> list[dict[str, object]]:
     gh = shutil.which("gh")
     if gh is None:
         return []
-    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
+    probe = gh_auth.run_gh(
         [gh, "pr", "list", "-R", repo, "--state", "open", "--limit", "500", "--json", "number,headRefName"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
+        repo=repo,
     )
     if probe.returncode != 0:
         return []
@@ -254,12 +251,9 @@ def _gh_closed_issue_numbers(repo: str) -> set[str]:
     gh = shutil.which("gh")
     if gh is None:
         return set()
-    probe = subprocess.run(  # noqa: S603 - gh with our own arguments
+    probe = gh_auth.run_gh(
         [gh, "issue", "list", "-R", repo, "--state", "closed", "--limit", "500", "--json", "number"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
+        repo=repo,
     )
     if probe.returncode != 0:
         return set()
@@ -334,12 +328,8 @@ class _Repairer:
         slice splitter appends to a body that declares none.
         """
         gh = self._gh()
-        probe = subprocess.run(  # noqa: S603 - gh with our own arguments
-            [gh, "issue", "view", issue, "-R", self.repo, "--json", "body"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
+        probe = gh_auth.run_gh(
+            [gh, "issue", "view", issue, "-R", self.repo, "--json", "body"], repo=self.repo
         )
         if probe.returncode != 0:
             return
@@ -350,25 +340,13 @@ class _Repairer:
         if "## Depends on" in body:
             return  # idempotent: already present, nothing to fix
         new_body = body.rstrip("\n") + "\n## Depends on\n\n- nothing\n"
-        subprocess.run(  # noqa: S603 - gh with our own arguments
-            [gh, "issue", "edit", issue, "-R", self.repo, "--body", new_body],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
-        )
+        gh_auth.run_gh([gh, "issue", "edit", issue, "-R", self.repo, "--body", new_body], repo=self.repo)
 
     def close_hold(self, pr: str, branch: str) -> None:
         """Close a dead pull request and delete its delivery branch."""
         gh = self._gh()
         if pr:
-            subprocess.run(  # noqa: S603 - gh with our own arguments
-                [gh, "pr", "close", pr, "-R", self.repo],
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=30,
-            )
+            gh_auth.run_gh([gh, "pr", "close", pr, "-R", self.repo], repo=self.repo)
         if branch:
             # Best-effort branch deletion; the audit only ever names dev-org's
             # own delivery branches (GIT-R2), so this cannot touch a person's.
@@ -377,13 +355,7 @@ class _Repairer:
     def comment(self, issue: str, body: str) -> None:
         """Leave a comment on an issue, for a reading human."""
         gh = self._gh()
-        subprocess.run(  # noqa: S603 - gh with our own arguments
-            [gh, "issue", "comment", issue, "-R", self.repo, "--body", body],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
-        )
+        gh_auth.run_gh([gh, "issue", "comment", issue, "-R", self.repo, "--body", body], repo=self.repo)
 
 
 def _repairer(repo: str) -> audit_core.AuditRepairer:
