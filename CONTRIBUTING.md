@@ -100,6 +100,11 @@ artifact named for the group, and the aggregate job downloads them all,
 combines the parts, and prints the total again. There is no threshold on the
 figure; it is reported, not enforced.
 
+The split made the gate faster, as measured on GitHub. Over the successful
+`checks` runs on pushes to main from 11 to 17 December 2026, from start to
+finish of the whole workflow run: before the split (92 runs) the median was
+9.5 minutes; after it (157 runs) the median was 6.1 minutes.
+
 Refresh the durations after a change that materially shifts how long large
 parts of the suite take (a new heavy module, a much faster fixture). Run once,
 serially or in parallel, and commit the file it writes:
