@@ -135,7 +135,7 @@ class Base(Screen):
             self.app.pop_screen()
 
     def action_help(self) -> None:
-        self.app.push_screen(Help())
+        self.app.push_screen(Help(real=self.app.world.real))
 
 
 def _cell_text(cell: object) -> object:
