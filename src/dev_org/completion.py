@@ -358,7 +358,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--kind",), "question, answer, or handover (default question)"),
         Option(("--reply-to",), "the question's message id to answer", dest="reply_to"),
     ),
-    "next": (),
+    "next": (_REPO,),
     "node": (Option(("--node",), "the dispatch node to inspect (local|targon|hippius)"),),
     "reconstruct": (
         Option(
@@ -419,6 +419,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--session",), "the session id to revoke", dest="session_id"),
     ),
     "status": (
+        _REPO,
         Option(
             ("--watch",),
             "keep refreshing the overview in place on this command's cadence (the devorg tmux window 0)",

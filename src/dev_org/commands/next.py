@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, loop_control, service
+from dev_org import cli_shell, cli_view, hub_repo, loop_control, service
 from dev_org.core import board as board_core
 
 if TYPE_CHECKING:
@@ -202,9 +202,8 @@ def next_cmd(args: argparse.Namespace) -> int:
     waiting issue whose blocker is furthest on; with no open issue at all
     it says ``no open issues``. It changes nothing and exits 0.
     """
-    del args
     now = _now()
-    repo = "roykollensvendsen/dev-org"
+    repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
     try:
         issues = _board(repo)
     except Exception as error:

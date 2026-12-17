@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, loop_control, service
+from dev_org import cli_shell, cli_view, hub_repo, loop_control, service
 from dev_org.commands import health as _health
 from dev_org.core import board as board_core
 from dev_org.core import flow_rate, loop_handover
@@ -634,11 +634,11 @@ def status(args: argparse.Namespace) -> int:
         return _watch()
     if getattr(args, "json", False):
         # The document carries no refusal line, so the long trace is not read.
-        overview = read_overview([])
+        overview = read_overview([], getattr(args, "repo", None))
         cli_shell.result(json.dumps(overview_document(overview)))
         return 0
-    del args
-    lines, show_hint = _overview_lines(service._read_trace_records(service.CONFIG_DIR / "follow.jsonl"))
+    records = service._read_trace_records(service.CONFIG_DIR / "follow.jsonl")
+    lines, show_hint = _overview_lines(records, getattr(args, "repo", ""))
     if show_hint:
         cli_shell.hint("nothing runs and nothing is ready: mark an issue ready on the board")
     for line in lines:
@@ -701,10 +701,10 @@ class Overview:
         return len(merged), len(failed), len(partial)
 
 
-def read_overview(trace_records: list[dict[str, object]]) -> Overview:
-    """Read the board and the log once and sort every open issue into a block."""
+def read_overview(trace_records: list[dict[str, object]], repo: str | None = None) -> Overview:
+    """Read the hub's board (or ``repo``) and the log once, and sort every open issue into a block."""
     now = _now()
-    repo = "roykollensvendsen/dev-org"
+    repo = repo or hub_repo.hub_repository()
     board_ok, board_error = True, ""
     try:
         issues = _board(repo)
@@ -736,7 +736,7 @@ def read_overview(trace_records: list[dict[str, object]]) -> Overview:
     )
 
 
-def _overview_lines(trace_records: list[dict[str, object]]) -> tuple[list[str], bool]:
+def _overview_lines(trace_records: list[dict[str, object]], repo: str = "") -> tuple[list[str], bool]:
     """The status rows and whether to hint that nothing runs and nothing is ready.
 
     Shared by the one-shot command and the ``--watch`` loop, so both draw the
@@ -744,7 +744,7 @@ def _overview_lines(trace_records: list[dict[str, object]]) -> tuple[list[str], 
     for a one-shot, only-new for a refresh — so the expensive 147k-line trace
     read is the caller's choice (t-GH-769).
     """
-    overview = read_overview(trace_records)
+    overview = read_overview(trace_records, repo)
     return overview_lines(overview), (not overview.blocks["running"] and overview.picked is None)
 
 
@@ -921,7 +921,7 @@ def needs_you_count() -> int:
     returns 0 and the caller reads that as "cannot count".
     """
     try:
-        issues = _board("roykollensvendsen/dev-org")
+        issues = _board(hub_repo.hub_repository())
     except Exception:  # noqa: BLE001 - a lost board is "cannot count", never a crash
         return 0
     blocks = _classify(issues, _store(), now=_now())
