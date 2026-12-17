@@ -1,0 +1,60 @@
+"""``dev-org modules`` prints the module graph its ``module.toml`` files declare (MOD-R9, issue #1462)."""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import tomllib
+
+import pytest
+
+from dev_org import cli
+from dev_org.commands import modules as module_map
+
+TUI_FILE = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "tui" / "module.toml"
+
+
+def test_the_graph_for_the_terminal_view_matches_its_module_file(capsys: pytest.CaptureFixture[str]) -> None:
+    declared = tomllib.loads(TUI_FILE.read_text())["module"]
+    assert cli.main(["modules", "--json"]) == 0
+    graph = json.loads(capsys.readouterr().out)
+
+    assert graph["schema"] == "dev-org.modules.v1"
+    tui = next(module for module in graph["modules"] if module["name"] == "dev_org.tui")
+    assert [(c["contract"], c["version"], c["names"]) for c in tui["provides"]] == [
+        (entry["contract"], entry["version"], entry["names"]) for entry in declared["provides"]
+    ]
+    edges = [(e["to"], e["contract"], e["version"]) for e in graph["edges"] if e["from"] == "dev_org.tui"]
+    expected = [module_map.parse_use(text) for text in declared["uses"]]
+    assert edges == [(use.module, use.contract, use.version) for use in expected]
+
+
+def test_the_plain_graph_names_each_module_its_contracts_and_labelled_uses(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["modules"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert "dev_org.tui" in lines
+    assert "  provides engine@1 (protocol): dev_org.agents.protocol" in lines
+    assert "  provides gateway@1 (protocol): dev_org.gateway.protocol" in lines
+    assert "  -> dev_org.cli_view [module]" in lines
+
+
+def test_a_use_of_a_contract_is_an_edge_labelled_with_its_contract_and_version(
+    tmp_path: pathlib.Path,
+) -> None:
+    folder = tmp_path / "tui"
+    folder.mkdir()
+    (folder / "module.toml").write_text(
+        '[module]\nname = "dev_org.tui"\nuses = ["dev_org.agents:engine@1"]\n'
+    )
+    found = [module_map.read_module(folder / "module.toml")]
+    assert module_map.graph_document(found)["edges"] == [
+        {"from": "dev_org.tui", "to": "dev_org.agents", "contract": "engine", "version": 1}
+    ]
+    assert module_map.graph_lines(found)[-1] == "  -> dev_org.agents [engine@1]"
+
+
+def test_a_contract_use_without_its_version_is_refused() -> None:
+    with pytest.raises(ValueError, match="major version"):
+        module_map.parse_use("dev_org.agents:engine")

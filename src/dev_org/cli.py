@@ -50,6 +50,7 @@ from dev_org.commands import login as _login
 from dev_org.commands import merge as _merge
 from dev_org.commands import message as _message
 from dev_org.commands import model as _model
+from dev_org.commands import modules as _modules
 from dev_org.commands import needs as _needs
 from dev_org.commands import next as _next
 from dev_org.commands import node as _node
@@ -117,6 +118,7 @@ COMMANDS: tuple[str, ...] = (
     "merge",
     "message",
     "model",
+    "modules",
     "needs",
     "next",
     "node",
@@ -178,6 +180,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "merge": _merge.merge,
     "message": _message.message,
     "model": _model.model,
+    "modules": _modules.modules,
     "needs": _needs.needs,
     "next": _next.next_cmd,
     "node": _node.node,
