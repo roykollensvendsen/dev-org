@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 from dev_org.tui.top import DevOrgTop
+from dev_org.tui.widgets import Base
 from dev_org.tui.world import World
 
 #: The terminal size of every picture: columns, rows.
@@ -37,7 +38,8 @@ async def _take(world: World) -> dict[str, str]:
         for name in SCREENS:
             app.action_go(name)
             await pilot.pause()
-            app.screen.refresh_all()
+            if isinstance(app.screen, Base):
+                app.screen.refresh_all()
             await pilot.wait_for_scheduled_animations()
             await pilot.pause()
             pictures[name] = app.export_screenshot(title=f"dev-org top: {name}")
