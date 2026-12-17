@@ -11,8 +11,9 @@ alike, so the issue vanished from every event.
 from __future__ import annotations
 
 import dataclasses
-import threading
 from typing import TYPE_CHECKING
+
+from tests.loop_lanes import wait_for_lanes
 
 from dev_org.core.board import BoardIssue, slice_reasons
 from dev_org.core.board_loop import BoardLoop
@@ -59,24 +60,14 @@ def _run(
     running instead of parked (issue #1381); the pause between looks joins it.
     """
     events: list[tuple[str, dict[str, object]]] = []
-    lanes: list[threading.Thread] = []
-
-    def tracked(chosen: BoardIssue) -> str:
-        lanes.append(threading.current_thread())
-        return deliver(chosen)
-
-    def pause(_seconds: float) -> None:
-        for lane in lanes:
-            lane.join(timeout=10)
-
     loop = BoardLoop(
         fetch=lambda: board,
-        deliver=tracked,
+        deliver=deliver,
         on_event=lambda k, p: events.append((k, p)),
         max_concurrent=_LANES,
         places=lambda: _PLACES,
     )
-    loop.run(max_cycles=cycles, sleep=pause, interval_s=60)
+    loop.run(max_cycles=cycles, sleep=wait_for_lanes, interval_s=60)
     return events
 
 
