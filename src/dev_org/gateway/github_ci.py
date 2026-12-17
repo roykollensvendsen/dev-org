@@ -20,6 +20,7 @@ from dev_org.gateway.github_ci_checks import GitHubCiChecksMixin
 from dev_org.gateway.github_main_watch import GitHubMainWatchMixin
 from dev_org.gateway.github_milestone import GitHubMilestoneMixin
 from dev_org.gateway.github_pr_diff import GitHubPrDiffMixin
+from dev_org.gateway.pr_shots import GitHubShotsMixin
 
 if TYPE_CHECKING:
     JSON = dict[str, Any]
@@ -31,12 +32,14 @@ _FAILED = frozenset({"failure", "timed_out", "startup_failure"})
 _LOG_TAIL = 16_000
 
 
-class GitHubCiMixin(GitHubPrDiffMixin, GitHubMilestoneMixin, GitHubMainWatchMixin, GitHubCiChecksMixin):
+class GitHubCiMixin(
+    GitHubPrDiffMixin, GitHubMilestoneMixin, GitHubMainWatchMixin, GitHubCiChecksMixin, GitHubShotsMixin
+):
     """Failed-job reads and reruns, mixed into ``GitHubAdapter``.
 
     It carries the pull-request diff reads (issue #1260), the milestone
-    reads (issue #289) and the ready-on-CI check reads (issue #1367) along,
-    so the large adapter file does not grow.
+    reads (issue #289), the ready-on-CI check reads (issue #1367) and the
+    pictures step (issue #1428) along, so the large adapter file does not grow.
     """
 
     if TYPE_CHECKING:
