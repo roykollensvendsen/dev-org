@@ -12,6 +12,7 @@ from dev_org import cli_shell, loop_control, service, settings
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import evidence_split, flow_lessons, loop_drain
 from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff
+from dev_org.core.board import pick
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import LimitsError, lanes_line
@@ -274,6 +275,8 @@ def work(args: argparse.Namespace) -> int:
         if getattr(args, "loop", False)
         else fetch,
         deliver=deliver,
+        # An issue whose draft waits on CI is not picked again (issue #1322).
+        select_fn=ready_on_ci_round.skipping_waiting(pick),
         on_event=on_event,
         stop_requested=loop_handover.guarded_stop(loop_control._loop_stop_marker()),
         reconcile=service._reconcile_hook(args.repo),
