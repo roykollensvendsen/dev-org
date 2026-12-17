@@ -18,10 +18,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from dev_org import issued_tokens
+from dev_org.core.comm import SessionComms
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
 from dev_org.service import EntryService
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from dev_org.policy.engine import PolicyEngine
     from dev_org.state.store import Store
 
@@ -35,10 +39,15 @@ class RestService:
     with the same denial-by-default rule MCP applies.
     """
 
-    def __init__(self, *, store: Store, policy: PolicyEngine) -> None:
-        """Bind the REST service to the store, policy, and the shared entry service."""
+    def __init__(self, *, store: Store, policy: PolicyEngine, ledger: str | Path | None = None) -> None:
+        """Bind the REST service to the store, policy, and the shared entry service.
+
+        ``ledger`` is the issued-token ledger session tokens are checked
+        against; the default is the state folder's own (issue #271).
+        """
         self.store = store
         self.policy = policy
+        self.ledger = ledger
         self._entries = EntryService(store=store, policy=policy, source="rest")
 
     def _principal(self, claims: dict[str, Any] | None) -> PrincipalContext:
@@ -53,6 +62,48 @@ class RestService:
         """Insight: the reason for a queue delay, within the client's project scope."""
         principal = self._principal(claims)
         return self._entries.queue_delay(principal=principal, task_id=task_id)
+
+    def _session(self, token: str | None) -> dict[str, Any]:
+        """The issued session record ``token`` proves, or a refusal (issue #271)."""
+        record = issued_tokens.lookup(token, "session", path=self.ledger)
+        if record is None:
+            msg = "token refused: not an issued, unexpired, unrevoked session token"
+            raise PermissionError(msg)
+        return record
+
+    def events(self, token: str | None, after_seq: int = 0, limit: int = 100) -> list[dict[str, Any]]:
+        """Read: events after ``after_seq``, at most ``limit`` (bounded to 500)."""
+        self._session(token)
+        rows = self.store.events_after(int(after_seq), limit=max(1, min(int(limit), 500)))
+        return [event.model_dump(mode="json") for event in rows]
+
+    def inbox(self, token: str | None, session_id: str) -> list[dict[str, Any]]:
+        """Read: the durable messages addressed to ``session_id``'s role."""
+        self._session(token)
+        messages = SessionComms(store=self.store).inbox(session_id=session_id)
+        return [event.model_dump(mode="json") for event in messages]
+
+    def send(self, token: str | None, message: dict[str, Any]) -> dict[str, Any]:
+        """Send: one durable message on ``message["task_id"]``'s channel.
+
+        ``message`` carries ``task_id``, ``to_address`` and ``text``, and
+        optionally ``from_role`` (default worker), ``kind`` and ``reply_to``.
+        """
+        self._session(token)
+        task_id = str(message.get("task_id") or "")
+        task = self.store.get_task(task_id)
+        if task is None:
+            msg = f"no task {task_id}"
+            raise LookupError(msg)
+        event = SessionComms(store=self.store).send(
+            task=task,
+            from_role=str(message.get("from_role") or "worker"),
+            to_address=str(message.get("to_address") or ""),
+            kind=str(message.get("kind") or "question"),
+            text=str(message.get("text") or ""),
+            reply_to=message.get("reply_to"),
+        )
+        return event.model_dump(mode="json")
 
     def perform_action(
         self, claims: dict[str, Any], action: str, resource: str, task_id: str | None = None
