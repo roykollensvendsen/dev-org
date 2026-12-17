@@ -193,6 +193,9 @@ LOGLINES = [
 
 
 class World:
+    #: True for a world read from dev-org's own trace, so the view drops "(demo)" (issue #1338).
+    real = False
+
     def __init__(self, seed: int = 11) -> None:
         self.rng = random.Random(seed)
         self.clock = 14 * 60 + 20
