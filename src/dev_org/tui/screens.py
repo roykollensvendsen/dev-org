@@ -177,11 +177,18 @@ class OrgScreen(Base):
 
     @on(DataTable.RowSelected, "#hubs")
     def _open(self, ev: DataTable.RowSelected) -> None:
-        self.app.push_screen(ProjectScreen(ev.row_key.value))
+        self.open_project(ev.row_key.value)
 
     @on(DataTable.RowSelected, "#places")
     def _open_place(self, ev: DataTable.RowSelected) -> None:
         self.app.push_screen(PlacesScreen(focus=ev.row_key.value))
+
+    def open_project(self, project: str) -> None:
+        """Show the project's screen, built once and kept, so a return visit is quick (issue #1356)."""
+        name = "project:" + project
+        if not self.app.is_screen_installed(name):
+            self.app.install_screen(ProjectScreen(project), name)
+        self.app.push_screen(name)
 
     def action_open(self) -> None:
         if self.query_one("#places", DataTable).has_focus:
@@ -192,7 +199,7 @@ class OrgScreen(Base):
             return
         p = self.selected_hub()
         if p:
-            self.app.push_screen(ProjectScreen(p))
+            self.open_project(p)
 
     def action_move(self) -> None:
         if self.query_one("#places", DataTable).has_focus:
@@ -449,6 +456,10 @@ class ProjectScreen(Base):
     def on_mount(self) -> None:
         super().on_mount()
         self.query_one("#now_t", DataTable).focus()
+
+    def on_screen_resume(self) -> None:
+        # A kept screen shown again draws the world as it is now; unchanged tables stay as they are.
+        self.refresh_all()
 
     def action_next_tab(self, step: int = 1) -> None:
         tabs = ["now", "board", "flow", "history", "where", "settings"]
