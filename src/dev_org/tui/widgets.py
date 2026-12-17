@@ -133,8 +133,29 @@ class Base(Screen):
         self.app.push_screen(Help())
 
 
+def _cell_text(cell: object) -> object:
+    """What a cell shows: its text, and for rich text its styles too."""
+    if isinstance(cell, Text):
+        return (cell.plain, str(cell.style), tuple((s.start, s.end, str(s.style)) for s in cell.spans))
+    return str(cell)
+
+
+def refills(table: DataTable) -> int:
+    """How many times this table was rebuilt (issue #1356)."""
+    return getattr(table, "_refills", 0)
+
+
 def fill(table: DataTable, cols: list[tuple[str, int | None]], rows: list[tuple[str, list]]) -> None:
-    """Rebuild a table, keeping the cursor on the same row key if it still exists."""
+    """Rebuild a table, keeping the cursor on the same row key if it still exists.
+
+    A table whose columns, row keys and cell text are the same as at the last
+    fill is left alone, since rebuilding it restyles the whole screen (issue #1356).
+    """
+    seen = (tuple(cols), tuple((key, tuple(_cell_text(c) for c in cells)) for key, cells in rows))
+    if getattr(table, "_seen", None) == seen:
+        return
+    table._seen = seen
+    table._refills = refills(table) + 1
     keep = None
     if table.row_count:
         try:
