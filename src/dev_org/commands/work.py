@@ -15,6 +15,7 @@ from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_ha
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import LimitsError, lanes_line
+from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.state import forms
@@ -136,6 +137,12 @@ _RESTART_CLOSE_MARKERS = frozenset({"session.ended", "loop.delivered", "loop.fai
 
 def _pr_gateway(repo: str) -> object:
     """The live GitHub adapter the ready-on-CI look asks about a draft's checks."""
+    app_id = int(settings.read_key("GITHUB_APP_ID") or 0)
+    return GitHubAdapter(app_id=app_id, private_key_path=settings.PEM_FILE, repo=repo)
+
+
+def main_watch_gateway(repo: str) -> MainWatchGateway:
+    """The gateway the main watch reads main through; the caller's choice (ADR-DEV-012)."""
     app_id = int(settings.read_key("GITHUB_APP_ID") or 0)
     return GitHubAdapter(app_id=app_id, private_key_path=settings.PEM_FILE, repo=repo)
 
@@ -262,7 +269,10 @@ def work(args: argparse.Namespace) -> int:
     loop = service.BoardLoop(
         keep_board=GraphKeeper(graph_store, on_event) if graph_store is not None else None,
         places=places,
-        fetch=fetch,
+        # A red main holds every pick but the watch's own issue (t-GH-1310).
+        fetch=MainWatchStep(main_watch_gateway(args.repo), on_event).guard(fetch)
+        if getattr(args, "loop", False)
+        else fetch,
         deliver=deliver,
         on_event=on_event,
         stop_requested=loop_handover.guarded_stop(loop_control._loop_stop_marker()),

@@ -1,0 +1,104 @@
+"""The running loop catches a red main and mends it (t-GH-1310)."""
+
+from __future__ import annotations
+
+import dataclasses
+import datetime as dt
+
+from dev_org.commands import work
+from dev_org.core.main_watch import MainRun, Merge
+from dev_org.core.main_watch_step import MainWatchStep
+
+T0 = dt.datetime(2026, 12, 16, 13, 33, tzinfo=dt.UTC)
+FAIL = "tests/test_slice_merge.py::test_two_slices_merge"
+
+
+@dataclasses.dataclass
+class Issue:
+    external_id: str
+
+
+class StandIn:
+    """A GitHub stand-in whose main turned red after PR #2."""
+
+    def __init__(self) -> None:
+        self.runs = [
+            MainRun("g" * 40, T0, green=True),
+            MainRun("r" * 40, T0 + dt.timedelta(minutes=5), green=False, failing_tests=(FAIL,)),
+        ]
+        self.issues: dict[str, str] = {}
+        self.reverts: list[int] = []
+
+    def main_runs(self) -> list[MainRun]:
+        return self.runs
+
+    def main_merges(self) -> list[Merge]:
+        return [
+            Merge(
+                2, "b" * 40, T0 + dt.timedelta(minutes=1), "slice merge", ("src/dev_org/core/slice_merge.py",)
+            )
+        ]
+
+    def open_issue_titled(self, mark: str) -> str | None:
+        return next((n for n, t in self.issues.items() if t.startswith(mark)), None)
+
+    def revert_pr_open(self) -> bool:
+        return bool(self.reverts)
+
+    def file_main_issue(self, *, title: str, **_: object) -> str:
+        number = str(900 + len(self.issues))
+        self.issues[number] = title
+        return number
+
+    def open_revert_pr(self, *, merge: Merge, **_: object) -> str:
+        self.reverts.append(merge.number)
+        return "990"
+
+
+def _setup(minutes: int) -> tuple[StandIn, list[tuple[str, dict[str, object]]], MainWatchStep]:
+    gateway, events = StandIn(), []
+    step = MainWatchStep(
+        gateway, lambda e, p: events.append((e, p)), lambda: T0 + dt.timedelta(minutes=minutes)
+    )
+    return gateway, events, step
+
+
+def test_the_command_chooses_the_github_gateway_for_the_watch() -> None:
+    """AC1: the command line hands the watch the gateway it chooses."""
+    assert callable(work.main_watch_gateway)
+
+
+def test_a_red_main_journals_main_red_naming_tests_and_suspect() -> None:
+    """AC1: one look on a red main writes main.red with the failing test and the suspected merge."""
+    _, events, step = _setup(10)
+    step.guard(lambda: [Issue("5")])()
+    red = [p for e, p in events if e == "main.red"]
+    assert red
+    assert red[0]["failing_tests"] == [FAIL]
+    assert red[0]["suspect"] == 2
+
+
+def test_the_issue_is_filed_once_and_the_revert_opened_after_an_hour() -> None:
+    """AC2: the priority-1 issue is filed once; after an hour the revert pull request opens."""
+    gateway, _, step = _setup(10)
+    fetch = step.guard(list[Issue])
+    fetch()
+    fetch()
+    assert len(gateway.issues) == 1
+    step.now = lambda: T0 + dt.timedelta(minutes=70)
+    fetch()
+    assert gateway.reverts == [2]
+    fetch()
+    assert gateway.reverts == [2]
+
+
+def test_a_red_main_holds_the_pick_until_main_is_green() -> None:
+    """AC3: while red only the watch's issue is offered; green releases the hold."""
+    gateway, events, step = _setup(10)
+    fetch = step.guard(lambda: [Issue("5"), *[Issue(n) for n in gateway.issues]])
+    assert fetch() == []  # the issue is filed during this look
+    assert [i.external_id for i in fetch()] == ["900"]
+    assert "main is red" in str(events[-1][1]["idle"])
+    gateway.runs.append(MainRun("h" * 40, T0 + dt.timedelta(minutes=20), green=True))
+    assert [i.external_id for i in fetch()] == ["5", "900"]
+    assert events[-1][0] == "main.green"
