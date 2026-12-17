@@ -52,6 +52,11 @@ def test_the_views_own_tests_run_alone_in_under_a_minute():
     # screens poll while they settle: 124.5 s beside the suite on 17
     # December (issue #1351's branch), so the bound leaves room above that.
     plugins = ["-p", "no:randomly", "-p", "no:cacheprovider"]
+    if "PYTEST_XDIST_WORKER" in os.environ:
+        # Beside the suite, a second copy of the view's key-timing tests
+        # measures the doubled load, not the keys: one missed 0.2 s there on
+        # issue #1030's branch. The suite runs those tests once on its own.
+        plugins += ["-k", "not fifth_of_a_second"]
     cpu_before = _children_cpu()
     started = time.monotonic()
     done = subprocess.run(
