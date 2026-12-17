@@ -164,34 +164,59 @@ class MoveDialog(ModalScreen):
 
 
 # ---------------------------------------------------------------- help
+HELP_KEYS = [
+    ("1 2 3 4 5 6", "org · places · needs you · follow · moves · versions"),
+    ("Enter / Esc", "zoom in / out: org → project → issue → session"),
+    ("Tab", "next tab inside a project; in the move dialog: what is moved"),
+    ("M", "move what is selected: a session, a group, a hub or the org"),
+    ("p / P", "filter on the next / previous project"),
+    ("l / L", "filter on the next / previous place (@ works too)"),
+    ("!", "attention only: failed, quiet, needs you, moving"),
+    ("0", "clear every filter"),
+]
+# Keys only the demo has: they drive its made-up world (issue #1385).
+DEMO_ONLY_KEYS = [
+    ("x / u", "on places: simulate a place going down / coming back"),
+    ("+ / -", "speed the made-up clock up or down"),
+]
+DEMO_TITLE = "dev-org top · demo on made-up data"
+REAL_TITLE = "dev-org top · live data from dev-org"
+
+
 class Help(ModalScreen):
+    """The key help; the real view gets its own title, keys and note (issue #1385)."""
+
     BINDINGS = [Binding("escape,question_mark,q", "close", "close")]
+
+    def __init__(self, real: bool = False) -> None:
+        super().__init__()
+        self.real = real
+
+    def rows(self) -> list[tuple[str, str]]:
+        demo = [] if self.real else DEMO_ONLY_KEYS
+        return [*HELP_KEYS, *demo, ("q", "quit")]
 
     def compose(self) -> ComposeResult:
         t = Text()
-        t.append("dev-org top · demo on made-up data\n\n", style="bold")
-        rows = [
-            ("1 2 3 4 5 6", "org · places · needs you · follow · moves · versions"),
-            ("Enter / Esc", "zoom in / out: org → project → issue → session"),
-            ("Tab", "next tab inside a project; in the move dialog: what is moved"),
-            ("M", "move what is selected: a session, a group, a hub or the org"),
-            ("p / P", "filter on the next / previous project"),
-            ("l / L", "filter on the next / previous place (@ works too)"),
-            ("!", "attention only: failed, quiet, needs you, moving"),
-            ("0", "clear every filter"),
-            ("x / u", "on places: simulate a place going down / coming back"),
-            ("+ / -", "speed the made-up clock up or down"),
-            ("q", "quit"),
-        ]
-        for k, v in rows:
+        t.append((REAL_TITLE if self.real else DEMO_TITLE) + "\n\n", style="bold")
+        for k, v in self.rows():
             t.append(f" {k:<12}", style=f"bold {BLUE}")
             t.append(v + "\n", style="grey85")
         t.append(
             "\nThe line starting with = under each screen is the command that gives the same as text,\n"
-            "--json for scripts, or the MCP tool for agents. Every key runs a command; nothing here\n"
-            "talks to dev-org, GitHub or any machine.\n",
+            "--json for scripts, or the MCP tool for agents. ",
             style="grey62",
         )
+        if self.real:
+            t.append(
+                "The screen reads dev-org's own record\nof its work and reads it again every two seconds.\n",
+                style="grey62",
+            )
+        else:
+            t.append(
+                "Every key runs a command; nothing here\ntalks to dev-org, GitHub or any machine.\n",
+                style="grey62",
+            )
         t.append("\nMarks: ", style="grey62")
         for s in ("ready", "running", "checking", "quiet", "needs you", "failed", "done", "moving"):
             t.append_text(mk(s))
