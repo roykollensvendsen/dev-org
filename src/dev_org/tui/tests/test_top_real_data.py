@@ -212,3 +212,17 @@ def test_follow_and_org_events_read_in_time_order_though_recorded_out_of_order()
     assert "13:30" in follow
     assert "13:20" not in follow
     assert "\N{MULTIPLICATION SIGN}2" in follow
+
+def test_enter_on_the_real_org_screen_opens_the_project() -> None:
+    """Enter on the hub row opens its project even though real data names no places."""
+    world = model.real_world(_trace(), now=NOW, lanes=2)
+    app = DevOrgTop(world)
+
+    async def press_enter() -> str:
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause(0.2)
+            await pilot.press("enter")
+            await pilot.pause(0.2)
+            return type(app.screen).__name__
+
+    assert asyncio.run(press_enter()) == "ProjectScreen"
