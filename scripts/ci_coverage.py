@@ -17,14 +17,16 @@ it.
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from pathlib import Path
+
+import coverage
 
 #: The environment variable naming the directory of downloaded artifacts.
 _ARTIFACTS_ENV = "CI_COVERAGE_ARTIFACTS_DIR"
 #: Fallback directory name, matching the workflow's download path.
 _DEFAULT_ARTIFACTS_DIR = "coverage-artifacts"
+_ROOT = Path(__file__).resolve().parent.parent
 
 
 def coverage_data_files(root: Path) -> list[Path]:
@@ -33,49 +35,36 @@ def coverage_data_files(root: Path) -> list[Path]:
     The download step keeps each group's artifact in its own subdirectory
     (``coverage-1/.coverage``, ``coverage-2/.coverage``, and so on), so a
     recursive walk collects exactly one data file per group that ran. Sorting
-    keeps the order stable across runs; neither pytest nor coverage orders the
-    matrix.
+    keeps the order stable across runs.
     """
-    return sorted(root.rglob(".coverage"))
+    return sorted(path for path in root.rglob(".coverage") if path.is_file())
 
 
-def combine_and_report(files: list[Path], root: Path | None = None) -> int:
-    """Merge the per-group data files and print one whole-suite total.
+def combine_and_report(files: list[Path], data_file: Path, config: Path = _ROOT / "pyproject.toml") -> float:
+    """Merge the per-group data files into ``data_file`` and print the total.
 
-    The merge reads each file and writes the combined data back to the
-    repository's default ``.coverage``, then prints the per-module report with
-    its TOTAL line. The source paths are absolute and point at this checkout,
-    so the merge and report run from the same root the groups used.
+    Coverage's own interface does the merge, with the project's settings
+    (branch coverage, the measured source), so the figure matches what a
+    single whole-suite run printed before the split. The inputs are kept, so
+    a rerun of the step sees the same files. Returns the total percentage.
     """
-    root = root or Path(__file__).resolve().parent.parent
-    # The file list is this script's own arguments, never a user's text, so the
-    # S603 marker on this subprocess.run is the allowance, not a real risk.
-    command = ["uv", "run", "coverage", "combine", *[str(f) for f in files]]
-    combined = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)  # noqa: S603
-    if combined.returncode != 0:
-        print(combined.stderr[-2000:])  # noqa: T201
-        msg = f"coverage combine failed ({combined.returncode}): {command}"
-        raise SystemExit(msg)
-    report_command = ["uv", "run", "coverage", "report"]
-    reported = subprocess.run(report_command, cwd=root, capture_output=True, text=True, check=False)  # noqa: S603
-    if reported.stdout:
-        print(reported.stdout.rstrip())  # noqa: T201
-    return reported.returncode
+    cov = coverage.Coverage(data_file=str(data_file), config_file=str(config))
+    cov.combine([str(path) for path in files], keep=True)
+    cov.save()
+    return cov.report(file=sys.stdout)
 
 
 def main() -> int:
     """Read the artifacts directory, combine what was downloaded, and report."""
-    directory = os.environ.get(_ARTIFACTS_ENV, _DEFAULT_ARTIFACTS_DIR).strip()
-    root_dir = Path(directory)
-    data_files = coverage_data_files(root_dir)
+    directory = Path(os.environ.get(_ARTIFACTS_ENV, _DEFAULT_ARTIFACTS_DIR).strip())
+    data_files = coverage_data_files(directory)
     if not data_files:
-        print(  # noqa: T201
-            "::error::no coverage data file was uploaded by any group; the combine has nothing to work on"
-        )
+        sys.stdout.write("::error::no group uploaded a coverage data file; there is nothing to combine\n")
         return 1
-    names = ", ".join(f.name for f in data_files)
-    print(f"::notice::combining coverage from {len(data_files)} group(s): {names}")  # noqa: T201
-    return combine_and_report(data_files)
+    sys.stdout.write(f"::notice::combining coverage from {len(data_files)} group(s)\n")
+    total = combine_and_report(data_files, _ROOT / ".coverage")
+    sys.stdout.write(f"::notice::whole-suite coverage {total:.1f}%\n")
+    return 0
 
 
 if __name__ == "__main__":
