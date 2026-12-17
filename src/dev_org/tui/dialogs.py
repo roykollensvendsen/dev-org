@@ -93,7 +93,7 @@ class MoveDialog(ModalScreen):
         t.append(f"   free lanes {free}\n", style="grey50")
         t.append("when  ", style="grey50")
         t.append("each at its next pause between engine turns · none is cut off\n\n", style="grey85")
-        allow = self.app.world.places[self.target]["allow"]
+        allow = self.app.world.places.get(self.target, {}).get("allow", "")
         ok_kind = "hubs" in allow if self.kind in ("hub", "org") else "sessions" in allow
         t.append("Checks\n", style="bold")
         t.append("✓ " if ok_kind else "✗ ", style=GREEN if ok_kind else RED)
@@ -105,8 +105,8 @@ class MoveDialog(ModalScreen):
         )
         t.append("\n✓ ", style=GREEN)
         t.append("each one stops at a checkpoint: work so far is committed and pushed\n", style="grey85")
-        cap = self.app.world.places[self.target]
-        if cap["cap"]:
+        cap = self.app.world.places.get(self.target, {})
+        if cap.get("cap"):
             after = cap["spent"] + 0.4 * max(1, len(ss))
             warn = after > cap["cap"] * 0.85
             t.append("⚠ " if warn else "✓ ", style=AMBER if warn else GREEN)

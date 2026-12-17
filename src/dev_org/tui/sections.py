@@ -142,14 +142,15 @@ class MachinesScreen(Base):
 
     def update_body(self, w: int) -> None:
         ms = [m for m in self.app.world.machines if m.place == self.place]
-        info = self.app.world.places[self.place]
+        # Real data names no places yet, so a place without settings allows nothing named.
+        info = self.app.world.places.get(self.place, {})
         busy = sum(m.busy for m in ms)
         lanes = sum(m.lanes for m in ms)
         self.query_one("#mhead", Static).update(
             Text.assemble(
                 (f" {self.place}", "bold"),
                 (
-                    f"  {len(ms)} machines · {busy} of {lanes} lanes busy · you allow {info['allow']}",
+                    f"  {len(ms)} machines · {busy} of {lanes} lanes busy · you allow {info.get('allow', '\u2013')}",
                     "grey70",
                 ),
                 ("   one mark per lane: ", "grey50"),
