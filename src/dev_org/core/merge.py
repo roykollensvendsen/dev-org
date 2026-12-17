@@ -56,6 +56,7 @@ from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.core.merge_pass import StallWatch, retry_superseded
+from dev_org.core.merge_service import ArmEvery
 from dev_org.core.review_facts import review_summary
 from dev_org.core.stale_review import STALE_REASON
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
@@ -767,8 +768,8 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
     )
 
 
-class MergeService:
-    """Decide and arm automatic PR merges, one at a time."""
+class MergeService(ArmEvery):
+    """Decide and arm automatic PR merges, every gated PR in one pass."""
 
     def __init__(  # noqa: PLR0913 - the gateway, policy, state, store, event sink, and shadow override
         self,
@@ -902,14 +903,14 @@ class MergeService:
             pr.number,
         )
 
-    # -- the one-at-a-time pass --------------------------------------------
+    # -- the merge pass ----------------------------------------------------
 
     def run_once(self, prs: Sequence[PullRequest | Mapping[str, object]] | None = None) -> MergeDecision:
         """Run one merge pass and return what it did.
 
-        The pass is serialized across processes by the state lock. It never
-        arms a second PR while one is already armed, and after a merge it
-        rebases the next PR before arming it (issue 13).
+        The pass is serialized across processes by the state lock. It arms
+        every PR that clears the gates (issue #1376), and after a merge it
+        rebases each candidate before arming it (issue 13).
         """
         if self.store is None:
             return self._run_once(prs)
@@ -919,9 +920,7 @@ class MergeService:
             self.store.save(self.state)
             return decision
 
-    def _run_once(  # noqa: C901, PLR0911, PLR0912 - the one-at-a-time state machine is a flat checklist
-        self, prs: Sequence[PullRequest | Mapping[str, object]] | None
-    ) -> MergeDecision:
+    def _run_once(self, prs: Sequence[PullRequest | Mapping[str, object]] | None) -> MergeDecision:
         """The serialized body of one pass."""
         if not self.state.enabled:
             return MergeDecision("disabled", "automatic merging is switched off")
@@ -932,11 +931,9 @@ class MergeService:
         main_sha = self._main_sha(open_prs)
         merged_since = False
 
-        # A PR armed by an earlier pass is the one in flight. Never arm a
-        # second one while it is still open.
+        # A PR armed by an earlier pass is in flight: it is tended, and while it
+        # waits no release or repair runs, but the gated PRs behind it are armed.
         waiting, stuck, merged_since = self._tend_in_flight(open_prs)
-        if waiting is not None:
-            return waiting
 
         if main_sha and self.state.last_main_sha and main_sha != self.state.last_main_sha:
             merged_since = True
@@ -951,7 +948,7 @@ class MergeService:
         # A release that fails (a 403 on a tag whose commit changes a workflow,
         # 12.12) is recorded and passed over: it must never keep the next
         # release, or the arming below, from happening on every later pass.
-        for pr, decision in decisions:
+        for pr, decision in decisions if waiting is None else ():
             if decision.action != "release":
                 continue
             released = self._perform_release(pr, decision)
@@ -965,49 +962,14 @@ class MergeService:
         # a script generates, or closing under a partial tag one that touches
         # code main removed. A repair that fails is recorded and passed over, so
         # it never holds the next repair or the arming below on every later pass.
-        for pr, decision in decisions:
+        for pr, decision in decisions if waiting is None else ():
             repair = self._tend_conflict(pr, decision)
             if repair is not None and repair.action != "skip":
                 return repair
 
-        # A candidate whose branch update is refused (GitHub refuses the app's
-        # update of a branch that changes a workflow file, PR #735 on 12.12)
-        # is passed over for this pass, so it never holds every PR behind it.
-        refused: set[str] = set()
-        while True:
-            candidate, passed_over, behind = self._pick_candidate(decisions, stuck | refused)
-            if candidate is None:
-                return self._no_candidate(decisions, stuck, passed_over, refused)
-            pr, decision = candidate
-            if self.state.shadow_active():
-                return self._shadow_round(pr, decision)
-            if not (merged_since or behind) or self._rebase(pr):
-                break
-            message = f"PR #{pr.number} could not be updated on main; passed over for the next PR"
-            self.state.last_action = message
-            self._record("merge.rebase_blocked", {"pr": pr.number}, message)
-            refused.add(pr.number)
-
-        context = {
-            "not_partial": not (pr.draft or pr.is_partial),
-            "risk_satisfied": True,
-            "review_satisfied": True,
-        }
-        self._arm(pr, context)
-        self.state.armed_pr = pr.number
-        self.state.armed_rule = self._merge_rule(pr)
-        self.state.last_main_sha = main_sha or self.state.last_main_sha
-        message = f"armed auto-merge for PR #{pr.number}: {decision.reason}"
-        message += "; passed over " + "; ".join(passed_over) if passed_over else ""
-        if refused:
-            message += "; could not update " + ", ".join(f"#{number}" for number in sorted(refused))
-        self.state.last_action = message
-        self._record(
-            "merge.armed",
-            {"pr": pr.number, "risk": pr.risk, "reason": decision.reason},
-            message,
-        )
-        return MergeDecision("arm", message, pr.number)
+        # Every PR that clears the gates is armed in this pass (issue #1376);
+        # an armed PR still in flight no longer holds the ones behind it.
+        return self._arm_every(decisions, (waiting, stuck, merged_since), main_sha)
 
     def _no_candidate(
         self,
@@ -1134,31 +1096,6 @@ class MergeService:
                 return waiting, stuck, merged_since
             stuck.add(armed_pr.number)
         return None, stuck, merged_since
-
-    def _pick_candidate(
-        self, decisions: Sequence[tuple[PullRequest, MergeDecision]], stuck: set[str]
-    ) -> tuple[tuple[PullRequest, MergeDecision] | None, list[str], bool]:
-        """The first PR that passes the gates and GitHub could still merge.
-
-        A candidate with a conflict or a failed required check is passed over,
-        so one red PR first in the list does not starve the rest. A PR the
-        gates refuse is named with the gate's reason, never dropped silently
-        (issue #1334). Returns the candidate, what was passed over and why,
-        and whether the candidate is behind main and must be updated first.
-        """
-        passed_over: list[str] = []
-        for pr, decision in decisions:
-            if pr.number in stuck:
-                continue
-            if not decision.ok:
-                passed_over += [f"#{pr.number} ({decision.reason})"] if decision.action == "skip" else []
-                continue
-            status = self._merge_status(pr)
-            if status is not None and status.stuck:
-                passed_over.append(f"#{pr.number} ({status.stuck})")
-                continue
-            return (pr, decision), passed_over, bool(status is not None and status.behind)
-        return None, passed_over, False
 
     def _merge_status(self, pr: PullRequest) -> MergeStatus | None:
         """GitHub's view of whether one PR can merge, or None when unreadable.
