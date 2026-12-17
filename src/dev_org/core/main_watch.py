@@ -37,14 +37,25 @@ ISSUE_LABELS = ("prio:1", "type:delivery", "engine:claude-code")
 TITLE_MARK = "Main is red"
 
 
+#: Run conclusions that say nothing about main's health (t-GH-1324): a run
+#: cancelled because the next merge arrived, or one that was skipped.
+NO_VERDICT = frozenset({"cancelled", "skipped", "neutral"})
+
+
 @dataclasses.dataclass(frozen=True)
 class MainRun:
-    """One finished check run on main: which commit, when, and what failed."""
+    """One finished check run on main: which commit, when, and what failed.
+
+    ``verdict`` is False for a run that neither passed nor failed (cancelled,
+    skipped, neutral): it neither starts nor ends a red stretch.
+    """
 
     sha: str
     finished: dt.datetime
     green: bool
     failing_tests: tuple[str, ...] = ()
+    verdict: bool = True
+    run_id: str = ""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -91,6 +102,8 @@ def red_stretch(runs: Sequence[MainRun]) -> tuple[MainRun | None, list[MainRun]]
     last_green: MainRun | None = None
     red: list[MainRun] = []
     for run in ordered:
+        if not run.verdict:
+            continue
         if run.green:
             last_green, red = run, []
         else:
