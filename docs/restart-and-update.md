@@ -49,3 +49,18 @@ runs the upgrade.
 $ dev-org update
 dev-org update: opencode is <version>; would upgrade to latest (--apply to do it)
 ```
+
+## Bring a hub's own dev-org code up to date
+
+`dev-org upgrade` moves the checkout dev-org runs from to the newest `main`,
+runs `uv sync` when the commit changed, and prints the old and new commit. A
+running `dev-org work --loop` sees the new commit and starts again on it at its
+next cycle boundary, after any delivery in flight has finished. With
+`dev-org work --loop --upgrade-every 1h` the loop runs the upgrade on its own
+while no delivery runs, and writes `hub.upgraded` with both commits to the
+trace. A folder that is not a checkout is refused, and nothing changes:
+
+```console
+$ dev-org upgrade --checkout /nonexistent-hub
+dev-org upgrade: /nonexistent-hub is not a git checkout; nothing changed
+```
