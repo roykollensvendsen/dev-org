@@ -12,6 +12,8 @@ import json
 import shutil
 import subprocess
 
+from dev_org.core import keep
+
 #: How long one ``gh`` call may take before reset gives up.
 _TIMEOUT_S = 60
 
@@ -71,7 +73,24 @@ class GhScenarioBoard:
         return [line for line in out.splitlines() if line]
 
     def delete_branch(self, name: str) -> None:
-        """Delete one remote branch."""
+        """Delete one remote branch, keeping its head under a ``replaced/`` tag first.
+
+        Nothing dev-org deletes is lost for good (t-GH-873): the head is read
+        and kept as a tag on the remote before the delete, and a keep that
+        cannot be written raises, so the branch is never deleted unkept.
+        """
+        sha = self._run("api", f"repos/{self._repo}/git/ref/heads/{name}", "--jq", ".object.sha").strip()
+        tag = keep.keep_tag(keep.REPLACED_PREFIX, name)
+        self._run(
+            "api",
+            "-X",
+            "POST",
+            f"repos/{self._repo}/git/refs",
+            "-f",
+            f"ref=refs/tags/{tag}",
+            "-f",
+            f"sha={sha}",
+        )
         self._run("api", "-X", "DELETE", f"repos/{self._repo}/git/refs/heads/{name}")
 
     def ensure_label(self, name: str) -> None:

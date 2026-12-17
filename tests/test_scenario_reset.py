@@ -11,6 +11,8 @@ from dev_org.cli import build_parser
 from dev_org.commands import scenario as scenario_cmd
 from dev_org.core import scenario as core
 from dev_org.core.slice_parser import TITLE_MAX, parse_body
+from dev_org.gateway import scenario_board
+from dev_org.gateway.scenario_board import GhScenarioBoard
 
 ROOT = pathlib.Path(__file__).parent.parent
 SCENARIO_FILE = ROOT / "example" / "scenario" / "scenario.toml"
@@ -137,6 +139,44 @@ def test_reset_command_runs_through_the_cli(monkeypatch, capsys):
     assert "closed pull requests: 4, 5" in out
     assert "expect refused (no list of files)" in out
     assert len(board.open_issues()) == len(core.load_scenario(SCENARIO_FILE).cases)
+
+
+def _gh_board(monkeypatch, fail_on: str = "") -> tuple[GhScenarioBoard, list[tuple[str, ...]]]:
+    """The gh adapter with its gh calls recorded instead of run."""
+    monkeypatch.setattr(scenario_board.shutil, "which", lambda _name: "/usr/bin/gh")
+    board = GhScenarioBoard("owner/test-project")
+    calls: list[tuple[str, ...]] = []
+
+    def fake_run(*args: str) -> str:
+        calls.append(args)
+        if fail_on and any(fail_on in arg for arg in args):
+            msg = "gh api failed"
+            raise RuntimeError(msg)
+        return "abc123\n"
+
+    monkeypatch.setattr(board, "_run", fake_run)
+    return board, calls
+
+
+def test_gh_board_keeps_a_branch_head_before_deleting_it(monkeypatch):
+    board, calls = _gh_board(monkeypatch)
+
+    board.delete_branch("devorg/1-old-one")
+
+    kept, deleted = calls[1], calls[2]
+    assert "POST" in kept
+    assert any(arg.startswith("ref=refs/tags/replaced/devorg/1-old-one/") for arg in kept)
+    assert "sha=abc123" in kept
+    assert "DELETE" in deleted
+
+
+def test_gh_board_refuses_to_delete_a_branch_it_cannot_keep(monkeypatch):
+    board, calls = _gh_board(monkeypatch, fail_on="ref=refs/tags/")
+
+    with pytest.raises(RuntimeError):
+        board.delete_branch("devorg/1-old-one")
+
+    assert not any("DELETE" in call for call in calls)
 
 
 def test_reset_command_refuses_without_a_named_repo(capsys):

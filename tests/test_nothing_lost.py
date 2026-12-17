@@ -216,14 +216,16 @@ def test_branch_delete_refuses_when_the_keep_cannot_be_written(monkeypatch):
 #: The source files a raw destructive *remote* git/GitHub operation may live in.
 #: Every one of them keeps first: the two branch-delete adapters hold the head
 #: under a ``replaced/`` tag before destroying, the partial-release adapter
-#: under a ``partial/`` tag, and the delivery's force-push under a ``replaced/``
-#: tag the moment it overwrites an old tip. A new file that reaches a branch
+#: under a ``partial/`` tag, the delivery's force-push under a ``replaced/``
+#: tag the moment it overwrites an old tip, and the test project's scenario
+#: reset under a ``replaced/`` tag before it deletes a ``devorg/`` branch. A new file that reaches a branch
 #: delete, a pull-request close or a force-push directly is a guard violation.
 _GUARDED_FILES = frozenset(
     {
         "gateway/github.py",
         "gateway/github_dir.py",
         "core/delivery/__init__.py",
+        "gateway/scenario_board.py",
     }
 )
 
@@ -281,3 +283,6 @@ def test_the_guard_files_are_really_guarded():
     delivery_text = delivery.read_text(encoding="utf-8")
     assert "--force-with-lease" in delivery_text
     assert "replaced/" in delivery_text
+    # the scenario reset keeps a devorg/ branch's head under a replaced/ tag first
+    scenario_board = github.parent / "scenario_board.py"
+    assert "keep.REPLACED_PREFIX" in scenario_board.read_text(encoding="utf-8")
