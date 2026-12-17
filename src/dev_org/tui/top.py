@@ -68,6 +68,7 @@ class DevOrgTop(App):
     place_filter: str | None = None
     attention_only = False
     speed = 1
+    refreshing = False
 
     def __init__(self, world: World, refresh: Callable[[], World] | None = None) -> None:
         super().__init__()
@@ -80,11 +81,22 @@ class DevOrgTop(App):
 
     def tick(self) -> None:
         if self.refresh_world is not None:
-            # Real data is read again, never simulated forward (issue #1239).
-            self.world = self.refresh_world()
+            # Real data is read again, never simulated forward (issue #1239), and
+            # off the thread that answers keys, one refresh at a time (issue #1339).
+            if not self.refreshing:
+                self.refreshing = True
+                self.run_worker(self.reload, thread=True, group="refresh")
             return
         for _ in range(self.speed):
             self.world.tick()
+
+    def reload(self) -> None:
+        """Read the world again; the screens pick up the new one on their next draw."""
+        try:
+            if self.refresh_world is not None:
+                self.world = self.refresh_world()
+        finally:
+            self.refreshing = False
 
     def filters(self) -> str:
         f = []
