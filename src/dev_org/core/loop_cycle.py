@@ -64,7 +64,11 @@ def fill_free_lanes[Issue](
     ``free_lanes`` start, the lanes free when the cycle began, so a delivery
     that fails at once cannot spin through the board within one cycle. The
     filling also stops when ``has_free_lane`` says no or no issue is left.
+    ``first`` is asked about too: a stop request that landed during the
+    cycle's slow steps starts nothing at all (t-GH-1297).
     """
+    if not has_free_lane():
+        return 0
     start(first)
     started = 1
     while started < free_lanes and has_free_lane():
