@@ -107,12 +107,11 @@ def _files_section(finding: Finding) -> list[str]:
     files = expected_files(finding)
     if files:
         return ["## Expected files", "", *(f"- {path}" for path in files)]
-    return [
-        "## Expected files",
-        "",
+    unknown = (
         f"Unknown: dev-org knows no files for the lesson kind `{finding.kind}`; "
-        "the operator names them before the loop can take this issue.",
-    ]
+        "the operator names them before the loop can take this issue."
+    )
+    return ["## Expected files", "", unknown]
 
 
 def _merged_files(record: Mapping[str, object]) -> set[str]:
