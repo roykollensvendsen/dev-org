@@ -24,6 +24,12 @@ from dev_org.tui.widgets import (
 )
 from dev_org.tui.world import AMBER, BLUE, HELD, MAG, RED, YEL, at, bar, mk, ref
 
+
+def titled(project: str, n: int, title: str) -> Text:
+    """An issue's number and title; the space rides at the number's end, never opening a piece (issue #1387)."""
+    return ref(project, n).append(" ", style="bold").append(title, style="grey85")
+
+
 #: Tab and Shift+Tab share one entry in the key bar (issue #1232).
 TABLE_KEYS = Binding.Group("tables")
 TAB_KEYS = Binding.Group("tabs")
@@ -288,7 +294,7 @@ class ProjectScreen(Base):
         for s in ss:
             iss = self.app.world.issue(s.project, s.issue)
             st = session_state(self.app.world, s)
-            cells = [ref(p, s.issue) + Text(" " + iss.title, style="grey85"), mk(st, w >= 70)] + (
+            cells = [titled(p, s.issue, iss.title), mk(st, w >= 70)] + (
                 [at(s.place, s.machine, s.lane)] if w >= 70 else []
             )
             if w >= 100:
@@ -319,7 +325,7 @@ class ProjectScreen(Base):
                     f"i{i.n}",
                     [
                         Text(str(k), style="grey50"),
-                        ref(p, i.n) + Text(" " + i.title, style="grey85"),
+                        titled(p, i.n, i.title),
                         mk(i.state),
                         Text(str(i.prio), style="grey85"),
                         Text(why, style="grey70"),
@@ -399,7 +405,7 @@ class ProjectScreen(Base):
             [
                 (
                     f"h{i.n}",
-                    [ref(p, i.n) + Text(" " + i.title, style="grey85"), mk(i.state), str(len(i.attempts))],
+                    [titled(p, i.n, i.title), mk(i.state), str(len(i.attempts))],
                 )
                 for i in hist
             ],
