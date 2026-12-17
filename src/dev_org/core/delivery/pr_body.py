@@ -367,7 +367,7 @@ class PrBodyMixin:
             f"- Commits: {', '.join(subjects) if subjects else 'none read'}.",
             f"- Files: {', '.join(paths) if paths else 'none read'}.",
             f"- Delivery budget: {budget_s}s.",
-            f"- Made by: {self.engine_name}, {self.model}, session {self.session_id}.",
+            f"- Made by: {_maker(self.engine_name, self.model)}, session {self.session_id}.",
             "- Intent, What changed and the reviewer's points are the engine's words.",
             "- The criteria are the issue's words. The rest is dev-org's own record.",
             "",
@@ -407,6 +407,12 @@ def _with_faults(body: str, faults: list[str]) -> str:
     listed = "".join(note + fault for fault in faults)
     made_by, _, rest = tail.partition("\n")
     return f"{head}{marker}{made_by}{listed}\n{rest}"
+
+
+def _maker(engine: str, model: str) -> str:
+    """The engine and its model for ``Made by:``, leaving out a model nobody knows (issue #1445)."""
+    known = model.strip() and model.strip().lower() != "unknown"
+    return f"{engine}, {model.strip()}" if known else engine
 
 
 def _unnumbered(text: str) -> str:
