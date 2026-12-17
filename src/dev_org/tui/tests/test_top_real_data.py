@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 from textual.widgets import DataTable, Static
 
 from dev_org.core import flow_hourly
-from dev_org.tui import command, model
+from dev_org.tui import board_order, command, model
 from dev_org.tui.screens import ProjectScreen
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
@@ -99,6 +99,26 @@ def test_board_follows_the_latest_skips() -> None:
         (900, "Index the board", "waits for another issue", 1),
     ]
     assert set(world.held()) == {"must be split first", "waits for another issue"}
+
+
+def test_board_lists_the_ready_issues_first_and_numbers_only_them() -> None:
+    # Issue #1388: "next 1" must be the issue the loop picks next, not an old epic.
+    skips = [
+        _skip(5, "GH-198", "it is an epic, not a delivery"),
+        _skip(5, "GH-272", "it is not labelled ready"),
+        _skip(5, "GH-1300", "a live session holds it: lane-b"),
+        _skip(5, "GH-1351", "the model engine 'claude' is still down"),
+        _skip(5, "GH-1340", "the model engine 'claude' is still down"),
+    ]
+    world = model.real_world(skips, now=NOW, lanes=2, zone=UTC)
+    rows = [(k, i.n, board_order.group(i)) for k, i in board_order.ordered(world.issues)]
+    assert rows == [
+        (1, 1340, "ready"),
+        (2, 1351, "ready"),
+        (None, 1300, "held"),
+        (None, 198, "not ready"),
+        (None, 272, "not ready"),
+    ]
 
 
 #: The sections whose shots are saved for review; a plain run draws only the first.
