@@ -23,9 +23,10 @@ from enum import IntEnum, StrEnum
 from typing import TYPE_CHECKING
 
 from dev_org import cli_view
+from dev_org.agents.protocol import ATTEMPT_ENV
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from typing import TextIO
 
 
@@ -124,6 +125,31 @@ def unreachable(message: str, *, why: str | None = None, next_step: str | None =
 def not_allowed(message: str, *, why: str | None = None, next_step: str | None = None) -> CliError:
     """You may not do this here (exit 4)."""
     return CliError(message, why=why, next_step=next_step, exit_code=Exit.NOT_ALLOWED, code=Code.NOT_ALLOWED)
+
+
+#: The commands that decide for the operator: approve a split, answer a
+#: question, steer a live session, merge a pull request (DEL-R23, issue #1252).
+DECIDING_COMMANDS = frozenset({"approve", "answer", "steer", "merge"})
+
+
+def refuse_inside_engine(
+    command: str, *, reads_only: bool = False, environ: Mapping[str, str] | None = None
+) -> None:
+    """Refuse a deciding command run inside an engine session (exit 4).
+
+    An engine dev-org starts carries the attempt mark in its environment, so a
+    ``dev-org`` it runs itself can never approve, answer, steer or merge for
+    the operator. A read-only command, or ``merge --status`` (``reads_only``),
+    is not touched.
+    """
+    mark = (os.environ if environ is None else environ).get(ATTEMPT_ENV, "")
+    if command in DECIDING_COMMANDS and mark and not reads_only:
+        refused = f"dev-org {command} is refused inside an engine session (attempt {mark})."
+        raise not_allowed(
+            refused,
+            why="An engine may not decide for the operator (DEL-R23).",
+            next_step="Leave the decision to the operator; report it in the delivery instead.",
+        )
 
 
 def not_built(command: str) -> CliError:

@@ -493,6 +493,10 @@ def main(argv: list[str] | None = None) -> int:
         handler = _HANDLER.get(args.command)
         if handler is None:
             raise cli_shell.not_built(args.command)
+        # An engine never decides for the operator (issue #1252); `merge --status` only reads.
+        cli_shell.refuse_inside_engine(
+            args.command, reads_only=args.command == "merge" and args.status is True
+        )
         return int(cli_shell.run(handler, args))
     except cli_shell.CliError as error:
         cli_shell.render_error(error)
