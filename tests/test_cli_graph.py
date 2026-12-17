@@ -20,6 +20,7 @@ from dev_org import cli
 from dev_org.commands import graph as graph_module
 from dev_org.commands import status as status_module
 from dev_org.core.board import BoardIssue
+from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.store import InMemoryStore
 
 SCHEMA_PATH = pathlib.Path(cli.__file__).parent / "schemas" / "dev-org.view.v1.json"
@@ -135,3 +136,119 @@ def test_json_is_one_view_document(
 )
 def test_status_states_fold_into_graph_states(status_state: str, expected: str) -> None:
     assert graph_module.graph_state(status_state) == expected
+
+
+# --------------------------------------------------------------------------
+# ``dev-org graph --detail <issue>``: one issue's card (issue #1251)
+# --------------------------------------------------------------------------
+
+_AT = datetime(2026, 12, 17, 8, 30, tzinfo=UTC)
+
+
+def _event(event_type: str, task: str, payload: dict[str, object], minute: int) -> Event:
+    return Event(
+        id=f"e-{task}-{minute}",
+        event_type=event_type,
+        organization_id="o",
+        project_id="p",
+        task_id=task,
+        attempt_id=f"a-{task}",
+        source="claude",
+        occurred_at=_AT.replace(minute=minute),
+        payload=payload,
+    )
+
+
+def _detail_store() -> InMemoryStore:
+    """Issue 2 is in work; issue 4's pull request is blocked by a conflict."""
+    store = InMemoryStore()
+    store.save_dependency_graph(_EDGES)
+    for number, status in ((2, "running"), (4, "completed")):
+        task = f"t-GH-{number}"
+        store.save_task(
+            Task(id=task, organization_id="o", project_id="p", external_id=str(number), title="t")
+        )
+        store.save_attempt(
+            Attempt(id=f"a-{task}", task_id=task, status=status, agent_id="worker-2", started_at=_AT)  # type: ignore[arg-type]
+        )
+    store.append_event(_event("session.started", "t-GH-2", {"lane": "1"}, 31))
+    store.append_event(_event("pr.opened", "t-GH-4", {"pr": 77}, 32))
+    store.append_event(
+        _event("pr.blocked", "t-GH-4", {"pr": 77, "reason": "conflict", "detail": "main moved"}, 40)
+    )
+    return store
+
+
+def _detail(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], number: str
+) -> tuple[int, str, str]:
+    _stand_ins(monkeypatch, _EDGES)
+    store = _detail_store()
+    monkeypatch.setattr(status_module, "_store", lambda: store)
+    code = cli.main(["graph", "--detail", number])
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err
+
+
+def test_detail_says_why_a_waiting_issue_waits(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, _err = _detail(monkeypatch, capsys, "3")
+    assert code == 0
+    assert "issue:        #3 issue 3" in out
+    assert "priority:     none" in out
+    assert "labels:       none" in out
+    assert "state:        waiting" in out
+    reason = next(line for line in out.splitlines() if line.startswith("reason:"))
+    assert reason.removeprefix("reason:").strip() not in {"", "none"}
+    assert "waits for:    #2" in out
+    assert "delivery:     none" in out
+    assert "last event:   none" in out
+    assert "pull request: none" in out
+
+
+def test_detail_names_the_delivery_holding_an_issue_in_work(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, _err = _detail(monkeypatch, capsys, "2")
+    assert code == 0
+    assert "state:        in work" in out
+    assert "reason:       running" in out
+    assert "waits for:    #1" in out
+    assert "delivery:     attempt a-t-GH-2 (running) by worker-2, started 2026-12-17 08:30 UTC" in out
+    assert "last event:   session.started at 2026-12-17 08:31 UTC" in out
+
+
+def test_detail_shows_a_conflicted_pull_request_with_its_link(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, _err = _detail(monkeypatch, capsys, "4")
+    assert code == 0
+    assert "state:        problem" in out
+    assert "delivery:     none" in out
+    assert "last event:   pr.blocked at 2026-12-17 08:40 UTC" in out
+    assert (
+        "pull request: #77 blocked (conflict: main moved)  https://github.com/roykollensvendsen/dev-org/pull/77"
+        in out
+    )
+
+
+def test_detail_of_an_issue_that_does_not_exist_fails_clearly(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, err = _detail(monkeypatch, capsys, "99")
+    assert code == 1
+    assert out == ""
+    assert "issue #99 is not an open issue on the board" in err
+
+
+def test_detail_says_unknown_when_there_is_no_log(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _stand_ins(monkeypatch, _EDGES)
+    monkeypatch.setattr(status_module, "_store", lambda: None)
+    assert cli.main(["graph", "--detail", "#3"]) == 0
+    out = capsys.readouterr().out
+    assert "delivery:     unknown" in out
+    assert "last event:   unknown" in out
+    assert "pull request: unknown" in out
