@@ -3,7 +3,7 @@
  ● shop on cloud›srv-2 · dev-org 0.42.3 · $22.70 of $40 today · automatic;
  payments wait for you
   last merge 6m ago · 1 failed in a row
- Now  Board  Flow  History  Where  Settings
+ Now  Board  Flow  History  Stats  Where  Settings
 ╸━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ╭────────────────────────────────────────────────────────────────────────────╮
  │ issue                     state       where                                │
