@@ -198,6 +198,9 @@ class StatsTab(Vertical, can_focus=True):
         """Draw the picked chart from the document of the picked window."""
         window = WINDOWS[self.window]
         doc = self.docs.get(window)
+        # A read that ends after the tab's children are gone has nothing to draw on.
+        if not self.query("#plot") or not self.query("#stats_note"):
+            return
         note = self.query_one("#stats_note", Static)
         if doc is None:
             note.update("Reading the stats...")
