@@ -8,13 +8,22 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from dev_org.tui import stats_checks_chart
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from textual_plotext import PlotextPlot
 
-ENGINE = "engine works (picked → PR)"
-WAIT = "PR waits (opened → merged)"
+ENGINE = "engine writes (picked → PR, less checks)"
+WAIT = "PR waits after CI (until merged)"
+#: The four parts of a delivery in the Time in each stage chart: key, legend, colour.
+STAGE_PARTS = (
+    ("engine_min", ENGINE, "cyan"),
+    ("local_min", "local checks in the delivery", "magenta"),
+    ("ci_min", "CI on GitHub", "blue"),
+    ("wait_min", WAIT, "orange"),
+)
 OUTCOME_COLOURS = ["green", "yellow", "red"]
 
 
@@ -76,20 +85,21 @@ def draw_stages(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> No
     plt = plot.plt
     stages = _part(doc, "stages")
     block = int(stages.get("block", 2)) or 2
-    engine = [float(v) for v in stages.get("engine_min", [])]
-    wait = [float(v) for v in stages.get("wait_min", [])]
+    parts = [[float(v) for v in stages.get(key, [])] for key, _, _ in STAGE_PARTS]
     counts = [int(n) for n in stages.get("merged", [])]
-    if not engine:
+    if not parts[0]:
         return
-    xs = [i * block + block / 2 for i in range(len(engine))]
+    n_blocks = len(parts[0])
+    parts = [p if len(p) == n_blocks else [0.0] * n_blocks for p in parts]
+    xs = [i * block + block / 2 for i in range(n_blocks)]
+    labels = [label for _, label, _ in STAGE_PARTS]
+    colours = [colour for _, _, colour in STAGE_PARTS]
     if curve:
-        plt.plot(xs, engine, marker="braille", label=ENGINE, color="cyan")
-        plt.plot(xs, wait, marker="braille", label=WAIT, color="orange")
+        for ys, label, colour in zip(parts, labels, colours, strict=True):
+            plt.plot(xs, ys, marker="braille", label=label, color=colour)
     else:
-        _stacked(plot)(
-            xs, [engine, wait], labels=[ENGINE, WAIT], width=block * 0.55, color=["cyan", "orange"]
-        )
-    top = max([e + w for e, w in zip(engine, wait, strict=False)] + [1])
+        _stacked(plot)(xs, parts, labels=labels, width=block * 0.55, color=colours)
+    top = max([sum(col) for col in zip(*parts, strict=True)] + [1])
     for x, n in zip(xs, counts, strict=False):
         if n:
             plt.text(f"{n}", x, top * 1.05, alignment="center", color="gray")
@@ -121,4 +131,5 @@ DRAWERS: dict[int, Callable[..., None]] = {
     3: draw_outcomes,
     4: draw_stages,
     5: draw_skips,
+    6: stats_checks_chart.draw_checks,
 }
