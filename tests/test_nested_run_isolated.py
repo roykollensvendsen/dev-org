@@ -25,6 +25,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 import _guard_window
+import pytest
 from _nested_run import child_pytest, isolated_env
 
 from dev_org.core.log import STORE_FILENAME
@@ -39,8 +40,29 @@ QUICK = "tests/test_documented_commands.py::test_the_throwaway_tmux_socket_fits_
 #: The folder of the suite's helpers, where the child finds the window plugin.
 TESTS = pathlib.Path(__file__).parent
 
-#: The child's arguments that load the plugin saying when its guard window opens.
-WINDOW = ("-p", "_guard_window")
+#: The child's arguments that load the plugin saying when its guard window opens,
+#: and switch off the parallel workers and coverage: the child tests the guard,
+#: not those plugins, and one of their workers crashed it on main (issue #1727).
+WINDOW = ("-p", "_guard_window", "-p", "no:xdist", "-p", "no:cov")
+
+#: What the parent's run hands down that would bring the plugins back: CI's
+#: options (``-n auto --cov``), and the worker and coverage settings.
+PLUGIN_ENV_PREFIXES = ("PYTEST_ADDOPTS", "PYTEST_XDIST_", "COV_CORE_")
+
+#: How much of a crashed child's report the failure shows.
+CRASH_LINES = 40
+
+
+def _without_plugins(env: dict[str, str]) -> dict[str, str]:
+    """The environment with nothing that would start workers or coverage in the child."""
+    return {k: v for k, v in env.items() if not k.startswith(PLUGIN_ENV_PREFIXES)}
+
+
+def _assert_no_crash(report: str) -> None:
+    """Fail on a child that crashed inside pytest, showing the start of its report."""
+    if "INTERNALERROR" in report:
+        head = "\n".join(report.splitlines()[:CRASH_LINES])
+        raise AssertionError("the child pytest crashed (INTERNALERROR):\n" + head)
 
 
 def _stand_in_home(tmp_path: pathlib.Path) -> tuple[dict[str, str], pathlib.Path]:
@@ -49,7 +71,7 @@ def _stand_in_home(tmp_path: pathlib.Path) -> tuple[dict[str, str], pathlib.Path
     log = home / ".local" / "state" / "dev-org" / "log" / STORE_FILENAME
     log.parent.mkdir(parents=True)
     log.write_text("")
-    env = {**os.environ, "HOME": str(home)}
+    env = _without_plugins({**os.environ, "HOME": str(home)})
     # What a parent test hands its child: the delivery's own state setting is gone.
     env.pop(forms.STATE_DIR_ENV, None)
     return env, log
@@ -97,6 +119,7 @@ def test_a_child_on_the_operators_state_errors_while_a_loop_writes_its_log(
     with _a_loop_writing(log, env) as wrote:
         r = child_pytest(env, tmp_path, *WINDOW, QUICK)
     report = r.stdout + r.stderr
+    _assert_no_crash(report)
     assert wrote, "the child never said its guard window was open: " + report
     assert r.returncode != 0, report
     assert "1 error" in report
@@ -111,7 +134,19 @@ def test_an_isolated_child_passes_while_a_loop_writes_the_operators_log(
     with _a_loop_writing(log, env) as wrote:
         r = child_pytest(env, tmp_path, *WINDOW, QUICK)
     report = r.stdout + r.stderr
+    _assert_no_crash(report)
     assert wrote, "the child never said its guard window was open: " + report
     assert r.returncode == 0, report
     assert "1 passed" in report
     assert "loop tick" in log.read_text(), "the stand-in loop never wrote"
+
+
+def test_a_crashed_child_fails_with_the_start_of_its_report() -> None:
+    """A child that crashed inside pytest shows why, not a missing guard line."""
+    report = "\n".join(["INTERNALERROR> boom", *(f"line {n}" for n in range(100))])
+    with pytest.raises(AssertionError) as failure:
+        _assert_no_crash(report)
+    shown = str(failure.value)
+    assert "INTERNALERROR> boom" in shown
+    assert "line 38" in shown
+    assert "line 39" not in shown
