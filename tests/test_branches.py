@@ -11,7 +11,9 @@ import pathlib
 
 from dev_org.core import branches, delivery, merge
 
-_GITHUB = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "gateway" / "github" / "__init__.py"
+_GITHUB = (
+    pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "gateway" / "github" / "__init__.py"
+)
 
 
 def test_old_names_are_the_moved_objects() -> None:
