@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, loop_control, service, settings
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade
-from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff
+from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff, same_failure
 from dev_org.core.board import pick
 from dev_org.core.ci_handback import (
     CiHandback,
@@ -29,6 +29,7 @@ from dev_org.core.review_retry import ReviewRetry
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github_ci_handback import (
     give_up_on,
+    holding_on,
     main_failures_on,
     open_prs_on,
     red_partials_released_on,
@@ -392,6 +393,11 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
         rerun=rerun_on(board),
         main_failures=main_failures_on(board),
         emit=noting(loop.on_event),
+        released=same_failure.MEMORY.record,
+    )
+    # An issue whose drafts keep failing the same test names it, then is held (issue #1560).
+    loop.fetch = same_failure.remembering(
+        loop.fetch, same_failure.MEMORY, holding_on(board), noting(loop.on_event)
     )
     loop.review_retry = ReviewRetry(source=review_or_ci(sent_back_source(board), red_ci))
 

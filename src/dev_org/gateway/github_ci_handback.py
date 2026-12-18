@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Protocol
 from dev_org.core.board import READY_LABEL
 from dev_org.core.branches import is_delivery_branch
 from dev_org.core.ci_handback import RedRun, give_up_comment, red_run
-from dev_org.core.labels import PARTIAL_LABEL
+from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.core.red_pr_sweep import partial_release_comment
 
 if TYPE_CHECKING:
@@ -215,6 +215,18 @@ def give_up_on(gateway: Callable[[], CiReader]) -> Callable[[RedRun], None]:
         github.add_issue_comment(red.pr, give_up_comment(red))
 
     return give_up
+
+
+def holding_on(gateway: Callable[[], CiReader]) -> Callable[[str, str], None]:
+    """Hold an issue for a split: ``needs:split`` and the comment that says why (issue #1560)."""
+    reader = _opener(gateway)
+
+    def hold(issue: str, comment: str) -> None:
+        github = reader()
+        github.add_issue_label(issue, NEEDS_SPLIT_LABEL)
+        github.add_issue_comment(issue, comment)
+
+    return hold
 
 
 def _red(github: CiReader, pr: dict[str, object]) -> RedRun | None:
