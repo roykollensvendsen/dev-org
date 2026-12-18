@@ -463,6 +463,83 @@ def stability_breaks(edges: dict[tuple[str, str], int], inst: dict[str, float | 
     return out
 
 
+def delivery_history(trace: Path, days: int = 30) -> dict[str, dict]:
+    """Per module, what deliveries that touched it went through in the last days, read from
+    dev-org's own trace: the issues, the attempts, the issues merged, the conflicts handed back,
+    and the attempts that ended without a ready pull request."""
+    since = datetime.now(UTC).timestamp() - days * 86400
+    files: dict[str, set[str]] = defaultdict(set)
+    attempts: dict[str, int] = defaultdict(int)
+    merged_prs: set[str] = set()
+    pr_task: dict[str, str] = {}
+    conflicts: dict[str, int] = defaultdict(int)
+    failed: dict[str, int] = defaultdict(int)
+    if not trace.exists():
+        return {}
+    for line in trace.open(errors="ignore"):
+        if '"task_id": "t-GH-' not in line and '"pr.merged"' not in line and '"merge.conflict_returned"' not in line:
+            continue
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        try:
+            when = datetime.fromisoformat(e["occurred_at"]).timestamp()
+        except (KeyError, ValueError):
+            continue
+        if when < since:
+            continue
+        task, kind, p = e.get("task_id", ""), e.get("event_type", ""), e.get("payload") or {}
+        if kind in ("task.progress", "delivery.kept_aborted_work", "rebase.handed_back"):
+            files[task].update(f for f in p.get("files") or [] if isinstance(f, str))
+        elif kind == "pr.merged":
+            merged_prs.add(str(p.get("pr")))
+        elif kind == "merge.conflict_returned":  # names the files that clashed, not the issue
+            for f in {h for h in p.get("hunks") or [] if isinstance(h, str) and h.startswith("src/dev_org/")}:
+                conflicts[module_of(Path(f).relative_to("src/dev_org"))] += 1
+        if kind == "delivery.ended":  # every attempt ends once, with or without a pull request
+            attempts[task] += 1
+            if p.get("pr"):
+                pr_task[str(p["pr"])] = task
+            if not p.get("pr_opened") or p.get("partial"):
+                failed[task] += 1
+    merged = {pr_task[pr] for pr in merged_prs if pr in pr_task}
+    out: dict[str, dict] = defaultdict(lambda: {"issues": 0, "attempts": 0, "merged": 0, "conflicts": 0, "failed": 0})
+    for task, fs in files.items():
+        mods = {module_of(Path(f).relative_to("src/dev_org")) for f in fs
+                if f.startswith("src/dev_org/") and f.endswith(".py") and "/tests/" not in f}
+        for mod in mods:
+            o = out[mod]
+            o["issues"] += 1
+            o["attempts"] += attempts.get(task, 0)
+            o["merged"] += task in merged
+            o["failed"] += failed.get(task, 0)
+    for mod, n in conflicts.items():
+        out[mod]["conflicts"] = n
+    return dict(out)
+
+
+def findings(x: dict) -> int:
+    """The findings a module holds, as the grades count them: functions too big, extra jobs,
+    imports up the layers, clear leans on a less stable module, a cycle, the zone of pain."""
+    return (x.get("too_big", 0) + x.get("extra_jobs", 0) + x.get("upward_imports", 0) + x.get("sdp_clear", 0)
+            + int(bool(x.get("in_cycle"))) + int(bool(x.get("in_pain"))))
+
+
+def hotspots(modules: list[dict]) -> list[dict]:
+    """Modules ranked as the cleanup groomer ranks them: findings times changes on main, so bad
+    code that keeps changing comes first and bad code nobody touches comes last (Tornhill,
+    Your Code as a Crime Scene)."""
+    rows = []
+    for x in modules:
+        f = findings(x)
+        if not f:
+            continue
+        rows.append({"module": x["module"], "layer": x["layer"], "findings": f, "changes": x.get("changes", 0),
+                     "score": f * max(x.get("changes", 0), 1), **(x.get("deliveries") or {})})
+    return sorted(rows, key=lambda r: (-r["score"], -r["findings"]))
+
+
 def grade(value: float, cuts: tuple[float, float, float, float], higher_better: bool = False) -> str:
     for letter, cut in zip("ABCD", cuts):
         if (value >= cut) if higher_better else (value <= cut):
@@ -646,6 +723,11 @@ def main() -> None:
         x["abstractness"] = round(m["abstract"] / m["classes"], 2) if m["classes"] else 0.0
         x["distance"] = (round(abs(x["abstractness"] + x["instability"] - 1), 2)
                          if x["instability"] is not None else None)
+    trace = Path(sys.argv[sys.argv.index("--trace") + 1]) if "--trace" in sys.argv else (
+        Path.home() / ".config/dev-org/follow.jsonl")
+    shipped = delivery_history(trace)
+    for x in modules:
+        x["deliveries"] = shipped.get(x["module"])
     sdp = stability_breaks(edges, {x["module"]: x["instability"] for x in modules})
     for x in modules:
         x["sdp_breaks"] = sum(1 for b in sdp if b["from"] == x["module"])
@@ -759,6 +841,7 @@ def main() -> None:
         "longest_functions": sorted(funcs, key=lambda f: -f["length"])[:20],
         "most_args": sorted(funcs, key=lambda f: (-f["args"], -f["flags"]))[:20],
         "sdp": sorted(sdp, key=lambda b: (-b["gap"], -b["imports"])),
+        "hotspots": hotspots(modules),
         "big_files": big_files,
         "files": sorted(files, key=lambda f: -f["lines"]),
         "history": history(hist_days) if hist_days else [],
