@@ -24,8 +24,9 @@ if TYPE_CHECKING:
 
     from dev_org.core.limits import Limits
 
-#: Test workers one delivery runs in parallel; a delivery needs that many cores.
-TEST_WORKERS_PER_DELIVERY = 4
+#: Cores one delivery needs (the ``cores_per_delivery`` default). It was 4, which
+#: held a 12-core machine to 3 lanes while the engines mostly waited (issue #1479).
+TEST_WORKERS_PER_DELIVERY = 2
 #: Free memory one delivery needs, in bytes (the ``memory_per_delivery`` default).
 MIN_MEMORY_PER_DELIVERY = 4 * 1024**3
 #: Free disk one delivery needs under the working-copy folder (``disk_per_delivery``):
@@ -58,6 +59,7 @@ class Minimums:
     memory: int = MIN_MEMORY_PER_DELIVERY
     disk: dict[str, int] = field(default_factory=dict)
     other_disk: int = MIN_DISK_PER_DELIVERY
+    cores: int = TEST_WORKERS_PER_DELIVERY
 
     def disk_for(self, folder: str) -> int:
         """The minimum free disk one delivery needs under ``folder``."""
@@ -67,7 +69,12 @@ class Minimums:
 def minimums_from(limits: Limits, work_folder: Path, temp_folder: Path) -> Minimums:
     """The minimums the operator's ``[limits]`` set for the working-copy and temporary folders."""
     disk = {str(work_folder): limits.disk_per_delivery, str(temp_folder): limits.temp_per_delivery}
-    return Minimums(memory=limits.memory_per_delivery, disk=disk, other_disk=limits.disk_per_delivery)
+    return Minimums(
+        memory=limits.memory_per_delivery,
+        disk=disk,
+        other_disk=limits.disk_per_delivery,
+        cores=limits.cores_per_delivery,
+    )
 
 
 def _gib(size: int) -> str:
@@ -85,7 +92,7 @@ def count_places(machine: Machine, minimums: Minimums | None = None, *, in_fligh
     need = minimums or Minimums()
     memory = machine.free_memory + in_flight * need.memory
     counts: list[tuple[int, str, str]] = [
-        (machine.cores // TEST_WORKERS_PER_DELIVERY, "cores", f"{machine.cores} cores"),
+        (machine.cores // need.cores, "cores", f"{machine.cores} cores"),
         (memory // need.memory, "memory", _gib(machine.free_memory)),
     ]
     counts.extend(
