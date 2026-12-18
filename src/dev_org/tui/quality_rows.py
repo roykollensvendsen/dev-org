@@ -88,7 +88,8 @@ def _graded(name: Text, record: dict[str, Any], cycles: int) -> list[Text]:
         name,
         grade(record.get("grade")),
         Text.assemble(
-            grade(grades.get("complexity")), f" {_share(record):4.1f}% CC>10, max {record.get('cc_max', 0)}"
+            grade(grades.get("complexity")),
+            f" {_share(record):4.1f}% CC>10, max {record.get('cc_max', 0)}",
         ),
         Text.assemble(grade(grades.get("coupling")), f" {record.get('upward_imports', 0)} up, {cycles} cyc"),
         Text.assemble(grade(grades.get("coverage")), "" if cov is None else f" {float(cov):.0f}%"),
@@ -118,7 +119,9 @@ def _module(stem: str, record: dict[str, Any]) -> list[Text]:
             (str(top), "red" if top > RED_CC else ""),
         ),
         Text.assemble(
-            (f"  {up}", "red" if up else "dim"), " up", (", cycle", "red") if record.get("in_cycle") else ""
+            (f"  {up}", "red" if up else "dim"),
+            " up",
+            (", cycle", "red") if record.get("in_cycle") else "",
         ),
         _coverage_cell(record.get("coverage")),
         Text(f"  {_k(int(record['lines']))} lines" + (f", {big} big" if big else "")),
@@ -150,17 +153,21 @@ def tree(doc: dict[str, Any], open_layers: frozenset[str] = frozenset()) -> list
                 _graded(Text.assemble((branch, "dim"), name), layer, int(layer.get("modules_in_cycles", 0))),
             )
         )
-        if not is_open:
-            continue
-        mods = sorted(
-            (m for m in doc.get("modules", []) if m.get("layer") == name),
-            key=lambda m: (-m["over_10"], -m["cc_max"], -m["lines"]),
-        )
-        stem = "   " if last else "│  "
-        for j, mod in enumerate(mods):
-            twig = "└─ " if j == len(mods) - 1 else "├─ "
-            out.append((f"{name}/{mod['module']}", _module(stem + twig, mod)))
+        if is_open:
+            out.extend(_module_rows(doc, name, "   " if last else "│  "))
     return out
+
+
+def _module_rows(doc: dict[str, Any], layer: str, stem: str) -> list[Row]:
+    """One open layer's modules, the most complex first, drawn under its branch."""
+    mods = sorted(
+        (m for m in doc.get("modules", []) if m.get("layer") == layer),
+        key=lambda m: (-m["over_10"], -m["cc_max"], -m["lines"]),
+    )
+    return [
+        (f"{layer}/{mod['module']}", _module(stem + ("└─ " if j == len(mods) - 1 else "├─ "), mod))
+        for j, mod in enumerate(mods)
+    ]
 
 
 def _pct(value: object) -> str:
