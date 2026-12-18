@@ -312,6 +312,7 @@ dev_org.tui
   -> dev_org.core.flow_hourly [module]
   -> dev_org.follow.needs [module]
   -> dev_org.follow.trace_tail [module]
+  -> dev_org.hub_repo [module]
   -> dev_org.settings [module]
   -> dev_org.state.forms [module]
 ```
