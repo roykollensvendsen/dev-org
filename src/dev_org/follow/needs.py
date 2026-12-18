@@ -9,6 +9,7 @@ project, number, title, why it waits, and how many minutes it has waited.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import time
@@ -105,18 +106,61 @@ def read_held_prs(repo: str | None = None) -> list[dict[str, object]]:
     return [pr for pr in prs if isinstance(pr, dict)] if isinstance(prs, list) else []
 
 
-def reused(
-    read: Callable[[], list[dict[str, object]]], seconds: float = REUSE_SECONDS
-) -> Callable[[], list[dict[str, object]]]:
+class Reused:
     """``read`` wrapped so its answer is reused for ``seconds`` before the next read."""
-    kept: dict[str, object] = {}
 
-    def cached() -> list[dict[str, object]]:
-        at = kept.get("at")
-        if not isinstance(at, float) or time.monotonic() - at > seconds:
-            kept["prs"] = read()
-            kept["at"] = time.monotonic()
-        prs = kept["prs"]
-        return prs if isinstance(prs, list) else []
+    def __init__(self, read: Callable[[], list[dict[str, object]]], seconds: float = REUSE_SECONDS) -> None:
+        """Keep ``read`` and how long one answer lasts."""
+        self.read = read
+        self.seconds = seconds
+        self.at: float | None = None
+        self.prs: list[dict[str, object]] = []
 
-    return cached
+    def __call__(self) -> list[dict[str, object]]:
+        """The last answer while it is fresh, else a new read."""
+        if self.at is None or time.monotonic() - self.at > self.seconds:
+            self.prs = self.read()
+            self.at = time.monotonic()
+        return self.prs
+
+    def forget(self) -> None:
+        """Read again at the next call, so a released hold leaves the screen at once."""
+        self.at = None
+
+
+def reused(read: Callable[[], list[dict[str, object]]], seconds: float = REUSE_SECONDS) -> Reused:
+    """``read`` wrapped so its answer is reused for ``seconds`` before the next read."""
+    return Reused(read, seconds)
+
+
+def number_of(what: str) -> tuple[str, int] | None:
+    """``("pull", N)`` for a ``PR #N`` row, ``("issues", N)`` for a ``#N`` row, else None."""
+    found = re.match(r"\s*(PR\s*)?#(\d+)\b", what)
+    if not found:
+        return None
+    return ("pull" if found.group(1) else "issues", int(found.group(2)))
+
+
+def github_url(what: str, repo: str) -> str | None:
+    """The GitHub page of the pull request or issue a Needs you row names (issue #1440)."""
+    found = number_of(what)
+    if found is None or not repo or repo.startswith("local:"):
+        return None
+    kind, number = found
+    return f"https://github.com/{repo}/{kind}/{number}"
+
+
+def release_hold(number: int, repo: str | None = None, run: Callable[..., object] | None = None) -> bool:
+    """Take ``needs:human`` off pull request ``number`` through the hub's GitHub access.
+
+    ``run`` stands in for the GitHub call in tests. True when GitHub took the change.
+    """
+    repo = repo or hub_repo.hub_repository()
+    gh = shutil.which("gh") or "gh"
+    call = run or gh_auth.run_gh
+    args = [gh, "pr", "edit", str(number), "-R", repo, "--remove-label", NEEDS_HUMAN_LABEL]
+    try:
+        done = call(args, repo=repo, timeout=15)
+    except OSError, subprocess.SubprocessError:
+        return False
+    return getattr(done, "returncode", 1) == 0
