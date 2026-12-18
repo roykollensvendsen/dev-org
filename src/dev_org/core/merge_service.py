@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.conflict_release import release_if_blocking
 from dev_org.core.conflict_resolve import NO_STEP, hand_on_any
+from dev_org.gateway.protocol import ConflictHandOff
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -87,7 +88,7 @@ class ArmEvery:
                 continue
             status = self._merge_status(pr)
             if status is not None and status.stuck:
-                passed_over.append(f"#{pr.number} ({status.stuck})")
+                passed_over += self._stuck(pr, status.stuck, main_sha, refused)
                 continue
             if self.state.shadow_active():
                 return self._shadow_round(pr, decision)
@@ -112,6 +113,21 @@ class ArmEvery:
         message = _pass_message(in_flight_reason, armed, passed_over, refused)
         self.state.last_action = message
         return replace(first_decision, action="arm", reason=message, pr=first.number)
+
+    def _stuck(self, pr: PullRequest, stuck: str, main_sha: str, refused: dict[str, str]) -> list[str]:
+        """Hand a PR in conflict on once per main head; else name it as passed over.
+
+        Every PR in conflict is offered, not only one the pass tried to update
+        (issue #1498): a PR that went into conflict was otherwise only named.
+        """
+        if "conflict" not in stuck or not isinstance(self.gateway, ConflictHandOff):
+            return [f"#{pr.number} ({stuck})"]
+        offered: dict[str, str] = self.__dict__.setdefault("_conflict_offered", {})
+        if offered.get(pr.number) == (main_sha or "?"):
+            return [f"#{pr.number} ({stuck})"]
+        offered[pr.number] = main_sha or "?"
+        refused[pr.number] = self._place_refused(pr)
+        return []
 
     def _place_refused(self, pr: PullRequest) -> str:
         """Hand a PR that cannot be updated on; release it when it holds ready work (issue #1411)."""
