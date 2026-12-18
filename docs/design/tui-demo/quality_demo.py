@@ -147,8 +147,10 @@ def _k(n: int) -> str:
 
 def summary(d: dict) -> Grid:
     s = d["system"]
-    t = Grid("Grades for the whole system and each layer, worst layer first")
-    t.add_column("layer", 14)
+    # A tree: the whole system is the root and its layers hang under it, so the
+    # system row never reads as one more layer (owner, 18 Dec).
+    t = Grid("Grades for the whole system and, under it, each layer, worst first")
+    t.add_column("system / layer", 18)
     t.add_column("", 3)
     t.add_column("complexity", 22)
     t.add_column("coupling", 17)
@@ -156,17 +158,18 @@ def summary(d: dict) -> Grid:
     t.add_column("size", 24)
 
     def row(name, grade, gr, share, cmax, up, cyc, cov, lines, big, style=""):
-        t.add_row(Text(name, style=style), g(grade),
+        t.add_row(name if isinstance(name, Text) else Text(name, style=style), g(grade),
                   Text.assemble(g(gr["complexity"]), f" {share:4.1f}% >10, max {cmax}"),
                   Text.assemble(g(gr["coupling"]), f" {up} up, {cyc} cyc"),
                   Text.assemble(g(gr["coverage"]), f" {'' if cov is None else f'{cov:.0f}%'}"),
                   Text.assemble(g(gr["size"]), f" {_k(lines)} lines" + (f", {big} big" if big else "")))
 
-    row("whole system", s["grade"], s["grades"], 100 * s["over_10"] / s["functions"], s["cc_max"],
+    row("● whole system", s["grade"], s["grades"], 100 * s["over_10"] / s["functions"], s["cc_max"],
         s["upward_imports"], sum(len(c) for c in s["module_cycles_all_imports"]), s["coverage"], s["lines"], s["files_over_800"], "bold")
     rows = sorted(d["layers"], key=lambda l: ("ABCDE".index(l["grade"]), l["lines"]), reverse=True)
-    for l in rows:
-        row(l["layer"], l["grade"], l["grades"], l["share_over_10"], l["cc_max"], l["upward_imports"],
+    for i, l in enumerate(rows):
+        branch = "└─ " if i == len(rows) - 1 else "├─ "
+        row(Text.assemble((branch, "dim"), l["layer"]), l["grade"], l["grades"], l["share_over_10"], l["cc_max"], l["upward_imports"],
             l["modules_in_cycles"], l["coverage"], l["lines"], l["files_over_800"])
     return t
 
