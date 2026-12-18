@@ -46,7 +46,7 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
-from dev_org.core import delivery_hooks, keep, merge_pass, stale_review, tmux_ending
+from dev_org.core import ci_hold, delivery_hooks, keep, merge_pass, stale_review, tmux_ending
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core import split as _split
 from dev_org.core.board import (
@@ -103,6 +103,7 @@ from dev_org.core.log import (
 )
 from dev_org.core.merge import MergeService, MergeStateStore, make_merge_policy
 from dev_org.core.message_channel import MessageChannel, MessageSink
+from dev_org.core.pr_risk import decided_risk, label_names
 from dev_org.core.protected_paths import protected_classes_for
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
@@ -785,7 +786,7 @@ def _loop_merge_pass(repo: str) -> Callable[[], str]:
         except Exception as error:  # noqa: BLE001 - a read failure must not arm anything or stop the loop
             return f"merge skipped: the pull requests cannot be read: {error}"
         decision = service.run_once(merge_pass.hold_for_likeness(snapshots, adapter, service.on_event))
-        return decision.reason
+        return ci_hold.waiting_text(decision.reason, snapshots)
 
     return _pass
 
@@ -811,15 +812,14 @@ def _loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
             paths = adapter.pr_files(pr=number)
         except Exception:  # noqa: BLE001 - an unreadable diff cannot raise the class
             paths = []
-        # ``**raw`` carries the labels into the merge decision's mapping so
-        # its own label gates (risk fallback, needs:human) see them; this
-        # snapshot only adds the enriched review and protection facts.
         # Only each reviewer's latest review counts, as on GitHub (issue #1334).
         review_present, approvals, blocking = review_summary(reviews)
         protected_classes = protected_classes_for(paths)
         snapshots.append(
             {
                 **raw,
+                "risk": decided_risk(paths, label_names(raw.get("labels")), str(raw.get("body") or "")),
+                "changed_paths": paths,
                 "protected": bool(protected_classes),
                 "protected_class": protected_classes[0] if protected_classes else None,
                 "review_present": review_present,
@@ -829,7 +829,7 @@ def _loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
                 "strict_up_to_date": bool(protection.get("strict")),
             }
         )
-    return snapshots
+    return [ci_hold.hold(snapshot, adapter) for snapshot in snapshots]
 
 
 def _merge_event_sink() -> Callable[[str, dict[str, object]], None]:
