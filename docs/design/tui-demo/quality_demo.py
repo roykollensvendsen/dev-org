@@ -33,8 +33,8 @@ from rich.table import Table
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical
-from textual.widgets import DataTable, Footer, OptionList, Static, TabbedContent, TabPane
+from textual.containers import Vertical
+from textual.widgets import DataTable, Footer, Static, TabbedContent, TabPane
 from textual_plotext import PlotextPlot
 
 OSLO = ZoneInfo("Europe/Oslo")
@@ -294,7 +294,7 @@ def trend_text(d: dict) -> str:
 class Quality(Vertical):
     DEFAULT_CSS = """
     Quality { height: 1fr; }
-    #pick { width: 24; border: round $panel; }
+    #bar { height: 1; padding: 0 1; }
     #right { height: 1fr; }
     #text { height: auto; }
     #text2 { height: auto; }
@@ -304,13 +304,13 @@ class Quality(Vertical):
     """
 
     def compose(self) -> ComposeResult:
-        with Horizontal():
-            yield OptionList(*[name for _, name in VIEWS], id="pick")
-            with Vertical(id="right"):
-                yield Static(id="text")
-                yield DataTable(id="table", zebra_stripes=True, cursor_type="row")
-                yield PlotextPlot(id="plot")
-                yield Static(id="text2")
+        # The views lie side by side, so Left/Right move the way the eye reads them.
+        yield Static(id="bar")
+        with Vertical(id="right"):
+            yield Static(id="text")
+            yield DataTable(id="table", zebra_stripes=True, cursor_type="row")
+            yield PlotextPlot(id="plot")
+            yield Static(id="text2")
         yield Static(id="why")
 
 
@@ -361,19 +361,13 @@ class QualityDemo(App):
         yield Footer()
 
     def on_mount(self) -> None:
-        pick = self.query_one("#pick", OptionList)
-        pick.can_focus = False
         self.query_one("#table", DataTable).can_focus = False
-        pick.highlighted = 0
-        self.draw()
-
-    def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
-        self.view = event.option_index
         self.draw()
 
     def action_view(self, i: int) -> None:
         self.query_one(TabbedContent).active = "quality"
-        self.query_one("#pick", OptionList).highlighted = i
+        self.view = i
+        self.draw()
 
     def action_next_tab(self, step: int = 1) -> None:
         tabs = self.query_one(TabbedContent)
@@ -414,6 +408,10 @@ class QualityDemo(App):
             self.query_one(f"#{wid}").display = wid in ids
 
     def draw(self) -> None:
+        self.query_one("#bar", Static).update(
+            "  ".join(f"[reverse b] {name} [/]" if i == self.view else f"[dim] {name} [/]" for i, (_, name) in enumerate(VIEWS))
+            + "   [dim]← →[/dim]"
+        )
         key = VIEWS[self.view][0]
         text, text2 = self.query_one("#text", Static), self.query_one("#text2", Static)
         getattr(self, f"_draw_{key}")(text, text2)
