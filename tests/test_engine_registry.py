@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_limits import _wire_delivery_entry
 
-from dev_org import service
+from dev_org import engine_choice, service
 from dev_org.agents import registry
 from dev_org.core.delivery import DeliveryRunner
 
@@ -51,7 +51,7 @@ def test_the_loop_chooses_a_registered_engine(
     made_up: list[registry.EngineBuild], tmp_path: pathlib.Path
 ) -> None:
     del made_up
-    choice = service.loop_engine_choice(
+    choice = engine_choice.loop_engine_choice(
         issue="GH-1",
         labels=(),
         configured="made-up",
