@@ -28,6 +28,8 @@ if TYPE_CHECKING:
 
 #: The heading the review's text is put under in the retry's brief.
 REVIEW_HEADING = "## Review to answer"
+#: The event a person's change request writes when it goes back to the engine.
+REVIEW_EVENT = "loop.retry_after_review"
 
 
 @dataclass(frozen=True)
@@ -47,18 +49,23 @@ class SentBack:
 
     pr: str
     review: Review
-    event: str = "loop.retry_after_review"  # another step (a red CI run, issue #1350) names its own
+    event: str = REVIEW_EVENT  # another step (a red CI run, issue #1350) names its own
     heading: str = REVIEW_HEADING
     lead: str = ""  # the line before the text; empty gives the review's own
 
 
-def changes_requested(*, draft: bool, reviews: Iterable[Review], last_push_at: str) -> Review | None:
-    """The newest "changes requested" review newer than the last push, on a draft only.
+def changes_requested(
+    *, draft: bool, reviews: Iterable[Review], last_push_at: str, on_head: bool = False
+) -> Review | None:
+    """The newest "changes requested" review newer than the last push.
 
-    A ready pull request is finished work waiting for its merge, and a review
-    the last push already answered asks for nothing new, so both give None.
+    A review the last push already answered asks for nothing new, so it gives
+    None. A ready pull request counts only when ``on_head`` says the caller kept
+    the reviews made on its current head: on 18 December PR #1503 (issue #1456)
+    was ready, held by its likeness label, with a change request no push had
+    answered, and the loop never sent it back (issue #1511).
     """
-    if not draft:
+    if not draft and not on_head:
         return None
     asked = [r for r in reviews if r.state.upper() == "CHANGES_REQUESTED" and r.submitted_at > last_push_at]
     return max(asked, key=lambda review: review.submitted_at, default=None)
@@ -88,6 +95,8 @@ class ReviewRetry:
 
     source: Callable[[BoardIssue], SentBack | None]
     answered: dict[str, SentBack] = field(default_factory=dict)
+    #: Why an issue with an open pull request was not sent back on the last look (issue #1511).
+    withheld: dict[str, str] = field(default_factory=dict)
     _seen: set[tuple[str, str, str]] = field(default_factory=set)
 
     def reopen(
@@ -106,17 +115,27 @@ class ReviewRetry:
         An issue a lane delivers now (``running``) is never asked about.
         """
         busy = {str(number) for number in running}
+        self.withheld.clear()
         for issue in issues:
             key = issue.external_id
-            if holds_ready_pr(issue, self.answered):
-                continue  # a ready pull request is never released (issue #1489)
             if (key not in started and not issue.has_open_pr) or key in busy:
+                holds_ready_pr(issue, self.answered)
                 continue
             try:
                 sent = self.source(issue)
             except OSError, RuntimeError, ValueError:
+                self.withheld[key] = "its open PR could not be read, so no review on it is sent back"
                 continue  # an unreadable pull request leaves the issue waiting, as before
-            if sent is None or (key, sent.pr, _review_key(sent.review)) in self._seen:
+            if issue.has_ready_pr and (sent is None or sent.event != REVIEW_EVENT):
+                holds_ready_pr(issue, self.answered)  # only a change request releases a ready PR
+                if sent is not None:
+                    kind = sent.review.state.lower()
+                    self.withheld[key] = f"PR #{sent.pr} is ready, so its {kind} send-back waits for a person"
+                continue
+            if sent is None:
+                continue
+            if (key, sent.pr, _review_key(sent.review)) in self._seen:
+                self.withheld[key] = f"PR #{sent.pr}'s review was already sent back; it awaits a push"
                 continue
             self._seen.add((key, sent.pr, _review_key(sent.review)))
             self.answered[key] = sent
@@ -137,6 +156,16 @@ def reopened(
     if retry is None:
         return issues
     return retry.reopen(issues, started=started, running=running, emit=emit)
+
+
+def skipped_payload(retry: ReviewRetry | None, issue: BoardIssue, reasons: list[str]) -> dict[str, object]:
+    """The loop's ``loop.skipped`` payload, naming a withheld send-back before the first reason.
+
+    On 18 December the loop said only "it already has an open PR" for issue
+    #1456 while PR #1503's change request never reached the engine (issue #1511).
+    """
+    withheld = None if retry is None else retry.withheld.get(issue.external_id)
+    return {"external_id": issue.external_id, "title": issue.title, "reason": withheld or reasons[0]}
 
 
 def _review_key(review: Review) -> str:

@@ -159,7 +159,7 @@ def _sent_back(reader: PullRequestReader, pr: dict[str, object]) -> SentBack | N
         for raw in reader.pr_reviews(pr=number)
         if head and raw.get("commit_id") == head
     ]
-    review = changes_requested(draft=bool(pr.get("draft")), reviews=on_head, last_push_at="")
+    review = changes_requested(draft=bool(pr.get("draft")), reviews=on_head, last_push_at="", on_head=True)
     if review is not None:
         return SentBack(pr=number, review=review)
     return _conflict_sent_back(reader, number, head)
