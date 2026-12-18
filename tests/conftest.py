@@ -406,7 +406,7 @@ def pg_test_dsn() -> str | None:
 #: refuses ``os.kill``/``os.killpg`` SIGKILL against a tmux server process in
 #: the same process. A child process only inherits the isolation of its own
 #: environment: dev-org's engine children get a throwaway ``TMUX_TMPDIR``
-#: (acp_adapter ``_engine_environment``), so a ``tmux`` they start can never
+#: (acp.adapter ``_engine_environment``), so a ``tmux`` they start can never
 #: reach the operator's server either.
 #: The hard-kill (SIGKILL) flags that mark a ``kill``/``pkill`` as ``kill -9``.
 _SIGKILL_FLAGS = ("-9", "-KILL", "-s", "--signal", "-signal", "-SIGKILL")

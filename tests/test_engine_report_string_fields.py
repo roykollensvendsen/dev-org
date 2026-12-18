@@ -8,7 +8,7 @@ and the trace event that names a field dev-org cannot read.
 
 from __future__ import annotations
 
-from dev_org.agents.acp_adapter import AcpAdapter
+from dev_org.agents.acp import AcpAdapter
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.core.delivery.engine_report import UNREAD_EVENT, parse_engine_report, unread_record
 

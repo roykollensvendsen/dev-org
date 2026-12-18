@@ -12,7 +12,7 @@ import pathlib
 import sys
 from datetime import UTC, datetime
 
-from dev_org.agents.acp_adapter import AcpAdapter
+from dev_org.agents.acp import AcpAdapter
 from dev_org.agents.brief import DECIDED_HEADING, DECIDED_RULE, decided_first
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.core.board import BoardIssue

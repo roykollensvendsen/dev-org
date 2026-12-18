@@ -20,7 +20,7 @@ import pytest  # noqa: TC002 - only the annotation uses pytest in this file
 
 from dev_org import service as service_module
 from dev_org import settings
-from dev_org.agents.acp_adapter import AcpAdapter
+from dev_org.agents.acp import AcpAdapter
 from dev_org.core import delivery as delivery_module
 from dev_org.state import forms
 

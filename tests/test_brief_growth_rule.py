@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.agents.acp_adapter import AcpAdapter
+from dev_org.agents.acp import AcpAdapter
 from dev_org.agents.brief import GROWTH_RULE, MECHANICAL_FAULTS_RULE, RATCHET_TEST
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 
