@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import ci_hold, green_draft, merge_pass, stall_relief
+from dev_org.core import ci_hold, green_draft, merge_pass, stall_lesson, stall_relief
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -289,7 +289,18 @@ def watched_pass(
     # The rules are checked on the queue's own order, so a relief never hides its own stall.
     ordered = relieved(shaped, record or _no_record)
     reason = ci_hold.waiting_text(run_once(ordered).reason, shaped)
-    return watch_pass(shaped, merge_pass.waiting_text(reason, shaped), record or _no_record)
+    sink = record or _no_record
+    stalls: list[dict[str, object]] = []
+
+    def noting(event: str, payload: dict[str, object]) -> None:
+        sink(event, payload)
+        if event == "flow.stalled":
+            stalls.append(payload)
+
+    answer = watch_pass(shaped, merge_pass.waiting_text(reason, shaped), noting)
+    # each new stall becomes a lesson on the board; best-effort, never fails the pass
+    stall_lesson.file_lessons(stalls, adapter, sink)
+    return answer
 
 
 def relieved(
