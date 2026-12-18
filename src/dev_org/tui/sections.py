@@ -6,10 +6,14 @@ from rich.text import Text
 from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding
+from textual.css.query import NoMatches
 from textual.widgets import DataTable, Static
+from textual.widgets.data_table import CellDoesNotExist
 
+from dev_org.follow import needs as held
 from dev_org.tui.detail import IssueScreen, SessionScreen
 from dev_org.tui.dialogs import MoveDialog
+from dev_org.tui.needs_hold import ReleaseDialog, what_cell
 from dev_org.tui.widgets import Base, Scroll, Table, fill
 from dev_org.tui.world import GREEN, MAG, MARK, RED, bar, mk, ref
 
@@ -327,7 +331,7 @@ class NeedsScreen(Base):
     crumbs = "org › needs you"
     command = "dev-org needs"
     BINDINGS = Base.BINDINGS + [
-        Binding("a", "approve", "approve / merge"),
+        Binding("a", "approve", "approve"),
         Binding("n", "decline", "decline"),
         Binding("r", "retry", "retry"),
         Binding("h", "hint", "hint"),
@@ -350,7 +354,7 @@ class NeedsScreen(Base):
                     [
                         mk("needs you", False),
                         Text(p, style="grey70"),
-                        Text(what, style="bold"),
+                        what_cell(what),
                         Text(why, style="grey85"),
                         Text(f"{age}m", style="grey50"),
                     ],
@@ -395,15 +399,47 @@ class NeedsScreen(Base):
         # The list moves on between a redraw and a key: a stale row is no row.
         return k if k < len(self.app.world.needs) else None
 
-    def action_approve(self) -> None:
+    def held_pr(self) -> int | None:
+        """The number of the selected pull request held with ``needs:human``, or None (issue #1440)."""
         k = self.sel()
         if k is None:
+            return None
+        _, what, why, _ = self.app.world.needs[k]
+        return held.held_number(why, what)
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """``a approve`` is offered only on a held pull request (issue #1440)."""
+        if action == "approve":
+            try:
+                return self.held_pr() is not None
+            except NoMatches, CellDoesNotExist:  # before the table is drawn nothing is selected
+                return False
+        return True
+
+    @on(DataTable.RowHighlighted)
+    def _moved(self) -> None:
+        self.refresh_bindings()
+
+    def action_approve(self) -> None:
+        number = self.held_pr()
+        if number is not None:
+            self.app.push_screen(ReleaseDialog(number), lambda yes: self._release(number) if yes else None)
+
+    def _release(self, number: int) -> None:
+        """Take the hold off through the hub's GitHub access, off the thread that answers keys."""
+        release = getattr(self.app, "release_hold", None)
+        if release is None:
+            self.notify(f"would run: gh pr edit {number} --remove-label needs:human", title="released")
             return
-        p, what, _, _ = self.app.world.needs.pop(k)
-        self.app.world.event("done", Text(p, style="bold"), Text(""), f"{what} approved by you")
-        self.notify(
-            f"would run: dev-org approve {p}{what if what.startswith('#') else ' ' + what}", title="approved"
-        )
+        self.app.world.needs = [n for n in self.app.world.needs if held.held_number(n[2], n[1]) != number]
+        self.update_body(self.size.width)
+
+        def run() -> None:
+            done = release(number)
+            note = f"#{number} released for dev-org to merge" if done else f"#{number} could not be released"
+            self.app.call_from_thread(self.notify, note, severity="information" if done else "error")
+
+        self.app.run_worker(run, thread=True, group="release")
 
     def _resolve(self, verb: str) -> None:
         k = self.sel()

@@ -71,6 +71,8 @@ class DevOrgTop(App):
     attention_only = False
     speed = 1
     refreshing = False
+    #: Takes ``needs:human`` off a pull request; None in the demo, which only says what it would run.
+    release_hold: Callable[[int], bool] | None = None
 
     def __init__(self, world: World, refresh: Callable[[], World] | None = None) -> None:
         super().__init__()

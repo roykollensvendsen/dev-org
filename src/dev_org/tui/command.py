@@ -29,6 +29,7 @@ from dev_org.tui.top import DevOrgTop
 
 if TYPE_CHECKING:
     import argparse
+    import subprocess
     from collections.abc import Callable
 
     from dev_org.tui.world import World
@@ -140,5 +141,21 @@ def top(args: argparse.Namespace) -> int:
     # view starts empty and the first refresh, begun at once, fills it (issue #1391).
     read = _follow.follow_reader()
     held = needs.reused(needs.read_held_prs)
-    DevOrgTop(world_from({}), refresh=lambda: live(read, held=held)).run()
+    view = DevOrgTop(world_from({}), refresh=lambda: live(read, held=held))
+    view.release_hold = releaser(held)
+    view.run()
     return 0
+
+
+def releaser(
+    held: needs.Reused, run: Callable[..., subprocess.CompletedProcess[str]] | None = None
+) -> Callable[[int], bool]:
+    """Release a held pull request and forget it, so its row leaves at the next read (issue #1440)."""
+
+    def release(number: int) -> bool:
+        if not needs.release_hold(number, run=run):
+            return False
+        held.forget(number)
+        return True
+
+    return release

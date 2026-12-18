@@ -173,6 +173,7 @@ HELP_KEYS = [
     ("l / L", "filter on the next / previous place (@ works too)"),
     ("!", "attention only: failed, quiet, needs you, moving"),
     ("0", "clear every filter"),
+    ("a", "on needs you: release a held pull request for dev-org to merge, after y/n"),
 ]
 # Keys only the demo has: they drive its made-up world (issue #1385).
 DEMO_ONLY_KEYS = [

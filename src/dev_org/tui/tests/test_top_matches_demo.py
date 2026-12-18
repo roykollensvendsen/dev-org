@@ -47,11 +47,22 @@ def _load_demo() -> ModuleType:
     return module
 
 
+#: The width of one character in a Textual screenshot, in the SVG's units.
+CELL = 12.2
+
+
 def _text(svg: str) -> str:
     """The characters of a screenshot, row by row, without colours or fonts."""
     rows: dict[str, list[str]] = {}
-    for row, chars in re.findall(r'<text [^>]*y="([0-9.]+)"[^>]*>([^<]*)</text>', svg):
-        rows.setdefault(row, []).append(html.unescape(chars).replace("\xa0", " "))
+    ends: dict[str, float] = {}
+    pattern = r'<text [^>]*x="([0-9.]+)" y="([0-9.]+)" textLength="([0-9.]+)"[^>]*>([^<]*)</text>'
+    for x, row, length, chars in re.findall(pattern, svg):
+        # A run of blanks after a linked number is drawn as no text at all;
+        # the gap it leaves is put back as spaces (issue #1440).
+        gap = round((float(x) - ends.pop(row, float(x))) / CELL)
+        if re.fullmatch(r"#[0-9]+", chars):
+            ends[row] = float(x) + float(length)
+        rows.setdefault(row, []).append(" " * max(gap, 0) + html.unescape(chars).replace("\xa0", " "))
     return "\n".join("".join(parts).rstrip() for _, parts in sorted(rows.items(), key=lambda r: float(r[0])))
 
 
