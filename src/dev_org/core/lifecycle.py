@@ -25,7 +25,7 @@ from dev_org.core.junit_results import skip_reason
 from dev_org.core.labels import NEEDS_HUMAN_LABEL as LABEL_NEEDS_HUMAN
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
-from dev_org.core.verdicts import document_evidence_line, named_document, skipped_here_line
+from dev_org.core.verdicts import document_evidence_line, named_document, skipped_here_line, unreported_line
 from dev_org.state.models import Attempt, Event, Reservation, Task
 
 if TYPE_CHECKING:
@@ -197,7 +197,8 @@ def criterion_evidence(  # noqa: PLR0913 - each flag is one read the caller alre
     line inside it. The line shows the test's name, the part after ``::``.
     A test the branch left alone that still passed in the local run stands
     on main already and proves its criterion; one the run did not find is
-    "not found" (t-GH-1290).
+    "not found" (t-GH-1290), unless the branch changes it: then the local
+    run skipped it without a trace, and CI decides (issue #1589).
 
     When the report names a file and a quoted phrase instead of a test, and
     ``read_file`` reads a file at the branch head, the file's text is the
@@ -218,7 +219,7 @@ def criterion_evidence(  # noqa: PLR0913 - each flag is one read the caller alre
     if not junit_present:
         line = "Unknown: the checks name no tests."
     elif test_result is None:
-        line = f"Not met: `{shown}` was not found."
+        line = unreported_line(shown, changed_on_branch=test_changed)
     elif test_result == "failed":
         line = f"Not met: `{shown}` failed."
     elif (reason := skip_reason(test_result)) is not None:

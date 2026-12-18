@@ -146,6 +146,17 @@ def skipped_here_line(shown: str, reason: str) -> str:
 NOT_RUN_HERE = "the local run did not report it"
 
 
+def unreported_line(shown: str, *, changed_on_branch: bool) -> str:
+    """The line for a named test the local results do not hold (issue #1589).
+
+    A test the branch changes exists, so the local run skipped it without a
+    trace and CI decides; a test absent from the branch as well is missing.
+    """
+    if changed_on_branch:
+        return skipped_here_line(shown, NOT_RUN_HERE)
+    return f"Not met: `{shown}` was not found."
+
+
 _NAMED_DOCUMENT = re.compile(
     r"^\s*`?(?P<path>[\w./-]+\.\w+)`?\s*(?:::|:|,)?\s*"
     r"(?:\"(?P<plain>[^\"]+)\"|“(?P<curly>[^”]+)”)\s*\.?\s*$"
@@ -258,6 +269,7 @@ __all__ = [
     "named_document",
     "skipped_here_line",
     "tick_criteria_in_body",
+    "unreported_line",
     "verdict_for",
     "verdicts_for",
 ]

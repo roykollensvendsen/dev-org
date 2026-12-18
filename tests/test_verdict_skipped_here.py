@@ -30,7 +30,7 @@ def _results(reason: str) -> dict[str, str]:
     return {case.get("name") or "": case_result(case)}
 
 
-def _evidence(n: int, named: str, results: dict[str, str]) -> CriterionEvidence:
+def _evidence(n: int, named: str, results: dict[str, str], *, changed: bool = True) -> CriterionEvidence:
     return criterion_evidence(
         n,
         "works",
@@ -38,7 +38,7 @@ def _evidence(n: int, named: str, results: dict[str, str]) -> CriterionEvidence:
         named_test=named,
         junit_present=True,
         test_result=junit_result_for(named.rsplit("::", 1)[-1], results),
-        test_changed=True,
+        test_changed=changed,
         local_checks_passed=True,
     )
 
@@ -59,7 +59,7 @@ def test_a_parametrized_test_skipped_in_every_run_says_ci_decides() -> None:
 
 def test_a_test_absent_from_the_branch_still_says_not_found() -> None:
     """AC3: a test the results do not name at all is still reported missing."""
-    line = _evidence(1, "tests/test_db.py::test_missing", _results(_SKIPPED))
+    line = _evidence(1, "tests/test_db.py::test_missing", _results(_SKIPPED), changed=False)
     assert line.evidence == "Not met: `test_missing` was not found."
 
 
@@ -135,7 +135,7 @@ def test_a_draft_with_a_missing_test_does_not_wait(
     """AC3: a skipped test beside a truly missing one leaves the draft failed, not waiting."""
     outcome = attempt_outcome(
         evidence=(
-            _evidence(1, "tests/test_ok.py::test_missing", {}),
+            _evidence(1, "tests/test_ok.py::test_missing", {}, changed=False),
             _evidence(2, "tests/test_db.py::test_store", _results(_SKIPPED)),
         )
     )
