@@ -336,6 +336,7 @@ dev_org.tui
   -> dev_org.cli_view [module]
   -> dev_org.commands.follow [module]
   -> dev_org.commands.places [module]
+  -> dev_org.commands.quality [module]
   -> dev_org.commands.stats [module]
   -> dev_org.commands.status [module]
   -> dev_org.core.flow_hourly [module]
