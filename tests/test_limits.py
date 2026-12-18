@@ -19,14 +19,18 @@ delivery wires ``attempt_time`` into the attempt's engine budget.
 from __future__ import annotations
 
 import argparse
+import threading
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.test_board_loop import issue
 
 from dev_org import cli, service, settings
 from dev_org.core import limits
+from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.gateway.service import OperationJournal
+from dev_org.runtime.capacity import Machine, count_places, minimums_from
 
 if TYPE_CHECKING:
     import pathlib
@@ -305,3 +309,37 @@ def test_an_issue_that_keeps_running_to_its_time_gets_more_time() -> None:
     assert limits.attempt_time_for(base, [1265, 1221]) == 2 * 1320
     assert limits.attempt_time_for(base, [1265, 400]) == 1320
     assert limits.attempt_time_for(base, []) == 1320
+
+
+# -- issue #1479: lanes idle because each delivery claimed four cores ---------
+
+
+def test_a_delivery_needs_two_cores_by_default_and_the_operator_can_change_it() -> None:
+    """The cores one delivery needs is a ``[limits]`` line, two when absent."""
+    assert limits.parse_limits("").cores_per_delivery == 2
+    assert limits.parse_limits("[limits]\ncores_per_delivery = 6\n").cores_per_delivery == 6
+    with pytest.raises(limits.LimitsError, match="cores_per_delivery"):
+        limits.parse_limits("[limits]\ncores_per_delivery = 0\n")
+
+
+def test_the_loop_on_a_twelve_core_machine_fills_four_lanes_without_no_place(tmp_path: pathlib.Path) -> None:
+    """Issue #1479's machine: 12 cores held the loop to 3 lanes; now 4 lanes start and none is refused."""
+    gib = 1024**3
+    machine = Machine(cores=12, free_memory=64 * gib, free_disk={str(tmp_path): 500 * gib})
+    need = minimums_from(limits.parse_limits(""), tmp_path, tmp_path)
+    release = threading.Event()
+    events: list[tuple[str, dict[str, object]]] = []
+    board = [
+        issue(str(n), labels=("prio:1",), body=f"## Expected files\n- src/m{n}.py\n") for n in range(1, 5)
+    ]
+    loop = BoardLoop(
+        fetch=lambda: list(board),
+        deliver=lambda _chosen: release.wait(timeout=5),
+        on_event=lambda kind, payload: events.append((kind, payload)),
+        max_concurrent=4,
+        places=lambda: count_places(machine, need),
+    )
+    threading.Timer(1.0, release.set).start()
+    starts = loop.run(max_cycles=4, sleep=lambda _s: None, interval_s=0)
+    assert starts == 4
+    assert not [kind for kind, _ in events if kind == "loop.no_place"]
