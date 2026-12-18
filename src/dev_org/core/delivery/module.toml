@@ -1,0 +1,21 @@
+# The delivery runner (MOD-R2, MOD-R9, issue #1512): one live delivery from an
+# issue to a pull request. tests/test_architecture.py refuses an import from
+# this folder into any dev_org module not listed under uses; a listed name also
+# allows the modules below it.
+
+[module]
+name = "dev_org.core.delivery"
+uses = [
+    "dev_org.agents:engine@1",
+    "dev_org.core",
+    "dev_org.policy.engine",
+    "dev_org.state",
+]
+# What the folder offers others; written down under contracts/.
+provides = [
+    { contract = "commit-message", version = 1, form = "functions", names = ["dev_org.core.delivery.messages"], file = "contracts/commit-message.md" },
+]
+
+# Who looks after the runner: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
