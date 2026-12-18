@@ -321,8 +321,14 @@ class QualityDemo(App):
         *[Binding(str(i + 1), f"view({i})", name, show=False) for i, (_, name) in enumerate(VIEWS)],
         Binding("tab", "next_tab", "next tab", priority=True, show=False),
         Binding("shift+tab", "next_tab(-1)", "previous tab", priority=True, show=False),
-        Binding("up", "view_step(-1)", "previous view", show=False),
-        Binding("down", "view_step(1)", "next view", show=False),
+        # The arrow keys always change the view, also in Modules, so they never get stuck
+        # in the table; the table scrolls with PgUp/PgDn and Home/End as the rest of top does.
+        Binding("up", "view_step(-1)", "previous view", priority=True, show=False),
+        Binding("down", "view_step(1)", "next view", priority=True, show=False),
+        Binding("pageup", "table_page(-1)", "page up", priority=True, show=False),
+        Binding("pagedown", "table_page(1)", "page down", priority=True, show=False),
+        Binding("home", "table_end(0)", "first row", priority=True, show=False),
+        Binding("end", "table_end(1)", "last row", priority=True, show=False),
         Binding("s", "sort", "sort modules"),
         Binding("r", "reload", "read again"),
         Binding("q", "quit", "quit"),
@@ -337,7 +343,7 @@ class QualityDemo(App):
 
     def compose(self) -> ComposeResult:
         when = datetime.fromisoformat(self.d["measured_at"]).astimezone(OSLO)
-        yield Static(f" [b]dev-org[/b] ▸ project [b]dev-org[/b]   [dim]Tab tabs · 1-6 ↑↓ view · s sort · "
+        yield Static(f" [b]dev-org[/b] ▸ project [b]dev-org[/b]   [dim]Tab tabs · 1-6 ↑↓ view · PgUp/PgDn rows · s sort · "
                      f"measured {when:%d.%m %H.%M} at {self.d['commit'][:8]}[/dim]")
         with TabbedContent(initial="quality"):
             for name in ("Now", "Board", "Flow", "History", "Stats"):
@@ -354,6 +360,7 @@ class QualityDemo(App):
     def on_mount(self) -> None:
         pick = self.query_one("#pick", OptionList)
         pick.can_focus = False
+        self.query_one("#table", DataTable).can_focus = False
         pick.highlighted = 0
         self.draw()
 
@@ -371,8 +378,18 @@ class QualityDemo(App):
         tabs.active = ids[(ids.index(tabs.active) + step) % len(ids)]
 
     def action_view_step(self, step: int) -> None:
-        if self.query_one(TabbedContent).active == "quality" and VIEWS[self.view][0] != "modules":
+        if self.query_one(TabbedContent).active == "quality":
             self.action_view((self.view + step) % len(VIEWS))
+
+    def action_table_page(self, step: int) -> None:
+        table = self.query_one("#table", DataTable)
+        if table.display:
+            table.scroll_relative(y=step * max(1, table.size.height - 2), animate=False)
+
+    def action_table_end(self, last: int) -> None:
+        table = self.query_one("#table", DataTable)
+        if table.display:
+            (table.scroll_end if last else table.scroll_home)(animate=False)
 
     def action_sort(self) -> None:
         self.action_view(1)
