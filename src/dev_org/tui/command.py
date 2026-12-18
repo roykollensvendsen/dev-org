@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view
+from dev_org import cli_shell, cli_view, hub_repo
 from dev_org.commands import follow as _follow
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
@@ -140,5 +140,13 @@ def top(args: argparse.Namespace) -> int:
     # view starts empty and the first refresh, begun at once, fills it (issue #1391).
     read = _follow.follow_reader()
     held = needs.reused(needs.read_held_prs)
-    DevOrgTop(world_from({}), refresh=lambda: live(read, held=held)).run()
+    repo = hub_repo.hub_repository()
+
+    def release(number: int) -> bool:
+        # Read the board again next, so the released row leaves the screen (issue #1440).
+        done = needs.release_hold(number, repo)
+        held.forget()
+        return done
+
+    DevOrgTop(world_from({}), refresh=lambda: live(read, held=held), repo=repo, release=release).run()
     return 0

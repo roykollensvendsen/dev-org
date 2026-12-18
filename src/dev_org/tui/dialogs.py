@@ -179,6 +179,8 @@ DEMO_ONLY_KEYS = [
     ("x / u", "on places: simulate a place going down / coming back"),
     ("+ / -", "speed the made-up clock up or down"),
 ]
+#: The real view's key that releases a held pull request (issue #1440).
+RELEASE_HELP = ("a", "on needs you: release a held pull request for dev-org to merge (asks y/n)")
 DEMO_TITLE = "dev-org top · demo on made-up data"
 REAL_TITLE = "dev-org top · live data from dev-org"
 
@@ -194,7 +196,8 @@ class Help(ModalScreen):
 
     def rows(self) -> list[tuple[str, str]]:
         demo = [] if self.real else DEMO_ONLY_KEYS
-        return [*HELP_KEYS, *demo, ("q", "quit")]
+        real = [RELEASE_HELP] if self.real else []
+        return [*HELP_KEYS, *real, *demo, ("q", "quit")]
 
     def compose(self) -> ComposeResult:
         t = Text()
