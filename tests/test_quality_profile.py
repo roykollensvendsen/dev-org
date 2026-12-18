@@ -1,0 +1,142 @@
+"""Quality is measured by a language adapter and graded by a profile (issue #1686, ADR-DEV-040)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from typing import TYPE_CHECKING
+
+from dev_org.agents.protocol import FileFacts, FunctionFacts, LanguageAdapter
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.commands import quality as command
+from dev_org.core import quality, quality_profile
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
+
+BRANCHY = (
+    "def f(x, flag=False):\n"
+    + "".join(f"    if x == {i}:\n        return {i}\n" for i in range(12))
+    + "    return 0\n"
+)
+
+
+def _tree(root: Path) -> Path:
+    """A dev_org-like package: state, core.a (one complex function), cli importing core.a."""
+    (root / "state").mkdir(parents=True)
+    (root / "core").mkdir()
+    (root / "state" / "__init__.py").write_text("")
+    (root / "core" / "__init__.py").write_text("")
+    (root / "core" / "a.py").write_text("from dev_org.state import thing\n\n\n" + BRANCHY)
+    (root / "cli.py").write_text("from dev_org.core import a\n\n\nclass Port:\n    pass\n")
+    return root
+
+
+def test_the_python_adapter_keeps_today_s_numbers(tmp_path: Path) -> None:
+    root = _tree(tmp_path / "dev_org")
+    adapter = PythonAdapter()
+    assert isinstance(adapter, LanguageAdapter)
+    facts = adapter.read(root, root / "core" / "a.py")
+    (func,) = facts.functions or ()
+    assert (func.complexity, func.arguments, func.flag_arguments) == (13, 2, 1)
+    assert (func.lines, func.body_lines) == (26, 25)
+    assert facts.imports == ("state.thing",)
+    doc = quality.measure(root, adapter=adapter)
+    mods = {m["module"]: m for m in doc["modules"]}
+    assert (mods["core.a"]["cc_max"], mods["core.a"]["over_10"], mods["core.a"]["functions"]) == (13, 1, 1)
+    assert (mods["core.a"]["layer"], mods["state"]["layer"], mods["cli"]["layer"]) == (
+        "core",
+        "state",
+        "commands",
+    )
+    assert [row["layer"] for row in doc["layers"]] == ["state", "core", "commands"]
+    assert doc["system"]["grades"]["complexity"] == "E"
+
+
+def test_a_project_setting_changes_a_grade_without_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _tree(tmp_path / "src" / "dev_org")
+    monkeypatch.chdir(tmp_path)
+
+    def system() -> dict[str, object]:
+        args = argparse.Namespace(json=True, record=False, history=False)
+        assert command.quality_command(args) == 0
+        return dict(json.loads(capsys.readouterr().out)["system"])
+
+    before = system()
+    assert before["grades"]["complexity"] == "E"  # type: ignore[index]
+    settings = tmp_path / quality_profile.SETTINGS_FILE
+    settings.parent.mkdir()
+    settings.write_text('[quality]\nname = "lenient"\nversion = 2\n[quality.limits]\ncomplex = 20\n')
+    after = system()
+    assert after["grades"]["complexity"] == "A"  # type: ignore[index]
+    assert after["over_10"] == 0
+
+
+def test_the_profile_decides_which_grades_make_the_overall_grade(tmp_path: Path) -> None:
+    root = _tree(tmp_path / "dev_org")
+    only_size = quality_profile.from_table({"overall": ["size"]})
+    doc = quality.measure(root, adapter=PythonAdapter(), profile=only_size)
+    assert doc["system"]["grade"] == "A"
+    assert quality_profile.CLEAN.limits == {"big_file": 800, "long_function": 80, "complex": 10}
+
+
+def test_without_layers_the_levels_come_from_the_imports(tmp_path: Path) -> None:
+    root = tmp_path / "shop"
+    root.mkdir()
+    (root / "store.py").write_text("X = 1\n")
+    (root / "rules.py").write_text("from shop.store import X\n")
+    (root / "web.py").write_text("from shop import rules\nfrom shop.store import X\n")
+    doc = quality.measure(root, adapter=PythonAdapter())
+    layers = {m["module"]: m["layer"] for m in doc["modules"]}
+    assert layers == {"store": "level 0", "rules": "level 1", "web": "level 2"}
+    assert [(row["layer"], row["rank"]) for row in doc["layers"]] == [
+        ("level 0", 0),
+        ("level 1", 1),
+        ("level 2", 2),
+    ]
+    assert doc["system"]["upward_imports"] == 0
+    no_layers = quality_profile.from_table({"layers": {}})
+    dev_tree = quality.measure(_tree(tmp_path / "dev_org"), adapter=PythonAdapter(), profile=no_layers)
+    assert {m["module"]: m["layer"] for m in dev_tree["modules"]}["cli"] == "level 2"
+
+
+class _BlindAdapter:
+    """An adapter that reads file sizes only: no functions, no imports."""
+
+    name = "blind"
+
+    def files(self, root: Path) -> list[Path]:
+        return sorted(root.glob("*.txt"))
+
+    def read(self, root: Path, path: Path) -> FileFacts:
+        assert path.is_relative_to(root)
+        lines = path.read_text().count("\n")
+        return FileFacts(path=path.name, lines=lines, functions=None, classes=None, imports=None)
+
+
+def test_the_document_names_its_profile_and_leaves_the_unmeasured_null(tmp_path: Path) -> None:
+    (tmp_path / "a.txt").write_text("one\ntwo\n")
+    doc = quality.measure(tmp_path, adapter=_BlindAdapter())
+    assert doc["profile"] == {"name": "clean", "version": 1}
+    assert doc["adapter"] == "blind"
+    (mod,) = doc["modules"]
+    assert mod["lines"] == 2
+    assert (mod["cc_max"], mod["over_10"], mod["functions"], mod["upward_imports"]) == (
+        None,
+        None,
+        None,
+        None,
+    )
+    assert (mod["grades"]["complexity"], mod["grades"]["coupling"], mod["grades"]["size"]) == (
+        None,
+        None,
+        "A",
+    )
+    assert mod["grade"] == "A"
+    assert quality.worsenings(doc, doc) == []
+    unknown = FunctionFacts("f", 3, None, None, None, None)
+    assert unknown.complexity is None
