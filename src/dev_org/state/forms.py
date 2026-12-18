@@ -188,6 +188,11 @@ def waiting_on_ci_path(root: Path | str | None = None) -> Path:
     return _root(root) / "waiting-on-ci.json"
 
 
+def ci_hold_path(root: Path | str | None = None) -> Path:
+    """Which head commit of each CI-changing pull request was held or released (issue #1602)."""
+    return _root(root) / "ci-hold.json"
+
+
 def loop_stop_path(root: Path | str | None = None) -> Path:
     """A request to stop the loop; removed when the loop obeys.
 
@@ -297,6 +302,7 @@ __all__ = [
     "BRANCH_PREFIX",
     "TMUX_SESSION",
     "branch",
+    "ci_hold_path",
     "config_dir",
     "dir_size",
     "legacy_worktrees_dir",
