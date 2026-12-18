@@ -193,6 +193,19 @@ class ClassFacts:
 
 
 @dataclass(frozen=True)
+class Unit:
+    """One function or method for the job count (issue #1697): its name, lines, and the names it shares.
+
+    ``shares`` holds the fields, module variables and functions it uses, and
+    its own name, so two units that share one name belong together.
+    """
+
+    name: str
+    lines: int
+    shares: frozenset[str]
+
+
+@dataclass(frozen=True)
 class FileFacts:
     """The neutral facts of one source file; ``functions`` or ``imports`` None is not measured.
 
@@ -234,5 +247,6 @@ __all__ = [
     "LanguageAdapter",
     "ModelUnknownError",
     "SessionUsage",
+    "Unit",
     "attempt_mark",
 ]
