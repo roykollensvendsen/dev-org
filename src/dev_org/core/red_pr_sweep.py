@@ -1,0 +1,98 @@
+"""Hold every red delivery pull request for the CI hand-back, even after a restart (issue #1493).
+
+Issue #1485 handed a red draft back to its engine only when the loop that
+knew the draft saw it turn red. The loop restarts on every merged code
+change, so a draft red at that moment was never handed back: on 18 December
+PR #1474 and PR #1476 sat red until the supervisor closed them.
+
+The sweep runs on start and then once an hour. A source callable (wired by
+the caller over its gateway, ADR-DEV-012) answers the open delivery pull
+requests whose CI on the current head is red with nothing running, as
+``(issue, pr)`` pairs. Each one not already held is held in the register, so
+the loop's red-CI step (``core.ci_handback``) asks about it: one rerun
+first, then the log tail to the engine, then ``partial``.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT
+from dev_org.core.ready_on_ci_round import WAITING, WaitingDrafts
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+
+#: The event the sweep writes for each red pull request it holds.
+SWEPT_EVENT = "ci.red_swept"
+SWEEP_FAILED_EVENT = "ci.red_sweep_failed"
+
+#: How often the sweep looks, in seconds, after its first look on start.
+EVERY_S = 3600.0
+
+#: What the merge pass says about a red pull request, before and after its rerun.
+WAITING_RERUN = "red CI, waiting for its rerun"
+HANDED_BACK = "red CI, handed back"
+
+#: What the merge pass said before, and still says about a draft that is not red.
+LEFT_FOR_DELIVERY = "the draft advanced inside the stale bound and is left for its delivery"
+
+
+@dataclass
+class RedPrSweep:
+    """The loop's look at every red delivery pull request, on start and then every ``every_s``."""
+
+    source: Callable[[], Iterable[tuple[str, str]]]
+    emit: Callable[[str, dict[str, object]], None]
+    register: WaitingDrafts = WAITING
+    every_s: float = EVERY_S
+    clock: Callable[[], float] = time.monotonic
+    _last: float | None = field(default=None, init=False)
+
+    def __call__(self) -> list[tuple[str, str]]:
+        """Hold each red pull request not held yet; answer the ones held now."""
+        now = self.clock()
+        if self._last is not None and now - self._last < self.every_s:
+            return []
+        self._last = now
+        held_now: list[tuple[str, str]] = []
+        held = self.register.handback_issues()
+        try:
+            red = list(self.source())
+        except (RuntimeError, OSError) as error:  # a missing key or a down GitHub waits for the next look
+            self.emit(SWEEP_FAILED_EVENT, {"reason": str(error)})
+            return []
+        for issue, pr in red:
+            if str(issue) in held:
+                continue
+            self.register.hold_for_handback(str(issue), str(pr))
+            self.register.note_red(str(pr), WAITING_RERUN)
+            self.emit(SWEPT_EVENT, {"issue": str(issue), "pr": str(pr)})
+            held_now.append((str(issue), str(pr)))
+        return held_now
+
+
+def noting(
+    emit: Callable[[str, dict[str, object]], None], register: WaitingDrafts = WAITING
+) -> Callable[[str, dict[str, object]], None]:
+    """The red-CI step's trace, also noting where each red pull request stands for the merge pass."""
+
+    def _emit(event: str, payload: dict[str, object]) -> None:
+        pr = str(payload.get("pr") or "")
+        if pr and event == RERUN_EVENT:
+            register.note_red(pr, WAITING_RERUN)
+        elif pr and event == FAILED_AGAIN_EVENT:
+            register.note_red(pr, HANDED_BACK)
+        emit(event, payload)
+
+    return _emit
+
+
+def left_reason(pr: str, register: WaitingDrafts = WAITING) -> str:
+    """The merge pass's reason for leaving a draft that advanced inside the stale bound."""
+    return register.red_note(pr) or LEFT_FOR_DELIVERY
+
+
+__all__ = ["HANDED_BACK", "SWEPT_EVENT", "WAITING_RERUN", "RedPrSweep", "left_reason", "noting"]

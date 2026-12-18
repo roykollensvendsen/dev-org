@@ -18,9 +18,16 @@ from dev_org.core.delivery import DeliveryError
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
+from dev_org.core.red_pr_sweep import RedPrSweep, noting
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.github_ci_handback import give_up_on, main_failures_on, red_run_source, rerun_on
+from dev_org.gateway.github_ci_handback import (
+    give_up_on,
+    main_failures_on,
+    red_prs_on,
+    red_run_source,
+    rerun_on,
+)
 from dev_org.gateway.github_sent_back import sent_back_source
 from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.state import forms
@@ -294,8 +301,12 @@ def work(args: argparse.Namespace) -> int:
         measure_delivery=service._delivery_work_measure(args.repo),
         tmux_tick=service._tmux_tick,
         # Drafts waiting on CI turn ready on green before the merge step (issue #1264).
+        # A red delivery PR is held for the CI hand-back on start and hourly (issue #1493).
         merge_pass=ready_on_ci_round.with_ready_on_ci(
-            service._loop_merge_pass(args.repo), lambda: _pr_gateway(args.repo), on_event
+            service._loop_merge_pass(args.repo),
+            lambda: _pr_gateway(args.repo),
+            on_event,
+            sweep=RedPrSweep(red_prs_on(lambda: _groom_board(args.repo)), on_event),
         ),
         # The flow watch runs beside the blockage check each cycle and reports a
         # falling merge rate on the trace (t-GH-1147).
@@ -355,7 +366,7 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
         give_up=releasing(give_up_on(board), ready_on_ci_round.WAITING.release_handback),
         rerun=rerun_on(board),
         main_failures=main_failures_on(board),
-        emit=loop.on_event,
+        emit=noting(loop.on_event),
     )
     loop.review_retry = ReviewRetry(source=review_or_ci(sent_back_source(board), red_ci))
 

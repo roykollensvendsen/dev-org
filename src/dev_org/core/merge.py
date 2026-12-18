@@ -57,6 +57,7 @@ from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.core.merge_pass import StallWatch, retry_superseded
 from dev_org.core.merge_service import ArmEvery, handed_text
+from dev_org.core.red_pr_sweep import left_reason
 from dev_org.core.review_facts import review_summary
 from dev_org.core.stale_review import STALE_REASON
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
@@ -1289,11 +1290,7 @@ class MergeService(ArmEvery):
                     pr.number,
                 )
             if not self._is_stale_for_release(pr):
-                return MergeDecision(
-                    "skip",
-                    "the draft advanced inside the stale bound and is left for its delivery",
-                    pr.number,
-                )
+                return MergeDecision("skip", left_reason(pr.number), pr.number)  # red says so (#1493)
             return MergeDecision(
                 "release",
                 "a stale partial PR is never armed; its work is tagged and the issue released for a re-pick",
