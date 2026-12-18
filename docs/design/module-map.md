@@ -405,6 +405,17 @@ Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
   line to `quality-history.jsonl` in the state folder, once per commit;
   `--history` prints that file as a JSON list, oldest first.
 
+The quality ratchet (issue #1651, acceptance A87) holds every module to its
+own numbers on the main a branch started from. `tests/test_quality_ratchet.py`
+measures `src/dev_org` on the checkout and at the merge-base with `main`
+with the same `dev_org.core.quality.measure`, and fails when a module's
+`over_10`, `over_20`, `files_over_800`, `upward_imports` or `in_cycle`
+rose. The message names the module, the measure, and the old and new value,
+as in `module core.a: over_10 rose from 0 to 1`. A new module sets its own
+bar, and an improvement is the next branch's bar; no record file is shared
+between branches, as for the complexity ratchet (ADR-DEV-035). The test runs
+in the normal suite, so CI refuses a worsening with no job of its own.
+
 ## Who looks after a module
 
 A module's `module.toml` may carry a `[maintainers]` table (issue #1458):
