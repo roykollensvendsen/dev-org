@@ -96,6 +96,8 @@ class Profile:
     limits: dict[str, int] = field(default_factory=lambda: dict(_CLEAN_LIMITS))
     cuts: dict[str, tuple[float, ...]] = field(default_factory=lambda: dict(_CLEAN_CUTS))
     overall: tuple[str, ...] = ("complexity", "coupling", "coverage", "size")
+    #: How many cleanup issues from the quality measurement may be open at once.
+    cleanup_limit: int = 2
 
     def has_layers(self) -> bool:
         """True when the profile names any layer at all."""
@@ -125,6 +127,8 @@ def from_table(table: dict[str, Any], base: Profile = CLEAN) -> Profile:
     """
     changes: dict[str, Any] = {k: table[k] for k in ("name", "version", "default_layer") if k in table}
     changes |= {k: tuple(table[k]) for k in ("split", "overall") if k in table}
+    if "cleanup_limit" in table:
+        changes["cleanup_limit"] = int(table["cleanup_limit"])
     if "layers" in table:
         changes["ranks"] = {str(k): int(v) for k, v in dict(table["layers"]).items()}
         changes["members"] = {}
