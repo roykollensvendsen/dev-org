@@ -116,15 +116,20 @@ class Base(Screen):
         t.append(f" {up} of {up} hubs up  ", style="grey70")
         t.append("✓", style=f"bold {GREEN}")
         t.append(" GitHub  ", style="grey70")
-        run = len(self.app.world.sessions)
+        # Before the first read has finished a count is unknown, never 0 (issue #1566).
+        read = getattr(self.app, "read_done", True)
+
+        def count(n: int) -> str:
+            return str(n) if read else "…"
+
         t.append_text(mk("running", False))
-        t.append(f"{run} ", style="bold")
+        t.append(f"{count(len(world.sessions))} ", style="bold")
         t.append_text(mk("needs you", False))
-        t.append(f"{len(self.app.world.needs)} ", style="bold")
+        t.append(f"{count(len(world.needs))} ", style="bold")
         t.append_text(mk("moving", False))
-        t.append(f"{sum(1 for m in world.moves if m.step < 4)} ", style="bold")
+        t.append(f"{count(sum(1 for m in world.moves if m.step < 4))} ", style="bold")
         t.append_text(mk("done", False))
-        t.append(f"{sum(h.merged for h in world.hubs)} merged today  ", style="bold")
+        t.append(f"{count(sum(h.merged for h in world.hubs))} merged today  ", style="bold")
         for p in down:
             t.append(f"⚠ {p} down", style=f"bold {AMBER}")
         return t
