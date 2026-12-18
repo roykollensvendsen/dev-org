@@ -150,6 +150,7 @@ class QualityTab(Vertical, can_focus=True):
         self.open_layers: frozenset[str] = frozenset()
         self.keys: list[str] = []
         self.reading = False
+        self.why = ""
 
     def compose(self) -> ComposeResult:
         """A title, the tree, and the line naming the bottleneck."""
@@ -190,10 +191,14 @@ class QualityTab(Vertical, can_focus=True):
         self.keys = [key for key, _ in rows]
         if here in self.keys:
             table.move_cursor(row=self.keys.index(here))
-        why = quality_rows.bottleneck(self.doc)
-        self.query_one("#quality_why", Static).update(
-            why or "No quality document: run dev-org quality from a dev-org checkout."
+        why = (
+            quality_rows.bottleneck(self.doc)
+            or "No quality document: run dev-org quality from a dev-org checkout."
         )
+        if why != self.why:
+            # Folding a layer keeps the line; updating it anyway costs a layout pass per Enter.
+            self.why = why
+            self.query_one("#quality_why", Static).update(why)
 
     @on(DataTable.RowSelected, "#quality_t")
     def _fold(self, event: DataTable.RowSelected) -> None:
