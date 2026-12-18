@@ -9,12 +9,15 @@ the parent's criteria, and the pull request then keeps the parent open.
 
 from __future__ import annotations
 
+import ast
+import pathlib
 import re
+import tomllib
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
     from dev_org.core.delivery.engine_report import EngineReport
     from dev_org.core.lifecycle import AttemptOutcome
@@ -64,7 +67,7 @@ def followup_body(*, number: str, sentences: Sequence[str], criteria: Sequence[s
         [
             "## Why",
             "",
-            f"The delivery of issue #{number} built its feature, but its report says it is not wired in:",
+            f"The delivery of issue #{number} built its feature, but its report or diff shows it is unwired:",
             "",
             *said,
             "",
@@ -87,17 +90,21 @@ def file_unwired_followup(
     *,
     external_id: str,
     title: str,
-    report: EngineReport | None,
+    report: EngineReport | tuple[EngineReport | None, Sequence[str]] | None,
     outcome: AttemptOutcome,
 ) -> tuple[str, dict[str, object]] | None:
-    """File the follow-up when a complete delivery says it is not wired in.
+    """File the follow-up when a complete delivery says, or shows, it is not wired in.
 
-    Returns the follow-up's number and the ``delivery.unwired_followup``
-    record for the caller to write, or None when nothing was filed: the
-    report says nothing of the kind, the delivery is a draft that keeps its
-    issue open anyway, or the gateway cannot create issues.
+    ``report`` is the engine's report, or that report paired with sentences
+    dev-org wrote itself from the diff, such as a new module nothing imports
+    (issue #1532). Returns the follow-up's number and the
+    ``delivery.unwired_followup`` record for the caller to write, or None
+    when nothing was filed: neither the report nor the diff shows an
+    unwired feature, the delivery is a draft that keeps its issue open
+    anyway, or the gateway cannot create issues.
     """
-    sentences = unwired_sentences(report)
+    engine, found = report if isinstance(report, tuple) else (report, ())
+    sentences = (*unwired_sentences(engine), *found)
     if not sentences or not outcome.complete or not isinstance(gateway, IssueFiler):
         return None
     number = external_id.removeprefix("GH-").removeprefix("#")
@@ -120,6 +127,97 @@ def file_unwired_followup(
     return followup, record
 
 
+def _dotted(path: str) -> str | None:
+    """The dotted name of a source file under ``src/``, or None for anything else."""
+    if not path.startswith("src/dev_org/") or not path.endswith(".py"):
+        return None
+    parts = pathlib.PurePosixPath(path).parts
+    names = [*parts[1:-1], parts[-1].removesuffix(".py")]
+    return ".".join(names[:-1] if names[-1] == "__init__" else names)
+
+
+def _is_test(path: pathlib.PurePath) -> bool:
+    """Whether a source file is a test, which never counts as wiring a module in."""
+    return path.name.startswith("test_") or "tests" in path.parts or path.name == "conftest.py"
+
+
+def _imported_names(tree: ast.AST, package: str) -> set[str]:
+    """Every module name a file imports, at load or inside a function, with relative names resolved."""
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                anchor = package.split(".")[: max(len(package.split(".")) - node.level + 1, 0)]
+                base = ".".join([*anchor, *([base] if base else [])])
+            found.add(base)
+            found.update(f"{base}.{alias.name}" for alias in node.names)
+        elif isinstance(node, ast.Constant) and str(node.value).startswith("dev_org."):
+            found.add(str(node.value))  # importlib.import_module("dev_org.x")
+    return found
+
+
+def _provided(root: pathlib.Path) -> set[str]:
+    """The module names every ``module.toml`` under ``src/dev_org`` lists as provided."""
+    names: set[str] = set()
+    for toml in (root / "src" / "dev_org").rglob("module.toml"):
+        try:
+            data = tomllib.loads(toml.read_text(encoding="utf-8"))
+        except OSError, tomllib.TOMLDecodeError:
+            continue
+        for item in data.get("module", {}).get("provides", []):
+            names.update(str(name) for name in item.get("names", []))
+    return names
+
+
+def unimported_modules(
+    root: pathlib.Path, added: Iterable[str], expected: Iterable[str] = ()
+) -> tuple[str, ...]:
+    """The added modules under ``src/dev_org`` that no non-test source module imports (issue #1532).
+
+    ``root`` is the delivery's working tree, ``added`` the paths the branch
+    adds, ``expected`` the issue's expected files. An added module the
+    expected files name as an entry point (a command under
+    ``src/dev_org/commands/``, or one a ``module.toml`` provides) is not reported.
+    """
+    candidates = {
+        path: name for path in added if not _is_test(pathlib.PurePosixPath(path)) and (name := _dotted(path))
+    }
+    if not candidates:
+        return ()
+    named = {name.strip() for name in expected}
+    provided = _provided(root)
+    imported: set[str] = set()
+    for source in (root / "src" / "dev_org").rglob("*.py"):
+        relative = source.relative_to(root).as_posix()
+        if _is_test(source.relative_to(root)):
+            continue
+        try:
+            tree = ast.parse(source.read_text(encoding="utf-8"))
+        except OSError, SyntaxError, ValueError:
+            continue
+        own = _dotted(relative) or ""
+        package = own if source.name == "__init__.py" else own.rpartition(".")[0]
+        imported.update(_imported_names(tree, package) - {own})
+    # Importing ``a.b.c`` loads the packages ``a.b`` and ``a`` too.
+    imported |= {name.rsplit(".", depth)[0] for name in imported for depth in range(1, name.count(".") + 1)}
+    unwired = []
+    for path, name in sorted(candidates.items()):
+        entry = path.startswith("src/dev_org/commands/") or name in provided
+        if name in imported or (entry and path in named):
+            continue
+        unwired.append(path)
+    return tuple(unwired)
+
+
+def unimported_sentences(paths: Iterable[str]) -> tuple[str, ...]:
+    """One sentence per added module nothing imports, in the words the follow-up quotes."""
+    said = "is not imported by any other source module, so nothing calls it."
+    return tuple(f"The new module {path} {said}" for path in paths)
+
+
 def wired_in_line(*, number: str, followup: str) -> str:
     """The last lines of a body whose feature is not yet wired in: the parent stays open."""
     return (
@@ -134,6 +232,8 @@ __all__ = [
     "file_unwired_followup",
     "followup_body",
     "followup_title",
+    "unimported_modules",
+    "unimported_sentences",
     "unwired_sentences",
     "wired_in_line",
 ]
