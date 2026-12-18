@@ -1,0 +1,148 @@
+"""Backlog refill: keep a stock of free ready issues for the delivery lanes.
+
+Issue #1520: lanes stood free because few ready issues were takeable. The
+rule is just-in-time breakdown with a buffer. When the free ready issues
+number fewer than twice the lanes, the next slices from the open epics are
+filed, in priority order, skipping any slice whose expected files collide
+with work in flight, an open pull request, or another free ready issue.
+Among slices of equal priority, the one touching the most-contended file
+comes first, because splitting it frees the most later work.
+
+The core only decides *which* slices to file. Where candidates come from
+and how an issue is created are the caller's callables (ADR-DEV-012).
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field
+
+from dev_org.core.board import BoardIssue, expected_files
+
+#: How many free ready issues the stock holds per lane.
+STOCK_PER_LANE = 2
+READY_LABEL = "ready"
+REFILL_EVENT = "backlog.refilled"
+
+Emit = Callable[[str, dict[str, object]], None]
+FileIssue = Callable[["Candidate"], str]
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """One slice an open epic could be broken into next."""
+
+    epic: str
+    title: str
+    body: str
+    priority: int = 9
+
+    @property
+    def files(self) -> frozenset[str]:
+        """The files the slice's ``## Expected files`` list names."""
+        return expected_files(self.body)
+
+
+@dataclass(frozen=True)
+class RefillPlan:
+    """What one refill decided: the slices to file and the ones passed over."""
+
+    target: int
+    free: int
+    chosen: tuple[Candidate, ...] = ()
+    passed_over: tuple[tuple[Candidate, str], ...] = field(default=())
+
+
+def _waits(issue: BoardIssue) -> bool:
+    return any(state == "open" for state in issue.dependencies.values())
+
+
+def free_ready(issues: Iterable[BoardIssue], in_flight_files: Iterable[str]) -> list[BoardIssue]:
+    """Ready issues with no open PR, no unmet dependency, and files clear of work in flight."""
+    busy = frozenset(in_flight_files)
+    return [
+        issue
+        for issue in issues
+        if READY_LABEL in issue.labels
+        and not issue.has_open_pr
+        and not _waits(issue)
+        and not (expected_files(issue.body) & busy)
+    ]
+
+
+def contention(issues: Iterable[BoardIssue], pr_files: Iterable[Iterable[str]] = ()) -> Counter[str]:
+    """How many open issues and open pull requests name each file."""
+    counts: Counter[str] = Counter()
+    for issue in issues:
+        counts.update(expected_files(issue.body))
+    for files in pr_files:
+        counts.update(frozenset(files))
+    return counts
+
+
+def _order(candidates: Sequence[Candidate], counts: Counter[str]) -> list[Candidate]:
+    def key(pair: tuple[int, Candidate]) -> tuple[int, int, int]:
+        index, candidate = pair
+        hottest = max((counts[name] for name in candidate.files), default=0)
+        return (candidate.priority, -hottest, index)
+
+    return [candidate for _, candidate in sorted(enumerate(candidates), key=key)]
+
+
+def plan_refill(
+    issues: Sequence[BoardIssue],
+    candidates: Sequence[Candidate],
+    *,
+    lanes: int,
+    in_flight_files: Iterable[str] = (),
+    pr_files: Sequence[Iterable[str]] = (),
+) -> RefillPlan:
+    """Choose the slices that bring the free ready stock up to twice the lanes."""
+    busy = frozenset(in_flight_files)
+    free = free_ready(issues, busy)
+    target = STOCK_PER_LANE * lanes
+    if len(free) >= target:
+        return RefillPlan(target=target, free=len(free))
+    prs = frozenset().union(*(frozenset(files) for files in pr_files))
+    taken: set[str] = set().union(*(expected_files(issue.body) for issue in free))
+    chosen: list[Candidate] = []
+    passed: list[tuple[Candidate, str]] = []
+    for candidate in _order(candidates, contention(issues, pr_files)):
+        if len(free) + len(chosen) >= target:
+            break
+        files = candidate.files
+        if files & busy:
+            passed.append((candidate, "its files overlap a delivery in flight"))
+        elif files & prs:
+            passed.append((candidate, "its files overlap an open pull request"))
+        elif files & taken:
+            passed.append((candidate, "its files overlap another free ready issue"))
+        else:
+            chosen.append(candidate)
+            taken |= files
+    return RefillPlan(target=target, free=len(free), chosen=tuple(chosen), passed_over=tuple(passed))
+
+
+def refill(plan: RefillPlan, file_issue: FileIssue, emit: Emit) -> list[str]:
+    """File a plan's slices and write one ``backlog.refilled`` event; return the new numbers.
+
+    ``file_issue`` creates the slice as a ``ready`` issue; the caller checks
+    it with ``dev-org ready-check`` before labelling it.
+    """
+    if not plan.chosen and not plan.passed_over:
+        return []
+    filed = [file_issue(candidate) for candidate in plan.chosen]
+    emit(
+        REFILL_EVENT,
+        {
+            "target": plan.target,
+            "free": plan.free,
+            "filed": [
+                {"external_id": number, "epic": c.epic, "title": c.title}
+                for number, c in zip(filed, plan.chosen, strict=True)
+            ],
+            "passed_over": [{"epic": c.epic, "title": c.title, "why": why} for c, why in plan.passed_over],
+        },
+    )
+    return filed
