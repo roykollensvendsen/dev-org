@@ -32,7 +32,13 @@ def _queue(merged: list[int]):  # type: ignore[no-untyped-def]
     return run_once
 
 
-def _pass(snaps, minute, path, events, merged):  # type: ignore[no-untyped-def]
+def _pass(
+    snaps: list[dict[str, object]],
+    minute: int,
+    path: Path,
+    events: list[tuple[str, dict[str, object]]],
+    merged: list[int],
+) -> None:
     """One pass at ``minute``: relief, the queue, then the watch on the queue's own order."""
 
     def record(event: str, payload: dict[str, object]) -> None:
