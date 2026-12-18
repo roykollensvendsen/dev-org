@@ -1,0 +1,227 @@
+"""The Quality tab's rows, drawn from one quality document (issue #1668).
+
+Pure functions, no widget: the tree of the whole system, its layers worst
+first, and a layer's modules when it is folded out, as the approved demo
+``docs/design/tui-demo/quality_demo.py`` draws its Summary view. The document
+is the one ``dev-org quality --json`` prints from ``dev_org.core.quality``.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from rich.console import Group
+from rich.table import Table
+from rich.text import Text
+
+GRADE_COLOUR = {"A": "green", "B": "green", "C": "yellow", "D": "dark_orange", "E": "red"}
+#: The grade dimensions, in the order a tie between equal grades is broken.
+DIMENSIONS = ("coupling", "complexity", "size", "coverage")
+#: The columns, left to right, with their widths, as in the demo's Summary.
+COLUMNS = (
+    ("system / layer / module", 30),
+    ("", 3),
+    ("complexity", 25),
+    ("coupling", 17),
+    ("coverage", 9),
+    ("size", 24),
+)
+#: What each column means, by its header; '?' lists them left to right.
+COLUMN_HELP = (
+    (
+        "system / layer / module",
+        "the whole system at the top, its layers under it; Enter on a layer folds its modules out",
+    ),
+    ("grade", "the mean of the column grades, A best and E worst"),
+    (
+        "complexity",
+        "grade, then the share of functions with CC over 10 (CC>10), and the highest CC of one function",
+    ),
+    (
+        "coupling",
+        "grade, then imports that point up the layers (up), and modules caught in an import cycle (cyc)",
+    ),
+    ("coverage", "grade, then the share of lines and branches the tests run; blank when not measured"),
+    ("size", "grade, then lines of code, and how many files are over 800 lines (big)"),
+)
+WORDS = (
+    (
+        "CC",
+        ("cyclomatic complexity: the paths through a function, 1 plus one per if, elif, for,\n"
+        "while, except, and/or, case; over 10 is hard to test"),
+    ),
+    ("▸ ▾", "a closed or open layer; Enter folds its modules out or in"),
+)
+
+Row = tuple[str, list[Text]]
+#: What a cell shows when nothing was measured.
+DASH = "\u2013"
+#: Coverage from here is green, from WARN_COVERAGE yellow, below it red.
+GOOD_COVERAGE, WARN_COVERAGE = 80, 70
+#: A function this complex is shown red.
+RED_CC = 20
+THOUSAND = 1000
+
+
+def grade(letter: str | None) -> Text:
+    """A grade as a coloured bold letter on the plain background; a dash when not measured."""
+    if not letter:
+        return Text(DASH, style="dim")
+    return Text(f"{letter} ", style=f"bold {GRADE_COLOUR.get(letter, '')}")
+
+
+def _k(n: int) -> str:
+    return f"{n / THOUSAND:.1f}k" if n >= THOUSAND else str(n)
+
+
+def _share(record: dict[str, Any]) -> float:
+    return 100 * int(record.get("over_10", 0)) / max(int(record.get("functions", 0)), 1)
+
+
+def _graded(name: Text, record: dict[str, Any], cycles: int) -> list[Text]:
+    grades = record.get("grades", {})
+    cov = record.get("coverage")
+    big = int(record.get("files_over_800", 0))
+    return [
+        name,
+        grade(record.get("grade")),
+        Text.assemble(
+            grade(grades.get("complexity")), f" {_share(record):4.1f}% CC>10, max {record.get('cc_max', 0)}"
+        ),
+        Text.assemble(grade(grades.get("coupling")), f" {record.get('upward_imports', 0)} up, {cycles} cyc"),
+        Text.assemble(grade(grades.get("coverage")), "" if cov is None else f" {float(cov):.0f}%"),
+        Text.assemble(
+            grade(grades.get("size")),
+            f" {_k(int(record.get('lines', 0)))} lines" + (f", {big} big" if big else ""),
+        ),
+    ]
+
+
+def _coverage_cell(cov: float | None) -> Text:
+    if cov is None:
+        return Text(f"  {DASH}", style="dim")
+    colour = "green" if cov >= GOOD_COVERAGE else "yellow" if cov >= WARN_COVERAGE else "red"
+    return Text(f"  {cov:.0f}%", style=colour)
+
+
+def _module(stem: str, record: dict[str, Any]) -> list[Text]:
+    over, top, up = int(record["over_10"]), int(record["cc_max"]), int(record["upward_imports"])
+    big = int(record.get("files_over_800", 0))
+    return [
+        Text.assemble((stem, "dim"), str(record["module"])[:22]),
+        Text(""),
+        Text.assemble(
+            (f"  {over}", "yellow" if over else "dim"),
+            " CC>10, max ",
+            (str(top), "red" if top > RED_CC else ""),
+        ),
+        Text.assemble(
+            (f"  {up}", "red" if up else "dim"), " up", (", cycle", "red") if record.get("in_cycle") else ""
+        ),
+        _coverage_cell(record.get("coverage")),
+        Text(f"  {_k(int(record['lines']))} lines" + (f", {big} big" if big else "")),
+    ]
+
+
+def worst_first(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """The layers, the worst grade first and the larger first among equals."""
+    layers = list(doc.get("layers", []))
+    return sorted(layers, key=lambda x: ("ABCDE".find(str(x.get("grade"))), x.get("lines", 0)), reverse=True)
+
+
+def tree(doc: dict[str, Any], open_layers: frozenset[str] = frozenset()) -> list[Row]:
+    """(key, cells) per row: the whole system, each layer, and each open layer's modules."""
+    if not doc.get("system"):
+        return []
+    s = doc["system"]
+    out: list[Row] = [
+        ("system", _graded(Text("● whole system", style="bold"), s, int(s.get("modules_in_cycles", 0))))
+    ]
+    layers = worst_first(doc)
+    for i, layer in enumerate(layers):
+        name, last = str(layer["layer"]), i == len(layers) - 1
+        is_open = name in open_layers
+        branch = ("└─ " if last else "├─ ") + ("▾ " if is_open else "▸ ")
+        out.append(
+            (
+                name,
+                _graded(Text.assemble((branch, "dim"), name), layer, int(layer.get("modules_in_cycles", 0))),
+            )
+        )
+        if not is_open:
+            continue
+        mods = sorted(
+            (m for m in doc.get("modules", []) if m.get("layer") == name),
+            key=lambda m: (-m["over_10"], -m["cc_max"], -m["lines"]),
+        )
+        stem = "   " if last else "│  "
+        for j, mod in enumerate(mods):
+            twig = "└─ " if j == len(mods) - 1 else "├─ "
+            out.append((f"{name}/{mod['module']}", _module(stem + twig, mod)))
+    return out
+
+
+def _pct(value: object) -> str:
+    return "not measured" if value is None else f"{float(str(value)):.0f}%"
+
+
+def bottleneck(doc: dict[str, Any]) -> str:
+    """The one line under the table: the system's grade and its worst dimension, in Rich markup."""
+    s = doc.get("system")
+    if not s:
+        return ""
+    grades = s.get("grades", {})
+    dims = sorted(
+        (d for d in DIMENSIONS if grades.get(d)),
+        key=lambda d: (-"ABCDE".index(grades[d]), DIMENSIONS.index(d)),
+    )
+    if not dims:
+        return f" [b]System {s.get('grade', '?')}[/b]  ·  [dim]? explains[/dim]"
+    worst = dims[0]
+    why = {
+        "coupling": f"{s.get('upward_imports', 0)} imports point up the layers",
+        "complexity": f"{s.get('over_10', 0)} functions with CC > 10",
+        "size": f"{s.get('files_over_800', 0)} files over 800 lines",
+        "coverage": f"the tests run {_pct(s.get('coverage'))}",
+    }[worst]
+    colour = GRADE_COLOUR[grades[worst]]
+    return (
+        f" [b]System {s.get('grade', '?')}[/b]  ·  bottleneck [{colour}][b]{worst} {grades[worst]}[/b]: "
+        f"{why}[/{colour}]  ·  [dim]? explains[/dim]"
+    )
+
+
+def _kv(title: str, rows: tuple[tuple[str, str], ...]) -> Table:
+    table = Table(
+        box=None, show_header=False, padding=(0, 2, 0, 1), title=f"[b]{title}[/b]", title_justify="left"
+    )
+    table.add_column(style="bold", no_wrap=True)
+    table.add_column()
+    for row in rows:
+        table.add_row(*row)
+    return table
+
+
+def explain(doc: dict[str, Any]) -> Group:
+    """What '?' shows: the columns left to right, the words, and where the system stands."""
+    grades = Table(
+        box=None, padding=(0, 2, 0, 1), title="[b]What the grades measure[/b]", title_justify="left"
+    )
+    grades.add_column("", style="bold", no_wrap=True)
+    grades.add_column("measures")
+    grades.add_column("A", style="green", no_wrap=True)
+    grades.add_column("E", style="red", no_wrap=True)
+    grades.add_row("complexity", "share of functions with CC > 10", "≤ 2%", "> 12%")
+    grades.add_row("coupling", "imports up the layers, plus modules in a cycle", "none", "> 10")
+    grades.add_row("coverage", "lines and branches the tests run", "≥ 90%", "< 60%")
+    grades.add_row("size", "share of lines in files over 800 lines", "none", "≥ 50%")
+    where = Text.from_markup(bottleneck(doc) or " Not measured yet.")
+    return Group(
+        _kv("The columns, left to right", COLUMN_HELP),
+        Text(""),
+        grades,
+        Text(""),
+        _kv("Words", WORDS),
+        Text(""),
+        where,
+    )
