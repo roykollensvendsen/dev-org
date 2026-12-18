@@ -155,6 +155,10 @@ def tree(doc: dict[str, Any], open_layers: frozenset[str] = frozenset()) -> list
         )
         if is_open:
             out.extend(_module_rows(doc, name, "   " if last else "│  "))
+    for _, cells in out:
+        for cell in cells:
+            # One line per cell: the table skips wrapping, which halves the cost of drawing the tab.
+            cell.no_wrap, cell.overflow = True, "crop"
     return out
 
 
