@@ -114,6 +114,86 @@ def test_a_stop_seconds_after_the_start_with_no_commit_is_told_to_continue(tmp_p
     assert _stop(guard) == {}  # told once and nothing moved: it may end
 
 
+def test_a_repeated_stop_well_under_the_time_is_sent_on_a_bounded_number_of_times(tmp_path: Path) -> None:
+    # Issue #1639: an attempt stopped twice with no commit at 8 of 22 minutes and ended a draft.
+    heads = _Heads()
+    guard = StopGuard(
+        workspace=str(tmp_path),
+        criteria=criteria_numbers(MANDATE),
+        deadline=time.monotonic() + 14 * 60,
+        head=heads,
+        budget_s=22 * 60,
+    )
+    decisions = [_stop(guard).get("decision") for _ in range(5)]
+    assert decisions == ["block", "block", "block", "block", None]  # once, then three repeats
+    heads.commit()
+    assert _stop(guard)["decision"] == "block"  # a new commit starts the count again
+
+
+def test_a_repeated_stop_past_half_the_time_is_allowed(tmp_path: Path) -> None:
+    heads = _Heads()
+    guard = StopGuard(
+        workspace=str(tmp_path),
+        criteria=criteria_numbers(MANDATE),
+        deadline=time.monotonic() + 10 * 60,
+        head=heads,
+        budget_s=22 * 60,
+    )
+    assert _stop(guard)["decision"] == "block"
+    assert _stop(guard) == {}
+
+
+class _StopsTwiceClient:
+    """A session that stops twice with nothing to commit and proves its criteria only when sent on again."""
+
+    workspace: ClassVar[str] = ""
+    stops: ClassVar[list[dict[str, object]]] = []
+
+    def __init__(self, options: object) -> None:
+        self.options = options
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+    async def query(self, prompt: str) -> None:
+        del prompt
+
+    async def receive_response(self) -> AsyncIterator[object]:
+        stop = cast("Any", self.options).hooks["Stop"][0].hooks[0]
+        while True:
+            output = dict(await stop({"hook_event_name": "Stop"}, None, {"signal": None}))
+            self.stops.append(output)
+            if output.get("decision") != "block":
+                break
+            if len(self.stops) == 2:  # sent on a second time: it proves the existing work
+                folder = pathlib.Path(self.workspace) / ".devorg"
+                folder.mkdir(exist_ok=True)
+                (folder / "report.json").write_text(
+                    json.dumps({"criteria": {"1": "a::t", "2": "b::t", "3": "c::t"}})
+                )
+        nothing: list[object] = []
+        for message in nothing:
+            yield message
+
+
+def test_a_second_early_stop_with_no_commit_continues_instead_of_ending_as_a_draft(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    _StopsTwiceClient.workspace = str(tmp_path)
+    _StopsTwiceClient.stops.clear()
+    adapter = ClaudeCodeAdapter(client_factory=_StopsTwiceClient)
+    task = Task(
+        id="t-GH-1", organization_id="o", project_id="p", external_id="GH-1", title="T", priority="P2"
+    )
+    adapter.deliver_issue(task, Attempt(id="a-1", task_id="t-GH-1"), MANDATE, "1320s", str(tmp_path))
+    assert [stop.get("decision") for stop in _StopsTwiceClient.stops] == ["block", "block", None]
+    assert "no new commit" in str(_StopsTwiceClient.stops[1]["reason"])
+    report = json.loads((tmp_path / ".devorg" / "report.json").read_text())
+    assert sorted(report["criteria"]) == ["1", "2", "3"]  # proven, not a draft
+
+
 class _EarlyStopClient:
     """A session that tries to end at once and only proves its criteria when sent on."""
 
