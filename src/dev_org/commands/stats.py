@@ -15,6 +15,8 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, gh_auth, hub_repo, service
+from dev_org.settings import load_limits
+from dev_org.tui import stats_series
 
 if TYPE_CHECKING:
     import argparse
@@ -54,6 +56,36 @@ def read_merge_events(trace: Path, since: datetime) -> list[datetime]:
     return out
 
 
+def read_events(trace: Path, since: datetime) -> list[dict[str, object]]:
+    """The trace's events the Stats charts are drawn from, after ``since``."""
+    wanted = [f'"{kind}"'.encode() for kind in stats_series.WANTED]
+    out: list[dict[str, object]] = []
+    try:
+        handle = trace.open("rb")
+    except OSError:
+        return out
+    with handle:
+        for line in handle:
+            if not any(w in line[:80] for w in wanted):
+                continue
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            when = _when(str(record.get("occurred_at", ""))) if isinstance(record, dict) else None
+            if when is not None and when >= since and record.get("event_type") in stats_series.WANTED:
+                out.append(record)
+    return out
+
+
+def configured_lanes() -> int:
+    """The loop's ``[limits] running_at_once``, or 0 when the settings cannot be read."""
+    try:
+        return int(load_limits().running_at_once)
+    except ValueError:
+        return 0
+
+
 def read_pull_requests() -> list[dict[str, object]]:
     """The pull requests on GitHub with their merge times; empty when ``gh`` cannot answer."""
     repo = hub_repo.hub_repository()
@@ -69,11 +101,11 @@ def read_pull_requests() -> list[dict[str, object]]:
                 "-R",
                 repo,
                 "--state",
-                "merged",
+                "all",
                 "--limit",
                 "700",
                 "--json",
-                "number,mergedAt",
+                "number,createdAt,mergedAt,closedAt",
             ],
             repo=repo,
             timeout=60,
@@ -111,10 +143,12 @@ def stats_document(
     *,
     now: datetime,
     window: str,
+    recorded: stats_series.Recorded | None = None,
 ) -> dict[str, object]:
     """The per-hour series of one window as a ``dev-org.view.v1`` stats document."""
     hours = WINDOWS[window]
     start = window_start(now, hours)
+    prs = list(prs)
     times = [t for t in merge_times(trace_merges, prs) if start <= t <= now]
     body = {
         "window": window,
@@ -124,6 +158,7 @@ def stats_document(
             "per_hour": per_hour(times, start, hours),
             "at": [t.strftime("%Y-%m-%dT%H:%M:%SZ") for t in times],
         },
+        **stats_series.series(recorded or stats_series.Recorded([]), prs, start=start, hours=hours, now=now),
     }
     return cli_view.view_document("stats", read_at=now, body=body)
 
@@ -132,11 +167,13 @@ def read_stats_document(window: str, *, now: datetime | None = None) -> dict[str
     """The stats document of one window, read from the trace and GitHub, as ``--json`` prints it."""
     moment = now or datetime.now(UTC)
     since = window_start(moment, WINDOWS[window])
+    trace = service.CONFIG_DIR / "follow.jsonl"
     return stats_document(
-        read_merge_events(service.CONFIG_DIR / "follow.jsonl", since),
+        read_merge_events(trace, since),
         read_pull_requests(),
         now=moment,
         window=window,
+        recorded=stats_series.Recorded(read_events(trace, since - timedelta(days=1)), configured_lanes()),
     )
 
 
