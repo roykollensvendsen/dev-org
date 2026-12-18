@@ -289,3 +289,19 @@ def _wire_delivery_entry(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
     keys = tmp_path / "keys.env"
     keys.write_text("ENGY_API_KEY=sk-engy\n", encoding="utf-8")
     monkeypatch.setattr(settings, "KEYS_FILE", keys)
+
+
+def test_the_loop_notices_an_issue_that_keeps_running_to_its_time() -> None:
+    """Two attempts in a row near their 22 minutes (issue #1478's evidence) are seen."""
+    assert limits.keeps_running_to_time([1265, 1221], 1320)
+    assert not limits.keeps_running_to_time([1265], 1320)
+    assert not limits.keeps_running_to_time([1265, 300], 1320)
+    assert not limits.keeps_running_to_time([1265, 1221], 0)
+
+
+def test_an_issue_that_keeps_running_to_its_time_gets_more_time() -> None:
+    """The next attempt gets twice the time once the pattern is seen, and only then."""
+    base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
+    assert limits.attempt_time_for(base, [1265, 1221]) == 2 * 1320
+    assert limits.attempt_time_for(base, [1265, 400]) == 1320
+    assert limits.attempt_time_for(base, []) == 1320

@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
 #: The keys of the ``[limits]`` table, in the order the delivery page
 #: lists them. The value each parses to is a duration (seconds) or a count.
@@ -368,6 +368,35 @@ def lane_refusal(
         found = {"resource": places.short, "free": places.free, "places": places.count, "running": running}
         return "loop.no_place", {**named, **found}
     return None
+
+
+#: An attempt that used at least this share of its time ran to its time (issue #1478).
+RAN_TO_TIME_SHARE = 0.9
+#: How many attempts in a row must run to their time before the loop acts.
+RAN_TO_TIME_TIMES = 2
+#: How much more time the next attempt gets once the pattern is seen.
+MORE_TIME_FACTOR = 2
+
+
+def keeps_running_to_time(
+    durations_s: Sequence[int], budget_s: int, *, times: int = RAN_TO_TIME_TIMES
+) -> bool:
+    """Whether the last ``times`` attempts of one issue each ran to their time.
+
+    ``durations_s`` are the issue's attempt durations, oldest first. One late
+    attempt is chance; ``times`` in a row says the issue needs more time or a split.
+    """
+    if budget_s <= 0 or times <= 0 or len(durations_s) < times:
+        return False
+    return all(d >= budget_s * RAN_TO_TIME_SHARE for d in durations_s[-times:])
+
+
+def attempt_time_for(limits: Limits, durations_s: Sequence[int]) -> int:
+    """The time the issue's next attempt gets: more once it keeps running to its time."""
+    base = limits.attempt_time_s
+    if keeps_running_to_time(durations_s, base):
+        return base * MORE_TIME_FACTOR
+    return base
 
 
 def lanes_line(places: Places | None, running_at_once: int) -> str:
