@@ -11,7 +11,7 @@ import re
 from typing import TYPE_CHECKING
 
 from dev_org.commands.diagnose import read_trace
-from dev_org.core.flow_diagnosis import issue_durations
+from dev_org.core.flow_diagnosis import DEFAULT_BUDGET_S, issue_durations
 from dev_org.core.limits import Limits, attempt_time_for
 
 if TYPE_CHECKING:
@@ -23,7 +23,8 @@ def for_issue(limits: Limits, trace: Path, external_id: str) -> int:
     digits = re.sub(r"\D", "", external_id)
     if not digits:
         return limits.attempt_time_s
-    return attempt_time_for(limits, issue_durations(read_trace(trace), int(digits)))
+    durations = issue_durations(read_trace(trace), int(digits))
+    return attempt_time_for(limits, durations, judged_s=DEFAULT_BUDGET_S)
 
 
 __all__ = ["for_issue"]

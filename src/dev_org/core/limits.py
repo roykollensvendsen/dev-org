@@ -404,10 +404,17 @@ def keeps_running_to_time(
     return all(d >= budget_s * RAN_TO_TIME_SHARE for d in durations_s[-times:])
 
 
-def attempt_time_for(limits: Limits, durations_s: Sequence[int]) -> int:
-    """The time the issue's next attempt gets: more once it keeps running to its time."""
+def attempt_time_for(limits: Limits, durations_s: Sequence[int], *, judged_s: int = 0) -> int:
+    """The time the issue's next attempt gets: more once it keeps running to its time.
+
+    ``judged_s`` is the time the flow diagnosis judges an attempt against. When it
+    is shorter than the set time, lateness is judged against it, so an attempt the
+    diagnosis calls late is one the loop notices too (issue #1583: issue #1512 ran
+    1589 s and 1420 s, late by the diagnosis's 1320 s, unseen against a 30-minute time).
+    """
     base = limits.attempt_time_s
-    if keeps_running_to_time(durations_s, base):
+    mark = min(base, judged_s) if judged_s > 0 else base
+    if keeps_running_to_time(durations_s, mark):
         return base * MORE_TIME_FACTOR
     return base
 

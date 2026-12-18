@@ -361,6 +361,43 @@ def test_the_delivery_start_gives_an_issue_that_ran_past_its_time_more_time(tmp_
     assert attempt_time.for_issue(base, trace, "GH-1542") == 2 * 1320
 
 
+# -- issue #1583: late by the diagnosis, unseen against a 30-minute time ------
+
+
+def test_the_loop_notices_lateness_the_diagnosis_sees_under_a_longer_set_time() -> None:
+    """Issue #1512 ran 1589 s and 1420 s; late against 1320 s, not against 30 minutes."""
+    base = limits.parse_limits('[limits]\nattempt_time = "30m"\n')
+    assert limits.attempt_time_for(base, [1589, 1420]) == 1800
+    assert limits.attempt_time_for(base, [1589, 1420], judged_s=1320) == 2 * 1800
+    assert limits.attempt_time_for(base, [1589, 400], judged_s=1320) == 1800
+    assert limits.attempt_time_for(base, [1589, 1420], judged_s=3600) == 1800
+
+
+def test_the_delivery_start_gives_issue_1512_more_time_under_a_30_minute_time(tmp_path: pathlib.Path) -> None:
+    """The delivery start doubles a 30-minute time after attempts the diagnosis calls late."""
+    trace = tmp_path / "follow.jsonl"
+    lines = [
+        *_attempt_events(
+            1512,
+            "a-t-GH-1512-d61497eecbb1",
+            "2026-12-18T11:18:17+00:00",
+            "2026-12-18T11:44:46+00:00",
+            pr=True,
+        ),
+        *_attempt_events(
+            1512,
+            "a-t-GH-1512-b0e60ccac19d",
+            "2026-12-18T11:47:07+00:00",
+            "2026-12-18T12:10:47+00:00",
+            pr=True,
+        ),
+    ]
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    base = limits.parse_limits('[limits]\nattempt_time = "30m"\n')
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1512) == [1589, 1420]
+    assert attempt_time.for_issue(base, trace, "GH-1512") == 2 * 1800
+
+
 # -- issue #1479: lanes idle because each delivery claimed four cores ---------
 
 
