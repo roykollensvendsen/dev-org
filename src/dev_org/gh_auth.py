@@ -9,9 +9,23 @@ name the loop and the commands call it by, and the token a delivery's own
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+from dev_org import settings
 from dev_org.gateway import gh_run
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 __all__ = ["app_token", "gh_env", "git_token", "run_gh", "token_env"]
+
+
+def app_credentials() -> tuple[str | None, Path]:
+    """The GitHub App's id and key file from the operator's settings, read at each mint."""
+    return settings.read_key("GITHUB_APP_ID"), settings.PEM_FILE
+
+
+gh_run.use_credentials(app_credentials)
 
 app_token = gh_run.app_token
 gh_env = gh_run.gh_env
