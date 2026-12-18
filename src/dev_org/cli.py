@@ -55,6 +55,7 @@ from dev_org.commands import needs as _needs
 from dev_org.commands import next as _next
 from dev_org.commands import node as _node
 from dev_org.commands import places as _places
+from dev_org.commands import quality as _quality
 from dev_org.commands import ready_check as _ready_check
 from dev_org.commands import reconstruct as _reconstruct
 from dev_org.commands import restart as _restart
@@ -126,6 +127,7 @@ COMMANDS: tuple[str, ...] = (
     "next",
     "node",
     "places",
+    "quality",
     "stats",
     "reconstruct",
     "ready-check",
@@ -190,6 +192,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "next": _next.next_cmd,
     "node": _node.node,
     "places": _places.places,
+    "quality": _quality.quality_command,
     "stats": _stats.stats,
     "reconstruct": _reconstruct.reconstruct,
     "ready-check": _ready_check.ready_check,
