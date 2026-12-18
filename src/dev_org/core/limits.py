@@ -50,6 +50,7 @@ _LIMIT_KEYS: tuple[str, ...] = (
     "memory_per_delivery",
     "disk_per_delivery",
     "temp_per_delivery",
+    "cores_per_delivery",
 )
 
 #: Which keys are durations (a whole number above zero plus ``s``/``m``/``h``)
@@ -57,7 +58,7 @@ _LIMIT_KEYS: tuple[str, ...] = (
 DURATION_KEYS: frozenset[str] = frozenset(
     {"look_every", "attempt_time", "quiet_after", "local_checks_time", "checks_time"}
 )
-_COUNT_KEYS: frozenset[str] = frozenset({"attempts_per_issue", "running_at_once"})
+_COUNT_KEYS: frozenset[str] = frozenset({"attempts_per_issue", "running_at_once", "cores_per_delivery"})
 #: Sizes: the room one delivery needs, a whole number above zero plus ``M`` or ``G`` (issue #1102).
 SIZE_KEYS: frozenset[str] = frozenset({"memory_per_delivery", "disk_per_delivery", "temp_per_delivery"})
 
@@ -77,6 +78,11 @@ DEFAULT_LITERALS: dict[str, str] = {
     "memory_per_delivery": "4G",
     "disk_per_delivery": "1G",
     "temp_per_delivery": "2G",
+    # Cores are shared, not used up: a delivery that finds them busy runs
+    # slower, while a lane left idle delivers nothing. Four cores per
+    # delivery left a 12-core machine at three lanes and idle picks
+    # (issue #1479), so two is the default.
+    "cores_per_delivery": "2",
 }
 
 #: Seconds in one minute and one hour, for ``parse_duration``.
@@ -150,6 +156,7 @@ class Limits:
     memory_per_delivery: int = 4 * 1024**3
     disk_per_delivery: int = 1024**3
     temp_per_delivery: int = 2 * 1024**3
+    cores_per_delivery: int = 2
 
 
 def parse_duration(text: str, *, key: str, file: str | None = None, line: int | None = None) -> int:
@@ -290,6 +297,7 @@ def parse_limits(text: str, *, file: str | None = None) -> Limits:
         memory_per_delivery=resolve("memory_per_delivery", values["memory_per_delivery"]),
         disk_per_delivery=resolve("disk_per_delivery", values["disk_per_delivery"]),
         temp_per_delivery=resolve("temp_per_delivery", values["temp_per_delivery"]),
+        cores_per_delivery=resolve("cores_per_delivery", values["cores_per_delivery"]),
     )
 
 

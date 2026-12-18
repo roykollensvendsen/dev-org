@@ -19,14 +19,17 @@ delivery wires ``attempt_time`` into the attempt's engine budget.
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.test_capacity import _run_two_cycles
 
 from dev_org import cli, service, settings
 from dev_org.core import limits
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.gateway.service import OperationJournal
+from dev_org.runtime import capacity
 
 if TYPE_CHECKING:
     import pathlib
@@ -289,3 +292,29 @@ def _wire_delivery_entry(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
     keys = tmp_path / "keys.env"
     keys.write_text("ENGY_API_KEY=sk-engy\n", encoding="utf-8")
     monkeypatch.setattr(settings, "KEYS_FILE", keys)
+
+
+# -- issue #1479: lanes idle waiting for cores -------------------------------
+
+
+def test_cores_per_delivery_defaults_to_two_and_is_settable():
+    """AC1: the cores one delivery counts are a limit, two by default."""
+    assert limits.parse_limits("").cores_per_delivery == 2
+    raised = limits.parse_limits("[limits]\ncores_per_delivery = 1\n", file=_PSEUDO_FILE)
+    assert raised.cores_per_delivery == 1
+
+
+def test_cores_per_delivery_refuses_a_value_that_is_not_a_count():
+    """AC1: a bad count names the key, like every other limit."""
+    with pytest.raises(limits.LimitsError, match="cores_per_delivery"):
+        limits.parse_limits('[limits]\ncores_per_delivery = "many"\n', file=_PSEUDO_FILE)
+
+
+def test_a_four_core_machine_runs_two_lanes_without_no_place():
+    """AC2: with the default limits, cores no longer leave the second lane idle."""
+    machine = capacity.Machine(cores=4, free_memory=64 * 1024**3, free_disk={"/work": 500 * 1024**3})
+    minimums = capacity.minimums_from(limits.parse_limits(""), Path("/work"), Path("/scratch"))
+    assert capacity.count_places(machine, minimums).count == 2
+    starts, events = _run_two_cycles(machine)
+    assert starts == 2
+    assert not [kind for kind, _ in events if kind == "loop.no_place"]
