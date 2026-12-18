@@ -19,7 +19,11 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 CHECKS_EVENT = "delivery.checks_measured"
+#: The workflow whose runs are CI's time: from its start to the aggregate result.
+CHECKS_WORKFLOW = "checks"
 FAILED = frozenset({"failure", "timed_out", "startup_failure"})
+#: Runs that never reached a result; their short time is not how long CI takes.
+UNFINISHED = frozenset({"cancelled", "skipped", "neutral", "stale"})
 
 Event = dict[str, object]
 
@@ -43,6 +47,7 @@ class Run:
     started: datetime
     ended: datetime
     failed: bool
+    cancelled: bool = False
 
     @property
     def minutes(self) -> float:
@@ -51,14 +56,18 @@ class Run:
 
 
 def ci_runs(raw: Iterable[dict[str, object]]) -> list[Run]:
-    """The finished runs among those ``gh run list`` printed."""
+    """The finished runs of the ``checks`` workflow among those ``gh run list`` printed."""
     out = []
     for r in raw:
         started = _when(r.get("startedAt") or r.get("createdAt"))
         ended = _when(r.get("updatedAt"))
         if started is None or ended is None or r.get("status") != "completed":
             continue
-        out.append(Run(str(r.get("headBranch", "")), started, ended, r.get("conclusion") in FAILED))
+        if r.get("workflowName", CHECKS_WORKFLOW) != CHECKS_WORKFLOW:
+            continue
+        conclusion = r.get("conclusion")
+        branch = str(r.get("headBranch", ""))
+        out.append(Run(branch, started, ended, conclusion in FAILED, conclusion in UNFINISHED))
     return out
 
 
@@ -87,7 +96,7 @@ def checks(
         lo, hi = start + timedelta(hours=b), start + timedelta(hours=b + block)
         here = [r for r in runs if lo <= r.ended < hi]
         local_min.append(_median([m for _, t, m in local if lo <= t < hi]))
-        ci_min.append(_median([r.minutes for r in here]))
+        ci_min.append(_median([r.minutes for r in here if not r.cancelled]))
         ci_count.append(len(here))
         ci_failed.append(sum(1 for r in here if r.failed))
     return {

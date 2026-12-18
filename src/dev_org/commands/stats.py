@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, gh_auth, hub_repo, service
 from dev_org.settings import load_limits
-from dev_org.tui import stats_series
+from dev_org.tui import stats_checks, stats_series
 
 if TYPE_CHECKING:
     import argparse
@@ -122,15 +122,21 @@ def read_pull_requests() -> list[dict[str, object]]:
 
 
 def read_ci_runs() -> list[dict[str, object]]:
-    """The CI runs on GitHub with their branch, start, end and conclusion (issue #1456)."""
+    """The runs of the ``checks`` workflow with their branch, start, end and conclusion (issue #1456).
+
+    Only that workflow: the short ``secrets`` and ``issue-check`` runs would
+    pull the median CI time towards zero.
+    """
     return _gh_list(
         [
             "run",
             "list",
+            "--workflow",
+            stats_checks.CHECKS_WORKFLOW,
             "--limit",
             "1000",
             "--json",
-            "headBranch,status,conclusion,createdAt,startedAt,updatedAt",
+            "workflowName,headBranch,status,conclusion,createdAt,startedAt,updatedAt",
         ]
     )
 
