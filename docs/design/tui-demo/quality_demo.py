@@ -468,7 +468,8 @@ class QualityDemo(App):
         Binding("end", "table_end(1)", "last row", priority=True, show=False),
         Binding("enter", "fold", "fold out/in", priority=True),
         Binding("question_mark", "explain", "explain"),
-        Binding("s", "sort", "sort"),
+        Binding("s", "sort(1)", "sort →"),
+        Binding("S", "sort(-1)", "sort ←"),
         Binding("r", "reload", "read again"),
         Binding("q", "quit", "quit"),
     ]
@@ -580,8 +581,8 @@ class QualityDemo(App):
         self.draw()
         table.move_cursor(row=self.row_keys.index(layer))
 
-    def action_sort(self) -> None:
-        """'s' sorts the table in view on the next column to the right, wrapping round.
+    def action_sort(self, step: int = 1) -> None:
+        """'s' sorts the table in view on the next column to the right, 'S' to the left, wrapping round.
 
         It never moves to another view (owner, 18 Dec), and does nothing where the
         table does not sort.
@@ -591,7 +592,7 @@ class QualityDemo(App):
             return
         cols = [i for i, o in enumerate(grid.orders) if o]
         now = self.sort_col.get(view, grid.sort_on)
-        self.sort_col[view] = cols[(cols.index(now) + 1) % len(cols)]
+        self.sort_col[view] = cols[(cols.index(now) + step) % len(cols)]
         self.draw()
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
