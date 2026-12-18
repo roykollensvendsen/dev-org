@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Protocol
 from dev_org.core.branches import is_delivery_branch
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 from dev_org.core.review_retry import Review, SentBack, changes_requested
+from dev_org.gateway.conflict_hunks import trial_rebase_hunks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -62,6 +63,14 @@ class ConflictReturnMixin:
     its own branch. A pull request sent back twice that is still in conflict
     gets ``needs:human`` instead of a third round.
     """
+
+    def conflict_hunks(self: _Writer, *, pr: str) -> list[str]:
+        """PR ``pr``'s real conflicting hunks against main, by a trial rebase in a scratch clone."""
+        found = next((p for p in self.list_open_prs() if str(p.get("number")) == str(pr)), None)
+        remote = getattr(self, "_authed_remote", None)
+        if found is None or not callable(remote):
+            return []
+        return trial_rebase_hunks(str(remote()), str(found.get("branch") or ""))
 
     def return_to_engine(self: _Writer, *, pr: str, hunks: Sequence[object]) -> bool:
         """Send PR ``pr`` back to the engine that wrote it; False when nothing could."""
