@@ -1,0 +1,8 @@
+"""The views: the log page and the tmux windows' rows, rendered as text.
+
+- :mod:`dev_org.core.views.log_view` prints the log page (LOG-R10 to LOG-R23).
+- :mod:`dev_org.core.views.issue_state` reads an issue's state and the
+  operator's open asks from the log's events.
+- :mod:`dev_org.core.views.needs` builds the facts, the needs-you rows and
+  the next row of one delivery's tmux window.
+"""
