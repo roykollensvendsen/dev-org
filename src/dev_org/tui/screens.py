@@ -12,6 +12,7 @@ from dev_org.tui import board_order
 from dev_org.tui.detail import HeldScreen, IssueScreen, SessionScreen
 from dev_org.tui.dialogs import MoveDialog
 from dev_org.tui.sections import NO_PLACES, FollowScreen, MachinesScreen, PlacesScreen
+from dev_org.tui.stats import StatsTab
 from dev_org.tui.widgets import (
     Base,
     Scroll,
@@ -251,6 +252,8 @@ class ProjectScreen(Base):
                 yield steps
             with TabPane("History", id="history"):
                 yield Table(id="hist_t", cursor_type="row")
+            with TabPane("Stats", id="stats"):
+                yield StatsTab(reader=getattr(self.app, "stats_reader", None))
             with TabPane("Where", id="where"):
                 yield Table(id="where_t", cursor_type="row")
             with TabPane("Settings", id="settings"):
@@ -261,6 +264,7 @@ class ProjectScreen(Base):
         "board": "dev-org board --project {p}",
         "flow": "dev-org flow --project {p} --held",
         "history": "dev-org log --project {p} --since today",
+        "stats": "dev-org stats --json --window 24h",
         "where": "dev-org places --project {p}",
         "settings": "dev-org config show --project {p}",
     }
@@ -470,7 +474,7 @@ class ProjectScreen(Base):
         self.refresh_all()
 
     def action_next_tab(self, step: int = 1) -> None:
-        tabs = ["now", "board", "flow", "history", "where", "settings"]
+        tabs = ["now", "board", "flow", "history", "stats", "where", "settings"]
         tc = self.query_one("#tabs", TabbedContent)
         tc.active = tabs[(tabs.index(tc.active or "now") + step) % len(tabs)]
         self.after_tab()
@@ -488,6 +492,10 @@ class ProjectScreen(Base):
         tab = self.query_one("#tabs", TabbedContent).active or "now"
         if tab in self.TABLE:
             self.query_one(self.TABLE[tab], DataTable).focus()
+        elif tab == "stats":
+            stats = self.query_one(StatsTab)
+            self.call_after_refresh(stats.focus)
+            stats.shown()
         self.command = self.CMDS[tab].format(p=self.project)
         self.show_command(self.size.width or 120)
 
