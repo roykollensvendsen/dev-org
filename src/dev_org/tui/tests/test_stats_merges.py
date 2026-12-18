@@ -65,7 +65,7 @@ def test_github_merge_times_win_over_the_trace() -> None:
 def test_stats_tab_keys_pick_charts_and_change_tabs_not_focus() -> None:
     asked: list[str] = []
 
-    def reader(window: str) -> dict[str, object]:
+    async def reader(window: str) -> dict[str, object]:
         asked.append(window)
         return stats_cmd.stats_document([NOW - timedelta(minutes=5)], [], now=NOW, window=window)
 

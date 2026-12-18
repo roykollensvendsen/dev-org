@@ -2,13 +2,16 @@
 
 Built to look and behave like ``docs/design/tui-demo/stats_demo.py``: the
 chart list on the left, the chart on the right. The tab reads only the stats
-document ``dev-org stats --json`` prints (TUI-1), in a background thread, so
+document ``dev-org stats --json`` prints (TUI-1), from a process of its own, so
 a key never waits on the trace or on GitHub.
 """
 
 from __future__ import annotations
 
+import asyncio
+import json
 import math
+import sys
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, ClassVar
 from zoneinfo import ZoneInfo
@@ -18,10 +21,8 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import OptionList, Static
 from textual_plotext import PlotextPlot
 
-from dev_org.commands import stats as _stats
-
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
 
     from textual.app import ComposeResult
 
@@ -40,12 +41,22 @@ CHARTS = (
 )
 
 
-def read_stats(window: str) -> dict[str, object]:
-    """The stats document ``dev-org stats --json --window`` prints; empty when it cannot be read."""
+async def read_stats(window: str) -> dict[str, object]:
+    """The stats document ``dev-org stats --json --window`` prints; empty when it cannot be read.
+
+    The command runs as its own process, so reading the trace never holds
+    the view's interpreter and a key stays quick while it reads.
+    """
+    argv = [sys.executable, "-m", "dev_org.cli", "stats", "--json", "--window", window]
     try:
-        return _stats.read_stats_document(window)
-    except OSError, ValueError:
+        proc = await asyncio.create_subprocess_exec(
+            *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
+        )
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=120)
+        doc = json.loads(out)
+    except OSError, ValueError, TimeoutError:
         return {}
+    return doc if isinstance(doc, dict) else {}
 
 
 def _when(text: object) -> datetime | None:
@@ -101,7 +112,9 @@ class StatsTab(Vertical, can_focus=True):
         Binding("w", "window", "time window"),
     ]
 
-    def __init__(self, reader: Callable[[str], dict[str, object]] | None = None, **kw: object) -> None:
+    def __init__(
+        self, reader: Callable[[str], Awaitable[dict[str, object]]] | None = None, **kw: object
+    ) -> None:
         """Keep the reader that fetches the stats document of a window."""
         super().__init__(**kw)  # type: ignore[arg-type]
         self.reader = reader or read_stats
@@ -136,11 +149,10 @@ class StatsTab(Vertical, can_focus=True):
         if window in self.reading:
             return
         self.reading.add(window)
-        self.run_worker(lambda: self._read(window), thread=True, group="stats", exclusive=False)
+        self.run_worker(self._read(window), group="stats", exclusive=False)
 
-    def _read(self, window: str) -> None:
-        doc = self.reader(window)
-        self.app.call_from_thread(self._got, window, doc)
+    async def _read(self, window: str) -> None:
+        self._got(window, await self.reader(window))
 
     def _got(self, window: str, doc: dict[str, object]) -> None:
         self.docs[window] = doc
