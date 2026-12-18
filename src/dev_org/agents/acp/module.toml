@@ -1,0 +1,12 @@
+# The engine that speaks the agent client protocol (slice A1 of the module map,
+# issue #1587). tests/test_architecture.py refuses an import from this folder's
+# code into any dev_org module not listed here; the module's own parts are
+# always allowed. It reaches the rest of the engine adapters only through the
+# engine contract, and keeps its records through the state module.
+
+[module]
+name = "dev_org.agents.acp"
+uses = [
+    "dev_org.agents:engine@1",
+    "dev_org.state",
+]
