@@ -116,7 +116,7 @@ def _closed_issue_states(
     as for an open one — never guessed done (issue #831, issue #1472).
     """
     depends_on = frozenset(str(number) for number in parse_issue(body).depends_on)
-    return dependency_reads.closed_dependency_states(gh, repo, depends_on - open_numbers)
+    return dependency_reads.closed_dependency_states(gh, repo, depends_on - open_numbers, run=gh_auth.run_gh)
 
 
 #: The one-issue read, for another command that needs the same facts (``dev-org who``).

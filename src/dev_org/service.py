@@ -1820,7 +1820,7 @@ def _closed_dependency_states(gh: str, repo: str, numbers: set[str]) -> dict[str
     A dependency no read can show is left out, and ``dependency_states``
     marks it unreadable, which waits (issue #831, issue #1472).
     """
-    return dependency_reads.closed_dependency_states(gh, repo, numbers)
+    return dependency_reads.closed_dependency_states(gh, repo, numbers, run=gh_auth.run_gh)
 
 
 def _fetch_local_issues(directory: str) -> list[BoardIssue]:

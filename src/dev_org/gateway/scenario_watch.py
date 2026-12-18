@@ -5,6 +5,9 @@ issue closed as completed counts as merged, one closed otherwise as refused.
 The step times come from the pull request that closed the issue: its first
 commit stands for the pick, its creation for the PR, the last finished check
 for green CI, and its merge for the merge.
+
+The caller hands in the ``gh`` runner, so the gateway never imports the
+app's credentials and the two modules form no cycle (issue #1679).
 """
 
 from __future__ import annotations
@@ -12,10 +15,13 @@ from __future__ import annotations
 import json
 import shutil
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from dev_org.core.scenario_run import CaseObservation
-from dev_org.gh_auth import run_gh
+
+if TYPE_CHECKING:
+    import subprocess
+    from collections.abc import Callable
 
 _ISSUE_FIELDS = "state,stateReason,closedAt,closedByPullRequestsReferences"
 _PR_FIELDS = "createdAt,mergedAt,commits,statusCheckRollup"
@@ -43,14 +49,15 @@ def _latest(values: list[float | None]) -> float | None:
 class GhCaseWatch:
     """Reads one issue's outcome in a test project through ``gh``."""
 
-    def __init__(self, repo: str) -> None:
-        """Bind the watch to ``owner/name``."""
+    def __init__(self, repo: str, run: Callable[..., subprocess.CompletedProcess[str]]) -> None:
+        """Bind the watch to ``owner/name`` and the ``gh`` runner the caller chose."""
         self._gh = shutil.which("gh") or "gh"
         self._repo = repo
+        self._run = run
 
     def _view(self, kind: str, number: str, fields: str) -> dict[str, Any] | None:
         """One issue or PR as JSON, or None when ``gh`` cannot answer."""
-        done = run_gh(
+        done = self._run(
             [self._gh, kind, "view", number, "--repo", self._repo, "--json", fields], repo=self._repo
         )
         if done.returncode != 0:

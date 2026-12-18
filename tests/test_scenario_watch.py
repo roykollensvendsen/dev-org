@@ -4,13 +4,9 @@ from __future__ import annotations
 
 import json
 import subprocess
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from dev_org.gateway import scenario_watch
 from dev_org.gateway.scenario_watch import GhCaseWatch
-
-if TYPE_CHECKING:
-    import pytest
 
 ISSUE = {
     "state": "CLOSED",
@@ -36,9 +32,8 @@ def _fake(answers: dict[str, Any]) -> Any:
     return run_gh
 
 
-def test_a_merged_issue_reports_each_step_time(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(scenario_watch, "run_gh", _fake({"issue": ISSUE, "pr": PR}))
-    seen = GhCaseWatch("me/test").observe("1")
+def test_a_merged_issue_reports_each_step_time() -> None:
+    seen = GhCaseWatch("me/test", _fake({"issue": ISSUE, "pr": PR})).observe("1")
     assert seen.outcome == "merged"
     assert seen.pr_opened is not None
     assert seen.picked is not None
@@ -51,14 +46,12 @@ def test_a_merged_issue_reports_each_step_time(monkeypatch: pytest.MonkeyPatch) 
     )
 
 
-def test_an_open_issue_is_pending(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(scenario_watch, "run_gh", _fake({"issue": {"state": "OPEN"}}))
-    assert GhCaseWatch("me/test").observe("1").outcome == "pending"
+def test_an_open_issue_is_pending() -> None:
+    assert GhCaseWatch("me/test", _fake({"issue": {"state": "OPEN"}})).observe("1").outcome == "pending"
 
 
-def test_an_issue_closed_without_a_pr_is_refused_with_only_its_close(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_issue_closed_without_a_pr_is_refused_with_only_its_close() -> None:
     closed = {"state": "CLOSED", "stateReason": "NOT_PLANNED", "closedAt": "2026-12-17T10:05:00Z"}
-    monkeypatch.setattr(scenario_watch, "run_gh", _fake({"issue": closed}))
-    seen = GhCaseWatch("me/test").observe("1")
+    seen = GhCaseWatch("me/test", _fake({"issue": closed})).observe("1")
     assert (seen.outcome, seen.pr_opened) == ("refused", None)
     assert seen.merged is not None

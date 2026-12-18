@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import gh_auth, service
 from dev_org.core.scenario import ScenarioError, load_scenario
 from dev_org.core.scenario_run import deadline, report_json, report_text, run
 from dev_org.gateway.scenario_watch import GhCaseWatch
@@ -44,9 +44,14 @@ class ScriptedLoop:
         service.stop_loop(argparse.Namespace())
 
 
+def gh_case_watch(repo: str) -> CaseWatch:
+    """The ``gh`` watch for ``repo``, reading as the GitHub App (issue #1679)."""
+    return GhCaseWatch(repo, gh_auth.run_gh)
+
+
 #: Builds the loop and the watch for a repository; tests put stand-ins here.
 LOOP_FACTORY: Callable[[], ScenarioLoop] = ScriptedLoop
-WATCH_FACTORY: Callable[[str], CaseWatch] = GhCaseWatch
+WATCH_FACTORY: Callable[[str], CaseWatch] = gh_case_watch
 CLOCK: Callable[[], float] = time.monotonic
 
 
