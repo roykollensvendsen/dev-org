@@ -19,26 +19,12 @@ from dev_org import cli_shell, cli_view
 from dev_org.agents.session_history import claude_code_folder, claude_code_projects_path
 from dev_org.commands.log import parse_time
 from dev_org.core.flow_diagnosis import DEFAULT_BUDGET_S, Diagnosis, diagnose
+from dev_org.follow.trace import read_trace
 from dev_org.state import forms
 
 if TYPE_CHECKING:
     import argparse
     from pathlib import Path
-
-
-def read_trace(path: Path) -> list[Mapping[str, object]]:
-    """Every readable event of the trace; an unreadable line is skipped."""
-    if not path.is_file():
-        return []
-    records: list[Mapping[str, object]] = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(record, dict):
-            records.append(record)
-    return records
 
 
 def _assistant_text(entry: Mapping[str, object]) -> str:

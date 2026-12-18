@@ -17,8 +17,24 @@ from dev_org.state.models import Attempt, Event, Task
 
 if TYPE_CHECKING:
     import pathlib
+    from collections.abc import Mapping
 
     from dev_org.state.store import InMemoryStore
+
+
+def read_trace(path: pathlib.Path) -> list[Mapping[str, object]]:
+    """Every readable event of the trace; an unreadable line is skipped."""
+    if not path.is_file():
+        return []
+    records: list[Mapping[str, object]] = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(record, dict):
+            records.append(record)
+    return records
 
 
 def _read_trace_records(trace: pathlib.Path) -> list[dict[str, object]]:
