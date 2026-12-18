@@ -62,6 +62,7 @@ from dev_org.core.comments import render_done_comment
 from dev_org.core.conflict_end import end_on_conflict
 from dev_org.core.delivery import git_auth
 from dev_org.core.delivery.claim import AttemptClaimMixin
+from dev_org.core.delivery.dirty_rewrite import rewrite_keeping_uncommitted, set_aside_record
 from dev_org.core.delivery.engine_report import EngineReport, parse_engine_report, unread_record
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.messages import (
@@ -2837,31 +2838,20 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         if not subjects:
             return  # no delivery commits (a test engine made none); nothing to write
         script = self._trailer_filter_script(trailers)
-        git_bin = self._git_bin()
+        git_bin, cwd = self._git_bin(), self._active_dir()
+        # A tool's cache folder is never part of a change (issue #943): it is
+        # taken out of every delivery commit here. Uncommitted work is set aside
+        # around the rewrite and put back, so it never blocks it (issue #1680).
+        argv = [git_bin, "filter-branch", "-f", "--prune-empty", "--index-filter", _CACHE_FILTER]
+        argv += ["--msg-filter", f"{sys.executable} {script}", "--", f"{base}..{branch}"]
+        run = partial(subprocess.run, argv, cwd=cwd, capture_output=True, text=True, timeout=120, check=False)
         try:
-            done = subprocess.run(  # noqa: S603 - git with our own arguments
-                [
-                    git_bin,
-                    "filter-branch",
-                    "-f",
-                    "--prune-empty",
-                    # A tool's cache folder is never part of a change (issue
-                    # #943): it is taken out of every delivery commit here.
-                    "--index-filter",
-                    _CACHE_FILTER,
-                    "--msg-filter",
-                    f"{sys.executable} {script}",
-                    "--",
-                    f"{base}..{branch}",
-                ],
-                cwd=self._active_dir(),
-                capture_output=True,
-                text=True,
-                timeout=120,
-                check=False,
-            )
+            done, kept = rewrite_keeping_uncommitted(self._git, branch, run)
         finally:
             pathlib.Path(script).unlink(missing_ok=True)
+        if kept is not None:
+            ids = {"task_id": self._attempt.task_id, "attempt_id": self._attempt.id}
+            self._emit(set_aside_record(kept, branch=branch, **ids))
         if done.returncode != 0:
             detail = done.stderr.strip()[-200:]
             message = f"could not write the delivery trailers: {detail}"
