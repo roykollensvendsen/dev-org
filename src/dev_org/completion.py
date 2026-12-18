@@ -84,6 +84,7 @@ COMMAND_HELP: dict[str, str] = {
     "needs": "what waits on you, each item with the command that answers it",
     "modules": "the module graph: each module, the contracts it provides, each use",
     "places": "where work runs: each place, lanes busy, spend against the cap",
+    "stats": "how development goes over time: merges per hour over a window",
     "top": "follow dev-org in a terminal view: overview, board, issue, session",
     "show": "one issue: state, attempts, pull request, checks, what it waits for",
     "start": "start the loop; --once: one look at the board, then stop",
@@ -454,6 +455,10 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     ),
     "modules": (Option(("--json",), "print the module graph as one JSON document", action="store_true"),),
     "places": (Option(("--json",), "print the places as one dev-org.view.v1 document", action="store_true"),),
+    "stats": (
+        Option(("--window",), "the window: 24h, 48h or 7d (default 24h)"),
+        Option(("--json",), "print the series as one dev-org.view.v1 stats document", action="store_true"),
+    ),
     "top": (),
     "show": (
         _NARROW,
