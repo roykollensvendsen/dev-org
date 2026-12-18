@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.backlog_refill import STOCK_PER_LANE, Candidate, free_ready, plan_refill, refill
 from dev_org.core.labels import TYPE_EPIC_LABEL
+from dev_org.core.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -36,6 +37,9 @@ if TYPE_CHECKING:
 #: The shortest pause between two engine drafts, so an empty answer is not asked again each look.
 REFILL_EVERY_S = 1800
 
+#: The triage's limits on a slice (BOARD-R5), stated in the brief so a draft meets them (issue #1557).
+TRIAGE_LIMITS = {"title_max": TITLE_MAX, "criteria_max": CRITERIA_MAX, "files_max": FILES_MAX}
+
 _JSON_BLOCK = re.compile(r"```json\n(.*?)```", re.DOTALL)
 
 REFILL_BRIEF = """You keep the backlog of a software project stocked with ready slices.
@@ -45,6 +49,11 @@ not yet on the board. Answer with one ```json block only: a list of objects with
 or files the slice adds) and "body", an issue body with the sections "## Why",
 "## Acceptance criteria" (numbered "- [ ] 1." items), "## Expected files" and
 "## Depends on".
+
+The triage holds a slice that breaks its limits, so keep every slice inside them:
+a title of at most {title_max} characters, at most {criteria_max} acceptance criteria,
+at most {files_max} expected files, and always a "## Depends on" list (write
+"- nothing" when it depends on no issue). Split a larger part into two slices.
 
 Module map:
 
@@ -143,7 +152,8 @@ class RefillSource:
         """
         listed = "\n\n".join(f"Epic #{e.external_id}: {e.title}\n\n{e.body}" for e in epics)
         module_map = self.module_map()
-        kept, done = self._sort(self.ask(REFILL_BRIEF.format(module_map=module_map, epics=listed)))
+        brief = REFILL_BRIEF.format(module_map=module_map, epics=listed, **TRIAGE_LIMITS)
+        kept, done = self._sort(self.ask(brief))
         if done and not kept:
             remaining = remaining_modules(module_map, self.exists_on_main or on_main)
             brief = BEYOND_BRIEF.format(
