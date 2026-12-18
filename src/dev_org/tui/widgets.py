@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, TypedDict, Unpack
+
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -13,9 +15,20 @@ from dev_org.tui.dialogs import Help
 from dev_org.tui.keybar import KeyBar
 from dev_org.tui.world import AMBER, ATTENTION, GREEN, HELD, MAG, RED, YEL, Hub, Session, World, mk
 
+if TYPE_CHECKING:
+    from textual.widgets.data_table import CursorType
+
 
 class Scroll(VerticalScroll, can_focus=False):
     """A scroll area that Tab skips, so the cursor only lands on things you can see."""
+
+
+class _TableArgs(TypedDict, total=False):
+    """The settings the view's tables are made with."""
+
+    id: str
+    cursor_type: CursorType
+    zebra_stripes: bool
 
 
 class Table(DataTable):
@@ -36,10 +49,11 @@ class Table(DataTable):
         Binding("end", "scroll_bottom", "first/last", key_display="Home/End"),
     ]
 
-    def on_mount(self) -> None:
+    def __init__(self, **kwargs: Unpack[_TableArgs]) -> None:
         # Each cell keeps its own colour (red failed, yellow waiting) under the cursor,
-        # which marks the row with its background alone (issue #1650).
-        self.cursor_foreground_priority = "renderable"
+        # which marks the row with its background alone (issue #1650). Set at
+        # construction, so a mounted table is never redrawn just to change it.
+        super().__init__(**kwargs, cursor_foreground_priority="renderable")
 
 
 # ---------------------------------------------------------------- base screen
