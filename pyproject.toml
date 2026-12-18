@@ -17,6 +17,7 @@ dependencies = [
     "pydantic>=2.10",
     "pyjwt>=2.15.1",
     "textual>=1.0",
+    "textual-plotext>=1",
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,213 @@
+"""The project's Stats tab: how development goes over time (TUI-8, TUI-9).
+
+Built to look and behave like ``docs/design/tui-demo/stats_demo.py``: the
+chart list on the left, the chart on the right. The tab reads only the stats
+document ``dev-org stats --json`` prints (TUI-1), in a background thread, so
+a key never waits on the trace or on GitHub.
+"""
+
+from __future__ import annotations
+
+import math
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any, ClassVar
+from zoneinfo import ZoneInfo
+
+from textual.binding import Binding, BindingType
+from textual.containers import Horizontal, Vertical
+from textual.widgets import OptionList, Static
+from textual_plotext import PlotextPlot
+
+from dev_org.commands import stats as _stats
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from textual.app import ComposeResult
+
+OSLO = ZoneInfo("Europe/Oslo")
+WINDOWS = ("24h", "48h", "7d")
+HALF_LIFE_H = 1.4
+DAY = 24
+TAU_H = HALF_LIFE_H / math.log(2)
+CHARTS = (
+    "Merges",
+    "PRs by state",
+    "Lanes in use",
+    "How deliveries end",
+    "Time in each stage",
+    "Why not picked",
+)
+
+
+def read_stats(window: str) -> dict[str, object]:
+    """The stats document ``dev-org stats --json --window`` prints; empty when it cannot be read."""
+    try:
+        return _stats.read_stats_document(window)
+    except OSError, ValueError:
+        return {}
+
+
+def _when(text: object) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(text))
+    except ValueError:
+        return None
+
+
+def rate_curve(times: list[datetime], start: datetime, hours: int) -> tuple[list[float], list[float]]:
+    """Merges per hour right now, estimated with an exponential kernel (half-life about 1.4 h)."""
+    xs, ys = [], []
+    for s in range(hours * 6 + 1):
+        x = s / 6
+        t = start + timedelta(hours=x)
+        total = 0.0
+        for m in times:
+            age = (t - m).total_seconds() / 3600
+            if 0 <= age < TAU_H * 8:
+                total += math.exp(-age / TAU_H) / TAU_H
+        xs.append(x)
+        ys.append(total)
+    return xs, ys
+
+
+def ticks(start: datetime, hours: int) -> tuple[list[float], list[str]]:
+    """Hour marks along the x axis, labelled in Oslo time."""
+    step = 3 if hours <= DAY else 6 if hours <= 2 * DAY else DAY
+    xs: list[float] = []
+    labels: list[str] = []
+    for i in range(hours):
+        local = (start + timedelta(hours=i)).astimezone(OSLO)
+        if local.hour % step == 0:
+            xs.append(i)
+            labels.append(local.strftime("%d.%m") if step == DAY or local.hour == 0 else local.strftime("%H"))
+    return xs, labels
+
+
+class StatsTab(Vertical, can_focus=True):
+    """The chart list and one chart, fed by the stats document."""
+
+    DEFAULT_CSS = """
+    StatsTab { height: 1fr; }
+    StatsTab #pick { width: 24; border: round $panel; }
+    StatsTab #plot { height: 1fr; }
+    StatsTab #stats_note { height: auto; padding: 0 1; color: $text-muted; }
+    """
+    BINDINGS: ClassVar[list[BindingType]] = [
+        *[Binding(str(i + 1), f"chart({i})", name, show=False) for i, name in enumerate(CHARTS)],
+        Binding("up", "chart_step(-1)", "previous chart", show=False),
+        Binding("down", "chart_step(1)", "next chart", show=False),
+        Binding("v", "toggle_view", "bars / curve"),
+        Binding("w", "window", "time window"),
+    ]
+
+    def __init__(self, reader: Callable[[str], dict[str, object]] | None = None, **kw: object) -> None:
+        """Keep the reader that fetches the stats document of a window."""
+        super().__init__(**kw)  # type: ignore[arg-type]
+        self.reader = reader or read_stats
+        self.chart = 0
+        self.curve = False
+        self.window = 0
+        self.docs: dict[str, dict[str, object]] = {}
+        self.reading: set[str] = set()
+
+    def compose(self) -> ComposeResult:
+        """The chart list on the left and the chart on the right."""
+        with Horizontal():
+            yield OptionList(*[f"{i + 1} {name}" for i, name in enumerate(CHARTS)], id="pick")
+            yield PlotextPlot(id="plot")
+        yield Static("Reading the stats...", id="stats_note")
+
+    def on_mount(self) -> None:
+        """The list follows the keys; it never takes the focus itself."""
+        pick = self.query_one("#pick", OptionList)
+        pick.can_focus = False
+        pick.highlighted = 0
+
+    def shown(self) -> None:
+        """The tab came into view: read its window once, in the background."""
+        self.load(WINDOWS[self.window])
+
+    def load(self, window: str) -> None:
+        """Draw a window already read, or read it in the background."""
+        if window in self.docs:
+            self.draw()
+            return
+        if window in self.reading:
+            return
+        self.reading.add(window)
+        self.run_worker(lambda: self._read(window), thread=True, group="stats", exclusive=False)
+
+    def _read(self, window: str) -> None:
+        doc = self.reader(window)
+        self.app.call_from_thread(self._got, window, doc)
+
+    def _got(self, window: str, doc: dict[str, object]) -> None:
+        self.docs[window] = doc
+        self.reading.discard(window)
+        self.draw()
+
+    def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
+        """Draw the chart the list now points at."""
+        self.chart = event.option_index
+        self.draw()
+
+    def action_chart(self, i: int) -> None:
+        """Pick chart ``i`` (keys 1 to 6)."""
+        self.query_one("#pick", OptionList).highlighted = i
+
+    def action_chart_step(self, step: int) -> None:
+        """Pick the chart above or below (Up and Down)."""
+        self.action_chart((self.chart + step) % len(CHARTS))
+
+    def action_toggle_view(self) -> None:
+        """Switch between bars per hour and the estimated rate (``v``)."""
+        self.curve = not self.curve
+        self.draw()
+
+    def action_window(self) -> None:
+        """Step through 24 h, 48 h and 7 days (``w``)."""
+        self.window = (self.window + 1) % len(WINDOWS)
+        self.load(WINDOWS[self.window])
+
+    def draw(self) -> None:
+        """Draw the picked chart from the document of the picked window."""
+        window = WINDOWS[self.window]
+        doc = self.docs.get(window)
+        note = self.query_one("#stats_note", Static)
+        plot = self.query_one("#plot", PlotextPlot)
+        plt = plot.plt
+        plt.clear_figure()
+        span = f"last {window[:-1]} h" if window != "7d" else "last 7 days"
+        plt.title(f"{CHARTS[self.chart]} - {span}, Oslo time")
+        if doc is None:
+            note.update("Reading the stats...")
+        elif not doc or self.chart != 0:
+            note.update(
+                "No stats document could be read." if not doc else "This chart comes in a later slice."
+            )
+        else:
+            self._draw_merges(plot, doc)
+            note.update("v bars / curve · w window · 1-6 or Up/Down chart")
+        plot.refresh()
+
+    def _draw_merges(self, plot: PlotextPlot, doc: dict[str, object]) -> None:
+        plt = plot.plt
+        hours = int(str(doc.get("hours", 24)))
+        start = _when(doc.get("start")) or datetime.now(UTC)
+        merges: Any = doc.get("merges") if isinstance(doc.get("merges"), dict) else {}
+        per_hour = [int(n) for n in merges.get("per_hour", [])]
+        if self.curve:
+            times = [t for t in (_when(a) for a in merges.get("at", [])) if t]
+            xs, ys = rate_curve(times, start, hours)
+            plt.plot(xs, ys, marker="braille", label="merges per hour, estimated now")
+            avg = sum(per_hour) / max(hours, 1)
+            plt.hline(avg, "gray")
+            plt.ylim(0, max([*ys, avg, 1]) * 1.1)
+            plt.ylabel("per hour (line: average)")
+        else:
+            plt.bar([i + 0.5 for i in range(len(per_hour))], per_hour, label="merged in the hour", width=0.8)
+            plt.ylabel("merged")
+        xs_t, labels = ticks(start, hours)
+        plt.xticks(xs_t, labels)
+        plt.xlim(0, hours)
