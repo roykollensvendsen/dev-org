@@ -15,7 +15,7 @@ from dev_org.core.merge import (
     make_merge_policy,
     review_summary,
 )
-from dev_org.core.merge_pass import hold_for_likeness
+from dev_org.core.merge_pass import hold_for_likeness, waiting_text
 from dev_org.core.pr_risk import decided_risk
 from dev_org.core.protected_paths import any_protected
 
@@ -209,9 +209,8 @@ def _merge_pass(args: argparse.Namespace, *, quiet: bool = False) -> int:
             next_step="dev-org doctor",
         ) from error
     # Issue #1235: a terminal-view PR waits for a person's likeness:ok label.
-    decision: MergeDecision = merge_service.run_once(
-        hold_for_likeness(snapshots, adapter, merge_service.on_event)
-    )
+    shaped = hold_for_likeness(snapshots, adapter, merge_service.on_event)
+    decision: MergeDecision = merge_service.run_once(shaped)
     if not quiet:
-        print(f"dev-org merge: {decision.reason}")  # noqa: T201
+        print(f"dev-org merge: {waiting_text(decision.reason, shaped)}")  # noqa: T201
     return 0

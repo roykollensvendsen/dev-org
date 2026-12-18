@@ -785,8 +785,8 @@ def _loop_merge_pass(repo: str) -> Callable[[], str]:
             snapshots = stale_review.ask_again(_loop_merge_snapshots(adapter), adapter, service.on_event)
         except Exception as error:  # noqa: BLE001 - a read failure must not arm anything or stop the loop
             return f"merge skipped: the pull requests cannot be read: {error}"
-        decision = service.run_once(merge_pass.hold_for_likeness(snapshots, adapter, service.on_event))
-        return ci_hold.waiting_text(decision.reason, snapshots)
+        shaped = merge_pass.hold_for_likeness(snapshots, adapter, service.on_event)
+        return merge_pass.waiting_text(ci_hold.waiting_text(service.run_once(shaped).reason, shaped), shaped)
 
     return _pass
 

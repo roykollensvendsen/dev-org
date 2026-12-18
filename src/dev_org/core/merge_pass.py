@@ -93,8 +93,37 @@ class StallWatch:
 #: with the demo (issue #1235). dev-org only ever takes it off, never adds it.
 LIKENESS_LABEL = "likeness:ok"
 
-#: Paths whose change alters how the terminal view looks.
-LIKENESS_PATHS = ("src/dev_org/tui/", "docs/design/tui-demo/shots/real/")
+#: Folders whose files may alter how the terminal view looks. Only a file
+#: :func:`draws_screen` accepts holds a PR: the view's own tests, ``SPEC.md``,
+#: ``AGENTS.md`` and ``module.toml`` live there too but draw nothing (issue #1457).
+LIKENESS_PATHS = (
+    "src/dev_org/tui/",
+    "docs/design/tui-demo/shots/real/",
+    "tests/snapshots/",
+)
+
+#: Recorded screens: a change to one shows a changed screen, so it holds.
+_SHOT_PATHS = ("docs/design/tui-demo/shots/real/", "tests/snapshots/", "src/dev_org/tui/tests/snapshots/")
+
+#: The view's code folder, its tests (which draw nothing), and its drawing files.
+_VIEW_CODE = "src/dev_org/tui/"
+_VIEW_TESTS = "src/dev_org/tui/tests/"
+_DRAWING_SUFFIXES = (".py", ".tcss")
+
+#: Why a held PR waits, in the merge pass's own words.
+WAITS_TEXT = "waits for the likeness check"
+
+#: The file named for a PR whose changed files could not be read.
+_UNREAD = "its changed files, which could not be read"
+
+
+def draws_screen(path: str) -> bool:
+    """Whether a changed file draws a terminal-view screen or records one."""
+    if path.startswith(_SHOT_PATHS):
+        return True
+    in_view_code = path.startswith(_VIEW_CODE) and not path.startswith(_VIEW_TESTS)
+    return in_view_code and path.endswith(_DRAWING_SUFFIXES)
+
 
 #: Where the likeness memory lives: the head each label was first seen on,
 #: and which held PRs were already announced.
@@ -128,7 +157,8 @@ def hold_for_likeness(
     for raw in snapshots:
         snapshot = dict(raw)
         number = str(snapshot.get("number") or snapshot.get("pr") or "")
-        if not _touches_view(gateway, number):
+        drawing = _drawing_file(gateway, number)
+        if drawing is None:
             memory["labelled_at"].pop(number, None)
             memory["view_diffs"].pop(number, None)
             announced.discard(number)
@@ -141,10 +171,10 @@ def hold_for_likeness(
             continue
         if number not in announced:
             announced.add(number)
-            _emit(record, "merge.waits_for_likeness", {"pr": number})
+            _emit(record, "merge.waits_for_likeness", {"pr": number, "file": drawing})
         if snapshot.get("auto_merge_armed"):
             _call(gateway, "disarm_auto_merge", pr=number)
-        shaped.append({**snapshot, "needs_human": True, "auto_merge_armed": False})
+        shaped.append({**snapshot, "needs_human": True, "auto_merge_armed": False, "likeness_file": drawing})
     memory["announced"] = sorted(announced)
     _save(path, memory)
     return shaped
@@ -191,17 +221,27 @@ def _approved(
     return False
 
 
-def _touches_view(gateway: object, number: str) -> bool:
-    """Whether the PR changes the terminal view; an unreadable diff holds it."""
+def _drawing_file(gateway: object, number: str) -> str | None:
+    """The first changed file that draws a screen, or None; an unreadable diff holds."""
     reader = getattr(gateway, "pr_files", None)
     if not callable(reader):
-        return False
+        return None
     try:
         paths = reader(pr=number)
     except (RuntimeError, OSError, ValueError) as error:  # fail closed: an unread diff may change the view
         _LOG.warning("changed files of PR #%s unreadable: %s", number, error)
-        return True
-    return any(str(path).startswith(LIKENESS_PATHS) for path in _as_list(paths))
+        return _UNREAD
+    return next((str(path) for path in _as_list(paths) if draws_screen(str(path))), None)
+
+
+def waiting_text(reason: str, snapshots: Sequence[Mapping[str, object]]) -> str:
+    """The pass's reason, followed by each PR held for the likeness check and its file."""
+    held = [
+        f"PR #{s.get('number') or s.get('pr')} {WAITS_TEXT} ({s.get('likeness_file')})"
+        for s in snapshots
+        if s.get("likeness_file")
+    ]
+    return "; ".join([reason, *held]) if held else reason
 
 
 def view_diff_digest(gateway: object, number: str) -> str | None:
@@ -225,7 +265,7 @@ def view_diff_digest(gateway: object, number: str) -> str | None:
         if not isinstance(change, Mapping):
             return None
         name = str(change.get("filename") or "")
-        if not name.startswith(LIKENESS_PATHS):
+        if not draws_screen(name):
             continue
         patch = str(change.get("patch") or "")
         body = _HUNK_HEADER.sub("@@", patch) if patch else f"blob {change.get('sha') or ''}"

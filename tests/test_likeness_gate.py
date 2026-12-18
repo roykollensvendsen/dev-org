@@ -130,7 +130,7 @@ def test_push_after_label_takes_it_off_and_holds_the_pr(tmp_path: Path) -> None:
     assert ("unlabel", "30") in github.calls
     assert LIKENESS_LABEL not in github.prs["30"]["labels"]  # type: ignore[operator]
     assert ("merge.likeness_withdrawn", {"pr": "30", "head_sha": "b2"}) in events
-    assert ("merge.waits_for_likeness", {"pr": "30"}) in events
+    assert ("merge.waits_for_likeness", {"pr": "30", "file": "src/dev_org/tui/app.py"}) in events
     assert ("arm", "30") not in github.calls
 
 
