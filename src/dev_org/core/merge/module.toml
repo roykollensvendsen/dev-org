@@ -20,7 +20,3 @@ uses = [
     "dev_org.policy.engine",
     "dev_org.state.forms",
 ]
-
-# Who looks after the merge step: read by dev-org who and the delivery brief.
-[maintainers]
-module_expert = "AGENTS.md"
