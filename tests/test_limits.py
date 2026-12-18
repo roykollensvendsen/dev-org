@@ -398,6 +398,23 @@ def test_the_delivery_start_gives_issue_1512_more_time_under_a_30_minute_time(tm
     assert attempt_time.for_issue(base, trace, "GH-1512") == 2 * 1800
 
 
+# -- issue #1619: issue #1595 ran 1504 s against the diagnosis's 1320 s -------
+
+
+def test_the_loop_answers_issue_1595_running_to_its_time_and_lets_go_after(tmp_path: pathlib.Path) -> None:
+    """One attempt of 1504 s doubles the next time; a short attempt after it brings the set time back."""
+    trace = tmp_path / "follow.jsonl"
+    base = limits.parse_limits('[limits]\nattempt_time = "30m"\n')
+    first = _attempt_events(1595, "a-1", "2026-12-18T13:40:16+00:00", "2026-12-18T14:05:20+00:00", pr=True)
+    trace.write_text("\n".join(first) + "\n", encoding="utf-8")
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1595) == [1504]
+    assert attempt_time.for_issue(base, trace, "GH-1595") == 2 * 1800
+    second = _attempt_events(1595, "a-2", "2026-12-18T14:07:50+00:00", "2026-12-18T14:18:07+00:00", pr=True)
+    trace.write_text("\n".join([*first, *second]) + "\n", encoding="utf-8")
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1595) == [1504, 617]
+    assert attempt_time.for_issue(base, trace, "GH-1595") == 1800
+
+
 # -- issue #1479: lanes idle because each delivery claimed four cores ---------
 
 
