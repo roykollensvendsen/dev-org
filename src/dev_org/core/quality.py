@@ -12,7 +12,9 @@ measure the adapter cannot give is ``None``, never 0, and its grade is left
 out of the overall grade.
 
 The history is a JSON-lines file with one record per main commit: appending
-the same commit twice keeps the first.
+the same commit twice keeps the first. Next to it a documents folder keeps the
+whole document of each recorded commit, so a reader such as the Quality tab
+never has to measure again (issue #1736).
 """
 
 from __future__ import annotations
@@ -431,3 +433,54 @@ def append_history(path: Path, record: dict[str, Any]) -> bool:
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record, sort_keys=True) + "\n")
     return True
+
+
+#: How many whole documents the documents folder keeps; the oldest go first (issue #1736).
+KEPT_DOCUMENTS = 50
+
+
+def _kept(folder: Path) -> list[tuple[str, Path]]:
+    """Every kept document as (measured_at, path), oldest first; unreadable files are skipped."""
+    found = []
+    for path in folder.glob("*.json") if folder.is_dir() else ():
+        doc = _load(path)
+        if doc is not None:
+            found.append((str(doc.get("measured_at", "")), path))
+    return sorted(found)
+
+
+def _load(path: Path) -> dict[str, Any] | None:
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return None
+    return doc if isinstance(doc, dict) and doc.get("schema") == SCHEMA else None
+
+
+def keep_document(folder: Path, doc: dict[str, Any], *, limit: int = KEPT_DOCUMENTS) -> bool:
+    """Keep the whole document of ``doc['commit']`` once; True when it was written.
+
+    After writing, the oldest kept documents beyond ``limit`` are removed.
+    """
+    path = folder / f"{doc['commit']}.json"
+    if path.exists():
+        return False
+    folder.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(".part")
+    partial.write_text(json.dumps(doc, sort_keys=True), encoding="utf-8")
+    partial.replace(path)
+    kept = _kept(folder)
+    for _, old in kept[: max(len(kept) - limit, 0)]:
+        old.unlink(missing_ok=True)
+    return True
+
+
+def kept_document(folder: Path, commit: str | None = None) -> dict[str, Any] | None:
+    """The kept document of ``commit``, or the newest kept one; None when there is none.
+
+    It only reads what ``keep_document`` wrote and never measures or raises.
+    """
+    if commit:
+        return _load(folder / f"{commit}.json")
+    kept = _kept(folder)
+    return _load(kept[-1][1]) if kept else None
