@@ -1,6 +1,6 @@
 # dev-org – system specification
 
-**Version 0.54 · 18 December 2026 · Implementation specification for the MVP**
+**Version 0.55 · 18 December 2026 · Implementation specification for the MVP**
 
 ## How this specification is organised
 
@@ -540,9 +540,13 @@ Development flow and bottlenecks must also be shown over time, not only as the p
 
 Code quality is measured per module, per layer, and for the whole system, and it only improves. For each commit on main, dev-org measures cyclomatic complexity (the functions over 10 and the largest), file and function size (the files over 800 lines), coupling (imports per module, fan-in and fan-out), layering (imports that go up the layers), import cycles between modules, and test coverage. The layers are the source folders such as core, agents, gateway, state, tui, and commands. It keeps these measures as a history, so a trend can be shown.
 
+The measures follow Clean Code and Clean Architecture (Robert C. Martin). Responsibility is counted as extra jobs. A module's code is grouped three ways: files that import each other, files changed together on main, and methods and functions that share variables or call each other. A module's extra jobs are the most groups any of the three ways finds, less one. Functions are measured by body length, arguments and flag arguments. Modules are measured by instability, abstractness, distance from the main sequence, and imports into a less stable module (the stable-dependencies principle). A module in the zone of pain is stable, concrete, leaned on by several, and changing often.
+
+Quality must be measurable in any project, and what counts as good must be the project's choice (owner, 2026-12-18). Language adapters read the code into neutral facts, one measurement document is made per commit, and a quality profile in the project's settings sets the layers, the limits, and which grades count. dev-org ships the default profile "clean", built on the two books. A measure an adapter cannot give is shown as not measured, never as zero. The decision is [ADR-DEV-040](decisions/ADR-DEV-040-quality-measured-through-adapters-and-a-profile.md).
+
 A ratchet holds the line. A change may not make any module's measure worse than it is on the change's merge-base. A better value becomes the new bar. Today's per-file complexity ratchet (ADR-DEV-035, `tests/test_complexity_ratchet.py`) is the start, and it extends to the other measures per module. Each import cycle and upward import found is filed as a cleanup issue.
 
-The operator sees this in a Quality tab in `dev-org top`. It shows a grade per module, layer, and system, the worst offenders, the trend, and the ratchet's state. The tab is built to the demo in `docs/design/tui-demo` (branch `devorg/quality-tab-demo`), whose pictures the owner approved on 2026-12-18. Epic #1608 delivers it.
+The operator sees this in a Quality tab in `dev-org top`. It shows a grade per module, layer, and system, the worst offenders, the trend, and the ratchet's state. The tab is built to the demo in `docs/design/tui-demo` (branch `devorg/quality-tab-demo`), whose pictures the owner approved on 2026-12-18. Its rules are TUI-11 to TUI-17 in [the terminal view's specification](src/dev_org/tui/SPEC.md#the-quality-tab-how-good-the-code-is). Epic #1608 delivers it.
 
 Delivery status must be traceable per issue through its life-cycle: waiting → in work → problematic → delivered, each state with its reason (the wait cause, the holding claim, or the delivery evidence), inspectable at a glance and on demand. A waiting issue names what holds it; an issue in work names the live delivery; a problematic issue names its concrete blocker (partial, conflict, hang, or cycle); a delivered issue links to its merged PR. The dashboard must render the dependency graph as maintained (acyclic, edges removed on delivery) and must never hide a cycle or a holding edge (2026-12-08 decision, post-mortem #540).
 
@@ -875,6 +879,7 @@ Queue, policy, and the state machine are tested deterministically with a simulat
 | A85 | Run dev-org as one continuous process across several cadence cycles while a delivery is ongoing: one issue is picked and delivered, one waits, and a later cycle picks it after its wait clears. | All cycles run under one process with no manual restart per invocation. Eligible work is picked on the configured cadence, a waiting issue is not missed, and the cycle's `picked`, `delivered`, and `failed` events appear on the same timeline as the delivery's ordinary events, so the run is as observable as a one-pass invocation. |
 | A86 | Leave fewer free ready issues than twice the lanes, with an open epic whose next parts overlap a delivery in flight on one file and not on another. | The organization writes the non-overlapping part as a ready issue first, the stock is refilled to its target without a person, and the refill records the part it passed over and why. |
 | A87 | Propose a change that makes one module's complexity or coupling worse while it improves another module. | The ratchet refuses the worsening and names the module and the measure. It records the improvement as the new bar. The Quality tab shows both modules with their trend. |
+| A88 | Measure a project in another language with no layers named, then set one limit in its quality profile. | The tab shows grades from the default profile, with layers worked out from the imports. A measure the language's adapter cannot give is shown as not measured. After the limit is changed, the grades follow it with no code changed, and the trend marks where the profile changed. |
 
 The following tests are mandatory from each step and kept in later steps. A test requiring several engines or backends runs against all that are then qualified; simulation covers ownership changes before several physical nodes are introduced.
 
