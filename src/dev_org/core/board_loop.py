@@ -115,7 +115,7 @@ from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.delivery import DeliveryRefusedError
 from dev_org.core.limits import Places, lane_refusal, lanes_for
 from dev_org.core.loop_cycle import CycleBackoff, SplitCadence, fill_free_lanes, sleep_with_tick
-from dev_org.core.review_retry import ReviewRetry, reopened
+from dev_org.core.review_retry import ReviewRetry, reopened, skipped_payload
 from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
 
 if TYPE_CHECKING:
@@ -798,7 +798,7 @@ class BoardLoop:
             pickable = self._pickable(issue)
             reasons = slice_reasons(issue, issues) if pickable else [self._unpicked_reason(issue)]
             if reasons:
-                self._emit("loop.skipped", {"external_id": key, "title": issue.title, "reason": reasons[0]})
+                self._emit("loop.skipped", skipped_payload(self.review_retry, issue, reasons))
 
     def _unpicked_reason(self, issue: BoardIssue) -> str:
         """Why an issue this run started or holds for a retry is left out (issue #1213)."""
