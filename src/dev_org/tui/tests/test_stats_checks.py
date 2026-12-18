@@ -86,6 +86,28 @@ def test_the_document_carries_median_check_minutes_and_failed_ci_runs(tmp_path: 
     assert _doc(tmp_path, "7d")["checks"]["block"] == 12
 
 
+def test_ci_is_the_wall_time_of_the_checks_workflow_not_its_short_neighbours() -> None:
+    def named(workflow: str, ago: int, seconds: int, conclusion: str = "success") -> dict[str, object]:
+        started_ago = ago
+        row = run("dev-org/a", started_ago, 0, conclusion)
+        row["workflowName"] = workflow
+        row["updatedAt"] = (NOW - timedelta(minutes=started_ago) + timedelta(seconds=seconds)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        return row
+
+    recorded = [
+        named("checks", 100, 7 * 60 + 6),  # a real CI run: about 7 minutes, start to aggregate result
+        named("secrets", 100, 12),
+        named("issue-check", 99, 18),
+        named("checks", 90, 120, "cancelled"),  # superseded by a newer push
+    ]
+    runs = stats_checks.ci_runs(recorded)
+    start = NOW - timedelta(hours=2)
+    ci_min = stats_checks.checks([], runs, start, 2, 2)["ci_min"]
+    assert ci_min == [7.1]
+
+
 def test_time_in_each_stage_splits_a_delivery_into_four_parts(tmp_path: pathlib.Path) -> None:
     stages = _doc(tmp_path)["stages"]
     i = stages["merged"].index(1)
