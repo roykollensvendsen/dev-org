@@ -60,7 +60,13 @@ async def _measure(root: Path) -> bytes:
     proc = await asyncio.create_subprocess_exec(
         *argv, cwd=root, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
     )
-    out, _ = await asyncio.wait_for(proc.communicate(), timeout=180)
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=180)
+    except BaseException:
+        # The view closed or the measurement hung: no process outlives the tab's worker.
+        if proc.returncode is None:
+            proc.kill()
+        raise
     return out
 
 
