@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, MutableMapping, Sequence
+    from collections.abc import Callable, Mapping, MutableMapping, Sequence
 
     from dev_org.core.board import BoardIssue
 
@@ -65,13 +65,32 @@ def holds_ready_pr[T](issue: BoardIssue, answered: MutableMapping[str, T]) -> bo
     return True
 
 
-def ready_withheld(pr: str, state: str, *, conflict: bool) -> str:
+def ready_withheld(pr: str, state: str) -> str:
     """Why a send-back on ready pull request ``pr`` does not release its issue for a pick.
 
-    A conflict with main is held too (issue #1648): the delivery rebases first,
-    meets the conflict and stops on :data:`READY_PR_HOLDS_BRANCH`, so a pick
-    could only end at once, as issue #1550's three picks with PR #1633 did.
+    A conflict with main is never held here any more (issue #1673): on 18 December
+    the merge pass handed PRs #1633, #1649 and #1653 to their engines while the
+    picker waited for a person nobody asked, for over an hour. The delivery now
+    gives the conflict to the engine (:func:`resolve_held_conflict`).
     """
-    if conflict:
-        return f"PR #{pr} is ready and conflicts with main; a delivery would stop on it, so a person acts"
     return f"PR #{pr} is ready, so its {state.lower()} send-back waits for a person"
+
+
+def resolve_held_conflict(
+    rebase: Callable[..., object], gateway: object, *, branch: str, budget: int
+) -> bool:
+    """Whether a ready PR's branch caught up with main through the engine's conflict turn.
+
+    Before issue #1673 the delivery stopped on :data:`READY_PR_HOLDS_BRANCH`
+    here. ``rebase`` is the delivery's rebase, called with ``budget`` for the
+    engine's turn; it raises a ``DeliveryError`` (a ``RuntimeError``) when the
+    conflict stays. Then the delivery keeps the work under ``kept/`` and starts
+    from main, as for any branch that cannot catch up.
+    """
+    if ready_pr_on_branch(gateway, branch=branch) is None:
+        return False
+    try:
+        rebase(budget=budget)
+    except RuntimeError, OSError, ValueError:
+        return False
+    return True

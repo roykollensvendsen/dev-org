@@ -35,10 +35,10 @@ REVIEW_EVENT = "loop.retry_after_review"
 CONFLICT_EVENT = "loop.retry_after_conflict"
 #: The send-backs that release a ready pull request: a change request, a red CI run
 #: (``core.ci_handback``'s events), which a ready PR sat on for three hours (issue #1593),
-#: A conflict with main is not one (issue #1648): the delivery's first step rebases
-#: onto main, meets the same conflict and stops on the ready PR, so on 18 December
-#: issue #1550 was picked three times with ready PR #1633 and each pick ended at once.
-READY_RELEASES = frozenset({REVIEW_EVENT, "ci.handback", "ci.handback_gave_up"})
+#: and a conflict with main the merge pass handed to the engine (issue #1673): the
+#: delivery gives the conflict to the engine instead of stopping on the ready PR, so
+#: the pick no longer ends at once as issue #1550's did with PR #1633 (issue #1648).
+READY_RELEASES = frozenset({REVIEW_EVENT, CONFLICT_EVENT, "ci.handback", "ci.handback_gave_up"})
 #: The event written once when an issue's open pull request stays unreadable (issue #1593).
 UNREADABLE_EVENT = "delivery.pr_unreadable"
 #: How many looks in a row a pull request may be unreadable before a person is told.
@@ -170,8 +170,7 @@ class ReviewRetry:
             if issue.has_ready_pr and (sent is None or sent.event not in READY_RELEASES):
                 holds_ready_pr(issue, self.answered)  # a change request or a red run releases a ready PR
                 if sent is not None:
-                    conflict = sent.event == CONFLICT_EVENT
-                    self.withheld[key] = ready_withheld(sent.pr, sent.review.state, conflict=conflict)
+                    self.withheld[key] = ready_withheld(sent.pr, sent.review.state)
                 continue
             if sent is None:
                 continue
