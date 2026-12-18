@@ -63,3 +63,15 @@ def holds_ready_pr[T](issue: BoardIssue, answered: MutableMapping[str, T]) -> bo
         return False
     answered.pop(issue.external_id, None)
     return True
+
+
+def ready_withheld(pr: str, state: str, *, conflict: bool) -> str:
+    """Why a send-back on ready pull request ``pr`` does not release its issue for a pick.
+
+    A conflict with main is held too (issue #1648): the delivery rebases first,
+    meets the conflict and stops on :data:`READY_PR_HOLDS_BRANCH`, so a pick
+    could only end at once, as issue #1550's three picks with PR #1633 did.
+    """
+    if conflict:
+        return f"PR #{pr} is ready and conflicts with main; a delivery would stop on it, so a person acts"
+    return f"PR #{pr} is ready, so its {state.lower()} send-back waits for a person"

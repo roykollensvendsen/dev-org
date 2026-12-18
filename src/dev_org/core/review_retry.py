@@ -20,7 +20,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.ready_pr_guard import holds_ready_pr
+from dev_org.core.ready_pr_guard import holds_ready_pr, ready_withheld
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -35,9 +35,10 @@ REVIEW_EVENT = "loop.retry_after_review"
 CONFLICT_EVENT = "loop.retry_after_conflict"
 #: The send-backs that release a ready pull request: a change request, a red CI run
 #: (``core.ci_handback``'s events), which a ready PR sat on for three hours (issue #1593),
-#: and a conflict with main, which needs no person: on 18 December ready PR #1562 and
-#: PR #1187 were handed to their engine by the merge pass and held here (issue #1624).
-READY_RELEASES = frozenset({REVIEW_EVENT, CONFLICT_EVENT, "ci.handback", "ci.handback_gave_up"})
+#: A conflict with main is not one (issue #1648): the delivery's first step rebases
+#: onto main, meets the same conflict and stops on the ready PR, so on 18 December
+#: issue #1550 was picked three times with ready PR #1633 and each pick ended at once.
+READY_RELEASES = frozenset({REVIEW_EVENT, "ci.handback", "ci.handback_gave_up"})
 #: The event written once when an issue's open pull request stays unreadable (issue #1593).
 UNREADABLE_EVENT = "delivery.pr_unreadable"
 #: How many looks in a row a pull request may be unreadable before a person is told.
@@ -169,8 +170,8 @@ class ReviewRetry:
             if issue.has_ready_pr and (sent is None or sent.event not in READY_RELEASES):
                 holds_ready_pr(issue, self.answered)  # a change request or a red run releases a ready PR
                 if sent is not None:
-                    kind = sent.review.state.lower()
-                    self.withheld[key] = f"PR #{sent.pr} is ready, so its {kind} send-back waits for a person"
+                    conflict = sent.event == CONFLICT_EVENT
+                    self.withheld[key] = ready_withheld(sent.pr, sent.review.state, conflict=conflict)
                 continue
             if sent is None:
                 continue
