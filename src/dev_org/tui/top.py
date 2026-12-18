@@ -71,10 +71,20 @@ class DevOrgTop(App):
     speed = 1
     refreshing = False
 
-    def __init__(self, world: World, refresh: Callable[[], World] | None = None) -> None:
+    def __init__(
+        self,
+        world: World,
+        refresh: Callable[[], World] | None = None,
+        *,
+        repo: str | None = None,
+        release: Callable[[int], bool] | None = None,
+    ) -> None:
         super().__init__()
         self.world = world
         self.refresh_world = refresh
+        # The hub's repository links Needs you rows to GitHub; ``release`` lets a held PR go (issue #1440).
+        self.repo = repo
+        self.release = release
         # A sliding tab underline redrew the whole screen for 0.3 s after each Tab,
         # so a key waited on it; the view moves at once instead (issue #1375).
         self.animation_level = "none"
