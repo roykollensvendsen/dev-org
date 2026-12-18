@@ -99,3 +99,26 @@ Exit codes
   0 printed; 1 no such open issue; 3 the board cannot be read
 See also: dev-org status, dev-org next
 ```
+
+`dev-org stats` counts the merges in each hour of a window: the last 24
+hours, 48 hours or 7 days. It reads the trace and the pull requests on
+GitHub, so its numbers change by the hour, and the page shows its help
+instead. `--json` prints the stats document that the project's Stats tab in
+`dev-org top` draws.
+
+```console
+$ dev-org stats --help
+usage: dev-org stats [-h] [--window WINDOW] [--json]
+
+Merges per hour over a window of 24 hours, 48 hours or 7 days.
+
+``--json`` prints the series as one ``dev-org.view.v1`` stats document.
+
+options:
+  -h, --help       show this help message and exit
+  --window WINDOW  the window: 24h, 48h or 7d (default 24h)
+  --json           print the series as one dev-org.view.v1 stats document
+
+Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
+4 not allowed, 5 not built yet.
+```
