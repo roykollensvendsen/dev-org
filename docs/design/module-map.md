@@ -311,7 +311,7 @@ dev_org.core.report
   -> dev_org.core.log [module]
   -> dev_org.core.proposals [module]
 dev_org.core.views
-  provides views@1 (python): dev_org.core.views.log_view, dev_org.core.views.issue_state, dev_org.core.views.needs, dev_org.core.views.text
+  provides views@1 (python): dev_org.core.views.log_view, dev_org.core.views.issue_state, dev_org.core.views.needs, dev_org.core.views.text, dev_org.core.views.windows
   -> dev_org.core.log [module]
 dev_org.gateway
   provides gateway@1 (protocol): dev_org.gateway.protocol
