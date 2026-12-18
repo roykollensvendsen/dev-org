@@ -400,6 +400,39 @@ jobs:
             tests/test_architecture.py \
             tests/test_manifest.py
 
+  # A change to a module that provides a contract runs every consumer's
+  # contract tests, and a contract file changed without a raised version, or a
+  # raised major a consumer still names, is refused (MOD-R4, issue #1463).
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+      - run: uv sync --locked --all-extras
+      - name: Contract versions are raised and consumers' tests are chosen
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          git worktree add --detach "$RUNNER_TEMP/base" "$base"
+          git diff --name-only "$base...HEAD" \
+            | uv run python scripts/contract_check.py "$RUNNER_TEMP/base" \
+                --tests-out "$RUNNER_TEMP/contract-tests.txt" \
+                --note-out "$RUNNER_TEMP/contract-change.md"
+          cat "$RUNNER_TEMP/contract-change.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Every consumer's contract tests pass
+        run: |
+          if [ ! -s "$RUNNER_TEMP/contract-tests.txt" ]; then
+            echo "No provider of a contract changed; no contract test to run."
+            exit 0
+          fi
+          xargs uv run pytest -q -p no:cacheprovider < "$RUNNER_TEMP/contract-tests.txt"
+
   # The aggregate gate: branch protection and the night watch wait on this one
   # name, so a change is admitted only when every group ran and passed. It
   # fails whenever a group failed or was cancelled, which is exactly what a
