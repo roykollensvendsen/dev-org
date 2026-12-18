@@ -19,8 +19,8 @@ touches the rig's operation, an agent must do this **without being asked**:
 
 1. **Spec first**: does the change belong in dev-org-specification.md? If
    it sets operating policy (self-healing, notifications, failure classes),
-   open the spec PR first; it is protected class: the owner or the
-   supervisor merges it, never the loop.
+   open the spec PR first; it is protected class, merged by the owner,
+   the supervisor, or the loop where the rig grants it.
 2. **Epic and slices**: if the work spans several deliveries, create (or
    reuse) a `type:epic` issue, break it into children with acceptance
    criteria, a `## Depends on` list, and `Part of epic #N` in each body,
