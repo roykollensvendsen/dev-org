@@ -38,7 +38,7 @@ from dev_org.gateway.github_ci_handback import (
     red_run_source,
     rerun_on,
 )
-from dev_org.gateway.github_sent_back import sent_back_source
+from dev_org.gateway.github_sent_back import asking_on, sent_back_source
 from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.state import forms
 
@@ -404,7 +404,10 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     loop.fetch = same_failure.remembering(
         loop.fetch, same_failure.MEMORY, holding_on(board), noting(loop.on_event)
     )
-    loop.review_retry = ReviewRetry(source=review_or_ci(sent_back_source(board), red_ci))
+    # A PR unreadable on three looks in a row puts its issue in Needs you (issue #1593).
+    loop.review_retry = ReviewRetry(
+        source=review_or_ci(sent_back_source(board), red_ci), hold=asking_on(board)
+    )
 
 
 def _groom_board(repo: str) -> GitHubAdapter:

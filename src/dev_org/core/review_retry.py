@@ -16,6 +16,7 @@ the review's text under :data:`REVIEW_HEADING`, so the retry reads what to fix.
 
 from __future__ import annotations
 
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
@@ -30,6 +31,13 @@ if TYPE_CHECKING:
 REVIEW_HEADING = "## Review to answer"
 #: The event a person's change request writes when it goes back to the engine.
 REVIEW_EVENT = "loop.retry_after_review"
+#: The send-backs that release a ready pull request: a change request, and a red CI run
+#: (``core.ci_handback``'s events), which a ready PR sat on for three hours (issue #1593).
+READY_RELEASES = frozenset({REVIEW_EVENT, "ci.handback", "ci.handback_gave_up"})
+#: The event written once when an issue's open pull request stays unreadable (issue #1593).
+UNREADABLE_EVENT = "delivery.pr_unreadable"
+#: How many looks in a row a pull request may be unreadable before a person is told.
+UNREADABLE_LOOKS = 3
 
 
 @dataclass(frozen=True)
@@ -97,7 +105,33 @@ class ReviewRetry:
     answered: dict[str, SentBack] = field(default_factory=dict)
     #: Why an issue with an open pull request was not sent back on the last look (issue #1511).
     withheld: dict[str, str] = field(default_factory=dict)
+    #: Told ``(issue, comment)`` to put an issue in Needs you when its PR stays unreadable.
+    hold: Callable[[str, str], None] | None = None
+    #: How many looks in a row each issue's open pull request could not be read.
+    unreadable: dict[str, int] = field(default_factory=dict)
     _seen: set[tuple[str, str, str]] = field(default_factory=set)
+
+    def _unreadable(
+        self, issue: BoardIssue, error: Exception, emit: Callable[[str, dict[str, object]], None]
+    ) -> None:
+        """Name the reader's error, and tell a person once after :data:`UNREADABLE_LOOKS` looks.
+
+        On 18 December all 47 looks at issue #1566 said only that PR #1573 "could not
+        be read", while ``gh pr view`` read it fine (issue #1593).
+        """
+        key = issue.external_id
+        why = f"{type(error).__name__}: {error}"
+        self.withheld[key] = f"its open PR could not be read ({why}), so no review on it is sent back"
+        looks = self.unreadable.get(key, 0) + 1
+        self.unreadable[key] = looks
+        if looks != UNREADABLE_LOOKS:
+            return
+        emit(UNREADABLE_EVENT, {"external_id": key, "title": issue.title, "error": why, "looks": looks})
+        if self.hold is not None:
+            note = f"The loop could not read this issue's open pull request on {looks} looks in a row: {why}"
+            # A failed hold is quiet: the event above already names the error.
+            with suppress(OSError, RuntimeError, ValueError):
+                self.hold(key, note)
 
     def reopen(
         self,
@@ -119,15 +153,17 @@ class ReviewRetry:
         for issue in issues:
             key = issue.external_id
             if (key not in started and not issue.has_open_pr) or key in busy:
+                self.unreadable.pop(key, None)
                 holds_ready_pr(issue, self.answered)
                 continue
             try:
                 sent = self.source(issue)
-            except OSError, RuntimeError, ValueError:
-                self.withheld[key] = "its open PR could not be read, so no review on it is sent back"
+            except (OSError, RuntimeError, ValueError) as error:
+                self._unreadable(issue, error, emit)
                 continue  # an unreadable pull request leaves the issue waiting, as before
-            if issue.has_ready_pr and (sent is None or sent.event != REVIEW_EVENT):
-                holds_ready_pr(issue, self.answered)  # only a change request releases a ready PR
+            self.unreadable.pop(key, None)
+            if issue.has_ready_pr and (sent is None or sent.event not in READY_RELEASES):
+                holds_ready_pr(issue, self.answered)  # a change request or a red run releases a ready PR
                 if sent is not None:
                     kind = sent.review.state.lower()
                     self.withheld[key] = f"PR #{sent.pr} is ready, so its {kind} send-back waits for a person"
