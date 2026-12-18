@@ -105,18 +105,66 @@ def read_held_prs(repo: str | None = None) -> list[dict[str, object]]:
     return [pr for pr in prs if isinstance(pr, dict)] if isinstance(prs, list) else []
 
 
-def reused(
-    read: Callable[[], list[dict[str, object]]], seconds: float = REUSE_SECONDS
-) -> Callable[[], list[dict[str, object]]]:
+def page_url(what: str, repo: str | None = None) -> str | None:
+    """The GitHub page of a Needs you row's ``PR #N`` or ``#N``; None for anything else (issue #1440)."""
+    head = what.split(" ", 2)
+    kind, number = ("pull", head[1]) if head[0] == "PR" and len(head) > 1 else ("issues", head[0])
+    if not number.startswith("#") or not number[1:].isdigit():
+        return None
+    repo = repo or hub_repo.hub_repository()
+    if repo.startswith("local:"):
+        return None
+    return f"https://github.com/{repo}/{kind}/{number[1:]}"
+
+
+def held_number(why: str, what: str) -> int | None:
+    """The number of a row's pull request held with ``needs:human``, or None (issue #1440)."""
+    kind, _, rest = what.partition(" ")
+    number = rest.split(" ", 1)[0]
+    if why != HELD_WHY or kind != "PR" or not number.startswith("#") or not number[1:].isdigit():
+        return None
+    return int(number[1:])
+
+
+def release_hold(
+    number: int, repo: str | None = None, run: Callable[..., subprocess.CompletedProcess[str]] | None = None
+) -> bool:
+    """Take ``needs:human`` off pull request ``number``, so the loop may merge it (issue #1440).
+
+    True when GitHub took the label off; False when it could not be reached or refused.
+    """
+    repo = repo or hub_repo.hub_repository()
+    gh = shutil.which("gh") or "gh"
+    command = [gh, "pr", "edit", str(number), "-R", repo, "--remove-label", NEEDS_HUMAN_LABEL]
+    try:
+        done = (run or gh_auth.run_gh)(command, repo=repo, timeout=20)
+    except OSError, subprocess.SubprocessError:
+        return False
+    return done.returncode == 0
+
+
+class Reused:
+    """A board read whose answer is reused for a while, and can forget one released pull request."""
+
+    def __init__(self, read: Callable[[], list[dict[str, object]]], seconds: float) -> None:
+        """Keep ``read``, whose answer is reused for ``seconds``."""
+        self.read = read
+        self.seconds = seconds
+        self.prs: list[dict[str, object]] = []
+        self.at: float | None = None
+
+    def __call__(self) -> list[dict[str, object]]:
+        """The kept answer, read again once it is older than ``seconds``."""
+        if self.at is None or time.monotonic() - self.at > self.seconds:
+            self.prs = self.read()
+            self.at = time.monotonic()
+        return self.prs
+
+    def forget(self, number: int) -> None:
+        """Drop pull request ``number`` from the kept answer, so its row leaves at the next draw."""
+        self.prs = [pr for pr in self.prs if pr.get("number") != number]
+
+
+def reused(read: Callable[[], list[dict[str, object]]], seconds: float = REUSE_SECONDS) -> Reused:
     """``read`` wrapped so its answer is reused for ``seconds`` before the next read."""
-    kept: dict[str, object] = {}
-
-    def cached() -> list[dict[str, object]]:
-        at = kept.get("at")
-        if not isinstance(at, float) or time.monotonic() - at > seconds:
-            kept["prs"] = read()
-            kept["at"] = time.monotonic()
-        prs = kept["prs"]
-        return prs if isinstance(prs, list) else []
-
-    return cached
+    return Reused(read, seconds)
