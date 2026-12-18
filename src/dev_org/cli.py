@@ -66,6 +66,7 @@ from dev_org.commands import session as _session
 from dev_org.commands import sessions as _sessions
 from dev_org.commands import show as _show
 from dev_org.commands import start as _start
+from dev_org.commands import stats as _stats
 from dev_org.commands import status as _status
 from dev_org.commands import steer as _steer
 from dev_org.commands import stop as _stop
@@ -123,6 +124,7 @@ COMMANDS: tuple[str, ...] = (
     "next",
     "node",
     "places",
+    "stats",
     "reconstruct",
     "ready-check",
     "restart",
@@ -185,6 +187,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "next": _next.next_cmd,
     "node": _node.node,
     "places": _places.places,
+    "stats": _stats.stats,
     "reconstruct": _reconstruct.reconstruct,
     "ready-check": _ready_check.ready_check,
     "restart": _restart.restart,
@@ -240,6 +243,7 @@ needs = _needs.needs
 next_cmd = _next.next_cmd
 node = _node.node
 places = _places.places
+stats = _stats.stats
 reconstruct = _reconstruct.reconstruct
 restart = _restart.restart
 roles_cmd = _roles.roles_cmd
