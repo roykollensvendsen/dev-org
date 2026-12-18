@@ -760,7 +760,7 @@ def _loop_merge_pass(repo: str) -> Callable[[], str]:
     returns a one-line human reason for what it did (or did not) merge. The
     pass merges at most one PR per round, rebases a BEHIND candidate before
     arming, and never arms a protected-class, needs:human, or person's PR:
-    the guards from ``core/merge.py`` are exactly the ones used here.
+    the guards from ``core/merge/`` are exactly the ones used here.
 
     The loop has already passed its shadow/canary period (issue 462 is its
     deploy), so this service runs armed, not in shadow. Wiring the concrete
@@ -795,7 +795,7 @@ def _loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
     """Read the open PRs and shape them with the merge gates' facts.
 
     Mirrors the ``dev-org merge`` command's snapshot builder, so the loop
-    sees exactly the gates ``core/merge.py`` decides on: risk, reviews, the
+    sees exactly the gates ``core/merge/`` decides on: risk, reviews, the
     protected class, required checks, and strict up-to-date. A protected PR
     is never handed to the arming gate as armable — its ``protected`` fact is
     set from the changed paths (DEL-R22).
