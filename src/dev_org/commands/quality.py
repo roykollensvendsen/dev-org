@@ -10,13 +10,16 @@ the state folder, once per commit; ``--history`` prints that file.
 from __future__ import annotations
 
 import json
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org import cli_shell
+from dev_org.agents import quality_python_jobs
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import quality, quality_profile
+from dev_org.core import quality, quality_jobs, quality_profile
+from dev_org.core.runner import _git as runner_git
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -74,6 +77,36 @@ def _coverage(checkout: Path) -> dict[str, Any] | None:
     return dict(json.loads(path.read_text(encoding="utf-8")).get("files", {}))
 
 
+def main_commits(checkout: Path) -> list[set[str]]:
+    """The files under src/dev_org each first-parent commit on main changed in the last 30 days."""
+    ref = "main" if _ref(_git_dir(checkout), "refs/heads/main") else "HEAD"
+    since = f"--since={quality_jobs.CHANGE_DAYS}.days"
+    try:
+        out = runner_git(checkout, "log", "--first-parent", since, "--name-only", "--format=format:@@", ref)
+    except OSError, subprocess.CalledProcessError:
+        return []
+    blocks = (b.splitlines() for b in out.split("@@"))
+    return [c for c in (_sources(b) for b in blocks) if c]
+
+
+def _sources(names: list[str]) -> set[str]:
+    prefix = "src/dev_org/"
+    return {f.removeprefix(prefix) for f in names if f.startswith(prefix) and f.endswith(".py")}
+
+
+def _job_inputs(checkout: Path, root: Path, profile: quality_profile.Profile) -> quality_jobs.JobInputs:
+    adapter = PythonAdapter()
+    paths = adapter.files(root)
+    facts = [adapter.read(root, p) for p in paths]
+    modules = {quality.module_of(p.relative_to(root), profile) for p in paths}
+    return quality_jobs.JobInputs(
+        facts=facts,
+        units=quality_python_jobs.file_units(root, paths),
+        commits=main_commits(checkout),
+        sentences={m: quality_python_jobs.job_sentence(root, m) for m in modules},
+    )
+
+
 def document(checkout: Path) -> dict[str, Any]:
     """The quality document of ``checkout``, with its commit and the time it was measured."""
     root = checkout / "src" / "dev_org"
@@ -84,7 +117,9 @@ def document(checkout: Path) -> dict[str, Any]:
             next_step="run it from the root of a dev-org checkout",
         )
     profile = quality_profile.load(checkout)
-    doc = quality.measure(root, _coverage(checkout), adapter=PythonAdapter(), profile=profile)
+    adapter = PythonAdapter()
+    doc = quality.measure(root, _coverage(checkout), adapter=adapter, profile=profile)
+    quality_jobs.attach(doc, quality_jobs.module_jobs(_job_inputs(checkout, root, profile), profile))
     return {
         "commit": commit_of(checkout),
         "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
