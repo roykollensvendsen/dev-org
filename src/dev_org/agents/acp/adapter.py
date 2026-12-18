@@ -228,7 +228,7 @@ class AcpAdapter:
         SDK already trims the environment to a few base variables, and this
         dict adds exactly the settings' platform key — never an ambient
         ``OPENAI_API_KEY``, so a foreign credential in the caller's
-        environment cannot leak into the delivery session (ADR-DEV-025,
+        environment cannot leak into the delivery session (ADR-DEV-039,
         t-GH-436).
 
         With an attempt's working tree (``workspace``, or the one this

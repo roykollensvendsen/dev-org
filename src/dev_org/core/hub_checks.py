@@ -74,7 +74,7 @@ def check_identity(facts: HubFacts) -> Check:
 
 
 def check_model(facts: HubFacts) -> Check:
-    """The model: set, and the engine platform key its provider needs (ADR-DEV-025)."""
+    """The model: set, and the engine platform key its provider needs (ADR-DEV-039)."""
     if not facts.model:
         fix = f"set [project] model in {facts.settings_file}"
         return Check("model", "MISSING", "no model is set", fix=fix)
