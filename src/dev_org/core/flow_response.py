@@ -31,8 +31,23 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
     from datetime import datetime
 
-#: The labels a lesson issue is filed with.
-LESSON_LABELS = ("prio:1", READY_LABEL, "type:delivery")
+#: The labels a lesson issue is filed with: ready, typed, prioritised and given
+#: an engine, so the loop takes it without a hand (issue #1500).
+LESSON_LABELS = ("prio:1", READY_LABEL, "type:delivery", "engine:claude-code")
+
+#: The longest title the slice grammar takes without ``needs:split`` (BOARD-R5).
+TITLE_MAX = 60
+
+#: A short, fixed title per finding kind; the summary carries counts and test
+#: names that make a title run long (issue #1500).
+_TITLES: dict[str, str] = {
+    "same-test-fails": "Lesson: one test fails many deliveries",
+    "engine-stops-early": "Lesson: the engine stops early, unfinished",
+    "ran-out-of-time": "Lesson: attempts run out of their time",
+    "repicked-with-ready-pr": "Lesson: an issue with a ready PR is picked again",
+    "guard-ended-delivery": "Lesson: a guard refusal ends the delivery",
+    "lanes-idle": "Lesson: lanes stand idle while work waits",
+}
 
 #: The hidden line that names a lesson issue's finding kind.
 _MARKER = "<!-- dev-org:flow-lesson kind={kind} -->"
@@ -101,6 +116,24 @@ def lesson_labels(finding: Finding) -> tuple[str, ...]:
     if expected_files(finding):
         return LESSON_LABELS
     return tuple(NEEDS_HUMAN_LABEL if label == READY_LABEL else label for label in LESSON_LABELS)
+
+
+def _shorten(text: str, limit: int = TITLE_MAX) -> str:
+    """``text`` cut at a word boundary so it fits ``limit`` characters."""
+    if len(text) <= limit:
+        return text
+    cut = text[: limit + 1].rsplit(" ", 1)[0].rstrip(" ,:;-")
+    return cut if 0 < len(cut) <= limit else text[:limit]
+
+
+def lesson_title(finding: Finding) -> str:
+    """The lesson issue's title, never over :data:`TITLE_MAX` characters."""
+    if finding.kind in _TITLES:
+        return _TITLES[finding.kind]
+    if finding.kind.startswith("criteria-"):
+        verdict = finding.kind.removeprefix("criteria-").replace("-", " ")
+        return _shorten(f"Lesson: criteria the verdict left {verdict}")
+    return _shorten(f"Lesson: {finding.summary}")
 
 
 def _files_section(finding: Finding) -> list[str]:
@@ -210,6 +243,10 @@ def lesson_body(finding: Finding, diagnosis: Diagnosis) -> str:
         "",
         *(f"- [ ] {n}. {text}" for n, text in enumerate(criteria, start=1)),
         "",
+        "## Depends on",
+        "",
+        "- nothing",
+        "",
         *_files_section(finding),
     ]
     return "\n".join(lines) + "\n"
@@ -292,10 +329,9 @@ class FlowResponse:
                 continue
             if already_met(finding, window):
                 continue
-            title = f"Lesson: {finding.summary}"[:120]
             body = lesson_body(finding, diagnosis)
             filed[finding.kind] = self._board.create_issue(
-                title=title, body=body, labels=lesson_labels(finding), milestone=None
+                title=lesson_title(finding), body=body, labels=lesson_labels(finding), milestone=None
             )
         investigated = False
         if not explained(diagnosis) and fall not in self._investigated:
@@ -307,6 +343,7 @@ class FlowResponse:
 
 __all__ = [
     "LESSON_LABELS",
+    "TITLE_MAX",
     "FlowResponse",
     "LessonBoard",
     "Response",
@@ -317,5 +354,6 @@ __all__ = [
     "investigation_prompt",
     "lesson_body",
     "lesson_labels",
+    "lesson_title",
     "open_lessons",
 ]
