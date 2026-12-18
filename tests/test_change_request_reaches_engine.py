@@ -11,7 +11,7 @@ from __future__ import annotations
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.review_retry import CONFLICT_EVENT, REVIEW_HEADING, ReviewRetry
-from dev_org.gateway.github_sent_back import CONFLICT_HEADING, CONFLICT_MARK, sent_back_source
+from dev_org.gateway.github_sent_back import CONFLICT_MARK, sent_back_source
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"
@@ -95,14 +95,13 @@ def test_a_change_request_an_earlier_head_received_stays_answered() -> None:
     assert not [t for t, _ in events if t == "loop.retry_after_review"]
 
 
-def test_a_conflict_on_the_ready_pr_goes_back_to_its_engine() -> None:
-    """A conflict needs no person, so the ready PR's issue is picked again (issue #1624)."""
+def test_a_conflict_on_the_ready_pr_keeps_its_issue_out_of_the_pick() -> None:
+    """The delivery would stop on the ready PR, so its issue is not picked (issue #1648)."""
     conflict = [f"{CONFLICT_MARK}{HEAD} -->\nThis PR conflicts with main."]
     delivered, events = _run(Pr1503(reviews=[], comments=conflict), cycles=1)
 
-    assert [issue.external_id for issue in delivered] == ["1456"]
-    assert CONFLICT_HEADING in delivered[0].body
-    assert [p["pr"] for t, p in events if t == CONFLICT_EVENT] == ["1503"]
+    assert delivered == []
+    assert not [t for t, _ in events if t == CONFLICT_EVENT]
 
 
 def test_a_change_request_already_sent_back_names_the_wait_for_the_push() -> None:

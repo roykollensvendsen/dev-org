@@ -27,7 +27,12 @@ from tests.test_delivery import (
 from dev_org.core.board import BoardIssue, pick, pr_claims
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.ready_pr_guard import READY_PR_HOLDS_BRANCH, holds_ready_pr, ready_pr_on_branch
+from dev_org.core.ready_pr_guard import (
+    READY_PR_HOLDS_BRANCH,
+    holds_ready_pr,
+    ready_pr_on_branch,
+    ready_withheld,
+)
 from dev_org.core.review_retry import Review, ReviewRetry, SentBack
 from dev_org.gateway.github_sent_back import CONFLICT_MARK, sent_back_source
 
@@ -179,9 +184,19 @@ def _picks_over_fresh_loops(*, draft: bool, runs: int) -> list[str]:
     return started
 
 
-def test_the_issue_282_conflict_on_ready_pr_1187_goes_back_to_its_engine() -> None:
-    """A conflict needs no person, so it releases a ready pull request too (issue #1624)."""
-    assert _picks_over_fresh_loops(draft=False, runs=1) == ["282"]
+def test_a_conflict_on_a_ready_pr_is_never_picked_over_fresh_loops() -> None:
+    """Issue #1648: issue #1550 was picked three times with ready PR #1633 after conflicts.
+
+    Each conflict send-back released the ready PR, and each delivery stopped at
+    once on it. Three fresh loops that each meet the conflict now pick nothing.
+    """
+    assert _picks_over_fresh_loops(draft=False, runs=3) == []
+
+
+def test_the_held_conflict_names_why_it_waits() -> None:
+    """The loop's skip line says the ready PR conflicts, so a person knows what to do."""
+    assert "conflicts with main" in ready_withheld("1633", "CONFLICT", conflict=True)
+    assert "changes_requested" in ready_withheld("1633", "CHANGES_REQUESTED", conflict=False)
 
 
 def test_a_draft_sent_back_for_a_conflict_is_still_picked_again() -> None:
