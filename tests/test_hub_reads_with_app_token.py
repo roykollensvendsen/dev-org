@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import gh_auth
 from dev_org import service as cli
+from dev_org.gateway import gh_run
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -71,7 +71,7 @@ def test_board_read_uses_the_app_token_when_gh_is_not_logged_in(
         minted.append(repo)
         return "app-installation-token"
 
-    monkeypatch.setattr(gh_auth, "app_token", mint)
+    monkeypatch.setattr(gh_run, "app_token", mint)
 
     issues = _read_board("owner/project")
 
@@ -87,7 +87,7 @@ def test_board_read_without_any_token_shows_gh_own_error(
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
     monkeypatch.delenv("GH_TOKEN", raising=False)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-    monkeypatch.setattr(gh_auth, "app_token", lambda _repo: "")
+    monkeypatch.setattr(gh_run, "app_token", lambda _repo: "")
 
     with pytest.raises(cli.DeliveryError, match="gh auth login"):
         _read_board("owner/project")

@@ -15,7 +15,7 @@ from datetime import datetime
 from typing import Any
 
 from dev_org.core.scenario_run import CaseObservation
-from dev_org.gh_auth import run_gh
+from dev_org.gateway.gh_run import run_gh
 
 _ISSUE_FIELDS = "state,stateReason,closedAt,closedByPullRequestsReferences"
 _PR_FIELDS = "createdAt,mergedAt,commits,statusCheckRollup"
