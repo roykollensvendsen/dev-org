@@ -24,6 +24,7 @@ from dev_org.core import flow_hourly
 from dev_org.tui import board_order, command, model
 from dev_org.tui.screens import ProjectScreen
 from dev_org.tui.top import DevOrgTop
+from dev_org.tui.widgets import Base
 from dev_org.tui.world import World
 
 if TYPE_CHECKING:
@@ -430,7 +431,9 @@ def _empty_line(section: str, line_id: str) -> tuple[bool, str]:
                 await pilot.pause(0.05)
                 if app.read_done:
                     break
-            app.screen.update_body(120)
+            screen = app.screen
+            assert isinstance(screen, Base)
+            screen.update_body(120)
             await pilot.pause()
             line = app.screen.query_one(line_id, Static)
             return line.display, str(line.content)
