@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org import steer as steer_checks
 from dev_org.cli_shell import Exit, not_allowed, result, unreachable, usage
 
 if TYPE_CHECKING:
@@ -42,22 +43,22 @@ def steer(args: argparse.Namespace) -> int:
     # delivery it runs, but a session never can — refused with the mandate reason
     # before any session write.
     service._gate_privileged("steer")
-    record = service._session_record_for_task(task_id, attempt_id or None)
+    record = steer_checks.session_record_for_task(task_id, attempt_id or None)
     if not record or not record.get("session_id"):
         del args
         suffix = f" attempt {attempt_id} for" if attempt_id else "for"
         result(f"no engine session recorded {suffix} task {task_id}.")
         return Exit.OK
     # 1. verified identity and project scope, before any engine session write.
-    scope = service._operator_scope(args, verb="steer")
-    if not service._in_task_scope(scope, record):
+    scope = steer_checks.operator_scope(args, verb="steer")
+    if not steer_checks.in_task_scope(scope, record):
         raise not_allowed(
             f"you may not steer {task_id}",
             why=f"caller {scope.actor_id} is outside the project scope of the task",
             next_step="on the hub, run this as the operator",
         )
     # 2. a read-only operator cannot steer: the role must be able to write.
-    if not service._can_steer(scope.role):
+    if not steer_checks.can_steer(scope.role):
         raise not_allowed(
             f"you may not steer {task_id}",
             why=f"role {scope.role} is read-only",
@@ -74,7 +75,7 @@ def steer(args: argparse.Namespace) -> int:
         ) from error
     # 3. admission (the server receipt) and consumption evidence, attributed
     #    to the operator and the session, appended to the durable log.
-    service._record_steer_evidence(
+    steer_checks.record_steer_evidence(
         record,
         scope=scope,
         message_id=message_id,
