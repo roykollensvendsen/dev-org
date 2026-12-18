@@ -13,7 +13,7 @@ from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import evidence_split, flow_lessons, loop_drain, upgrade
 from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff
 from dev_org.core.board import pick
-from dev_org.core.ci_handback import CiHandback, review_or_ci
+from dev_org.core.ci_handback import CiHandback, holding_red_drafts, releasing, review_or_ci
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import LimitsError, lanes_line
@@ -277,7 +277,10 @@ def work(args: argparse.Namespace) -> int:
         keep_board=GraphKeeper(graph_store, on_event) if graph_store is not None else None,
         places=places,
         # A red main holds every pick but the watch's own issue (t-GH-1310).
-        fetch=MainWatchStep(main_watch_gateway(args.repo), on_event).guard(fetch)
+        # A kept draft gone red stays in front of the CI hand-back (issue #1485).
+        fetch=MainWatchStep(main_watch_gateway(args.repo), on_event).guard(
+            holding_red_drafts(fetch, ready_on_ci_round.WAITING.handback_issues)
+        )
         if getattr(args, "loop", False)
         else fetch,
         deliver=deliver,
@@ -349,7 +352,7 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     # A red run is rerun once, and a failure main shares stays out of the hand-back (issue #1383).
     red_ci = CiHandback(
         source=red_run_source(board),
-        give_up=give_up_on(board),
+        give_up=releasing(give_up_on(board), ready_on_ci_round.WAITING.release_handback),
         rerun=rerun_on(board),
         main_failures=main_failures_on(board),
         emit=loop.on_event,

@@ -141,6 +141,41 @@ class WaitingDrafts:
         with self._lock:
             return self._read_red().get(str(pr), [])
 
+    def _handback_file(self) -> Path:
+        return self._file().with_name(self._file().stem + "-handback.json")
+
+    def _read_handback(self) -> dict[str, str]:
+        try:
+            raw = json.loads(self._handback_file().read_text(encoding="utf-8"))
+        except OSError, ValueError:
+            return {}
+        return {str(k): str(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+
+    def _write_handback(self, held: dict[str, str]) -> None:
+        path = self._handback_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(held, indent=1), encoding="utf-8")
+
+    def hold_for_handback(self, issue: str, pr: str) -> None:
+        """Remember that ``issue``'s kept draft ``pr`` went red, for the CI hand-back (issue #1485)."""
+        with self._lock:
+            held = self._read_handback()
+            held[str(issue)] = str(pr)
+            self._write_handback(held)
+
+    def release_handback(self, pr: str) -> None:
+        """Forget every issue held for the CI hand-back on pull request ``pr``."""
+        with self._lock:
+            held = self._read_handback()
+            kept = {issue: number for issue, number in held.items() if number != str(pr)}
+            if kept != held:
+                self._write_handback(kept)
+
+    def handback_issues(self) -> frozenset[str]:
+        """The issues whose kept draft went red and waits for the CI hand-back."""
+        with self._lock:
+            return frozenset(self._read_handback())
+
 
 #: The one register this process keeps.
 WAITING = WaitingDrafts()
@@ -191,6 +226,7 @@ def draft_reason(
     pr, head, external_id = where
     if pr:
         WAITING.drop(str(pr))  # this attempt decides afresh whether the draft waits
+        WAITING.release_handback(str(pr))  # and answered any red run handed back
     if not outcome.checks_failed and not _skipped_here_only(outcome):
         return outcome.kind
     named = {str(item.n): criteria.get(str(item.n)) if _proven(item) else None for item in outcome.evidence}
@@ -238,12 +274,16 @@ def look_round(
     for draft in drafts:
         emit(LOOK_EVENT, {"pr": draft.pr, "head": draft.head})
 
+    by_pr = {draft.pr: draft for draft in drafts}
+
     def _emit(name: str, payload: dict[str, object]) -> None:
         if name == RED_EVENT:  # the retry is told which CI checks failed (issue #1322)
+            pr = str(payload.get("pr"))
             failing = payload.get("failing")
-            register.keep_red(
-                str(payload.get("pr")), [str(n) for n in failing] if isinstance(failing, list) else []
-            )
+            register.keep_red(pr, [str(n) for n in failing] if isinstance(failing, list) else [])
+            red = by_pr.get(pr)  # the red run goes back to the engine (issue #1485)
+            for issue in closed_by_body(red.closing_line if red else ""):
+                register.hold_for_handback(issue, pr)
         emit(name, payload)
 
     outcomes = ready_on_ci.look_all(gateway, drafts, _emit)
