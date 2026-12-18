@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+import argparse
 import itertools
 import threading
+from typing import TYPE_CHECKING, Any
 
+from dev_org import service
+from dev_org.commands import work
+from dev_org.core import loop_handover, ready_on_ci_round
+from dev_org.core.board_loop import BoardLoop
+from dev_org.core.limits import parse_limits
 from dev_org.core.merge_timer import MERGE_EVERY_S, MergeTimer
+
+if TYPE_CHECKING:
+    import pytest
 
 
 class FakeClock:
@@ -96,3 +106,45 @@ def test_start_and_stop_run_a_pass_on_a_real_thread() -> None:
     timer.start(poll_s=0.01)
     assert ran.wait(5)
     timer.stop(join_s=5)
+
+
+def test_dev_org_work_loop_merges_on_the_timer_while_the_loop_is_busy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The real command starts the timer; a pass runs while the loop itself never returns to a cycle."""
+    events: list[tuple[str, dict[str, object]]] = []
+    built: list[dict[str, Any]] = []
+    merged = threading.Event()
+
+    def merge_step(*_args: object, **_kwargs: object) -> object:
+        def _step() -> str:
+            merged.set()
+            return "merged #1567"
+
+        return _step
+
+    def loop_from_the_command(**kwargs: Any) -> BoardLoop:
+        built.append(kwargs)
+        return BoardLoop(fetch=kwargs["fetch"], deliver=lambda _i: None, on_event=kwargs["on_event"])
+
+    def busy_lanes(_args: argparse.Namespace, _loop: BoardLoop) -> int:
+        assert merged.wait(5)  # the loop is stuck in its lanes; only the timer can merge
+        return 0
+
+    monkeypatch.setattr(service, "_ensure_loop_labels", lambda _repo: None)
+    monkeypatch.setattr(service, "_fetch_open_issues", lambda _repo: [])
+    monkeypatch.setattr(
+        service, "_loop_event_sink", lambda: lambda kind, payload: events.append((kind, payload))
+    )
+    monkeypatch.setattr(service, "BoardLoop", loop_from_the_command)
+    monkeypatch.setattr(ready_on_ci_round, "with_ready_on_ci", merge_step)
+    monkeypatch.setattr(work, "_ready_limits", lambda: parse_limits(""))
+    monkeypatch.setattr(work, "_run_loop", busy_lanes)
+    monkeypatch.setattr(loop_handover, "claim", lambda: None)
+
+    args = argparse.Namespace(
+        dry_run=False, repo="owner/repo", loop=True, interval=0, max_concurrent=None, max_cycles=1
+    )
+    assert work.work(args) == 0
+    assert built[0]["merge_pass"] is None  # the cycle no longer runs its own pass
+    assert ("loop.merge", {"pass": "merged #1567"}) in events

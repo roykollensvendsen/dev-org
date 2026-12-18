@@ -24,6 +24,7 @@ from dev_org.core.delivery import DeliveryError
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
+from dev_org.core.merge_timer import MergeTimer
 from dev_org.core.red_pr_sweep import RedPrSweep, noting
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.gateway.github import GitHubAdapter
@@ -289,6 +290,21 @@ def work(args: argparse.Namespace) -> int:
     hub = upgrade.HubWatch.for_loop(args, in_flight.count, on_event)
     # The store keeps the dependency graph; each look's board only proposes (issue #1249).
     graph_store = service._durable_store()
+    # Drafts waiting on CI turn ready on green before the merge step (issue #1264).
+    # A red delivery PR is held for the CI hand-back on start and hourly (issue #1493).
+    merge_step = ready_on_ci_round.with_ready_on_ci(
+        service._loop_merge_pass(args.repo),
+        lambda: _pr_gateway(args.repo),
+        on_event,
+        # A red partial PR is closed so its ready issue is picked again (issue #1504).
+        sweep=RedPrSweep(
+            red_prs_on(lambda: _groom_board(args.repo)),
+            on_event,
+            release=red_partials_released_on(lambda: _groom_board(args.repo)),
+        ),
+    )
+    # The running loop merges on its own two-minute timer, busy lanes or not (issue #1572).
+    merge_timer = MergeTimer(merge_step, on_event) if getattr(args, "loop", False) else None
     loop = service.BoardLoop(
         keep_board=GraphKeeper(graph_store, on_event) if graph_store is not None else None,
         places=places,
@@ -318,19 +334,8 @@ def work(args: argparse.Namespace) -> int:
         max_concurrent=effective_concurrent,
         measure_delivery=service._delivery_work_measure(args.repo),
         tmux_tick=service._tmux_tick,
-        # Drafts waiting on CI turn ready on green before the merge step (issue #1264).
-        # A red delivery PR is held for the CI hand-back on start and hourly (issue #1493).
-        merge_pass=ready_on_ci_round.with_ready_on_ci(
-            service._loop_merge_pass(args.repo),
-            lambda: _pr_gateway(args.repo),
-            on_event,
-            # A red partial PR is closed so its ready issue is picked again (issue #1504).
-            sweep=RedPrSweep(
-                red_prs_on(lambda: _groom_board(args.repo)),
-                on_event,
-                release=red_partials_released_on(lambda: _groom_board(args.repo)),
-            ),
-        ),
+        # A single look still merges once in its cycle; the running loop leaves it to the timer.
+        merge_pass=merge_step if merge_timer is None else None,
         # The flow watch runs beside the blockage check each cycle and reports a
         # falling merge rate on the trace (t-GH-1147).
         blockage_check=flow_rate.watched(
@@ -357,7 +362,7 @@ def work(args: argparse.Namespace) -> int:
             sys.stdout.write(f"dev-org work: loop {blocking} still picks work; no second loop starts\n")
             return 1
         try:
-            code = _run_loop(args, loop)
+            code = _run_loop_merging(args, loop, merge_timer)
         finally:
             on_event(loop_handover.DRAINED_EVENT, loop_handover.drained())
         hub.restart_on_new_code()
@@ -427,6 +432,17 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
         return proposer[0](need)
 
     return propose
+
+
+def _run_loop_merging(args: argparse.Namespace, loop: service.BoardLoop, timer: MergeTimer | None) -> int:
+    """Run the loop with its merge timer beside it, stopped when the loop ends (issue #1572)."""
+    if timer is None:
+        return _run_loop(args, loop)
+    timer.start()
+    try:
+        return _run_loop(args, loop)
+    finally:
+        timer.stop()
 
 
 def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
