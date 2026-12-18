@@ -14,7 +14,7 @@ import re
 
 import pytest
 
-from dev_org import cli, hub_facts, service, settings
+from dev_org import checkout_staleness, cli, hub_facts, settings
 from dev_org.commands import doctor
 from dev_org.core import hub_checks, record
 from dev_org.core.board_loop import CheckoutStatus
@@ -239,7 +239,7 @@ def _all_checks_ok(monkeypatch):
 
 def test_the_command_prints_the_two_lines(tmp_path, monkeypatch, capsys, candidate_twin):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
-    monkeypatch.setattr(service, "checkout_staleness", lambda: None)  # no live checkout (DEL-R38)
+    monkeypatch.setattr(checkout_staleness, "checkout_staleness", lambda: None)  # no live checkout (DEL-R38)
     _settings_in_place(monkeypatch, tmp_path)  # no engine-key row (t-GH-436)
     root = generations.generations_root()
     generations.install_generation(root, 2, candidate_twin)
@@ -255,7 +255,7 @@ def test_the_command_prints_the_two_lines(tmp_path, monkeypatch, capsys, candida
 
 def test_the_command_fails_on_a_broken_current(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
-    monkeypatch.setattr(service, "checkout_staleness", lambda: None)  # no live checkout (DEL-R38)
+    monkeypatch.setattr(checkout_staleness, "checkout_staleness", lambda: None)  # no live checkout (DEL-R38)
     _settings_in_place(monkeypatch, tmp_path)  # no engine-key row (t-GH-436)
     root = generations.generations_root()
     (root / "1").mkdir(parents=True)
@@ -275,7 +275,7 @@ def test_doctor_names_a_stale_checkout_in_the_program_row(capsys, monkeypatch, t
     """
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(
-        service,
+        checkout_staleness,
         "checkout_staleness",
         lambda: CheckoutStatus(head="abc1234", needed="def5678", behind=True),
     )
@@ -292,7 +292,7 @@ def test_doctor_reports_a_current_checkout_ok(capsys, monkeypatch, tmp_path):
     """An up-to-date checkout is not a finding and keeps the exit code."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(
-        service,
+        checkout_staleness,
         "checkout_staleness",
         lambda: CheckoutStatus(head="abc1234", needed="abc1234", behind=False),
     )

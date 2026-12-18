@@ -27,7 +27,7 @@ import subprocess
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, hub_facts, loop_control, profile, service
+from dev_org import checkout_staleness, cli_shell, cli_view, hub_facts, loop_control, profile, service
 from dev_org.core import delivery as delivery_core
 from dev_org.core import hub_checks, keep, record
 from dev_org.core import processes as proc
@@ -162,7 +162,7 @@ def _check_program() -> Row:
     checkout = any(part == "src" for part in pathlib.Path(__file__).resolve().parts)
     if not checkout:
         return Row("program", "ok", f"version {version}, installed, not a development checkout")
-    status = service.checkout_staleness()
+    status = checkout_staleness.checkout_staleness()
     if status is not None and status.behind:
         return Row(
             "program",

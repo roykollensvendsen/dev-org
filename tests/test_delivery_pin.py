@@ -20,7 +20,7 @@ import pathlib
 
 import pytest
 
-from dev_org import service, settings
+from dev_org import checkout_staleness, settings
 
 
 @pytest.fixture
@@ -78,7 +78,7 @@ def test_the_loop_start_names_the_pinned_version(operator: pathlib.Path) -> None
     set, so a human sees which known-good dev-org the loop runs.
     """
     (operator / "pin").write_text("0123456789abcdef\n", encoding="utf-8")
-    line = service._pin_startup_line()  # noqa: SLF001 - the startup-line contract
+    line = checkout_staleness._pin_startup_line()  # noqa: SLF001 - the startup-line contract
     assert line == "0123456789ab"
 
 

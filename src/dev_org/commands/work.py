@@ -8,7 +8,7 @@ import sys
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, loop_control, service, settings
+from dev_org import checkout_staleness, cli_shell, loop_control, service, settings
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade
 from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff, same_failure
@@ -331,7 +331,7 @@ def work(args: argparse.Namespace) -> int:
         on_event=on_event,
         stop_requested=loop_handover.guarded_stop(hub.wrap(loop_control._loop_stop_marker())),
         reconcile=service._reconcile_hook(args.repo),
-        check_checkout=service.checkout_staleness,
+        check_checkout=checkout_staleness.checkout_staleness,
         max_concurrent=effective_concurrent,
         measure_delivery=service._delivery_work_measure(args.repo),
         tmux_tick=service._tmux_tick,
@@ -468,7 +468,7 @@ def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
     # pinned known-good commit, or the running checkout's HEAD when unpinned,
     # so a human at the console can tell which dev-org code this loop runs.
     lanes = lanes_line(None if loop.places is None else loop.places(), loop.max_concurrent)
-    print(f"dev-org work: loop starting on {service._pin_startup_line()}; {lanes}")  # noqa: T201
+    print(f"dev-org work: loop starting on {checkout_staleness._pin_startup_line()}; {lanes}")  # noqa: T201
     try:
         delivered = loop.run(max_cycles=args.max_cycles, interval_s=args.interval)
     except service.CheckoutStaleError as error:
