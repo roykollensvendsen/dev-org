@@ -16,7 +16,8 @@ reaches them without reaching another engine: the brief's rules
 (`dev_org.agents.python_env`), the count of retried model calls
 (`dev_org.agents.retry_count`) and the steering of a running session
 (`dev_org.agents.session_steer`). Adding these names broke no consumer, so
-the version stayed 1 (issue #1587).
+it raised the minor version to 1.1 and consumers still name `engine@1`
+(issue #1587).
 
 A consumer names it as `dev_org.agents:engine@1`. A change that breaks a
 consumer raises the major version and is a manager's issue (MOD-R3).
