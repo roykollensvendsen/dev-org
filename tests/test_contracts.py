@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import inspect
 import subprocess
 import sys
-from typing import TYPE_CHECKING
+from pathlib import Path
 
+from dev_org.commands import check
 from dev_org.core.contracts import (
     CONTRACT_CHANGE_LABEL,
     consumer_tests,
@@ -14,9 +16,6 @@ from dev_org.core.contracts import (
     read_contract_tests,
     version_problems,
 )
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 PROVIDER_TOML = """
 [module]
@@ -127,6 +126,16 @@ def test_a_contract_change_is_labelled_and_names_every_consumer_with_its_tests(t
     assert f"Label: `{CONTRACT_CHANGE_LABEL}`" in text
     assert "consumer `shop.view`: `shop/view/tests/test_engine_contract.py`" in text
     assert "Experts of both sides: `shop.engine`, `shop.view`" in text
+
+
+def test_the_local_check_refuses_an_unraised_contract_against_the_base_ref() -> None:
+    """``dev-org check`` carries the contract gate, and it passes on this branch against main."""
+    root = Path(__file__).resolve().parent.parent
+    assert "gates.append(CONTRACT_GATE)" in inspect.getsource(check.check)
+    result = subprocess.run(
+        ["bash", "-c", check.CONTRACT_GATE], cwd=root, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_a_change_without_a_contract_file_is_no_contract_change(tmp_path: Path) -> None:
