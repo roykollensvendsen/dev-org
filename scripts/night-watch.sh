@@ -348,6 +348,23 @@ MERGED_PR_TIMEOUT_S="${MERGED_PR_TIMEOUT_S:-30}"
 #: a manual kill is exactly this case.
 RESTART_WAIT_BOUND_S="${RESTART_WAIT_BOUND_S:-1200}"    # 20 minutes suggested
 LOOP_CODE_STATE="${LOOP_CODE_STATE:-$HOME/.config/dev-org/loop-code-state}"
+
+#: Rewrite the loop-code state file with the given ``key=value`` fields. The
+#: earlier ``asked_at`` is carried forward unless a new one is given, so no
+#: rewrite forgets the last request and RESTART_MIN_PERIOD always holds: on
+#: 18 Dec two rewrites dropped it and the watch asked thrice in 11 minutes
+#: (issue #1618).
+write_loop_code_state() {
+    local field asked_at=""
+    case " $* " in
+        *" asked_at="*) ;;
+        *) [ -f "$LOOP_CODE_STATE" ] && asked_at=$(sed -n 's/^asked_at=//p' "$LOOP_CODE_STATE" | tail -1) ;;
+    esac
+    {
+        for field in "$@"; do printf '%s\n' "$field"; done
+        [ -z "$asked_at" ] || printf 'asked_at=%s\n' "$asked_at"
+    } >"$LOOP_CODE_STATE"
+}
 #: The hand-off a restarting loop writes (t-GH-1098): the issues it still
 #: finishes, and its process id. While that process lives, a fresh loop on the
 #: new code may start beside it and fill the free lanes; it treats the named
@@ -496,14 +513,14 @@ loop_code_advanced() {
         return 1                             # this head was already judged: nothing new
     fi
     if ! code_advance_restart_needed "$started" "$now_code"; then
-        printf 'started=%s\nlast_seen=%s\n' "$started" "$now_code" >"$LOOP_CODE_STATE"
+        write_loop_code_state "started=$started" "last_seen=$now_code"
         log "code advanced ($started -> $now_code); loop keeps running: only spec, documentation, tests or CI changed"
         return 1
     fi
     [ -f "$BLOCKED_FILE" ] && { log "code advance: holding off while BLOCKED"; return 1; }
-    now=$(date +%s)
+    now=$(now_s)
     [ $((now - ${asked_at:-0})) -ge "$RESTART_MIN_PERIOD" ] || return 1
-    printf 'started=%s\nasked_at=%s\nrequested=%s\n' "$started" "$now" "$now_code" >"$LOOP_CODE_STATE"
+    write_loop_code_state "started=$started" "asked_at=$now" "requested=$now_code"
     log "code advanced ($started -> $now_code); graceful restart at the next cycle boundary"
     (cd "$DEV_ORG_HOME" && timeout 60 env -u OPENAI_API_KEY uv run dev-org interrupt >>"$LOG" 2>&1)
     return 0
@@ -1192,7 +1209,7 @@ start_loop() {
     # parent, and dedupe_watch elected that copy cycler, so the real watch
     # retired itself and no round ran again (#792).
     (cd "$DEV_ORG_HOME" && exec env -u OPENAI_API_KEY nohup uv run dev-org work --loop --interval 60 >>"$LOG" 2>&1 </dev/null &)
-    printf 'started=%s\n' "$(git -C "$DEV_ORG_HOME" rev-parse HEAD 2>/dev/null || echo unknown)" >"$LOOP_CODE_STATE"
+    write_loop_code_state "started=$(git -C "$DEV_ORG_HOME" rev-parse HEAD 2>/dev/null || echo unknown)"
     log "loop started"
 }
 
