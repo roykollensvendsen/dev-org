@@ -415,6 +415,30 @@ def test_the_loop_answers_issue_1595_running_to_its_time_and_lets_go_after(tmp_p
     assert attempt_time.for_issue(base, trace, "GH-1595") == 1800
 
 
+# -- issue #1644: issue #1586 ran 1378 s against the diagnosis's 1320 s -------
+
+
+def test_the_loop_gives_issue_1586_more_time_after_it_ran_past_1320_s(tmp_path: pathlib.Path) -> None:
+    """Two shorter attempts (996 s, 1127 s) change nothing; the third, 1378 s, doubles the next time."""
+    trace = tmp_path / "follow.jsonl"
+    base = limits.parse_limits('[limits]\nattempt_time = "30m"\n')
+    runs = [
+        ("a-t-GH-1586-777316ea3189", "2026-12-18T13:11:27+00:00", "2026-12-18T13:28:03+00:00"),
+        ("a-t-GH-1586-f0eb42d191f7", "2026-12-18T16:06:27+00:00", "2026-12-18T16:25:14+00:00"),
+        ("a-t-GH-1586-57a6eda79cd7", "2026-12-18T17:27:12+00:00", "2026-12-18T17:50:10+00:00"),
+    ]
+    lines: list[str] = []
+    for attempt, start, end in runs[:2]:
+        lines += _attempt_events(1586, attempt, start, end, pr=True)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1586) == [996, 1127]
+    assert attempt_time.for_issue(base, trace, "GH-1586") == 1800
+    lines += _attempt_events(1586, *runs[2], pr=True)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1586) == [996, 1127, 1378]
+    assert attempt_time.for_issue(base, trace, "GH-1586") == 2 * 1800
+
+
 # -- issue #1479: lanes idle because each delivery claimed four cores ---------
 
 
