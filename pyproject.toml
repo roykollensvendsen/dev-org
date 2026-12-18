@@ -126,6 +126,7 @@ testpaths = ["tests", "src/dev_org/tui/tests"]
 pythonpath = ["."]
 markers = [
     "live: requires a live rootless Podman and is not run by default CI",
+    "contract(name): a consumer's contract test, naming the provider, contract and major version (issue #1463)",
 ]
 
 [tool.coverage.run]
