@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import service
+from dev_org import engine_choice, service
 from dev_org.commands import work
 
 if TYPE_CHECKING:
@@ -135,7 +135,7 @@ def test_cap_counts_only_today(rig, tmp_path: pathlib.Path) -> None:
 
 
 def test_choose_engine_without_evidence_keeps_configured() -> None:
-    choice = service.choose_engine(
+    choice = engine_choice.choose_engine(
         labels=(), configured="opencode", attempts=(), claude_today=0, claude_cap=3
     )
     assert choice.engine == "opencode"
@@ -143,7 +143,7 @@ def test_choose_engine_without_evidence_keeps_configured() -> None:
 
 def test_claude_code_unfinished_does_not_loop_back_to_itself() -> None:
     attempts = [{"engine": "claude-code", "outcome": "partial"}]
-    choice = service.choose_engine(
+    choice = engine_choice.choose_engine(
         labels=(), configured="opencode", attempts=attempts, claude_today=0, claude_cap=3
     )
     assert choice.engine == "opencode"

@@ -8,7 +8,7 @@ import sys
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import checkout_staleness, cli_shell, loop_control, service, settings
+from dev_org import checkout_staleness, cli_shell, engine_choice, loop_control, service, settings
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade
 from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff, same_failure
@@ -98,7 +98,7 @@ def choose_lane_engine(
     The trace's ``loop.engine_chosen`` names the engine and why it was chosen,
     including when the Claude Code cap sent the issue back to the configured one.
     """
-    choice = service.loop_engine_choice(
+    choice = engine_choice.loop_engine_choice(
         issue=str(issue.external_id),
         labels=issue.labels,
         configured=service._configured_engine(args),
@@ -142,7 +142,7 @@ def deliver_on_chosen_engine(
         service._engine_attempts_ledger(),
         issue=str(issue.external_id),
         engine=str(lane_args.engine),
-        outcome=service.attempt_ending(outcome),
+        outcome=engine_choice.attempt_ending(outcome),
         day=day,
     )
     return outcome

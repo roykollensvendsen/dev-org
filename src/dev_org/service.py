@@ -25,7 +25,6 @@ import sys
 import threading
 import time
 import uuid
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NoReturn
 
@@ -158,7 +157,7 @@ from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Callable
 
     from dev_org.identity import PrincipalContext
     from dev_org.policy.engine import PolicyEngine
@@ -2328,90 +2327,16 @@ def _engine_setting(args: argparse.Namespace) -> str:
 
 # -- The loop's engine per issue (t-GH-941) -----------------------------------
 #
-# The inexpensive configured engine does most of the work; Claude Code takes
-# what it cannot. The loop chooses per issue, on evidence only: the operator's
-# label, or the configured engine's own last attempt that ended unfinished.
-# Claude Code runs on the operator's subscription, so its attempts per day are
-# capped by the settings, and at the cap the configured engine runs instead.
-
-#: The outcomes that mean an attempt ended unfinished on its own work: out of
-#: time (``partial``) or with criteria or checks unmet (``failed``). Anything
-#: else the ledger holds (``fault``) is a fault shared with other deliveries,
-#: such as a refusal before the engine started, and never counts as evidence.
-_UNFINISHED_OUTCOMES: frozenset[str] = frozenset({"partial", "failed"})
+# How the engine is chosen lives in ``engine_choice``; the ledger's place, the
+# configured engine and the daily cap from the settings stay here.
 
 #: The Claude Code attempts per day when the settings name no cap of their own.
 DEFAULT_CLAUDE_CODE_ATTEMPTS_PER_DAY = 3
 
 
-@dataclass(frozen=True)
-class EngineChoice:
-    """The engine the loop runs an issue's next attempt on, and why."""
-
-    engine: str
-    why: str
-
-
-def choose_engine(
-    *,
-    labels: Iterable[str],
-    configured: str,
-    attempts: Sequence[Mapping[str, object]],
-    claude_today: int,
-    claude_cap: int,
-) -> EngineChoice:
-    """Choose the engine for an issue's next attempt, on evidence (t-GH-941).
-
-    ``attempts`` is this issue's ledger, oldest first; a shared fault is
-    skipped, so it neither sends the issue on nor resets earlier evidence.
-    ``claude_today`` counts today's Claude Code attempts across all issues.
-    """
-    capped = engine_registry.capped_engine()
-    if capped is None:
-        return EngineChoice(configured, f"{configured} is the configured engine and no other is declared")
-    claude, label = capped.name, f"engine:{capped.name}"
-    if configured == claude:
-        return EngineChoice(claude, f"{claude} is the configured engine")
-    reason = ""
-    if label in set(labels):
-        reason = f"the issue is labelled {label}"
-    else:
-        counted = [entry for entry in attempts if entry.get("outcome") != "fault"]
-        last = counted[-1] if counted else None
-        unfinished = last is not None and last.get("outcome") in _UNFINISHED_OUTCOMES
-        if last is not None and unfinished and last.get("engine") == configured:
-            ended = "ran out of time" if last.get("outcome") == "partial" else "left criteria unmet"
-            reason = f"the last {configured} attempt {ended}"
-    if not reason:
-        return EngineChoice(configured, f"{configured} is the configured engine and nothing asks for another")
-    if claude_today >= claude_cap:
-        return EngineChoice(
-            configured,
-            f"{reason}, but {claude} is at its cap of {claude_cap} attempts today, so {configured} runs",
-        )
-    return EngineChoice(claude, reason)
-
-
 def _engine_attempts_ledger() -> pathlib.Path:
     """Where each loop attempt's engine and ending is kept, in the state folder."""
     return forms.state_dir() / "engine-attempts.jsonl"
-
-
-def _read_engine_attempts(path: pathlib.Path) -> list[dict[str, object]]:
-    """Every recorded attempt, oldest first; an unreadable line is skipped."""
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return []
-    entries: list[dict[str, object]] = []
-    for line in lines:
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(entry, dict):
-            entries.append(entry)
-    return entries
 
 
 def record_engine_attempt(path: pathlib.Path, *, issue: str, engine: str, outcome: str, day: str) -> None:
@@ -2423,19 +2348,6 @@ def record_engine_attempt(path: pathlib.Path, *, issue: str, engine: str, outcom
             handle.write(json.dumps(record) + "\n")
     except OSError:
         return
-
-
-def attempt_ending(result: object) -> str:
-    """The ledger's word for how a delivery ended, from what the runner returned.
-
-    A result dict carries the attempt's own outcome; anything else (an exit
-    code from a refusal, a lost checkout, a missing key) is a shared fault.
-    """
-    if isinstance(result, dict):
-        outcome = str(result.get("outcome") or "")
-        if outcome in _UNFINISHED_OUTCOMES or outcome == "complete":
-            return outcome
-    return "fault"
 
 
 def _configured_engine(args: argparse.Namespace) -> str:
@@ -2453,29 +2365,6 @@ def _claude_code_attempts_per_day() -> int:
         return max(int(value), 0)
     except ValueError:
         return DEFAULT_CLAUDE_CODE_ATTEMPTS_PER_DAY
-
-
-def loop_engine_choice(  # noqa: PLR0913 - the issue's facts and the ledger's, keyword-only
-    *,
-    issue: str,
-    labels: Iterable[str],
-    configured: str,
-    ledger: pathlib.Path,
-    cap: int,
-    today: str,
-) -> EngineChoice:
-    """The engine for an issue's next loop attempt, read from the ledger."""
-    entries = _read_engine_attempts(ledger)
-    capped = engine_registry.capped_engine()
-    name = capped.name if capped is not None else None
-    claude_today = sum(1 for e in entries if name and e.get("engine") == name and e.get("day") == today)
-    return choose_engine(
-        labels=labels,
-        configured=configured,
-        attempts=[e for e in entries if str(e.get("issue")) == issue],
-        claude_today=claude_today,
-        claude_cap=cap,
-    )
 
 
 def _engine_env(model: str | None) -> dict[str, str]:

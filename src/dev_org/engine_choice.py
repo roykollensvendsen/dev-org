@@ -1,0 +1,128 @@
+"""Choose the engine a loop delivery runs on, from the issue's label and its past attempts.
+
+The inexpensive configured engine does most of the work; Claude Code takes
+what it cannot. The loop chooses per issue, on evidence only: the operator's
+label, or the configured engine's own last attempt that ended unfinished.
+Claude Code runs on the operator's subscription, so its attempts per day are
+capped by the settings, and at the cap the configured engine runs instead
+(t-GH-941). Moved out of ``service.py`` unchanged (issue #1713).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from dev_org.agents import registry as engine_registry
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Iterable, Mapping, Sequence
+
+#: The outcomes that mean an attempt ended unfinished on its own work: out of
+#: time (``partial``) or with criteria or checks unmet (``failed``). Anything
+#: else the ledger holds (``fault``) is a fault shared with other deliveries,
+#: such as a refusal before the engine started, and never counts as evidence.
+_UNFINISHED_OUTCOMES: frozenset[str] = frozenset({"partial", "failed"})
+
+
+@dataclass(frozen=True)
+class EngineChoice:
+    """The engine the loop runs an issue's next attempt on, and why."""
+
+    engine: str
+    why: str
+
+
+def choose_engine(
+    *,
+    labels: Iterable[str],
+    configured: str,
+    attempts: Sequence[Mapping[str, object]],
+    claude_today: int,
+    claude_cap: int,
+) -> EngineChoice:
+    """Choose the engine for an issue's next attempt, on evidence (t-GH-941).
+
+    ``attempts`` is this issue's ledger, oldest first; a shared fault is
+    skipped, so it neither sends the issue on nor resets earlier evidence.
+    ``claude_today`` counts today's Claude Code attempts across all issues.
+    """
+    capped = engine_registry.capped_engine()
+    if capped is None:
+        return EngineChoice(configured, f"{configured} is the configured engine and no other is declared")
+    claude, label = capped.name, f"engine:{capped.name}"
+    if configured == claude:
+        return EngineChoice(claude, f"{claude} is the configured engine")
+    reason = ""
+    if label in set(labels):
+        reason = f"the issue is labelled {label}"
+    else:
+        counted = [entry for entry in attempts if entry.get("outcome") != "fault"]
+        last = counted[-1] if counted else None
+        unfinished = last is not None and last.get("outcome") in _UNFINISHED_OUTCOMES
+        if last is not None and unfinished and last.get("engine") == configured:
+            ended = "ran out of time" if last.get("outcome") == "partial" else "left criteria unmet"
+            reason = f"the last {configured} attempt {ended}"
+    if not reason:
+        return EngineChoice(configured, f"{configured} is the configured engine and nothing asks for another")
+    if claude_today >= claude_cap:
+        return EngineChoice(
+            configured,
+            f"{reason}, but {claude} is at its cap of {claude_cap} attempts today, so {configured} runs",
+        )
+    return EngineChoice(claude, reason)
+
+
+def _read_engine_attempts(path: pathlib.Path) -> list[dict[str, object]]:
+    """Every recorded attempt, oldest first; an unreadable line is skipped."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    entries: list[dict[str, object]] = []
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(entry, dict):
+            entries.append(entry)
+    return entries
+
+
+def attempt_ending(result: object) -> str:
+    """The ledger's word for how a delivery ended, from what the runner returned.
+
+    A result dict carries the attempt's own outcome; anything else (an exit
+    code from a refusal, a lost checkout, a missing key) is a shared fault.
+    """
+    if isinstance(result, dict):
+        outcome = str(result.get("outcome") or "")
+        if outcome in _UNFINISHED_OUTCOMES or outcome == "complete":
+            return outcome
+    return "fault"
+
+
+def loop_engine_choice(  # noqa: PLR0913 - the issue's facts and the ledger's, keyword-only
+    *,
+    issue: str,
+    labels: Iterable[str],
+    configured: str,
+    ledger: pathlib.Path,
+    cap: int,
+    today: str,
+) -> EngineChoice:
+    """The engine for an issue's next loop attempt, read from the ledger."""
+    entries = _read_engine_attempts(ledger)
+    capped = engine_registry.capped_engine()
+    name = capped.name if capped is not None else None
+    claude_today = sum(1 for e in entries if name and e.get("engine") == name and e.get("day") == today)
+    return choose_engine(
+        labels=labels,
+        configured=configured,
+        attempts=[e for e in entries if str(e.get("issue")) == issue],
+        claude_today=claude_today,
+        claude_cap=cap,
+    )
