@@ -124,6 +124,8 @@ class CiHandback:
     rerun: Callable[[RedRun], None] | None = None
     main_failures: Callable[[], Iterable[str]] | None = None
     emit: Callable[[str, dict[str, object]], None] | None = None
+    #: Told ``(issue, pr, failing tests)`` when a draft is released red (issue #1560).
+    released: Callable[[str, str, tuple[str, ...]], None] | None = None
     turns: dict[str, int] = field(default_factory=dict)
     gave_up: set[str] = field(default_factory=set)
     _handled: set[tuple[str, str, str, str]] = field(default_factory=set)
@@ -142,7 +144,7 @@ class CiHandback:
             return None
         reran = self._reran(red)  # a refused rerun raises, so the red run is asked about again
         self._handled.add(key)
-        return None if reran else self._hand_back(red)
+        return None if reran else self._hand_back(red, issue.external_id)
 
     def _mains(self, red: RedRun) -> bool:
         """Whether every test the red run failed also failed on main's latest run."""
@@ -173,7 +175,7 @@ class CiHandback:
         if self.emit is not None:
             self.emit(event, {**_red_payload(red), **extra})
 
-    def _hand_back(self, red: RedRun) -> SentBack:
+    def _hand_back(self, red: RedRun, issue: str) -> SentBack:
         done = self.turns.get(red.pr, 0)
         if done < MAX_TURNS:
             self.turns[red.pr] = done + 1
@@ -182,6 +184,8 @@ class CiHandback:
             return _sent(red, CI_EVENT, lead)
         self.gave_up.add(red.pr)
         self.give_up(red)
+        if self.released is not None:
+            self.released(issue, red.pr, failing_tests(red.log))
         lead = (
             f"PR #{red.pr} still failed the check {red.check} after {MAX_TURNS} turns, so it is now partial."
         )
