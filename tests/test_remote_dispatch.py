@@ -14,19 +14,23 @@ from __future__ import annotations
 
 import argparse
 import json
+import pathlib
 import subprocess
-from typing import TYPE_CHECKING
+import tempfile
 
 import pytest
 
-from dev_org import cli, settings
-from dev_org.agents.remote_engine import RemoteEngine, build_remote_delivery_line
+from dev_org import cli, service, settings
+from dev_org.agents.protocol import EngineError
+from dev_org.agents.remote_engine import (
+    RemoteEngine,
+    SSHRemoteTransport,
+    build_remote_delivery_line,
+    build_remote_stop_line,
+)
 from dev_org.cli import _delivery_lease
 from dev_org.core.delivery import DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
-
-if TYPE_CHECKING:
-    import pathlib
 
 #: The remote node the dispatch tests route through (a deterministic double).
 DISPATCH_NODE = "node-targon"
@@ -77,17 +81,51 @@ class NoOpDelegate:
 
 
 class FixCommitTransport:
-    """A transport double: records the dispatch, returns a deterministic commit sha."""
+    """A transport double: a node that is a clone of the hub's workspace.
 
-    def __init__(self) -> None:
-        """Track how many remote sessions ran."""
+    The delivery commits one file in the clone and reports its sha, as a real
+    node would; the hub fetches that commit back from the clone's path.
+    """
+
+    def __init__(self, node_root: pathlib.Path | None = None) -> None:
+        """Track how many remote sessions ran and where the node's copy lives."""
         self.calls: list[dict[str, str]] = []
-        self.commit = "a" * 40
+        self.node_root = node_root or pathlib.Path(tempfile.mkdtemp(prefix="devorg-node-"))
+        self.commit = ""
 
-    def run_delivery(self, *, node_id: str, workspace: str, command: str) -> str:
-        """Record the dispatch and return the fixed commit sha."""
-        self.calls.append({"node_id": node_id, "workspace": workspace, "command": command})
+    def run_delivery(self, *, node_id: str, workspace: str, command: str, stop_command: str) -> str:
+        """Record the dispatch, commit on the node's copy, return the commit sha."""
+        self.calls.append(
+            {"node_id": node_id, "workspace": workspace, "command": command, "stop": stop_command}
+        )
+        node = self._node(workspace)
+        subprocess.run(["git", "clone", "--quiet", workspace, str(node)], check=True)
+        (node / "docs" / "remote.md").write_text("Made on the node.\n")
+        _git(node, "add", ".")
+        _git(
+            node,
+            "-c",
+            "user.email=node@dev-org.local",
+            "-c",
+            "user.name=node",
+            "commit",
+            "-m",
+            "docs: Record the work the node made for this delivery",
+        )
+        self.commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=node, capture_output=True, text=True, check=True
+        ).stdout.strip()
         return self.commit
+
+    def fetch_source(self, *, node_id: str, workspace: str) -> str:
+        """The node's copy, as a local path git can fetch from."""
+        del node_id
+        return str(self._node(workspace))
+
+    def _node(self, workspace: str) -> pathlib.Path:
+        """The node's copy of the workspace for the latest dispatch."""
+        del workspace
+        return self.node_root / f"node-{len(self.calls)}"
 
 
 def _git(where: pathlib.Path, *args: str) -> None:
@@ -256,8 +294,8 @@ def json_payload_node(trace: str) -> dict[str, object]:
 
 def test_the_remote_delivery_line_quotes_the_workspace() -> None:
     """The remote command shape is safe: the workspace is shell-quoted (issue #201)."""
-    line = build_remote_delivery_line(workspace="/srv/delivery work dir")
-    assert "uv run dev-org deliver --workspace '/srv/delivery work dir'" in line
+    line = build_remote_delivery_line(workspace="/srv/delivery work dir", issue="201")
+    assert "uv run dev-org deliver 201 --workspace '/srv/delivery work dir'" in line
     assert "git rev-parse HEAD" in line
 
 
@@ -339,3 +377,84 @@ def test_a_switched_off_remote_node_is_refused_and_not_run_locally(
     assert "not running locally instead" in out
     _, claim = _delivery_lease(external_id="GH-292", run_token=_tok("new"))
     assert journal.claim(claim) is True  # the refusal released the lease
+
+
+def test_the_remote_line_names_the_issue_the_hub_leased(workspace: pathlib.Path) -> None:
+    """AC1 (issue #292): the issue number reaches the command run on the node."""
+    transport = FixCommitTransport()
+    _dispatch_worker(
+        git=FakeGitDeferredPublish(),
+        board=FakeBoard(),
+        journal=OperationJournal(),
+        workspace=workspace,
+        external_id="GH-292",
+        run_token=_tok("aaa"),
+        transport=transport,
+    )
+    assert len(transport.calls) == 1
+    assert "dev-org deliver 292 --workspace" in transport.calls[0]["command"]
+    assert "292" in transport.calls[0]["stop"]
+
+
+def test_the_node_commit_is_brought_home_and_opened_as_the_pull_request(workspace: pathlib.Path) -> None:
+    """AC2 (issue #292): the hub fetches the node's commit and opens the PR from it.
+
+    The node's commit lands on the hub's delivery branch before the push, so
+    the branch the pull request is opened from carries the node's work.
+    """
+    git = FakeGitDeferredPublish()
+    transport = FixCommitTransport()
+    result = _dispatch_worker(
+        git=git,
+        board=FakeBoard(),
+        journal=OperationJournal(),
+        workspace=workspace,
+        external_id="GH-292",
+        run_token=_tok("aaa"),
+        transport=transport,
+    )
+    assert result is not None
+    branch = str(result["branch"])
+    assert git.prs == {branch: "PR-1"}
+    # The node's commit is an ancestor of the published head (trailers may rewrite it).
+    log = subprocess.run(
+        ["git", "log", "--format=%s", branch], cwd=workspace, capture_output=True, text=True, check=True
+    ).stdout
+    assert "docs: Record the work the node made" in log
+    shown = subprocess.run(
+        ["git", "show", f"{branch}:docs/remote.md"],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert shown.stdout == "Made on the node.\n"
+
+
+def test_a_timed_out_remote_run_is_stopped_on_the_node_and_blocks() -> None:
+    """AC3 (issue #292): a timeout sends the stop command and is a blockage."""
+    sent: list[list[str]] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        sent.append(argv)
+        if len(sent) == 1:
+            raise subprocess.TimeoutExpired(argv, float(str(kwargs.get("timeout", 0))))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    transport = SSHRemoteTransport(ssh_bin="/usr/bin/ssh", run=run, timeout_s=5)
+    with pytest.raises(EngineError, match="timed out after 5s; the run on the node was stopped"):
+        transport.run_delivery(
+            node_id=DISPATCH_NODE,
+            workspace="/srv/ws",
+            command=build_remote_delivery_line(workspace="/srv/ws", issue="292"),
+            stop_command=build_remote_stop_line(issue="292"),
+        )
+    assert len(sent) == 2
+    assert sent[1][:2] == ["/usr/bin/ssh", DISPATCH_NODE]
+    assert "pkill -TERM -f -- 'dev-org [d]eliver 292 '" in sent[1][2]
+
+
+def test_remote_dispatch_stays_switched_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AC3 (issue #292): real runs on a rented node stay off unless switched on."""
+    monkeypatch.delenv("DEVORG_REMOTE_DISPATCH", raising=False)
+    assert service._remote_dispatch_enabled() is False  # noqa: SLF001 - the switch itself
