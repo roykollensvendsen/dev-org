@@ -15,7 +15,7 @@ Measure first, then run:
     uv run --with radon python docs/design/tui-demo/quality_measure.py docs/design/tui-demo/quality-measured.json --cov cov.json --history 14
     uv run docs/design/tui-demo/quality_demo.py
 
-Keys: Up/Down view, PgUp/PgDn rows, s sort the module table, Tab/Shift+Tab project
+Keys: Left/Right view, Up/Down and PgUp/PgDn rows, s sort the module table, Tab/Shift+Tab project
 tabs (as in the main view), q quit.
 
 This prototype is kept as written and is not held to the repository's lint.
@@ -322,10 +322,12 @@ class QualityDemo(App):
         # dev-org top, so a view inside one tab is chosen with the arrow keys only.
         Binding("tab", "next_tab", "next tab", priority=True, show=False),
         Binding("shift+tab", "next_tab(-1)", "previous tab", priority=True, show=False),
-        # The arrow keys always change the view, also in Modules, so they never get stuck
-        # in the table; the table scrolls with PgUp/PgDn and Home/End as the rest of top does.
-        Binding("up", "view_step(-1)", "previous view", priority=True, show=False),
-        Binding("down", "view_step(1)", "next view", priority=True, show=False),
+        # Left/Right change the view inside the tab; Up/Down always move between rows, as
+        # everywhere else in dev-org top, so no view ever captures the keys that leave it.
+        Binding("left", "view_step(-1)", "previous view", priority=True, show=False),
+        Binding("right", "view_step(1)", "next view", priority=True, show=False),
+        Binding("up", "table_row(-1)", "row up", priority=True, show=False),
+        Binding("down", "table_row(1)", "row down", priority=True, show=False),
         Binding("pageup", "table_page(-1)", "page up", priority=True, show=False),
         Binding("pagedown", "table_page(1)", "page down", priority=True, show=False),
         Binding("home", "table_end(0)", "first row", priority=True, show=False),
@@ -344,7 +346,7 @@ class QualityDemo(App):
 
     def compose(self) -> ComposeResult:
         when = datetime.fromisoformat(self.d["measured_at"]).astimezone(OSLO)
-        yield Static(f" [b]dev-org[/b] ▸ project [b]dev-org[/b]   [dim]Tab tabs · ↑↓ view · PgUp/PgDn rows · s sort · "
+        yield Static(f" [b]dev-org[/b] ▸ project [b]dev-org[/b]   [dim]Tab tabs · ←→ view · ↑↓ PgUp/PgDn rows · s sort · "
                      f"measured {when:%d.%m %H.%M} at {self.d['commit'][:8]}[/dim]")
         with TabbedContent(initial="quality"):
             for name in ("Now", "Board", "Flow", "History", "Stats"):
@@ -381,6 +383,11 @@ class QualityDemo(App):
     def action_view_step(self, step: int) -> None:
         if self.query_one(TabbedContent).active == "quality":
             self.action_view((self.view + step) % len(VIEWS))
+
+    def action_table_row(self, step: int) -> None:
+        table = self.query_one("#table", DataTable)
+        if table.display and table.row_count:
+            table.move_cursor(row=max(0, min(table.row_count - 1, table.cursor_row + step)))
 
     def action_table_page(self, step: int) -> None:
         table = self.query_one("#table", DataTable)
