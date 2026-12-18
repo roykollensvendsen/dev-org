@@ -114,20 +114,28 @@ def short(path: str) -> str:
 # --------------------------------------------------------------------------- bottleneck
 
 
+def _coupling_words(x: dict) -> str:
+    """What the coupling grade counts, in words."""
+    cyc = x.get("modules_in_cycles", 0)
+    pain = len(x["zone_of_pain"]) if isinstance(x.get("zone_of_pain"), list) else x.get("in_pain", 0)
+    return (f"{x['upward_imports']} imports up the layers, {cyc} modules in cycles, "
+            f"{pain} in the zone of pain, {x.get('sdp_clear', 0)} leaning on a less stable module")
+
+
 def _finding(d: dict, dim: str) -> str:
     s = d["system"]
     if dim == "coupling":
         per = sorted(d["layers"], key=lambda l: -(l["upward_imports"] + l["modules_in_cycles"]))[:2]
         cyc = ", ".join(" ↔ ".join(c) for c in s["module_cycles_all_imports"])
-        return (f"coupling ({s['grades']['coupling']}): {s['upward_imports']} imports point up the layers, "
+        return (f"coupling ({s['grades']['coupling']}): {_coupling_words(s)}; {s['upward_imports']} imports point up the layers, "
                 + " and ".join(f"[b]{l['layer']}[/b] {l['upward_imports']}" for l in per)
                 + (f"; [b]{cyc}[/b] import each other (CI checks only files, which have none)" if cyc else "") + ".")
     if dim == "complexity":
-        mods = sorted(d["modules"], key=lambda m: -m["over_10"])[:2]
-        n = sum(m["over_10"] for m in mods)
-        return (f"complexity ({s['grades']['complexity']}): {s['over_10']} functions with CC > 10; "
-                + " and ".join(f"[b]{m['module']}[/b] {m['over_10']}" for m in mods)
-                + f" hold {100 * n / max(s['over_10'], 1):.0f}% of them.")
+        mods = sorted(d["modules"], key=lambda m: -m["too_big"])[:2]
+        n = sum(m["too_big"] for m in mods)
+        return (f"complexity ({s['grades']['complexity']}): {s['too_big']} functions are too big; "
+                + " and ".join(f"[b]{m['module']}[/b] {m['too_big']}" for m in mods)
+                + f" hold {100 * n / max(s['too_big'], 1):.0f}% of them.")
     if dim == "size":
         top2 = d["files"][:2]
         lines2 = sum(f["lines"] for f in top2)
@@ -149,17 +157,17 @@ def _parts(d: dict, dim: str) -> list[tuple[str, str]]:
     s = d["system"]
     if dim == "coupling":
         per = sorted(d["layers"], key=lambda l: -(l["upward_imports"] + l["modules_in_cycles"]))[:2]
-        rows = [("why", f"{s['upward_imports']} imports point up the layers"),
+        rows = [("why", _coupling_words(s)),
                 ("most", "  ·  ".join(f"{l['layer']} {l['upward_imports']}" for l in per))]
         if s["module_cycles_all_imports"]:
             rows.append(("cycles", "\n".join(" ↔ ".join(c) for c in s["module_cycles_all_imports"])))
             rows.append(("note", "CI checks cycles between files only, and there are none"))
         return rows
     if dim == "complexity":
-        mods = sorted(d["modules"], key=lambda m: -m["over_10"])[:2]
-        n = sum(m["over_10"] for m in mods)
-        return [("why", f"{s['over_10']} functions with CC > 10"),
-                ("most", "  ·  ".join(f"{m['module']} {m['over_10']}" for m in mods) + f"   ({100 * n / max(s['over_10'], 1):.0f}% of them)")]
+        mods = sorted(d["modules"], key=lambda m: -m["too_big"])[:2]
+        n = sum(m["too_big"] for m in mods)
+        return [("why", f"{s['too_big']} functions are too big: CC over 10, a body over 40 lines, or over 5 arguments"),
+                ("most", "  ·  ".join(f"{m['module']} {m['too_big']}" for m in mods) + f"   ({100 * n / max(s['too_big'], 1):.0f}% of them)")]
     if dim == "size":
         top2 = d["files"][:2]
         return [("why", f"{s['files_over_800']} files over 800 lines hold {100 * s['lines_in_big_files'] / s['lines']:.0f}% of the code"),
@@ -200,8 +208,8 @@ def bottleneck_line(d: dict) -> str:
     dims = sorted((d_ for d_ in order if s["grades"][d_]), key=lambda x: (-"ABCDE".index(s["grades"][x]), order.index(x)))
     worst = dims[0]
     short_why = {
-        "coupling": f"{s['upward_imports']} imports point up the layers",
-        "complexity": f"{s['over_10']} functions with CC > 10",
+        "coupling": _coupling_words(s),
+        "complexity": f"{s['too_big']} functions are too big",
         "size": f"{s['files_over_800']} files over 800 lines",
         "coverage": f"the tests run {pct(s['coverage'])}",
         "responsibility": f"{s['extra_jobs']} extra jobs in {s['modules_with_extra']} modules",
@@ -226,7 +234,7 @@ def summary(d: dict, open_layers: frozenset[str] = frozenset()) -> Grid:
     t.add_column("system / layer / module", 30)
     t.add_column("", 3)
     t.add_column("complexity", 25)
-    t.add_column("coupling", 17)
+    t.add_column("coupling", 31)
     t.add_column("coverage", 9)
     t.add_column("size", 24)
     t.add_column("responsibility", 22)
@@ -234,27 +242,29 @@ def summary(d: dict, open_layers: frozenset[str] = frozenset()) -> Grid:
     def resp(x) -> Text:
         return Text.assemble(g(x["grades"]["responsibility"]), f" {x['extra_jobs']} extra jobs")
 
-    def row(name, grade, gr, share, cmax, up, cyc, cov, lines, big, style="", key="", job=None):
+    def row(name, grade, gr, share, cmax, up, cyc, cov, lines, big, style="", key="", job=None, pain=0, sdp=0):
         t.add_row(name if isinstance(name, Text) else Text(name, style=style), g(grade),
-                  Text.assemble(g(gr["complexity"]), f" {share:4.1f}% CC>10, max {cmax}"),
-                  Text.assemble(g(gr["coupling"]), f" {up} up, {cyc} cyc"),
+                  Text.assemble(g(gr["complexity"]), f" {share:4.1f}% too big, max {cmax}"),
+                  Text.assemble(g(gr["coupling"]), f" {up} up {cyc} cyc {pain} pain {sdp} sdp"),
                   Text.assemble(g(gr["coverage"]), f" {'' if cov is None else f'{cov:.0f}%'}"),
                   Text.assemble(g(gr["size"]), f" {_k(lines)} lines" + (f", {big} big" if big else "")),
                   job if job is not None else Text(""), key=key)
 
-    row("● whole system", s["grade"], s["grades"], 100 * s["over_10"] / s["functions"], s["cc_max"],
-        s["upward_imports"], sum(len(c) for c in s["module_cycles_all_imports"]), s["coverage"], s["lines"], s["files_over_800"], "bold", key="system", job=resp(s))
+    row("● whole system", s["grade"], s["grades"], s["share_too_big"], s["cc_max"],
+        s["upward_imports"], s["modules_in_cycles"], s["coverage"], s["lines"], s["files_over_800"], "bold", key="system",
+        job=resp(s), pain=len(s["zone_of_pain"]), sdp=s["sdp_clear"])
     rows = sorted(d["layers"], key=lambda l: ("ABCDE".index(l["grade"]), l["lines"]), reverse=True)
     for i, l in enumerate(rows):
         last = i == len(rows) - 1
         is_open = l["layer"] in open_layers
         branch = ("└─ " if last else "├─ ") + ("▾ " if is_open else "▸ ")
-        row(Text.assemble((branch, "dim"), l["layer"]), l["grade"], l["grades"], l["share_over_10"], l["cc_max"], l["upward_imports"],
-            l["modules_in_cycles"], l["coverage"], l["lines"], l["files_over_800"], key=l["layer"], job=resp(l))
+        row(Text.assemble((branch, "dim"), l["layer"]), l["grade"], l["grades"], l["share_too_big"], l["cc_max"], l["upward_imports"],
+            l["modules_in_cycles"], l["coverage"], l["lines"], l["files_over_800"], key=l["layer"], job=resp(l),
+            pain=l["in_pain"], sdp=l["sdp_clear"])
         if is_open:
             # Enter folds a layer's modules out as one more level of the tree (owner, 18 Dec).
             mods = sorted((m for m in d["modules"] if m["layer"] == l["layer"]),
-                          key=lambda m: (-m["over_10"], -m["cc_max"], -m["lines"]))
+                          key=lambda m: (-m["too_big"], -m["cc_max"], -m["lines"]))
             stem = "   " if last else "│  "
             for j, m in enumerate(mods):
                 twig = "└─ " if j == len(mods) - 1 else "├─ "
@@ -262,15 +272,15 @@ def summary(d: dict, open_layers: frozenset[str] = frozenset()) -> Grid:
                 t.add_row(
                     Text.assemble((stem + twig, "dim"), m["module"][:22]),
                     "",
-                    Text.assemble((f"  {m['over_10']}", "yellow" if m["over_10"] else "dim"), " CC>10, max ",
+                    Text.assemble((f"  {m['too_big']}", "yellow" if m["too_big"] else "dim"), " too big, max ",
                                   (str(m["cc_max"]), "red" if m["cc_max"] > 20 else "")),
                     Text.assemble((f"  {m['upward_imports']}", "red" if m["upward_imports"] else "dim"), " up",
-                                  (", cycle", "red") if m["in_cycle"] else ""),
+                                  (", cycle", "red") if m["in_cycle"] else "", (", pain", "red") if m["in_pain"] else "",
+                                  (f", {m['sdp_clear']} sdp", "yellow") if m["sdp_clear"] else ""),
                     Text("  –" if cov is None else f"  {cov:.0f}%",
                          style="dim" if cov is None else "green" if cov >= 80 else "yellow" if cov >= 70 else "red"),
                     Text(f"  {_k(m['lines'])} lines" + (f", {m['files_over_800']} big" if m["files_over_800"] else "")),
-                    Text.assemble((f"  {m['parts']}", "red" if m["parts"] > 1 else "dim"),
-                                  " job" if m["parts"] == 1 else " jobs",
+                    Text.assemble((f"  {m['extra_jobs']}", "red" if m["extra_jobs"] else "dim"), " extra jobs",
                                   ("" if m["stated"] else ", not said", "yellow")),
                     key=f"{l['layer']}/{m['module']}",
                 )
@@ -299,8 +309,9 @@ def summary_legend() -> Group:
     grades.add_column("measures")
     grades.add_column("A", style="green", no_wrap=True)
     grades.add_column("E", style="red", no_wrap=True)
-    grades.add_row("complexity", "share of functions with CC > 10", "≤ 2%", "> 12%")
-    grades.add_row("coupling", "imports up the layers, plus modules in a cycle", "none", "> 10")
+    grades.add_row("complexity", "share of functions too big: CC > 10, body > 40 lines, or > 5 arguments", "≤ 2%", "> 12%")
+    grades.add_row("coupling", "imports up the layers, modules in a cycle or the zone of pain,\n"
+                               "and clear leans on a less stable module (gap ≥ 0.25)", "none", "> 10")
     grades.add_row("coverage", "lines and branches the tests run", "≥ 90%", "< 60%")
     grades.add_row("size", "share of lines in files over 800 lines", "none", "≥ 50%")
     grades.add_row("responsibility", "extra jobs: jobs modules do beyond one each", "none", "> 10")
@@ -333,8 +344,8 @@ def complexity(d: dict) -> Grid:
         seen.add((f["file"], f["line"]))
         body, args, flags = f.get("body", f["length"]), f.get("args", 0), f.get("flags", 0)
         t.add_row(Text(str(f["cc"]), style="red" if f["cc"] > 20 else "yellow" if f["cc"] > 10 else ""),
-                  Text(str(body), style="red" if body > 80 else "yellow" if body > 20 else ""),
-                  Text(str(args), style="red" if args > 6 else "yellow" if args > 3 else ""),
+                  Text(str(body), style="red" if body > 40 else "yellow" if body > 20 else ""),
+                  Text(str(args), style="red" if args > 5 else "yellow" if args > 3 else ""),
                   Text(str(flags), style="yellow" if flags else "dim"),
                   f["name"][:36], f"{short(f['file'])}:{f['line']}"[:36])
     return t
@@ -396,7 +407,9 @@ def complexity_spread(d: dict) -> str:
     return (f"\n {bar(low, 'green')} {low:,} at 10 or less   {bar(mid, 'yellow')} {mid} 11-20   {bar(s['over_20'], 'red')} {s['over_20']} over 20"
             f"\n [dim]Mean {s['cc_mean']}, median {s['cc_median']}, max {s['cc_max']}.[/dim]"
             f"\n {s.get('functions_over_20_lines', 0)} functions have a body over 20 lines, {s.get('many_args', 0)} take more than 3 arguments,"
-            f" and {s.get('flag_args', 0)} arguments are flags.  [dim]Clean Code: under 20 lines, at most 3 arguments, no flags.[/dim]")
+            f" and {s.get('flag_args', 0)} arguments are flags.  [dim]Clean Code: under 20 lines, at most 3 arguments, no flags.[/dim]"
+            f"\n The grade counts what is plainly too big, twice the ideal: [red]{s.get('too_big', 0)}[/red] functions with CC over 10,"
+            f" a body over 40 lines, or over 5 arguments.  [dim]Yellow is over the ideal, red over the graded limit.[/dim]")
 
 
 LAYER_ORDER = ("state", "support", "policy", "core-common", "agents", "gateway", "machines", "core", "service",
@@ -572,8 +585,10 @@ def trend_text(d: dict, explain: bool = False) -> object:
 #: the view in view, left to right (owner, 18 Dec: notes under the table were missed).
 COLUMN_HELP = {
     "system / layer / module": "the whole system at the top, its layers under it; Enter on a layer folds its modules out",
-    "complexity": "grade, then the share of functions with CC over 10, and the highest CC of one function",
-    "coupling": "grade, then imports that point up the layers, and modules caught in an import cycle (cyc)",
+    "complexity": "grade, then the share of functions too big (CC over 10, a body over 40 lines, or over 5\n"
+                  "arguments: twice the books' ideal), and the highest CC of one function",
+    "coupling": "grade, then what it counts: imports up the layers (up), modules in an import cycle (cyc),\n"
+                "modules in the zone of pain (pain), and clear leans on a less stable module (sdp)",
     "coverage": "grade, then the share of lines and branches the tests run",
     "size": "grade, then lines of code, and how many files are over 800 lines (big)",
     "responsibility": "grade, then the share of the lines in modules that do one job and write it down",

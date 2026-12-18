@@ -408,6 +408,15 @@ def one_job_share(rows: list[dict]) -> float:
 SHORT_FUNC = 20  # Clean Code ch. 3: functions "hardly ever 20 lines long"
 MANY_ARGS = 3  # Clean Code ch. 3: more than three arguments needs a very special reason
 _ABSTRACT_BASES = {"Protocol", "ABC", "ABCMeta"}
+# The default profile "clean" grades what is plainly too much, twice the books' ideal: CC over 10,
+# a body over 40 lines, or over 5 arguments (owner, 18 Dec). The ideal (20 lines, 3 arguments) is
+# shown as the target; the profile tightens toward it once a grade reaches B.
+TOO_LONG, TOO_MANY_ARGS = 40, 5
+CLEAR_SDP = 0.25  # an SDP break counts when the instability gap is at least this
+
+
+def too_big(f: dict) -> bool:
+    return f["cc"] > 10 or f.get("body", 0) > TOO_LONG or f.get("args", 0) > TOO_MANY_ARGS
 
 
 def function_shape(path: Path) -> tuple[dict[int, dict], int, int]:
@@ -515,7 +524,7 @@ def main() -> None:
     mods: dict[str, dict] = defaultdict(lambda: {"files": 0, "lines": 0, "cc": [], "long": 0, "big_files": 0,
                                                  "big_lines": 0, "noqa": 0, "stmts": 0, "covered": 0,
                                                  "branches": 0, "branches_cov": 0, "cov_files": 0,
-                                                 "classes": 0, "abstract": 0, "over_short": 0, "many_args": 0,
+                                                 "classes": 0, "abstract": 0, "over_short": 0, "many_args": 0, "too_big": 0,
                                                  "flag_args": 0})
     paths = source_files(SRC)
     known = {module_of(p.relative_to(SRC)) for p in paths}
@@ -546,6 +555,7 @@ def main() -> None:
             m["over_short"] += shape["body"] > SHORT_FUNC
             m["many_args"] += shape["args"] > MANY_ARGS
             m["flag_args"] += shape["flags"]
+            m["too_big"] += too_big(funcs[-1])
             fcc.append(f["complexity"]); m["cc"].append(f["complexity"])
             m["long"] += length > LONG_FUNC
         c = None
@@ -639,6 +649,8 @@ def main() -> None:
     sdp = stability_breaks(edges, {x["module"]: x["instability"] for x in modules})
     for x in modules:
         x["sdp_breaks"] = sum(1 for b in sdp if b["from"] == x["module"])
+        x["sdp_clear"] = sum(1 for b in sdp if b["from"] == x["module"] and b["gap"] >= CLEAR_SDP)
+        x["too_big"] = mods[x["module"]]["too_big"]
         # The zone of pain (Clean Architecture ch. 14): stable and concrete, so hard to change, and
         # it matters only where the module does change. A plain leaf that never changes is fine.
         x["in_pain"] = bool(x["distance"] is not None and x["distance"] > 0.7 and x["instability"] < 0.3
@@ -658,9 +670,12 @@ def main() -> None:
         ups = sum(u["imports"] for u in upward if u["from_layer"] == layer)
         cyc = sum(1 for r in rows if r["in_cycle"])
         share10 = 100 * sum(c > 10 for c in cc) / max(len(cc), 1)
+        big_share = 100 * sum(r["too_big"] for r in rows) / max(len(cc), 1)
+        pain = sum(r["in_pain"] for r in rows)
+        sdpc = sum(r["sdp_clear"] for r in rows)
         g = {
-            "complexity": grade(share10, (2, 4, 7, 12)),
-            "coupling": grade(ups + cyc, (0, 2, 5, 10)),
+            "complexity": grade(big_share, (2, 4, 7, 12)),
+            "coupling": grade(ups + cyc + pain + sdpc, (0, 2, 5, 10)),
             "coverage": grade(cv, (90, 80, 70, 60), higher_better=True) if cv is not None else None,
             "size": grade(100 * big / max(lines, 1), (0, 10, 25, 50)),
             "responsibility": grade(sum(extra_jobs(r) for r in rows), (0, 2, 5, 10)),
@@ -671,6 +686,8 @@ def main() -> None:
             "layer": layer, "rank": RANK[layer], "modules": len(ms), "lines": lines, "functions": len(cc),
             "cc_mean": round(statistics.mean(cc), 2) if cc else 0, "cc_max": max(cc, default=0),
             "over_10": sum(c > 10 for c in cc), "over_20": sum(c > 20 for c in cc), "share_over_10": round(share10, 1),
+            "too_big": sum(r["too_big"] for r in rows), "share_too_big": round(big_share, 1),
+            "in_pain": pain, "sdp_clear": sdpc,
             "functions_over_80": sum(m["long"] for m in ms), "files_over_800": sum(m["big_files"] for m in ms),
             "lines_in_big_files": big, "noqa": sum(m["noqa"] for m in ms), "upward_imports": ups,
             "modules_in_cycles": cyc, "coverage": cv, "grades": g, "grade": overall,
@@ -689,8 +706,9 @@ def main() -> None:
         agg = {k: sum(mods[m][k] for m in mods) for k in ("stmts", "covered", "branches", "branches_cov", "cov_files")}
         totcov = cov_pct(agg)
     sys_grades = {
-        "complexity": grade(100 * sum(c > 10 for c in allcc) / len(allcc), (2, 4, 7, 12)),
-        "coupling": grade(sum(u["imports"] for u in upward) + len(in_cycle), (0, 2, 5, 10)),
+        "complexity": grade(100 * sum(map(too_big, funcs)) / len(funcs), (2, 4, 7, 12)),
+        "coupling": grade(sum(u["imports"] for u in upward) + len(in_cycle) + sum(x["in_pain"] for x in modules)
+                          + sum(x["sdp_clear"] for x in modules), (0, 2, 5, 10)),
         "coverage": grade(totcov, (90, 80, 70, 60), higher_better=True) if totcov is not None else None,
         "size": grade(100 * sum(f["lines"] for f in big_files) / total_lines, (0, 10, 25, 50)),
         "responsibility": grade(sum(extra_jobs(x) for x in modules), (0, 2, 5, 10)),
@@ -706,7 +724,7 @@ def main() -> None:
             "modules": "a top-level package or file of src/dev_org; inside core and commands, each file or folder",
             "layers": "rank order state/support 0, policy/core-common 1, agents/gateway/machines 2, core 3, service 4, commands/tui/voice/api 5; an import to a higher rank is upward",
             "coverage": "coverage.py line+branch over tests/ and src/dev_org/tui/tests" if cov is not None else "not measured",
-            "grades": "complexity: share of functions over 10 (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); responsibility: extra jobs, the jobs modules do beyond one each (A 0,B<=2,C<=5,D<=10,E); shown, not graded: function body over 20 lines and over 3 arguments, flag arguments (Clean Code ch. 3); abstractness A, distance D=|A+I-1| and stable-dependency breaks (Clean Architecture ch. 14); overall: mean of the letters, a half rounded toward worse",
+            "grades": "complexity: share of functions too big, CC over 10 or a body over 40 lines or over 5 arguments (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles + modules in the zone of pain + SDP breaks with an instability gap of 0.25 or more (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); responsibility: extra jobs, the jobs modules do beyond one each (A 0,B<=2,C<=5,D<=10,E); shown as the target, not graded: a body over 20 lines, over 3 arguments, flag arguments (Clean Code ch. 3); overall: mean of the letters, a half rounded toward worse",
         },
         "system": {
             "files": len(files), "lines": total_lines, "modules": len(modules), "functions": len(allcc),
@@ -726,7 +744,9 @@ def main() -> None:
             "enforced_rule_breaks": rule_breaks,
             "functions_over_20_lines": sum(f["body"] > SHORT_FUNC for f in funcs),
             "many_args": sum(f["args"] > MANY_ARGS for f in funcs), "flag_args": sum(f["flags"] for f in funcs),
-            "sdp_breaks": len(sdp), "zone_of_pain": [x["module"] for x in modules if x["in_pain"]],
+            "sdp_breaks": len(sdp), "sdp_clear": sum(x["sdp_clear"] for x in modules),
+            "too_big": sum(map(too_big, funcs)), "share_too_big": round(100 * sum(map(too_big, funcs)) / len(funcs), 1),
+            "modules_in_cycles": len(in_cycle), "zone_of_pain": [x["module"] for x in modules if x["in_pain"]],
             "mean_distance": round(statistics.mean(x["distance"] for x in modules if x["distance"] is not None), 2),
             "grades": sys_grades,
             "grade": "ABCDE"[min(4, int(statistics.mean("ABCDE".index(v) for v in letters) + 0.5))],
