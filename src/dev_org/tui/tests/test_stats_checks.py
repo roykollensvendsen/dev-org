@@ -15,7 +15,7 @@ from typing import Any
 from textual.widgets import TabbedContent
 
 from dev_org.commands import stats as stats_cmd
-from dev_org.tui import screens, stats_checks, stats_series
+from dev_org.tui import screens, stats_charts, stats_checks, stats_series
 from dev_org.tui import stats as stats_tab
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
@@ -127,6 +127,48 @@ def test_the_parts_of_a_delivery_add_up_to_its_time() -> None:
         assert abs(part.total - 100.0) < 1e-9
     clipped = stats_checks.split(picked, opened, merged, 8.0, runs)
     assert clipped.ci == 5 + 20 + 20  # the first run clipped at the opening, the last at the merge
+
+
+def test_the_merged_counts_leave_the_stage_legend_readable_at_120x38() -> None:
+    blocks = 12
+    doc: dict[str, object] = {
+        "stages": {
+            "block": 2,
+            "engine_min": [30.0] * blocks,
+            "local_min": [8.0] * blocks,
+            "ci_min": [7.0] * blocks,
+            "wait_min": [20.0] * blocks,
+            "merged": [11 + i for i in range(blocks)],  # a count above every block, under the legend too
+        }
+    }
+
+    async def reader(window: str) -> dict[str, object]:
+        del window
+        return doc
+
+    async def go() -> list[str]:
+        view: Any = DevOrgTop(World())
+        view.stats_reader = reader
+        shots = []
+        async with view.run_test(size=(120, 38)) as pilot:
+            view.speed = 0
+            view.animation_level = "none"
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            view.screen.query_one("#tabs", TabbedContent).active = "stats"
+            await pilot.pause(stats_tab.READ_AFTER_S + 0.3)
+            await pilot.press("5")
+            await pilot.pause(0.1)
+            shots.append(view.export_screenshot())
+            await pilot.press("v")
+            await pilot.pause(0.1)
+            shots.append(view.export_screenshot())
+        return shots
+
+    for svg in asyncio.run(go()):
+        text = svg.replace("&#160;", " ")
+        for _, label, _ in stats_charts.STAGE_PARTS:
+            assert label.replace(">", "&gt;") in text, label
 
 
 def test_the_tab_draws_time_in_checks_and_the_four_stages(tmp_path: pathlib.Path) -> None:
