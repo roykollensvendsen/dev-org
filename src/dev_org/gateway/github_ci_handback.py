@@ -110,6 +110,30 @@ def red_run_source(gateway: Callable[[], CiReader]) -> Callable[[BoardIssue], Re
     return source
 
 
+def red_prs_on(gateway: Callable[[], CiReader]) -> Callable[[], list[tuple[str, str]]]:
+    """Every open delivery PR red on its head with nothing running, as ``(issue, pr)`` (issue #1493).
+
+    A PR already labelled ``partial`` spent its turns, so it is left out and
+    its issue stays free for a fresh pick.
+    """
+
+    def red_prs() -> list[tuple[str, str]]:
+        github = gateway()
+        found: list[tuple[str, str]] = []
+        for pr in github.list_open_prs():
+            branch = str(pr.get("branch") or "")
+            labels = pr.get("labels")
+            partial = isinstance(labels, list) and PARTIAL_LABEL in labels
+            if partial or not is_delivery_branch(branch):
+                continue
+            red = _red(github, pr)
+            if red is not None:
+                found.append((branch.removeprefix("devorg/").split("-", 1)[0], red.pr))
+        return found
+
+    return red_prs
+
+
 def give_up_on(gateway: Callable[[], CiReader]) -> Callable[[RedRun], None]:
     """Mark a PR whose turns are spent: a ``partial`` draft with a comment naming the check."""
     reader = _opener(gateway)
