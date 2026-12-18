@@ -26,6 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from dev_org.core.generation_lock import lock_refusal
 from dev_org.core.labels import READY_LABEL, TYPE_DELIVERY_LABEL, TYPE_EPIC_LABEL
 from dev_org.core.protected_paths import (
     KEPT_APART_ENFORCED,
@@ -34,7 +35,7 @@ from dev_org.core.protected_paths import (
 from dev_org.core.slicing import BUILD_MILESTONE
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
 #: The owner named the repository `devorg` on 4 December 2026 (OD-GEN-1).
 #: The placeholder form stays for a build that has not named its candidate.
@@ -138,6 +139,8 @@ def build_start(
     board: BuildBoard,
     *,
     configured_projects: Iterable[str] | None = None,
+    generation: int | None = None,
+    settings: Mapping[str, str] | None = None,
 ) -> BuildStart:
     """Decide whether the build starts this loop, and why not when it does not.
 
@@ -146,7 +149,15 @@ def build_start(
     only project. When the first slice is ready and the hub has that one
     project, the build starts; otherwise the returned reason names the one
     thing that waits, so ``dev-org start`` prints it and starts nothing.
+
+    A third gate comes first (GEN-R46): when the caller names the candidate's
+    ``generation`` and its ``settings``, a generation from 2 on whose settings
+    grant the class ``specification`` is refused, naming the switch.
     """
+    if generation is not None:
+        refusal = lock_refusal(generation, settings)
+        if refusal is not None:
+            return BuildStart(started=False, reason=refusal)
     issues = board.fetch_changes()
     ready = first_slice_ready(issues)
     if ready is None:
