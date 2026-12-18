@@ -49,18 +49,24 @@ VIEWS = (
     ("trend", "Ratchet & trend"),
 )
 GRADE_COLOUR = {"A": "green", "B": "green", "C": "yellow", "D": "dark_orange", "E": "red"}
-SORT_COLUMN = {"over_10": ">10", "cc_max": "max", "lines": "lines", "fan_in": "in", "fan_out": "out",
-               "upward_imports": "up", "coverage": "cov%", "noqa": "noqa"}
-SORTS = (
-    ("over_10", "functions over 10", True),
-    ("cc_max", "worst function", True),
+# Every column sorts, and 's' steps through them from left to right, wrapping round
+# (owner, 18 Dec). Names sort A to Z, coverage lowest first, the rest largest first.
+SORTS = (  # (field, column header, largest first)
+    ("module", "module", False),
+    ("layer", "layer", False),
     ("lines", "lines", True),
-    ("fan_in", "fan-in", True),
-    ("fan_out", "fan-out", True),
-    ("upward_imports", "imports against the layers", True),
-    ("coverage", "coverage (lowest first)", False),
-    ("noqa", "switched-off rules", True),
+    ("over_10", ">10", True),
+    ("over_20", ">20", True),
+    ("cc_max", "max", True),
+    ("fan_in", "in", True),
+    ("fan_out", "out", True),
+    ("instability", "I", True),
+    ("upward_imports", "up", True),
+    ("in_cycle", "cyc", True),
+    ("coverage", "cov%", False),
+    ("noqa", "noqa", True),
 )
+FIRST_SORT = 3  # start on '>10': the most complex modules first
 
 
 class Grid:
@@ -471,7 +477,7 @@ class QualityDemo(App):
         super().__init__()
         self.d = json.loads(DATA.read_text())
         self.view = 0
-        self.sort = 0
+        self.sort = FIRST_SORT
         self.open_layers: frozenset[str] = frozenset()
         self.explain = False  # legends and the full bottleneck wait behind '?' 
         self.row_keys: list[str] = []
@@ -633,7 +639,7 @@ class QualityDemo(App):
         field, label, desc = SORTS[self.sort]
         # The sorted column is marked in its header instead of named in a sentence (owner, 18 Dec).
         grid = Grid(f"{len(self.d['modules'])} modules")
-        grid.sorted_by = (SORT_COLUMN[field], desc)
+        grid.sorted_by = (label, desc)
         for name, width, right in (("module", 26, False), ("layer", 6, False), ("lines", 7, True), (">10", 4, True),
                                    (">20", 4, True), ("max", 4, True), ("in", 4, True), ("out", 4, True),
                                    ("I", 5, True), ("up", 4, True), ("cyc", 4, True), ("cov%", 5, True), ("noqa", 5, True)):
@@ -641,9 +647,11 @@ class QualityDemo(App):
 
         def k(m):
             v = m[field]
-            if v is None:
-                return float("inf") if not desc else -1
-            return -v if desc else v
+            if v is None:  # unmeasured values go last either way
+                return (1, 0)
+            if isinstance(v, str):
+                return (0, v.lower())
+            return (0, -v if desc else v)
 
         for m in sorted(self.d["modules"], key=k):
             cov = m["coverage"]
