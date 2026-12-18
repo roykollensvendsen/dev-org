@@ -27,7 +27,9 @@ from tests.test_delivery import (
 from dev_org.core.board import BoardIssue, pick, pr_claims
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.ready_pr_guard import READY_PR_HOLDS_BRANCH, ready_pr_on_branch
+from dev_org.core.ready_pr_guard import READY_PR_HOLDS_BRANCH, holds_ready_pr, ready_pr_on_branch
+from dev_org.core.review_retry import Review, ReviewRetry, SentBack
+from dev_org.gateway.github_sent_back import CONFLICT_MARK, sent_back_source
 
 if TYPE_CHECKING:
     import pathlib
@@ -130,3 +132,67 @@ def test_a_delivery_never_restarts_a_branch_a_ready_pr_holds(tmp_path: pathlib.P
     assert _git_out(workspace, "rev-parse", branch).strip() == head
     ended = [r for r in seen if r.get("event_type") == "delivery.ended"]
     assert [r["payload"]["reason"] for r in ended] == [READY_PR_HOLDS_BRANCH]
+
+
+#: The head of PR #1187 (issue #282) on 18 December, which carried a conflict send-back.
+_HEAD_1187 = "ed96b1edba7f5f1b849a8a732973b926979243d6"
+
+
+class _ReadyPrWithConflict:
+    """PR #1187 as GitHub showed it: open, with an unanswered conflict send-back."""
+
+    def __init__(self, *, draft: bool) -> None:
+        self.draft = draft
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        branch = "devorg/282-unique-decision-numbers"
+        return [{"number": "1187", "branch": branch, "draft": self.draft, "head_sha": _HEAD_1187}]
+
+    def pr_reviews(self, *, pr: str) -> list[dict[str, object]]:
+        assert pr == "1187"
+        return []
+
+    def issue_comments(self, external_id: str) -> list[str]:
+        assert external_id == "1187"
+        return [f"{CONFLICT_MARK}{_HEAD_1187} -->\nThis PR conflicts with main."]
+
+
+def _issue_282(*, ready: bool) -> BoardIssue:
+    body = "- decisions/README.md\n"
+    return dataclasses.replace(issue("282", body=body), has_open_pr=True, has_ready_pr=ready)
+
+
+def _picks_over_fresh_loops(*, draft: bool, runs: int) -> list[str]:
+    """One fresh loop per look, as the hub ran them at 01:03, 01:26 and 01:41."""
+    started: list[str] = []
+    github = _ReadyPrWithConflict(draft=draft)
+
+    def deliver(chosen: BoardIssue) -> None:
+        started.append(chosen.external_id)
+
+    for _ in range(runs):
+        loop = BoardLoop(
+            fetch=lambda: [_issue_282(ready=not draft)], deliver=deliver, on_event=lambda *_: None
+        )
+        loop.review_retry = ReviewRetry(source=sent_back_source(lambda: github))
+        loop.run_once()
+    return started
+
+
+def test_the_issue_282_repick_with_ready_pr_1187_is_refused() -> None:
+    """The conflict send-back never releases an issue whose pull request is ready (issue #1489)."""
+    assert _picks_over_fresh_loops(draft=False, runs=3) == []
+
+
+def test_a_draft_sent_back_for_a_conflict_is_still_picked_again() -> None:
+    """The guard leaves the draft path alone: a draft is work the engine continues."""
+    assert _picks_over_fresh_loops(draft=True, runs=1) == ["282"]
+
+
+def test_a_release_remembered_from_before_the_pr_turned_ready_is_dropped() -> None:
+    """A send-back answered while the PR was a draft no longer clears the issue's flags."""
+    sent = SentBack(pr="1187", review=Review(state="CONFLICT", submitted_at=_HEAD_1187))
+    answered: dict[str, object] = {"282": sent}
+    assert holds_ready_pr(_issue_282(ready=True), answered)
+    assert answered == {}
+    assert not holds_ready_pr(_issue_282(ready=False), {"282": sent})
