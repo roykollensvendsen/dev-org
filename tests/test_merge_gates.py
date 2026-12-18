@@ -23,6 +23,8 @@ from __future__ import annotations
 import dataclasses
 from datetime import UTC, datetime, timedelta
 
+from dev_org import core
+from dev_org.core import merge
 from dev_org.core.merge import (
     MergeGateway,
     MergePolicy,
@@ -917,3 +919,11 @@ def test_a_pr_is_armed_without_the_up_to_date_rule() -> None:
     refused = service.evaluate(_pr(required_checks=False, strict_up_to_date=False))
     assert not refused.ok
     assert "required checks" in refused.reason
+
+
+def test_core_does_not_re_export_merge() -> None:
+    """The merge names live in their own folder, not in the core package (issue #1637)."""
+    assert merge.__file__.endswith("merge/__init__.py")
+    assert {"model", "conflicts", "service"} <= set(vars(merge))
+    leaked = sorted(name for name in merge.__all__ if name in core.__all__)
+    assert not leaked, f"core/__init__.py still re-exports merge names: {leaked}"
