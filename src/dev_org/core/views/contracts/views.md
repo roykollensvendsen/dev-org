@@ -15,9 +15,15 @@ delivery's tmux window. It is carried by:
 - `dev_org.core.views.needs`: `needs_kind`, `window_options`, and the rows
   the delivery window draws from a delivery's facts.
 - `dev_org.core.views.text`: `clean_text`, `moment_short` and `record_text`.
+- `dev_org.core.views.windows`: the delivery window (`render_delivery_window`,
+  `delivery_layout`, the seen and checked rows), the overview
+  (`render_overview`, `overview_read_line`), the status line (`status_line`,
+  `StatusWindow`, `doubled`), `opens_window`, `delivery_ended`, `ViewLoop`,
+  `in_place_frame` and `REDRAW_INTERVAL_S`.
 
-The old addresses `dev_org.core.log_view` and `dev_org.core.tmux_views`
-re-export these names, so no caller had to change when they moved.
+The old address `dev_org.core.log_view` re-exports its names. The old
+`dev_org.core.tmux_views` is gone: its callers import from
+`dev_org.core.views` (issue #1595).
 
 A consumer names it as `dev_org.core.views:views@1`. A change that breaks a
 consumer raises the major version and is a manager's issue (MOD-R3).
