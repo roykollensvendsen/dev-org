@@ -16,6 +16,7 @@ from textual.widgets import TabbedContent
 
 from dev_org.commands import stats as stats_cmd
 from dev_org.tui import screens
+from dev_org.tui import stats as stats_tab
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
@@ -41,7 +42,7 @@ def test_the_stats_tab_is_photographed_as_bars_and_as_a_curve() -> None:
             await view.push_screen(screens.ProjectScreen("shop"))
             await pilot.pause()
             view.screen.query_one("#tabs", TabbedContent).active = "stats"
-            await pilot.pause(0.3)
+            await pilot.pause(stats_tab.READ_AFTER_S + 0.3)
             shots["bars"] = view.export_screenshot(title="dev-org top: stats, merges as bars")
             await pilot.press("v")
             await pilot.pause(0.2)
