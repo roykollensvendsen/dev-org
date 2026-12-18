@@ -11,6 +11,7 @@ from textual.widgets import DataTable, Static, TabbedContent, TabPane
 from dev_org.tui import board_order
 from dev_org.tui.detail import HeldScreen, IssueScreen, SessionScreen
 from dev_org.tui.dialogs import MoveDialog
+from dev_org.tui.quality import QualityTab
 from dev_org.tui.sections import NO_PLACES, FollowScreen, MachinesScreen, PlacesScreen
 from dev_org.tui.stats import StatsTab
 from dev_org.tui.widgets import (
@@ -254,6 +255,8 @@ class ProjectScreen(Base):
                 yield Table(id="hist_t", cursor_type="row")
             with TabPane("Stats", id="stats"):
                 yield StatsTab(reader=getattr(self.app, "stats_reader", None))
+            with TabPane("Quality", id="quality"):
+                yield QualityTab(reader=getattr(self.app, "quality_reader", None))
             with TabPane("Where", id="where"):
                 yield Table(id="where_t", cursor_type="row")
             with TabPane("Settings", id="settings"):
@@ -265,6 +268,7 @@ class ProjectScreen(Base):
         "flow": "dev-org flow --project {p} --held",
         "history": "dev-org log --project {p} --since today",
         "stats": "dev-org stats --json --window 24h",
+        "quality": "dev-org quality --json",
         "where": "dev-org places --project {p}",
         "settings": "dev-org config show --project {p}",
     }
@@ -474,7 +478,7 @@ class ProjectScreen(Base):
         self.refresh_all()
 
     def action_next_tab(self, step: int = 1) -> None:
-        tabs = ["now", "board", "flow", "history", "stats", "where", "settings"]
+        tabs = ["now", "board", "flow", "history", "stats", "quality", "where", "settings"]
         tc = self.query_one("#tabs", TabbedContent)
         tc.active = tabs[(tabs.index(tc.active or "now") + step) % len(tabs)]
         self.after_tab()
@@ -496,6 +500,8 @@ class ProjectScreen(Base):
             stats = self.query_one(StatsTab)
             self.call_after_refresh(stats.focus)
             stats.shown()
+        elif tab == "quality":
+            self.query_one(QualityTab).shown()
         self.command = self.CMDS[tab].format(p=self.project)
         self.show_command(self.size.width or 120)
 
