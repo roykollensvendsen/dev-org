@@ -116,7 +116,11 @@ How the numbers are made, for any language and any view of quality, is
   top, with its layers under it. Enter on a layer folds its modules out.
   Each row has a grade A to E per measure and an overall grade. The letters
   are bold and coloured, and they keep their colour under the cursor. Next
-  to each grade stands the number it comes from, with its unit.
+  to each grade stands what it counts, with its unit. Complexity shows the
+  share of functions too big. Coupling shows imports up, modules in a
+  cycle, modules in the zone of pain, and clear imports into a less stable
+  module. Responsibility shows extra jobs. The grades follow the project's
+  profile (ADR-DEV-040).
 - **TUI-13. Every table reads the same way.** A column header names its
   unit (`CC>10`, `up`, `cyc`, `extra`), never a short form of a module
   name. `s` and `S` sort on the next or previous column, and the sorted
@@ -133,7 +137,8 @@ How the numbers are made, for any language and any view of quality, is
 
   Complexity lists the most complex functions, the longest ones and those
   with the most arguments together. Each row shows its body lines,
-  arguments and flag arguments.
+  arguments and flag arguments. A value over the books' ideal is yellow,
+  and one over the graded limit is red.
 - **TUI-14. `?` explains the view in front of you.** `?` opens a dialog
   over the view with three parts: the view's columns from left to right,
   each with its meaning and unit; the view's own notes; and where the

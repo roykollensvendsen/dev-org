@@ -57,9 +57,30 @@ Quality is measured in three parts, and the views read only the middle one.
    - which measures are graded, with their limits and grade cuts;
    - which grades make up the overall grade.
 
-   dev-org ships one default profile, "clean", built on the two books with
-   the limits of the approved demo. A project overrides values; it does
-   not write code. The Quality tab's `?` dialog shows the limits in force.
+   dev-org ships one default profile, "clean", built on the two books. A
+   project overrides values; it does not write code. The Quality tab's `?`
+   dialog shows the limits in force.
+
+   **What "clean" grades** (owner, 18 December 2026). A grade counts what
+   is plainly too much, not every step from the ideal:
+   - Complexity is the share of functions that are too big: complexity
+     over 10, a body over 40 lines, or over 5 arguments. That is twice the
+     books' ideal of 20 lines and 3 arguments. The ideal is shown as the
+     target, in yellow.
+   - Coupling counts imports up the layers, modules in an import cycle,
+     modules in the zone of pain, and imports into a clearly less stable
+     module (an instability gap of 0.25 or more).
+   - Responsibility counts extra jobs. Size is the share of lines in files
+     over 800 lines. Coverage is lines and branches run by the tests.
+   - Each grade runs from A to E, with cuts of 0, 2, 5 and 10 for counts and
+     2, 4, 7 and 12 % for complexity.
+
+   Once a grade reaches B, the profile tightens that grade's limit one step
+   toward the ideal. The bar rises as the code improves, as the ratchet
+   does.
+
+   At ec02a454 the ideal limits would flag 894 of 4,638 functions, which
+   is a list nobody can act on. The graded limits flag 375.
 
 ## Consequences
 
