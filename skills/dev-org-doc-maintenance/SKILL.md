@@ -26,7 +26,8 @@ Keep requirements, acceptance evidence, and diagrams consistent. The system spec
 ## Protected-class PR flow (specification and protected surfaces)
 
 Changes to `dev-org-specification.md`, `spec/**`, `suite/**` or `generations/**`
-are protected class: the operator merges them, never the watch. Keep the
+are protected class: the owner or the supervisor merges them, never the
+watch or the loop. Label the PR `spec-change` so it is easy to find again. Keep the
 merge friction-free (lesson from 2026-12-08, PR #545):
 
 1. **Branch from fresh main** immediately before editing; keep the branch to

@@ -19,7 +19,8 @@ touches the rig's operation, an agent must do this **without being asked**:
 
 1. **Spec first**: does the change belong in dev-org-specification.md? If
    it sets operating policy (self-healing, notifications, failure classes),
-   open the spec PR first; it is protected class and the operator merges it.
+   open the spec PR first; it is protected class: the owner or the
+   supervisor merges it, never the loop.
 2. **Epic and slices**: if the work spans several deliveries, create (or
    reuse) a `type:epic` issue, break it into children with acceptance
    criteria, a `## Depends on` list, and `Part of epic #N` in each body,
@@ -98,6 +99,15 @@ would not have helped; the fix was in the verdict (#1289).
 how the owner uses or sees dev-org, money beyond a cap already decided, or
 outside machines and hardware. Criteria, splitting, order and engineering
 are the supervisor's to decide. Ask the owner one question at a time.
+
+## Keeping a stock of ready work
+
+Break work down just in time (specification section 3). Epics and the
+module map hold the coarse plan; write detailed issues only when fewer free
+ready issues remain than twice the lanes. First check the part is not
+already done on main. Pass over a part whose expected files overlap work in
+flight or another ready issue; among equals, take the one that splits the
+most contended file.
 
 ## When writing plans and docs
 
