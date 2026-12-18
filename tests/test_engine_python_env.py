@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.agents.acp_adapter import AcpAdapter
+from dev_org.agents.acp.adapter import AcpAdapter
 from dev_org.agents.brief import MECHANICAL_FAULTS_RULE
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.credential_guard import RefusalCounter

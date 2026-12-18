@@ -19,10 +19,10 @@ import importlib
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from dev_org.agents.acp_adapter import (
+    from dev_org.agents.acp.adapter import AcpAdapter
+    from dev_org.agents.acp.variants import (
         HERMES_VERSION,
         OPENCODE_VERSION,
-        AcpAdapter,
         HermesApcAdapter,
         OpenCodeApcAdapter,
     )
@@ -34,11 +34,11 @@ if TYPE_CHECKING:
 
 #: Which module holds each name the package offers.
 _HOME = {
-    "HERMES_VERSION": "acp_adapter",
-    "OPENCODE_VERSION": "acp_adapter",
-    "AcpAdapter": "acp_adapter",
-    "HermesApcAdapter": "acp_adapter",
-    "OpenCodeApcAdapter": "acp_adapter",
+    "HERMES_VERSION": "acp.variants",
+    "OPENCODE_VERSION": "acp.variants",
+    "AcpAdapter": "acp.adapter",
+    "HermesApcAdapter": "acp.variants",
+    "OpenCodeApcAdapter": "acp.variants",
     "CLAUDE_CODE_VERSION": "claude_code",
     "ClaudeCodeAdapter": "claude_code",
     "CODEX_VERSION": "codex_adapter",

@@ -359,7 +359,7 @@ def test_core_cannot_import_a_concrete_adapter_so_the_gateway_is_the_only_path()
         "dev_org.gateway.redmine",
         "dev_org.gateway.local",
         "dev_org.gateway.a2a",
-        "dev_org.agents.acp_adapter",
+        "dev_org.agents.acp.",
         "dev_org.agents.claude_code",
         "dev_org.agents.codex_adapter",
         "dev_org.agents.http_adapter",

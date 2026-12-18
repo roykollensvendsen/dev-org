@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.agents.acp_adapter import OpenCodeApcAdapter
+from dev_org.agents.acp.variants import OpenCodeApcAdapter
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE, count_whole_suite_runs, is_whole_suite_run
 

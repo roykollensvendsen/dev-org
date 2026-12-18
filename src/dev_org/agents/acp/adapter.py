@@ -1,9 +1,9 @@
-"""OpenCode and Hermes adapters over the Agent Client Protocol.
+"""The adapter that drives any engine over the Agent Client Protocol.
 
-The primary adapters for issues #8 and #32, per ADR-DEV-005 and
-ADR-DEV-009. They implement the engine-independent ``AgentAdapter`` protocol
-(section 4.1) by speaking ACP over stdio: OpenCode as ``opencode acp``,
-Hermes as the ``hermes-acp`` server directly.
+The primary adapter for issues #8 and #32, per ADR-DEV-005 and
+ADR-DEV-009. It implements the engine-independent ``AgentAdapter`` protocol
+(section 4.1) by speaking ACP over stdio; its OpenCode and Hermes variants
+live in ``variants.py`` and the protocol client in ``client.py``.
 
 The ACP surface used here is the stable v1 client surface, verified against
 the local engines: initialize, new_session, prompt, cancel, resume_session,
@@ -31,12 +31,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from acp.client.connection import (  # type: ignore[attr-defined]  # SDK does not export these in __all__
-    Client,
     InitialSessionConfigOption2,
     TextContentBlock,
 )
 from acp.stdio import spawn_agent_process
 
+from dev_org.agents.acp.client import _Client
 from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, decided_first
 from dev_org.agents.protocol import (
     OWNER_ENV,
@@ -49,7 +49,7 @@ from dev_org.agents.protocol import (
 )
 from dev_org.agents.python_env import scrub_python_env
 from dev_org.agents.report_shape import REPORT_REMINDER, REPORT_SHAPE
-from dev_org.agents.retry_count import RetryCount, RetryCounting
+from dev_org.agents.retry_count import RetryCount
 from dev_org.agents.session_steer import SessionSteer
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
 from dev_org.state import forms
@@ -61,13 +61,6 @@ if TYPE_CHECKING:
     from acp.client.connection import ClientSideConnection
 
     from dev_org.state.models import Attempt, Checkpoint, Task
-
-#: The pinned engine/adapter version pairs (section 4.1: registered together).
-#: OpenCode 2.4.3 fixes the ACP hang that left deliveries idle ("Free usage
-#: limit" was a symptom of the old 2.0.29 falling back to free; the hang was
-#: the engine not answering its session).
-OPENCODE_VERSION = "2.4.3"
-HERMES_VERSION = "0.21.3"
 
 #: Conventional-commits subject limit (committed.toml ``subject_length = 72``).
 #: A delivery's own commit subject may never exceed it, or the delivery's
@@ -97,57 +90,6 @@ _MODEL_UNKNOWN_MARKERS = (
 def _report_written(workspace: str) -> bool:
     """Whether the engine left its report where the delivery reads it (t-GH-951)."""
     return (Path(workspace) / ".devorg" / "report.json").is_file()
-
-
-class _Client(RetryCounting, Client):
-    """A minimal ACP client: no-ops for the agent-initiated methods.
-
-    Session updates count retried model calls (t-GH-834); the signatures mirror ``acp.interfaces.Client``.
-    """
-
-    async def auth_status_update(
-        self, state: str, accounts: list[Any] | None = None, **kwargs: Any
-    ) -> None: ...
-    async def complete_elicitation(self, elicitation_id: str, **kwargs: Any) -> None: ...
-    async def create_elicitation(self, message: str, mode: Any, **kwargs: Any) -> Any: ...
-    async def create_terminal(
-        self,
-        session_id: str,
-        command: str,
-        args: list[str] | None = None,
-        env: list[Any] | None = None,
-        cwd: str | None = None,
-        output_byte_limit: int | None = None,
-        **kwargs: Any,
-    ) -> Any: ...
-    async def ext_method(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
-        """Handle an extension method call; issue #8 does not use extensions."""
-        del method, params
-        return {}
-
-    async def ext_notification(self, method: str, params: dict[str, Any]) -> None: ...
-    async def kill_terminal(self, session_id: str, terminal_id: str, **kwargs: Any) -> Any: ...
-    async def mcp_message(
-        self,
-        server_id: str,
-        request_id: str,
-        method: str,
-        params: dict[str, Any] | None = None,
-        session_id: str | None = None,
-        tool_call_id: str | None = None,
-        **kwargs: Any,
-    ) -> Any: ...
-    def on_connect(self, conn: Any) -> None: ...
-    async def read_text_file(
-        self, session_id: str, path: str, line: int | None = None, limit: int | None = None, **kwargs: Any
-    ) -> Any: ...
-    async def release_terminal(self, session_id: str, terminal_id: str, **kwargs: Any) -> Any: ...
-    async def request_permission(
-        self, session_id: str, tool_call: Any, options: list[Any], **kwargs: Any
-    ) -> Any: ...
-    async def terminal_output(self, session_id: str, terminal_id: str, **kwargs: Any) -> Any: ...
-    async def wait_for_terminal_exit(self, session_id: str, terminal_id: str, **kwargs: Any) -> Any: ...
-    async def write_text_file(self, session_id: str, path: str, content: str, **kwargs: Any) -> Any: ...
 
 
 def _end_process_group(pgid: int) -> None:
@@ -1086,7 +1028,7 @@ class AcpAdapter:
         with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as fetch:
             fetch.write(
                 "import sys\n"
-                "from dev_org.agents.acp_adapter import AcpAdapter\n"
+                "from dev_org.agents.acp.adapter import AcpAdapter\n"
                 "sys.stdout.write(AcpAdapter._rewrite_message(sys.stdin.read()))\n"
             )
         return fetch.name
@@ -1420,65 +1362,6 @@ def _usage_int(value: object) -> int | None:
     return value if isinstance(value, int) else None
 
 
-class OpenCodeApcAdapter(AcpAdapter):
-    """OpenCode over ACP (``opencode acp``), per ADR-DEV-005."""
-
-    engine_name = "opencode"
-    engine_version = OPENCODE_VERSION
-
-    def __init__(
-        self,
-        *,
-        command: str = "opencode",
-        version: str | None = None,
-        trace_path: Path | None = None,
-        event_sink: Callable[[dict[str, object]], None] | None = None,
-        model: str | None = None,
-        engine_env: Mapping[str, str] | None = None,
-        scratch_root: Path | None = None,
-    ) -> None:
-        """Bind the adapter to the OpenCode command and the pinned version."""
-        super().__init__(
-            command=command,
-            version=version,
-            acp_args=("acp",),
-            trace_path=trace_path,
-            event_sink=event_sink,
-            model=model,
-            engine_env=engine_env,
-            scratch_root=scratch_root,
-        )
-
-
-class HermesApcAdapter(AcpAdapter):
-    """Hermes over ACP (``hermes-acp``), a documented fourth engine (ADR-DEV-009)."""
-
-    engine_name = "hermes"
-    engine_version = HERMES_VERSION
-
-    def __init__(
-        self,
-        *,
-        command: str = "hermes-acp",
-        version: str | None = None,
-        trace_path: Path | None = None,
-        event_sink: Callable[[dict[str, object]], None] | None = None,
-        model: str | None = None,
-        engine_env: Mapping[str, str] | None = None,
-        scratch_root: Path | None = None,
-    ) -> None:
-        """Bind the adapter to the Hermes ACP command and the pinned version."""
-        super().__init__(
-            command=command,
-            version=version,
-            trace_path=trace_path,
-            event_sink=event_sink,
-            model=model,
-            engine_env=engine_env,
-            scratch_root=scratch_root,
-        )
-
-
 def _event(event_type: str, attempt: Attempt, payload: dict[str, object]) -> Event:
     """Build one normalized event tied to the attempt (event schema v1)."""
     return Event(
@@ -1495,11 +1378,4 @@ def _event(event_type: str, attempt: Attempt, payload: dict[str, object]) -> Eve
     )
 
 
-__all__ = [
-    "HERMES_VERSION",
-    "OPENCODE_VERSION",
-    "OWNER_ENV",
-    "AcpAdapter",
-    "HermesApcAdapter",
-    "OpenCodeApcAdapter",
-]
+__all__ = ["OWNER_ENV", "AcpAdapter"]

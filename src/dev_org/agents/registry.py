@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
     # Each engine's library is loaded when its adapter is first built, never at import:
     # loading both took over a second before ``dev-org top`` drew anything.
-    from dev_org.agents.acp_adapter import OpenCodeApcAdapter
+    from dev_org.agents.acp.variants import OpenCodeApcAdapter
     from dev_org.agents.claude_code import ClaudeCodeAdapter
 
 
@@ -95,7 +95,7 @@ def capped_engine() -> EngineSpec | None:
 
 def opencode_adapter() -> type[OpenCodeApcAdapter]:
     """The OpenCode adapter class, its library loaded on this first call."""
-    module = importlib.import_module("dev_org.agents.acp_adapter")
+    module = importlib.import_module("dev_org.agents.acp.variants")
     loaded: type[OpenCodeApcAdapter] = module.OpenCodeApcAdapter
     return loaded
 

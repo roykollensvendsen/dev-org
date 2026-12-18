@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from dev_org import cli
-from dev_org.agents.acp_adapter import AcpAdapter
+from dev_org.agents.acp.adapter import AcpAdapter
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.credential_guard import RefusalCounter
 from dev_org.agents.protocol import ATTEMPT_ENV, attempt_mark

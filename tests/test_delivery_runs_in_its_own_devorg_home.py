@@ -22,7 +22,8 @@ import time
 import pytest
 from tests.test_delivery import _make_runner
 
-from dev_org.agents.acp_adapter import OWNER_ENV, OpenCodeApcAdapter
+from dev_org.agents.acp.adapter import OWNER_ENV
+from dev_org.agents.acp.variants import OpenCodeApcAdapter
 from dev_org.core.delivery import run_check
 from dev_org.state import forms
 

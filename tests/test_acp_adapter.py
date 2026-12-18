@@ -24,7 +24,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org.agents.acp_adapter import OWNER_ENV, AcpAdapter, OpenCodeApcAdapter
+from dev_org.agents.acp.adapter import OWNER_ENV, AcpAdapter
+from dev_org.agents.acp.variants import OpenCodeApcAdapter
 
 
 def _fake_process() -> SimpleNamespace:
@@ -170,7 +171,7 @@ def test_the_spawned_session_receives_the_settings_key_and_not_a_foreign_one(
     key and a run with a foreign OPENAI_API_KEY still uses it).
     """
     captured: dict[str, object] = {}
-    monkeypatch.setattr("dev_org.agents.acp_adapter.spawn_agent_process", _spawn_fake(captured))
+    monkeypatch.setattr("dev_org.agents.acp.adapter.spawn_agent_process", _spawn_fake(captured))
     monkeypatch.setenv("OPENAI_API_KEY", "sk-foreign-ambient")
     adapter = OpenCodeApcAdapter(
         model="engy/deepseek-v4-flash-0731", engine_env={"ENGY_API_KEY": "sk-engy-settings"}
@@ -236,7 +237,7 @@ def test_the_engine_starts_inside_the_attempt_work_folder_and_tmpdir_points_ther
     lands in /tmp (which lives in memory on the rig).
     """
     captured: dict[str, object] = {}
-    monkeypatch.setattr("dev_org.agents.acp_adapter.spawn_agent_process", _spawn_fake_scratch(captured))
+    monkeypatch.setattr("dev_org.agents.acp.adapter.spawn_agent_process", _spawn_fake_scratch(captured))
     adapter = _adapter(model="engy/deepseek-v4-flash-0731", scratch_root=tmp_path)
     adapter._scratch = adapter._make_scratch(_task())  # noqa: SLF001 - direct contract test
     assert adapter._scratch is not None  # noqa: SLF001

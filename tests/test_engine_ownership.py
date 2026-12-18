@@ -20,8 +20,8 @@ from types import SimpleNamespace
 import pytest
 
 from dev_org import service
-from dev_org.agents import acp_adapter
-from dev_org.agents.acp_adapter import OWNER_ENV, AcpAdapter
+from dev_org.agents.acp import adapter as acp_adapter
+from dev_org.agents.acp.adapter import OWNER_ENV, AcpAdapter
 from dev_org.reconcilers import EngineWithoutOwnerReconciler
 
 OPERATORS_OWN = "101"

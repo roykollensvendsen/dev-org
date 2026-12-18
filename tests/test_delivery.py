@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 import pytest
 
 from dev_org import cli
-from dev_org.agents.acp_adapter import AcpAdapter
+from dev_org.agents.acp.adapter import AcpAdapter
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.cli import _loop_event_sink
 from dev_org.commands import health as health_mod

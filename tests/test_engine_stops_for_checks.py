@@ -27,7 +27,7 @@ from tests.test_delivery import (
     _git_out,
 )
 
-from dev_org.agents.acp_adapter import AcpAdapter
+from dev_org.agents.acp.adapter import AcpAdapter
 from dev_org.agents.protocol import DeliveryPartialError
 from dev_org.core.delivery import (
     CHECK_MARGIN_S,
