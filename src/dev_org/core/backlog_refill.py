@@ -18,7 +18,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
-from dev_org.core.board import BoardIssue, expected_files, slice_reasons
+from dev_org.core.board import BoardIssue, eligible, expected_files, lane_files, slice_reasons
 from dev_org.core.labels import TYPE_DELIVERY_LABEL
 
 #: How many free ready issues the stock holds per lane.
@@ -64,21 +64,15 @@ class RefillPlan:
     passed_over: tuple[tuple[Candidate, str], ...] = field(default=())
 
 
-def _waits(issue: BoardIssue) -> bool:
-    return any(state == "open" for state in issue.dependencies.values())
-
-
 def free_ready(issues: Iterable[BoardIssue], in_flight_files: Iterable[str]) -> list[BoardIssue]:
-    """Ready issues with no open PR, no unmet dependency, and files clear of work in flight."""
+    """The issues the loop's select could pick now: eligible, and clear of work in flight.
+
+    Issue #1544: the refill once counted 3 free issues while the select found
+    none, because it kept its own looser test. It now asks the select's own
+    gate (``eligible``) and its own overlap rule (``lane_files``).
+    """
     busy = frozenset(in_flight_files)
-    return [
-        issue
-        for issue in issues
-        if READY_LABEL in issue.labels
-        and not issue.has_open_pr
-        and not _waits(issue)
-        and not (expected_files(issue.body) & busy)
-    ]
+    return [issue for issue in issues if eligible(issue) is None and not (lane_files(issue) & busy)]
 
 
 def contention(issues: Iterable[BoardIssue], pr_files: Iterable[Iterable[str]] = ()) -> Counter[str]:
