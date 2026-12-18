@@ -124,8 +124,10 @@ def issue_text(finding: Finding) -> tuple[str, str]:
             CLEANUP_MARKER,
             "## Why",
             "",
-            f"The quality measurement of main grades {finding.module} {finding.grade} on "
-            f"{finding.measure}, the system's bottleneck grade. Use the skill {finding.skill}.",
+            (
+                f"The quality measurement of main grades {finding.module} {finding.grade} on "
+                f"{finding.measure}, the system's bottleneck grade. Use the skill {finding.skill}."
+            ),
             "",
             "## Acceptance criteria",
             "",
