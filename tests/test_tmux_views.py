@@ -12,6 +12,8 @@ it shows has ended (TMUX-R3, TMUX-R22).
 from __future__ import annotations
 
 import json
+import pathlib
+import re
 
 from dev_org import service
 from dev_org.core.log import LogRecord
@@ -230,3 +232,25 @@ def test_the_delivery_pane_runs_one_process_that_can_end() -> None:
     assert "exec dev-org follow --watch" in command
     assert "while true" not in command
     assert "sleep 1" not in command
+
+
+def test_no_module_imports_the_old_tmux_views_place() -> None:
+    """The delivery window and overview are read from the views folder only (issue #1595).
+
+    They moved from ``dev_org.core.tmux_views`` to
+    ``dev_org.core.views.windows``; a source file still importing the old
+    place would bring the old module back by the side door.
+    """
+    old = re.compile(
+        r"^\s*(from\s+dev_org\.core\.tmux_views\b|from\s+dev_org\.core\s+import\s+.*\btmux_views\b|import\s+dev_org\.core\.tmux_views\b)",
+        re.MULTILINE,
+    )
+    root = pathlib.Path(__file__).parent.parent
+    offenders = [
+        str(path.relative_to(root))
+        for folder in ("src", "tests")
+        for path in sorted((root / folder).rglob("*.py"))
+        if old.search(path.read_text(encoding="utf-8"))
+    ]
+    assert offenders == []
+    assert not (root / "src" / "dev_org" / "core" / "tmux_views.py").exists()
