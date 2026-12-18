@@ -4,8 +4,10 @@ On 16 December most drafts were not out of time: Claude Code ended its own
 session after one step and reported the issue as only partly done, with most
 of its budget left. The ``Stop`` hook here (the Agent SDK's hook that runs
 when the model tries to end its turn) sends the engine on while a criterion
-has no evidence in ``.devorg/report.json``, more than five minutes are left,
-and the last stretch of work added a commit. Otherwise the session may end.
+has no evidence in ``.devorg/report.json`` and more than five minutes are left.
+A stop that added no commit is sent on once, since an attempt that ends
+seconds after it starts has made none yet (issue #1488); a second such stop
+may end, so a stuck engine is never held in a loop.
 """
 
 from __future__ import annotations
@@ -63,8 +65,10 @@ class StopGuard:
     """Decide whether one delivery session may end its turn.
 
     The guard remembers the head commit at the last stop (or at the start).
-    A stop that added no commit since then is allowed, so an engine that is
-    truly stuck is never held in a loop.
+    A stop that added no commit since then is blocked only once: the next
+    stop at the same commit is allowed, so an engine that is truly stuck is
+    never held in a loop, while one that stops seconds after it starts is
+    still told to continue (issue #1488).
     """
 
     def __init__(
@@ -76,6 +80,7 @@ class StopGuard:
         self.deadline = deadline
         self.head = head
         self.last_head = self._head()
+        self.blocked_at: str | None = None  # the head at the last blocked stop
 
     @classmethod
     def for_delivery(
@@ -97,12 +102,15 @@ class StopGuard:
         """Why the stop is blocked, or None when the session may end."""
         head, previous = self._head(), self.last_head
         self.last_head = head
-        if not self.criteria or self.deadline is None or head == previous:
+        if not self.criteria or self.deadline is None:
             return None
+        if head == previous and self.blocked_at == head:
+            return None  # told once already and nothing moved: let it end
         left = self.deadline - time.monotonic()
         missing = open_criteria(self.workspace, self.criteria)
         if not missing or left <= MIN_LEFT_S:
             return None
+        self.blocked_at = head
         return (
             f"Acceptance criteria {', '.join(missing)} still have no evidence in "
             f"`.devorg/report.json`, and about {int(left // 60)} minutes are left. "
