@@ -1,0 +1,38 @@
+# The delivery runner
+
+Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+
+## What it is for
+
+The delivery runner carries one live delivery from a real issue on the board
+to a real pull request: it runs an engine in a working copy, checks the
+commits, and opens the pull request. The module map
+([docs/design/module-map.md](../../../../docs/design/module-map.md)) moves one
+responsibility at a time out of `__init__.py` into a small file of its own.
+
+## What is here
+
+- `__init__.py`: the runner itself, still large; it only shrinks.
+- `messages.py`: the commit message rules: the trailers (GIT-R7), the
+  message faults (GIT-R3) and the changelog expunge (GIT-R25).
+- `pr_body.py`, `pr_review.py`, `open_pr.py`: the pull request's body and opening.
+- `claim.py`, `git_auth.py`, `publish_check.py`: the claim, Git sign-in and push check.
+- `engine_report.py`, `session_model.py`, `unwired.py`, `file_drift.py`,
+  `errors.py`: reading what the engine reports and what it left out.
+
+## What it may use
+
+The modules listed under `uses` in `module.toml`, and the engine only through
+its contract `dev_org.agents:engine@1`, never a concrete adapter (ADR-DEV-012).
+
+## Rules
+
+- New code goes in a new small file that `__init__.py` imports; the runner
+  never grows (tests/test_complexity_ratchet.py).
+- A moved name is imported from its new file, never left behind as a copy.
+
+## Skills it loads
+
+- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-delivery-verification](../../../../skills/dev-org-delivery-verification/SKILL.md)
+- [dev-org-conflicts-and-rescue](../../../../skills/dev-org-conflicts-and-rescue/SKILL.md)
