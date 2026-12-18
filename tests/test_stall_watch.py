@@ -87,6 +87,16 @@ def test_merge_pass_runs_the_watch(tmp_path: Path, monkeypatch) -> None:  # type
     assert (tmp_path / "s.json").exists()
 
 
+def test_merge_pass_without_event_sink_still_watches(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A merge service with no event sink keeps the stall memory and does not fail."""
+    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "s.json")
+    monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
+    service = SimpleNamespace(run_once=lambda _s: SimpleNamespace(reason="nothing to merge"))
+    reason = stall_watch.watched_pass([{"number": 9, "checks": "FAILURE"}], object(), service.run_once, None)
+    assert reason.startswith("nothing to merge")
+    assert (tmp_path / "s.json").exists()
+
+
 def test_needs_lists_open_stalls(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     path = tmp_path / "s.json"
     stall_watch.tend([stall_watch.Broken("red-not-handed-back", "PR #1573")], T0, "r", lambda *_: None, path)
