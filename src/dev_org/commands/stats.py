@@ -14,8 +14,7 @@ import subprocess
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, hub_repo, service
-from dev_org.gh_auth import run_gh
+from dev_org import cli_shell, cli_view, gh_auth, hub_repo, service
 
 if TYPE_CHECKING:
     import argparse
@@ -62,7 +61,7 @@ def read_pull_requests() -> list[dict[str, object]]:
     if gh is None:
         return []
     try:
-        done = run_gh(
+        done = gh_auth.run_gh(
             [
                 gh,
                 "pr",
