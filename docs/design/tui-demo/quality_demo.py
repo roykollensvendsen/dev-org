@@ -122,7 +122,7 @@ def _finding(d: dict, dim: str) -> str:
     if dim == "complexity":
         mods = sorted(d["modules"], key=lambda m: -m["over_10"])[:2]
         n = sum(m["over_10"] for m in mods)
-        return (f"complexity ({s['grades']['complexity']}): {s['over_10']} functions over 10; "
+        return (f"complexity ({s['grades']['complexity']}): {s['over_10']} functions with CC > 10; "
                 + " and ".join(f"[b]{m['module']}[/b] {m['over_10']}" for m in mods)
                 + f" hold {100 * n / max(s['over_10'], 1):.0f}% of them.")
     if dim == "size":
@@ -151,7 +151,7 @@ def _parts(d: dict, dim: str) -> list[tuple[str, str]]:
     if dim == "complexity":
         mods = sorted(d["modules"], key=lambda m: -m["over_10"])[:2]
         n = sum(m["over_10"] for m in mods)
-        return [("why", f"{s['over_10']} functions over complexity 10"),
+        return [("why", f"{s['over_10']} functions with CC > 10"),
                 ("most", "  ·  ".join(f"{m['module']} {m['over_10']}" for m in mods) + f"   ({100 * n / max(s['over_10'], 1):.0f}% of them)")]
     if dim == "size":
         top2 = d["files"][:2]
@@ -187,7 +187,7 @@ def bottleneck_line(d: dict) -> str:
     worst = dims[0]
     short_why = {
         "coupling": f"{s['upward_imports']} imports point up the layers",
-        "complexity": f"{s['over_10']} functions over complexity 10",
+        "complexity": f"{s['over_10']} functions with CC > 10",
         "size": f"{s['files_over_800']} files over 800 lines",
         "coverage": f"the tests run {pct(s['coverage'])}",
     }[worst]
@@ -210,14 +210,14 @@ def summary(d: dict, open_layers: frozenset[str] = frozenset()) -> Grid:
     t = Grid("Grades for the whole system and, under it, each layer, worst first")
     t.add_column("system / layer / module", 30)
     t.add_column("", 3)
-    t.add_column("complexity", 22)
+    t.add_column("complexity", 25)
     t.add_column("coupling", 17)
     t.add_column("coverage", 9)
     t.add_column("size", 24)
 
     def row(name, grade, gr, share, cmax, up, cyc, cov, lines, big, style="", key=""):
         t.add_row(name if isinstance(name, Text) else Text(name, style=style), g(grade),
-                  Text.assemble(g(gr["complexity"]), f" {share:4.1f}% >10, max {cmax}"),
+                  Text.assemble(g(gr["complexity"]), f" {share:4.1f}% CC>10, max {cmax}"),
                   Text.assemble(g(gr["coupling"]), f" {up} up, {cyc} cyc"),
                   Text.assemble(g(gr["coverage"]), f" {'' if cov is None else f'{cov:.0f}%'}"),
                   Text.assemble(g(gr["size"]), f" {_k(lines)} lines" + (f", {big} big" if big else "")), key=key)
@@ -242,7 +242,7 @@ def summary(d: dict, open_layers: frozenset[str] = frozenset()) -> Grid:
                 t.add_row(
                     Text.assemble((stem + twig, "dim"), m["module"][:22]),
                     "",
-                    Text.assemble((f"  {m['over_10']}", "yellow" if m["over_10"] else "dim"), " >10, max ",
+                    Text.assemble((f"  {m['over_10']}", "yellow" if m["over_10"] else "dim"), " CC>10, max ",
                                   (str(m["cc_max"]), "red" if m["cc_max"] > 20 else "")),
                     Text.assemble((f"  {m['upward_imports']}", "red" if m["upward_imports"] else "dim"), " up",
                                   (", cycle", "red") if m["in_cycle"] else ""),
@@ -276,12 +276,14 @@ def summary_legend() -> Group:
     grades.add_column("measures")
     grades.add_column("A", style="green", no_wrap=True)
     grades.add_column("E", style="red", no_wrap=True)
-    grades.add_row("complexity", "share of functions over complexity 10", "≤ 2%", "> 12%")
+    grades.add_row("complexity", "share of functions with CC > 10", "≤ 2%", "> 12%")
     grades.add_row("coupling", "imports up the layers, plus modules in a cycle", "none", "> 10")
     grades.add_row("coverage", "lines and branches the tests run", "≥ 90%", "< 60%")
     grades.add_row("size", "share of lines in files over 800 lines", "none", "≥ 50%")
     grades.add_row("grade", "the mean of the four", "", "")
-    words = kv("Words", [("cyc", "modules in an import cycle"), ("big", "files over 800 lines"),
+    words = kv("Words", [("CC", "cyclomatic complexity: the number of paths through a function,\n"
+                                "1 plus one per if, elif, for, while, except, and/or, case; over 10 is hard to test"),
+                         ("cyc", "modules in an import cycle"), ("big", "files over 800 lines"),
                          ("▸ ▾", "a closed or open layer; Enter folds its modules out or in")])
     return Group(grades, Text(""), words)
 
@@ -410,7 +412,7 @@ def trend_text(d: dict, explain: bool = False) -> object:
         t.add_row(label, fmt.format(b), Text(arrow, style=colour), Text(fmt.format(start), style="dim"))
 
     row("switched-off rules", prev["noqa"], last["noqa"], first["noqa"])
-    row("functions over 10", prev["over_10"], last["over_10"], first["over_10"])
+    row("functions with CC > 10", prev["over_10"], last["over_10"], first["over_10"])
     row("  share of all", share(prev), share(last), share(first), "{:.1f}%")
     row("files over 800 lines", prev["files_over_800"], last["files_over_800"], first["files_over_800"])
     row("lines", prev["lines"], last["lines"], first["lines"])
@@ -691,8 +693,8 @@ class QualityDemo(App):
 
     def _draw_modules(self, text: Static, text2: Static) -> None:
         grid = Grid(f"{len(self.d['modules'])} modules", sort_on=3)  # opens on '>10'
-        for name, width, right in (("module", 26, False), ("layer", 6, False), ("lines", 7, True), (">10", 4, True),
-                                   (">20", 4, True), ("max", 4, True), ("in", 4, True), ("out", 4, True),
+        for name, width, right in (("module", 26, False), ("layer", 6, False), ("lines", 7, True), ("CC>10", 6, True),
+                                   ("CC>20", 6, True), ("CC max", 7, True), ("in", 4, True), ("out", 4, True),
                                    ("I", 5, True), ("up", 4, True), ("cyc", 4, True), ("cov%", 5, True), ("noqa", 5, True)):
             grid.add_column(name, width, right, order="asc" if name == "cov%" else "")
 
@@ -735,7 +737,7 @@ class QualityDemo(App):
         plt.clear_figure()
         if h:
             xs = list(range(len(h)))
-            plt.plot(xs, [p["over_10"] for p in h], marker="braille", label="functions over complexity 10", color="yellow")
+            plt.plot(xs, [p["over_10"] for p in h], marker="braille", label="functions with CC > 10", color="yellow")
             plt.plot(xs, [p["noqa"] for p in h], marker="braille", label="switched-off complexity rules", color="red")
             plt.plot(xs, [p["functions_over_80"] for p in h], marker="braille", label="functions over 80 lines", color="cyan")
             plt.xticks(xs, [f"{p['day'][8:10]}.{p['day'][5:7]}" for p in h])
