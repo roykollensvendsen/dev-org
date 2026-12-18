@@ -460,15 +460,24 @@ class QualityDemo(App):
         else:
             self.query_one("#scroll").scroll_relative(y=step, animate=False)
 
+    # PgUp/PgDn move the cursor one screen of rows, and Home/End to the first and last
+    # row, as everywhere in dev-org top; the table follows the cursor (owner, 18 Dec).
     def action_table_page(self, step: int) -> None:
         table = self.query_one("#table", DataTable)
-        box = table if table.display else self.query_one("#scroll")
-        box.scroll_relative(y=step * max(1, box.size.height - 2), animate=False)
+        if table.display and table.row_count:
+            page = max(1, table.scrollable_content_region.height - 1)
+            table.move_cursor(row=max(0, min(table.row_count - 1, table.cursor_row + step * page)))
+        else:
+            box = self.query_one("#scroll")
+            box.scroll_relative(y=step * max(1, box.size.height - 2), animate=False)
 
     def action_table_end(self, last: int) -> None:
         table = self.query_one("#table", DataTable)
-        box = table if table.display else self.query_one("#scroll")
-        (box.scroll_end if last else box.scroll_home)(animate=False)
+        if table.display and table.row_count:
+            table.move_cursor(row=table.row_count - 1 if last else 0)
+        else:
+            box = self.query_one("#scroll")
+            (box.scroll_end if last else box.scroll_home)(animate=False)
 
     def action_fold(self) -> None:
         """Enter on a layer in Summary folds its modules out, or back in."""
