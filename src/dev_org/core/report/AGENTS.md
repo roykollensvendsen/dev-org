@@ -47,6 +47,7 @@ The module offers `iteration-report@1`, written in
 
 ## How to run its tests
 
+<!-- not run: these commands run the test suite and its checks, which CI already runs -->
 ```
 uv run pytest tests/test_report.py tests/test_iteration_report.py tests/test_defects.py
 uv run ruff check src/dev_org/core/report

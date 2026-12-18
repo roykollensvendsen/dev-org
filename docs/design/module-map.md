@@ -291,10 +291,15 @@ each use as an edge; add `--json` for the same graph as one document:
 
 ```console
 $ dev-org modules
-MODULES 3
+MODULES 4
 dev_org.agents
   provides engine@1 (protocol): dev_org.agents.protocol
   uses (not yet declared)
+dev_org.core.report
+  provides iteration-report@1 (library): dev_org.core.report, dev_org.core.report_text
+  -> dev_org.core.defects [module]
+  -> dev_org.core.log [module]
+  -> dev_org.core.proposals [module]
 dev_org.gateway
   provides gateway@1 (protocol): dev_org.gateway.protocol
   uses (not yet declared)
