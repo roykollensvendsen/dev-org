@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org import cli, issued_tokens
+from dev_org import cli, issued_tokens, steer
 from dev_org.agents.session_steer import SteerError
 from dev_org.cli_shell import CliError, Exit
 from dev_org.state.models import Event
@@ -78,7 +78,7 @@ def test_a_read_only_operator_is_refused_before_any_engine_write(monkeypatch, ca
     delivering = _DeliveringSteer()
     monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
     evidence: list[Event] = []
-    monkeypatch.setattr(cli, "_append_steer_event", evidence.append)
+    monkeypatch.setattr(steer, "append_steer_event", evidence.append)
 
     with pytest.raises(CliError) as refusal:
         cli.steer(_args(role="observer"))
@@ -139,7 +139,7 @@ def test_an_authorized_operator_is_accepted_with_admission_and_consumption_evide
     delivering = _DeliveringSteer()
     monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
     evidence: list[Event] = []
-    monkeypatch.setattr(cli, "_append_steer_event", evidence.append)
+    monkeypatch.setattr(steer, "append_steer_event", evidence.append)
 
     code = cli.steer(_args())
 
@@ -170,7 +170,7 @@ def test_an_unreachable_session_surfaces_a_diagnostic_not_a_false_admission(monk
 
     monkeypatch.setattr(cli, "SessionSteer", _Down)
     evidence: list[Event] = []
-    monkeypatch.setattr(cli, "_append_steer_event", evidence.append)
+    monkeypatch.setattr(steer, "append_steer_event", evidence.append)
 
     with pytest.raises(CliError) as refusal:
         cli.steer(_args())

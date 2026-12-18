@@ -1,0 +1,22 @@
+# The steer checks (MOD-R2, slice S5 of the module map, issue #1586): who may
+# steer a live session, the evidence a steer leaves, and a caller's task scope.
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed here; the module's own parts are always allowed.
+# The durable log and the role's access level arrive through steer.wire(), so
+# this module never imports the service or the MCP server.
+
+[module]
+name = "dev_org.steer"
+uses = [
+    "dev_org.state.models",
+    "dev_org.state.store",
+    "dev_org.identity",
+    "dev_org.issued_tokens",
+    "dev_org.cli_shell",
+]
+
+[maintainers]
+module_expert = "AGENTS.md"
+experts = ["experts/testing.md"]
+engine = "claude"
+owner = "roykollensvendsen"
