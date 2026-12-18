@@ -430,6 +430,13 @@ Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
 - `--record` appends `{commit, measured_at, layers, system}` as one JSON
   line to `quality-history.jsonl` in the state folder, once per commit;
   `--history` prints that file as a JSON list, oldest first.
+- `--record` also keeps the whole `dev-org.quality.v1` document as
+  `quality-documents/<commit>.json` in the state folder, once per commit
+  (issue #1736), so the Quality tab can draw a commit without measuring it.
+  `dev_org.core.quality.kept_document` reads the one for a given commit, or
+  the newest, and gives `None` when none is kept. Only the newest
+  `KEPT_DOCUMENTS` (50) are kept; the oldest are removed first, while the
+  one-line history stays whole.
 
 The quality ratchet (issue #1651, acceptance A87) holds every module to its
 own numbers on the main a branch started from. `tests/test_quality_ratchet.py`

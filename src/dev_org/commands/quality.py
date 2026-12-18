@@ -27,6 +27,8 @@ if TYPE_CHECKING:
 
 #: The history file's name in the state folder: one JSON line per main commit.
 HISTORY_FILE = "quality-history.jsonl"
+#: The folder in the state folder that keeps one whole document per main commit.
+DOCUMENTS_DIR = "quality-documents"
 #: The coverage.py JSON report read when the checkout has one.
 COVERAGE_FILE = "coverage.json"
 
@@ -34,6 +36,11 @@ COVERAGE_FILE = "coverage.json"
 def history_path() -> Path:
     """Where the quality history is kept."""
     return forms.state_dir() / HISTORY_FILE
+
+
+def documents_path() -> Path:
+    """Where the whole document of each recorded commit is kept."""
+    return forms.state_dir() / DOCUMENTS_DIR
 
 
 def _git_dir(checkout: Path) -> Path:
@@ -159,6 +166,9 @@ def quality_command(args: argparse.Namespace) -> int:
         written = quality.append_history(history_path(), history_record(doc))
         state = "recorded" if written else "already recorded"
         cli_shell.result(f"{state}: {doc['commit'][:8]} in {history_path()}")
+        kept = quality.keep_document(documents_path(), doc)
+        state = "kept" if kept else "already kept"
+        cli_shell.result(f"{state}: {doc['commit'][:8]} document in {documents_path()}")
         return 0
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(doc, indent=2))

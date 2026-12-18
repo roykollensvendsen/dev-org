@@ -103,3 +103,55 @@ def test_command_json_record_and_history(
     assert [h["commit"] for h in history] == [head]
     assert history[0]["system"]["grade"] == doc["system"]["grade"]
     assert set(history[0]["layers"]) == {"state", "core", "commands"}
+
+
+def test_record_keeps_the_whole_document_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    checkout = _checkout(tmp_path / "repo")
+    _git(checkout, "init", "-q")
+    _git(checkout, "add", ".")
+    _git(checkout, "commit", "-qm", "fixture")
+    head = _git(checkout, "rev-parse", "HEAD")
+    monkeypatch.chdir(checkout)
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    args = argparse.Namespace(json=False, record=True, history=False)
+    assert command.quality_command(args) == 0
+    assert "kept: " in capsys.readouterr().out
+    folder = tmp_path / "state" / command.DOCUMENTS_DIR
+    path = folder / f"{head}.json"
+    written = path.stat().st_mtime_ns
+    assert command.quality_command(args) == 0
+    assert "already kept" in capsys.readouterr().out
+    assert path.stat().st_mtime_ns == written
+    assert [p.name for p in folder.iterdir()] == [f"{head}.json"]
+    kept = quality.kept_document(folder, head)
+    assert kept is not None
+    assert (kept["schema"], kept["commit"]) == ("dev-org.quality.v1", head)
+    assert {m["module"] for m in kept["modules"]} == {"cli", "core.__init__", "core.a", "state"}
+    assert quality.kept_document(folder) == kept
+
+
+def _doc(commit: str, when: str) -> dict[str, object]:
+    return {"schema": quality.SCHEMA, "commit": commit, "measured_at": when, "modules": []}
+
+
+def test_kept_document_is_none_when_nothing_is_kept(tmp_path: Path) -> None:
+    folder = tmp_path / "docs"
+    assert quality.kept_document(folder) is None
+    assert quality.kept_document(folder, "abc") is None
+    folder.mkdir()
+    (folder / "abc.json").write_text("{not json")
+    assert quality.kept_document(folder, "abc") is None
+    assert quality.kept_document(folder) is None
+
+
+def test_kept_documents_are_pruned_oldest_first(tmp_path: Path) -> None:
+    folder = tmp_path / "docs"
+    for i in range(5):
+        assert quality.keep_document(folder, _doc(f"c{i}", f"2026-12-0{i + 1}T00:00:00+00:00"), limit=3)
+    assert sorted(p.name for p in folder.iterdir()) == ["c2.json", "c3.json", "c4.json"]
+    newest = quality.kept_document(folder)
+    assert newest is not None
+    assert newest["commit"] == "c4"
+    assert quality.KEPT_DOCUMENTS > 0
