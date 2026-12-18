@@ -18,10 +18,12 @@ from typing import TYPE_CHECKING
 
 from dev_org import service
 from dev_org.core.hub_upgrade import (
+    RESTART_OWNER_ENV,
     CodeWatch,
     IdleUpgrade,
     Upgraded,
     UpgradeError,
+    loop_owns_restarts,
     parse_period,
     stop_for_upgrade,
 )
@@ -150,7 +152,7 @@ class HubWatch:
         clock: Callable[[], float] = time.monotonic,
     ) -> HubWatch:
         """The watch for this run; ``--upgrade-every`` adds the scheduled upgrade."""
-        if not getattr(args, "loop", False):
+        if not getattr(args, "loop", False) or not loop_owns_restarts(os.environ.get(RESTART_OWNER_ENV)):
             return cls()
         every = getattr(args, "upgrade_every", None)
         every_s = parse_period(str(every)) if every else None
