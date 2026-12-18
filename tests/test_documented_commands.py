@@ -27,6 +27,7 @@ import time
 
 import pytest
 
+from dev_org.agents.protocol import ATTEMPT_ENV
 from dev_org.cli import COMMANDS
 
 ROOT = pathlib.Path(__file__).parent.parent
@@ -124,7 +125,13 @@ def _run(
     the whole group is killed before the test fails with the command named, so
     a stalled command turns this test red within `timeout` seconds instead of
     hanging the suite (issue #511).
+
+    A delivery's gate runs this suite inside an engine session, whose attempt
+    mark makes a deciding command such as ``approve`` refuse (DEL-R23). The
+    pages show the operator's view, so the mark is dropped here.
     """
+    env = {**(os.environ if env is None else env)}
+    env.pop(ATTEMPT_ENV, None)
     with subprocess.Popen(  # noqa: S602 - the documented command under test
         command,
         shell=True,
