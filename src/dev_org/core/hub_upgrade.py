@@ -5,6 +5,16 @@ is the policy only: when an upgrade may run (no delivery in flight, and the
 period has passed), and when the running loop must stop at its next cycle
 boundary because the code under it moved. How the checkout is moved (git, the
 environment sync) is the caller's step, known here only as a callable.
+
+One place decides when a loop restarts on new code (issue #1662). When the
+loop runs under the night watch's rig, the watch owns restarts: it pulls new
+commits and asks for a graceful restart at most once per its own minimum
+period (``RESTART_MIN_PERIOD``, 30 minutes). The watch says so by starting the
+loop with ``DEVORG_RESTART_OWNER=night-watch``, and then the loop's own code
+watch and scheduled upgrade are not armed at all (:func:`loop_owns_restarts`).
+Two restarters that did not know of each other restarted the loop three
+times in 30 minutes on 18 Dec. A hub without the watch has no owner set, and
+keeps its own code watch and ``--upgrade-every`` period unchanged.
 """
 
 from __future__ import annotations
@@ -24,6 +34,22 @@ UPGRADE_FAILED_EVENT = "hub.upgrade_failed"
 
 _UNITS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
 _PERIOD = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([smhd]?)\s*$")
+
+
+#: The environment variable that names who restarts the loop on new code.
+RESTART_OWNER_ENV = "DEVORG_RESTART_OWNER"
+#: The owner the night watch writes when it starts the loop.
+NIGHT_WATCH_OWNER = "night-watch"
+
+
+def loop_owns_restarts(owner: str | None) -> bool:
+    """Whether the loop itself may stop and restart when its code moves.
+
+    ``owner`` is the value of :data:`RESTART_OWNER_ENV`. Empty or unset means
+    nobody else restarts the loop, so it watches its own code; any named owner
+    (the night watch) means that owner alone restarts it.
+    """
+    return not (owner or "").strip()
 
 
 class UpgradeError(Exception):

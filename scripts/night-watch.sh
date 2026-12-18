@@ -1208,7 +1208,10 @@ start_loop() {
     # it a bash copy of this script stayed behind as the loop's waiting
     # parent, and dedupe_watch elected that copy cycler, so the real watch
     # retired itself and no round ran again (#792).
-    (cd "$DEV_ORG_HOME" && exec env -u OPENAI_API_KEY nohup uv run dev-org work --loop --interval 60 >>"$LOG" 2>&1 </dev/null &)
+    # DEVORG_RESTART_OWNER tells the loop this watch alone restarts it on new
+    # code, once per RESTART_MIN_PERIOD, so the loop's own code watch stays off
+    # (issue #1662: two restarters restarted it three times in 30 minutes).
+    (cd "$DEV_ORG_HOME" && exec env -u OPENAI_API_KEY DEVORG_RESTART_OWNER=night-watch nohup uv run dev-org work --loop --interval 60 >>"$LOG" 2>&1 </dev/null &)
     write_loop_code_state "started=$(git -C "$DEV_ORG_HOME" rev-parse HEAD 2>/dev/null || echo unknown)"
     log "loop started"
 }
