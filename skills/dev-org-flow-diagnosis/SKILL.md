@@ -28,7 +28,7 @@ loop starts runs it when the automatic steps find no cause.
 - Before filing, check that the fix does not already exist. On 16 December a
   proposed "ask the engine again for its report" already existed (#951).
 
-## The seven steps, in order
+## The eight steps, in order
 
 Pick a window, usually the last two hours against the last 24 as baseline.
 
@@ -56,6 +56,16 @@ Pick a window, usually the last two hours against the last 24 as baseline.
    script the engine used to edit code.
 7. **Look at the lanes.** `loop.no_place` events, restart waits, lanes idle
    for long, too little disk for another lane, and a red main.
+8. **Look at the merge side.** On 18 December the rate fell while every
+   stall sat on the merge side, and the first lesson (#1583) still named an
+   engine cause. Read the stall watch's `flow.stalled` records: each rule
+   becomes a `merge-<rule>` finding (for example `merge-green-not-armed`)
+   with the PRs or issues it covers and the minutes each stalled. A PR the
+   merge pass (`loop.merge`) passed over for one reason on every pass is a
+   `merge-skipped-again` finding that quotes the reason.
+
+Rank every finding, delivery and merge side together, by the lane or merge
+minutes it lost, so a merge-side cause is never left behind a delivery one.
 
 ## Writing the finding
 
