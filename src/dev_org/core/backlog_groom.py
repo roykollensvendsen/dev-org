@@ -46,6 +46,22 @@ class GroomNeed:
     kind: Literal["split", "groom"]
     #: The section headings to propose, for a ``groom`` need; empty for a split.
     sections: tuple[str, ...] = ()
+    #: What a review of a ``ready`` issue found against the readiness rules (issue #1444).
+    findings: tuple[str, ...] = ()
+
+
+def readiness_findings(issue: BoardIssue) -> list[str]:
+    """What keeps a ``ready`` issue's text from the readiness rules; empty when it meets them.
+
+    The rules are those an issue is picked by: a title of at most 60
+    characters, at most 3 numbered criteria, and the four sections (issue #1444).
+    """
+    return issue_text_faults(issue.title, issue.body)
+
+
+def missing_sections(findings: Sequence[str]) -> tuple[str, ...]:
+    """The section headings a list of readiness findings says are missing."""
+    return tuple(name for name in REQUIRED_SECTIONS if f"no `## {name}` section" in findings)
 
 
 Propose = Callable[[GroomNeed], bool]
