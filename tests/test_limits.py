@@ -19,14 +19,16 @@ delivery wires ``attempt_time`` into the attempt's engine budget.
 from __future__ import annotations
 
 import argparse
+import json
 import threading
 from typing import TYPE_CHECKING
 
 import pytest
 from tests.test_board_loop import issue
 
-from dev_org import cli, service, settings
-from dev_org.core import limits
+from dev_org import attempt_time, cli, service, settings
+from dev_org.commands.diagnose import read_trace
+from dev_org.core import flow_diagnosis, limits
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.gateway.service import OperationJournal
@@ -309,6 +311,34 @@ def test_an_issue_that_keeps_running_to_its_time_gets_more_time() -> None:
     assert limits.attempt_time_for(base, [1265, 1221]) == 2 * 1320
     assert limits.attempt_time_for(base, [1265, 400]) == 1320
     assert limits.attempt_time_for(base, []) == 1320
+
+
+# -- issue #1539: issue #1512 ran to its time three times, unnoticed ----------
+
+
+def _attempt_events(issue: int, attempt: str, start: str, end: str, *, pr: bool) -> list[str]:
+    """A started attempt and its end, as two trace lines."""
+    started = {"event_type": "delivery.started", "attempt_id": attempt, "occurred_at": start}
+    payload = {"external_id": f"GH-{issue}", "pr_opened": pr, "draft": pr}
+    ended = {"event_type": "delivery.ended", "attempt_id": attempt, "occurred_at": end, "payload": payload}
+    return [json.dumps(started), json.dumps(ended)]
+
+
+def test_the_delivery_start_gives_an_issue_that_keeps_running_out_more_time(tmp_path: pathlib.Path) -> None:
+    """Issue #1512's three attempts (1226 s, 1206 s, 1592 s of 1320 s) double the next one's time."""
+    trace = tmp_path / "follow.jsonl"
+    lines = [
+        *_attempt_events(1512, "a-1", "2026-12-18T06:00:00+00:00", "2026-12-18T06:20:26+00:00", pr=True),
+        *_attempt_events(1512, "a-2", "2026-12-18T06:30:00+00:00", "2026-12-18T06:50:06+00:00", pr=False),
+        *_attempt_events(1512, "a-3", "2026-12-18T07:00:00+00:00", "2026-12-18T07:26:32+00:00", pr=True),
+        *_attempt_events(77, "b-1", "2026-12-18T06:00:00+00:00", "2026-12-18T06:21:00+00:00", pr=True),
+    ]
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1512) == [1226, 1206, 1592]
+    assert attempt_time.for_issue(base, trace, "GH-1512") == 2 * 1320
+    assert attempt_time.for_issue(base, trace, "GH-77") == 1320
+    assert attempt_time.for_issue(base, tmp_path / "absent.jsonl", "GH-1512") == 1320
 
 
 # -- issue #1479: lanes idle because each delivery claimed four cores ---------
