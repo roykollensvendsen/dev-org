@@ -19,7 +19,7 @@ import sys
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from textual.widgets import TabbedContent
+from textual.widgets import DataTable, TabbedContent
 
 from dev_org.tui import detail, screens
 from dev_org.tui.top import DevOrgTop
@@ -96,6 +96,16 @@ async def _open(app: Any, group: str, screens: dict[str, Any]) -> dict[str, str]
                 await app.push_screen(screens["session"](first.project, first.issue))
             await pilot.pause()
             await pilot.pause(0.2)
+            # Only text is compared. A cell that keeps its colour under the
+            # cursor (issue #1650) splits the row into runs whose blanks the
+            # screenshot drops, so both apps are photographed with the old setting.
+            for table in app.screen.query(DataTable):
+                table.cursor_foreground_priority = "css"
+                # Its drawn lines are cached from the earlier setting; turning
+                # the stripes over and back makes the table draw them afresh.
+                stripes = table.zebra_stripes
+                table.zebra_stripes = not stripes
+                table.zebra_stripes = stripes
             app.screen.refresh_all()
             await pilot.wait_for_scheduled_animations()
             await pilot.pause()
