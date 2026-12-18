@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import pathlib
 import subprocess
 import time
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
@@ -101,6 +102,87 @@ def test_a_second_stop_with_no_new_commit_is_allowed(tmp_path: Path) -> None:
     assert _stop(guard) == {}
     heads.commit()
     assert _stop(guard)["decision"] == "block"
+
+
+def test_a_stop_seconds_after_the_start_with_no_commit_is_told_to_continue(tmp_path: Path) -> None:
+    # Issue #1488: three attempts ended within 8 s of 22 minutes, before any commit.
+    heads = _Heads()
+    guard = _guard(tmp_path, heads, left=22 * 60)
+    output = _stop(guard)
+    assert output["decision"] == "block"
+    assert "criteria 1, 2, 3" in str(output["reason"])
+    assert _stop(guard) == {}  # told once and nothing moved: it may end
+
+
+class _EarlyStopClient:
+    """A session that tries to end at once and only proves its criteria when sent on."""
+
+    workspace: ClassVar[str] = ""
+    stops: ClassVar[list[dict[str, object]]] = []
+
+    def __init__(self, options: object) -> None:
+        self.options = options
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+    async def query(self, prompt: str) -> None:
+        del prompt
+
+    async def receive_response(self) -> AsyncIterator[object]:
+        hooks = cast("Any", self.options).hooks
+        stop = hooks["Stop"][0].hooks[0]
+        while True:
+            output = dict(await stop({"hook_event_name": "Stop"}, None, {"signal": None}))
+            self.stops.append(output)
+            if output.get("decision") != "block":
+                break
+            folder = pathlib.Path(self.workspace) / ".devorg"
+            folder.mkdir(exist_ok=True)
+            (folder / "report.json").write_text(
+                json.dumps({"criteria": {"1": "a::t", "2": "b::t", "3": "c::t"}})
+            )
+        nothing: list[object] = []
+        for message in nothing:
+            yield message
+
+
+def test_an_early_stop_in_a_real_delivery_continues_instead_of_ending_as_a_draft(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    _EarlyStopClient.workspace = str(tmp_path)
+    _EarlyStopClient.stops.clear()
+    adapter = ClaudeCodeAdapter(client_factory=_EarlyStopClient)
+    task = Task(
+        id="t-GH-1", organization_id="o", project_id="p", external_id="GH-1", title="T", priority="P2"
+    )
+    adapter.deliver_issue(task, Attempt(id="a-1", task_id="t-GH-1"), MANDATE, "1320s", str(tmp_path))
+    assert [stop.get("decision") for stop in _EarlyStopClient.stops] == ["block", None]
+    report = json.loads((tmp_path / ".devorg" / "report.json").read_text())
+    assert sorted(report["criteria"]) == ["1", "2", "3"]  # every criterion proven, not a draft
+
+
+def _init_repo(path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(path),
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        ],
+        check=True,
+    )
 
 
 def test_the_guard_reads_criteria_and_time_from_the_mandate_and_budget(tmp_path: Path) -> None:
