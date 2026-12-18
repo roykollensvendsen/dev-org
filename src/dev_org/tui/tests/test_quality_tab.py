@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from textual.widgets import DataTable, TabbedContent
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import quality as core_quality
 from dev_org.tui import quality as quality_tab
 from dev_org.tui import quality_rows, screens
@@ -26,7 +27,7 @@ PACKAGE = Path(__file__).resolve().parents[2]
 
 def _doc() -> dict[str, Any]:
     """The same measure ``dev-org quality --json`` runs, on a few real modules."""
-    return core_quality.measure(PACKAGE / "tui")
+    return core_quality.measure(PACKAGE / "tui", adapter=PythonAdapter())
 
 
 def _names(table: DataTable[Any]) -> list[str]:
@@ -76,7 +77,8 @@ def test_the_quality_tab_lists_system_layers_and_modules_with_grades() -> None:
             assert names[0] == "● whole system"
             assert len(names) == 1 + len(doc["layers"])
             layers = [row["layer"] for row in quality_rows.worst_first(doc)]
-            assert [n.split(" ")[-1] for n in names[1:]] == layers
+            # A layer's name may hold a space ("level 0"), so match the row's end.
+            assert all(n.endswith(f" {layer}") for n, layer in zip(names[1:], layers, strict=True))
             grades = {str(table.get_row_at(i)[1]).strip() for i in range(table.row_count)}
             assert grades <= set("ABCDE")
             # Enter folds each layer's modules out, so every module has its row.
@@ -104,7 +106,7 @@ def test_the_quality_tab_lists_system_layers_and_modules_with_grades() -> None:
 
 def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_of_a_second() -> None:
     # A larger real document: the commands, some 70 modules, every layer folded out.
-    doc = core_quality.measure(PACKAGE / "commands")
+    doc = core_quality.measure(PACKAGE / "commands", adapter=PythonAdapter())
     # From the last layer up, Enter folds each layer out and Up reaches the one above it.
     keys = (
         ["tab"] * 5
