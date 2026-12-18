@@ -31,9 +31,13 @@ if TYPE_CHECKING:
 REVIEW_HEADING = "## Review to answer"
 #: The event a person's change request writes when it goes back to the engine.
 REVIEW_EVENT = "loop.retry_after_review"
-#: The send-backs that release a ready pull request: a change request, and a red CI run
-#: (``core.ci_handback``'s events), which a ready PR sat on for three hours (issue #1593).
-READY_RELEASES = frozenset({REVIEW_EVENT, "ci.handback", "ci.handback_gave_up"})
+#: The event a conflict with main writes when it goes back to the engine.
+CONFLICT_EVENT = "loop.retry_after_conflict"
+#: The send-backs that release a ready pull request: a change request, a red CI run
+#: (``core.ci_handback``'s events), which a ready PR sat on for three hours (issue #1593),
+#: and a conflict with main, which needs no person: on 18 December ready PR #1562 and
+#: PR #1187 were handed to their engine by the merge pass and held here (issue #1624).
+READY_RELEASES = frozenset({REVIEW_EVENT, CONFLICT_EVENT, "ci.handback", "ci.handback_gave_up"})
 #: The event written once when an issue's open pull request stays unreadable (issue #1593).
 UNREADABLE_EVENT = "delivery.pr_unreadable"
 #: How many looks in a row a pull request may be unreadable before a person is told.

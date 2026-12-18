@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.branches import is_delivery_branch
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
-from dev_org.core.review_retry import Review, SentBack, changes_requested
+from dev_org.core.review_retry import CONFLICT_EVENT, Review, SentBack, changes_requested
 from dev_org.gateway.conflict_hunks import trial_rebase_hunks
 
 if TYPE_CHECKING:
@@ -192,5 +192,4 @@ def _conflict_sent_back(reader: PullRequestReader, number: str, head: str) -> Se
         return None
     review = Review(state="CONFLICT", submitted_at=head, body=unanswered[-1], review_id=f"conflict-{head}")
     lead = f"PR #{number} conflicts with main and was sent back:"
-    event = "loop.retry_after_conflict"
-    return SentBack(pr=number, review=review, event=event, heading=CONFLICT_HEADING, lead=lead)
+    return SentBack(pr=number, review=review, event=CONFLICT_EVENT, heading=CONFLICT_HEADING, lead=lead)
