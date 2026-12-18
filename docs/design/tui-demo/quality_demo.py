@@ -953,8 +953,7 @@ class QualityDemo(App):
         grid = Grid(f"{len(self.d['modules'])} modules", sort_on=3)  # opens on '>10'
         for name, width, right in (("module", 26, False), ("layer", 11, False), ("lines", 7, True), ("CC>10", 6, True),
                                    ("CC>20", 6, True), ("CC max", 7, True), ("in", 4, True), ("out", 4, True),
-                                   ("I", 5, True), ("up", 4, True), ("cyc", 4, True), ("cov%", 5, True), ("noqa", 5, True),
-                                   ("jobs", 5, True), ("says job", 9, False)):
+                                   ("I", 5, True), ("up", 4, True), ("cyc", 4, True), ("cov%", 5, True), ("noqa", 5, True)):
             grid.add_column(name, width, right, order="asc" if name == "cov%" else "")
 
         for m in self.d["modules"]:
@@ -970,8 +969,6 @@ class QualityDemo(App):
                 Text("●", style="red") if m["in_cycle"] else Text("–", style="dim"),
                 Text("–" if cov is None else f"{cov:.0f}", style="dim" if cov is None else "green" if cov >= 80 else "yellow" if cov >= 70 else "red"),
                 Text(str(m["noqa"]), style="dim" if not m["noqa"] else ""),
-                Text(str(m["parts"]), style="bold red" if m["parts"] > 1 else "dim"),
-                (Text("◐", style="yellow") if m.get("mixed_words") else Text("●", style="green")) if m["stated"] else Text("–", style="yellow"),
             )
         self.fill(grid)  # the '?' dialog explains every column
 
