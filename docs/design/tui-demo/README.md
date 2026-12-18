@@ -32,3 +32,12 @@ Things to try:
     uv run docs/design/tui-demo/stats_demo.py
 
 Pictures: `shots/stats-*.png`.
+
+## Quality tab (third demo, real data)
+
+The owner approved this demo on 18 December 2026; it is frozen here as it stood at fffa1800 on the branch `devorg/quality-tab-demo`. The real Quality tab of `dev-org top` is built to it, under rules TUI-11 to TUI-17 in `src/dev_org/tui/SPEC.md` and ADR-DEV-040. Change the real tab through its issues (epic #1608), never this demo.
+
+`quality_demo.py` draws numbers that `quality_measure.py` measured in `src/dev_org` at ec02a454, tests left out. Its seven views are chosen with Left and Right: Summary, Modules, Complexity, Layers & cycles, Responsibility, Coverage, and Ratchet & trend. `?` explains the view in front of you.
+
+    uv run docs/design/tui-demo/quality_demo.py
+    uv run --with radon python docs/design/tui-demo/quality_measure.py out.json --cov cov.json --history 14
