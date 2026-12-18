@@ -111,15 +111,18 @@ anything above it.
 | loop-control | src/dev_org/loop_control/ | Starts, stops, drains and restarts the loop. | state, log, settings | test_loop_restart_adopts.py, test_restart*.py |
 | attempts | src/dev_org/attempts/ | Starts, advances and finishes the attempts of the seamed path. | delivery, workspace, merge, board, log, sinks, settings, engine-registry, state | test_delivery.py (seam tests), test_attempt_identity.py, test_dead_attempts.py |
 | loop-wiring | src/dev_org/loop_wiring/ | Builds the board loop with its sinks, merge pass, escalation and tmux tick. | board-loop, merge, split, views, log, sinks, loop-control, attempts, workspace, board-read, github-gateway, settings | test_board_loop.py, test_generations.py |
+| checkout-staleness | src/dev_org/checkout_staleness.py | Tells whether the checkout dev-org runs from is behind the remote's main branch. | settings, board-loop | test_board_loop.py, test_generations.py, test_delivery_pin.py |
 | voice | src/dev_org/voice/ | Answers the voice plugin's questions in short spoken text. | none | test_voice_say.py, test_voice_look.py, test_voice_steer.py, test_voice_news.py |
 | service | src/dev_org/service.py | Offers the entry facade the commands, REST and MCP call. | attempts, loop-wiring, loop-control, follow, steer, settings, engine-registry, board-read, sinks, workspace, delivery, log, state | test_a77_rest_mcp_equivalence.py, test_cli_*.py |
 | status-commands | src/dev_org/commands/status/ | Gathers and renders status, health and show. | service, views, board, log, state | test_cli_status.py, test_health.py, test_cli_show.py |
 | doctor | src/dev_org/commands/doctor/ | Diagnoses the machine and prints what to fix. | service, workspace, settings, state | test_doctor*.py |
 
-Where the modules sit inside the large files:
+Where the modules sit inside the large files (the checkout-behind-main
+check, `_MAIN_REF` to `checkout_staleness` with `_pin_startup_line`, has
+already left `service.py` for `checkout_staleness.py`, issue #1712):
 
 - **service.py**: `settings` takes `_read_key`, `_project_settings`, the pin
-  functions (`_pinned_code` to `_pin_startup_line`), `_load_limits`,
+  functions from `_pinned_code` on, `_load_limits`,
   `_engine_model`, `_engine_setting`, `EngineKey`, `_resolve_engine_key` and
   the `_claude_code_*` budget readers. `engine-registry` takes
   `EngineChoice`, `choose_engine`, the attempts ledger and
