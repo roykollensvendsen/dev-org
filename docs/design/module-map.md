@@ -291,7 +291,7 @@ each use as an edge; add `--json` for the same graph as one document:
 
 ```console
 $ dev-org modules
-MODULES 3
+MODULES 4
 dev_org.agents
   provides engine@1 (protocol): dev_org.agents.protocol
   uses (not yet declared)
@@ -310,6 +310,10 @@ dev_org.tui
   -> dev_org.follow.needs [module]
   -> dev_org.follow.trace_tail [module]
   -> dev_org.settings [module]
+  -> dev_org.state.forms [module]
+dev_org.voice
+  provides voice-plugin@1 (command): dev_org.voice.plugin
+  -> dev_org.identity [module]
   -> dev_org.state.forms [module]
 ```
 
