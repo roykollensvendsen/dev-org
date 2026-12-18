@@ -1,0 +1,25 @@
+"""Drive an engine over the agent client protocol (ACP).
+
+The protocol client is in ``client``, the adapter that runs a delivery in
+``adapter``, and the OpenCode and Hermes engines in ``variants`` (slice A1 of
+the module map, issue #1596).
+"""
+
+from __future__ import annotations
+
+from dev_org.agents.acp.adapter import OWNER_ENV, AcpAdapter
+from dev_org.agents.acp.variants import (
+    HERMES_VERSION,
+    OPENCODE_VERSION,
+    HermesApcAdapter,
+    OpenCodeApcAdapter,
+)
+
+__all__ = [
+    "HERMES_VERSION",
+    "OPENCODE_VERSION",
+    "OWNER_ENV",
+    "AcpAdapter",
+    "HermesApcAdapter",
+    "OpenCodeApcAdapter",
+]

@@ -7,7 +7,7 @@ instead of passing silently:
    adapter that started this guard was written into core/extensions.py as
    a delivery convenience).
 2. core/ may import adapter *protocols* (agents.protocol, gateway.protocol)
-   but never a concrete adapter module (agents.acp_adapter, gateway.github,
+   but never a concrete adapter module (agents.acp, gateway.github,
    ...). Choosing an engine or adapter is a caller's job; the core only
    knows the contracts (section 4.1, ADR-DEV-012).
 3. The module graph has no import cycles: each module depends only on
@@ -52,7 +52,12 @@ CORE = SRC / "core"
 ADAPTER_CLASS = re.compile(r"^class ([A-Za-z0-9_]+(?:Adapter|Client))\b(.*)$", re.MULTILINE)
 
 #: Concrete adapter modules the core must never import (rule 2).
-CONCRETE_MODULES = ("dev_org.agents.acp_adapter", "dev_org.gateway.github", "dev_org.gateway.redmine")
+CONCRETE_MODULES = (
+    "dev_org.agents.acp",
+    "dev_org.agents.acp.adapter",
+    "dev_org.gateway.github",
+    "dev_org.gateway.redmine",
+)
 #: The adapter protocol modules the core may import (rule 2).
 PROTOCOL_MODULES = ("dev_org.agents.protocol", "dev_org.gateway.protocol")
 

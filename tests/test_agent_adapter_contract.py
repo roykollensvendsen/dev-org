@@ -160,7 +160,7 @@ def test_acp_deliver_message_reaches_the_recipient_through_an_injected_double(
             steers.append((session_id, text))
             return "msg-1"
 
-    monkeypatch.setattr("dev_org.agents.acp_adapter.SessionSteer", RecordingSteer)
+    monkeypatch.setattr("dev_org.agents.acp.adapter.SessionSteer", RecordingSteer)
 
     adapter.deliver_message("m-1", "dev-org", "recipient-session", "t-1", "ping")
 

@@ -28,7 +28,7 @@ from contextlib import asynccontextmanager, suppress
 
 import pytest  # noqa: TC002 - only the test annotations use pytest here
 
-from dev_org.agents.acp_adapter import AcpAdapter, _end_process_group
+from dev_org.agents.acp.adapter import AcpAdapter, _end_process_group
 from dev_org.commands import doctor as doctor_module
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.core.processes import ProcessInfo
@@ -123,7 +123,7 @@ def test_a_child_the_engine_started_does_not_outlive_the_session(
     child_pid_file = tmp_path / "child.pid"
     command = f"(sleep 300 & echo $! > {child_pid_file}); sleep 300"
     captured, fake = _spawn_real_engine(command, child_pid_file)
-    monkeypatch.setattr("dev_org.agents.acp_adapter.spawn_agent_process", fake)
+    monkeypatch.setattr("dev_org.agents.acp.adapter.spawn_agent_process", fake)
 
     adapter = AcpAdapter(command="sh", version="test")
 
