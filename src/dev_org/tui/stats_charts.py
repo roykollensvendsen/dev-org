@@ -1,4 +1,4 @@
-"""The Stats tab's charts 2 to 5, drawn as in ``docs/design/tui-demo/stats_demo.py`` (issue #1450).
+"""The Stats tab's charts 2 to 6, drawn as in ``docs/design/tui-demo/stats_demo.py`` (issue #1450).
 
 Each drawer takes the plot, the stats document and whether ``v`` asked for
 curves, and draws one chart from the series the document carries.
@@ -97,10 +97,28 @@ def draw_stages(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> No
     plt.ylabel(f"median minutes per {block} h (number: PRs merged)")
 
 
+def draw_skips(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
+    """Distinct issues passed over per hour, stacked by the five commonest kinds of reason."""
+    plt = plot.plt
+    data = _part(doc, "skips")
+    if not data:
+        plt.text("nothing was skipped", 1, 0)
+        return
+    ordered = sorted(data.items(), key=lambda kv: -sum(kv[1]))[:5]
+    xs = _hour_xs(len(ordered[0][1]))
+    if curve:
+        for name, ys in ordered:
+            plt.plot(xs, ys, marker="braille", label=name)
+    else:
+        _stacked(plot)(xs, [v for _, v in ordered], labels=[k for k, _ in ordered], width=0.8)
+    plt.ylabel("issues not picked")
+
+
 #: The drawer of each chart by its place in the list; Merges (0) is drawn by the tab itself.
 DRAWERS: dict[int, Callable[..., None]] = {
     1: draw_states,
     2: draw_lanes,
     3: draw_outcomes,
     4: draw_stages,
+    5: draw_skips,
 }
