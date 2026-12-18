@@ -1,0 +1,134 @@
+"""Contract changes run their consumers' tests and raise their versions (issue #1463, MOD-R3, MOD-R4)."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from typing import TYPE_CHECKING
+
+from dev_org.core.contracts import (
+    CONTRACT_CHANGE_LABEL,
+    consumer_tests,
+    contract_change,
+    declared,
+    read_contract_tests,
+    version_problems,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+PROVIDER_TOML = """
+[module]
+name = "shop.engine"
+
+[[module.provides]]
+contract = "engine"
+version = {version}
+minor = {minor}
+form = "protocol"
+names = ["shop.engine.api"]
+file = "contracts/engine.md"
+"""
+
+CONSUMER_TOML = """
+[module]
+name = "shop.view"
+uses = ["shop.engine:engine@{version}"]
+"""
+
+CONSUMER_TEST = """
+import pytest
+
+from shop.engine.api import greet
+
+pytestmark = pytest.mark.contract("shop.engine:engine@1")
+
+
+def test_greet_names_the_person():
+    assert greet("Ada") == "hello Ada"
+"""
+
+
+def _repo(root: Path, greeting: str) -> None:
+    (root / "shop/engine/contracts").mkdir(parents=True, exist_ok=True)
+    (root / "shop/view/tests").mkdir(parents=True, exist_ok=True)
+    (root / "shop/__init__.py").write_text("")
+    (root / "shop/engine/__init__.py").write_text("")
+    (root / "shop/engine/api.py").write_text(f"def greet(name):\n    return f'{greeting} {{name}}'\n")
+    (root / "shop/engine/contracts/engine.md").write_text("greet(name) says hello to name.\n")
+    (root / "shop/view/tests/test_engine_contract.py").write_text(CONSUMER_TEST)
+    (root / "conftest.py").write_text(
+        "def pytest_configure(config):\n"
+        "    config.addinivalue_line('markers', 'contract(name): a contract test')\n"
+    )
+
+
+def _modules(provider_version: int = 1, minor: int = 0, consumer_version: int = 1) -> list:
+    return [
+        declared("shop/engine", PROVIDER_TOML.format(version=provider_version, minor=minor)),
+        declared("shop/view", CONSUMER_TOML.format(version=consumer_version)),
+    ]
+
+
+def _run(root: Path, tests: list[str]) -> int:
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:randomly", *tests],
+        cwd=root,
+        capture_output=True,
+        check=False,
+    ).returncode
+
+
+def test_a_provider_change_runs_the_consumer_contract_test_and_a_break_turns_it_red(tmp_path: Path) -> None:
+    _repo(tmp_path, "hello")
+    tests = read_contract_tests(tmp_path)
+    assert [(t.path, t.provider, t.contract, t.version) for t in tests] == [
+        ("shop/view/tests/test_engine_contract.py", "shop.engine", "engine", 1)
+    ]
+    selected = consumer_tests(["shop/engine/api.py"], _modules(), tests)
+    assert selected == ["shop/view/tests/test_engine_contract.py"]
+    assert _run(tmp_path, selected) == 0
+    _repo(tmp_path, "hi")  # the provider breaks what the consumer relies on
+    assert _run(tmp_path, consumer_tests(["shop/engine/api.py"], _modules(), tests)) != 0
+
+
+def test_a_change_outside_any_provider_runs_no_contract_test(tmp_path: Path) -> None:
+    _repo(tmp_path, "hello")
+    assert consumer_tests(["shop/view/page.py", "README.md"], _modules(), read_contract_tests(tmp_path)) == []
+
+
+def test_a_contract_file_changed_without_a_raised_version_is_refused() -> None:
+    changed = ["shop/engine/contracts/engine.md"]
+    problems = version_problems(changed, _modules(), _modules())
+    assert problems == [
+        "shop.engine changed shop/engine/contracts/engine.md without raising engine above 1.0"
+    ]
+    assert version_problems(changed, _modules(), _modules(minor=1)) == []
+
+
+def test_a_raised_major_is_refused_while_a_consumer_names_the_old_one() -> None:
+    changed = ["shop/engine/contracts/engine.md"]
+    problems = version_problems(changed, _modules(), _modules(provider_version=2))
+    assert problems == ["shop.view still uses shop.engine:engine@1, so engine@2 would break it"]
+    assert version_problems(changed, _modules(), _modules(provider_version=2, consumer_version=2)) == []
+
+
+def test_a_change_that_leaves_the_contract_file_alone_needs_no_new_version() -> None:
+    assert version_problems(["shop/engine/api.py"], _modules(), _modules()) == []
+
+
+def test_a_contract_change_is_labelled_and_names_every_consumer_with_its_tests(tmp_path: Path) -> None:
+    _repo(tmp_path, "hello")
+    lines = contract_change(
+        ["shop/engine/contracts/engine.md"], _modules(minor=1), read_contract_tests(tmp_path)
+    )
+    text = "\n".join(lines)
+    assert f"Label: `{CONTRACT_CHANGE_LABEL}`" in text
+    assert "consumer `shop.view`: `shop/view/tests/test_engine_contract.py`" in text
+    assert "Experts of both sides: `shop.engine`, `shop.view`" in text
+
+
+def test_a_change_without_a_contract_file_is_no_contract_change(tmp_path: Path) -> None:
+    _repo(tmp_path, "hello")
+    assert contract_change(["shop/engine/api.py"], _modules(), read_contract_tests(tmp_path)) == []
