@@ -244,8 +244,13 @@ def responsibility(paths: list[Path]) -> dict[str, dict]:
 
 
 def one_job_share(rows: list[dict]) -> float:
-    """The share of modules that do one job and say which: one part and a stated sentence."""
-    return 100 * sum(r["parts"] == 1 and r["stated"] for r in rows) / max(len(rows), 1)
+    """The share of the code, by lines, in modules that do one job and say which.
+
+    Counted by lines, not by modules: a hundred small files that each do one job
+    must not hide one large package that does eight (owner, 18 Dec).
+    """
+    total = sum(r["lines"] for r in rows)
+    return round(100 * sum(r["lines"] for r in rows if r["parts"] == 1 and r["stated"]) / max(total, 1), 1)
 
 
 def grade(value: float, cuts: tuple[float, float, float, float], higher_better: bool = False) -> str:
@@ -442,7 +447,7 @@ def main() -> None:
             "functions_over_80": sum(m["long"] for m in ms), "files_over_800": sum(m["big_files"] for m in ms),
             "lines_in_big_files": big, "noqa": sum(m["noqa"] for m in ms), "upward_imports": ups,
             "modules_in_cycles": cyc, "coverage": cv, "grades": g, "grade": overall,
-            "one_job": sum(r["parts"] == 1 and r["stated"] for r in rows),
+            "one_job": sum(r["parts"] == 1 and r["stated"] for r in rows), "one_job_share": one_job_share(rows),
             "many_parts": sum(r["parts"] > 1 for r in rows), "stated": sum(r["stated"] for r in rows),
         })
 
@@ -471,7 +476,7 @@ def main() -> None:
             "modules": "a top-level package or file of src/dev_org; inside core and commands, each file or folder",
             "layers": "rank order state/support 0, policy/core-common 1, agents/gateway/machines 2, core 3, service 4, commands/tui/voice/api 5; an import to a higher rank is upward",
             "coverage": "coverage.py line+branch over tests/ and src/dev_org/tui/tests" if cov is not None else "not measured",
-            "grades": "complexity: share of functions over 10 (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); responsibility: share of modules with one part and a stated responsibility (A>=95%,B>=85,C>=70,D>=50,E); overall: mean of the letters, a half rounded toward worse",
+            "grades": "complexity: share of functions over 10 (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); responsibility: share of the lines in modules with one part and a stated responsibility (A>=95%,B>=85,C>=70,D>=50,E); overall: mean of the letters, a half rounded toward worse",
         },
         "system": {
             "files": len(files), "lines": total_lines, "modules": len(modules), "functions": len(allcc),
@@ -483,7 +488,7 @@ def main() -> None:
             "module_cycles_all_imports": cycles_all, "module_cycles_top_level": cycles_top,
             "file_cycles_top_level": file_cycles,
             "upward_imports": sum(u["imports"] for u in upward), "upward_edges": len(upward),
-            "one_job": sum(m["parts"] == 1 and m["stated"] for m in modules),
+            "one_job": sum(m["parts"] == 1 and m["stated"] for m in modules), "one_job_share": one_job_share(modules),
             "many_parts": sum(m["parts"] > 1 for m in modules), "stated": sum(m["stated"] for m in modules),
             "enforced_rule_breaks": rule_breaks,
             "grades": sys_grades,

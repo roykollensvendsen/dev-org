@@ -54,12 +54,13 @@
    "coupling": "E",
    "coverage": "B",
    "size": "C",
-   "responsibility": "B"
+   "responsibility": "D"
   },
   "grade": "C",
   "one_job": 229,
   "many_parts": 9,
-  "stated": 229
+  "stated": 229,
+  "one_job_share": 59.1
  },
  "layers": [
   {
@@ -90,7 +91,8 @@
    "grade": "C",
    "one_job": 0,
    "many_parts": 1,
-   "stated": 0
+   "stated": 0,
+   "one_job_share": 0.0
   },
   {
    "layer": "support",
@@ -120,7 +122,8 @@
    "grade": "B",
    "one_job": 9,
    "many_parts": 0,
-   "stated": 9
+   "stated": 9,
+   "one_job_share": 76.7
   },
   {
    "layer": "core-common",
@@ -150,7 +153,8 @@
    "grade": "B",
    "one_job": 8,
    "many_parts": 0,
-   "stated": 8
+   "stated": 8,
+   "one_job_share": 100.0
   },
   {
    "layer": "policy",
@@ -180,7 +184,8 @@
    "grade": "B",
    "one_job": 0,
    "many_parts": 1,
-   "stated": 0
+   "stated": 0,
+   "one_job_share": 0.0
   },
   {
    "layer": "agents",
@@ -210,7 +215,8 @@
    "grade": "D",
    "one_job": 0,
    "many_parts": 1,
-   "stated": 0
+   "stated": 0,
+   "one_job_share": 0.0
   },
   {
    "layer": "gateway",
@@ -240,7 +246,8 @@
    "grade": "D",
    "one_job": 0,
    "many_parts": 1,
-   "stated": 0
+   "stated": 0,
+   "one_job_share": 0.0
   },
   {
    "layer": "machines",
@@ -270,7 +277,8 @@
    "grade": "B",
    "one_job": 0,
    "many_parts": 2,
-   "stated": 0
+   "stated": 0,
+   "one_job_share": 0.0
   },
   {
    "layer": "core",
@@ -295,12 +303,13 @@
     "coupling": "B",
     "coverage": "A",
     "size": "D",
-    "responsibility": "A"
+    "responsibility": "C"
    },
-   "grade": "B",
+   "grade": "C",
    "one_job": 138,
    "many_parts": 1,
-   "stated": 138
+   "stated": 138,
+   "one_job_share": 78.7
   },
   {
    "layer": "service",
@@ -325,12 +334,13 @@
     "coupling": "D",
     "coverage": "C",
     "size": "E",
-    "responsibility": "E"
+    "responsibility": "C"
    },
    "grade": "D",
    "one_job": 2,
    "many_parts": 1,
-   "stated": 2
+   "stated": 2,
+   "one_job_share": 70.0
   },
   {
    "layer": "api",
@@ -360,7 +370,8 @@
    "grade": "B",
    "one_job": 0,
    "many_parts": 1,
-   "stated": 0
+   "stated": 0,
+   "one_job_share": 0.0
   },
   {
    "layer": "commands",
@@ -390,7 +401,8 @@
    "grade": "B",
    "one_job": 72,
    "many_parts": 0,
-   "stated": 72
+   "stated": 72,
+   "one_job_share": 100.0
   },
   {
    "layer": "tui",
@@ -420,7 +432,8 @@
    "grade": "B",
    "one_job": 0,
    "many_parts": 0,
-   "stated": 0
+   "stated": 0,
+   "one_job_share": 0.0
   },
   {
    "layer": "voice",
@@ -450,7 +463,8 @@
    "grade": "D",
    "one_job": 0,
    "many_parts": 0,
-   "stated": 0
+   "stated": 0,
+   "one_job_share": 0.0
   }
  ],
  "modules": [

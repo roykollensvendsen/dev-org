@@ -133,6 +133,10 @@ def _finding(d: dict, dim: str) -> str:
                 f"{100 * s['lines_in_big_files'] / s['lines']:.0f}% of the code; the two largest, "
                 + " and ".join(f"[b]{short(f['file'])}[/b] {f['lines']:,}" for f in top2)
                 + f", alone hold {100 * lines2 / s['lines']:.0f}% and {sum(f['noqa'] for f in top2)} of {s['noqa']} switched-off rules.")
+    if dim == "responsibility":
+        many = sorted(d["modules"], key=lambda m: -m["parts"])[:2]
+        return (f"responsibility ({s['grades']['responsibility']}): {s['one_job_share']:.0f}% of the lines are in modules that do one job and say which; "
+                + " and ".join(f"[b]{m['module']}[/b] falls into {m['parts']} parts" for m in many) + ".")
     mods = sorted([m for m in d["modules"] if m["coverage"] is not None and m["lines"] >= 500], key=lambda m: m["coverage"])[:2]
     return (f"coverage ({s['grades']['coverage']}): the tests run {s['coverage']:.0f}%; least run: "
             + " and ".join(f"[b]{m['module']}[/b] {m['coverage']:.0f}% of {m['lines']:,} lines" for m in mods) + ".")
@@ -158,6 +162,12 @@ def _parts(d: dict, dim: str) -> list[tuple[str, str]]:
         top2 = d["files"][:2]
         return [("why", f"{s['files_over_800']} files over 800 lines hold {100 * s['lines_in_big_files'] / s['lines']:.0f}% of the code"),
                 ("most", "  ·  ".join(f"{short(f['file'])} {f['lines']:,}" for f in top2))]
+    if dim == "responsibility":
+        many = sorted(d["modules"], key=lambda m: -m["parts"])[:3]
+        return [("why", f"{s['one_job_share']:.0f}% of the lines are in modules that do one job and say which"),
+                ("split", f"{s['many_parts']} modules fall into separate parts"),
+                ("unstated", f"{s['modules'] - s['stated']} modules do not say their job"),
+                ("most", "  ·  ".join(f"{m['module']} {m['parts']} parts" for m in many))]
     mods = sorted([m for m in d["modules"] if m["coverage"] is not None and m["lines"] >= 500], key=lambda m: m["coverage"])[:2]
     return [("why", f"the tests run {s['coverage']:.0f}%"),
             ("least", "  ·  ".join(f"{m['module']} {m['coverage']:.0f}%" for m in mods))]
@@ -165,7 +175,7 @@ def _parts(d: dict, dim: str) -> list[tuple[str, str]]:
 
 def bottleneck(d: dict) -> Table:
     s = d["system"]
-    order = ["coupling", "complexity", "size", "coverage"]
+    order = ["coupling", "complexity", "size", "coverage", "responsibility"]
     dims = sorted((d_ for d_ in order if s["grades"][d_]), key=lambda x: (-"ABCDE".index(s["grades"][x]), order.index(x)))
     cov = pct(s["coverage"]) if s["coverage"] is not None else "not measured"
     rows = [("system", f"{s['grade']}  ·  {s['lines']:,} lines  ·  {s['functions']:,} functions  ·  coverage {cov}")]
@@ -183,7 +193,7 @@ def bottleneck_line(d: dict) -> str:
     there was too much text (18 Dec); the full reasoning waits behind '?'.
     """
     s = d["system"]
-    order = ["coupling", "complexity", "size", "coverage"]
+    order = ["coupling", "complexity", "size", "coverage", "responsibility"]
     dims = sorted((d_ for d_ in order if s["grades"][d_]), key=lambda x: (-"ABCDE".index(s["grades"][x]), order.index(x)))
     worst = dims[0]
     short_why = {
@@ -191,6 +201,7 @@ def bottleneck_line(d: dict) -> str:
         "complexity": f"{s['over_10']} functions with CC > 10",
         "size": f"{s['files_over_800']} files over 800 lines",
         "coverage": f"the tests run {pct(s['coverage'])}",
+        "responsibility": f"{s['many_parts']} modules do more than one job",
     }[worst]
     colour = GRADE_COLOUR[s["grades"][worst]]
     return (f" [b]System {s['grade']}[/b]  ·  bottleneck [{colour}][b]{worst} {s['grades'][worst]}[/b]: {short_why}[/{colour}]"
@@ -215,23 +226,28 @@ def summary(d: dict, open_layers: frozenset[str] = frozenset()) -> Grid:
     t.add_column("coupling", 17)
     t.add_column("coverage", 9)
     t.add_column("size", 24)
+    t.add_column("responsibility", 22)
 
-    def row(name, grade, gr, share, cmax, up, cyc, cov, lines, big, style="", key=""):
+    def resp(x) -> Text:
+        return Text.assemble(g(x["grades"]["responsibility"]), f" {x['one_job_share']:.0f}% of lines")
+
+    def row(name, grade, gr, share, cmax, up, cyc, cov, lines, big, style="", key="", job=None):
         t.add_row(name if isinstance(name, Text) else Text(name, style=style), g(grade),
                   Text.assemble(g(gr["complexity"]), f" {share:4.1f}% CC>10, max {cmax}"),
                   Text.assemble(g(gr["coupling"]), f" {up} up, {cyc} cyc"),
                   Text.assemble(g(gr["coverage"]), f" {'' if cov is None else f'{cov:.0f}%'}"),
-                  Text.assemble(g(gr["size"]), f" {_k(lines)} lines" + (f", {big} big" if big else "")), key=key)
+                  Text.assemble(g(gr["size"]), f" {_k(lines)} lines" + (f", {big} big" if big else "")),
+                  job if job is not None else Text(""), key=key)
 
     row("● whole system", s["grade"], s["grades"], 100 * s["over_10"] / s["functions"], s["cc_max"],
-        s["upward_imports"], sum(len(c) for c in s["module_cycles_all_imports"]), s["coverage"], s["lines"], s["files_over_800"], "bold", key="system")
+        s["upward_imports"], sum(len(c) for c in s["module_cycles_all_imports"]), s["coverage"], s["lines"], s["files_over_800"], "bold", key="system", job=resp(s))
     rows = sorted(d["layers"], key=lambda l: ("ABCDE".index(l["grade"]), l["lines"]), reverse=True)
     for i, l in enumerate(rows):
         last = i == len(rows) - 1
         is_open = l["layer"] in open_layers
         branch = ("└─ " if last else "├─ ") + ("▾ " if is_open else "▸ ")
         row(Text.assemble((branch, "dim"), l["layer"]), l["grade"], l["grades"], l["share_over_10"], l["cc_max"], l["upward_imports"],
-            l["modules_in_cycles"], l["coverage"], l["lines"], l["files_over_800"], key=l["layer"])
+            l["modules_in_cycles"], l["coverage"], l["lines"], l["files_over_800"], key=l["layer"], job=resp(l))
         if is_open:
             # Enter folds a layer's modules out as one more level of the tree (owner, 18 Dec).
             mods = sorted((m for m in d["modules"] if m["layer"] == l["layer"]),
@@ -250,6 +266,9 @@ def summary(d: dict, open_layers: frozenset[str] = frozenset()) -> Grid:
                     Text("  –" if cov is None else f"  {cov:.0f}%",
                          style="dim" if cov is None else "green" if cov >= 80 else "yellow" if cov >= 70 else "red"),
                     Text(f"  {_k(m['lines'])} lines" + (f", {m['files_over_800']} big" if m["files_over_800"] else "")),
+                    Text.assemble((f"  {m['parts']}", "red" if m["parts"] > 1 else "dim"),
+                                  " part" if m["parts"] == 1 else " parts",
+                                  ("" if m["stated"] else ", job unsaid", "yellow")),
                     key=f"{l['layer']}/{m['module']}",
                 )
     return t
@@ -281,10 +300,15 @@ def summary_legend() -> Group:
     grades.add_row("coupling", "imports up the layers, plus modules in a cycle", "none", "> 10")
     grades.add_row("coverage", "lines and branches the tests run", "≥ 90%", "< 60%")
     grades.add_row("size", "share of lines in files over 800 lines", "none", "≥ 50%")
-    grades.add_row("grade", "the mean of the four", "", "")
+    grades.add_row("responsibility", "share of the lines in modules with one part and a stated job", "≥ 95%", "< 50%")
+    grades.add_row("grade", "the mean of the five", "", "")
     words = kv("Words", [("CC", "cyclomatic complexity: the number of paths through a function,\n"
                                 "1 plus one per if, elif, for, while, except, and/or, case; over 10 is hard to test"),
                          ("cyc", "modules in an import cycle"),
+                         ("part", "a group of a module's files that import each other, directly or through\n"
+                                  "another file of the module; two parts that never meet are most likely two jobs"),
+                         ("job", "the one sentence saying what a module is for: a line starting\n"
+                                 "'Responsibility' in its folder's AGENTS.md, or a one-file module's docstring"),
                          ("level", "a layer's place in the stack, 0 at the bottom; a layer may import only\n"
                                    "from lower levels, and an import to a higher level is red"), ("big", "files over 800 lines"),
                          ("▸ ▾", "a closed or open layer; Enter folds its modules out or in")])
@@ -763,7 +787,8 @@ class QualityDemo(App):
         grid = Grid(f"{len(self.d['modules'])} modules", sort_on=3)  # opens on '>10'
         for name, width, right in (("module", 26, False), ("layer", 11, False), ("lines", 7, True), ("CC>10", 6, True),
                                    ("CC>20", 6, True), ("CC max", 7, True), ("in", 4, True), ("out", 4, True),
-                                   ("I", 5, True), ("up", 4, True), ("cyc", 4, True), ("cov%", 5, True), ("noqa", 5, True)):
+                                   ("I", 5, True), ("up", 4, True), ("cyc", 4, True), ("cov%", 5, True), ("noqa", 5, True),
+                                   ("parts", 6, True), ("job", 4, False)):
             grid.add_column(name, width, right, order="asc" if name == "cov%" else "")
 
         for m in self.d["modules"]:
@@ -779,8 +804,10 @@ class QualityDemo(App):
                 Text("●", style="red") if m["in_cycle"] else Text("–", style="dim"),
                 Text("–" if cov is None else f"{cov:.0f}", style="dim" if cov is None else "green" if cov >= 80 else "yellow" if cov >= 70 else "red"),
                 Text(str(m["noqa"]), style="dim" if not m["noqa"] else ""),
+                Text(str(m["parts"]), style="bold red" if m["parts"] > 1 else "dim"),
+                Text("●", style="green") if m["stated"] else Text("–", style="yellow"),
             )
-        self.fill(grid, " [dim]in/out: modules it is used by / uses; I = out/(in+out); up: imports up the layers[/dim]")
+        self.fill(grid, " [dim]in/out: modules it is used by / uses; I = out/(in+out); up: imports up the layers; parts: separate groups of files; job: ● the module says its job[/dim]")
 
     def _draw_complexity(self, text: Static, text2: Static) -> None:
         self.fill(complexity(self.d), complexity_spread(self.d))
