@@ -30,6 +30,11 @@ class _SendingBackAdapter(_RefusingRebaseGateway):
         super().__init__({"1187": dict(_BEHIND)}, refused={"1187"})
         self.returned: list[tuple[str, tuple[object, ...]]] = []
 
+    def conflict_hunks(self, *, pr: str) -> list[str]:
+        """One hunk, as the trial rebase finds it (issue #1498: no send-back without hunks)."""
+        del pr
+        return ["src/dev_org/commands/stats.py:10-16"]
+
     def return_to_engine(self, *, pr: str, hunks: Sequence[object]) -> bool:
         self.returned.append((pr, tuple(hunks)))
         return True
