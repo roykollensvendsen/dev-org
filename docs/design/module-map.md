@@ -352,15 +352,38 @@ sits in a layer (`state`, `policy`, `core-common`, `core`, `service`,
 a higher rank counts as upward. The module `dev_org.core.quality` does the
 measuring from source text alone; the command `dev_org.commands.quality`
 reads the checkout, its commit and coverage file, and keeps the history.
-Run it from the root of a checkout:
+Run it from the root of a checkout; the numbers below are from main of
+18 Dec 2026:
 
-```console
+<!-- not run: the measured numbers change with every commit to the code -->
+```text
 $ dev-org quality
-D  system                       lines 101117  cc>10 264  cov -
+D  system                       lines 101438  cc>10 266  cov -
 A  layer state                  lines   2910  cc>10   0  cov -
 C  layer support                lines   1337  cc>10   2  cov -
 ...
 A  commands.answer              lines    204  cc>10   0  cov -
+```
+
+Its options:
+
+```console
+$ dev-org quality --help
+usage: dev-org quality [-h] [--json] [--record] [--history]
+
+Code quality of this checkout: each module, each layer and the system, graded A to E.
+
+``--json`` prints the whole document; ``--record`` appends this commit's
+record to the history once; ``--history`` prints the history.
+
+options:
+  -h, --help  show this help message and exit
+  --json      print the measures as one dev-org.quality.v1 document
+  --record    append this commit's record to the history, once
+  --history   print the quality history as JSON
+
+Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
+4 not allowed, 5 not built yet.
 ```
 
 - `--json` prints one `dev-org.quality.v1` document: `commit`,
