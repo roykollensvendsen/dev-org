@@ -137,14 +137,22 @@ def _screens(group: str) -> tuple[dict[str, str], dict[str, str]]:
 @pytest.mark.parametrize("view", VIEWS)
 def test_the_moved_screen_reads_the_same_as_the_demo(view: str) -> None:
     reference, moved = _screens(_group(view))
-    *body, keys = moved[view].splitlines()
-    *demo_body, demo_keys = reference[view].splitlines()
+    # The Stats tab came after the demo (issue #1449): its own demo,
+    # stats_demo.py, is the reference for it, so the strip reads without it
+    # and the underline below the strip, which it shifts, is left out.
+    *body, keys = _without_underline(moved[view].replace("HistoryStatsWhere", "HistoryWhere"))
+    *demo_body, demo_keys = _without_underline(reference[view])
     assert body == demo_body
     for grouped, demo_words in RENAMED.items():  # a group's keys stand closer than two spaces
         keys = re.sub(grouped, f"  {demo_words}  ", keys)
     shown = [entry for entry in _entries(keys.replace("⏎ open", "  ")) if entry not in ADDED]
     assert set(shown[:-1]) <= set(_entries(demo_keys))  # the last entry may be cut at the edge
     assert "dev-org" in moved[view]
+
+
+def _without_underline(text: str) -> list[str]:
+    """The rows of a screen, less the tab strip's underline."""
+    return [row for row in text.splitlines() if not row or row.strip("━╸╺ ")]
 
 
 def _entries(keys: str) -> list[str]:
