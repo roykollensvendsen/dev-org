@@ -293,8 +293,11 @@ each use as an edge; add `--json` for the same graph as one document:
 $ dev-org modules
 MODULES 10
 dev_org.agents
-  provides engine@1 (protocol): dev_org.agents.protocol
+  provides engine@1 (protocol): dev_org.agents.protocol, dev_org.agents.brief, dev_org.agents.python_env, dev_org.agents.report_shape, dev_org.agents.retry_count, dev_org.agents.session_steer, dev_org.agents.test_scope
   uses (not yet declared)
+dev_org.agents.acp
+  -> dev_org.agents [engine@1]
+  -> dev_org.state [module]
 dev_org.core.comments
   -> dev_org.core.labels [module]
   -> dev_org.core.slice_parser [module]
