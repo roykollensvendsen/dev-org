@@ -19,6 +19,22 @@ from typing import Any
 
 #: The marker every cleanup issue carries, so one finding is filed once.
 CLEANUP_MARKER = "<!-- devorg:quality-cleanup -->"
+_KEY_OPEN = "<!-- devorg:quality-key "
+_KEY_CLOSE = " -->"
+
+
+def key_line(key: str) -> str:
+    """The hidden line that carries a finding's stable key in its issue's body."""
+    return f"{_KEY_OPEN}{key}{_KEY_CLOSE}"
+
+
+def key_of(body: str) -> str | None:
+    """The stable key a cleanup issue's body carries, or None for an issue without one."""
+    for line in body.splitlines():
+        if line.startswith(_KEY_OPEN) and line.endswith(_KEY_CLOSE):
+            return line[len(_KEY_OPEN) : -len(_KEY_CLOSE)]
+    return None
+
 
 _SKILLS = {
     "complexity": "skills/dev-org-reduce-complexity",
@@ -46,6 +62,13 @@ class Finding:
     value: float
     target: float
     skill: str
+    #: The two modules a coupling finding is about (``a->b``); empty for the other measures.
+    pair: str = ""
+
+    @property
+    def key(self) -> str:
+        """The finding's stable key: measure, module and pair, the same on every measurement."""
+        return f"{self.measure}|{self.module}|{self.pair}"
 
     @property
     def words(self) -> str:
@@ -93,7 +116,8 @@ def _module_finding(row: Mapping[str, Any], measure: str) -> Finding | None:
         value = row.get(name)
         if value:
             value = float(value)
-            return Finding(row["module"], kind, letter, value, _target(kind, value), _SKILLS[kind])
+            pair = str(row.get("pair") or "") if kind != "size" else ""
+            return Finding(row["module"], kind, letter, value, _target(kind, value), _SKILLS[kind], pair)
     return None
 
 
@@ -122,6 +146,7 @@ def issue_text(finding: Finding) -> tuple[str, str]:
     body = "\n".join(
         [
             CLEANUP_MARKER,
+            key_line(finding.key),
             "## Why",
             "",
             (
@@ -172,3 +197,98 @@ def file_worst(
         file(title, body)
         return finding
     return None
+
+
+@dataclass(frozen=True)
+class OpenCleanup:
+    """A cleanup issue that is open on the board: its number and its body."""
+
+    number: int
+    body: str
+
+
+@dataclass(frozen=True)
+class Groomed:
+    """What one grooming pass did: the findings it filed and the issues it closed."""
+
+    filed: list[Finding]
+    closed: list[int]
+
+
+Filer = Callable[[str, str, int], None]
+Closer = Callable[[int, str], None]
+
+
+def priority(doc: Mapping[str, Any]) -> int:
+    """The cleanup issues' priority: 1 when the bottleneck grade is E, else 2."""
+    measure = bottleneck(doc)
+    return 1 if measure and doc["system"]["grades"][measure] == "E" else 2
+
+
+def current_keys(doc: Mapping[str, Any]) -> set[str]:
+    """The stable keys of every finding the measurement shows, on every graded measure."""
+    return {f.key for m in doc["system"]["grades"] for f in findings(doc, str(m))}
+
+
+def _evidence(doc: Mapping[str, Any], key: str) -> str:
+    commit = doc.get("commit")
+    where = f"main at {commit}" if commit else "main"
+    return f"The quality measurement of {where} no longer shows the finding {key}, so it is gone."
+
+
+@dataclass(frozen=True)
+class Board:
+    """The board as grooming sees it: the open cleanup issues, and how to file and close one."""
+
+    open_issues: Iterable[OpenCleanup]
+    file: Filer
+    close: Closer
+    limit: int = 2
+
+
+def _close_gone(doc: Mapping[str, Any], board: Board) -> tuple[set[str], list[int]]:
+    """Close every open cleanup issue whose finding is gone; return the keys still open."""
+    current = current_keys(doc)
+    still: set[str] = set()
+    closed: list[int] = []
+    for issue in board.open_issues:
+        key = key_of(issue.body)
+        if key is None:  # an older cleanup issue without a key still takes a place
+            still.add(f"#{issue.number}")
+            continue
+        if key in current:
+            still.add(key)
+            continue
+        board.close(issue.number, _evidence(doc, key))
+        closed.append(issue.number)
+    return still, closed
+
+
+def groom(
+    doc: Mapping[str, Any],
+    changes: Mapping[str, int],
+    failures: Mapping[str, int],
+    board: Board,
+) -> Groomed:
+    """Close the cleanup issues whose finding is gone, then file new ones up to the limit.
+
+    A finding is known by its stable key, so one that already has an open
+    issue is never filed again. At most ``board.limit`` cleanup issues are
+    open at once, so cleanup cannot crowd out feature work.
+    """
+    still, closed = _close_gone(doc, board)
+    filed: list[Finding] = []
+    measure = bottleneck(doc)
+    if measure is None:
+        return Groomed(filed, closed)
+    prio = priority(doc)
+    for finding in rank(findings(doc, measure), changes, failures):
+        if len(still) >= board.limit:
+            break
+        if finding.key in still:
+            continue
+        title, body = issue_text(finding)
+        board.file(title, body, prio)
+        still.add(finding.key)
+        filed.append(finding)
+    return Groomed(filed, closed)
