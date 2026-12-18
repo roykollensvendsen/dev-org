@@ -1,0 +1,145 @@
+"""The idle lane's refill: an engine drafts the next slices of the open epics (issue #1531).
+
+The core's :mod:`dev_org.core.backlog_refill` decides *which* candidate
+slices to file so the free ready stock reaches twice the lanes; it leaves
+where candidates come from and how an issue is filed to its caller
+(ADR-DEV-012). This adapter is both:
+
+- :class:`RefillSource` asks an engine to read the open epics and the
+  module map and draft the next slices as issue bodies. A slice whose
+  expected new folder or file already exists on main is dropped as
+  already done.
+- :class:`RefillStep` is the loop's idle step: it counts the free ready
+  issues and, only when they number fewer than the target, asks the
+  source, runs ``plan_refill``, and files the chosen slices.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import time
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+from dev_org.core.backlog_refill import STOCK_PER_LANE, Candidate, free_ready, plan_refill, refill
+from dev_org.core.labels import TYPE_EPIC_LABEL
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    from dev_org.core.backlog_refill import Emit, FileIssue
+    from dev_org.core.board import BoardIssue
+
+#: The shortest pause between two engine drafts, so an empty answer is not asked again each look.
+REFILL_EVERY_S = 1800
+
+_JSON_BLOCK = re.compile(r"```json\n(.*?)```", re.DOTALL)
+
+REFILL_BRIEF = """You keep the backlog of a software project stocked with ready slices.
+Read the open epics and the module map below, and draft the next slices that are
+not yet on the board. Answer with one ```json block only: a list of objects with
+"epic" (the epic's number), "title", "priority" (1-3), "creates" (the new folders
+or files the slice adds) and "body", an issue body with the sections "## Why",
+"## Acceptance criteria" (numbered "- [ ] 1." items), "## Expected files" and
+"## Depends on".
+
+Module map:
+
+{module_map}
+
+Open epics:
+
+{epics}
+"""
+
+
+@dataclass(frozen=True)
+class Drafted:
+    """What the source drafted: the slices to consider and those main already holds."""
+
+    candidates: tuple[Candidate, ...] = ()
+    already_done: tuple[Candidate, ...] = ()
+
+
+def on_main(path: str) -> bool:
+    """Whether ``origin/main`` holds the file or folder, read from the checkout's git."""
+    result = subprocess.run(
+        ["/usr/bin/env", "git", "cat-file", "--batch-check"],
+        input=f"origin/main:{path.rstrip('/')}\n",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 0 and not result.stdout.strip().endswith("missing")
+
+
+def parse_drafts(answer: str) -> list[tuple[Candidate, tuple[str, ...]]]:
+    """The engine's slices with the paths each creates; ValueError or TypeError when unreadable."""
+    match = _JSON_BLOCK.search(answer)
+    raw = json.loads(match.group(1) if match else answer)
+    if not isinstance(raw, list):
+        msg = "the refill answer is not a list of slices"
+        raise TypeError(msg)
+    drafts = []
+    for item in raw:
+        candidate = Candidate(
+            epic=str(item["epic"]),
+            title=str(item["title"]),
+            body=str(item["body"]),
+            priority=int(item.get("priority", 3)),
+        )
+        drafts.append((candidate, tuple(str(path) for path in item.get("creates", ()))))
+    return drafts
+
+
+@dataclass
+class RefillSource:
+    """Ask an engine for the next slices of the open epics."""
+
+    ask: Callable[[str], str]
+    module_map: Callable[[], str]
+    exists_on_main: Callable[[str], bool] | None = None  # None reads origin/main
+
+    def __call__(self, epics: Sequence[BoardIssue]) -> Drafted:
+        """Draft slices for the epics, dropping one whose new target main already has."""
+        listed = "\n\n".join(f"Epic #{e.external_id}: {e.title}\n\n{e.body}" for e in epics)
+        answer = self.ask(REFILL_BRIEF.format(module_map=self.module_map(), epics=listed))
+        kept: list[Candidate] = []
+        done: list[Candidate] = []
+        exists = self.exists_on_main or on_main
+        for candidate, creates in parse_drafts(answer):
+            (done if any(exists(path) for path in creates) else kept).append(candidate)
+        return Drafted(tuple(kept), tuple(done))
+
+
+@dataclass
+class RefillStep:
+    """The idle lane's refill: bring the free ready stock up to twice the lanes."""
+
+    source: Callable[[Sequence[BoardIssue]], Drafted]
+    file_issue: FileIssue
+    emit: Emit
+    lanes: Callable[[], int]
+    every_s: float = REFILL_EVERY_S
+    clock: Callable[[], float] = time.monotonic
+    _last: float | None = field(default=None, init=False)
+
+    def __call__(self, issues: Sequence[BoardIssue], in_flight_files: Sequence[str] = ()) -> list[str]:
+        """Refill when the stock is short; return the numbers of the filed issues."""
+        lanes = self.lanes()
+        if len(free_ready(issues, in_flight_files)) >= STOCK_PER_LANE * lanes:
+            return []
+        epics = [issue for issue in issues if TYPE_EPIC_LABEL in issue.labels]
+        now = self.clock()
+        if not epics or (self._last is not None and now - self._last < self.every_s):
+            return []
+        self._last = now
+        try:
+            drafted = self.source(epics)
+        except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
+            self.emit("backlog.refill_failed", {"error": str(error)})
+            return []
+        plan = plan_refill(issues, drafted.candidates, lanes=lanes, in_flight_files=in_flight_files)
+        return refill(plan, self.file_issue, self.emit, already_done=drafted.already_done)

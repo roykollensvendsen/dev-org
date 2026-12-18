@@ -137,13 +137,17 @@ def plan_refill(
     return RefillPlan(target=target, free=len(free), chosen=tuple(chosen), passed_over=tuple(passed))
 
 
-def refill(plan: RefillPlan, file_issue: FileIssue, emit: Emit) -> list[str]:
+def refill(
+    plan: RefillPlan, file_issue: FileIssue, emit: Emit, *, already_done: Sequence[Candidate] = ()
+) -> list[str]:
     """File a plan's slices and write one ``backlog.refilled`` event; return the new numbers.
 
     ``file_issue`` creates the slice as a ``ready`` issue; the caller checks
-    it with ``dev-org ready-check`` before labelling it.
+    it with ``dev-org ready-check`` before labelling it. ``already_done``
+    names the slices the source dropped because main already holds their
+    target (issue #1531).
     """
-    if not plan.chosen and not plan.passed_over:
+    if not plan.chosen and not plan.passed_over and not already_done:
         return []
     filed = [file_issue(candidate) for candidate in plan.chosen]
     emit(
@@ -156,6 +160,7 @@ def refill(plan: RefillPlan, file_issue: FileIssue, emit: Emit) -> list[str]:
                 for number, c in zip(filed, plan.chosen, strict=True)
             ],
             "passed_over": [{"epic": c.epic, "title": c.title, "why": why} for c, why in plan.passed_over],
+            "already_done": [{"epic": c.epic, "title": c.title} for c in already_done],
         },
     )
     return filed
