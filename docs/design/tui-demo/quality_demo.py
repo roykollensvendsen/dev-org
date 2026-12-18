@@ -324,24 +324,30 @@ def layers(d: dict) -> Grid:
     order = [l for l in LAYER_ORDER if l in ranks]
     cell = {(e["from"], e["to"]): e["imports"] for e in d["layer_edges"]}
     t = Grid("Imports from a layer (row) into another (column). Red: points up the layers.")
-    # The level is its own column: a number glued to the name read like part of it (owner, 18 Dec).
-    t.add_column("from \\ to", 13)
-    t.add_column("level", 6, right=True)
+    # A tree like the summary: each level of the stack is a node, and its layers hang
+    # under it, so layers on the same level read as siblings (owner, 18 Dec).
+    t.add_column("level / layer", 18)
     for l in order:
         t.add_column(SHORT.get(l, l), 5, right=True)
-    for a in order:
-        row = [Text(a), Text(str(ranks[a]), style="dim")]
-        for b in order:
-            n = cell.get((a, b), 0)
-            if a == b:
-                row.append(Text("·", style="dim"))
-            elif not n:
-                row.append(Text(""))
-            elif ranks[b] > ranks[a]:
-                row.append(Text(str(n), style="bold red"))
-            else:
-                row.append(Text(str(n), style="green"))
-        t.add_row(*row)
+    levels = sorted(set(ranks.values()))
+    for lv in levels:
+        mine = [l for l in order if ranks[l] == lv]
+        where = " (bottom)" if lv == levels[0] else " (top)" if lv == levels[-1] else ""
+        t.add_row(Text(f"● level {lv}{where}", style="bold"), *[Text("") for _ in order], key=f"level {lv}")
+        for i, a in enumerate(mine):
+            branch = "└─ " if i == len(mine) - 1 else "├─ "
+            row = [Text.assemble((branch, "dim"), a)]
+            for b in order:
+                n = cell.get((a, b), 0)
+                if a == b:
+                    row.append(Text("·", style="dim"))
+                elif not n:
+                    row.append(Text(""))
+                elif ranks[b] > ranks[a]:
+                    row.append(Text(str(n), style="bold red"))
+                else:
+                    row.append(Text(str(n), style="green"))
+            t.add_row(*row, key=a)
     return t
 
 
