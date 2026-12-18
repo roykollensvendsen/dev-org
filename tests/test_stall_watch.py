@@ -71,6 +71,24 @@ def test_lane_on_closed_issue_and_repeated_skip(tmp_path: Path) -> None:
     assert sorted(p["rule"] for _, p in events) == ["lane-on-closed-issue", "skipped-again"]
 
 
+def test_loop_skips_counted_reach_the_merge_pass(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Eleven skips in a row for one reason stall the issue on the next merge pass; a new reason resets."""
+    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "s.json")
+    passed: list[str] = []
+    sink = stall_watch.counting_skips(lambda e, _p: passed.append(e))
+    for _ in range(11):
+        sink("loop.skipped", {"external_id": "1400", "reason": "it already has an open PR"})
+    sink("loop.skipped", {"external_id": "1401", "reason": "blocked"})
+    sink("loop.skipped", {"external_id": "1401", "reason": "held"})
+    assert passed.count("loop.skipped") == 13
+    assert stall_watch.skip_counts() == {"issue #1400": 11, "issue #1401": 1}
+    events: list[tuple[str, dict]] = []
+    stall_watch.watch_pass([], "nothing to merge", lambda e, p: events.append((e, p)), T0)
+    assert [(e, p["rule"], p["subject"]) for e, p in events] == [
+        ("flow.stalled", "skipped-again", "issue #1400")
+    ]
+
+
 def test_merge_pass_runs_the_watch(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """The real merge pass hook calls the watch with the pass's snapshots."""
     monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "s.json")

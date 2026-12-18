@@ -153,7 +153,7 @@ def watch_pass(
 ) -> str:
     """The merge pass's hook: check the rules, never fail the pass, answer its reason unchanged."""
     try:
-        tend(broken_rules(snapshots), now or datetime.now(UTC), reason, record)
+        tend(broken_rules(snapshots, skips=skip_counts()), now or datetime.now(UTC), reason, record)
     except (OSError, ValueError, KeyError) as error:  # a watch failure never stops the merge pass
         _LOG.warning("stall watch failed: %s", error)
     return reason
@@ -174,6 +174,44 @@ def watched_pass(
     shaped = merge_pass.hold_for_likeness(snapshots, adapter, record)
     reason = ci_hold.waiting_text(run_once(shaped).reason, shaped)
     return watch_pass(shaped, merge_pass.waiting_text(reason, shaped), record or _no_record)
+
+
+def _skips_path(given: Path | None) -> Path:
+    """The skip counts' file: beside the stall memory."""
+    return _path(given).with_name("stall-watch-skips.json")
+
+
+def count_skip(payload: Mapping[str, object], state_path: Path | None = None) -> None:
+    """Count one ``loop.skipped`` event: a new reason for the issue starts the count again."""
+    path = _skips_path(state_path)
+    counts = _load(path)
+    key = f"issue #{payload.get('external_id')}"
+    reason = str(payload.get("reason") or "")
+    entry = counts.get(key) or {}
+    same = entry.get("reason") == reason
+    counts[key] = {"reason": reason, "count": int(str(entry.get("count", 0))) + 1 if same else 1}
+    _save(path, counts)
+
+
+def skip_counts(state_path: Path | None = None) -> dict[str, int]:
+    """How many times in a row each issue was skipped for its latest reason."""
+    return {key: int(str(entry.get("count", 0))) for key, entry in _load(_skips_path(state_path)).items()}
+
+
+def counting_skips(
+    sink: Callable[[str, dict[str, object]], None], state_path: Path | None = None
+) -> Callable[[str, dict[str, object]], None]:
+    """The loop's event sink, counting each ``loop.skipped`` for the skip rule before passing it on."""
+
+    def counted(event: str, payload: dict[str, object]) -> None:
+        if event == "loop.skipped":
+            try:
+                count_skip(payload, state_path)
+            except (OSError, ValueError) as error:  # counting never stops the loop
+                _LOG.warning("stall watch skip count failed: %s", error)
+        sink(event, payload)
+
+    return counted
 
 
 def _no_record(_event: str, _payload: dict[str, object]) -> None:

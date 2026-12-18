@@ -11,7 +11,14 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, loop_control, service, settings
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade
-from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff, same_failure
+from dev_org.core import (
+    flow_rate,
+    loop_handover,
+    ready_on_ci_round,
+    restart_handoff,
+    same_failure,
+    stall_watch,
+)
 from dev_org.core.board import pick
 from dev_org.core.ci_handback import (
     CiHandback,
@@ -274,7 +281,8 @@ def work(args: argparse.Namespace) -> int:
     def deliver_once(issue: service.BoardIssue) -> object:
         return deliver_on_chosen_engine(args, issue, on_event=on_event)
 
-    on_event = service._loop_event_sink()
+    # Each skip is counted so the stall watch names an issue skipped again and again (issue #1606).
+    on_event = stall_watch.counting_skips(service._loop_event_sink())
     # An issue whose attempts fail three times in a row gets its own diagnosis (issue #1152).
     deliver = flow_lessons.diagnosing_deliver(
         deliver_once,
