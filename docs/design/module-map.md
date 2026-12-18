@@ -322,6 +322,10 @@ dev_org.tui
   -> dev_org.follow.trace_tail [module]
   -> dev_org.settings [module]
   -> dev_org.state.forms [module]
+dev_org.voice
+  provides voice-plugin@1 (command): dev_org.voice.plugin
+  -> dev_org.identity [module]
+  -> dev_org.state.forms [module]
 ```
 
 ## Who looks after a module
