@@ -28,6 +28,10 @@ def _shown(app: DevOrgTop) -> list[tuple[str, int, tuple[str, ...], tuple[int, .
     """Each table's id, refill count, row keys and cursor on the shown screen."""
     out = []
     for t in app.screen.query(DataTable):
+        if t.id == "quality_t":
+            # Its rows arrive from its own reader on the first visit, not from a refresh
+            # (issue #1668); test_tui_quality times its keys and counts its reads.
+            continue
         keys = tuple(str(k.value) for k in t.rows)
         out.append((t.id or "", widgets.refills(t), keys, tuple(t.cursor_coordinate)))
     return out
