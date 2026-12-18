@@ -24,6 +24,7 @@ from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github_ci_handback import (
     give_up_on,
     main_failures_on,
+    red_partials_released_on,
     red_prs_on,
     red_run_source,
     rerun_on,
@@ -306,7 +307,12 @@ def work(args: argparse.Namespace) -> int:
             service._loop_merge_pass(args.repo),
             lambda: _pr_gateway(args.repo),
             on_event,
-            sweep=RedPrSweep(red_prs_on(lambda: _groom_board(args.repo)), on_event),
+            # A red partial PR is closed so its ready issue is picked again (issue #1504).
+            sweep=RedPrSweep(
+                red_prs_on(lambda: _groom_board(args.repo)),
+                on_event,
+                release=red_partials_released_on(lambda: _groom_board(args.repo)),
+            ),
         ),
         # The flow watch runs beside the blockage check each cycle and reports a
         # falling merge rate on the trace (t-GH-1147).

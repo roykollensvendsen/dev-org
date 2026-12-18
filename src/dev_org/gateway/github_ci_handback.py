@@ -11,9 +11,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.board import READY_LABEL
 from dev_org.core.branches import is_delivery_branch
 from dev_org.core.ci_handback import RedRun, give_up_comment, red_run
 from dev_org.core.labels import PARTIAL_LABEL
+from dev_org.core.red_pr_sweep import partial_release_comment
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -113,8 +115,8 @@ def red_run_source(gateway: Callable[[], CiReader]) -> Callable[[BoardIssue], Re
 def red_prs_on(gateway: Callable[[], CiReader]) -> Callable[[], list[tuple[str, str]]]:
     """Every open delivery PR red on its head with nothing running, as ``(issue, pr)`` (issue #1493).
 
-    A PR already labelled ``partial`` spent its turns, so it is left out and
-    its issue stays free for a fresh pick.
+    A PR already labelled ``partial`` spent its turns, so it is left out here;
+    ``red_partials_released_on`` closes it to free its issue (issue #1504).
     """
 
     def red_prs() -> list[tuple[str, str]]:
@@ -132,6 +134,57 @@ def red_prs_on(gateway: Callable[[], CiReader]) -> Callable[[], list[tuple[str, 
         return found
 
     return red_prs
+
+
+class PartialReleaser(CiReader, Protocol):
+    """What closing a red ``partial`` PR needs on top of reading its CI (issue #1504)."""
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """One issue, with its labels."""
+        ...
+
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        """Tag the PR's head, close the PR, and drop its branch."""
+        ...
+
+
+def red_partials_released_on(gateway: Callable[[], PartialReleaser]) -> Callable[[], list[tuple[str, str]]]:
+    """Close every ``partial`` delivery PR red on its head whose issue is ready, as ``(issue, pr)``.
+
+    The red-PR sweep leaves a ``partial`` PR out, yet its open draft kept the
+    picker off its issue, so the issue was never worked again (issue #1504).
+    A green ``partial`` PR, or one still running, stays open.
+    """
+
+    def release() -> list[tuple[str, str]]:
+        github = gateway()
+        released: list[tuple[str, str]] = []
+        for pr in github.list_open_prs():
+            branch = str(pr.get("branch") or "")
+            labels = pr.get("labels")
+            if not (isinstance(labels, list) and PARTIAL_LABEL in labels and is_delivery_branch(branch)):
+                continue
+            issue = branch.removeprefix("devorg/").split("-", 1)[0]
+            number = str(pr.get("number") or "")
+            head = str(pr.get("head_sha") or "")
+            if github.checks_in_progress(pr=number):
+                continue
+            checks = [
+                str(j.get("name") or "")
+                for j in github.failed_check_jobs(pr=number)
+                if j.get("head_sha") == head
+            ]
+            issue_labels = github.read_issue(issue).get("labels")
+            if not head or not checks or not (isinstance(issue_labels, list) and READY_LABEL in issue_labels):
+                continue
+            comment = partial_release_comment(number, checks)
+            github.add_issue_comment(number, comment)
+            github.release_partial_pr(pr=number, branch=branch, head_sha=head, issue=issue)
+            github.add_issue_comment(issue, comment)
+            released.append((issue, number))
+        return released
+
+    return release
 
 
 def give_up_on(gateway: Callable[[], CiReader]) -> Callable[[RedRun], None]:
