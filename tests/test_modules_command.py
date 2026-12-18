@@ -40,6 +40,16 @@ def test_the_plain_graph_names_each_module_its_contracts_and_labelled_uses(
     assert "  -> dev_org.cli_view [module]" in lines
 
 
+def test_the_views_module_offers_the_delivery_windows(capsys: pytest.CaptureFixture[str]) -> None:
+    """The delivery window and overview are part of what the views offer (issue #1595)."""
+    assert cli.main(["modules"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    views = lines.index("dev_org.core.views")
+    provides = lines[views + 1]
+    assert provides.startswith("  provides views@1 (python):")
+    assert "dev_org.core.views.windows" in provides
+
+
 def test_a_use_of_a_contract_is_an_edge_labelled_with_its_contract_and_version(
     tmp_path: pathlib.Path,
 ) -> None:
