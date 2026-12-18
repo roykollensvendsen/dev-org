@@ -46,7 +46,7 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
-from dev_org.core import ci_hold, delivery_hooks, keep, merge_pass, stale_review, tmux_ending
+from dev_org.core import ci_hold, delivery_hooks, keep, merge_pass, spec_label, stale_review, tmux_ending
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core import split as _split
 from dev_org.core.board import (
@@ -829,7 +829,7 @@ def _loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
                 "strict_up_to_date": bool(protection.get("strict")),
             }
         )
-    return [ci_hold.hold(snapshot, adapter) for snapshot in snapshots]
+    return [ci_hold.hold(snapshot, adapter) for snapshot in spec_label.mark(snapshots, adapter)]
 
 
 def _merge_event_sink() -> Callable[[str, dict[str, object]], None]:
