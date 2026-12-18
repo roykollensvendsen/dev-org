@@ -179,9 +179,9 @@ def _picks_over_fresh_loops(*, draft: bool, runs: int) -> list[str]:
     return started
 
 
-def test_the_issue_282_repick_with_ready_pr_1187_is_refused() -> None:
-    """The conflict send-back never releases an issue whose pull request is ready (issue #1489)."""
-    assert _picks_over_fresh_loops(draft=False, runs=3) == []
+def test_the_issue_282_conflict_on_ready_pr_1187_goes_back_to_its_engine() -> None:
+    """A conflict needs no person, so it releases a ready pull request too (issue #1624)."""
+    assert _picks_over_fresh_loops(draft=False, runs=1) == ["282"]
 
 
 def test_a_draft_sent_back_for_a_conflict_is_still_picked_again() -> None:

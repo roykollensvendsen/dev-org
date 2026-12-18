@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.review_retry import REVIEW_HEADING, ReviewRetry
-from dev_org.gateway.github_sent_back import CONFLICT_MARK, sent_back_source
+from dev_org.core.review_retry import CONFLICT_EVENT, REVIEW_HEADING, ReviewRetry
+from dev_org.gateway.github_sent_back import CONFLICT_HEADING, CONFLICT_MARK, sent_back_source
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"
@@ -95,16 +95,14 @@ def test_a_change_request_an_earlier_head_received_stays_answered() -> None:
     assert not [t for t, _ in events if t == "loop.retry_after_review"]
 
 
-def test_a_withheld_send_back_names_the_pr_and_why() -> None:
+def test_a_conflict_on_the_ready_pr_goes_back_to_its_engine() -> None:
+    """A conflict needs no person, so the ready PR's issue is picked again (issue #1624)."""
     conflict = [f"{CONFLICT_MARK}{HEAD} -->\nThis PR conflicts with main."]
     delivered, events = _run(Pr1503(reviews=[], comments=conflict), cycles=1)
 
-    assert delivered == []
-    reasons = [p["reason"] for t, p in events if t == "loop.skipped" and p["external_id"] == "1456"]
-    assert reasons
-    assert all("PR #1503" in str(reason) for reason in reasons)
-    assert all(reason != "it already has an open PR" for reason in reasons)
-    assert any("is ready" in str(reason) for reason in reasons)
+    assert [issue.external_id for issue in delivered] == ["1456"]
+    assert CONFLICT_HEADING in delivered[0].body
+    assert [p["pr"] for t, p in events if t == CONFLICT_EVENT] == ["1503"]
 
 
 def test_a_change_request_already_sent_back_names_the_wait_for_the_push() -> None:
