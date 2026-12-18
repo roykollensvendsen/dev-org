@@ -9,6 +9,7 @@ This package re-exports every name callers used from the old single file.
 
 from __future__ import annotations
 
+import urllib.parse
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -185,6 +186,16 @@ class GitHubAdapter(GitHubCiMixin, ConflictReturnMixin, GitHubConflictsMixin, Gi
         number = external_id.removeprefix("GH-")
         comments = self._api_list("GET", f"/repos/{self.repo}/issues/{number}/comments?per_page=100")
         return [str(comment.get("body") or "") for comment in comments]
+
+    def open_issues_labelled(self, label: str) -> list[dict[str, object]]:
+        """The open issues (never pull requests) that carry one label: number and title."""
+        query = urllib.parse.urlencode({"state": "open", "labels": label, "per_page": 100})
+        issues = self._api_list("GET", f"/repos/{self.repo}/issues?{query}")
+        return [
+            {"number": str(issue["number"]), "title": str(issue.get("title") or "")}
+            for issue in issues
+            if "pull_request" not in issue
+        ]
 
     def add_issue_comment(self, external_id: str, body: str) -> None:
         """Write one comment on an issue (a PR number comments on the PR)."""
