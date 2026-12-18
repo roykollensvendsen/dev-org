@@ -79,8 +79,9 @@ DEFAULT_LITERALS: dict[str, str] = {
     "disk_per_delivery": "1G",
     "temp_per_delivery": "2G",
     # A delivery spends most of its time waiting on its engine, not running
-    # tests, so 4 cores each left 12-core machines with idle lanes (issue #1479).
-    "cores_per_delivery": "2",
+    # tests, so 4 cores each left 12-core machines with idle lanes (issue #1479),
+    # and 2 each still held a small machine below running_at_once (issue #1563).
+    "cores_per_delivery": "1",
 }
 
 #: Seconds in one minute and one hour, for ``parse_duration``.
@@ -154,7 +155,7 @@ class Limits:
     memory_per_delivery: int = 4 * 1024**3
     disk_per_delivery: int = 1024**3
     temp_per_delivery: int = 2 * 1024**3
-    cores_per_delivery: int = 2
+    cores_per_delivery: int = 1
 
 
 def parse_duration(text: str, *, key: str, file: str | None = None, line: int | None = None) -> int:

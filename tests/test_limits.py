@@ -344,9 +344,9 @@ def test_the_delivery_start_gives_an_issue_that_keeps_running_out_more_time(tmp_
 # -- issue #1479: lanes idle because each delivery claimed four cores ---------
 
 
-def test_a_delivery_needs_two_cores_by_default_and_the_operator_can_change_it() -> None:
-    """The cores one delivery needs is a ``[limits]`` line, two when absent."""
-    assert limits.parse_limits("").cores_per_delivery == 2
+def test_a_delivery_needs_one_core_by_default_and_the_operator_can_change_it() -> None:
+    """The cores one delivery needs is a ``[limits]`` line, one when absent (issue #1563)."""
+    assert limits.parse_limits("").cores_per_delivery == 1
     assert limits.parse_limits("[limits]\ncores_per_delivery = 6\n").cores_per_delivery == 6
     with pytest.raises(limits.LimitsError, match="cores_per_delivery"):
         limits.parse_limits("[limits]\ncores_per_delivery = 0\n")
@@ -372,4 +372,34 @@ def test_the_loop_on_a_twelve_core_machine_fills_four_lanes_without_no_place(tmp
     threading.Timer(1.0, release.set).start()
     starts = loop.run(max_cycles=4, sleep=lambda _s: None, interval_s=0)
     assert starts == 4
+    assert not [kind for kind, _ in events if kind == "loop.no_place"]
+
+
+# -- issue #1563: a pick found no place because cores held a lane idle --------
+
+
+def test_the_loop_on_a_two_core_machine_fills_both_default_lanes_without_no_place(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Two cores at two each gave one place under ``running_at_once = 2``; now both lanes start."""
+    gib = 1024**3
+    machine = Machine(cores=2, free_memory=64 * gib, free_disk={str(tmp_path): 500 * gib})
+    parsed = limits.parse_limits("")
+    need = minimums_from(parsed, tmp_path, tmp_path)
+    assert count_places(machine, need).count >= parsed.running_at_once
+    release = threading.Event()
+    events: list[tuple[str, dict[str, object]]] = []
+    board = [
+        issue(str(n), labels=("prio:1",), body=f"## Expected files\n- src/m{n}.py\n") for n in range(1, 3)
+    ]
+    loop = BoardLoop(
+        fetch=lambda: list(board),
+        deliver=lambda _chosen: release.wait(timeout=5),
+        on_event=lambda kind, payload: events.append((kind, payload)),
+        max_concurrent=parsed.running_at_once,
+        places=lambda: count_places(machine, need),
+    )
+    threading.Timer(1.0, release.set).start()
+    starts = loop.run(max_cycles=2, sleep=lambda _s: None, interval_s=0)
+    assert starts == 2
     assert not [kind for kind, _ in events if kind == "loop.no_place"]
