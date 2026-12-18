@@ -58,6 +58,9 @@ ISSUE_LINE = re.compile(r"^(?:(?:Closes|Part of) #\d+|No issue: \S.*)$")
 MADE_BY = re.compile(r"^(?:- ?)?Made by: \S.*$")
 DECISIONS_KEPT = re.compile(r"^\s*(?:[-*] ?)?Decisions kept: (\S.*)$")
 INTENT_MAX_WORDS = 120
+#: A pull request that changes the specification names its new version (issue #1521).
+SPEC_VERSION_LINE = re.compile(r"^\s*(?:[-*] ?)?Specification version: \d+\.\d+\b")
+SPEC_PAGE = "dev-org-specification.md"
 
 #: The marks a tool leaves when it signs its own work. The provenance of a
 #: change is the dev-org form (Engine, Model, Session), never a tool's footer.
@@ -317,11 +320,21 @@ def decisions_faults(body: str, issue_body: str) -> list[str]:
     ]
 
 
-def faults(body: str, issue_body: str = "") -> tuple[list[str], list[str]]:
+def spec_version_faults(body: str, changed: list[str]) -> list[str]:
+    """A fault when the diff touches the specification but no line names its new version."""
+    if not any(path == SPEC_PAGE or path.startswith("spec/") for path in changed):
+        return []
+    if any(SPEC_VERSION_LINE.match(line) for line in body.splitlines()):
+        return []
+    return ["the pull request changes the specification but has no 'Specification version: X.Y' line"]
+
+
+def faults(body: str, issue_body: str = "", changed: list[str] | None = None) -> tuple[list[str], list[str]]:
     """What blocks this body, and what only warns."""
     body = body.replace("\r\n", "\n")
     found = headings(body)
     blocking = _intent_faults(body, found) + _order_faults(found) + decisions_faults(body, issue_body)
+    blocking += spec_version_faults(body, changed or [])
     if "## Risk" in found:
         blocking.append("the heading '## Risk' is not part of the layout (GIT-R13 dropped it)")
     lines = [line.strip() for line in body.splitlines()]
@@ -354,7 +367,12 @@ def main(argv: list[str] | None = None) -> int:
         issue_body = pathlib.Path(args[args.index("--issue-file") + 1]).read_text(encoding="utf-8")
     else:
         issue_body = os.environ.get("ISSUE_BODY", "")
-    blocking, warnings = faults(body, issue_body)
+    if "--changed-file" in args:
+        changed_text = pathlib.Path(args[args.index("--changed-file") + 1]).read_text(encoding="utf-8")
+    else:
+        changed_text = os.environ.get("CHANGED_FILES", "")
+    changed = [line.strip() for line in changed_text.splitlines() if line.strip()]
+    blocking, warnings = faults(body, issue_body, changed)
     for fault in blocking:
         print(f"fault: {fault}")  # noqa: T201
     for warning in warnings:

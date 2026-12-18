@@ -88,13 +88,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: The body opens on its intent and follows the layout
         env:
           # Through env, not interpolated into the script, as in epic-close.
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: python scripts/check_pr_body.py --warn-only
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # A change to the specification names its new version (issue #1521).
+          gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json files --jq '.files[].path' > changed.txt || true
+          python scripts/check_pr_body.py --warn-only --changed-file changed.txt
 
   # Conventional Commits, over the commits this pull request adds.
   commits:
