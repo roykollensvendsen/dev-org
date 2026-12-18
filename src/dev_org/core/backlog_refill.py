@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 
 from dev_org.core.board import BoardIssue, eligible, expected_files, lane_files, slice_reasons
 from dev_org.core.labels import TYPE_DELIVERY_LABEL
+from dev_org.core.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX, parse_body
 
 #: How many free ready issues the stock holds per lane.
 STOCK_PER_LANE = 2
@@ -62,6 +63,25 @@ class RefillPlan:
     free: int
     chosen: tuple[Candidate, ...] = ()
     passed_over: tuple[tuple[Candidate, str], ...] = field(default=())
+
+
+def triage_holds(candidate: Candidate) -> str | None:
+    """Why the triage would hold the drafted slice once filed, or None when it would not.
+
+    Issue #1557: the first refilled issue carried four criteria and was held
+    with ``needs:split``, because ready-check does not count criteria while
+    the triage does (BOARD-R5). The refill now applies the triage's own counts.
+    """
+    parsed = parse_body(candidate.body)
+    if len(parsed.criteria) > CRITERIA_MAX:
+        return f"{len(parsed.criteria)} criteria, at most {CRITERIA_MAX}"
+    if len(candidate.title) > TITLE_MAX:
+        return f"a title of {len(candidate.title)} characters, at most {TITLE_MAX}"
+    if len(parsed.expected_files) > FILES_MAX:
+        return f"{len(parsed.expected_files)} expected files, at most {FILES_MAX}"
+    if any(fault.code == "no_depends" for fault in parsed.faults):
+        return "no Depends on list"
+    return None
 
 
 def free_ready(issues: Iterable[BoardIssue], in_flight_files: Iterable[str]) -> list[BoardIssue]:
@@ -117,8 +137,11 @@ def plan_refill(
             break
         files = candidate.files
         unready = slice_reasons(candidate.as_issue(), issues)
+        held = triage_holds(candidate)
         if unready:
             passed.append((candidate, f"it fails ready-check: {unready[0]}"))
+        elif held:
+            passed.append((candidate, f"the triage would hold it: {held}"))
         elif files & busy:
             passed.append((candidate, "its files overlap a delivery in flight"))
         elif files & prs:
