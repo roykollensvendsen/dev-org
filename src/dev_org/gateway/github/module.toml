@@ -1,0 +1,14 @@
+# The GitHub adapter (MOD-R2, MOD-R9, issue #1542): the GitHub App
+# implementation of the board, pull request and merge contracts.
+#
+# What it uses, written down but not checked yet: dev_org.core.board_states,
+# dev_org.core.branches, dev_org.gateway.migration and the sibling mixins
+# dev_org.gateway.github_ci and dev_org.gateway.github_sent_back. Those
+# siblings are internals of dev_org.gateway, so a checked `uses` list would be
+# refused until they move into this folder with the next slices of the split.
+
+[module]
+name = "dev_org.gateway.github"
+provides = [
+    { contract = "github-adapter", version = 1, form = "protocol", names = ["dev_org.gateway.github.GitHubAdapter", "dev_org.gateway.github.export_work_v1", "dev_org.gateway.github.rebase_taking_main"], file = "contracts/github-adapter.md" },
+]
