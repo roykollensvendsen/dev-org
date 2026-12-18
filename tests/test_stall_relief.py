@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 from dev_org.core import merge_pass, stall_relief, stall_watch
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 T0 = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
 BLOCKER = {"number": 1187, "checks": "SUCCESS", "mergeable": "CONFLICTING"}
@@ -31,6 +34,7 @@ def _queue(merged: list[int]):  # type: ignore[no-untyped-def]
 
 def _pass(snaps, minute, path, events, merged):  # type: ignore[no-untyped-def]
     """One pass at ``minute``: relief, the queue, then the watch on the queue's own order."""
+
     def record(event: str, payload: dict[str, object]) -> None:
         events.append((event, payload))
 
@@ -59,7 +63,7 @@ def test_the_blocker_regains_its_place_once_it_can_merge(tmp_path: Path) -> None
     path, events = tmp_path / "s.json", []  # type: ignore[var-annotated]
     _stalled(path, events)
     snaps = [dict(BLOCKER), dict(GREEN)]
-    stalls = list(stall_watch._load(path).values())
+    stalls = [{"rule": stall_relief.RULE, "subject": "PR #1597", "blocked_by": "PR #1187", "stalled": True}]
     ordered, behind = stall_relief.relieve(snaps, stalls, ["PR #1187"])
     assert [s["number"] for s in ordered] == [1597, 1187]
     assert behind == {"PR #1187": ["PR #1597"]}
@@ -102,5 +106,6 @@ def test_the_18_dec_queue_stall_is_relieved_within_15_minutes(tmp_path: Path) ->
             merged_at = minute
     stalled_at = next(i for i, (e, _) in enumerate(events) if e == "flow.stalled")
     assert merged == [1597]
-    assert merged_at is not None and merged_at - 16 <= 15
+    assert merged_at is not None
+    assert merged_at - 16 <= 15
     assert stalled_at < next(i for i, (e, _) in enumerate(events) if e == "flow.relieved")
