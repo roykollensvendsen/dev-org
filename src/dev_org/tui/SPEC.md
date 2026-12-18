@@ -92,6 +92,80 @@ development flow and bottlenecks, derived from the verified event history.
   ordered (issues waiting for other issues). When nothing stands out, it
   says so.
 
+## The Quality tab: how good the code is
+
+The owner asked on 17 and 18 December 2026 to follow code quality per
+module, layer and system, and to see that it only gets better. The demo is
+[`quality_demo.py`](../../../docs/design/tui-demo/quality_demo.py) on branch
+`devorg/quality-tab-demo`, shaped with the owner on 18 December. The
+decisions behind it are on epic #1608, and TUI-0 holds for it as for the
+first demo. It serves section 8.7 of the
+[specification](../../../dev-org-specification.md#87-modular-dashboard-and-insight-into-own-development).
+How the numbers are made, for any language and any view of quality, is
+[ADR-DEV-040](../../../decisions/ADR-DEV-040-quality-measured-through-adapters-and-a-profile.md).
+
+- **TUI-11. Quality comes from its own document.** A project's tabs end
+  Stats, **Quality**, Where, Settings. The tab draws the measurement document
+  of ADR-DEV-040 for main's newest commit, measured once per commit and
+  kept, so no key ever measures the checkout again. Seven views lie side by
+  side, and Left and Right move between them: Summary, Modules, Complexity,
+  Layers & cycles, Responsibility, Coverage, Ratchet & trend. The last line
+  always gives the system's grade and its bottleneck, the worst grade, in
+  words.
+- **TUI-12. Summary is a tree of grades.** The whole system sits at the
+  top, with its layers under it. Enter on a layer folds its modules out.
+  Each row has a grade A to E per measure and an overall grade. The letters
+  are bold and coloured, and they keep their colour under the cursor. Next
+  to each grade stands the number it comes from, with its unit.
+- **TUI-13. Every table reads the same way.** A column header names its
+  unit (`CC>10`, `up`, `cyc`, `extra`), never a short form of a module
+  name. `s` and `S` sort on the next or previous column, and the sorted
+  header is marked with ▼ or ▲, not named in a sentence. A row folded out
+  under another moves with it when sorted. Modules shows, per module:
+  - complexity;
+  - imports in and out;
+  - instability I;
+  - abstractness A;
+  - distance from the main sequence D, red in the zone of pain;
+  - imports into a less stable module (SDP);
+  - imports up the layers, and cycles;
+  - coverage.
+
+  Complexity lists the most complex functions, the longest ones and those
+  with the most arguments together. Each row shows its body lines,
+  arguments and flag arguments.
+- **TUI-14. `?` explains the view in front of you.** `?` opens a dialog
+  over the view with three parts: the view's columns from left to right,
+  each with its meaning and unit; the view's own notes; and where the
+  system stands. While it is open the view's keys rest and the arrows
+  scroll the dialog. Esc, `?` or `q` close it. Notes are not drawn under
+  the tables.
+- **TUI-15. Layers & cycles is a numbered grid.** Layers are numbered by
+  their level, from the bottom up. The rows say "level n" and the layer's
+  number and full name. The columns carry the same numbers, so no short
+  name is made up. Lines `─` and `│` part the levels, and `┼` marks where
+  they cross. A count is the number of imports from the row's layer into
+  the column's: green points down the layers, red points up. The cursor
+  never lands on a line or on the header row. The `?` dialog names the
+  cycles, the imports up the layers, the imports into a less stable module,
+  and the modules in the zone of pain.
+- **TUI-16. Responsibility counts extra jobs.** A module should have one
+  reason to change. Three signs each split a module into groups:
+  - files that import each other;
+  - files changed together on main twice or more in 30 days;
+  - methods and functions that share variables or call each other.
+
+  A module's extra jobs are the most groups any sign finds, less one. The
+  view sorts on them, worst first. It shows each count and the job sentence
+  the module writes down, with an "and" in that sentence marked. Enter
+  folds a module out into its groups, coloured by sign, which suggest how
+  to split it. The
+  [splitting skill](../../../skills/dev-org-responsibility-split/SKILL.md)
+  follows the same counting.
+- **TUI-17. Moving is quick.** Switching views or moving a row costs at
+  most 100 ms of the view's own time on dev-org's own data. A test times
+  it.
+
 ## How it is checked
 
 - **TUI-7. Every screen has a recorded screen.** Each screen is drawn at 40,

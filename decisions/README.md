@@ -69,6 +69,7 @@ decision nobody writes down.
 | [ADR-DEV-037](ADR-DEV-037-remote-node-dispatch.md) | Remote-node dispatch is an engine concern, not a new lease | Accepted |
 | [ADR-DEV-038](ADR-DEV-038-interference-gate-one-way.md) | The interference gate is one-way: ownership decides, declarations never block | Accepted |
 | [ADR-DEV-039](ADR-DEV-039-engine-platform-key-from-settings.md) | The delivery engine authenticates with the settings' platform key, never an ambient one | Accepted |
+| [ADR-DEV-040](ADR-DEV-040-quality-measured-through-adapters-and-a-profile.md) | Code quality is measured through language adapters and graded by a profile | Accepted |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing
