@@ -22,3 +22,10 @@ uses = [
 provides = [
     { contract = "view", version = 1, form = "command", names = ["dev_org.tui.command", "dev_org.tui.shots"], file = "contracts/view.md" },
 ]
+
+# Who looks after the view (issue #1458): read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
+experts = ["experts/terminal-usability.md", "experts/testing.md"]
+engine = "claude"
+owner = "roykollensvendsen"
