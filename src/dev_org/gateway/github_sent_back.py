@@ -146,6 +146,22 @@ def sent_back_source(gateway: Callable[[], PullRequestReader]) -> Callable[[Boar
     return source
 
 
+class _Asker(Protocol):
+    def add_issue_label(self, external_id: str, label: str) -> None: ...
+    def add_issue_comment(self, external_id: str, body: str) -> None: ...
+
+
+def asking_on(gateway: Callable[[], _Asker]) -> Callable[[str, str], None]:
+    """Put an issue in Needs you: ``needs:human`` and the comment that says why (issue #1593)."""
+
+    def ask(issue: str, comment: str) -> None:
+        github = gateway()
+        github.add_issue_label(issue, NEEDS_HUMAN_LABEL)
+        github.add_issue_comment(issue, comment)
+
+    return ask
+
+
 def _sent_back(reader: PullRequestReader, pr: dict[str, object]) -> SentBack | None:
     number = str(pr.get("number") or "")
     head = str(pr.get("head_sha") or "")
