@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import psycopg
 
-from dev_org import cli_shell, gh_auth, hub_facts, hub_log, hub_repo, issued_tokens, settings
+from dev_org import attempt_time, cli_shell, gh_auth, hub_facts, hub_log, hub_repo, issued_tokens, settings
 from dev_org import loop_control as _loop_control
 from dev_org.agents import registry as engine_registry
 from dev_org.agents.protocol import OWNER_ENV
@@ -3335,7 +3335,7 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
         engine=engine,
         engine_name=engine_choice,
         model=chosen_model,
-        engine_budget_s=_limits.attempt_time_s,
+        engine_budget_s=attempt_time.for_issue(_limits, CONFIG_DIR / "follow.jsonl", external_id),
         verify_budget_s=_limits.local_checks_time_s,
         # The checks' last measured time is withheld from the engine, so its
         # session ends in time for the checks to run (t-GH-931).

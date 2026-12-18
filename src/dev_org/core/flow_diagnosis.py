@@ -192,6 +192,15 @@ def _durations(records: list[Mapping[str, object]], ends: list[_End]) -> dict[st
     return {e.attempt: int((e.at - starts[e.attempt]).total_seconds()) for e in ends if e.attempt in starts}
 
 
+def issue_durations(records: Iterable[Mapping[str, object]], issue: int) -> list[int]:
+    """How long each unfinished attempt of one issue ran, in seconds, oldest first (issue #1539)."""
+    every = list(records)
+    ends = [e for r in _of(every, "delivery.ended") if (e := _end(r)) and e.issue == issue]
+    unfinished = sorted((e for e in ends if e.outcome in {"draft", "no-pr"}), key=lambda e: e.at)
+    durations = _durations(every, unfinished)
+    return [durations[e.attempt] for e in unfinished if e.attempt in durations]
+
+
 def _step_durations(
     records: list[Mapping[str, object]],
     ends: list[_End],
