@@ -36,6 +36,11 @@ class Table(DataTable):
         Binding("end", "scroll_bottom", "first/last", key_display="Home/End"),
     ]
 
+    def on_mount(self) -> None:
+        # Each cell keeps its own colour (red failed, yellow waiting) under the cursor,
+        # which marks the row with its background alone (issue #1650).
+        self.cursor_foreground_priority = "renderable"
+
 
 # ---------------------------------------------------------------- base screen
 SECTIONS = (
