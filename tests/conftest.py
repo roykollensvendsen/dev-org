@@ -322,6 +322,10 @@ def the_operators_loop_is_left_alone(
     # and every delivery's local check failed with it.
     monkeypatch.setattr(merge_core, "DEFAULT_STATE_PATH", config / "merge-state.json")
     monkeypatch.delenv("DEVORG_MERGE_STATE", raising=False)
+    # The night watch starts the loop, and so every delivery's check, with
+    # DEVORG_RESTART_OWNER set. Left alone, the loop's own upgrade tests saw
+    # the night watch as the owner and failed only inside a delivery (t-GH-1668).
+    monkeypatch.delenv("DEVORG_RESTART_OWNER", raising=False)
     # Without DEVORG_PG_DSN the durable sinks read the hub's connection-string
     # file, and the settings folder above is a fresh temporary one, so no file
     # is found and no sink reaches the operator's live database (#617, #270).
