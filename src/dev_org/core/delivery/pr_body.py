@@ -23,11 +23,16 @@ from zoneinfo import ZoneInfo
 
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.file_drift import drift_lines, issue_expected_files, untouched_named_line
-from dev_org.core.delivery.unwired import file_unwired_followup, wired_in_line
+from dev_org.core.delivery.unwired import (
+    file_unwired_followup,
+    unimported_modules,
+    unimported_sentences,
+    wired_in_line,
+)
 from dev_org.core.lifecycle import OUTCOME_PARTIAL, OUTCOME_STOPPED, AttemptOutcome
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from dev_org.core.delivery.engine_report import EngineReport
     from dev_org.state.models import Attempt, Task
@@ -59,24 +64,48 @@ class PrBodyMixin:
         def _changed_paths(self, branch: str) -> list[str]: ...
 
     def _unwired(
-        self, external_id: str, title: str, report: EngineReport | None, outcome: AttemptOutcome
+        self,
+        external_id: str,
+        title: str,
+        report: EngineReport | None,
+        outcome: AttemptOutcome,
+        where: tuple[str, Mapping[str, object]] | None = None,
     ) -> str | None:
-        """File the "Wire in" follow-up when the report says the feature is not called (issue #1454).
+        """File the "Wire in" follow-up when the feature is not called (issues #1454, #1532).
 
+        The report may say so, or the branch of ``where`` (the branch and the
+        issue) may add a module under ``src/dev_org`` that no source module
+        imports, unless the issue's expected files name it as an entry point.
         Writes ``delivery.unwired_followup`` and returns the follow-up's
         number, which turns the body's last line from ``Closes`` to ``Part of``.
         """
+        found: tuple[str, ...] = ()
+        if where is not None and outcome.complete:
+            branch, issue = where
+            expected = issue_expected_files(str(issue.get("body") or ""))
+            found = unimported_sentences(
+                unimported_modules(self._active_dir(), self._added_paths(branch), expected)
+            )
         filed = file_unwired_followup(
             getattr(self, "gateway", None),
             external_id=external_id,
             title=title,
-            report=report,
+            report=(report, found),
             outcome=outcome,
         )
         if filed is None:
             return None
         self._emit(filed[1])
         return filed[0]
+
+    def _added_paths(self, branch: str) -> list[str]:
+        """The files the branch adds over main, or none when the range cannot be read (issue #1532)."""
+        base = "origin/main" if self._git("remote").strip() else "main"
+        try:
+            out = self._git("diff", "--name-only", "--diff-filter=A", f"{base}...{branch}")
+        except DeliveryError:
+            return []
+        return [line.strip() for line in out.splitlines() if line.strip()]
 
     def _check_pr_body(self, *, body: str) -> None:
         """Refuse ``body`` when the pr-body check finds a fault (GIT-R13)."""
