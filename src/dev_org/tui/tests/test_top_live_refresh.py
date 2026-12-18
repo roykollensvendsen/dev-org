@@ -85,15 +85,20 @@ def test_a_big_trace_is_ready_quickly_and_a_refresh_of_new_lines_is_quicker(tmp_
     # Processor time, not the wall clock: beside the full parallel suite the
     # wall clock measures the machine's load, and failed this bound on 17
     # December (issue #1377's branch) while the read itself was unchanged.
+    # Even processor time grows under load: alone the first read takes about
+    # 1.2 s and a refresh 0.02 s, yet a 3.0 s bound failed beside the suite on
+    # 18 December (issue #1636's branch, which never touched the view). So the
+    # first read has room for that, and a refresh is bound against the read.
     started = time.process_time()
     world = command.world_from(follow_document(tail, NOW), NOW)
-    assert time.process_time() - started < 3.0
+    first = time.process_time() - started
+    assert first < 6.0
     assert [s.issue for s in world.sessions] == [77]
     with trace.open("a", encoding="utf-8") as handle:
         handle.write("\n".join(_line(NOW) for _ in range(100)) + "\n")
     started = time.process_time()
     command.world_from(follow_document(tail, NOW), NOW)
-    assert time.process_time() - started < 0.2
+    assert time.process_time() - started < max(0.2, first / 5)
 
 
 def test_tab_changes_the_screen_while_a_slow_refresh_runs() -> None:
