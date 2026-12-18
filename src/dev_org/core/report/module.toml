@@ -1,0 +1,19 @@
+# The iteration report (MOD-R2, MOD-R9, issue #1541): its shape, the log
+# folded into its numbers, its printed page, and its files.
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed here; the module's own parts are always allowed.
+
+[module]
+name = "dev_org.core.report"
+uses = [
+    "dev_org.core.defects",
+    "dev_org.core.log",
+    "dev_org.core.proposals",
+]
+# What the report offers others; written down under contracts/.
+provides = [
+    { contract = "iteration-report", version = 1, form = "module", names = ["dev_org.core.report"], file = "contracts/iteration-report.md" },
+]
+
+[maintainers]
+module_expert = "AGENTS.md"
