@@ -53,9 +53,13 @@
    "complexity": "C",
    "coupling": "E",
    "coverage": "B",
-   "size": "C"
+   "size": "C",
+   "responsibility": "B"
   },
-  "grade": "C"
+  "grade": "C",
+  "one_job": 229,
+  "many_parts": 9,
+  "stated": 229
  },
  "layers": [
   {
@@ -80,9 +84,13 @@
     "complexity": "A",
     "coupling": "B",
     "coverage": "D",
-    "size": "A"
+    "size": "A",
+    "responsibility": "E"
    },
-   "grade": "B"
+   "grade": "C",
+   "one_job": 0,
+   "many_parts": 1,
+   "stated": 0
   },
   {
    "layer": "support",
@@ -106,9 +114,13 @@
     "complexity": "B",
     "coupling": "D",
     "coverage": "B",
-    "size": "A"
+    "size": "A",
+    "responsibility": "C"
    },
-   "grade": "B"
+   "grade": "B",
+   "one_job": 9,
+   "many_parts": 0,
+   "stated": 9
   },
   {
    "layer": "core-common",
@@ -132,9 +144,13 @@
     "complexity": "D",
     "coupling": "C",
     "coverage": "A",
-    "size": "A"
+    "size": "A",
+    "responsibility": "A"
    },
-   "grade": "B"
+   "grade": "B",
+   "one_job": 8,
+   "many_parts": 0,
+   "stated": 8
   },
   {
    "layer": "policy",
@@ -158,9 +174,13 @@
     "complexity": "D",
     "coupling": "A",
     "coverage": "A",
-    "size": "A"
+    "size": "A",
+    "responsibility": "E"
    },
-   "grade": "B"
+   "grade": "B",
+   "one_job": 0,
+   "many_parts": 1,
+   "stated": 0
   },
   {
    "layer": "agents",
@@ -184,9 +204,13 @@
     "complexity": "A",
     "coupling": "E",
     "coverage": "C",
-    "size": "D"
+    "size": "D",
+    "responsibility": "E"
    },
-   "grade": "C"
+   "grade": "D",
+   "one_job": 0,
+   "many_parts": 1,
+   "stated": 0
   },
   {
    "layer": "gateway",
@@ -210,9 +234,13 @@
     "complexity": "C",
     "coupling": "E",
     "coverage": "C",
-    "size": "D"
+    "size": "D",
+    "responsibility": "E"
    },
-   "grade": "D"
+   "grade": "D",
+   "one_job": 0,
+   "many_parts": 1,
+   "stated": 0
   },
   {
    "layer": "machines",
@@ -236,9 +264,13 @@
     "complexity": "A",
     "coupling": "B",
     "coverage": "B",
-    "size": "A"
+    "size": "A",
+    "responsibility": "E"
    },
-   "grade": "B"
+   "grade": "B",
+   "one_job": 0,
+   "many_parts": 2,
+   "stated": 0
   },
   {
    "layer": "core",
@@ -262,9 +294,13 @@
     "complexity": "C",
     "coupling": "B",
     "coverage": "A",
-    "size": "D"
+    "size": "D",
+    "responsibility": "A"
    },
-   "grade": "C"
+   "grade": "B",
+   "one_job": 138,
+   "many_parts": 1,
+   "stated": 138
   },
   {
    "layer": "service",
@@ -288,9 +324,13 @@
     "complexity": "D",
     "coupling": "D",
     "coverage": "C",
-    "size": "E"
+    "size": "E",
+    "responsibility": "E"
    },
-   "grade": "D"
+   "grade": "D",
+   "one_job": 2,
+   "many_parts": 1,
+   "stated": 2
   },
   {
    "layer": "api",
@@ -314,9 +354,13 @@
     "complexity": "A",
     "coupling": "B",
     "coverage": "A",
-    "size": "A"
+    "size": "A",
+    "responsibility": "E"
    },
-   "grade": "A"
+   "grade": "B",
+   "one_job": 0,
+   "many_parts": 1,
+   "stated": 0
   },
   {
    "layer": "commands",
@@ -340,9 +384,13 @@
     "complexity": "C",
     "coupling": "A",
     "coverage": "C",
-    "size": "C"
+    "size": "C",
+    "responsibility": "A"
    },
-   "grade": "C"
+   "grade": "B",
+   "one_job": 72,
+   "many_parts": 0,
+   "stated": 72
   },
   {
    "layer": "tui",
@@ -366,9 +414,13 @@
     "complexity": "C",
     "coupling": "A",
     "coverage": "B",
-    "size": "A"
+    "size": "A",
+    "responsibility": "E"
    },
-   "grade": "B"
+   "grade": "B",
+   "one_job": 0,
+   "many_parts": 0,
+   "stated": 0
   },
   {
    "layer": "voice",
@@ -392,9 +444,13 @@
     "complexity": "E",
     "coupling": "A",
     "coverage": "C",
-    "size": "D"
+    "size": "D",
+    "responsibility": "E"
    },
-   "grade": "C"
+   "grade": "D",
+   "one_job": 0,
+   "many_parts": 0,
+   "stated": 0
   }
  ],
  "modules": [
@@ -417,7 +473,14 @@
    "instability": null,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": null
+   "coverage": null,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "__init__"
+    ]
+   ]
   },
   {
    "module": "_version",
@@ -438,7 +501,10 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": null
+   "coverage": null,
+   "parts": 1,
+   "stated": false,
+   "part_files": []
   },
   {
    "module": "agents",
@@ -459,7 +525,42 @@
    "instability": 0.38,
    "upward_imports": 11,
    "in_cycle": false,
-   "coverage": 79.7
+   "coverage": 79.7,
+   "parts": 4,
+   "stated": false,
+   "part_files": [
+    [
+     "acp_adapter",
+     "brief",
+     "claude_code",
+     "claude_model",
+     "claude_stderr",
+     "codex_adapter",
+     "credential_guard",
+     "http_adapter",
+     "protocol",
+     "python_env",
+     "registry",
+     "remote_engine",
+     "report_place",
+     "report_shape",
+     "retry_count",
+     "scripted_engine",
+     "session_steer",
+     "stop_guard",
+     "test_scope"
+    ],
+    [
+     "groom_proposer",
+     "groom_rules"
+    ],
+    [
+     "session_history"
+    ],
+    [
+     "trajrl_adapter"
+    ]
+   ]
   },
   {
    "module": "cli",
@@ -480,7 +581,14 @@
    "instability": 1.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 96.1
+   "coverage": 96.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "cli"
+    ]
+   ]
   },
   {
    "module": "cli_shell",
@@ -501,7 +609,14 @@
    "instability": 0.04,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.9
+   "coverage": 94.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "cli_shell"
+    ]
+   ]
   },
   {
    "module": "cli_view",
@@ -522,7 +637,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.9
+   "coverage": 94.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "cli_view"
+    ]
+   ]
   },
   {
    "module": "commands.__init__",
@@ -543,7 +665,14 @@
    "instability": null,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands"
+    ]
+   ]
   },
   {
    "module": "commands.answer",
@@ -564,7 +693,14 @@
    "instability": 0.8,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 77.9
+   "coverage": 77.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.answer"
+    ]
+   ]
   },
   {
    "module": "commands.api",
@@ -585,7 +721,14 @@
    "instability": 0.83,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 53.8
+   "coverage": 53.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.api"
+    ]
+   ]
   },
   {
    "module": "commands.approve",
@@ -606,7 +749,14 @@
    "instability": 0.86,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 50.0
+   "coverage": 50.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.approve"
+    ]
+   ]
   },
   {
    "module": "commands.attach",
@@ -627,7 +777,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 67.6
+   "coverage": 67.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.attach"
+    ]
+   ]
   },
   {
    "module": "commands.audit",
@@ -648,7 +805,14 @@
    "instability": 0.88,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 49.0
+   "coverage": 49.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.audit"
+    ]
+   ]
   },
   {
    "module": "commands.backup",
@@ -669,7 +833,14 @@
    "instability": 0.8,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 81.2
+   "coverage": 81.2,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.backup"
+    ]
+   ]
   },
   {
    "module": "commands.check",
@@ -690,7 +861,14 @@
    "instability": 0.75,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 92.2
+   "coverage": 92.2,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.check"
+    ]
+   ]
   },
   {
    "module": "commands.commands",
@@ -711,7 +889,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 92.9
+   "coverage": 92.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.commands"
+    ]
+   ]
   },
   {
    "module": "commands.compare",
@@ -732,7 +917,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 8.8
+   "coverage": 8.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.compare"
+    ]
+   ]
   },
   {
    "module": "commands.completion",
@@ -753,7 +945,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 50.0
+   "coverage": 50.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.completion"
+    ]
+   ]
   },
   {
    "module": "commands.cooperate",
@@ -774,7 +973,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 17.4
+   "coverage": 17.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.cooperate"
+    ]
+   ]
   },
   {
    "module": "commands.deliver",
@@ -795,7 +1001,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 57.1
+   "coverage": 57.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.deliver"
+    ]
+   ]
   },
   {
    "module": "commands.deploy",
@@ -816,7 +1029,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 89.3
+   "coverage": 89.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.deploy"
+    ]
+   ]
   },
   {
    "module": "commands.diagnose",
@@ -837,7 +1057,14 @@
    "instability": 0.75,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 73.9
+   "coverage": 73.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.diagnose"
+    ]
+   ]
   },
   {
    "module": "commands.doctor",
@@ -858,7 +1085,14 @@
    "instability": 0.93,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 77.5
+   "coverage": 77.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.doctor"
+    ]
+   ]
   },
   {
    "module": "commands.evidence_split",
@@ -879,7 +1113,14 @@
    "instability": 0.83,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 76.8
+   "coverage": 76.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.evidence_split"
+    ]
+   ]
   },
   {
    "module": "commands.flow",
@@ -900,7 +1141,14 @@
    "instability": 0.91,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 60.5
+   "coverage": 60.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.flow"
+    ]
+   ]
   },
   {
    "module": "commands.flow_hourly",
@@ -921,7 +1169,14 @@
    "instability": 0.83,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 88.9
+   "coverage": 88.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.flow_hourly"
+    ]
+   ]
   },
   {
    "module": "commands.flow_lessons",
@@ -942,7 +1197,14 @@
    "instability": 0.89,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 77.5
+   "coverage": 77.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.flow_lessons"
+    ]
+   ]
   },
   {
    "module": "commands.follow",
@@ -963,7 +1225,14 @@
    "instability": 0.82,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 91.5
+   "coverage": 91.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.follow"
+    ]
+   ]
   },
   {
    "module": "commands.graph",
@@ -984,7 +1253,14 @@
    "instability": 0.86,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 96.3
+   "coverage": 96.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.graph"
+    ]
+   ]
   },
   {
    "module": "commands.graph_detail",
@@ -1005,7 +1281,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 89.8
+   "coverage": 89.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.graph_detail"
+    ]
+   ]
   },
   {
    "module": "commands.health",
@@ -1026,7 +1309,14 @@
    "instability": 0.75,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 76.4
+   "coverage": 76.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.health"
+    ]
+   ]
   },
   {
    "module": "commands.help",
@@ -1047,7 +1337,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 93.2
+   "coverage": 93.2,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.help"
+    ]
+   ]
   },
   {
    "module": "commands.inbox",
@@ -1068,7 +1365,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 14.8
+   "coverage": 14.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.inbox"
+    ]
+   ]
   },
   {
    "module": "commands.init",
@@ -1089,7 +1393,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.init"
+    ]
+   ]
   },
   {
    "module": "commands.interrupt",
@@ -1110,7 +1421,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 83.3
+   "coverage": 83.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.interrupt"
+    ]
+   ]
   },
   {
    "module": "commands.issue_check",
@@ -1131,7 +1449,14 @@
    "instability": 0.83,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 88.8
+   "coverage": 88.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.issue_check"
+    ]
+   ]
   },
   {
    "module": "commands.iteration",
@@ -1152,7 +1477,14 @@
    "instability": 0.89,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 77.2
+   "coverage": 77.2,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.iteration"
+    ]
+   ]
   },
   {
    "module": "commands.knowledge",
@@ -1173,7 +1505,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 11.8
+   "coverage": 11.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.knowledge"
+    ]
+   ]
   },
   {
    "module": "commands.log",
@@ -1194,7 +1533,14 @@
    "instability": 0.44,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 92.0
+   "coverage": 92.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.log"
+    ]
+   ]
   },
   {
    "module": "commands.login",
@@ -1215,7 +1561,14 @@
    "instability": 0.75,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 83.3
+   "coverage": 83.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.login"
+    ]
+   ]
   },
   {
    "module": "commands.loop_drain",
@@ -1236,7 +1589,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.loop_drain"
+    ]
+   ]
   },
   {
    "module": "commands.merge",
@@ -1257,7 +1617,14 @@
    "instability": 0.9,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 28.1
+   "coverage": 28.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.merge"
+    ]
+   ]
   },
   {
    "module": "commands.message",
@@ -1278,7 +1645,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 11.4
+   "coverage": 11.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.message"
+    ]
+   ]
   },
   {
    "module": "commands.model",
@@ -1299,7 +1673,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.model"
+    ]
+   ]
   },
   {
    "module": "commands.modules",
@@ -1320,7 +1701,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 99.3
+   "coverage": 99.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.modules"
+    ]
+   ]
   },
   {
    "module": "commands.needs",
@@ -1341,7 +1729,14 @@
    "instability": 0.8,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 95.5
+   "coverage": 95.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.needs"
+    ]
+   ]
   },
   {
    "module": "commands.next",
@@ -1362,7 +1757,14 @@
    "instability": 0.86,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 76.9
+   "coverage": 76.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.next"
+    ]
+   ]
   },
   {
    "module": "commands.node",
@@ -1383,7 +1785,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 90.6
+   "coverage": 90.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.node"
+    ]
+   ]
   },
   {
    "module": "commands.places",
@@ -1404,7 +1813,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.2
+   "coverage": 94.2,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.places"
+    ]
+   ]
   },
   {
    "module": "commands.ready_check",
@@ -1425,7 +1841,14 @@
    "instability": 0.77,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 56.9
+   "coverage": 56.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.ready_check"
+    ]
+   ]
   },
   {
    "module": "commands.reconstruct",
@@ -1446,7 +1869,14 @@
    "instability": 0.83,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 48.0
+   "coverage": 48.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.reconstruct"
+    ]
+   ]
   },
   {
    "module": "commands.restart",
@@ -1467,7 +1897,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.restart"
+    ]
+   ]
   },
   {
    "module": "commands.roles",
@@ -1488,7 +1925,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 16.7
+   "coverage": 16.7,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.roles"
+    ]
+   ]
   },
   {
    "module": "commands.sandbox",
@@ -1509,7 +1953,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 87.4
+   "coverage": 87.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.sandbox"
+    ]
+   ]
   },
   {
    "module": "commands.scenario",
@@ -1530,7 +1981,14 @@
    "instability": 0.75,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 81.6
+   "coverage": 81.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.scenario"
+    ]
+   ]
   },
   {
    "module": "commands.scenario_run",
@@ -1551,7 +2009,14 @@
    "instability": 0.8,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 73.5
+   "coverage": 73.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.scenario_run"
+    ]
+   ]
   },
   {
    "module": "commands.send",
@@ -1572,7 +2037,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 13.3
+   "coverage": 13.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.send"
+    ]
+   ]
   },
   {
    "module": "commands.session",
@@ -1593,7 +2065,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.1
+   "coverage": 94.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.session"
+    ]
+   ]
   },
   {
    "module": "commands.sessions",
@@ -1614,7 +2093,14 @@
    "instability": 0.8,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 79.2
+   "coverage": 79.2,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.sessions"
+    ]
+   ]
   },
   {
    "module": "commands.show",
@@ -1635,7 +2121,14 @@
    "instability": 0.87,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 62.9
+   "coverage": 62.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.show"
+    ]
+   ]
   },
   {
    "module": "commands.start",
@@ -1656,7 +2149,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.start"
+    ]
+   ]
   },
   {
    "module": "commands.stats",
@@ -1677,7 +2177,14 @@
    "instability": 0.88,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 67.4
+   "coverage": 67.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.stats"
+    ]
+   ]
   },
   {
    "module": "commands.status",
@@ -1698,7 +2205,14 @@
    "instability": 0.56,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 86.0
+   "coverage": 86.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.status"
+    ]
+   ]
   },
   {
    "module": "commands.steer",
@@ -1719,7 +2233,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.7
+   "coverage": 94.7,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.steer"
+    ]
+   ]
   },
   {
    "module": "commands.stop",
@@ -1740,7 +2261,14 @@
    "instability": 0.75,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.stop"
+    ]
+   ]
   },
   {
    "module": "commands.stop_continuation",
@@ -1761,7 +2289,14 @@
    "instability": 0.75,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 91.8
+   "coverage": 91.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.stop_continuation"
+    ]
+   ]
   },
   {
    "module": "commands.thread",
@@ -1782,7 +2317,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 15.4
+   "coverage": 15.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.thread"
+    ]
+   ]
   },
   {
    "module": "commands.tmux",
@@ -1803,7 +2345,14 @@
    "instability": 0.8,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 35.3
+   "coverage": 35.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.tmux"
+    ]
+   ]
   },
   {
    "module": "commands.top",
@@ -1824,7 +2373,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.top"
+    ]
+   ]
   },
   {
    "module": "commands.transcript",
@@ -1845,7 +2401,14 @@
    "instability": 0.8,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 70.9
+   "coverage": 70.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.transcript"
+    ]
+   ]
   },
   {
    "module": "commands.update",
@@ -1866,7 +2429,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 80.0
+   "coverage": 80.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.update"
+    ]
+   ]
   },
   {
    "module": "commands.upgrade",
@@ -1887,7 +2457,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 87.1
+   "coverage": 87.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.upgrade"
+    ]
+   ]
   },
   {
    "module": "commands.who",
@@ -1908,7 +2485,14 @@
    "instability": 0.86,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 56.7
+   "coverage": 56.7,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.who"
+    ]
+   ]
   },
   {
    "module": "commands.work",
@@ -1929,7 +2513,14 @@
    "instability": 0.96,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 71.1
+   "coverage": 71.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.work"
+    ]
+   ]
   },
   {
    "module": "commands.workload",
@@ -1950,7 +2541,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 13.9
+   "coverage": 13.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "commands.workload"
+    ]
+   ]
   },
   {
    "module": "completion",
@@ -1971,7 +2569,14 @@
    "instability": 0.33,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 97.5
+   "coverage": 97.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "completion"
+    ]
+   ]
   },
   {
    "module": "core.__init__",
@@ -1992,7 +2597,14 @@
    "instability": 1.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core"
+    ]
+   ]
   },
   {
    "module": "core.aborted_work",
@@ -2013,7 +2625,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 90.9
+   "coverage": 90.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.aborted_work"
+    ]
+   ]
   },
   {
    "module": "core.activation",
@@ -2034,7 +2653,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.activation"
+    ]
+   ]
   },
   {
    "module": "core.actual_files",
@@ -2055,7 +2681,14 @@
    "instability": 0.33,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 95.5
+   "coverage": 95.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.actual_files"
+    ]
+   ]
   },
   {
    "module": "core.attempt_claim",
@@ -2076,7 +2709,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 86.8
+   "coverage": 86.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.attempt_claim"
+    ]
+   ]
   },
   {
    "module": "core.attempt_count",
@@ -2097,7 +2737,14 @@
    "instability": 0.4,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 95.0
+   "coverage": 95.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.attempt_count"
+    ]
+   ]
   },
   {
    "module": "core.audit",
@@ -2118,7 +2765,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 96.9
+   "coverage": 96.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.audit"
+    ]
+   ]
   },
   {
    "module": "core.backlog_groom",
@@ -2139,7 +2793,14 @@
    "instability": 0.25,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 98.1
+   "coverage": 98.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.backlog_groom"
+    ]
+   ]
   },
   {
    "module": "core.blind_judge",
@@ -2160,7 +2821,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 92.9
+   "coverage": 92.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.blind_judge"
+    ]
+   ]
   },
   {
    "module": "core.blind_questions",
@@ -2181,7 +2849,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 86.0
+   "coverage": 86.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.blind_questions"
+    ]
+   ]
   },
   {
    "module": "core.blind_test",
@@ -2202,7 +2877,14 @@
    "instability": 1.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 91.3
+   "coverage": 91.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.blind_test"
+    ]
+   ]
   },
   {
    "module": "core.board",
@@ -2223,7 +2905,14 @@
    "instability": 0.18,
    "upward_imports": 2,
    "in_cycle": false,
-   "coverage": 97.9
+   "coverage": 97.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.board"
+    ]
+   ]
   },
   {
    "module": "core.board_loop",
@@ -2244,7 +2933,14 @@
    "instability": 0.83,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.3
+   "coverage": 94.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.board_loop"
+    ]
+   ]
   },
   {
    "module": "core.board_review",
@@ -2265,7 +2961,14 @@
    "instability": 1.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 86.5
+   "coverage": 86.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.board_review"
+    ]
+   ]
   },
   {
    "module": "core.board_states",
@@ -2286,7 +2989,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 89.2
+   "coverage": 89.2,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.board_states"
+    ]
+   ]
   },
   {
    "module": "core.branches",
@@ -2307,7 +3017,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 91.7
+   "coverage": 91.7,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.branches"
+    ]
+   ]
   },
   {
    "module": "core.budget",
@@ -2328,7 +3045,14 @@
    "instability": null,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 95.2
+   "coverage": 95.2,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.budget"
+    ]
+   ]
   },
   {
    "module": "core.build",
@@ -2349,7 +3073,14 @@
    "instability": 1.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 90.1
+   "coverage": 90.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.build"
+    ]
+   ]
   },
   {
    "module": "core.builder_test",
@@ -2370,7 +3101,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.builder_test"
+    ]
+   ]
   },
   {
    "module": "core.candidate",
@@ -2391,7 +3129,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.candidate"
+    ]
+   ]
   },
   {
    "module": "core.carry_over",
@@ -2412,7 +3157,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.carry_over"
+    ]
+   ]
   },
   {
    "module": "core.change_frame",
@@ -2433,7 +3185,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 97.5
+   "coverage": 97.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.change_frame"
+    ]
+   ]
   },
   {
    "module": "core.checks_handback",
@@ -2454,7 +3213,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.6
+   "coverage": 94.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.checks_handback"
+    ]
+   ]
   },
   {
    "module": "core.ci_budget",
@@ -2475,7 +3241,14 @@
    "instability": 0.6,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.ci_budget"
+    ]
+   ]
   },
   {
    "module": "core.ci_handback",
@@ -2496,7 +3269,14 @@
    "instability": 0.17,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 97.4
+   "coverage": 97.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.ci_handback"
+    ]
+   ]
   },
   {
    "module": "core.ci_hold",
@@ -2517,7 +3297,14 @@
    "instability": 0.75,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 89.5
+   "coverage": 89.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.ci_hold"
+    ]
+   ]
   },
   {
    "module": "core.ci_rerun",
@@ -2538,7 +3325,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 87.5
+   "coverage": 87.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.ci_rerun"
+    ]
+   ]
   },
   {
    "module": "core.ci_waiting",
@@ -2559,7 +3353,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 87.1
+   "coverage": 87.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.ci_waiting"
+    ]
+   ]
   },
   {
    "module": "core.comm",
@@ -2580,7 +3381,14 @@
    "instability": 0.6,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 84.7
+   "coverage": 84.7,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.comm"
+    ]
+   ]
   },
   {
    "module": "core.comments",
@@ -2601,7 +3409,14 @@
    "instability": 0.43,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 91.7
+   "coverage": 91.7,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.comments"
+    ]
+   ]
   },
   {
    "module": "core.conflict_end",
@@ -2622,7 +3437,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.conflict_end"
+    ]
+   ]
   },
   {
    "module": "core.conflict_release",
@@ -2643,7 +3465,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 97.0
+   "coverage": 97.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.conflict_release"
+    ]
+   ]
   },
   {
    "module": "core.conflict_resolve",
@@ -2664,7 +3493,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.3
+   "coverage": 94.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.conflict_resolve"
+    ]
+   ]
   },
   {
    "module": "core.contract_talk",
@@ -2685,7 +3521,14 @@
    "instability": 1.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 99.3
+   "coverage": 99.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.contract_talk"
+    ]
+   ]
   },
   {
    "module": "core.dead_draft",
@@ -2706,7 +3549,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 92.6
+   "coverage": 92.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.dead_draft"
+    ]
+   ]
   },
   {
    "module": "core.decisions_carried",
@@ -2727,7 +3577,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 98.3
+   "coverage": 98.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.decisions_carried"
+    ]
+   ]
   },
   {
    "module": "core.defects",
@@ -2748,7 +3605,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 93.0
+   "coverage": 93.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.defects"
+    ]
+   ]
   },
   {
    "module": "core.delivery",
@@ -2769,7 +3633,32 @@
    "instability": 0.77,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 90.7
+   "coverage": 90.7,
+   "parts": 5,
+   "stated": false,
+   "part_files": [
+    [
+     "claim",
+     "errors",
+     "file_drift",
+     "git_auth",
+     "pr_body",
+     "unwired"
+    ],
+    [
+     "open_pr",
+     "pr_review"
+    ],
+    [
+     "engine_report"
+    ],
+    [
+     "publish_check"
+    ],
+    [
+     "session_model"
+    ]
+   ]
   },
   {
    "module": "core.delivery_hooks",
@@ -2790,7 +3679,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.7
+   "coverage": 94.7,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.delivery_hooks"
+    ]
+   ]
   },
   {
    "module": "core.dependency_graph",
@@ -2811,7 +3707,14 @@
    "instability": 0.2,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 99.4
+   "coverage": 99.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.dependency_graph"
+    ]
+   ]
   },
   {
    "module": "core.doc_criteria",
@@ -2832,7 +3735,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 95.0
+   "coverage": 95.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.doc_criteria"
+    ]
+   ]
   },
   {
    "module": "core.draft_body",
@@ -2853,7 +3763,14 @@
    "instability": 0.8,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.6
+   "coverage": 94.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.draft_body"
+    ]
+   ]
   },
   {
    "module": "core.draft_end",
@@ -2874,7 +3791,14 @@
    "instability": 0.25,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 88.6
+   "coverage": 88.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.draft_end"
+    ]
+   ]
   },
   {
    "module": "core.draft_promote",
@@ -2895,7 +3819,14 @@
    "instability": 0.33,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 93.1
+   "coverage": 93.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.draft_promote"
+    ]
+   ]
   },
   {
    "module": "core.draft_retry",
@@ -2916,7 +3847,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 95.5
+   "coverage": 95.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.draft_retry"
+    ]
+   ]
   },
   {
    "module": "core.engine_error",
@@ -2937,7 +3875,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.engine_error"
+    ]
+   ]
   },
   {
    "module": "core.epic",
@@ -2958,7 +3903,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.4
+   "coverage": 94.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.epic"
+    ]
+   ]
   },
   {
    "module": "core.epic_bootstrap",
@@ -2979,7 +3931,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.epic_bootstrap"
+    ]
+   ]
   },
   {
    "module": "core.escalation",
@@ -3000,7 +3959,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 84.8
+   "coverage": 84.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.escalation"
+    ]
+   ]
   },
   {
    "module": "core.evaluation",
@@ -3021,7 +3987,14 @@
    "instability": 0.75,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 96.3
+   "coverage": 96.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.evaluation"
+    ]
+   ]
   },
   {
    "module": "core.extensions",
@@ -3042,7 +4015,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.extensions"
+    ]
+   ]
   },
   {
    "module": "core.fetch_retry",
@@ -3063,7 +4043,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.fetch_retry"
+    ]
+   ]
   },
   {
    "module": "core.flow",
@@ -3084,7 +4071,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 77.6
+   "coverage": 77.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.flow"
+    ]
+   ]
   },
   {
    "module": "core.flow_diagnosis",
@@ -3105,7 +4099,14 @@
    "instability": 0.25,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 90.9
+   "coverage": 90.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.flow_diagnosis"
+    ]
+   ]
   },
   {
    "module": "core.flow_hourly",
@@ -3126,7 +4127,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.3
+   "coverage": 94.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.flow_hourly"
+    ]
+   ]
   },
   {
    "module": "core.flow_rate",
@@ -3147,7 +4155,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.0
+   "coverage": 94.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.flow_rate"
+    ]
+   ]
   },
   {
    "module": "core.flow_response",
@@ -3168,7 +4183,14 @@
    "instability": 0.6,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 96.7
+   "coverage": 96.7,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.flow_response"
+    ]
+   ]
   },
   {
    "module": "core.generation_switch",
@@ -3189,7 +4211,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.generation_switch"
+    ]
+   ]
   },
   {
    "module": "core.handover",
@@ -3210,7 +4239,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 93.4
+   "coverage": 93.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.handover"
+    ]
+   ]
   },
   {
    "module": "core.held_out",
@@ -3231,7 +4267,14 @@
    "instability": null,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.held_out"
+    ]
+   ]
   },
   {
    "module": "core.hub_checks",
@@ -3252,7 +4295,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 92.5
+   "coverage": 92.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.hub_checks"
+    ]
+   ]
   },
   {
    "module": "core.hub_upgrade",
@@ -3273,7 +4323,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 97.5
+   "coverage": 97.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.hub_upgrade"
+    ]
+   ]
   },
   {
    "module": "core.issue_diagnosis",
@@ -3294,7 +4351,14 @@
    "instability": 0.75,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 96.0
+   "coverage": 96.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.issue_diagnosis"
+    ]
+   ]
   },
   {
    "module": "core.iteration",
@@ -3315,7 +4379,14 @@
    "instability": null,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 98.5
+   "coverage": 98.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.iteration"
+    ]
+   ]
   },
   {
    "module": "core.iteration_close",
@@ -3336,7 +4407,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 91.4
+   "coverage": 91.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.iteration_close"
+    ]
+   ]
   },
   {
    "module": "core.iteration_report",
@@ -3357,7 +4435,14 @@
    "instability": 1.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 97.1
+   "coverage": 97.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.iteration_report"
+    ]
+   ]
   },
   {
    "module": "core.junit_results",
@@ -3378,7 +4463,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 93.3
+   "coverage": 93.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.junit_results"
+    ]
+   ]
   },
   {
    "module": "core.keep",
@@ -3399,7 +4491,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 82.7
+   "coverage": 82.7,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.keep"
+    ]
+   ]
   },
   {
    "module": "core.labels",
@@ -3420,7 +4519,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 97.3
+   "coverage": 97.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.labels"
+    ]
+   ]
   },
   {
    "module": "core.lead_session",
@@ -3441,7 +4547,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 86.6
+   "coverage": 86.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.lead_session"
+    ]
+   ]
   },
   {
    "module": "core.left_out",
@@ -3462,7 +4575,14 @@
    "instability": null,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.left_out"
+    ]
+   ]
   },
   {
    "module": "core.lifecycle",
@@ -3483,7 +4603,14 @@
    "instability": 0.29,
    "upward_imports": 1,
    "in_cycle": false,
-   "coverage": 93.0
+   "coverage": 93.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.lifecycle"
+    ]
+   ]
   },
   {
    "module": "core.limits",
@@ -3504,7 +4631,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 98.0
+   "coverage": 98.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.limits"
+    ]
+   ]
   },
   {
    "module": "core.live_sessions",
@@ -3525,7 +4659,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 90.6
+   "coverage": 90.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.live_sessions"
+    ]
+   ]
   },
   {
    "module": "core.log",
@@ -3546,7 +4687,17 @@
    "instability": 0.14,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 86.7
+   "coverage": 86.7,
+   "parts": 1,
+   "stated": false,
+   "part_files": [
+    [
+     "loop_log",
+     "schema",
+     "store",
+     "usage"
+    ]
+   ]
   },
   {
    "module": "core.log_catalogue",
@@ -3567,7 +4718,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.log_catalogue"
+    ]
+   ]
   },
   {
    "module": "core.log_copy",
@@ -3588,7 +4746,14 @@
    "instability": 0.33,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 89.5
+   "coverage": 89.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.log_copy"
+    ]
+   ]
   },
   {
    "module": "core.log_view",
@@ -3609,7 +4774,14 @@
    "instability": 0.25,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 92.8
+   "coverage": 92.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.log_view"
+    ]
+   ]
   },
   {
    "module": "core.loop_cycle",
@@ -3630,7 +4802,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 98.5
+   "coverage": 98.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.loop_cycle"
+    ]
+   ]
   },
   {
    "module": "core.loop_handover",
@@ -3651,7 +4830,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 89.6
+   "coverage": 89.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.loop_handover"
+    ]
+   ]
   },
   {
    "module": "core.loop_lock",
@@ -3672,7 +4858,14 @@
    "instability": 0.33,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 85.6
+   "coverage": 85.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.loop_lock"
+    ]
+   ]
   },
   {
    "module": "core.main_watch",
@@ -3693,7 +4886,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 95.2
+   "coverage": 95.2,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.main_watch"
+    ]
+   ]
   },
   {
    "module": "core.main_watch_step",
@@ -3714,7 +4914,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.main_watch_step"
+    ]
+   ]
   },
   {
    "module": "core.maintainers",
@@ -3735,7 +4942,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 93.5
+   "coverage": 93.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.maintainers"
+    ]
+   ]
   },
   {
    "module": "core.manifest",
@@ -3756,7 +4970,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 80.7
+   "coverage": 80.7,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.manifest"
+    ]
+   ]
   },
   {
    "module": "core.merge",
@@ -3777,7 +4998,14 @@
    "instability": 0.73,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 84.1
+   "coverage": 84.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.merge"
+    ]
+   ]
   },
   {
    "module": "core.merge_pass",
@@ -3798,7 +5026,14 @@
    "instability": 0.25,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 89.0
+   "coverage": 89.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.merge_pass"
+    ]
+   ]
   },
   {
    "module": "core.merge_service",
@@ -3819,7 +5054,14 @@
    "instability": 0.75,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 98.0
+   "coverage": 98.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.merge_service"
+    ]
+   ]
   },
   {
    "module": "core.message_channel",
@@ -3840,7 +5082,14 @@
    "instability": 0.33,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 96.6
+   "coverage": 96.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.message_channel"
+    ]
+   ]
   },
   {
    "module": "core.model_failures",
@@ -3861,7 +5110,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 97.0
+   "coverage": 97.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.model_failures"
+    ]
+   ]
   },
   {
    "module": "core.module_experts",
@@ -3882,7 +5138,14 @@
    "instability": 1.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.module_experts"
+    ]
+   ]
   },
   {
    "module": "core.module_learning",
@@ -3903,7 +5166,14 @@
    "instability": null,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 96.1
+   "coverage": 96.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.module_learning"
+    ]
+   ]
   },
   {
    "module": "core.module_scope",
@@ -3924,7 +5194,14 @@
    "instability": 0.4,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 98.6
+   "coverage": 98.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.module_scope"
+    ]
+   ]
   },
   {
    "module": "core.node_lease",
@@ -3945,7 +5222,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 78.6
+   "coverage": 78.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.node_lease"
+    ]
+   ]
   },
   {
    "module": "core.node_status",
@@ -3966,7 +5250,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.node_status"
+    ]
+   ]
   },
   {
    "module": "core.nodes",
@@ -3987,7 +5278,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.6
+   "coverage": 94.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.nodes"
+    ]
+   ]
   },
   {
    "module": "core.parallel",
@@ -4008,7 +5306,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.parallel"
+    ]
+   ]
   },
   {
    "module": "core.partial_end",
@@ -4029,7 +5334,14 @@
    "instability": null,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.partial_end"
+    ]
+   ]
   },
   {
    "module": "core.pr_risk",
@@ -4050,7 +5362,14 @@
    "instability": 0.4,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 89.5
+   "coverage": 89.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.pr_risk"
+    ]
+   ]
   },
   {
    "module": "core.processes",
@@ -4071,7 +5390,14 @@
    "instability": 0.33,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 79.4
+   "coverage": 79.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.processes"
+    ]
+   ]
   },
   {
    "module": "core.proposals",
@@ -4092,7 +5418,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 97.9
+   "coverage": 97.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.proposals"
+    ]
+   ]
   },
   {
    "module": "core.protected_paths",
@@ -4113,7 +5446,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 97.3
+   "coverage": 97.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.protected_paths"
+    ]
+   ]
   },
   {
    "module": "core.pull_request",
@@ -4134,7 +5474,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 62.2
+   "coverage": 62.2,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.pull_request"
+    ]
+   ]
   },
   {
    "module": "core.queue_insight",
@@ -4155,7 +5502,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 69.6
+   "coverage": 69.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.queue_insight"
+    ]
+   ]
   },
   {
    "module": "core.ready_on_ci",
@@ -4176,7 +5530,14 @@
    "instability": 0.33,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 95.1
+   "coverage": 95.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.ready_on_ci"
+    ]
+   ]
   },
   {
    "module": "core.ready_on_ci_round",
@@ -4197,7 +5558,14 @@
    "instability": 0.56,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 97.8
+   "coverage": 97.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.ready_on_ci_round"
+    ]
+   ]
   },
   {
    "module": "core.ready_pr_guard",
@@ -4218,7 +5586,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 93.3
+   "coverage": 93.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.ready_pr_guard"
+    ]
+   ]
   },
   {
    "module": "core.rebase_handback",
@@ -4239,7 +5614,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 92.6
+   "coverage": 92.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.rebase_handback"
+    ]
+   ]
   },
   {
    "module": "core.reconcile",
@@ -4260,7 +5642,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.reconcile"
+    ]
+   ]
   },
   {
    "module": "core.record",
@@ -4281,7 +5670,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 91.6
+   "coverage": 91.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.record"
+    ]
+   ]
   },
   {
    "module": "core.red_pr_sweep",
@@ -4302,7 +5698,14 @@
    "instability": 0.4,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 92.7
+   "coverage": 92.7,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.red_pr_sweep"
+    ]
+   ]
   },
   {
    "module": "core.refactor_evidence",
@@ -4323,7 +5726,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.refactor_evidence"
+    ]
+   ]
   },
   {
    "module": "core.released_split",
@@ -4344,7 +5754,14 @@
    "instability": 0.33,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.released_split"
+    ]
+   ]
   },
   {
    "module": "core.report",
@@ -4365,7 +5782,14 @@
    "instability": 0.6,
    "upward_imports": 0,
    "in_cycle": true,
-   "coverage": 73.8
+   "coverage": 73.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.report"
+    ]
+   ]
   },
   {
    "module": "core.report_text",
@@ -4386,7 +5810,14 @@
    "instability": 0.25,
    "upward_imports": 0,
    "in_cycle": true,
-   "coverage": 94.3
+   "coverage": 94.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.report_text"
+    ]
+   ]
   },
   {
    "module": "core.restart_handoff",
@@ -4407,7 +5838,14 @@
    "instability": 0.33,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 93.8
+   "coverage": 93.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.restart_handoff"
+    ]
+   ]
   },
   {
    "module": "core.retry_failures",
@@ -4428,7 +5866,14 @@
    "instability": 0.6,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 98.0
+   "coverage": 98.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.retry_failures"
+    ]
+   ]
   },
   {
    "module": "core.review_facts",
@@ -4449,7 +5894,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.review_facts"
+    ]
+   ]
   },
   {
    "module": "core.review_retry",
@@ -4470,7 +5922,14 @@
    "instability": 0.2,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 97.0
+   "coverage": 97.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.review_retry"
+    ]
+   ]
   },
   {
    "module": "core.risk",
@@ -4491,7 +5950,14 @@
    "instability": 0.33,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.risk"
+    ]
+   ]
   },
   {
    "module": "core.runner",
@@ -4512,7 +5978,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 97.5
+   "coverage": 97.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.runner"
+    ]
+   ]
   },
   {
    "module": "core.scenario",
@@ -4533,7 +6006,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 89.0
+   "coverage": 89.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.scenario"
+    ]
+   ]
   },
   {
    "module": "core.scenario_run",
@@ -4554,7 +6034,14 @@
    "instability": 0.33,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.scenario_run"
+    ]
+   ]
   },
   {
    "module": "core.scheduler",
@@ -4575,7 +6062,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.scheduler"
+    ]
+   ]
   },
   {
    "module": "core.scorecard",
@@ -4596,7 +6090,14 @@
    "instability": 1.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.3
+   "coverage": 94.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.scorecard"
+    ]
+   ]
   },
   {
    "module": "core.session_registry",
@@ -4617,7 +6118,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.session_registry"
+    ]
+   ]
   },
   {
    "module": "core.show",
@@ -4638,7 +6146,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 89.4
+   "coverage": 89.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.show"
+    ]
+   ]
   },
   {
    "module": "core.slice_merge",
@@ -4659,7 +6174,14 @@
    "instability": 1.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 95.8
+   "coverage": 95.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.slice_merge"
+    ]
+   ]
   },
   {
    "module": "core.slice_parser",
@@ -4680,7 +6202,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 95.3
+   "coverage": 95.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.slice_parser"
+    ]
+   ]
   },
   {
    "module": "core.slicing",
@@ -4701,7 +6230,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 91.2
+   "coverage": 91.2,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.slicing"
+    ]
+   ]
   },
   {
    "module": "core.snapshot",
@@ -4722,7 +6258,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 96.5
+   "coverage": 96.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.snapshot"
+    ]
+   ]
   },
   {
    "module": "core.spec_surface",
@@ -4743,7 +6286,14 @@
    "instability": null,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.spec_surface"
+    ]
+   ]
   },
   {
    "module": "core.split",
@@ -4764,7 +6314,15 @@
    "instability": 0.45,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 91.4
+   "coverage": 91.4,
+   "parts": 1,
+   "stated": false,
+   "part_files": [
+    [
+     "proposal",
+     "render"
+    ]
+   ]
   },
   {
    "module": "core.split_evidence",
@@ -4785,7 +6343,14 @@
    "instability": 0.8,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 92.3
+   "coverage": 92.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.split_evidence"
+    ]
+   ]
   },
   {
    "module": "core.stale_review",
@@ -4806,7 +6371,14 @@
    "instability": 0.33,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 86.1
+   "coverage": 86.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.stale_review"
+    ]
+   ]
   },
   {
    "module": "core.startup",
@@ -4827,7 +6399,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 96.8
+   "coverage": 96.8,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.startup"
+    ]
+   ]
   },
   {
    "module": "core.step_ins",
@@ -4848,7 +6427,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.4
+   "coverage": 94.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.step_ins"
+    ]
+   ]
   },
   {
    "module": "core.task_set",
@@ -4869,7 +6455,14 @@
    "instability": 1.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 94.6
+   "coverage": 94.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.task_set"
+    ]
+   ]
   },
   {
    "module": "core.test_planner",
@@ -4890,7 +6483,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 98.4
+   "coverage": 98.4,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.test_planner"
+    ]
+   ]
   },
   {
    "module": "core.tmux_ending",
@@ -4911,7 +6511,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 95.7
+   "coverage": 95.7,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.tmux_ending"
+    ]
+   ]
   },
   {
    "module": "core.tmux_sessions",
@@ -4932,7 +6539,14 @@
    "instability": 0.14,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 86.3
+   "coverage": 86.3,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.tmux_sessions"
+    ]
+   ]
   },
   {
    "module": "core.tmux_views",
@@ -4953,7 +6567,14 @@
    "instability": 0.5,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 89.2
+   "coverage": 89.2,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.tmux_views"
+    ]
+   ]
   },
   {
    "module": "core.tolerance",
@@ -4974,7 +6595,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.tolerance"
+    ]
+   ]
   },
   {
    "module": "core.unpicked_reason",
@@ -4995,7 +6623,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.unpicked_reason"
+    ]
+   ]
   },
   {
    "module": "core.verdicts",
@@ -5016,7 +6651,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 96.6
+   "coverage": 96.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.verdicts"
+    ]
+   ]
   },
   {
    "module": "core.version",
@@ -5037,7 +6679,14 @@
    "instability": null,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.version"
+    ]
+   ]
   },
   {
    "module": "core.work_view",
@@ -5058,7 +6707,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 88.5
+   "coverage": 88.5,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.work_view"
+    ]
+   ]
   },
   {
    "module": "core.workspace_prepare",
@@ -5079,7 +6735,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.workspace_prepare"
+    ]
+   ]
   },
   {
    "module": "core.workspace_prune",
@@ -5100,7 +6763,14 @@
    "instability": 1.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 92.0
+   "coverage": 92.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "core.workspace_prune"
+    ]
+   ]
   },
   {
    "module": "follow",
@@ -5121,7 +6791,22 @@
    "instability": 0.53,
    "upward_imports": 2,
    "in_cycle": false,
-   "coverage": 80.4
+   "coverage": 80.4,
+   "parts": 3,
+   "stated": false,
+   "part_files": [
+    [
+     "steps",
+     "trace",
+     "watch"
+    ],
+    [
+     "needs"
+    ],
+    [
+     "trace_tail"
+    ]
+   ]
   },
   {
    "module": "gateway",
@@ -5142,7 +6827,52 @@
    "instability": 0.48,
    "upward_imports": 15,
    "in_cycle": true,
-   "coverage": 71.5
+   "coverage": 71.5,
+   "parts": 8,
+   "stated": false,
+   "part_files": [
+    [
+     "board_dir",
+     "clock",
+     "conflict_hunks",
+     "engine_script",
+     "github",
+     "github_ci",
+     "github_ci_checks",
+     "github_dir",
+     "github_main_watch",
+     "github_milestone",
+     "github_pr_diff",
+     "github_sent_back",
+     "local",
+     "migration",
+     "pr_ready",
+     "pr_shots",
+     "redmine"
+    ],
+    [
+     "protocol",
+     "service"
+    ],
+    [
+     "a2a"
+    ],
+    [
+     "dependency_reads"
+    ],
+    [
+     "github_ci_handback"
+    ],
+    [
+     "scenario_board"
+    ],
+    [
+     "scenario_watch"
+    ],
+    [
+     "ssh_host"
+    ]
+   ]
   },
   {
    "module": "gh_auth",
@@ -5163,7 +6893,14 @@
    "instability": 0.22,
    "upward_imports": 2,
    "in_cycle": true,
-   "coverage": 90.7
+   "coverage": 90.7,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "gh_auth"
+    ]
+   ]
   },
   {
    "module": "hub_facts",
@@ -5184,7 +6921,14 @@
    "instability": 0.5,
    "upward_imports": 3,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "hub_facts"
+    ]
+   ]
   },
   {
    "module": "hub_init",
@@ -5205,7 +6949,14 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "hub_init"
+    ]
+   ]
   },
   {
    "module": "hub_log",
@@ -5226,7 +6977,14 @@
    "instability": 0.6,
    "upward_imports": 2,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "hub_log"
+    ]
+   ]
   },
   {
    "module": "hub_repo",
@@ -5247,7 +7005,14 @@
    "instability": 0.08,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 100.0
+   "coverage": 100.0,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "hub_repo"
+    ]
+   ]
   },
   {
    "module": "identity",
@@ -5268,7 +7033,14 @@
    "instability": 0.14,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 90.2
+   "coverage": 90.2,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "identity"
+    ]
+   ]
   },
   {
    "module": "issued_tokens",
@@ -5289,7 +7061,14 @@
    "instability": 0.2,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 97.1
+   "coverage": 97.1,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "issued_tokens"
+    ]
+   ]
   },
   {
    "module": "knowledge",
@@ -5310,7 +7089,14 @@
    "instability": 0.33,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 72.3
+   "coverage": 72.3,
+   "parts": 1,
+   "stated": false,
+   "part_files": [
+    [
+     "memory"
+    ]
+   ]
   },
   {
    "module": "loop_control",
@@ -5331,7 +7117,14 @@
    "instability": 0.45,
    "upward_imports": 1,
    "in_cycle": false,
-   "coverage": 83.7
+   "coverage": 83.7,
+   "parts": 1,
+   "stated": false,
+   "part_files": [
+    [
+     "restart"
+    ]
+   ]
   },
   {
    "module": "mcp",
@@ -5352,7 +7145,19 @@
    "instability": 0.75,
    "upward_imports": 0,
    "in_cycle": true,
-   "coverage": 90.9
+   "coverage": 90.9,
+   "parts": 1,
+   "stated": false,
+   "part_files": [
+    [
+     "acts",
+     "identity",
+     "registry",
+     "server",
+     "service",
+     "views"
+    ]
+   ]
   },
   {
    "module": "policy",
@@ -5373,7 +7178,17 @@
    "instability": 0.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 93.4
+   "coverage": 93.4,
+   "parts": 2,
+   "stated": false,
+   "part_files": [
+    [
+     "engine"
+    ],
+    [
+     "owner_only"
+    ]
+   ]
   },
   {
    "module": "profile",
@@ -5394,7 +7209,14 @@
    "instability": 0.25,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 93.6
+   "coverage": 93.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "profile"
+    ]
+   ]
   },
   {
    "module": "providers",
@@ -5415,7 +7237,37 @@
    "instability": 0.25,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 88.5
+   "coverage": 88.5,
+   "parts": 6,
+   "stated": false,
+   "part_files": [
+    [
+     "attestation",
+     "attestation.amd",
+     "attestation.common",
+     "attestation.intel_tdx",
+     "attestation.nvidia"
+    ],
+    [
+     "contracts",
+     "execution",
+     "jobs",
+     "sandbox_io"
+    ],
+    [
+     "trajrl",
+     "trajrl.pinned"
+    ],
+    [
+     "decentralized"
+    ],
+    [
+     "spend"
+    ],
+    [
+     "worker_pool"
+    ]
+   ]
   },
   {
    "module": "reconcilers",
@@ -5436,7 +7288,14 @@
    "instability": 0.67,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 96.6
+   "coverage": 96.6,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "reconcilers"
+    ]
+   ]
   },
   {
    "module": "rest",
@@ -5457,7 +7316,17 @@
    "instability": 0.8,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 92.3
+   "coverage": 92.3,
+   "parts": 2,
+   "stated": false,
+   "part_files": [
+    [
+     "service"
+    ],
+    [
+     "socket_server"
+    ]
+   ]
   },
   {
    "module": "runtime",
@@ -5478,7 +7347,17 @@
    "instability": 0.33,
    "upward_imports": 2,
    "in_cycle": false,
-   "coverage": 93.9
+   "coverage": 93.9,
+   "parts": 2,
+   "stated": false,
+   "part_files": [
+    [
+     "capacity"
+    ],
+    [
+     "podman"
+    ]
+   ]
   },
   {
    "module": "service",
@@ -5499,7 +7378,14 @@
    "instability": 0.48,
    "upward_imports": 3,
    "in_cycle": true,
-   "coverage": 71.9
+   "coverage": 71.9,
+   "parts": 1,
+   "stated": true,
+   "part_files": [
+    [
+     "service"
+    ]
+   ]
   },
   {
    "module": "settings",
@@ -5520,7 +7406,14 @@
    "instability": 0.11,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 91.2
+   "coverage": 91.2,
+   "parts": 1,
+   "stated": false,
+   "part_files": [
+    [
+     "settings"
+    ]
+   ]
   },
   {
    "module": "state",
@@ -5541,7 +7434,34 @@
    "instability": 0.02,
    "upward_imports": 1,
    "in_cycle": false,
-   "coverage": 64.8
+   "coverage": 64.8,
+   "parts": 6,
+   "stated": false,
+   "part_files": [
+    [
+     "log_exporter",
+     "models",
+     "pg_graph",
+     "pg_migrations",
+     "pg_store"
+    ],
+    [
+     "forms",
+     "generations"
+    ],
+    [
+     "backup"
+    ],
+    [
+     "messages"
+    ],
+    [
+     "operation_journal"
+    ],
+    [
+     "store"
+    ]
+   ]
   },
   {
    "module": "tui",
@@ -5562,7 +7482,33 @@
    "instability": 0.82,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 83.8
+   "coverage": 83.8,
+   "parts": 1,
+   "stated": false,
+   "part_files": [
+    [
+     "app",
+     "board_order",
+     "command",
+     "detail",
+     "dialogs",
+     "health",
+     "keybar",
+     "model",
+     "real_events",
+     "real_world",
+     "screens",
+     "sections",
+     "shots",
+     "stats",
+     "stats_bottleneck",
+     "stats_charts",
+     "stats_series",
+     "top",
+     "widgets",
+     "world"
+    ]
+   ]
   },
   {
    "module": "voice",
@@ -5583,7 +7529,24 @@
    "instability": 1.0,
    "upward_imports": 0,
    "in_cycle": false,
-   "coverage": 74.3
+   "coverage": 74.3,
+   "parts": 1,
+   "stated": false,
+   "part_files": [
+    [
+     "codes",
+     "instruction",
+     "look",
+     "news",
+     "plugin",
+     "say",
+     "say.common",
+     "say.delivery",
+     "say.status",
+     "say.steer",
+     "steer"
+    ]
+   ]
   }
  ],
  "upward": [

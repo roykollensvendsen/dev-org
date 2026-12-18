@@ -190,6 +190,64 @@ def sccs(graph: dict[str, set[str]]) -> list[list[str]]:
     return out
 
 
+def responsibility(paths: list[Path]) -> dict[str, dict]:
+    """How many jobs each module seems to do, and whether it says which one (MOD-R1).
+
+    A module should have one responsibility, stated in one sentence in the
+    ``AGENTS.md`` of its folder. The sentence is looked for as a line starting
+    "Responsibility". The measure of the job count is the module's files grouped by
+    the imports between them, lazy ones too: files that never reach each other,
+    directly or through a third file of the module, form separate parts, and a
+    module of two or more parts most likely does two or more jobs. The package's
+    own ``__init__.py`` is left out, since it gathers the parts without joining them.
+    A module that is a single file has no folder: its opening docstring states its job.
+    """
+    by_mod: dict[str, list[tuple[str, Path]]] = defaultdict(list)
+    for path in paths:
+        rel = path.relative_to(SRC)
+        dotted = "dev_org." + ".".join(rel.with_suffix("").parts).removesuffix(".__init__")
+        by_mod[module_of(rel)].append((dotted, path))
+    out: dict[str, dict] = {}
+    for mod, members in by_mod.items():
+        top = "dev_org." + mod
+        names = [n for n, _ in members if n != top] or [n for n, _ in members]
+        parent = {n: n for n in names}
+
+        def find(x: str) -> str:
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        for name, path in members:
+            if name not in parent:
+                continue
+            rel = path.relative_to(SRC)
+            for target, _top in imports(path, rel):
+                hit = max((n for n in names if target == n or target.startswith(n + ".")), key=len, default=None)
+                if hit and hit != name:
+                    parent[find(hit)] = find(name)
+        groups: dict[str, list[str]] = defaultdict(list)
+        for n in names:
+            groups[find(n)].append(n.removeprefix(top + ".").removeprefix("dev_org."))
+        folder = SRC / Path(*mod.split("."))
+        agents = folder / "AGENTS.md"
+        if folder.is_dir():
+            stated = agents.is_file() and any(
+                line.lstrip("#*- ").lower().startswith("responsibility") for line in agents.read_text().splitlines())
+        else:
+            # A module that is one file states its job in the file's opening docstring.
+            stated = bool(ast.get_docstring(ast.parse(folder.with_suffix(".py").read_text())))
+        out[mod] = {"parts": len(groups), "stated": stated,
+                    "part_files": sorted((sorted(g) for g in groups.values()), key=len, reverse=True)}
+    return out
+
+
+def one_job_share(rows: list[dict]) -> float:
+    """The share of modules that do one job and say which: one part and a stated sentence."""
+    return 100 * sum(r["parts"] == 1 and r["stated"] for r in rows) / max(len(rows), 1)
+
+
 def grade(value: float, cuts: tuple[float, float, float, float], higher_better: bool = False) -> str:
     for letter, cut in zip("ABCD", cuts):
         if (value >= cut) if higher_better else (value <= cut):
@@ -338,6 +396,7 @@ def main() -> None:
         tot = m["stmts"] + m["branches"]
         return round(100 * (m["covered"] + m["branches_cov"]) / tot, 1) if tot and m["cov_files"] else None
 
+    resp = responsibility(paths)
     modules = []
     for name, m in sorted(mods.items()):
         ce, ca = len(fan_out[name]), len(fan_in[name])
@@ -350,6 +409,7 @@ def main() -> None:
             "fan_in": ca, "fan_out": ce, "instability": round(ce / (ca + ce), 2) if ca + ce else None,
             "upward_imports": sum(u["imports"] for u in upward if u["from"] == name),
             "in_cycle": name in in_cycle, "coverage": cov_pct(m),
+            "parts": resp[name]["parts"], "stated": resp[name]["stated"], "part_files": resp[name]["part_files"],
         })
 
     layers = []
@@ -371,6 +431,7 @@ def main() -> None:
             "coupling": grade(ups + cyc, (0, 2, 5, 10)),
             "coverage": grade(cv, (90, 80, 70, 60), higher_better=True) if cv is not None else None,
             "size": grade(100 * big / max(lines, 1), (0, 10, 25, 50)),
+            "responsibility": grade(one_job_share(rows), (95, 85, 70, 50), higher_better=True),
         }
         letters = [v for v in g.values() if v]
         overall = "ABCDE"[min(4, int(statistics.mean("ABCDE".index(v) for v in letters) + 0.5))]
@@ -381,6 +442,8 @@ def main() -> None:
             "functions_over_80": sum(m["long"] for m in ms), "files_over_800": sum(m["big_files"] for m in ms),
             "lines_in_big_files": big, "noqa": sum(m["noqa"] for m in ms), "upward_imports": ups,
             "modules_in_cycles": cyc, "coverage": cv, "grades": g, "grade": overall,
+            "one_job": sum(r["parts"] == 1 and r["stated"] for r in rows),
+            "many_parts": sum(r["parts"] > 1 for r in rows), "stated": sum(r["stated"] for r in rows),
         })
 
     allcc = [f["cc"] for f in funcs]
@@ -395,6 +458,7 @@ def main() -> None:
         "coupling": grade(sum(u["imports"] for u in upward) + len(in_cycle), (0, 2, 5, 10)),
         "coverage": grade(totcov, (90, 80, 70, 60), higher_better=True) if totcov is not None else None,
         "size": grade(100 * sum(f["lines"] for f in big_files) / total_lines, (0, 10, 25, 50)),
+        "responsibility": grade(one_job_share(modules), (95, 85, 70, 50), higher_better=True),
     }
     letters = [v for v in sys_grades.values() if v]
     result = {
@@ -407,7 +471,7 @@ def main() -> None:
             "modules": "a top-level package or file of src/dev_org; inside core and commands, each file or folder",
             "layers": "rank order state/support 0, policy/core-common 1, agents/gateway/machines 2, core 3, service 4, commands/tui/voice/api 5; an import to a higher rank is upward",
             "coverage": "coverage.py line+branch over tests/ and src/dev_org/tui/tests" if cov is not None else "not measured",
-            "grades": "complexity: share of functions over 10 (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); overall: mean of the letters, a half rounded toward worse",
+            "grades": "complexity: share of functions over 10 (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); responsibility: share of modules with one part and a stated responsibility (A>=95%,B>=85,C>=70,D>=50,E); overall: mean of the letters, a half rounded toward worse",
         },
         "system": {
             "files": len(files), "lines": total_lines, "modules": len(modules), "functions": len(allcc),
@@ -419,6 +483,8 @@ def main() -> None:
             "module_cycles_all_imports": cycles_all, "module_cycles_top_level": cycles_top,
             "file_cycles_top_level": file_cycles,
             "upward_imports": sum(u["imports"] for u in upward), "upward_edges": len(upward),
+            "one_job": sum(m["parts"] == 1 and m["stated"] for m in modules),
+            "many_parts": sum(m["parts"] > 1 for m in modules), "stated": sum(m["stated"] for m in modules),
             "enforced_rule_breaks": rule_breaks,
             "grades": sys_grades,
             "grade": "ABCDE"[min(4, int(statistics.mean("ABCDE".index(v) for v in letters) + 0.5))],
