@@ -5,4 +5,6 @@
   operator's open asks from the log's events.
 - :mod:`dev_org.core.views.needs` builds the facts, the needs-you rows and
   the next row of one delivery's tmux window.
+- :mod:`dev_org.core.views.text` holds the text and clock rules the tmux
+  window's parts share.
 """
