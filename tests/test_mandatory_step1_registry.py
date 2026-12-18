@@ -131,6 +131,12 @@ STEP1_EVIDENCE: dict[str, str] = {
         "tests/test_board_loop.py::test_the_loop_records_choices_and_results_as_events "
         "(one process, two cycles; events on the timeline)"
     ),
+    "A86": (
+        "tests/test_backlog_refill.py::test_colliding_slices_are_passed_over_for_the_next + "
+        "tests/test_backlog_refill.py::test_refill_fills_to_twice_the_lanes_and_no_further + "
+        "tests/test_backlog_refill.py::test_each_refill_writes_one_event_naming_filed_and_passed_over "
+        "(non-overlapping part filed first; stock refilled to target; pass-over recorded)"
+    ),
 }
 
 #: Evidence per step-2 test (issue #12 qualifies the second engine, issue
