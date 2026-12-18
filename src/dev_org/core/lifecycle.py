@@ -196,7 +196,8 @@ def criterion_evidence(  # noqa: PLR0913 - each flag is one read the caller alre
     stands in the results, and ``test_changed`` says the branch changed a
     line inside it. The line shows the test's name, the part after ``::``.
     A test the branch left alone that still passed in the local run stands
-    on main already and proves its criterion; one the run did not find is
+    on main already and proves its criterion, and its line says the branch
+    did not change it (issue #1603); one the run did not find is
     "not found" (t-GH-1290), unless the branch changes it: then the local
     run skipped it without a trace, and CI decides (issue #1589).
 
@@ -227,7 +228,7 @@ def criterion_evidence(  # noqa: PLR0913 - each flag is one read the caller alre
     elif not local_checks_passed:
         line = f"Claimed: `{shown}` passed; the checks did not."
     elif not test_changed:
-        line = f"Checked: `{shown}` passed (already on main)."
+        line = f"Checked: `{shown}` passed; this branch did not change it."
     else:
         line = f"Checked: `{shown}` passed."
     return CriterionEvidence(n=n, text=text, evidence=line)
