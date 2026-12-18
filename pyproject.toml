@@ -91,7 +91,7 @@ allowed-confusables = ["›"]
 "src/dev_org/agents/acp_adapter.py" = ["ANN", "PLR0913", "PLR0917", "S108"]
 # GitHub's REST API returns dynamically shaped JSON; the internal raw call
 # helper returns Any by design and shapes the data at the contract edge.
-"src/dev_org/gateway/github.py" = ["ANN401"]
+"src/dev_org/gateway/github/client.py" = ["ANN401"]
 # Command modules are thin adapters over the use cases in dev_org.service;
 # the underscore names are the historical CLI helper surface, kept stable
 # for the tests and callers that patch them (t-GH-267). Their error messages
