@@ -41,9 +41,9 @@ from dev_org.core.merge import (
     MergePolicy,
     MergeService,
     PullRequest,
-    _conflict_facts,
     classify_conflict,
 )
+from dev_org.core.merge.conflicts import _conflict_facts
 from dev_org.gateway.github import GitHubAdapter, rebase_taking_main
 
 #: A branch only dev-org's own record opens (delivery_branch's pattern).
