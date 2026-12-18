@@ -1,0 +1,146 @@
+"""The quality profile: layers, module depth, limits and grade cuts (ADR-DEV-040, issue #1686).
+
+dev-org ships one profile, "clean", with the values the approved Quality tab
+demo used. A project overrides any of them in a ``[quality]`` table of its own
+settings file, ``.devorg/quality.toml`` in the checkout, without changing code.
+A profile with no layers, or whose layers name none of the measured modules,
+lets the levels be worked out from the import graph instead.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+#: The project's quality settings, relative to the checkout's root.
+SETTINGS_FILE = ".devorg/quality.toml"
+
+_CLEAN_MEMBERS = {
+    "state": "state",
+    "policy": "policy",
+    "agents": "agents",
+    "gateway": "gateway",
+    "providers": "machines",
+    "runtime": "machines",
+    "core": "core",
+    "service": "service",
+    "settings": "service",
+    "follow": "service",
+    "loop_control": "service",
+    "reconcilers": "service",
+    "commands": "commands",
+    "cli": "commands",
+    "cli_shell": "commands",
+    "cli_view": "commands",
+    "completion": "commands",
+    "tui": "tui",
+    "voice": "voice",
+    "rest": "api",
+    "mcp": "api",
+} | {
+    f"core.{name}": "core-common"
+    for name in (
+        "labels",
+        "branches",
+        "board",
+        "board_states",
+        "lifecycle",
+        "slice_parser",
+        "verdicts",
+        "record",
+    )
+}
+_CLEAN_RANKS = {
+    "state": 0,
+    "support": 0,
+    "policy": 1,
+    "core-common": 1,
+    "agents": 2,
+    "gateway": 2,
+    "machines": 2,
+    "core": 3,
+    "service": 4,
+    "commands": 5,
+    "tui": 5,
+    "voice": 5,
+    "api": 5,
+}
+_CLEAN_LIMITS = {"big_file": 800, "long_function": 80, "complex": 10}
+_CLEAN_CUTS = {
+    "complexity": (2.0, 4.0, 7.0, 12.0),
+    "coupling": (0.0, 2.0, 5.0, 10.0),
+    "coverage": (90.0, 80.0, 70.0, 60.0),
+    "size": (0.0, 10.0, 25.0, 50.0),
+}
+
+
+@dataclass(frozen=True)
+class Profile:
+    """Which layers exist, what a module is, and how each measure is graded.
+
+    ``members`` maps a module or its top folder to a layer; ``ranks`` orders
+    the layers (an import to a higher rank is upward). ``split`` names the
+    folders whose files or sub-folders each count as their own module.
+    """
+
+    name: str = "clean"
+    version: int = 1
+    members: dict[str, str] = field(default_factory=lambda: dict(_CLEAN_MEMBERS))
+    ranks: dict[str, int] = field(default_factory=lambda: dict(_CLEAN_RANKS))
+    default_layer: str = "support"
+    split: tuple[str, ...] = ("core", "commands")
+    limits: dict[str, int] = field(default_factory=lambda: dict(_CLEAN_LIMITS))
+    cuts: dict[str, tuple[float, ...]] = field(default_factory=lambda: dict(_CLEAN_CUTS))
+    overall: tuple[str, ...] = ("complexity", "coupling", "coverage", "size")
+
+    def has_layers(self) -> bool:
+        """True when the profile names any layer at all."""
+        return bool(self.ranks)
+
+    def layer_of(self, module: str) -> str:
+        """The layer the profile puts ``module`` in: its own entry, else its top folder's."""
+        if module in self.members:
+            return self.members[module]
+        return self.members.get(module.split(".", maxsplit=1)[0], self.default_layer)
+
+    def names_any(self, modules: set[str]) -> bool:
+        """True when a layer of the profile holds at least one of ``modules``."""
+        return any(self.layer_of(m) != self.default_layer for m in modules)
+
+
+CLEAN = Profile()
+
+
+def from_table(table: dict[str, Any], base: Profile = CLEAN) -> Profile:
+    """``base`` with the values of a ``[quality]`` settings table laid over it.
+
+    ``layers`` replaces the ranks (an empty table means "work them out from
+    the imports"); ``members`` replaces the module-to-layer map; ``limits``
+    and ``cuts`` override single entries; ``overall`` lists the graded
+    measures that make up the overall grade.
+    """
+    changes: dict[str, Any] = {k: table[k] for k in ("name", "version", "default_layer") if k in table}
+    changes |= {k: tuple(table[k]) for k in ("split", "overall") if k in table}
+    if "layers" in table:
+        changes["ranks"] = {str(k): int(v) for k, v in dict(table["layers"]).items()}
+        changes["members"] = {}
+    if "members" in table:
+        changes["members"] = {str(k): str(v) for k, v in dict(table["members"]).items()}
+    limits = {str(k): int(v) for k, v in dict(table.get("limits", {})).items()}
+    cuts = {str(k): tuple(float(c) for c in v) for k, v in dict(table.get("cuts", {})).items()}
+    return replace(base, **changes, limits=base.limits | limits, cuts=base.cuts | cuts)
+
+
+def load(checkout: Path) -> Profile:
+    """The profile of the project at ``checkout``: "clean" with the project's overrides."""
+    path = checkout / SETTINGS_FILE
+    if not path.is_file():
+        return CLEAN
+    with path.open("rb") as handle:
+        data = tomllib.load(handle)
+    table = data.get("quality", {})
+    return from_table(dict(table)) if isinstance(table, dict) else CLEAN
