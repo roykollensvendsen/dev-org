@@ -43,6 +43,7 @@ OSLO = ZoneInfo("Europe/Oslo")
 DATA = Path(os.environ.get("DEVORG_QUALITY_JSON", Path(__file__).with_name("quality-measured.json")))
 VIEWS = (
     ("summary", "Summary"),
+    ("hotspots", "Hotspots"),
     ("modules", "Modules"),
     ("complexity", "Complexity"),
     ("layers", "Layers & cycles"),
@@ -327,6 +328,58 @@ def summary_legend() -> Group:
                                    "from lower levels, and an import to a higher level is red"), ("big", "files over 800 lines"),
                          ("▸ ▾", "a closed or open layer; Enter folds its modules out or in")])
     return Group(grades, Text(""), words)
+
+
+def hotspots(d: dict) -> Grid:
+    """Where bad code meets busy code: each module's findings times its changes on main in
+    30 days, worst first, beside what the deliveries that touched it went through."""
+    before = d.get("hotspots_before", "")
+    when = f"{before[8:10]}.{before[5:7]}" if before else "then"
+    t = Grid("Where bad code meets busy code: findings × changes in 30 days, worst first", sort_on=None)
+    t.add_column("#", 3, right=True, order=None)
+    t.add_column("module", 20)
+    t.add_column("find", 5, right=True)
+    t.add_column("/kloc", 6, right=True)
+    t.add_column(when, 6, right=True, order=None)
+    t.add_column("chg", 4, right=True)
+    t.add_column("issues", 6, right=True)
+    t.add_column("tries", 7, right=True)
+    t.add_column("failed", 6, right=True)
+    t.add_column("confl", 5, right=True)
+    t.add_column("cleanup", 20, order=None)
+    for i, h in enumerate(d["hotspots"], 1):
+        dens = 1000 * h["findings"] / max(h.get("lines") or 1, 1)
+        old = (None if h.get("findings_before") is None or not h.get("lines_before")
+               else 1000 * h["findings_before"] / h["lines_before"])
+        if old is None:
+            then = Text("new", style="dim")
+        else:
+            arrow, style = ("↑", "red") if dens > old + 0.5 else ("↓", "green") if dens < old - 0.5 else ("=", "dim")
+            then = Text(f"{old:.1f}{arrow}", style=style)
+        tries, merged = h.get("attempts", 0), h.get("merged", 0)
+        failed, confl = h.get("failed", 0), h.get("conflicts", 0)
+        t.add_row(str(i), h["module"][:22],
+                  Text(str(h["findings"]), style="red" if h["findings"] >= 20 else "yellow"),
+                  Text(f"{dens:.1f}", style="red" if dens >= 6 else "yellow" if dens >= 3 else ""),
+                  then, str(h["changes"]), Text(str(h.get("issues", 0)), style="dim" if not h.get("issues") else ""),
+                  Text(f"{tries}/{merged}" if tries else "–", style="red" if tries and tries >= 4 * max(merged, 1) else "dim" if not tries else ""),
+                  Text(str(failed), style="red" if failed >= 10 else "yellow" if failed else "dim"),
+                  Text(str(confl), style="red" if confl >= 20 else "yellow" if confl else "dim"),
+                  Text(" ".join(f"#{n}" for n in h.get("cleanups", [])) or "–", style="cyan" if h.get("cleanups") else "dim"),
+                  key=h["module"])
+    return t
+
+
+def hotspots_note(d: dict) -> Text:
+    top = d["hotspots"][0] if d["hotspots"] else None
+    worst = max(d["hotspots"], key=lambda h: h.get("conflicts", 0) + h.get("failed", 0), default=None)
+    if not top:
+        return Text("No module has a finding.", style="dim")
+    parts = [f"Top: {top['module']}, {top['findings']} findings and {top['changes']} changes in 30 days."]
+    if worst:
+        parts.append(f"  Costliest to deliver: {worst['module']}, {worst.get('conflicts', 0)} conflicts and "
+                     f"{worst.get('failed', 0)} attempts without a ready PR on its files.")
+    return Text("\n".join(parts), style="dim")
 
 
 def complexity(d: dict) -> Grid:
@@ -635,6 +688,16 @@ COLUMN_HELP = {
 }
 #: The views without a table explain their parts here instead.
 VIEW_HELP = {
+    "hotspots": [("find", "the findings the grades count: functions too big, extra jobs, imports up, clear SDP breaks, a cycle, the zone of pain"),
+                 ("/kloc", "findings per 1,000 lines, so a module that grew is not worse for its size alone"),
+                 ("date", "findings per 1,000 lines on that day; ↓ better now, ↑ worse, = the same, new: the module did not exist"),
+                 ("chg", "commits on main that changed the module in 30 days"),
+                 ("issues", "issues whose deliveries touched the module in 30 days"),
+                 ("tries", "attempts / issues merged among them: many tries per merge means the code is hard to work in"),
+                 ("failed", "attempts that ended without a ready pull request"),
+                 ("confl", "conflicts the merge handed back on the module's files"),
+                 ("cleanup", "open cleanup issues for the module; the groomer files them in this order"),
+                 ("order", "findings × changes: bad code nobody touches costs little and comes last (Tornhill)")],
     "layers": [("level n", "a layer's place in the stack, 0 at the bottom; a layer may import only from lower levels"),
                ("1 … 13", "the columns: the layer with that number in the rows; a count is how many imports go\n"
                           "from the row's layer into it; green points down the layers, red up; · is the layer itself")],
@@ -1021,6 +1084,9 @@ class QualityDemo(App):
                 Text(str(m["noqa"]), style="dim" if not m["noqa"] else ""),
             )
         self.fill(grid)  # the '?' dialog explains every column
+
+    def _draw_hotspots(self, text: Static, text2: Static) -> None:
+        self.fill(hotspots(self.d), hotspots_note(self.d))
 
     def _draw_complexity(self, text: Static, text2: Static) -> None:
         self.fill(complexity(self.d), complexity_spread(self.d))

@@ -658,7 +658,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "_version",
@@ -705,7 +708,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "agents",
@@ -829,7 +835,16 @@
    "sdp_breaks": 1,
    "sdp_clear": 0,
    "too_big": 18,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 19,
+    "attempts": 18,
+    "merged": 2,
+    "conflicts": 0,
+    "failed": 14
+   },
+   "findings": 36,
+   "findings_before": 11
   },
   {
    "module": "cli",
@@ -880,7 +895,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 24,
+    "attempts": 7,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 3
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "cli_shell",
@@ -931,7 +955,16 @@
    "sdp_breaks": 1,
    "sdp_clear": 1,
    "too_big": 2,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 6,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 3,
+   "findings_before": null
   },
   {
    "module": "cli_view",
@@ -982,7 +1015,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 4,
+    "attempts": 4,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 2
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "commands.__init__",
@@ -1031,7 +1073,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "commands.answer",
@@ -1082,7 +1127,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "commands.api",
@@ -1129,7 +1183,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.approve",
@@ -1180,7 +1237,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 4,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.attach",
@@ -1227,7 +1293,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.audit",
@@ -1280,7 +1355,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "commands.backup",
@@ -1331,7 +1415,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 3,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.check",
@@ -1382,7 +1475,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 11,
+    "attempts": 3,
+    "merged": 2,
+    "conflicts": 0,
+    "failed": 1
+   },
+   "findings": 1,
+   "findings_before": 0
   },
   {
    "module": "commands.commands",
@@ -1429,7 +1531,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.compare",
@@ -1476,7 +1581,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 3,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "commands.completion",
@@ -1523,7 +1637,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "commands.cooperate",
@@ -1570,7 +1693,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "commands.deliver",
@@ -1621,7 +1753,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 8,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "commands.deploy",
@@ -1672,7 +1813,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.diagnose",
@@ -1723,7 +1867,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 1,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.doctor",
@@ -1774,7 +1927,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 2,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 15,
+    "attempts": 24,
+    "merged": 2,
+    "conflicts": 126,
+    "failed": 9
+   },
+   "findings": 2,
+   "findings_before": null
   },
   {
    "module": "commands.evidence_split",
@@ -1825,7 +1987,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.flow",
@@ -1876,7 +2041,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 6,
+    "attempts": 3,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 1
+   },
+   "findings": 1,
+   "findings_before": 0
   },
   {
    "module": "commands.flow_hourly",
@@ -1927,7 +2101,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.flow_lessons",
@@ -1978,7 +2155,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.follow",
@@ -2029,7 +2209,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 7,
+    "attempts": 3,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 1
+   },
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "commands.graph",
@@ -2080,7 +2269,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "commands.graph_detail",
@@ -2127,7 +2319,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "commands.health",
@@ -2198,7 +2393,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 5,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 7,
+    "attempts": 2,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 1
+   },
+   "findings": 5,
+   "findings_before": null
   },
   {
    "module": "commands.help",
@@ -2249,7 +2453,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": true
+   "in_pain": true,
+   "deliveries": {
+    "issues": 10,
+    "attempts": 8,
+    "merged": 2,
+    "conflicts": 0,
+    "failed": 3
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "commands.inbox",
@@ -2296,7 +2509,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "commands.init",
@@ -2347,7 +2569,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 4,
+    "attempts": 6,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 1
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "commands.interrupt",
@@ -2398,7 +2629,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 3,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "commands.issue_check",
@@ -2445,7 +2685,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "commands.iteration",
@@ -2492,7 +2741,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.knowledge",
@@ -2539,7 +2791,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "commands.log",
@@ -2592,7 +2853,16 @@
    "sdp_breaks": 1,
    "sdp_clear": 0,
    "too_big": 4,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 6,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 4,
+   "findings_before": null
   },
   {
    "module": "commands.login",
@@ -2639,7 +2909,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.loop_drain",
@@ -2686,7 +2965,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.merge",
@@ -2737,7 +3019,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 3,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "commands.message",
@@ -2784,7 +3075,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "commands.model",
@@ -2831,7 +3131,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "commands.modules",
@@ -2880,7 +3189,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 2,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 2,
+   "findings_before": null
   },
   {
    "module": "commands.needs",
@@ -2931,7 +3243,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.next",
@@ -2984,7 +3299,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 4,
+    "attempts": 2,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 1
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "commands.node",
@@ -3033,7 +3357,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "commands.places",
@@ -3086,7 +3419,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 4,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 2
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.ready_check",
@@ -3137,7 +3479,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 2,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 5,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 2,
+   "findings_before": 1
   },
   {
    "module": "commands.reconstruct",
@@ -3188,7 +3539,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 5,
+    "attempts": 4,
+    "merged": 2,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "commands.restart",
@@ -3235,7 +3595,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.roles",
@@ -3282,7 +3651,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "commands.sandbox",
@@ -3331,7 +3709,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "commands.scenario",
@@ -3382,7 +3763,10 @@
    "sdp_breaks": 1,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "commands.scenario_run",
@@ -3429,7 +3813,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.send",
@@ -3476,7 +3863,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "commands.session",
@@ -3523,7 +3919,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "commands.sessions",
@@ -3574,7 +3979,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "commands.show",
@@ -3645,7 +4059,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 4,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 8,
+    "attempts": 4,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 2
+   },
+   "findings": 4,
+   "findings_before": null
   },
   {
    "module": "commands.start",
@@ -3696,7 +4119,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 5,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.stats",
@@ -3747,7 +4179,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "commands.status",
@@ -3818,7 +4253,16 @@
    "sdp_breaks": 1,
    "sdp_clear": 0,
    "too_big": 5,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 11,
+    "attempts": 4,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 2
+   },
+   "findings": 5,
+   "findings_before": null
   },
   {
    "module": "commands.steer",
@@ -3865,7 +4309,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "commands.stop",
@@ -3916,7 +4369,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 3,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.stop_continuation",
@@ -3963,7 +4425,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.thread",
@@ -4010,7 +4475,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "commands.tmux",
@@ -4061,7 +4535,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": 0
   },
   {
    "module": "commands.top",
@@ -4112,7 +4595,16 @@
    "sdp_breaks": 1,
    "sdp_clear": 1,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 6,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 3
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "commands.transcript",
@@ -4161,7 +4653,16 @@
    "sdp_breaks": 1,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "commands.update",
@@ -4208,7 +4709,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.upgrade",
@@ -4259,7 +4769,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.who",
@@ -4306,7 +4819,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "commands.work",
@@ -4359,7 +4875,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 23,
+    "attempts": 13,
+    "merged": 3,
+    "conflicts": 0,
+    "failed": 2
+   },
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "commands.workload",
@@ -4412,7 +4937,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "completion",
@@ -4463,7 +4997,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 34,
+    "attempts": 13,
+    "merged": 2,
+    "conflicts": 0,
+    "failed": 4
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.__init__",
@@ -4516,7 +5059,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 8,
+    "attempts": 2,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 1
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.aborted_work",
@@ -4563,7 +5115,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.activation",
@@ -4612,7 +5167,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.actual_files",
@@ -4659,7 +5217,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.attempt_claim",
@@ -4706,7 +5267,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.attempt_count",
@@ -4757,7 +5321,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.audit",
@@ -4808,7 +5375,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.backlog_groom",
@@ -4859,7 +5435,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.blind_judge",
@@ -4906,7 +5485,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.blind_questions",
@@ -4955,7 +5543,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.blind_test",
@@ -5004,7 +5601,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.board",
@@ -5055,7 +5661,16 @@
    "sdp_breaks": 2,
    "sdp_clear": 0,
    "too_big": 4,
-   "in_pain": true
+   "in_pain": true,
+   "deliveries": {
+    "issues": 11,
+    "attempts": 17,
+    "merged": 2,
+    "conflicts": 0,
+    "failed": 11
+   },
+   "findings": 7,
+   "findings_before": 2
   },
   {
    "module": "core.board_loop",
@@ -5128,7 +5743,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 6,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 35,
+    "attempts": 15,
+    "merged": 3,
+    "conflicts": 0,
+    "failed": 2
+   },
+   "findings": 6,
+   "findings_before": 1
   },
   {
    "module": "core.board_review",
@@ -5175,7 +5799,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.board_states",
@@ -5226,7 +5853,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 5,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 5,
+   "findings_before": null
   },
   {
    "module": "core.branches",
@@ -5279,7 +5915,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.budget",
@@ -5328,7 +5967,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.build",
@@ -5375,7 +6023,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.builder_test",
@@ -5422,7 +6079,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.candidate",
@@ -5469,7 +6135,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.carry_over",
@@ -5516,7 +6185,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.change_frame",
@@ -5565,7 +6237,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.checks_handback",
@@ -5612,7 +6287,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.ci_budget",
@@ -5659,7 +6337,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.ci_handback",
@@ -5710,7 +6391,10 @@
    "sdp_breaks": 1,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": true
+   "in_pain": true,
+   "deliveries": null,
+   "findings": 2,
+   "findings_before": null
   },
   {
    "module": "core.ci_hold",
@@ -5757,7 +6441,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.ci_rerun",
@@ -5804,7 +6491,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.ci_waiting",
@@ -5857,7 +6547,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.comm",
@@ -5906,7 +6599,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 3,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 3,
+   "findings_before": 3
   },
   {
    "module": "core.comments",
@@ -5983,7 +6685,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 9,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 3,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 10,
+   "findings_before": null
   },
   {
    "module": "core.conflict_end",
@@ -6030,7 +6741,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.conflict_release",
@@ -6077,7 +6791,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.conflict_resolve",
@@ -6128,7 +6845,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.contract_talk",
@@ -6179,7 +6899,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.dead_draft",
@@ -6226,7 +6949,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.decisions_carried",
@@ -6277,7 +7003,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.defects",
@@ -6328,7 +7057,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.delivery",
@@ -6461,7 +7199,16 @@
    "sdp_breaks": 1,
    "sdp_clear": 0,
    "too_big": 22,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 43,
+    "attempts": 76,
+    "merged": 8,
+    "conflicts": 0,
+    "failed": 34
+   },
+   "findings": 27,
+   "findings_before": 4
   },
   {
    "module": "core.delivery_hooks",
@@ -6508,7 +7255,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.dependency_graph",
@@ -6561,7 +7311,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.doc_criteria",
@@ -6612,7 +7365,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.draft_body",
@@ -6665,7 +7421,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.draft_end",
@@ -6712,7 +7471,10 @@
    "sdp_breaks": 1,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.draft_promote",
@@ -6759,7 +7521,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.draft_retry",
@@ -6810,7 +7575,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.engine_error",
@@ -6857,7 +7625,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.epic",
@@ -6904,7 +7675,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 2,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 2,
+   "findings_before": null
   },
   {
    "module": "core.epic_bootstrap",
@@ -6951,7 +7731,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.escalation",
@@ -7002,7 +7785,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.evaluation",
@@ -7051,7 +7843,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "core.extensions",
@@ -7104,7 +7899,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.fetch_retry",
@@ -7155,7 +7953,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.flow",
@@ -7206,7 +8007,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 4,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 3,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 4,
+   "findings_before": 2
   },
   {
    "module": "core.flow_diagnosis",
@@ -7257,7 +8067,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 3,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 1,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 3,
+   "findings_before": null
   },
   {
    "module": "core.flow_hourly",
@@ -7310,7 +8129,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.flow_rate",
@@ -7361,7 +8183,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.flow_response",
@@ -7412,7 +8237,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.generation_switch",
@@ -7459,7 +8287,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.handover",
@@ -7510,7 +8347,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "core.held_out",
@@ -7557,7 +8397,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.hub_checks",
@@ -7606,7 +8455,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 13,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 3
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.hub_upgrade",
@@ -7653,7 +8511,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.issue_diagnosis",
@@ -7700,7 +8561,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.iteration",
@@ -7749,7 +8613,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.iteration_close",
@@ -7798,7 +8671,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 2,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 2,
+   "findings_before": null
   },
   {
    "module": "core.iteration_report",
@@ -7845,7 +8727,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.junit_results",
@@ -7896,7 +8787,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.keep",
@@ -7947,7 +8841,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 2,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 2
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.labels",
@@ -8000,7 +8903,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 4,
+    "attempts": 15,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 10
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.lead_session",
@@ -8049,7 +8961,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.left_out",
@@ -8096,7 +9017,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.lifecycle",
@@ -8147,7 +9077,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": true
+   "in_pain": true,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 6,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 4
+   },
+   "findings": 3,
+   "findings_before": 0
   },
   {
    "module": "core.limits",
@@ -8200,7 +9139,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": true
+   "in_pain": true,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 3,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 1
+   },
+   "findings": 2,
+   "findings_before": null
   },
   {
    "module": "core.live_sessions",
@@ -8247,7 +9195,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.log",
@@ -8304,7 +9255,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 10,
-   "in_pain": true
+   "in_pain": true,
+   "deliveries": {
+    "issues": 11,
+    "attempts": 3,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 1
+   },
+   "findings": 12,
+   "findings_before": null
   },
   {
    "module": "core.log_catalogue",
@@ -8355,7 +9315,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 5,
+    "attempts": 5,
+    "merged": 2,
+    "conflicts": 0,
+    "failed": 1
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.log_copy",
@@ -8402,7 +9371,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.log_view",
@@ -8473,7 +9445,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 4,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 4,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 4,
+   "findings_before": null
   },
   {
    "module": "core.loop_cycle",
@@ -8524,7 +9505,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.loop_handover",
@@ -8573,7 +9557,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 7,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 6
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.loop_lock",
@@ -8626,7 +9619,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.main_watch",
@@ -8679,7 +9681,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.main_watch_step",
@@ -8730,7 +9735,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.maintainers",
@@ -8779,7 +9787,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.manifest",
@@ -8828,7 +9839,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.merge",
@@ -8899,7 +9913,16 @@
    "sdp_breaks": 1,
    "sdp_clear": 0,
    "too_big": 6,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 9,
+    "attempts": 17,
+    "merged": 1,
+    "conflicts": 182,
+    "failed": 10
+   },
+   "findings": 6,
+   "findings_before": null
   },
   {
    "module": "core.merge_pass",
@@ -8950,7 +9973,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 4,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 4,
+   "findings_before": null
   },
   {
    "module": "core.merge_service",
@@ -9001,7 +10027,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.message_channel",
@@ -9054,7 +10083,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 5,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 5,
+   "findings_before": 5
   },
   {
    "module": "core.model_failures",
@@ -9103,7 +10135,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.module_experts",
@@ -9152,7 +10187,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.module_learning",
@@ -9203,7 +10241,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.module_scope",
@@ -9254,7 +10295,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.node_lease",
@@ -9303,7 +10347,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.node_status",
@@ -9352,7 +10399,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.nodes",
@@ -9401,7 +10451,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.parallel",
@@ -9448,7 +10501,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.partial_end",
@@ -9495,7 +10551,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.pr_risk",
@@ -9542,7 +10601,10 @@
    "sdp_breaks": 1,
    "sdp_clear": 1,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.processes",
@@ -9591,7 +10653,16 @@
    "sdp_breaks": 1,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 6,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 4
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.proposals",
@@ -9640,7 +10711,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.protected_paths",
@@ -9691,7 +10771,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.pull_request",
@@ -9738,7 +10827,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 2,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 2,
+   "findings_before": null
   },
   {
    "module": "core.queue_insight",
@@ -9785,7 +10883,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "core.ready_on_ci",
@@ -9836,7 +10937,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 5,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 4
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.ready_on_ci_round",
@@ -9887,7 +10997,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.ready_pr_guard",
@@ -9938,7 +11051,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.rebase_handback",
@@ -9985,7 +11101,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.reconcile",
@@ -10032,7 +11151,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 3,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.record",
@@ -10085,7 +11213,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 5,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 5,
+   "findings_before": null
   },
   {
    "module": "core.red_pr_sweep",
@@ -10136,7 +11273,10 @@
    "sdp_breaks": 1,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.refactor_evidence",
@@ -10183,7 +11323,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.released_split",
@@ -10230,7 +11373,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.report",
@@ -10299,7 +11445,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 2,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 3,
+   "findings_before": null
   },
   {
    "module": "core.report_text",
@@ -10348,7 +11503,16 @@
    "sdp_breaks": 1,
    "sdp_clear": 1,
    "too_big": 2,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 4,
+   "findings_before": null
   },
   {
    "module": "core.restart_handoff",
@@ -10401,7 +11565,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.retry_failures",
@@ -10452,7 +11619,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.review_facts",
@@ -10499,7 +11669,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.review_retry",
@@ -10550,7 +11723,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": true
+   "in_pain": true,
+   "deliveries": null,
+   "findings": 2,
+   "findings_before": null
   },
   {
    "module": "core.risk",
@@ -10599,7 +11775,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.runner",
@@ -10646,7 +11825,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.scenario",
@@ -10695,7 +11883,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.scenario_run",
@@ -10744,7 +11935,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.scheduler",
@@ -10791,7 +11985,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.scorecard",
@@ -10838,7 +12035,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.session_registry",
@@ -10885,7 +12091,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "core.show",
@@ -10932,7 +12141,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.slice_merge",
@@ -10979,7 +12197,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 2,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 2,
+   "findings_before": null
   },
   {
    "module": "core.slice_parser",
@@ -11032,7 +12259,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 4,
+    "attempts": 6,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 4
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.slicing",
@@ -11081,7 +12317,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.snapshot",
@@ -11130,7 +12375,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.spec_surface",
@@ -11181,7 +12429,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.split",
@@ -11237,7 +12494,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 11,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 5,
+    "attempts": 5,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 12,
+   "findings_before": null
   },
   {
    "module": "core.split_evidence",
@@ -11288,7 +12554,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.stale_review",
@@ -11335,7 +12604,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 2,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 2,
+   "findings_before": null
   },
   {
    "module": "core.startup",
@@ -11382,7 +12654,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.step_ins",
@@ -11429,7 +12704,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.task_set",
@@ -11476,7 +12760,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.test_planner",
@@ -11525,7 +12818,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "core.tmux_ending",
@@ -11572,7 +12868,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.tmux_sessions",
@@ -11623,7 +12922,16 @@
    "sdp_breaks": 1,
    "sdp_clear": 1,
    "too_big": 1,
-   "in_pain": true
+   "in_pain": true,
+   "deliveries": {
+    "issues": 5,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 3,
+   "findings_before": 0
   },
   {
    "module": "core.tmux_views",
@@ -11707,7 +13015,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 14,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 5,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 15,
+   "findings_before": null
   },
   {
    "module": "core.tolerance",
@@ -11754,7 +13071,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.unpicked_reason",
@@ -11801,7 +13127,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.verdicts",
@@ -11852,7 +13181,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": null
   },
   {
    "module": "core.version",
@@ -11901,7 +13239,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.work_view",
@@ -11954,7 +13301,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 4,
-   "in_pain": true
+   "in_pain": true,
+   "deliveries": null,
+   "findings": 5,
+   "findings_before": 5
   },
   {
    "module": "core.workspace_prepare",
@@ -12001,7 +13351,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "core.workspace_prune",
@@ -12048,7 +13401,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "follow",
@@ -12103,7 +13459,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 10,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 14,
+   "findings_before": null
   },
   {
    "module": "gateway",
@@ -12235,7 +13594,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 19,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 17,
+    "attempts": 15,
+    "merged": 2,
+    "conflicts": 0,
+    "failed": 9
+   },
+   "findings": 42,
+   "findings_before": 4
   },
   {
    "module": "gh_auth",
@@ -12286,7 +13654,10 @@
    "sdp_breaks": 1,
    "sdp_clear": 1,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 4,
+   "findings_before": null
   },
   {
    "module": "hub_facts",
@@ -12339,7 +13710,10 @@
    "sdp_breaks": 1,
    "sdp_clear": 1,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 5,
+   "findings_before": null
   },
   {
    "module": "hub_init",
@@ -12386,7 +13760,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "hub_log",
@@ -12433,7 +13810,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 2,
+   "findings_before": null
   },
   {
    "module": "hub_repo",
@@ -12480,7 +13860,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "identity",
@@ -12533,7 +13916,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "issued_tokens",
@@ -12580,7 +13972,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "knowledge",
@@ -12627,7 +14022,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": 1
   },
   {
    "module": "loop_control",
@@ -12678,7 +14076,10 @@
    "sdp_breaks": 1,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 2,
+   "findings_before": null
   },
   {
    "module": "mcp",
@@ -12740,7 +14141,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 2,
+   "findings_before": 2
   },
   {
    "module": "policy",
@@ -12797,7 +14201,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": true
+   "in_pain": true,
+   "deliveries": null,
+   "findings": 3,
+   "findings_before": 1
   },
   {
    "module": "profile",
@@ -12848,7 +14255,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": true
+   "in_pain": true,
+   "deliveries": {
+    "issues": 3,
+    "attempts": 3,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 1,
+   "findings_before": 0
   },
   {
    "module": "providers",
@@ -12932,7 +14348,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 7,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 9,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 9
+   },
+   "findings": 12,
+   "findings_before": 5
   },
   {
    "module": "reconcilers",
@@ -12983,7 +14408,16 @@
    "sdp_breaks": 1,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 4,
+    "attempts": 0,
+    "merged": 0,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 0,
+   "findings_before": 0
   },
   {
    "module": "rest",
@@ -13037,7 +14471,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 1,
+   "findings_before": 0
   },
   {
    "module": "runtime",
@@ -13097,7 +14534,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 1,
+    "attempts": 3,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 1
+   },
+   "findings": 4,
+   "findings_before": 1
   },
   {
    "module": "service",
@@ -13223,7 +14669,16 @@
    "sdp_breaks": 13,
    "sdp_clear": 5,
    "too_big": 20,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 68,
+    "attempts": 67,
+    "merged": 7,
+    "conflicts": 252,
+    "failed": 20
+   },
+   "findings": 35,
+   "findings_before": 17
   },
   {
    "module": "settings",
@@ -13270,7 +14725,10 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 0,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": null,
+   "findings": 0,
+   "findings_before": null
   },
   {
    "module": "state",
@@ -13355,7 +14813,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 1,
-   "in_pain": true
+   "in_pain": true,
+   "deliveries": {
+    "issues": 8,
+    "attempts": 4,
+    "merged": 2,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 8,
+   "findings_before": 6
   },
   {
    "module": "tui",
@@ -13453,7 +14920,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 20,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 2,
+    "attempts": 9,
+    "merged": 1,
+    "conflicts": 82,
+    "failed": 5
+   },
+   "findings": 26,
+   "findings_before": null
   },
   {
    "module": "voice",
@@ -13539,7 +15015,16 @@
    "sdp_breaks": 0,
    "sdp_clear": 0,
    "too_big": 39,
-   "in_pain": false
+   "in_pain": false,
+   "deliveries": {
+    "issues": 3,
+    "attempts": 1,
+    "merged": 1,
+    "conflicts": 0,
+    "failed": 0
+   },
+   "findings": 40,
+   "findings_before": null
   }
  ],
  "upward": [
@@ -18957,5 +20442,1608 @@
    "functions_over_80": 34,
    "noqa": 136
   }
- ]
+ ],
+ "before": {
+  "commit": "a1ea8c07",
+  "measured": "2026-12-04"
+ },
+ "hotspots": [
+  {
+   "module": "gateway",
+   "layer": "gateway",
+   "findings": 42,
+   "changes": 117,
+   "score": 4914,
+   "issues": 17,
+   "attempts": 15,
+   "merged": 2,
+   "conflicts": 0,
+   "failed": 9,
+   "findings_before": 4,
+   "lines": 5172,
+   "lines_before": 1145,
+   "cleanups": []
+  },
+  {
+   "module": "agents",
+   "layer": "agents",
+   "findings": 36,
+   "changes": 125,
+   "score": 4500,
+   "issues": 19,
+   "attempts": 18,
+   "merged": 2,
+   "conflicts": 0,
+   "failed": 14,
+   "findings_before": 11,
+   "lines": 5514,
+   "lines_before": 2386,
+   "cleanups": []
+  },
+  {
+   "module": "service",
+   "layer": "service",
+   "findings": 35,
+   "changes": 102,
+   "score": 3570,
+   "issues": 68,
+   "attempts": 67,
+   "merged": 7,
+   "conflicts": 252,
+   "failed": 20,
+   "findings_before": 17,
+   "lines": 4803,
+   "lines_before": 2172,
+   "cleanups": [
+    1712,
+    1713,
+    1586
+   ]
+  },
+  {
+   "module": "tui",
+   "layer": "tui",
+   "findings": 26,
+   "changes": 85,
+   "score": 2210,
+   "issues": 2,
+   "attempts": 9,
+   "merged": 1,
+   "conflicts": 82,
+   "failed": 5,
+   "findings_before": null,
+   "lines": 4955,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.delivery",
+   "layer": "core",
+   "findings": 27,
+   "changes": 47,
+   "score": 1269,
+   "issues": 43,
+   "attempts": 76,
+   "merged": 8,
+   "conflicts": 0,
+   "failed": 34,
+   "findings_before": 4,
+   "lines": 5586,
+   "lines_before": 875,
+   "cleanups": []
+  },
+  {
+   "module": "voice",
+   "layer": "voice",
+   "findings": 40,
+   "changes": 21,
+   "score": 840,
+   "issues": 3,
+   "attempts": 1,
+   "merged": 1,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 5193,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "state",
+   "layer": "state",
+   "findings": 8,
+   "changes": 79,
+   "score": 632,
+   "issues": 8,
+   "attempts": 4,
+   "merged": 2,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 6,
+   "lines": 2904,
+   "lines_before": 1867,
+   "cleanups": []
+  },
+  {
+   "module": "providers",
+   "layer": "machines",
+   "findings": 12,
+   "changes": 29,
+   "score": 348,
+   "issues": 2,
+   "attempts": 9,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 9,
+   "findings_before": 5,
+   "lines": 2828,
+   "lines_before": 2015,
+   "cleanups": []
+  },
+  {
+   "module": "core.board_loop",
+   "layer": "core",
+   "findings": 6,
+   "changes": 47,
+   "score": 282,
+   "issues": 35,
+   "attempts": 15,
+   "merged": 3,
+   "conflicts": 0,
+   "failed": 2,
+   "findings_before": 1,
+   "lines": 1737,
+   "lines_before": 212,
+   "cleanups": []
+  },
+  {
+   "module": "core.board",
+   "layer": "core-common",
+   "findings": 7,
+   "changes": 24,
+   "score": 168,
+   "issues": 11,
+   "attempts": 17,
+   "merged": 2,
+   "conflicts": 0,
+   "failed": 11,
+   "findings_before": 2,
+   "lines": 782,
+   "lines_before": 343,
+   "cleanups": []
+  },
+  {
+   "module": "core.merge",
+   "layer": "core",
+   "findings": 6,
+   "changes": 26,
+   "score": 156,
+   "issues": 9,
+   "attempts": 17,
+   "merged": 1,
+   "conflicts": 182,
+   "failed": 10,
+   "findings_before": null,
+   "lines": 1640,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.tmux_views",
+   "layer": "core",
+   "findings": 15,
+   "changes": 6,
+   "score": 90,
+   "issues": 5,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 1495,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "follow",
+   "layer": "service",
+   "findings": 14,
+   "changes": 6,
+   "score": 84,
+   "findings_before": null,
+   "lines": 1276,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.log",
+   "layer": "core",
+   "findings": 12,
+   "changes": 7,
+   "score": 84,
+   "issues": 11,
+   "attempts": 3,
+   "merged": 1,
+   "conflicts": 0,
+   "failed": 1,
+   "findings_before": null,
+   "lines": 1967,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.split",
+   "layer": "core",
+   "findings": 12,
+   "changes": 7,
+   "score": 84,
+   "issues": 5,
+   "attempts": 5,
+   "merged": 1,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 1592,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.status",
+   "layer": "commands",
+   "findings": 5,
+   "changes": 16,
+   "score": 80,
+   "issues": 11,
+   "attempts": 4,
+   "merged": 1,
+   "conflicts": 0,
+   "failed": 2,
+   "findings_before": null,
+   "lines": 941,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.work",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 43,
+   "score": 43,
+   "issues": 23,
+   "attempts": 13,
+   "merged": 3,
+   "conflicts": 0,
+   "failed": 2,
+   "findings_before": 1,
+   "lines": 449,
+   "lines_before": 73,
+   "cleanups": []
+  },
+  {
+   "module": "core.tmux_sessions",
+   "layer": "core",
+   "findings": 3,
+   "changes": 14,
+   "score": 42,
+   "issues": 5,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 0,
+   "lines": 786,
+   "lines_before": 193,
+   "cleanups": []
+  },
+  {
+   "module": "mcp",
+   "layer": "api",
+   "findings": 2,
+   "changes": 21,
+   "score": 42,
+   "findings_before": 2,
+   "lines": 907,
+   "lines_before": 423,
+   "cleanups": []
+  },
+  {
+   "module": "core.work_view",
+   "layer": "core",
+   "findings": 5,
+   "changes": 7,
+   "score": 35,
+   "findings_before": 5,
+   "lines": 348,
+   "lines_before": 348,
+   "cleanups": []
+  },
+  {
+   "module": "commands.show",
+   "layer": "commands",
+   "findings": 4,
+   "changes": 8,
+   "score": 32,
+   "issues": 8,
+   "attempts": 4,
+   "merged": 1,
+   "conflicts": 0,
+   "failed": 2,
+   "findings_before": null,
+   "lines": 949,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "runtime",
+   "layer": "machines",
+   "findings": 4,
+   "changes": 8,
+   "score": 32,
+   "issues": 1,
+   "attempts": 3,
+   "merged": 1,
+   "conflicts": 0,
+   "failed": 1,
+   "findings_before": 1,
+   "lines": 403,
+   "lines_before": 174,
+   "cleanups": []
+  },
+  {
+   "module": "core.comments",
+   "layer": "core",
+   "findings": 10,
+   "changes": 3,
+   "score": 30,
+   "issues": 3,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 1085,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.doctor",
+   "layer": "commands",
+   "findings": 2,
+   "changes": 15,
+   "score": 30,
+   "issues": 15,
+   "attempts": 24,
+   "merged": 2,
+   "conflicts": 126,
+   "failed": 9,
+   "findings_before": null,
+   "lines": 727,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.health",
+   "layer": "commands",
+   "findings": 5,
+   "changes": 5,
+   "score": 25,
+   "issues": 7,
+   "attempts": 2,
+   "merged": 1,
+   "conflicts": 0,
+   "failed": 1,
+   "findings_before": null,
+   "lines": 977,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.log",
+   "layer": "commands",
+   "findings": 4,
+   "changes": 6,
+   "score": 24,
+   "issues": 6,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 590,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.lifecycle",
+   "layer": "core-common",
+   "findings": 3,
+   "changes": 8,
+   "score": 24,
+   "issues": 2,
+   "attempts": 6,
+   "merged": 1,
+   "conflicts": 0,
+   "failed": 4,
+   "findings_before": 0,
+   "lines": 461,
+   "lines_before": 270,
+   "cleanups": []
+  },
+  {
+   "module": "commands.ready_check",
+   "layer": "commands",
+   "findings": 2,
+   "changes": 12,
+   "score": 24,
+   "issues": 5,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 1,
+   "lines": 237,
+   "lines_before": 190,
+   "cleanups": []
+  },
+  {
+   "module": "policy",
+   "layer": "policy",
+   "findings": 3,
+   "changes": 6,
+   "score": 18,
+   "findings_before": 1,
+   "lines": 243,
+   "lines_before": 207,
+   "cleanups": []
+  },
+  {
+   "module": "core.flow",
+   "layer": "core",
+   "findings": 4,
+   "changes": 4,
+   "score": 16,
+   "issues": 3,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 2,
+   "lines": 504,
+   "lines_before": 328,
+   "cleanups": []
+  },
+  {
+   "module": "core.merge_pass",
+   "layer": "core",
+   "findings": 4,
+   "changes": 4,
+   "score": 16,
+   "findings_before": null,
+   "lines": 414,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.help",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 13,
+   "score": 13,
+   "issues": 10,
+   "attempts": 8,
+   "merged": 2,
+   "conflicts": 0,
+   "failed": 3,
+   "findings_before": null,
+   "lines": 264,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.log_view",
+   "layer": "core",
+   "findings": 4,
+   "changes": 3,
+   "score": 12,
+   "issues": 4,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 858,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "cli_shell",
+   "layer": "commands",
+   "findings": 3,
+   "changes": 4,
+   "score": 12,
+   "issues": 6,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 565,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.ci_handback",
+   "layer": "core",
+   "findings": 2,
+   "changes": 6,
+   "score": 12,
+   "findings_before": null,
+   "lines": 337,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.board_states",
+   "layer": "core-common",
+   "findings": 5,
+   "changes": 2,
+   "score": 10,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 636,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.message_channel",
+   "layer": "core",
+   "findings": 5,
+   "changes": 2,
+   "score": 10,
+   "findings_before": 5,
+   "lines": 379,
+   "lines_before": 379,
+   "cleanups": []
+  },
+  {
+   "module": "core.record",
+   "layer": "core-common",
+   "findings": 5,
+   "changes": 2,
+   "score": 10,
+   "issues": 2,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 577,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "hub_facts",
+   "layer": "support",
+   "findings": 5,
+   "changes": 2,
+   "score": 10,
+   "findings_before": null,
+   "lines": 85,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.limits",
+   "layer": "core",
+   "findings": 2,
+   "changes": 5,
+   "score": 10,
+   "issues": 2,
+   "attempts": 3,
+   "merged": 1,
+   "conflicts": 0,
+   "failed": 1,
+   "findings_before": null,
+   "lines": 413,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.review_retry",
+   "layer": "core",
+   "findings": 2,
+   "changes": 5,
+   "score": 10,
+   "findings_before": null,
+   "lines": 183,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.check",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 9,
+   "score": 9,
+   "issues": 11,
+   "attempts": 3,
+   "merged": 2,
+   "conflicts": 0,
+   "failed": 1,
+   "findings_before": 0,
+   "lines": 229,
+   "lines_before": 60,
+   "cleanups": []
+  },
+  {
+   "module": "gh_auth",
+   "layer": "support",
+   "findings": 4,
+   "changes": 2,
+   "score": 8,
+   "findings_before": null,
+   "lines": 94,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.flow",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 7,
+   "score": 7,
+   "issues": 6,
+   "attempts": 3,
+   "merged": 1,
+   "conflicts": 0,
+   "failed": 1,
+   "findings_before": 0,
+   "lines": 280,
+   "lines_before": 38,
+   "cleanups": []
+  },
+  {
+   "module": "commands.follow",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 7,
+   "score": 7,
+   "issues": 7,
+   "attempts": 3,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 1,
+   "findings_before": 1,
+   "lines": 197,
+   "lines_before": 80,
+   "cleanups": []
+  },
+  {
+   "module": "commands.merge",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 7,
+   "score": 7,
+   "issues": 3,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 217,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.ready_on_ci_round",
+   "layer": "core",
+   "findings": 1,
+   "changes": 7,
+   "score": 7,
+   "findings_before": null,
+   "lines": 372,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "profile",
+   "layer": "support",
+   "findings": 1,
+   "changes": 7,
+   "score": 7,
+   "issues": 3,
+   "attempts": 3,
+   "merged": 1,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 0,
+   "lines": 273,
+   "lines_before": 188,
+   "cleanups": []
+  },
+  {
+   "module": "core.flow_diagnosis",
+   "layer": "core",
+   "findings": 3,
+   "changes": 2,
+   "score": 6,
+   "issues": 1,
+   "attempts": 1,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 402,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "loop_control",
+   "layer": "service",
+   "findings": 2,
+   "changes": 3,
+   "score": 6,
+   "findings_before": null,
+   "lines": 523,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.reconstruct",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 6,
+   "score": 6,
+   "issues": 5,
+   "attempts": 4,
+   "merged": 2,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 1,
+   "lines": 100,
+   "lines_before": 74,
+   "cleanups": []
+  },
+  {
+   "module": "commands.next",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 5,
+   "score": 5,
+   "issues": 4,
+   "attempts": 2,
+   "merged": 1,
+   "conflicts": 0,
+   "failed": 1,
+   "findings_before": null,
+   "lines": 255,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.merge_service",
+   "layer": "core",
+   "findings": 1,
+   "changes": 5,
+   "score": 5,
+   "findings_before": null,
+   "lines": 166,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.report_text",
+   "layer": "core",
+   "findings": 4,
+   "changes": 1,
+   "score": 4,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 467,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.stats",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 4,
+   "score": 4,
+   "findings_before": null,
+   "lines": 212,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.tmux",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 4,
+   "score": 4,
+   "issues": 2,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 0,
+   "lines": 117,
+   "lines_before": 66,
+   "cleanups": []
+  },
+  {
+   "module": "commands.top",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 4,
+   "score": 4,
+   "issues": 1,
+   "attempts": 6,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 3,
+   "findings_before": null,
+   "lines": 11,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.audit",
+   "layer": "core",
+   "findings": 1,
+   "changes": 4,
+   "score": 4,
+   "issues": 2,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 583,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.backlog_groom",
+   "layer": "core",
+   "findings": 1,
+   "changes": 4,
+   "score": 4,
+   "findings_before": null,
+   "lines": 234,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.flow_response",
+   "layer": "core",
+   "findings": 1,
+   "changes": 4,
+   "score": 4,
+   "findings_before": null,
+   "lines": 359,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.junit_results",
+   "layer": "core",
+   "findings": 1,
+   "changes": 4,
+   "score": 4,
+   "findings_before": null,
+   "lines": 135,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.retry_failures",
+   "layer": "core",
+   "findings": 1,
+   "changes": 4,
+   "score": 4,
+   "findings_before": null,
+   "lines": 146,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.slice_parser",
+   "layer": "core-common",
+   "findings": 1,
+   "changes": 4,
+   "score": 4,
+   "issues": 4,
+   "attempts": 6,
+   "merged": 1,
+   "conflicts": 0,
+   "failed": 4,
+   "findings_before": null,
+   "lines": 623,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "rest",
+   "layer": "api",
+   "findings": 1,
+   "changes": 4,
+   "score": 4,
+   "findings_before": 0,
+   "lines": 245,
+   "lines_before": 72,
+   "cleanups": []
+  },
+  {
+   "module": "core.comm",
+   "layer": "core",
+   "findings": 3,
+   "changes": 1,
+   "score": 3,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 3,
+   "lines": 341,
+   "lines_before": 341,
+   "cleanups": []
+  },
+  {
+   "module": "core.report",
+   "layer": "core",
+   "findings": 3,
+   "changes": 1,
+   "score": 3,
+   "issues": 2,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 1179,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "cli_view",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 3,
+   "score": 3,
+   "issues": 4,
+   "attempts": 4,
+   "merged": 1,
+   "conflicts": 0,
+   "failed": 2,
+   "findings_before": null,
+   "lines": 724,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.audit",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 3,
+   "score": 3,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 430,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.graph",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 3,
+   "score": 3,
+   "findings_before": null,
+   "lines": 194,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.verdicts",
+   "layer": "core-common",
+   "findings": 1,
+   "changes": 3,
+   "score": 3,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 258,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.modules",
+   "layer": "commands",
+   "findings": 2,
+   "changes": 1,
+   "score": 2,
+   "findings_before": null,
+   "lines": 235,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.epic",
+   "layer": "core",
+   "findings": 2,
+   "changes": 1,
+   "score": 2,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 344,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.iteration_close",
+   "layer": "core",
+   "findings": 2,
+   "changes": 1,
+   "score": 2,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 418,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.pull_request",
+   "layer": "core",
+   "findings": 2,
+   "changes": 1,
+   "score": 2,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 230,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.slice_merge",
+   "layer": "core",
+   "findings": 2,
+   "changes": 1,
+   "score": 2,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 339,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.stale_review",
+   "layer": "core",
+   "findings": 2,
+   "changes": 1,
+   "score": 2,
+   "findings_before": null,
+   "lines": 89,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "hub_log",
+   "layer": "support",
+   "findings": 2,
+   "changes": 1,
+   "score": 2,
+   "findings_before": null,
+   "lines": 34,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.answer",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 2,
+   "score": 2,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 204,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.scenario",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 2,
+   "score": 2,
+   "findings_before": null,
+   "lines": 64,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.sessions",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 2,
+   "score": 2,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 1,
+   "lines": 67,
+   "lines_before": 59,
+   "cleanups": []
+  },
+  {
+   "module": "core.defects",
+   "layer": "core",
+   "findings": 1,
+   "changes": 2,
+   "score": 2,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 420,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.doc_criteria",
+   "layer": "core",
+   "findings": 1,
+   "changes": 2,
+   "score": 2,
+   "findings_before": null,
+   "lines": 145,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.escalation",
+   "layer": "core",
+   "findings": 1,
+   "changes": 2,
+   "score": 2,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 542,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.handover",
+   "layer": "core",
+   "findings": 1,
+   "changes": 2,
+   "score": 2,
+   "findings_before": 1,
+   "lines": 134,
+   "lines_before": 134,
+   "cleanups": []
+  },
+  {
+   "module": "core.module_learning",
+   "layer": "core",
+   "findings": 1,
+   "changes": 2,
+   "score": 2,
+   "findings_before": null,
+   "lines": 217,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.split_evidence",
+   "layer": "core",
+   "findings": 1,
+   "changes": 2,
+   "score": 2,
+   "findings_before": null,
+   "lines": 286,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "knowledge",
+   "layer": "support",
+   "findings": 1,
+   "changes": 2,
+   "score": 2,
+   "findings_before": 1,
+   "lines": 281,
+   "lines_before": 281,
+   "cleanups": []
+  },
+  {
+   "module": "commands.compare",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "issues": 3,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 1,
+   "lines": 89,
+   "lines_before": 57,
+   "cleanups": []
+  },
+  {
+   "module": "commands.cooperate",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 0,
+   "score": 1,
+   "issues": 2,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 1,
+   "lines": 50,
+   "lines_before": 51,
+   "cleanups": []
+  },
+  {
+   "module": "commands.graph_detail",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "findings_before": null,
+   "lines": 153,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.issue_check",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 191,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.knowledge",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 0,
+   "score": 1,
+   "issues": 2,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 1,
+   "lines": 65,
+   "lines_before": 66,
+   "cleanups": []
+  },
+  {
+   "module": "commands.message",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 0,
+   "score": 1,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 1,
+   "lines": 50,
+   "lines_before": 51,
+   "cleanups": []
+  },
+  {
+   "module": "commands.sandbox",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "findings_before": null,
+   "lines": 180,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "commands.session",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 0,
+   "score": 1,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 1,
+   "lines": 67,
+   "lines_before": 63,
+   "cleanups": []
+  },
+  {
+   "module": "commands.steer",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 0,
+   "score": 1,
+   "issues": 2,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": 1,
+   "lines": 85,
+   "lines_before": 78,
+   "cleanups": []
+  },
+  {
+   "module": "commands.transcript",
+   "layer": "commands",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 230,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.blind_test",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 410,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.board_review",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "findings_before": null,
+   "lines": 154,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.budget",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 207,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.ci_rerun",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "findings_before": null,
+   "lines": 127,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.dead_draft",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "findings_before": null,
+   "lines": 99,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.evaluation",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "findings_before": 1,
+   "lines": 247,
+   "lines_before": 247,
+   "cleanups": []
+  },
+  {
+   "module": "core.live_sessions",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "findings_before": null,
+   "lines": 54,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.pr_risk",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "findings_before": null,
+   "lines": 39,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.proposals",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 246,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.queue_insight",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "findings_before": 1,
+   "lines": 125,
+   "lines_before": 125,
+   "cleanups": []
+  },
+  {
+   "module": "core.scenario",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "findings_before": null,
+   "lines": 189,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.scorecard",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 278,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.session_registry",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "findings_before": 1,
+   "lines": 127,
+   "lines_before": 127,
+   "cleanups": []
+  },
+  {
+   "module": "core.show",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "issues": 2,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 252,
+   "lines_before": null,
+   "cleanups": []
+  },
+  {
+   "module": "core.slicing",
+   "layer": "core",
+   "findings": 1,
+   "changes": 1,
+   "score": 1,
+   "issues": 1,
+   "attempts": 0,
+   "merged": 0,
+   "conflicts": 0,
+   "failed": 0,
+   "findings_before": null,
+   "lines": 267,
+   "lines_before": null,
+   "cleanups": []
+  }
+ ],
+ "hotspots_before": "2026-12-04"
 }
