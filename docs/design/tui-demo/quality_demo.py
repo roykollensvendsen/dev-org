@@ -49,24 +49,6 @@ VIEWS = (
     ("trend", "Ratchet & trend"),
 )
 GRADE_COLOUR = {"A": "green", "B": "green", "C": "yellow", "D": "dark_orange", "E": "red"}
-# Every column sorts, and 's' steps through them from left to right, wrapping round
-# (owner, 18 Dec). Names sort A to Z, coverage lowest first, the rest largest first.
-SORTS = (  # (field, column header, largest first)
-    ("module", "module", False),
-    ("layer", "layer", False),
-    ("lines", "lines", True),
-    ("over_10", ">10", True),
-    ("over_20", ">20", True),
-    ("cc_max", "max", True),
-    ("fan_in", "in", True),
-    ("fan_out", "out", True),
-    ("instability", "I", True),
-    ("upward_imports", "up", True),
-    ("in_cycle", "cyc", True),
-    ("coverage", "cov%", False),
-    ("noqa", "noqa", True),
-)
-FIRST_SORT = 3  # start on '>10': the most complex modules first
 
 
 class Grid:
@@ -77,18 +59,37 @@ class Grid:
     header, the stripes, the cursor and the keys are the same everywhere.
     """
 
-    def __init__(self, title: str) -> None:
+    def __init__(self, title: str, sort_on: int | None = None) -> None:
         self.title, self.columns, self.rows, self.keys = title, [], [], []
-        self.sorted_by: tuple[str, bool] | None = None  # (column label, descending)
+        # The column a sortable table opens sorted on; None for a table that does
+        # not sort (a tree, a matrix), where 's' does nothing.
+        self.sort_on = sort_on
+        self.orders: list[str | None] = []  # per column: "desc", "asc" or None (not sortable)
 
-    def add_column(self, label: str, width: int | None = None, right: bool = False) -> None:
+    def add_column(self, label: str, width: int | None = None, right: bool = False, order: str | None = "") -> None:
         self.columns.append((label, width, right))
+        if order == "":  # numbers largest first, names A to Z, a blank header not at all
+            order = None if not label else "desc" if right else "asc"
+        self.orders.append(order)
 
     def add_row(self, *cells, key: str = "") -> None:
         self.keys.append(key)
         self.rows.append([
             (c if isinstance(c, Text) else Text(str(c))) for c in cells
         ])
+
+
+def sort_value(cell: Text) -> tuple[int, object]:
+    """What a cell sorts by: its number when it reads as one, else its text; unmeasured last."""
+    plain = cell.plain.strip()
+    if plain in ("", "–"):
+        return (1, 0)
+    if plain == "●":
+        return (0, 1.0)
+    try:
+        return (0, float(plain.replace(",", "").rstrip("%")))
+    except ValueError:
+        return (0, plain.lower())
 
 
 def g(letter: str | None) -> Text:
@@ -286,7 +287,7 @@ def summary_legend() -> Group:
 
 
 def complexity(d: dict) -> Grid:
-    t = Grid(f"The worst functions of {d['system']['functions']:,} (cyclomatic complexity, radon)")
+    t = Grid(f"The worst functions of {d['system']['functions']:,} (cyclomatic complexity, radon)", sort_on=0)
     t.add_column("CC", 4, right=True)
     t.add_column("lines", 6, right=True)
     t.add_column("function", 40)
@@ -358,10 +359,10 @@ def coverage(d: dict) -> Grid | str:
     s = d["system"]
     if s["coverage"] is None:
         return "\n  Coverage: not measured. Run the tests with --cov and measure again."
-    t = Grid(f"Lines and branches the tests run: {s['coverage']:.1f}% of the system")
+    t = Grid(f"Lines and branches the tests run: {s['coverage']:.1f}% of the system", sort_on=2)
     t.add_column("layer", 14)
     t.add_column("", 40)
-    t.add_column("%", 4, right=True)
+    t.add_column("%", 4, right=True, order="asc")
     for l in sorted(d["layers"], key=lambda l: l["coverage"] if l["coverage"] is not None else -1):
         v = l["coverage"]
         if v is None:
@@ -467,7 +468,7 @@ class QualityDemo(App):
         Binding("end", "table_end(1)", "last row", priority=True, show=False),
         Binding("enter", "fold", "fold out/in", priority=True),
         Binding("question_mark", "explain", "explain"),
-        Binding("s", "sort", "sort modules"),
+        Binding("s", "sort", "sort"),
         Binding("r", "reload", "read again"),
         Binding("q", "quit", "quit"),
     ]
@@ -477,7 +478,8 @@ class QualityDemo(App):
         super().__init__()
         self.d = json.loads(DATA.read_text())
         self.view = 0
-        self.sort = FIRST_SORT
+        self.sort_col: dict[str, int] = {}  # per view, the column chosen with 's'
+        self.grid: Grid | None = None
         self.open_layers: frozenset[str] = frozenset()
         self.explain = False  # legends and the full bottleneck wait behind '?' 
         self.row_keys: list[str] = []
@@ -579,9 +581,26 @@ class QualityDemo(App):
         table.move_cursor(row=self.row_keys.index(layer))
 
     def action_sort(self) -> None:
-        self.action_view(1)
-        self.sort = (self.sort + 1) % len(SORTS)
+        """'s' sorts the table in view on the next column to the right, wrapping round.
+
+        It never moves to another view (owner, 18 Dec), and does nothing where the
+        table does not sort.
+        """
+        grid, view = self.grid, VIEWS[self.view][0]
+        if grid is None or grid.sort_on is None or not self.query_one("#table").display:
+            return
+        cols = [i for i, o in enumerate(grid.orders) if o]
+        now = self.sort_col.get(view, grid.sort_on)
+        self.sort_col[view] = cols[(cols.index(now) + 1) % len(cols)]
         self.draw()
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        if action == "sort":
+            grid = self.grid
+            return bool(grid is not None and grid.sort_on is not None and self.query_one("#table").display)
+        if action == "fold":
+            return VIEWS[self.view][0] == "summary"
+        return True
 
     def action_reload(self) -> None:
         self.d = json.loads(DATA.read_text())
@@ -606,6 +625,9 @@ class QualityDemo(App):
         key = VIEWS[self.view][0]
         text, text2 = self.query_one("#text", Static), self.query_one("#text2", Static)
         getattr(self, f"_draw_{key}")(text, text2)
+        if not self.query_one("#table").display:
+            self.grid = None
+        self.refresh_bindings()
         self.query_one("#why", Static).update(
             Group(Text(""), bottleneck(self.d), Text("? hides this", style="dim")) if self.explain else bottleneck_line(self.d))
 
@@ -615,13 +637,29 @@ class QualityDemo(App):
         self.query_one("#head", Static).update(f" [b]{grid.title}[/b]")
         table = self.query_one("#table", DataTable)
         table.clear(columns=True)
-        for label, width, right in grid.columns:
+        self.grid = grid
+        on = self.sort_col.get(VIEWS[self.view][0], grid.sort_on) if grid.sort_on is not None else None
+        rows, keys = grid.rows, grid.keys
+        if on is not None:
+            desc = grid.orders[on] == "desc"
+
+            def key(i: int) -> tuple[int, object]:
+                missing, v = sort_value(rows[i][on])
+                if isinstance(v, float) and desc:
+                    v = -v
+                return (missing, isinstance(v, str), v)
+
+            order = sorted(range(len(rows)), key=key)
+            rows, keys = [rows[i] for i in order], [keys[i] for i in order]
+        for i, (label, width, right) in enumerate(grid.columns):
             head = Text(label, justify="right" if right else "left")
-            if grid.sorted_by and grid.sorted_by[0] == label:
-                head = Text(("▼" if grid.sorted_by[1] else "▲") + label, style="bold #0178d4",
+            if i == on:
+                # The sorted column is marked in its header, not named in a sentence (owner, 18 Dec).
+                head = Text(("▼" if grid.orders[i] == "desc" else "▲") + label, style="bold #0178d4",
                             justify="right" if right else "left")
             table.add_column(head, width=width)
-        for row in grid.rows:
+        grid.keys = keys
+        for row in rows:
             cells = []
             for (_, _, right), cell in zip(grid.columns, row):
                 cell = cell.copy()
@@ -636,24 +674,13 @@ class QualityDemo(App):
         self.fill(summary(self.d, self.open_layers), summary_legend())
 
     def _draw_modules(self, text: Static, text2: Static) -> None:
-        field, label, desc = SORTS[self.sort]
-        # The sorted column is marked in its header instead of named in a sentence (owner, 18 Dec).
-        grid = Grid(f"{len(self.d['modules'])} modules")
-        grid.sorted_by = (label, desc)
+        grid = Grid(f"{len(self.d['modules'])} modules", sort_on=3)  # opens on '>10'
         for name, width, right in (("module", 26, False), ("layer", 6, False), ("lines", 7, True), (">10", 4, True),
                                    (">20", 4, True), ("max", 4, True), ("in", 4, True), ("out", 4, True),
                                    ("I", 5, True), ("up", 4, True), ("cyc", 4, True), ("cov%", 5, True), ("noqa", 5, True)):
-            grid.add_column(name, width, right)
+            grid.add_column(name, width, right, order="asc" if name == "cov%" else "")
 
-        def k(m):
-            v = m[field]
-            if v is None:  # unmeasured values go last either way
-                return (1, 0)
-            if isinstance(v, str):
-                return (0, v.lower())
-            return (0, -v if desc else v)
-
-        for m in sorted(self.d["modules"], key=k):
+        for m in self.d["modules"]:
             cov = m["coverage"]
             grid.add_row(
                 m["module"][:26], SHORT.get(m["layer"], m["layer"]), f"{m['lines']:,}",
