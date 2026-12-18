@@ -112,6 +112,23 @@ def red_run_source(gateway: Callable[[], CiReader]) -> Callable[[BoardIssue], Re
     return source
 
 
+class OpenPrs(Protocol):
+    """The one read letting go of a closed red draft needs (issue #1545)."""
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        """The open pull requests, each with its number."""
+        ...
+
+
+def open_prs_on(gateway: Callable[[], OpenPrs]) -> Callable[[], list[str]]:
+    """The numbers of the open pull requests, for letting go of a closed red draft (issue #1545)."""
+
+    def open_prs() -> list[str]:
+        return [str(pr.get("number") or "") for pr in gateway().list_open_prs()]
+
+    return open_prs
+
+
 def red_prs_on(gateway: Callable[[], CiReader]) -> Callable[[], list[tuple[str, str]]]:
     """Every open delivery PR red on its head with nothing running, as ``(issue, pr)`` (issue #1493).
 
