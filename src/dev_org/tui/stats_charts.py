@@ -103,7 +103,8 @@ def draw_stages(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> No
     for x, n in zip(xs, counts, strict=False):
         if n:
             plt.text(f"{n}", x, top * 1.05, alignment="center", color="gray")
-    plt.ylim(0, top * 1.15)
+    # Head room for the four-line legend in the top left, so the counts sit below it.
+    plt.ylim(0, top * 1.8)
     plt.ylabel(f"median minutes per {block} h (number: PRs merged)")
 
 
