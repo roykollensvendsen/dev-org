@@ -10,6 +10,7 @@ from textual.widgets import DataTable, Static
 
 from dev_org.tui.detail import IssueScreen, SessionScreen
 from dev_org.tui.dialogs import MoveDialog
+from dev_org.tui.needs_release import ReleaseDialog, held_number, linked
 from dev_org.tui.widgets import Base, Scroll, Table, fill
 from dev_org.tui.world import GREEN, MAG, MARK, RED, bar, mk, ref
 
@@ -341,7 +342,7 @@ class NeedsScreen(Base):
                     [
                         mk("needs you", False),
                         Text(p, style="grey70"),
-                        Text(what, style="bold"),
+                        linked(what, getattr(self.app, "repo", None)),
                         Text(why, style="grey85"),
                         Text(f"{age}m", style="grey50"),
                     ],
@@ -384,7 +385,30 @@ class NeedsScreen(Base):
         # The list moves on between a redraw and a key: a stale row is no row.
         return k if k < len(self.app.world.needs) else None
 
+    def _held(self) -> int | None:
+        k = self.sel()
+        if k is None:
+            return None
+        _, what, why, _ = self.app.world.needs[k]
+        return held_number(what, why)
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        # The real view approves only a held pull request, so its key shows only then (issue #1440).
+        if action == "approve" and getattr(self.app, "release", None) is not None:
+            return self._held() is not None
+        return True
+
+    @on(DataTable.RowHighlighted)
+    def _moved(self) -> None:
+        self.refresh_bindings()
+
     def action_approve(self) -> None:
+        release = getattr(self.app, "release", None)
+        if release is not None:
+            number = self._held()
+            if number is not None:
+                self.app.push_screen(ReleaseDialog(number), lambda yes: self._release(number, bool(yes)))
+            return
         k = self.sel()
         if k is None:
             return
@@ -393,6 +417,15 @@ class NeedsScreen(Base):
         self.notify(
             f"would run: dev-org approve {p}{what if what.startswith('#') else ' ' + what}", title="approved"
         )
+
+    def _release(self, number: int, yes: bool) -> None:
+        if not yes:
+            self.notify(f"#{number} stays held.")
+            return
+        if self.app.release(number):
+            self.notify(f"#{number} released: dev-org merges it once its checks are green.", title="released")
+        else:
+            self.notify(f"GitHub did not take the release of #{number}.", severity="error")
 
     def _resolve(self, verb: str) -> None:
         k = self.sel()
