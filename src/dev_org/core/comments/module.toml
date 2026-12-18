@@ -1,0 +1,13 @@
+# The comments dev-org leaves on issues (MOD-R2, issue #1588,
+# docs/design/module-map.md): the done comment, the not-a-slice guidance and
+# the sentence helpers they share. It may use only core-common, the small
+# shared core modules; tests/test_architecture.py refuses an import from this
+# folder's code into any dev_org module not listed under uses.
+
+[module]
+name = "dev_org.core.comments"
+uses = [
+    "dev_org.core.labels",
+    "dev_org.core.slice_parser",
+    "dev_org.core.verdicts",
+]
