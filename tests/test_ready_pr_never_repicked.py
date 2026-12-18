@@ -11,33 +11,23 @@ advance, and a delivery stops before it restarts a branch a ready PR holds.
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING
 
-import pytest
 from tests.test_board_loop import issue
 from tests.test_delivery import (
     FakeBoard,
     FakeGateway,
     FakeGit,
-    StartsFromFreshMainEngine,
-    _conflicted_branch_repo,
-    _git_out,
 )
 
 from dev_org.core.board import BoardIssue, pick, pr_claims
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
 from dev_org.core.ready_pr_guard import (
-    READY_PR_HOLDS_BRANCH,
     holds_ready_pr,
     ready_pr_on_branch,
     ready_withheld,
 )
 from dev_org.core.review_retry import Review, ReviewRetry, SentBack
 from dev_org.gateway.github_sent_back import CONFLICT_MARK, sent_back_source
-
-if TYPE_CHECKING:
-    import pathlib
 
 
 def _branch_issue(branch: str) -> str:
@@ -118,27 +108,6 @@ def test_the_guard_finds_only_a_ready_pr_on_the_branch() -> None:
     assert ready_pr_on_branch(object(), branch=mine) is None
 
 
-def test_a_delivery_never_restarts_a_branch_a_ready_pr_holds(tmp_path: pathlib.Path) -> None:
-    """The conflicted branch is left as it is, and the delivery ends with the reason."""
-    workspace, worktrees_root, branch = _conflicted_branch_repo(tmp_path, "GH-920")
-    head = _git_out(workspace, "rev-parse", branch).strip()
-    seen: list[dict[str, object]] = []
-    runner = DeliveryRunner(
-        workspace=workspace,
-        gateway=_ReadyPrGateway(branch=branch, draft=False),
-        engine=StartsFromFreshMainEngine(),
-        engine_budget_s=30,
-        worktrees_root=worktrees_root,
-        event_sink=seen.append,
-    )
-    with pytest.raises(DeliveryError, match=READY_PR_HOLDS_BRANCH):
-        runner.deliver(external_id="GH-920")
-    assert _git_out(workspace, "branch", "--list", "kept/*").strip() == ""
-    assert _git_out(workspace, "rev-parse", branch).strip() == head
-    ended = [r for r in seen if r.get("event_type") == "delivery.ended"]
-    assert [r["payload"]["reason"] for r in ended] == [READY_PR_HOLDS_BRANCH]
-
-
 #: The head of PR #1187 (issue #282) on 18 December, which carried a conflict send-back.
 _HEAD_1187 = "ed96b1edba7f5f1b849a8a732973b926979243d6"
 
@@ -184,19 +153,10 @@ def _picks_over_fresh_loops(*, draft: bool, runs: int) -> list[str]:
     return started
 
 
-def test_a_conflict_on_a_ready_pr_is_never_picked_over_fresh_loops() -> None:
-    """Issue #1648: issue #1550 was picked three times with ready PR #1633 after conflicts.
-
-    Each conflict send-back released the ready PR, and each delivery stopped at
-    once on it. Three fresh loops that each meet the conflict now pick nothing.
-    """
-    assert _picks_over_fresh_loops(draft=False, runs=3) == []
-
-
-def test_the_held_conflict_names_why_it_waits() -> None:
-    """The loop's skip line says the ready PR conflicts, so a person knows what to do."""
-    assert "conflicts with main" in ready_withheld("1633", "CONFLICT", conflict=True)
-    assert "changes_requested" in ready_withheld("1633", "CHANGES_REQUESTED", conflict=False)
+def test_a_held_send_back_names_why_it_waits() -> None:
+    """A change request on a ready PR waits for a person; a conflict never says so (issue #1673)."""
+    assert "changes_requested" in ready_withheld("1633", "CHANGES_REQUESTED")
+    assert "a person acts" not in ready_withheld("1633", "CONFLICT")
 
 
 def test_a_draft_sent_back_for_a_conflict_is_still_picked_again() -> None:

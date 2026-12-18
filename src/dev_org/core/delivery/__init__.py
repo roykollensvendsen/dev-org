@@ -94,7 +94,7 @@ from dev_org.core.lifecycle import (
     criterion_evidence,
 )
 from dev_org.core.module_scope import module_brief, refuse_strays
-from dev_org.core.ready_pr_guard import READY_PR_HOLDS_BRANCH, ready_pr_on_branch
+from dev_org.core.ready_pr_guard import resolve_held_conflict
 from dev_org.core.rebase_handback import resolve_by_engine
 from dev_org.core.refactor_evidence import only_moves
 from dev_org.core.slice_parser import parse_slice
@@ -2532,8 +2532,9 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
                     }
                 )
             return
-        if ready_pr_on_branch(self.gateway, branch=branch):
-            raise DeliveryError(READY_PR_HOLDS_BRANCH)
+        rebase = partial(self._rebase_onto_main, branch=branch, task=task, attempt=attempt)  # issue #1673
+        if resolve_held_conflict(rebase, self.gateway, branch=branch, budget=self.engine_budget_s):
+            return
         kept = self._keep_conflicted_branch_work(branch=branch)
         self._reset_branch_onto_main()
         self._started_fresh_after_conflict = True
@@ -2550,9 +2551,8 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
                 }
             )
         print(  # noqa: T201
-            f"{branch} could not catch up with main before the engine; "
-            f"its work is kept on {kept}, and the delivery starts again from "
-            f"main (conflict: {detail})",
+            f"{branch} could not catch up with main before the engine; its work is kept on {kept}, "
+            f"and the delivery starts again from main (conflict: {detail})",
             file=sys.stderr,
         )
 

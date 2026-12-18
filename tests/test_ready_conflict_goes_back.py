@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board import BoardIssue
 from dev_org.core.merge_pass import LIKENESS_LABEL, hold_for_likeness
-from dev_org.core.review_retry import ReviewRetry
+from dev_org.core.review_retry import CONFLICT_EVENT, ReviewRetry
 from dev_org.gateway.github_sent_back import CONFLICT_HEADING, conflict_note, sent_back_source
 
 if TYPE_CHECKING:
@@ -85,17 +85,17 @@ def _look(reader: FakeReader) -> tuple[list[BoardIssue], set[str], list[tuple[st
     return issues, started, events
 
 
-def test_a_ready_pr_sent_back_for_a_conflict_stays_held() -> None:
-    """Issue #1648: the delivery would stop on the ready PR, so the conflict holds the issue."""
+def test_a_ready_pr_sent_back_for_a_conflict_goes_to_its_engine() -> None:
+    """Issue #1673: the delivery gives the conflict to the engine, so the issue is released."""
     reader = FakeReader()
     reader.comments.append(conflict_note("c1", ["src/x.py"]))
 
     issues, started, events = _look(reader)
 
-    assert events == []
-    assert "GH-1560" in started
-    assert CONFLICT_HEADING not in issues[0].body
-    assert issues[0].has_ready_pr
+    assert [e for e, _ in events] == [CONFLICT_EVENT]
+    assert "GH-1560" not in started
+    assert CONFLICT_HEADING in issues[0].body
+    assert not issues[0].has_ready_pr
 
 
 def test_a_ready_pr_with_only_a_comment_review_waits_for_a_person() -> None:
@@ -124,7 +124,7 @@ def test_the_resolved_pr_keeps_the_likeness_label_a_person_gave(tmp_path: Path) 
     hold_for_likeness(reader.list_open_prs(), reader, lambda e, p: record.append((e, p)), state)
 
     _, _, events = _look(reader)
-    assert events == []  # a ready PR's conflict holds its issue (issue #1648)
+    assert [e for e, _ in events] == [CONFLICT_EVENT]  # the conflict goes to the engine (issue #1673)
     assert reader.removed == []
 
     # The engine resolves the conflict: a new head on top of main, the same change to the view.

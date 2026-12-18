@@ -95,13 +95,13 @@ def test_a_change_request_an_earlier_head_received_stays_answered() -> None:
     assert not [t for t, _ in events if t == "loop.retry_after_review"]
 
 
-def test_a_conflict_on_the_ready_pr_keeps_its_issue_out_of_the_pick() -> None:
-    """The delivery would stop on the ready PR, so its issue is not picked (issue #1648)."""
+def test_a_conflict_on_the_ready_pr_sends_its_issue_back_to_the_engine() -> None:
+    """The delivery gives the conflict to the engine, so its issue is picked (issue #1673)."""
     conflict = [f"{CONFLICT_MARK}{HEAD} -->\nThis PR conflicts with main."]
     delivered, events = _run(Pr1503(reviews=[], comments=conflict), cycles=1)
 
-    assert delivered == []
-    assert not [t for t, _ in events if t == CONFLICT_EVENT]
+    assert [i.external_id for i in delivered] == ["1456"]
+    assert [t for t, _ in events if t == CONFLICT_EVENT]
 
 
 def test_a_change_request_already_sent_back_names_the_wait_for_the_push() -> None:
