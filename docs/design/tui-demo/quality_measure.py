@@ -61,7 +61,7 @@ RANK = {"state": 0, "support": 0, "policy": 1, "core-common": 1, "agents": 2, "g
         "service": 4, "commands": 5, "tui": 5, "voice": 5, "api": 5}
 #: Rules tests/test_architecture.py enforces (rule 2 and rule 5).
 FORBIDDEN = {
-    "core": ("dev_org.providers", "dev_org.runtime", "dev_org.agents.acp_adapter",
+    "core": ("dev_org.providers", "dev_org.runtime", "dev_org.agents.acp",
              "dev_org.gateway.github", "dev_org.gateway.redmine"),
     "providers": ("dev_org.agents", "dev_org.gateway"),
 }
