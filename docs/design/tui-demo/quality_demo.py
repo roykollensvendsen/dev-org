@@ -29,7 +29,6 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from rich.table import Table
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -58,6 +57,26 @@ SORTS = (
     ("coverage", "coverage (lowest first)", False),
     ("noqa", "switched-off rules", True),
 )
+
+
+class Grid:
+    """A table every quality view draws the same way: one title, columns, rows.
+
+    Each view used to draw its own text table with its own header and spacing;
+    now each one describes its rows and the one DataTable draws them all, so the
+    header, the stripes, the cursor and the keys are the same everywhere.
+    """
+
+    def __init__(self, title: str) -> None:
+        self.title, self.columns, self.rows = title, [], []
+
+    def add_column(self, label: str, width: int | None = None, right: bool = False) -> None:
+        self.columns.append((label, width, right))
+
+    def add_row(self, *cells) -> None:
+        self.rows.append([
+            (c if isinstance(c, Text) else Text(str(c))) for c in cells
+        ])
 
 
 def g(letter: str | None) -> Text:
@@ -124,15 +143,15 @@ def _k(n: int) -> str:
     return f"{n / 1000:.1f}k" if n >= 1000 else str(n)
 
 
-def summary(d: dict) -> Table:
+def summary(d: dict) -> Grid:
     s = d["system"]
-    t = Table(box=None, pad_edge=False, header_style="bold", padding=(0, 0, 0, 2))
-    t.add_column("Layer", width=12, no_wrap=True)
-    t.add_column("", width=3)
-    t.add_column("Complexity", width=21, no_wrap=True)
-    t.add_column("Coupling", width=16, no_wrap=True)
-    t.add_column("Coverage", width=8, no_wrap=True)
-    t.add_column("Size", width=23, no_wrap=True)
+    t = Grid("Grades for the whole system and each layer, worst layer first")
+    t.add_column("layer", 14)
+    t.add_column("", 3)
+    t.add_column("complexity", 22)
+    t.add_column("coupling", 17)
+    t.add_column("coverage", 9)
+    t.add_column("size", 24)
 
     def row(name, grade, gr, share, cmax, up, cyc, cov, lines, big, style=""):
         t.add_row(Text(name, style=style), g(grade),
@@ -143,7 +162,6 @@ def summary(d: dict) -> Table:
 
     row("whole system", s["grade"], s["grades"], 100 * s["over_10"] / s["functions"], s["cc_max"],
         s["upward_imports"], sum(len(c) for c in s["module_cycles_all_imports"]), s["coverage"], s["lines"], s["files_over_800"], "bold")
-    t.add_row("", "", "", "", "", "")
     rows = sorted(d["layers"], key=lambda l: ("ABCDE".index(l["grade"]), l["lines"]), reverse=True)
     for l in rows:
         row(l["layer"], l["grade"], l["grades"], l["share_over_10"], l["cc_max"], l["upward_imports"],
@@ -157,16 +175,15 @@ def summary_legend() -> str:
             "Size: share of lines in files over 800 (A none, E ≥50%). Grade: the mean of the four.[/dim]")
 
 
-def complexity(d: dict) -> Table:
-    t = Table(box=None, expand=True, header_style="bold", title_justify="left",
-              title=f"The worst functions of {d['system']['functions']:,} (cyclomatic complexity, radon)")
-    t.add_column("CC", justify="right", width=3)
-    t.add_column("lines", justify="right", width=5)
-    t.add_column("function", ratio=2, no_wrap=True, overflow="ellipsis")
-    t.add_column("where", ratio=2, no_wrap=True, overflow="ellipsis")
-    for f in d["worst_functions"][:18]:
+def complexity(d: dict) -> Grid:
+    t = Grid(f"The worst functions of {d['system']['functions']:,} (cyclomatic complexity, radon)")
+    t.add_column("CC", 4, right=True)
+    t.add_column("lines", 6, right=True)
+    t.add_column("function", 40)
+    t.add_column("where", 40)
+    for f in d["worst_functions"]:
         colour = "red" if f["cc"] > 20 else "yellow"
-        t.add_row(Text(str(f["cc"]), style=colour), str(f["length"]), f["name"], f"{short(f['file'])}:{f['line']}")
+        t.add_row(Text(str(f["cc"]), style=colour), str(f["length"]), f["name"][:40], f"{short(f['file'])}:{f['line']}"[:40])
     return t
 
 
@@ -187,15 +204,14 @@ SHORT = {"core-common": "c-com", "machines": "mach", "commands": "cmds", "suppor
          "gateway": "gatew", "policy": "pol", "agents": "agnt"}
 
 
-def layers(d: dict) -> Table:
+def layers(d: dict) -> Grid:
     ranks = {l["layer"]: l["rank"] for l in d["layers"]}
     order = [l for l in LAYER_ORDER if l in ranks]
     cell = {(e["from"], e["to"]): e["imports"] for e in d["layer_edges"]}
-    t = Table(box=None, pad_edge=False, header_style="bold", padding=(0, 0, 0, 1),
-              title="Imports from a layer (row) into another (column). Red: points up the layers.", title_justify="left")
-    t.add_column("from \\ to", width=14, no_wrap=True)
+    t = Grid("Imports from a layer (row) into another (column). Red: points up the layers.")
+    t.add_column("from \\ to", 14)
     for l in order:
-        t.add_column(SHORT.get(l, l), justify="right", width=5)
+        t.add_column(SHORT.get(l, l), 5, right=True)
     for a in order:
         row = [Text(f"{a} {ranks[a]}")]
         for b in order:
@@ -230,15 +246,14 @@ def layers_notes(d: dict) -> str:
     return "\n".join(out)
 
 
-def coverage(d: dict) -> Table | str:
+def coverage(d: dict) -> Grid | str:
     s = d["system"]
     if s["coverage"] is None:
         return "\n  Coverage: not measured. Run the tests with --cov and measure again."
-    t = Table(box=None, expand=True, header_style="bold", title_justify="left",
-              title=f"Lines and branches the tests run: {s['coverage']:.1f}% of the system")
-    t.add_column("layer", width=12)
-    t.add_column("", ratio=1)
-    t.add_column("%", justify="right", width=4)
+    t = Grid(f"Lines and branches the tests run: {s['coverage']:.1f}% of the system")
+    t.add_column("layer", 14)
+    t.add_column("", 40)
+    t.add_column("%", 4, right=True)
     for l in sorted(d["layers"], key=lambda l: l["coverage"] if l["coverage"] is not None else -1):
         v = l["coverage"]
         if v is None:
@@ -434,7 +449,9 @@ class QualityDemo(App):
             self.query_one(f"#{wid}").display = wid in ids
         self.query_one("#scroll").display = "text" in ids or "text2" in ids
         box = self.query_one("#scroll")
-        box.styles.height = "auto" if "plot" in ids else "1fr"  # under the plot, the notes take what they need
+        under = "plot" in ids or "table" in ids  # under a table or plot, the notes take what they need
+        box.styles.height = "auto" if under else "1fr"
+        box.styles.max_height = "40%" if under else None
         box.scroll_home(animate=False)
 
     def draw(self) -> None:
@@ -447,19 +464,34 @@ class QualityDemo(App):
         getattr(self, f"_draw_{key}")(text, text2)
         self.query_one("#why", Static).update(bottleneck(self.d))
 
-    def _draw_summary(self, text: Static, text2: Static) -> None:
-        self.show("text", "text2")
-        text.update(summary(self.d))
-        text2.update("\n" + summary_legend())
-
-    def _draw_modules(self, text: Static, text2: Static) -> None:
-        self.show("head", "table")
-        field, label, desc = SORTS[self.sort]
-        self.query_one("#head", Static).update(f" [b]{len(self.d['modules'])} modules[/b], sorted by [b]{label}[/b] (s: next sort).  "
-                    "[dim]in/out: modules it is used by / uses; I = out/(in+out); up: imports up the layers[/dim]")
+    def fill(self, grid: Grid, notes: str = "") -> None:
+        """Draw a view's table the one way every table view is drawn, with its notes below."""
+        self.show("head", "table", "text2")
+        self.query_one("#head", Static).update(f" [b]{grid.title}[/b]")
         table = self.query_one("#table", DataTable)
         table.clear(columns=True)
-        table.add_columns("module", "layer", "lines", ">10", ">20", "max", "in", "out", "I", "up", "cyc", "cov%", "noqa")
+        for label, width, right in grid.columns:
+            table.add_column(Text(label, justify="right" if right else "left"), width=width)
+        for row in grid.rows:
+            cells = []
+            for (_, _, right), cell in zip(grid.columns, row):
+                cell = cell.copy()
+                cell.justify = "right" if right else "left"
+                cells.append(cell)
+            table.add_row(*cells)
+        self.query_one("#text", Static).update("")
+        self.query_one("#text2", Static).update(notes)
+
+    def _draw_summary(self, text: Static, text2: Static) -> None:
+        self.fill(summary(self.d), summary_legend())
+
+    def _draw_modules(self, text: Static, text2: Static) -> None:
+        field, label, desc = SORTS[self.sort]
+        grid = Grid(f"{len(self.d['modules'])} modules, sorted by {label} (s: next sort)")
+        for name, width, right in (("module", 26, False), ("layer", 6, False), ("lines", 7, True), (">10", 4, True),
+                                   (">20", 4, True), ("max", 4, True), ("in", 4, True), ("out", 4, True),
+                                   ("I", 5, True), ("up", 4, True), ("cyc", 4, True), ("cov%", 5, True), ("noqa", 5, True)):
+            grid.add_column(name, width, right)
 
         def k(m):
             v = m[field]
@@ -469,8 +501,8 @@ class QualityDemo(App):
 
         for m in sorted(self.d["modules"], key=k):
             cov = m["coverage"]
-            table.add_row(
-                m["module"][:24], SHORT.get(m["layer"], m["layer"]), f"{m['lines']:,}",
+            grid.add_row(
+                m["module"][:26], SHORT.get(m["layer"], m["layer"]), f"{m['lines']:,}",
                 Text(str(m["over_10"]), style="yellow" if m["over_10"] else "dim"),
                 Text(str(m["over_20"]), style="red" if m["over_20"] else "dim"),
                 Text(str(m["cc_max"]), style="red" if m["cc_max"] > 20 else ""),
@@ -481,21 +513,21 @@ class QualityDemo(App):
                 Text("–" if cov is None else f"{cov:.0f}", style="dim" if cov is None else "green" if cov >= 80 else "yellow" if cov >= 70 else "red"),
                 Text(str(m["noqa"]), style="dim" if not m["noqa"] else ""),
             )
+        self.fill(grid, " [dim]in/out: modules it is used by / uses; I = out/(in+out); up: imports up the layers[/dim]")
 
     def _draw_complexity(self, text: Static, text2: Static) -> None:
-        self.show("text", "text2")
-        text.update(complexity(self.d))
-        text2.update(complexity_spread(self.d))
+        self.fill(complexity(self.d), complexity_spread(self.d))
 
     def _draw_layers(self, text: Static, text2: Static) -> None:
-        self.show("text", "text2")
-        text.update(layers(self.d))
-        text2.update(layers_notes(self.d))
+        self.fill(layers(self.d), layers_notes(self.d))
 
     def _draw_coverage(self, text: Static, text2: Static) -> None:
-        self.show("text", "text2")
-        text.update(coverage(self.d))
-        text2.update("\n" + coverage_low(self.d) if self.d["system"]["coverage"] is not None else "")
+        grid = coverage(self.d)
+        if isinstance(grid, str):
+            self.show("text")
+            text.update(grid)
+            return
+        self.fill(grid, "\n" + coverage_low(self.d))
 
     def _draw_trend(self, text: Static, text2: Static) -> None:
         self.show("plot", "text2")
