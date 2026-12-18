@@ -29,7 +29,7 @@ def _line(*, test_result: str | None, test_changed: bool) -> tuple[str, bool]:
 
 def test_issue_1248_unchanged_passing_test_ticks_its_criterion() -> None:
     assert _line(test_result="passed", test_changed=False) == (
-        "Checked: `test_criteria_keep_their_numbers` passed; this branch did not change it.",
+        "Checked: `test_criteria_keep_their_numbers` passed (unchanged on this branch).",
         True,
     )
 

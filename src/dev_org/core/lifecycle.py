@@ -25,7 +25,13 @@ from dev_org.core.junit_results import skip_reason
 from dev_org.core.labels import NEEDS_HUMAN_LABEL as LABEL_NEEDS_HUMAN
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
-from dev_org.core.verdicts import document_evidence_line, named_document, skipped_here_line, unreported_line
+from dev_org.core.verdicts import (
+    document_evidence_line,
+    named_document,
+    skipped_here_line,
+    unchanged_passed_line,
+    unreported_line,
+)
 from dev_org.state.models import Attempt, Event, Reservation, Task
 
 if TYPE_CHECKING:
@@ -196,8 +202,8 @@ def criterion_evidence(  # noqa: PLR0913 - each flag is one read the caller alre
     stands in the results, and ``test_changed`` says the branch changed a
     line inside it. The line shows the test's name, the part after ``::``.
     A test the branch left alone that still passed in the local run stands
-    on main already and proves its criterion, and its line says the branch
-    did not change it (issue #1603); one the run did not find is
+    on main already and proves its criterion, and its line says it passed
+    unchanged on this branch (issue #1603, issue #1689); one the run did not find is
     "not found" (t-GH-1290), unless the branch changes it: then the local
     run skipped it without a trace, and CI decides (issue #1589).
 
@@ -228,7 +234,7 @@ def criterion_evidence(  # noqa: PLR0913 - each flag is one read the caller alre
     elif not local_checks_passed:
         line = f"Claimed: `{shown}` passed; the checks did not."
     elif not test_changed:
-        line = f"Checked: `{shown}` passed; this branch did not change it."
+        line = unchanged_passed_line(shown)
     else:
         line = f"Checked: `{shown}` passed."
     return CriterionEvidence(n=n, text=text, evidence=line)

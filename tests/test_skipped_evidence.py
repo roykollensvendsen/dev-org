@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from dev_org.core.lifecycle import AttemptOutcome
 
 _SKIPPED_LINE = "Skipped here: `test_store` was skipped: needs PostgreSQL; CI decides."
-_PASSED_LINE = "Checked: `test_works` passed; this branch did not change it."
+_PASSED_LINE = "Checked: `test_works` passed (unchanged on this branch)."
 
 
 def _junit() -> dict[str, str]:
