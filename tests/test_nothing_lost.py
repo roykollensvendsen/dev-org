@@ -222,7 +222,8 @@ def test_branch_delete_refuses_when_the_keep_cannot_be_written(monkeypatch):
 #: delete, a pull-request close or a force-push directly is a guard violation.
 _GUARDED_FILES = frozenset(
     {
-        "gateway/github/__init__.py",
+        "gateway/github/pulls.py",
+        "gateway/github/conflicts.py",
         "gateway/github_dir.py",
         "core/delivery/__init__.py",
         "gateway/scenario_board.py",
@@ -273,7 +274,7 @@ def test_the_guard_files_are_really_guarded():
     under a ``partial/`` or ``replaced/`` tag before they destroy, and that the
     delivery's force-push keeps the old tip first.
     """
-    github = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "gateway" / "github" / "__init__.py"
+    github = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "gateway" / "github" / "pulls.py"
     _dir = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "gateway" / "github_dir.py"
     delivery = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "core" / "delivery" / "__init__.py"
     assert "replaced" in github.read_text(encoding="utf-8")
