@@ -19,6 +19,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
+from dev_org.core.ready_pr_guard import holds_ready_pr
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
@@ -106,6 +108,8 @@ class ReviewRetry:
         busy = {str(number) for number in running}
         for issue in issues:
             key = issue.external_id
+            if holds_ready_pr(issue, self.answered):
+                continue  # a ready pull request is never released (issue #1489)
             if (key not in started and not issue.has_open_pr) or key in busy:
                 continue
             try:

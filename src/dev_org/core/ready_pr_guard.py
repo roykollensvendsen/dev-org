@@ -15,7 +15,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping, MutableMapping, Sequence
+
+    from dev_org.core.board import BoardIssue
 
 #: The ``delivery.ended`` reason when a ready pull request holds the branch.
 READY_PR_HOLDS_BRANCH = "a ready PR already holds this branch"
@@ -46,3 +48,18 @@ def ready_pr_on_branch(gateway: object, *, branch: str) -> str | None:
         if str(pr.get("branch") or "") == branch and not pr.get("draft"):
             return str(pr.get("number") or "") or "?"
     return None
+
+
+def holds_ready_pr[T](issue: BoardIssue, answered: MutableMapping[str, T]) -> bool:
+    """Whether a ready pull request holds the issue, forgetting any release for it.
+
+    The sent-back step asks this before it releases an issue (issue #1489). On
+    18 December each new loop run met the unanswered conflict send-back on
+    ready PR #1187, cleared issue #282's pull-request flags and picked it again,
+    only for the delivery to stop on :data:`READY_PR_HOLDS_BRANCH`. A release
+    remembered from before the pull request turned ready is dropped too.
+    """
+    if not issue.has_ready_pr:
+        return False
+    answered.pop(issue.external_id, None)
+    return True
