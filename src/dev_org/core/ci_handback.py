@@ -220,6 +220,44 @@ def holding_red_drafts(
     return _fetch
 
 
+#: The event written when a held draft that is no longer open leaves the register (issue #1545).
+DROPPED_EVENT = "ci.handback_dropped"
+
+
+def dropping_closed_drafts(
+    held: Callable[[], Mapping[str, str]],
+    open_prs: Callable[[], Iterable[str]],
+    release: Callable[[str], None],
+    emit: Callable[[str, dict[str, object]], None],
+) -> Callable[[], frozenset[str]]:
+    """The held issues, after letting go of each one whose draft is closed or merged (issue #1545).
+
+    ``held`` maps each held issue to its pull request, and ``open_prs``
+    answers the numbers of the open pull requests. On 18 December the
+    supervisor closed the red draft PR #1496, and the loop still skipped its
+    issue #1440 for hours. A failed read of the open pull requests keeps
+    every entry until the next look.
+    """
+
+    def _held() -> frozenset[str]:
+        entries = {str(issue): str(pr) for issue, pr in held().items()}
+        if not entries:
+            return frozenset()
+        try:
+            still_open = {str(number) for number in open_prs()}
+        except RuntimeError, OSError:
+            return frozenset(entries)
+        for issue, pr in entries.items():
+            if pr in still_open:
+                continue
+            release(pr)
+            reason = f"PR #{pr} is closed or merged, so issue #{issue} no longer waits for it"
+            emit(DROPPED_EVENT, {"pr": pr, "issue": issue, "reason": reason})
+        return frozenset(issue for issue, pr in entries.items() if pr in still_open)
+
+    return _held
+
+
 def releasing(give_up: Callable[[RedRun], None], release: Callable[[str], None]) -> Callable[[RedRun], None]:
     """A give-up that also lets the issue go, so a fresh attempt may pick it (issue #1485)."""
 

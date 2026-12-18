@@ -206,6 +206,11 @@ class WaitingDrafts:
         with self._lock:
             return frozenset(self._read_handback())
 
+    def handback_held(self) -> dict[str, str]:
+        """Each issue held for the CI hand-back, with the pull request that holds it (issue #1545)."""
+        with self._lock:
+            return self._read_handback()
+
 
 #: The one register this process keeps.
 WAITING = WaitingDrafts()

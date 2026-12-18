@@ -13,7 +13,13 @@ from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade
 from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff
 from dev_org.core.board import pick
-from dev_org.core.ci_handback import CiHandback, holding_red_drafts, releasing, review_or_ci
+from dev_org.core.ci_handback import (
+    CiHandback,
+    dropping_closed_drafts,
+    holding_red_drafts,
+    releasing,
+    review_or_ci,
+)
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import LimitsError, lanes_line
@@ -24,6 +30,7 @@ from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github_ci_handback import (
     give_up_on,
     main_failures_on,
+    open_prs_on,
     red_partials_released_on,
     red_prs_on,
     red_run_source,
@@ -287,7 +294,16 @@ def work(args: argparse.Namespace) -> int:
         # A red main holds every pick but the watch's own issue (t-GH-1310).
         # A kept draft gone red stays in front of the CI hand-back (issue #1485).
         fetch=MainWatchStep(main_watch_gateway(args.repo), on_event).guard(
-            holding_red_drafts(fetch, ready_on_ci_round.WAITING.handback_issues)
+            # A held draft that was closed or merged frees its issue (issue #1545).
+            holding_red_drafts(
+                fetch,
+                dropping_closed_drafts(
+                    ready_on_ci_round.WAITING.handback_held,
+                    open_prs_on(lambda: _groom_board(args.repo)),
+                    ready_on_ci_round.WAITING.release_handback,
+                    on_event,
+                ),
+            )
         )
         if getattr(args, "loop", False)
         else fetch,
