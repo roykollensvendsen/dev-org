@@ -17,9 +17,9 @@ from dev_org import cli, cli_shell, cli_view, service
 from dev_org.cli import _event_from_trace
 from dev_org.commands import attach as _attach_cmd
 from dev_org.commands.tmux import _tmux_state
-from dev_org.core import tmux_views
 from dev_org.core.log import make_record
 from dev_org.core.tmux_sessions import TmuxSessions
+from dev_org.core.views import windows
 from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.follow import trace as follow_trace
 from dev_org.state.models import Attempt, Event, Task
@@ -449,7 +449,7 @@ def _story13():
 
 def _window(records, issue=13, *, width=40, height=19, **kwargs):
     """The delivery window of one issue at one size, read at the story time."""
-    return tmux_views.render_delivery_window(
+    return windows.render_delivery_window(
         records, issue, width=width, height=height, read_at=READ_AT, **kwargs
     )
 
@@ -647,14 +647,14 @@ def test_oldest_log_rows_give_way_then_header_rows_in_order() -> None:
 
 def test_the_starting_line_and_the_in_place_frame() -> None:
     """A new pane shows ``#13 view starting``; a frame home-first adds no scrollback."""
-    assert tmux_views.starting_line(13) == "#13 view starting"
-    assert tmux_views.REDRAW_INTERVAL_S == 5
+    assert windows.starting_line(13) == "#13 view starting"
+    assert windows.REDRAW_INTERVAL_S == 5
     lines = _window(_story13())
-    frame = tmux_views.in_place_frame(lines, clear=True)
+    frame = windows.in_place_frame(lines, clear=True)
     assert frame.startswith("\033[H\033[2J")
     assert frame.count("\n") == len(lines) - 1
     assert frame.endswith("\033[J")
-    again = tmux_views.in_place_frame(lines)
+    again = windows.in_place_frame(lines)
     assert again.startswith("\033[H")
     assert "\033[2J" not in again
 
@@ -686,7 +686,7 @@ def test_a_question_carries_its_options_until_it_is_answered() -> None:
     assert '  dev-org answer 15 "<your answer>"' in lines
     assert "  dev-org transcript 15" in lines
     assert lines[-1] == "  dev-org transcript 15"
-    assert tmux_views.window_options(records, 15, read_at=READ_AT) == {
+    assert windows.window_options(records, 15, read_at=READ_AT) == {
         "@devorg_need": "question",
         "@waiting": "box",
     }
@@ -697,7 +697,7 @@ def test_a_question_carries_its_options_until_it_is_answered() -> None:
         when="2026-12-02T09:35:00Z",
         text="the operator answered",
     )
-    assert tmux_views.window_options([*records, answered], 15, read_at=READ_AT) == {}
+    assert windows.window_options([*records, answered], 15, read_at=READ_AT) == {}
 
 
 def test_the_session_service_writes_and_clears_the_need_options() -> None:
@@ -852,7 +852,7 @@ def test_an_attempt_ended_outside_the_work_waits_on_the_loop() -> None:
     assert "#13 keeps its work and waits." in lines
     assert "add credit at the provider, then:" in lines
     assert "  dev-org start" in lines
-    assert tmux_views.window_options(records, 13, read_at=READ_AT) == {}
+    assert windows.window_options(records, 13, read_at=READ_AT) == {}
 
 
 def test_three_failed_attempts_need_the_operator() -> None:
@@ -882,7 +882,7 @@ def test_three_failed_attempts_need_the_operator() -> None:
     assert lines[0].startswith("? #13 needs you")
     assert lines[6] == "next    nothing until you deliver it ag…"
     assert any(line.startswith("-- #13 needs you: it stopped") for line in lines)
-    assert tmux_views.window_options(records, 13, read_at=READ_AT) == {
+    assert windows.window_options(records, 13, read_at=READ_AT) == {
         "@devorg_need": "stopped",
         "@waiting": "box",
     }
@@ -898,9 +898,9 @@ def test_a_refusal_before_any_engine_opens_no_window() -> None:
         text="it depends on #12, which is still open",
     )
     records = [_picked(issue=14, when="2026-12-02T08:19:00Z"), refused]
-    assert tmux_views.opens_window(records, 14) is False
-    assert tmux_views.opens_window([*records, _started(issue=14)], 14) is True
-    assert tmux_views.window_options(records, 14, read_at=READ_AT) == {}
+    assert windows.opens_window(records, 14) is False
+    assert windows.opens_window([*records, _started(issue=14)], 14) is True
+    assert windows.window_options(records, 14, read_at=READ_AT) == {}
 
 
 def test_a_quiet_delivery_waits_for_a_sign_of_life() -> None:
@@ -924,14 +924,14 @@ def test_a_quiet_delivery_waits_for_a_sign_of_life() -> None:
             text="no sign of life for 10m 00s; unknown whether the engine runs",
         ),
     ]
-    lines = tmux_views.render_delivery_window(records, 13, width=40, height=19, read_at=quiet_at)
+    lines = windows.render_delivery_window(records, 13, width=40, height=19, read_at=quiet_at)
     assert lines[0].startswith("‖ #13 quiet")
     assert lines[0].endswith("since 09:30")
     assert lines[6] == "next    wait for a sign of life"
     assert lines[-3] == "look, speak to it, or wait"
     assert lines[-2] == "  dev-org transcript 13"
     assert lines[-1] == '  dev-org say 13 "<your words>"'
-    assert tmux_views.window_options(records, 13, read_at=quiet_at) == {}
+    assert windows.window_options(records, 13, read_at=quiet_at) == {}
 
 
 def test_checking_and_a_stopped_loop_name_what_follows() -> None:
@@ -1029,7 +1029,7 @@ def test_a_partial_delivery_asks_for_a_split() -> None:
     assert "  dev-org show 16" in lines
     assert "then say yes" in lines
     assert lines[-1] == "  dev-org approve 16"
-    assert tmux_views.window_options(records, 16, read_at=READ_AT) == {
+    assert windows.window_options(records, 16, read_at=READ_AT) == {
         "@devorg_need": "split",
         "@waiting": "box",
     }
@@ -1106,7 +1106,7 @@ def test_an_approval_waits_for_the_operators_yes() -> None:
     assert lines[6] == "next    nothing until you approve"
     assert any(line.startswith("-- #12 needs you: an approval") for line in lines)
     assert "  dev-org approve 12" in lines
-    assert tmux_views.window_options(records, 12, read_at=READ_AT) == {
+    assert windows.window_options(records, 12, read_at=READ_AT) == {
         "@devorg_need": "approval",
         "@waiting": "box",
     }
@@ -1245,12 +1245,12 @@ def test_a_stopped_ask_reads_first_what_the_log_names() -> None:
 
 def _sw(name, mark="", *, current=False, stale=False, waits=False):
     """One window the status line draws, with its defaults for status/loop."""
-    return tmux_views.StatusWindow(name, mark, current=current, stale=stale, waits=waits)
+    return windows.StatusWindow(name, mark, current=current, stale=stale, waits=waits)
 
 
 def test_the_status_line_on_a_phone_in_window_13() -> None:
     """TMUX-E2: head, then rolls and the current window in brackets, at 40 columns."""
-    line = tmux_views.status_line(
+    line = windows.status_line(
         "2 need you",
         [
             _sw("status"),
@@ -1267,7 +1267,7 @@ def test_the_status_line_on_a_phone_in_window_13() -> None:
 
 def test_the_status_line_at_eighty_columns_puts_devorg_at_the_right() -> None:
     """TMUX-E3: from 80 columns the session name stands at the right."""
-    line = tmux_views.status_line("2 need you", [_sw(_) for _ in ("status", "loop")], width=80)
+    line = windows.status_line("2 need you", [_sw(_) for _ in ("status", "loop")], width=80)
     assert line.endswith("devorg")
     # devorg is right-aligned: padded in front to the client width.
     assert cli_view.display_width(line) == 80
@@ -1276,7 +1276,7 @@ def test_the_status_line_at_eighty_columns_puts_devorg_at_the_right() -> None:
 
 def test_a_stale_delivery_window_and_a_fresh_status_window_show_13_stale() -> None:
     """TMUX-E9: a stale view reads ``stale`` in place of its mark, window 0 not stale."""
-    line = tmux_views.status_line(
+    line = windows.status_line(
         "2 need you",
         [
             _sw("status", current=True),
@@ -1295,7 +1295,7 @@ def test_a_stale_delivery_window_and_a_fresh_status_window_show_13_stale() -> No
 
 def test_a_stale_status_window_starts_the_line_with_stale() -> None:
     """TMUX-R8: window 0 stale names it at the front of the line."""
-    line = tmux_views.status_line(
+    line = windows.status_line(
         "2 need you",
         [_sw("status", stale=True), _sw("loop", current=True), _sw("13", "●")],
         width=80,
@@ -1305,13 +1305,13 @@ def test_a_stale_status_window_starts_the_line_with_stale() -> None:
 
 def test_the_status_line_on_empty_shows_only_the_role_windows() -> None:
     """TMUX-E12: a true zero, window 0 current, only status and loop."""
-    line = tmux_views.status_line("0 need you", [_sw("status", current=True), _sw("loop")], width=40)
+    line = windows.status_line("0 need you", [_sw("status", current=True), _sw("loop")], width=40)
     assert line == "0 need you [status] loop"
 
 
 def test_a_stopped_loop_carries_no_mark_on_the_status_line() -> None:
     """TMUX-E19: ``loop stopped`` puts no mark on loop; the words say it."""
-    line = tmux_views.status_line(
+    line = windows.status_line(
         "loop stopped: 2 need you",
         [
             _sw("status", current=True),
@@ -1330,7 +1330,7 @@ def test_a_stopped_loop_carries_no_mark_on_the_status_line() -> None:
 
 def test_the_status_line_uses_ascii_marks_for_a_client_without_utf8() -> None:
     """TMUX-E21: each mark takes its ASCII form at the same width, alsac marks."""
-    line = tmux_views.status_line(
+    line = windows.status_line(
         "2 need you",
         [
             _sw("status"),
@@ -1347,7 +1347,7 @@ def test_the_status_line_uses_ascii_marks_for_a_client_without_utf8() -> None:
 
 def test_the_status_line_keeps_only_waiting_windows_when_too_wide() -> None:
     """TMUX-E22: a too-wide line keeps only the windows that wait on you."""
-    line = tmux_views.status_line(
+    line = windows.status_line(
         "LOOP PAUSED: 3 need you",
         [
             _sw("status"),
@@ -1365,8 +1365,8 @@ def test_the_status_line_keeps_only_waiting_windows_when_too_wide() -> None:
 
 def test_outside_text_doubles_hashes_for_a_tmux_format() -> None:
     """TMUX-R7: a ``#`` in outside text is doubled so tmux never reads it."""
-    assert tmux_views.doubled("PR #22 merges") == "PR ##22 merges"
-    assert tmux_views.doubled("no hashes") == "no hashes"
+    assert windows.doubled("PR #22 merges") == "PR ##22 merges"
+    assert windows.doubled("no hashes") == "no hashes"
 
 
 def test_a_view_writes_state_mark_and_drawn_as_it_draws() -> None:
@@ -1472,7 +1472,7 @@ def _overview_lines() -> list[str]:
 
 def _overview(lines: list[str] | None = None, height: int = 21, *, read_at=None) -> list[str]:
     """The overview window of the story lines at one pane height."""
-    return tmux_views.render_overview(
+    return windows.render_overview(
         _overview_lines() if lines is None else lines, height=height, read_at=read_at
     )
 
@@ -1529,9 +1529,9 @@ def test_the_overview_pads_to_the_pane_height() -> None:
 
 def test_the_overview_names_the_seconds_in_the_read_line() -> None:
     """TMUX-R13: the read line carries seconds, so a stuck view shows itself."""
-    assert tmux_views.overview_read_line("example/shop", READ_AT) == "example/shop, read 09:31:00 CET"
+    assert windows.overview_read_line("example/shop", READ_AT) == "example/shop, read 09:31:00 CET"
     without_seconds = [line.replace(", read 09:31:00 CET", ", read 09:31 CET") for line in _overview_lines()]
-    rows = tmux_views.render_overview(without_seconds, height=30, read_at=READ_AT)
+    rows = windows.render_overview(without_seconds, height=30, read_at=READ_AT)
     assert rows[1] == "example/shop, read 09:31:00 CET"
 
 
@@ -1554,7 +1554,7 @@ def test_the_overview_needs_you_alone_too_tall_ends_with_and_more() -> None:
 
 def test_delivery_layout_splits_a_wide_window_with_an_eighty_column_left() -> None:
     """TMUX-E8: at 120 columns the window splits; the left stays exactly 80."""
-    layout = tmux_views.delivery_layout(120)
+    layout = windows.delivery_layout(120)
     assert layout.render_width == 80
     assert layout.transcript is True
     assert layout.transcript_width == 39  # 120 - 80 - the one dividing column
@@ -1563,14 +1563,14 @@ def test_delivery_layout_splits_a_wide_window_with_an_eighty_column_left() -> No
 def test_delivery_layout_under_120_has_no_transcript() -> None:
     """TMUX-R20: from 80 to 119 the view draws 80 and leaves the rest empty."""
     for width in (80, 100, 119):
-        layout = tmux_views.delivery_layout(width)
+        layout = windows.delivery_layout(width)
         assert layout.transcript is False, width
         assert layout.render_width == 80, width
 
 
 def test_delivery_layout_below_80_draws_its_own_width() -> None:
     """Under 80 columns there is no transcript and the view draws its own width."""
-    layout = tmux_views.delivery_layout(40)
+    layout = windows.delivery_layout(40)
     assert layout.render_width == 40
     assert layout.transcript is False
     assert layout.transcript_width == 0

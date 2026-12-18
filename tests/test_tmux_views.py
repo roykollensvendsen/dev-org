@@ -3,7 +3,7 @@
 Watching dev-org used to cost more processor time than the work itself: every
 view ran in an endless shell loop that started a fresh dev-org command (and
 re-read the whole 147k-line trace and the database) each round. This slice
-makes a refresh run as one process — :class:`dev_org.core.tmux_views.ViewLoop`,
+makes a refresh run as one process — :class:`dev_org.core.views.windows.ViewLoop`,
 the "life-cycle loop" that times the drawings (TMUX-R12) — that reads only the
 trace lines and events added since its last round, and stops when the delivery
 it shows has ended (TMUX-R3, TMUX-R22).
@@ -15,7 +15,7 @@ import json
 
 from dev_org import service
 from dev_org.core.log import LogRecord
-from dev_org.core.tmux_views import REDRAW_INTERVAL_S, ViewLoop, delivery_ended
+from dev_org.core.views.windows import REDRAW_INTERVAL_S, ViewLoop, delivery_ended
 from dev_org.follow import trace as follow_trace
 from dev_org.follow import watch as follow_watch
 from dev_org.state.models import Event
