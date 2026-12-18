@@ -23,7 +23,7 @@ def deliver(args: argparse.Namespace) -> int:
     five-hour window budget. Its session authenticates with the settings'
     engine platform key in the same
     ``keys.env`` (a line such as ``ENGY_API_KEY=<sk-engy-...>``), never an
-    ambient credential (ADR-DEV-025, t-GH-436). ``dev-org deliver
+    ambient credential (ADR-DEV-039, t-GH-436). ``dev-org deliver
     <issue>`` answers within five seconds because the checks of DEL-R33 come
     first (CLI-R27): an issue that is not clear to deliver is refused with
     exit code 1, ``code`` ``wrong_state`` and its reason, and a stopped

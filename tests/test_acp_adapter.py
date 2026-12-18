@@ -1,6 +1,6 @@
 """The ACP adapter's session environment: the settings' engine key, never an ambient one.
 
-t-GH-436 (ADR-DEV-025): the delivery engine's session must authenticate with
+t-GH-436 (ADR-DEV-039): the delivery engine's session must authenticate with
 the project's own engine platform key (a line such as ``ENGY_API_KEY=<sk-...>``
 in dev-org's ``keys.env``), never with an ambient ``OPENAI_API_KEY`` or with
 opencode's ``auth.json``. These tests pin how the adapter hands the settings'

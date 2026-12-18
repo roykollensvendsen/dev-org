@@ -11,14 +11,14 @@ measured is listed under "Open until the TrajRL trial" and is not relied on
 as a fact anywhere else in this record. The Cathedral hand trial (issue #341)
 is finished and its measurements are used below.
 
-This record amends ADR-DEV-018 (remote-node dispatch). It does not supersede
+This record amends ADR-DEV-037 (remote-node dispatch). It does not supersede
 it: the placement of remote dispatch in the engine layer and the task-keyed
 durable lease stand. What changes is the transport and the statement of who
 is trusted with what.
 
 ## Context
 
-ADR-DEV-018 placed remote dispatch in an engine adapter and kept the durable
+ADR-DEV-037 placed remote dispatch in an engine adapter and kept the durable
 lease keyed by task. Its transport was an injectable protocol that runs the
 delegate engine's session on a node over ssh. That path was proven only
 against a test double, and the live path does not work as written (issue
@@ -87,7 +87,7 @@ container runtime attack".
 - **Do nothing; keep deliveries local.** Not taken: the engine's code keeps
   running as the owner's user beside the owner's keys (issue #273), and the
   refused-by-name node path stays a dead end.
-- **Keep the ssh session transport of ADR-DEV-018 and repair it.** Not taken:
+- **Keep the ssh session transport of ADR-DEV-037 and repair it.** Not taken:
   it runs the engine's whole session on the node, which needs the repository
   credential or a forwarded agent there, and it treats what comes back as a
   commit the hub already trusts. Cathedral is driven over HTTPS, not ssh.
@@ -116,7 +116,7 @@ container runtime attack".
 **Bundle in, bundle out, checked at home.** The repository goes into the
 rented machine as a git bundle and the result comes back as a git bundle.
 Everything that needs trust stays on the hub: the GitHub App key, push, the
-pull request, the lease, and the authoritative check. ADR-DEV-018 is amended
+pull request, the lease, and the authoritative check. ADR-DEV-037 is amended
 in exactly this: the engine-layer placement and the task-keyed lease stand,
 the transport is a bundle each way instead of a session over ssh.
 
@@ -205,7 +205,7 @@ What this does and does not hold against:
 | Network | The hub sets the network after dependencies are installed and proves the block with a probe before the repository's code is unpacked. Measured to work on a live Cathedral room. |
 | Logging | The machine's output is data returned to the hub. No secret is in an argument list or a payload. |
 | Heartbeat | The engine adapter on the hub writes progress while the machine works; the machine itself reports to nobody. |
-| Fencing | Not needed in the machine: it holds no lease and cannot publish. The lease and its fencing token stay on the hub, as in ADR-DEV-018. |
+| Fencing | Not needed in the machine: it holds no lease and cannot publish. The lease and its fencing token stay on the hub, as in ADR-DEV-037. |
 | Agent adapter qualification | The engine that drives the sandbox implements the existing engine contract and passes the same contract tests as a local engine. |
 | Idempotent creation, retry and termination, journaled | The intent is journaled before create. The same idempotency key is resent on a 5xx (the trial saw a 502). A paid run is refused without a durable journal. |
 | Orphans are found and cleaned up | Live machines can be listed, and one without a journal row or past its deadline is ended. The machine is also ended when the run finishes, whatever the outcome. |
@@ -278,19 +278,19 @@ decides otherwise.
   fall-back from a refused paid run to a local one.
 - The disposable key costs the owner a manual step per key, and the cap is a
   real loss if an agent is misled.
-- The ssh transport double of ADR-DEV-018 no longer describes how a rented
+- The ssh transport double of ADR-DEV-037 no longer describes how a rented
   machine is reached. Removing it is the owner's separate decision.
 
 ## Related
 
-- ADR-DEV-018 (remote-node dispatch; amended here), ADR-DEV-011 and
+- ADR-DEV-037 (remote-node dispatch; amended here), ADR-DEV-011 and
   ADR-DEV-012 (placement and contracts), ADR-DEV-016 (the durable lease).
 - Specification 3.4 (new abstractions), 7.2 (external execution platforms),
   10.2 (credential isolation, proxy mode), 10.5 (security boundary).
 - `src/dev_org/providers/contracts.py` (`ExecutionBackend`, unchanged),
   `src/dev_org/providers/attestation/amd.py` (the verifier the Cathedral
   report passed), `src/dev_org/agents/remote_engine.py` (the ssh adapter of
-  ADR-DEV-018), `src/dev_org/service.py` (the delivery entry and the
+  ADR-DEV-037), `src/dev_org/service.py` (the delivery entry and the
   `DEVORG_REMOTE_DISPATCH` switch).
 - Issues #343 (this record), #198 (epic), #340 (hub baseline), #341
   (Cathedral trial), #342 (TrajRL trial), #273 (containment), #292 (the

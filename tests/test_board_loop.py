@@ -1268,7 +1268,7 @@ def test_a_waiting_peer_without_a_claim_never_blocks_the_top_pick():
     """t-GH-574 AC3: the one-way gate stays unchanged for a waiting peer.
 
     A peer that merely declares the same file but holds nothing (no PR, no
-    branch) must not block the pick — the whole point of ADR-DEV-022's one-way
+    branch) must not block the pick — the whole point of ADR-DEV-038's one-way
     gate (post-mortem #540). #7 waits and takes nothing, so #8 (prio:1) is
     picked normally and no skip is reported for it.
     """

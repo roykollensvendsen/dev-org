@@ -182,7 +182,7 @@ def test_no_help_page_cites_an_issue_number(capsys: pytest.CaptureFixture[str]) 
 def test_plain_words_drops_a_bracket_of_citations_and_keeps_the_rest() -> None:
     """Issue #283: the description keeps its sentence and loses the citation."""
     assert _help.plain_words("Send a message (t-GH-209).") == "Send a message."
-    assert _help.plain_words("a key (ADR-DEV-025, t-GH-436). Next") == "a key. Next"
+    assert _help.plain_words("a key (ADR-DEV-039, t-GH-436). Next") == "a key. Next"
     assert _help.plain_words("report (issue\n t-GH-267).") == "report."
     assert _help.plain_words("one node (local|targon) (UTC)") == "one node (local|targon) (UTC)"
 

@@ -1,4 +1,7 @@
-# ADR-DEV-025: The delivery engine authenticates with the settings' platform key, never an ambient one
+# ADR-DEV-039: The delivery engine authenticates with the settings' platform key, never an ambient one
+
+Filed as ADR-DEV-026 and titled ADR-DEV-025 until issue #282, which found
+both numbers taken by other records; older change log entries cite ADR-DEV-025.
 
 How it is enforced: `tests/test_acp_adapter.py` and
 `tests/test_delivery_entry.py`.

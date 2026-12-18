@@ -1,4 +1,7 @@
-# ADR-DEV-022: The interference gate is one-way — ownership decides, declarations never block
+# ADR-DEV-038: The interference gate is one-way — ownership decides, declarations never block
+
+Numbered ADR-DEV-022 until issue #282, which found that number shared with
+the risk classes record; older change log entries cite the old number.
 
 How it is enforced: `tests/test_board_loop.py` and `tests/test_board.py`.
 

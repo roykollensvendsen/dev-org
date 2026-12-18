@@ -1,4 +1,4 @@
-"""Remote-node dispatch as an engine adapter (specification 4.1, ADR-DEV-018).
+"""Remote-node dispatch as an engine adapter (specification 4.1, ADR-DEV-037).
 
 An engine adapter owns *how* its engine really works. Whether a delivery's
 engine session runs on this machine or on a rented remote node is a property

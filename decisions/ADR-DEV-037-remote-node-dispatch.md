@@ -1,4 +1,7 @@
-# ADR-DEV-018: Remote-node dispatch is an engine concern, not a new lease
+# ADR-DEV-037: Remote-node dispatch is an engine concern, not a new lease
+
+Numbered ADR-DEV-018 until issue #282, which found that number shared with
+the CLI subparsers record; older change log entries cite the old number.
 
 How it is enforced: `tests/test_remote_dispatch.py`.
 
