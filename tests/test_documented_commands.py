@@ -27,6 +27,7 @@ import time
 
 import pytest
 
+from dev_org.agents.protocol import ATTEMPT_ENV
 from dev_org.cli import COMMANDS
 
 ROOT = pathlib.Path(__file__).parent.parent
@@ -204,8 +205,12 @@ def test_the_documentation_shows_at_least_one_command():
 @pytest.mark.skipif(shutil.which("dev-org") is None, reason="the command is not installed")
 @pytest.mark.parametrize(("page", "command", "expected"), CASES, ids=[c[1][:40] for c in CASES])
 def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911, PLR0912, PLR0915 - one branch per command family whose live output is not deterministic
-    page: str, command: str, expected: str
+    page: str, command: str, expected: str, monkeypatch: pytest.MonkeyPatch
 ):
+    # A delivery's engine carries its attempt mark, and dev-org refuses a
+    # deciding command (approve, answer, steer, merge) under it (DEL-R23).
+    # The page documents what the operator sees, so run without the mark.
+    monkeypatch.delenv(ATTEMPT_ENV, raising=False)
     for prefix, tool in NEEDS_TOOL:
         if command.startswith(prefix) and shutil.which(tool) is None:
             pytest.skip(f"{tool} is not installed, and `{command}` needs it")
