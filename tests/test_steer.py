@@ -22,7 +22,7 @@ def test_steer_functions_are_defined_in_the_steer_folder() -> None:
 
 def test_service_keeps_no_copy_of_the_steer_functions() -> None:
     for name in MOVED:
-        assert getattr(service, name) is getattr(steer, name), name
+        assert name not in vars(service), name
 
 
 def test_an_observer_may_not_steer_but_an_operator_may() -> None:

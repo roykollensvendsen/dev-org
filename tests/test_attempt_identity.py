@@ -16,12 +16,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from dev_org.cli import _session_id_for_attempt
 from dev_org.core.delivery import new_attempt_id
 from dev_org.core.work_view import WorkView
 from dev_org.follow.trace import _ingest_trace_record
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.store import InMemoryStore
+from dev_org.steer import _session_id_for_attempt
 
 
 def _task(task_id: str = "t-GH-96") -> Task:

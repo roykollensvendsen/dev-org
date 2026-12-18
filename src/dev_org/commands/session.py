@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from dev_org import service
+from dev_org import service, steer
 from dev_org.cli_shell import Exit, not_allowed, result, unreachable, usage
 
 if TYPE_CHECKING:
@@ -38,7 +38,7 @@ def session(args: argparse.Namespace) -> int:
     attempt_id = args.attempt_id or ""
     if not task_id:
         raise usage("session needs a task", next_step="dev-org session --help")
-    record = service._session_record_for_task(task_id, attempt_id or None)
+    record = steer._session_record_for_task(task_id, attempt_id or None)
     if not record or not record.get("session_id"):
         suffix = f" attempt {attempt_id} for" if attempt_id else "for"
         result(f"no engine session recorded {suffix} task {task_id}.")
@@ -51,9 +51,9 @@ def session(args: argparse.Namespace) -> int:
             why=f"engine {record['engine']} has no transcript surface here",
             next_step=f"dev-org session --task {task_id}",
         )
-    scope = service._session_caller_scope(args)
+    scope = steer._session_caller_scope(args)
     del args
-    if not service._in_task_scope(scope, record):
+    if not steer._in_task_scope(scope, record):
         raise not_allowed(
             f"you may not read the transcript of {task_id}",
             why="the caller's project is outside the task's project scope",
