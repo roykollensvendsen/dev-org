@@ -28,7 +28,7 @@ LARGE = Machine(cores=16, free_memory=64 * _GIB, free_disk={"/work": 500 * _GIB,
 def test_a_small_machine_counts_one_lane_and_names_the_short_resource():
     """AC3: one core and little disk give one lane, never zero."""
     places = count_places(SMALL)
-    assert places.count == 0
+    assert places.count == 1
     assert places.short in {"cores", "disk under scratch"}
     assert lanes_for(places, 2) == 1
     assert "set by" in lanes_line(places, 2)

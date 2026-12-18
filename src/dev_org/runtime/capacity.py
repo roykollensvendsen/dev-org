@@ -25,8 +25,9 @@ if TYPE_CHECKING:
     from dev_org.core.limits import Limits
 
 #: Cores one delivery needs (the ``cores_per_delivery`` default). It was 4, which
-#: held a 12-core machine to 3 lanes while the engines mostly waited (issue #1479).
-TEST_WORKERS_PER_DELIVERY = 2
+#: held a 12-core machine to 3 lanes while the engines mostly waited (issue #1479);
+#: 2 still held a 2-core machine to 1 lane, below ``running_at_once`` (issue #1563).
+TEST_WORKERS_PER_DELIVERY = 1
 #: Free memory one delivery needs, in bytes (the ``memory_per_delivery`` default).
 MIN_MEMORY_PER_DELIVERY = 4 * 1024**3
 #: Free disk one delivery needs under the working-copy folder (``disk_per_delivery``):
