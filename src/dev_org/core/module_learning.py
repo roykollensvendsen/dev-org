@@ -102,10 +102,14 @@ def prompt(delivery: MergedDelivery) -> str:
     parts = [
         f"Issue {delivery.issue} was delivered by PR {delivery.pull_request} ({delivery.title}), now merged.",
         "What does the next agent on this module or domain need to know that its files do not say yet?",
-        "Answer with the words 'nothing new', or with one JSON object "
-        '{"path": "<file>", "text": "<the whole new text of that file>"}.',
-        "Change a skill when the lesson is a reusable task; "
-        "change the module or domain expert when it is about that area.",
+        (
+            "Answer with the words 'nothing new', or with one JSON object "
+            '{"path": "<file>", "text": "<the whole new text of that file>"}.'
+        ),
+        (
+            "Change a skill when the lesson is a reusable task; "
+            "change the module or domain expert when it is about that area."
+        ),
         f"Change at most {MAX_CHANGED_LINES} lines, and never repeat what another skill already says.",
     ]
     if delivery.review_comments:
