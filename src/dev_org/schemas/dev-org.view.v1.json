@@ -7,16 +7,35 @@
   "required": ["format", "view"],
   "properties": {
     "format": {"const": "dev-org.view.v1"},
-    "view": {"enum": ["status", "issue", "needs", "places", "diagnose", "graph"]}
+    "view": {"enum": ["status", "issue", "needs", "places", "diagnose", "graph", "stats"]}
   },
   "allOf": [
     {"if": {"properties": {"view": {"const": "status"}}}, "then": {"$ref": "#/$defs/status"}},
     {"if": {"properties": {"view": {"const": "issue"}}}, "then": {"$ref": "#/$defs/issue"}},
     {"if": {"properties": {"view": {"const": "needs"}}}, "then": {"$ref": "#/$defs/needs"}},
     {"if": {"properties": {"view": {"const": "places"}}}, "then": {"$ref": "#/$defs/places"}},
-    {"if": {"properties": {"view": {"const": "graph"}}}, "then": {"$ref": "#/$defs/graph"}}
+    {"if": {"properties": {"view": {"const": "graph"}}}, "then": {"$ref": "#/$defs/graph"}},
+    {"if": {"properties": {"view": {"const": "stats"}}}, "then": {"$ref": "#/$defs/stats"}}
   ],
   "$defs": {
+    "stats": {
+      "description": "Per-hour series of one time window, for the Stats tab of dev-org top (TUI-8).",
+      "type": "object",
+      "required": ["window", "hours", "start", "merges"],
+      "properties": {
+        "window": {"enum": ["24h", "48h", "7d"]},
+        "hours": {"type": "integer", "minimum": 1},
+        "start": {"type": "string"},
+        "merges": {
+          "type": "object",
+          "required": ["per_hour", "at"],
+          "properties": {
+            "per_hour": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+            "at": {"type": "array", "items": {"type": "string"}}
+          }
+        }
+      }
+    },
     "graph": {
       "required": ["read_at", "issues", "circles"],
       "properties": {
