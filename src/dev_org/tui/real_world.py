@@ -13,11 +13,15 @@ from __future__ import annotations
 
 import random
 from datetime import datetime, timedelta, tzinfo
+from typing import TYPE_CHECKING
 
 from dev_org.core import flow_hourly
-from dev_org.follow.trace_tail import ENDS, STARTS, issue_number
+from dev_org.follow.trace_tail import ENDS, STARTS, issue_number, record_issue
 from dev_org.tui import board_order, real_events
 from dev_org.tui.world import Hub, Issue, Machine, Session, World
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
 
 
 def merged_today(records: list[dict[str, object]], *, now: datetime, zone: tzinfo | None = None) -> int:
@@ -33,15 +37,29 @@ def _payload(record: dict[str, object]) -> dict[str, object]:
     return payload if isinstance(payload, dict) else {}
 
 
-def running(records: list[dict[str, object]]) -> dict[int, dict[str, object]]:
+#: A delivery has 30 minutes; one whose last event is older than this, with no
+#: live process, has ended unseen and is not a busy lane (issue #1600).
+QUIET_AFTER = timedelta(minutes=60)
+
+
+def running(
+    records: list[dict[str, object]],
+    *,
+    now: datetime | None = None,
+    closed: Collection[int] = (),
+    live: Collection[int] = (),
+) -> dict[int, dict[str, object]]:
     """The deliveries that started and have not ended, by issue number: the busy lanes.
 
     Each payload also carries ``picked_at``, the start's own time, and the
     ``engine`` the loop's ``loop.engine_chosen`` named after the pick (issue #1387).
+    An issue in ``closed`` is never running; with ``now`` given, neither is one
+    whose last event is older than :data:`QUIET_AFTER` unless it is in ``live``.
     """
     open_: dict[int, dict[str, object]] = {}
+    last: dict[int, object] = {}
     for record in records:
-        number = issue_number(_payload(record).get("external_id"))
+        number = record_issue(record)
         if number is None:
             continue
         if record.get("event_type") in STARTS:
@@ -50,7 +68,17 @@ def running(records: list[dict[str, object]]) -> dict[int, dict[str, object]]:
             open_[number]["engine"] = _payload(record).get("engine")
         elif record.get("event_type") in ENDS:
             open_.pop(number, None)
+        if number in open_ and record.get("event_type") != "loop.skipped":
+            last[number] = record.get("occurred_at")
+    for number in list(open_):
+        silent = now is not None and minutes_since(last.get(number), now) > _QUIET_MINUTES
+        quiet = silent and number not in live
+        if number in closed or quiet:
+            del open_[number]
     return open_
+
+
+_QUIET_MINUTES = QUIET_AFTER.total_seconds() / 60
 
 
 def minutes_since(when: object, now: datetime) -> float:
@@ -102,7 +130,7 @@ def build(
     local = now.astimezone(zone)
     world.clock = local.hour * 60 + local.minute
     world.places = {}
-    busy = running(records)
+    busy = running(records, now=now)
     world.machines = [Machine("hub", "this machine", lanes, busy=len(busy))]
     hub = Hub(
         project, "hub", "this machine", "", lanes, 0.0, 0.0, "", merged_today(records, now=now, zone=zone)

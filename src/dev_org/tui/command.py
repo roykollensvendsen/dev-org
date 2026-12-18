@@ -91,7 +91,7 @@ def world_from(
     records = model.as_list(follow.get("records"))
     # The hub's lanes are the configured ones, never fewer than are busy and never
     # none: a loop with nothing running still has its lanes, free.
-    lanes = max(len(real_world.running(records)), _configured_lanes(), 1)
+    lanes = max(len(real_world.running(records, now=moment)), _configured_lanes(), 1)
     world = model.real_world(records, now=moment, lanes=lanes)
     world.needs = [*needs.held_rows(held or [], now=moment, project="dev-org"), *world.needs]
     return world

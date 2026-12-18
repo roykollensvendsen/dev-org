@@ -144,8 +144,25 @@ def _ingest_trace_record(record: dict[str, object], store: InMemoryStore) -> int
         else:
             attempt_id = f"a-{task_id}"
             store.save_attempt(Attempt(id=attempt_id, task_id=task_id, status="running"))
-    store.append_event(_event_from_trace(record, task_id=task_id, attempt_id=attempt_id))
+    event = _event_from_trace(record, task_id=task_id, attempt_id=attempt_id)
+    store.append_event(event)
+    if event.event_type in _DELIVERY_ENDS:
+        _close_attempts(store, task_id, event.occurred_at)
     return 1
+
+
+#: The records that end a delivery; after one, no attempt of it is running (issue #1600).
+_DELIVERY_ENDS = ("delivery.ended", "loop.delivered")
+
+
+def _close_attempts(store: InMemoryStore, task_id: str, ended_at: datetime) -> None:
+    """Mark the ended delivery's running attempts completed, so a later skip folds into a closed row.
+
+    The pick's own attempt-less record opened a task-scoped attempt too; the end closes it as well.
+    """
+    for attempt in store.attempts_for_task(task_id):
+        if attempt.status == "running":
+            store.save_attempt(attempt.model_copy(update={"status": "completed", "ended_at": ended_at}))
 
 
 def _event_from_trace(record: dict[str, object], *, task_id: str, attempt_id: str) -> Event:
