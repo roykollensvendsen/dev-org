@@ -17,10 +17,11 @@ how to read the log or talk to tmux. That is the caller's job.
 - `needs.py`: one delivery's facts, its needs block, its next row, and the
   window options a need sets (TMUX-R6, TMUX-R17 to TMUX-R19).
 - `text.py`: how outside text and clock times are drawn on a pane.
+- `windows.py`: the delivery window with its layout and give-way order, the
+  overview, and the status line (TMUX-R5 to TMUX-R19).
 
-`dev_org/core/log_view.py` and `dev_org/core/tmux_views.py` re-export these
-names at their old addresses, so callers did not change. The rest of the tmux
-window, its layout and its give-way order, is still in `core/tmux_views.py`.
+`dev_org/core/log_view.py` re-exports its names at the old address, so
+callers did not change.
 
 ## What it may use
 
