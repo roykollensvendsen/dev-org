@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.loop_lanes import then, wait_for_lanes
 
-from dev_org import cli, loop_control, service
+from dev_org import checkout_staleness, cli, loop_control, service
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import (
     BoardIssue,
@@ -534,7 +534,7 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
     monkeypatch.setattr(cli, "_run_delivery", fake_deliver)
     # The refuse-at-start guard must not probe the operator's live checkout in
     # a test (DEL-R38): an up-to-date checkout runs normally (t-GH-441).
-    monkeypatch.setattr(service, "checkout_staleness", lambda: None)
+    monkeypatch.setattr(checkout_staleness, "checkout_staleness", lambda: None)
     # The loop's own merge, blockage and split passes read the board too when
     # GitHub credentials are present. On the operator's machine they are, so
     # those passes used up the two made-up boards and the test failed there
@@ -2141,7 +2141,9 @@ def test_work_with_loop_flag_refuses_a_behind_checkout(monkeypatch, capsys) -> N
     the one it needs and exits non-zero (t-GH-441).
     """
     monkeypatch.setattr(
-        service, "checkout_staleness", lambda: CheckoutStatus(head="abc1234", needed="def5678", behind=True)
+        checkout_staleness,
+        "checkout_staleness",
+        lambda: CheckoutStatus(head="abc1234", needed="def5678", behind=True),
     )
     monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: [])
 
@@ -2192,7 +2194,7 @@ def test_the_staleness_probe_reads_a_real_git_repo(tmp_path) -> None:
     _git("push", "-q", "-u", "origin", "main", cwd=str(checkout))
 
     # An up-to-date checkout is not behind.
-    current = service.checkout_staleness(checkout)
+    current = checkout_staleness.checkout_staleness(checkout)
     assert current is not None
     assert current.behind is False
 
@@ -2204,7 +2206,7 @@ def test_the_staleness_probe_reads_a_real_git_repo(tmp_path) -> None:
     needed_sha = _git_sha(checkout)  # origin/main's short sha before the reset
     _git("reset", "-q", "--hard", "HEAD~1", cwd=str(checkout))
     head_sha = _git_sha(checkout)
-    behind = service.checkout_staleness(checkout)
+    behind = checkout_staleness.checkout_staleness(checkout)
     assert behind is not None
     assert behind.behind is True
     assert behind.head == head_sha
@@ -2508,7 +2510,7 @@ def test_work_loop_says_so_when_the_marker_stopped_it(monkeypatch, capsys) -> No
     the loop exited 0 without a line (the capture log's bare ``EXIT=0``).
     """
     monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: [issue("1", labels=("type:delivery",))])
-    monkeypatch.setattr(service, "checkout_staleness", lambda: None)
+    monkeypatch.setattr(checkout_staleness, "checkout_staleness", lambda: None)
 
     def deliver_while_a_stop_is_asked(*_args: object, **_kwargs: object) -> int:
         # A marker that is there at start-up is repaired as stale; this one

@@ -16,7 +16,7 @@ import sys
 import time
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import checkout_staleness
 from dev_org.core.hub_upgrade import (
     RESTART_OWNER_ENV,
     CodeWatch,
@@ -94,7 +94,7 @@ def hub_checkout(args: argparse.Namespace) -> pathlib.Path | None:
     chosen = getattr(args, "checkout", None)
     if chosen:
         return pathlib.Path(chosen)
-    return service._checkout_root()
+    return checkout_staleness._checkout_root()
 
 
 def upgrade(args: argparse.Namespace) -> int:
@@ -156,7 +156,7 @@ class HubWatch:
             return cls()
         every = getattr(args, "upgrade_every", None)
         every_s = parse_period(str(every)) if every else None
-        checkout = root if root is not None else service._checkout_root()
+        checkout = root if root is not None else checkout_staleness._checkout_root()
         if checkout is None:
             return cls()
         scheduled = None
