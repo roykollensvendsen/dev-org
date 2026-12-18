@@ -14,12 +14,13 @@ loop behind a spoken yes. The voice bridge starts it as a plug-in.
 
 - `plugin.py`: the MCP server the bridge starts; declares the nine tools.
 - `instruction.py`: the frozen tool declarations and instruction text.
-- `look.py`: `LookService`, which answers the six look tools one call at a
-  time and keeps the whats-new mark.
-- `look_records.py`: reads a records folder into a snapshot and masks what
-  a lost source knows.
-- `look_lines.py`: line two of an issue, as the command line prints it.
-- `look_snapshots.py`: the snapshot data builders, the fields of each answer.
+- `look/`: the six look tools; `dev_org.voice.look` names its public parts.
+  - `look/service.py`: `LookService`, which answers the six look tools one
+    call at a time and keeps the whats-new mark.
+  - `look/records.py`: reads a records folder into a snapshot and masks
+    what a lost source knows.
+  - `look/lines.py`: line two of an issue, as the command line prints it.
+  - `look/data.py`: the snapshot data builders, the fields of each answer.
 - `news.py`: the one news item a new need hands the bridge.
 - `steer.py`: the three steer tools.
 - `say/`: turns an answer's fields into the words that are spoken.

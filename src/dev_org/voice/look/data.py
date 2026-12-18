@@ -1,10 +1,10 @@
 """The snapshot data builders: the fields each look tool answers with (VOICE-R1).
 
-Each builder takes a snapshot that :mod:`dev_org.voice.look_records` read
+Each builder takes a snapshot that :mod:`dev_org.voice.look.records` read
 and masked, and shapes the object one look tool carries: status, one
 delivery, the next pick, what needs the operator, what is new, a recap,
 and the null fields of an answer no source gave in time. Nothing here
-reads a file or changes a record; :class:`dev_org.voice.look.LookService`
+reads a file or changes a record; :class:`dev_org.voice.look.service.LookService`
 chooses the builder for each call.
 """
 
@@ -13,8 +13,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from dev_org.voice.look_lines import _issue_line
-from dev_org.voice.look_records import (
+from dev_org.voice.look.lines import _issue_line
+from dev_org.voice.look.records import (
     _PROJECT,
     FIRST_COVERAGE,
     GROUP_PRIORITY,

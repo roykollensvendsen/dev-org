@@ -12,10 +12,11 @@ state directory it is given. The mark moves only after an ``ok`` or a
 ``nothing`` answer; a call within 60 seconds gets the same answer
 again; the first call covers 24 hours (VOICE-R24).
 
-The records are read in :mod:`dev_org.voice.look_records` and the
-fields shaped in :mod:`dev_org.voice.look_snapshots`; this module keeps
-:class:`LookService` and names their public parts, so callers import
-from here as before.
+The records are read in :mod:`dev_org.voice.look.records` and the
+fields shaped in :mod:`dev_org.voice.look.data`; this module keeps
+:class:`LookService` and the whats-new mark. The package
+:mod:`dev_org.voice.look` names the public parts, so callers import
+from there as before.
 """
 
 from __future__ import annotations
@@ -25,7 +26,20 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from dev_org.voice.look_records import (
+from dev_org.voice.look.data import (
+    _delivery_data,
+    _issue_object,
+    _needs_count,
+    _needs_items,
+    _needs_object,
+    _next_data,
+    _recap_bounds,
+    _sorted_needs_issues,
+    _status_data,
+    _timeout_data,
+    _whats_new_groups,
+)
+from dev_org.voice.look.records import (
     FIRST_COVERAGE,
     GROUP_PRIORITY,
     LOCAL_ZONE,
@@ -41,19 +55,6 @@ from dev_org.voice.look_records import (
     _pick_of,
     load_snapshot,
     parse_issue,
-)
-from dev_org.voice.look_snapshots import (
-    _delivery_data,
-    _issue_object,
-    _needs_count,
-    _needs_items,
-    _needs_object,
-    _next_data,
-    _recap_bounds,
-    _sorted_needs_issues,
-    _status_data,
-    _timeout_data,
-    _whats_new_groups,
 )
 from dev_org.voice.news import NewsStore, news_item
 from dev_org.voice.say import parse_time
