@@ -35,7 +35,7 @@ Pictures: `shots/stats-*.png`.
 
 ## Quality tab (third demo, real data)
 
-`quality_demo.py` tries out a Quality tab next to Stats, drawn from numbers `quality_measure.py` measured in `src/dev_org` (tests left out): complexity per function (radon), size, the import graph between modules and layers, suppressed complexity rules, line and branch coverage, and the same counts for the last 14 days on main. Views: 1 Summary (a grade per layer, worst first), 2 Modules (`s` changes the sort), 3 Complexity, 4 Layers & cycles, 5 Coverage, 6 Ratchet & trend. The panel underneath names the worst-graded measure and what drives it.
+`quality_demo.py` tries out a Quality tab next to Stats, drawn from numbers `quality_measure.py` measured in `src/dev_org` (tests left out): complexity per function (radon), size, the import graph between modules and layers, suppressed complexity rules, line and branch coverage, and the same counts for the last 14 days on main. Views, chosen with the arrow keys (the digits stay with the sections of dev-org top): Summary (a grade per layer, worst first), Modules (`s` changes the sort, PgUp/PgDn scroll), Complexity, Layers & cycles, Coverage, Ratchet & trend. The panel underneath names the worst-graded measure and what drives it.
 
     uv run --with radon python docs/design/tui-demo/quality_measure.py docs/design/tui-demo/quality-measured.json --cov cov.json --history 14
     uv run docs/design/tui-demo/quality_demo.py

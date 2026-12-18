@@ -15,7 +15,7 @@ Measure first, then run:
     uv run --with radon python docs/design/tui-demo/quality_measure.py docs/design/tui-demo/quality-measured.json --cov cov.json --history 14
     uv run docs/design/tui-demo/quality_demo.py
 
-Keys: 1-6 or Up/Down view, s sort the module table, Tab/Shift+Tab project
+Keys: Up/Down view, PgUp/PgDn rows, s sort the module table, Tab/Shift+Tab project
 tabs (as in the main view), q quit.
 
 This prototype is kept as written and is not held to the repository's lint.
@@ -305,7 +305,7 @@ class Quality(Vertical):
 
     def compose(self) -> ComposeResult:
         with Horizontal():
-            yield OptionList(*[f"{i + 1} {name}" for i, (_, name) in enumerate(VIEWS)], id="pick")
+            yield OptionList(*[name for _, name in VIEWS], id="pick")
             with Vertical(id="right"):
                 yield Static(id="text")
                 yield DataTable(id="table", zebra_stripes=True, cursor_type="row")
@@ -318,7 +318,8 @@ class QualityDemo(App):
     TITLE = "dev-org top"
     SUB_TITLE = "Quality demo on dev-org's real code"
     BINDINGS = [
-        *[Binding(str(i + 1), f"view({i})", name, show=False) for i, (_, name) in enumerate(VIEWS)],
+        # No digit keys here: 1-6 choose org, places, needs you, follow, moves and versions in
+        # dev-org top, so a view inside one tab is chosen with the arrow keys only.
         Binding("tab", "next_tab", "next tab", priority=True, show=False),
         Binding("shift+tab", "next_tab(-1)", "previous tab", priority=True, show=False),
         # The arrow keys always change the view, also in Modules, so they never get stuck
@@ -343,7 +344,7 @@ class QualityDemo(App):
 
     def compose(self) -> ComposeResult:
         when = datetime.fromisoformat(self.d["measured_at"]).astimezone(OSLO)
-        yield Static(f" [b]dev-org[/b] ▸ project [b]dev-org[/b]   [dim]Tab tabs · 1-6 ↑↓ view · PgUp/PgDn rows · s sort · "
+        yield Static(f" [b]dev-org[/b] ▸ project [b]dev-org[/b]   [dim]Tab tabs · ↑↓ view · PgUp/PgDn rows · s sort · "
                      f"measured {when:%d.%m %H.%M} at {self.d['commit'][:8]}[/dim]")
         with TabbedContent(initial="quality"):
             for name in ("Now", "Board", "Flow", "History", "Stats"):
