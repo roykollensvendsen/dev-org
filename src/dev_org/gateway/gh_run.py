@@ -17,11 +17,11 @@ from __future__ import annotations
 import os
 import subprocess
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import jwt
 
-from dev_org import settings
 from dev_org.gateway.github import GitHubAdapter
 
 if TYPE_CHECKING:
@@ -32,6 +32,21 @@ TOKEN_REUSE_SECONDS = 45 * 60
 
 #: Minted tokens by repository, with the time each was minted.
 _minted: dict[str, tuple[float, str]] = {}
+
+
+def _no_app_key() -> tuple[str | None, Path]:
+    return None, Path()
+
+
+#: Where the app's id and key file come from. The gateway does not read the
+#: operator's settings itself (they sit in a higher layer); ``dev_org.gh_auth``
+#: hands in its reader with ``use_credentials`` when it is imported.
+_credentials: list[Callable[[], tuple[str | None, Path]]] = [_no_app_key]
+
+
+def use_credentials(read: Callable[[], tuple[str | None, Path]]) -> None:
+    """Take the app's id and key file from ``read`` for every later token."""
+    _credentials[0] = read
 
 
 def token_env(mint: Callable[[], str], environ: Mapping[str, str] | None = None) -> dict[str, str]:
@@ -57,10 +72,10 @@ def app_token(repo: str) -> str:
     cached = _minted.get(repo)
     if cached is not None and now - cached[0] < TOKEN_REUSE_SECONDS:
         return cached[1]
-    app_id = settings.read_key("GITHUB_APP_ID")
-    if not app_id or not settings.PEM_FILE.exists():
+    app_id, pem_file = _credentials[0]()
+    if not app_id or not pem_file.exists():
         return ""
-    adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
+    adapter = GitHubAdapter(app_id=int(app_id), private_key_path=pem_file, repo=repo)
     try:
         token = adapter.installation_token()
     except OSError, RuntimeError, TypeError, ValueError, KeyError, jwt.PyJWTError:
