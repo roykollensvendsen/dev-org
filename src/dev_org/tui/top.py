@@ -40,6 +40,8 @@ class DevOrgTop(App):
     DataTable > .datatable--cursor { background: #1f3a5f; }
     DataTable:blur > .datatable--cursor { background: #161b22; }
     #now_t, #board_t { max-height: 100%; }
+    #quality_t { height: 1fr; max-height: 100%; }
+    #quality_t > .datatable--cursor { text-style: none; }
     #nd { max-height: 12; }
     #mt { max-height: 100%; }
     #logbox, #fbox { height: 1fr; padding: 0 1; }
