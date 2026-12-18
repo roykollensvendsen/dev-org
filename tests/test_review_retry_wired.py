@@ -87,5 +87,11 @@ def test_a_review_an_earlier_head_received_is_already_answered() -> None:
     assert _picked(FakeGitHub([_sent_back(commit_id="older")])) == []
 
 
-def test_a_ready_pull_request_is_not_sent_back() -> None:
-    assert _picked(FakeGitHub([_sent_back()], draft=False)) == []
+def test_a_ready_pull_request_with_a_change_request_on_its_head_is_sent_back() -> None:
+    """A ready pull request a person asked to change is not finished work (issue #1511)."""
+    delivered = _picked(FakeGitHub([_sent_back()], draft=False))
+    assert [issue.external_id for issue in delivered] == ["1239"]
+
+
+def test_a_ready_pull_request_reviewed_on_an_earlier_head_is_not_sent_back() -> None:
+    assert _picked(FakeGitHub([_sent_back(commit_id="older")], draft=False)) == []
