@@ -82,11 +82,15 @@ def read_health() -> dict[str, object]:
 
 
 def world_from(
-    follow: dict[str, object], now: datetime | None = None, held: list[dict[str, object]] | None = None
+    follow: dict[str, object],
+    now: datetime | None = None,
+    held: list[dict[str, object]] | None = None,
+    stalls: list[dict[str, object]] | None = None,
 ) -> World:
     """The moved screens' world from a ``follow`` view document (TUI-1, issue #1342).
 
-    ``held`` adds the pull requests held for the operator to Needs you (issue #1419).
+    ``held`` adds the pull requests held for the operator to Needs you (issue #1419),
+    and ``stalls`` the open stalls the stall watch names (issue #1658).
     """
     moment = now or datetime.now().astimezone()
     records = model.as_list(follow.get("records"))
@@ -94,7 +98,11 @@ def world_from(
     # none: a loop with nothing running still has its lanes, free.
     lanes = max(len(real_world.running(records, now=moment)), _configured_lanes(), 1)
     world = model.real_world(records, now=moment, lanes=lanes)
-    world.needs = [*needs.held_rows(held or [], now=moment, project="dev-org"), *world.needs]
+    world.needs = [
+        *needs.held_rows(held or [], now=moment, project="dev-org"),
+        *needs.stall_rows(stalls or [], project="dev-org"),
+        *world.needs,
+    ]
     return world
 
 
@@ -102,10 +110,11 @@ def live(
     read: Callable[[datetime], dict[str, object]],
     now: datetime | None = None,
     held: Callable[[], list[dict[str, object]]] | None = None,
+    stalls: Callable[[datetime], list[dict[str, object]]] | None = None,
 ) -> World:
-    """The world from what one follow document reader, and the held pull requests, give at ``now``."""
+    """The world from the follow document, the held pull requests and the open stalls at ``now``."""
     moment = now or datetime.now().astimezone()
-    return world_from(read(moment), moment, held() if held else None)
+    return world_from(read(moment), moment, held() if held else None, stalls(moment) if stalls else None)
 
 
 def _configured_lanes() -> int:
@@ -141,7 +150,7 @@ def top(args: argparse.Namespace) -> int:
     # view starts empty and the first refresh, begun at once, fills it (issue #1391).
     read = _follow.follow_reader()
     held = needs.reused(needs.read_held_prs)
-    view = DevOrgTop(world_from({}), refresh=lambda: live(read, held=held))
+    view = DevOrgTop(world_from({}), refresh=lambda: live(read, held=held, stalls=needs.read_open_stalls))
     view.release_hold = releaser(held)
     view.run()
     return 0

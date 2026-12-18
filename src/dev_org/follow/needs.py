@@ -16,13 +16,42 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import gh_auth, hub_repo
+from dev_org.core import stall_watch
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 #: Why a held pull request waits, in the screen's own words.
 HELD_WHY = "held for you to try"
+
+#: Each stall watch rule in plain words, as Needs you shows it (issue #1658).
+STALL_WHY = {
+    stall_watch.GREEN_NOT_ARMED: "stalled: green but not set to merge",
+    stall_watch.RED_NOT_HANDED_BACK: "stalled: red and not handed back",
+    stall_watch.SKIPPED_AGAIN: "stalled: skipped again for the same reason",
+    stall_watch.LANE_ON_CLOSED: "stalled: a lane still runs for a closed issue",
+    stall_watch.GREEN_BEHIND_BLOCKER: "stalled: green but waiting behind a blocked PR",
+    stall_watch.RED_READY_PR: "stalled: a required check failed",
+}
+
+
+def stall_rows(stalls: list[dict[str, object]], *, project: str) -> list[tuple[str, str, str, int]]:
+    """One Needs you row per open stall: project, subject, its rule in plain words, and its age."""
+    rows = []
+    for stall in stalls:
+        rule = str(stall.get("rule") or "")
+        why = STALL_WHY.get(rule, f"stalled: {rule}")
+        age = stall.get("age_minutes")
+        rows.append((project, str(stall.get("subject") or ""), why, age if isinstance(age, int) else 0))
+    return rows
+
+
+def read_open_stalls(now: datetime, state_path: Path | None = None) -> list[dict[str, object]]:
+    """The open stalls the stall watch remembers at ``now``; a small local file, read each refresh."""
+    return stall_watch.open_stalls(now, state_path)
+
 
 #: Seconds one board read is reused, so the view's refresh never waits on GitHub each time.
 REUSE_SECONDS = 60.0
@@ -108,7 +137,10 @@ def read_held_prs(repo: str | None = None) -> list[dict[str, object]]:
 def page_url(what: str, repo: str | None = None) -> str | None:
     """The GitHub page of a Needs you row's ``PR #N`` or ``#N``; None for anything else (issue #1440)."""
     head = what.split(" ", 2)
-    kind, number = ("pull", head[1]) if head[0] == "PR" and len(head) > 1 else ("issues", head[0])
+    if head[0] in ("PR", "issue") and len(head) > 1:
+        kind, number = ("pull" if head[0] == "PR" else "issues"), head[1]
+    else:
+        kind, number = "issues", head[0]
     if not number.startswith("#") or not number[1:].isdigit():
         return None
     repo = repo or hub_repo.hub_repository()

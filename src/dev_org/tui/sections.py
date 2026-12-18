@@ -20,6 +20,9 @@ from dev_org.tui.world import GREEN, MAG, MARK, RED, bar, mk, ref
 #: The line an empty Needs you screen shows, so nothing reads as loading or broken (issue #1386).
 NO_NEEDS = " Nothing waits for you: no approval, decision or failed attempt is open right now."
 
+#: What a stall row asks of the owner: it leaves by itself once its rule holds again (issue #1658).
+STALL_HINT = "The stall watch named this; it leaves once the rule holds again. Enter opens it.\n"
+
 
 def reading_line(app: object) -> str:
     """What Needs you says before the first read has finished, with when it began (issue #1566)."""
@@ -383,6 +386,8 @@ class NeedsScreen(Base):
                         else (
                             "r retries, h gives the next attempt a hint, s splits it. Enter opens it.\n"
                             if "retry" in why
+                            else STALL_HINT
+                            if why.startswith("stalled:")
                             else "a approves, n declines. Enter opens it.\n"
                         ),
                         "grey70",
@@ -470,8 +475,9 @@ class NeedsScreen(Base):
     @on(DataTable.RowSelected)
     def _open(self, ev: DataTable.RowSelected) -> None:
         p, what, _, _ = self.app.world.needs[int(ev.row_key.value)]
-        if what.startswith("#"):
-            self.app.push_screen(IssueScreen(p, int(what[1:])))
+        issue = what.removeprefix("issue ")
+        if issue.startswith("#") and issue[1:].isdigit():
+            self.app.push_screen(IssueScreen(p, int(issue[1:])))
         else:
             self.notify("A pull request: the real tool opens it on GitHub (o).")
 
