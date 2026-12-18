@@ -260,10 +260,10 @@ What becomes of the existing issues:
   and refuses machine-changing service functions by name. S1 and S3 both
   move names it patches, so S3 waits for S1; any later slice that moves a
   refused name (S7, S11) edits it too.
-- **tests/complexity-baseline.json**: every slice lowers it. Two slices
-  merged in the same hour conflict on it every time. The conflict needs no
-  judgement: take main's file and record the baseline again after the
-  rebase. The conflicts-and-rescue skill should name this case.
+- **The complexity ratchet** (`tests/test_complexity_ratchet.py`): each
+  changed file is compared with itself on the main the branch started from,
+  so slices no longer share a record file and do not conflict on it
+  (ADR-DEV-035). A slice only has to keep every file it touches from growing.
 - **src/dev_org/core/__init__.py**: it re-exports 17 names from merge and 6
   from log. L1 and M1 both edit it, so M1 waits for L1.
 - **core/workspace/**: S7 creates it from the service, D4 adds the
