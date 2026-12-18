@@ -1,0 +1,21 @@
+# The voice plug-in's module (MOD-R2, MOD-R9, issue #1543).
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed here; the module's own parts are always allowed.
+
+[module]
+name = "dev_org.voice"
+uses = [
+    "dev_org.identity",
+    "dev_org.state.forms",
+]
+# What the voice module offers others (MOD-R9); written down under contracts/.
+provides = [
+    { contract = "voice-plugin", version = 1, form = "command", names = ["dev_org.voice.plugin"], file = "contracts/voice-plugin.md" },
+]
+
+# Who looks after the voice module: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
+experts = ["experts/testing.md"]
+engine = "claude"
+owner = "roykollensvendsen"
