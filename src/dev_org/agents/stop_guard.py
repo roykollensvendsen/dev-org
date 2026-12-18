@@ -7,7 +7,10 @@ when the model tries to end its turn) sends the engine on while a criterion
 has no evidence in ``.devorg/report.json`` and more than five minutes are left.
 A stop that added no commit is sent on once, since an attempt that ends
 seconds after it starts has made none yet (issue #1488); a second such stop
-may end, so a stuck engine is never held in a loop.
+may end, so a stuck engine is never held in a loop. While less than half
+the engine's time is used, such a stop is sent on up to three times, since
+an attempt that found its work already done ended as a draft at 8 of 22
+minutes (issue #1639).
 """
 
 from __future__ import annotations
@@ -30,6 +33,10 @@ if TYPE_CHECKING:
 #: Below this much engine time left, a stop is always allowed: finishing the
 #: report and leaving a clean tree matters more than one more step.
 MIN_LEFT_S: Final = 300.0
+
+#: How many stops in a row with no new commit are sent on while the attempt
+#: has used less than half its time (issue #1639).
+EARLY_REPEATS: Final = 3
 
 #: An acceptance criterion's line in an issue body: ``- [ ] 1. ...``.
 _CRITERION = re.compile(r"^\s*[-*]\s*\[[ xX]\]\s*(\d+)\.", re.MULTILINE)
@@ -72,15 +79,23 @@ class StopGuard:
     """
 
     def __init__(
-        self, *, workspace: str, criteria: list[str], deadline: float | None, head: Callable[[str], str]
+        self,
+        *,
+        workspace: str,
+        criteria: list[str],
+        deadline: float | None,
+        head: Callable[[str], str],
+        budget_s: float | None = None,
     ) -> None:
         """Hold the delivery's facts; ``deadline`` is on :func:`time.monotonic`'s clock."""
         self.workspace = workspace
         self.criteria = criteria
         self.deadline = deadline
         self.head = head
+        self.budget_s = budget_s
         self.last_head = self._head()
         self.blocked_at: str | None = None  # the head at the last blocked stop
+        self.repeats = 0  # blocked stops in a row at that same head
 
     @classmethod
     def for_delivery(
@@ -89,7 +104,13 @@ class StopGuard:
         """The guard for one delivery, read from its mandate and budget."""
         seconds = budget_seconds(budget)
         deadline = None if seconds is None else time.monotonic() + seconds
-        return cls(workspace=workspace, criteria=criteria_numbers(mandate), deadline=deadline, head=head)
+        return cls(
+            workspace=workspace,
+            criteria=criteria_numbers(mandate),
+            deadline=deadline,
+            head=head,
+            budget_s=seconds,
+        )
 
     def _head(self) -> str:
         """The workspace's head commit, or an empty string when it cannot be read."""
@@ -98,19 +119,33 @@ class StopGuard:
         except EngineError, OSError:  # an unreadable head only lets the session end
             return ""
 
+    def _early(self, left: float) -> bool:
+        """Whether the attempt has used less than half its engine time."""
+        return self.budget_s is not None and left > self.budget_s / 2
+
     def block_reason(self) -> str | None:
         """Why the stop is blocked, or None when the session may end."""
         head, previous = self._head(), self.last_head
         self.last_head = head
         if not self.criteria or self.deadline is None:
             return None
-        if head == previous and self.blocked_at == head:
-            return None  # told once already and nothing moved: let it end
         left = self.deadline - time.monotonic()
+        stalled = head == previous and self.blocked_at == head
+        if stalled and not (self._early(left) and self.repeats < EARLY_REPEATS):
+            return None  # told already and nothing moved: let it end
         missing = open_criteria(self.workspace, self.criteria)
         if not missing or left <= MIN_LEFT_S:
             return None
+        self.repeats = self.repeats + 1 if stalled else 0
         self.blocked_at = head
+        if stalled:
+            return (
+                f"You stopped again with no new commit, but criteria {', '.join(missing)} "
+                f"have no evidence in `.devorg/report.json` and about {int(left // 60)} "
+                "minutes are left, well over half your time. If the change is already "
+                "on the branch, prove each criterion with a test, commit it, and write "
+                "the report; otherwise take the next open criterion."
+            )
         return (
             f"Acceptance criteria {', '.join(missing)} still have no evidence in "
             f"`.devorg/report.json`, and about {int(left // 60)} minutes are left. "
