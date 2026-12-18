@@ -142,6 +142,15 @@ def skipped_here_line(shown: str, reason: str) -> str:
     return f"{SKIPPED_HERE} `{shown}` was skipped: {reason}; CI decides."
 
 
+def unchanged_passed_line(shown: str) -> str:
+    """The line for a named test that passed although the branch left it alone (issue #1689).
+
+    A test already on main can prove its criterion as it stands, so it
+    counts as evidence; the line says the branch did not change it.
+    """
+    return f"Checked: `{shown}` passed (unchanged on this branch)."
+
+
 #: The skip reason for a test the branch changes that the local run never reported (issue #1589).
 NOT_RUN_HERE = "the local run did not report it"
 
