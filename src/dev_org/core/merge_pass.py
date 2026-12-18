@@ -93,6 +93,9 @@ class StallWatch:
 #: with the demo (issue #1235). dev-org only ever takes it off, never adds it.
 LIKENESS_LABEL = "likeness:ok"
 
+#: The operator's own hold (GIT-R29); a PR carrying it keeps that hold's message.
+_NEEDS_HUMAN = "needs:human"
+
 #: Folders whose files may alter how the terminal view looks. Only a file
 #: :func:`draws_screen` accepts holds a PR: the view's own tests, ``SPEC.md``,
 #: ``AGENTS.md`` and ``module.toml`` live there too but draw nothing (issue #1457).
@@ -174,7 +177,11 @@ def hold_for_likeness(
             _emit(record, "merge.waits_for_likeness", {"pr": number, "file": drawing})
         if snapshot.get("auto_merge_armed"):
             _call(gateway, "disarm_auto_merge", pr=number)
-        shaped.append({**snapshot, "needs_human": True, "auto_merge_armed": False, "likeness_file": drawing})
+        # The merge message names the view wait, not needs:human, unless the operator's own
+        # hold is also on the PR (issue #1341).
+        by_hand = bool(snapshot.get("needs_human")) or _NEEDS_HUMAN in _labels(snapshot)
+        held = {"needs_human": True, "likeness_wait": not by_hand, "likeness_file": drawing}
+        shaped.append({**snapshot, **held, "auto_merge_armed": False})
     memory["announced"] = sorted(announced)
     _save(path, memory)
     return shaped
@@ -196,8 +203,7 @@ def _approved(
     labelled_at: dict[str, str] = memory["labelled_at"]
     view_diffs: dict[str, str] = memory["view_diffs"]
     number = str(snapshot.get("number") or snapshot.get("pr") or "")
-    labels = {_label_name(label) for label in _as_list(snapshot.get("labels"))}
-    if LIKENESS_LABEL not in labels:
+    if LIKENESS_LABEL not in _labels(snapshot):
         labelled_at.pop(number, None)
         view_diffs.pop(number, None)
         return False
@@ -297,6 +303,11 @@ def _label_name(label: object) -> str:
     if isinstance(label, Mapping):
         return str(label.get("name") or "")
     return str(label)
+
+
+def _labels(snapshot: Mapping[str, object]) -> set[str]:
+    """The names of a snapshot's labels, lower-cased."""
+    return {_label_name(label).strip().lower() for label in _as_list(snapshot.get("labels"))}
 
 
 def _as_list(value: object) -> list[object]:

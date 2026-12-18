@@ -78,6 +78,8 @@ IMPLEMENTER_IDENTITIES = frozenset({"worker-1"})
 
 #: Labels that mark a PR as partial work, which must never merge as finished.
 PARTIAL_LABELS = frozenset({PARTIAL_LABEL, NEEDS_SPLIT_LABEL})
+HELD_BY_HAND = "a PR the operator holds back with needs:human is never armed"
+HELD_FOR_LIKENESS = "waits for a person to compare it with the demo (likeness:ok)"
 
 #: Default shadow rounds before the service may arm anything (HANDOVER §4.3).
 DEFAULT_SHADOW_ROUNDS = 3
@@ -180,6 +182,7 @@ class PullRequest:
     protected_class: str | None = None
     labels: frozenset[str] = frozenset()
     needs_human: bool = False
+    likeness_wait: bool = False  # held only until a person compares the view with the demo
     risk: str = "low"
     review_present: bool = False
     review_required: bool = False
@@ -750,6 +753,7 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
         protected_class=cast("str | None", data.get("protected_class") or data.get("protected_class_name")),
         labels=frozenset(labels),
         needs_human=bool(data.get("needs_human") or data.get("is_held")),
+        likeness_wait=bool(data.get("likeness_wait")),
         risk=str(data.get("risk") or data.get("risk_class") or "low"),
         review_present=bool(data.get("review_present") or data.get("review_exists") or data.get("review")),
         review_required=bool(data.get("review_required")),
@@ -824,14 +828,10 @@ class MergeService(ArmEvery):
         # checklist and the release policy has one home.
         if pr.draft or pr.is_partial:
             return self._partial_release_decision(pr)
-        # GIT-R29: the operator holds a green PR back with the needs:human
-        # label; dev-org never merges it and never takes the label off itself.
+        # GIT-R29: the operator holds a green PR back with the needs:human label; dev-org never
+        # takes it off. A PR held only for the likeness check says so instead (issue #1341).
         if pr.is_held:
-            return MergeDecision(
-                "skip",
-                "a PR the operator holds back with needs:human is never armed",
-                pr.number,
-            )
+            return MergeDecision("skip", HELD_FOR_LIKENESS if pr.likeness_wait else HELD_BY_HAND, pr.number)
         # GIT-R22: dev-org merges only a PR its own record opened. A delivery
         # runs on a devorg- branch; a PR on any other branch is a person's and
         # must never be merged under dev-org's identity.
