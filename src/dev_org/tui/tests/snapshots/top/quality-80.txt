@@ -1,0 +1,24 @@
+  dev-org  org › shop    1 org  2 3 4 5 6  14:32
+ ● 4 of 4 hubs up  ✓ GitHub  ●13 ?7 ⇢0 ✓210 merged today
+ ● shop on cloud›srv-2 · dev-org 0.42.3 · $22.70 of $40 today · automatic;
+ payments wait for you
+  last merge 6m ago · 1 failed in a row
+ Now  Board  Flow  History  Stats  Quality  Where  Settings
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╸━━━━━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ Grades for the whole system and, under it, each layer, worst first
+ ╭────────────────────────────────────────────────────────────────────────────╮
+ │ system / layer / module              complexity                 coupling   │
+ │ ● whole system                  D    C   5.6% CC>10, max 68     E  59 up,  │
+ │ ├─ ▾ service                    D    D   7.0% CC>10, max 36     C  4 up,   │
+ │ │  ├─ service                          10 CC>10, max 36           1 up     │
+ │ │  ├─ follow                           10 CC>10, max 22           2 up   ▇▇│
+ │ │  ├─ loop_control                     0 CC>10, max 10            1 up     │
+ │ │  ├─ settings                         0 CC>10, max 6             0 up     │
+ │ │  └─ reconcilers                      0 CC>10, max 5             0 up     │
+ │ ├─ ▸ agents                     C    B   2.0% CC>10, max 16     E  16 up,  │
+ │                                             ▊                              │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+ System D  ·  bottleneck coupling E: 59 imports point up the layers  ·  ?
+explains
+  = dev-org quality --json
+ ↑↓ row  Home/End first/last  PgUp/PgDn screen  esc back  ? explain  q quit
