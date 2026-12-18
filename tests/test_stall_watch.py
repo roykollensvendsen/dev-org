@@ -110,3 +110,36 @@ def test_needs_lists_open_stalls(tmp_path: Path, monkeypatch) -> None:  # type: 
     monkeypatch.setattr(stall_watch, "STATE_PATH", path)
     lines = needs.stall_lines(stall_watch.open_stalls(T0 + timedelta(minutes=30)))
     assert lines == ["STALLED 1", "PR #1573  red-not-handed-back, stalled 30m"]
+
+
+def test_dec_18_replay_names_green_pr_behind_conflict(tmp_path: Path) -> None:
+    """PR #1187 conflicts ahead of green PR #1597: one stall within 15 minutes (issue #1621)."""
+    blocker = {"number": 1187, "checks": "SUCCESS", "mergeable": "CONFLICTING"}
+    green = {"number": 1597, "checks": "SUCCESS", "mergeable": "MERGEABLE", "auto_merge_armed": True}
+    events = _replay([(m, [blocker, green]) for m in range(0, 16, 3)], tmp_path / "s.json")
+    stalls = [p for e, p in events if e == "flow.stalled" and p["rule"] == stall_watch.GREEN_BEHIND_BLOCKER]
+    assert len(stalls) == 1
+    assert stalls[0]["subject"] == "PR #1597"
+    assert stalls[0]["blocked_by"] == "PR #1187"
+    assert stalls[0]["age_seconds"] == 15 * 60
+
+
+def test_queue_without_blocker_records_nothing(tmp_path: Path) -> None:
+    """Green PRs with nothing in conflict ahead of them are no stall."""
+    snaps = [{"number": n, "checks": "SUCCESS", "auto_merge_armed": True} for n in (1, 2)]
+    assert _replay([(m, snaps) for m in range(0, 40, 5)], tmp_path / "s.json") == []
+
+
+def test_watch_error_never_stops_the_pass(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A sink that raises inside the watch still leaves the pass's reason, and no PR is touched."""
+    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "s.json")
+    snaps = [
+        {"number": 1187, "checks": "SUCCESS", "mergeable": "CONFLICTING"},
+        {"number": 1597, "checks": "SUCCESS", "auto_merge_armed": True},
+    ]
+    stall_watch.watch_pass(snaps, "first", lambda _e, _p: None, T0)
+
+    def broken_sink(_event: str, _payload: dict[str, object]) -> None:
+        raise RuntimeError
+
+    assert stall_watch.watch_pass(snaps, "pass", broken_sink, T0 + timedelta(minutes=20)) == "pass"
