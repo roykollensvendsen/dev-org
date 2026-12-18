@@ -2,8 +2,9 @@
 
 On 18 Dec the supervisor found each stall by hand: a green PR nobody armed,
 a red PR nobody handed back, an issue skipped for the same reason again and
-again, a lane still running for a closed issue. This watch checks those four
-rules on every merge pass, over the snapshots the pass already holds, and
+again, a lane still running for a closed issue, a green PR waiting behind
+one in conflict (issue #1621). This watch checks those rules on every merge
+pass, over the snapshots the pass already holds, never changes a PR, and
 writes ``flow.stalled`` once when a rule stays broken past its limit and
 ``flow.unstalled`` when it holds again. The open stalls are kept in a small
 JSON memory that ``dev-org needs`` reads.
@@ -30,9 +31,13 @@ GREEN_NOT_ARMED = "green-not-armed"
 RED_NOT_HANDED_BACK = "red-not-handed-back"
 SKIPPED_AGAIN = "skipped-again"
 LANE_ON_CLOSED = "lane-on-closed-issue"
+#: A green, mergeable PR waits behind one that cannot merge (issue #1621):
+#: on 18 Dec PR #1597 waited behind PR #1187, which conflicted with main.
+GREEN_BEHIND_BLOCKER = "green-behind-blocker"
 
 #: How long each time rule may stay broken before it is a stall.
 LIMITS = {
+    GREEN_BEHIND_BLOCKER: timedelta(minutes=15),
     GREEN_NOT_ARMED: timedelta(minutes=10),
     RED_NOT_HANDED_BACK: timedelta(minutes=20),
     LANE_ON_CLOSED: timedelta(0),
@@ -57,11 +62,12 @@ _RED = {"FAILURE", "FAILED", "RED", "ERROR"}
 
 @dataclass(frozen=True)
 class Broken:
-    """One rule broken now: the rule, the PR or issue, and a count for the skip rule."""
+    """One rule broken now: the rule, the PR or issue, a count for the skip rule, and the PR blocking it."""
 
     rule: str
     subject: str
     count: int = 0
+    blocker: str = ""
 
 
 def _checks(snapshot: Mapping[str, object]) -> str:
@@ -78,17 +84,38 @@ def _held(snapshot: Mapping[str, object]) -> bool:
     return bool(snapshot.get("needs_human") or snapshot.get("hold") or snapshot.get("protected"))
 
 
+def _conflicted(snapshot: Mapping[str, object]) -> bool:
+    """Whether GitHub reports the PR in conflict with main."""
+    return str(snapshot.get("mergeable") or "").upper() == "CONFLICTING" or bool(snapshot.get("conflict"))
+
+
+def _blocked_behind(snapshots: Sequence[Mapping[str, object]]) -> list[Broken]:
+    """Each green, mergeable PR that stands behind a PR that cannot merge, with that blocker."""
+    broken: list[Broken] = []
+    blocker = ""
+    for snap in snapshots:
+        if snap.get("draft") or snap.get("isDraft"):
+            continue
+        pr = f"PR #{snap.get('number') or snap.get('pr')}"
+        checks = _checks(snap)
+        if _conflicted(snap) or checks in _RED:
+            blocker = blocker or pr
+        elif blocker and checks in _GREEN and not _held(snap):
+            broken.append(Broken(GREEN_BEHIND_BLOCKER, pr, blocker=blocker))
+    return broken
+
+
 def broken_rules(
     snapshots: Sequence[Mapping[str, object]],
     lanes: Sequence[Mapping[str, object]] = (),
     skips: Mapping[str, int] | None = None,
 ) -> list[Broken]:
     """Every rule broken in this pass's snapshots, lanes and skip counts."""
-    broken: list[Broken] = []
+    broken: list[Broken] = _blocked_behind(snapshots)
     for snap in snapshots:
         pr = f"PR #{snap.get('number') or snap.get('pr')}"
         checks, draft = _checks(snap), bool(snap.get("draft") or snap.get("isDraft"))
-        conflict = str(snap.get("mergeable") or "").upper() == "CONFLICTING" or bool(snap.get("conflict"))
+        conflict = _conflicted(snap)
         if (
             checks in _GREEN
             and not conflict
@@ -128,15 +155,15 @@ def tend(
         due = item.count > SKIP_LIMIT if item.rule == SKIPPED_AGAIN else age >= LIMITS[item.rule]
         if due and not entry.get("stalled"):
             entry["stalled"] = True
-            record(
-                "flow.stalled",
-                {
-                    "rule": item.rule,
-                    "subject": item.subject,
-                    "age_seconds": int(age.total_seconds()),
-                    "reason": reason,
-                },
-            )
+            payload: dict[str, object] = {
+                "rule": item.rule,
+                "subject": item.subject,
+                "age_seconds": int(age.total_seconds()),
+                "reason": reason,
+            }
+            if item.blocker:
+                payload["blocked_by"] = item.blocker
+            record("flow.stalled", payload)
     for key in [k for k in memory if k not in seen]:
         entry = memory.pop(key)
         if entry.get("stalled"):
@@ -154,7 +181,8 @@ def watch_pass(
     """The merge pass's hook: check the rules, never fail the pass, answer its reason unchanged."""
     try:
         tend(broken_rules(snapshots), now or datetime.now(UTC), reason, record)
-    except (OSError, ValueError, KeyError) as error:  # a watch failure never stops the merge pass
+    except (OSError, ValueError, LookupError, TypeError, AttributeError, RuntimeError) as error:
+        # a watch failure, or a sink that raises, never stops the merge pass
         _LOG.warning("stall watch failed: %s", error)
     return reason
 
