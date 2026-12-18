@@ -1,0 +1,13 @@
+# The log page and the tmux windows' rows, rendered as text (issue #1540,
+# docs/design/module-map.md). tests/test_architecture.py refuses an import
+# from this folder's code into any dev_org module not listed under uses.
+
+[module]
+name = "dev_org.core.views"
+uses = [
+    "dev_org.core.log",
+]
+# What the views offer others (MOD-R9); written down under contracts/.
+provides = [
+    { contract = "views", version = 1, form = "python", names = ["dev_org.core.views.log_view", "dev_org.core.views.issue_state", "dev_org.core.views.needs", "dev_org.core.views.text"], file = "contracts/views.md" },
+]
