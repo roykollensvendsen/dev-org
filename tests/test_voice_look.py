@@ -24,6 +24,7 @@ from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
 from dev_org.identity import login_voice
+from dev_org.voice import look
 from dev_org.voice.plugin import INSTRUCTIONS
 from dev_org.voice.say import SIMULATED_PREFIX, build_say, check_say
 
@@ -31,6 +32,8 @@ ROOT = pathlib.Path(__file__).parent.parent
 MANIFEST = ROOT / "plugins" / "devorg" / "manifest.json"
 FIXTURE = ROOT / "example" / "shop"
 NOW = "2026-12-02T08:31:00Z"
+LOOK_NAMES = {"FIRST_COVERAGE", "GROUP_PRIORITY", "LOCAL_ZONE", "REPEAT_WINDOW", "LookService"}
+LOOK_NAMES |= {"WhatsNewStore", "load_snapshot", "parse_issue"}
 
 #: The nine tools with the one line the assistant sees, and read-only marks.
 EXPECTED_TOOLS: dict[str, tuple[str, bool, set[str]]] = {
@@ -793,3 +796,9 @@ def test_plain_start_answers_without_the_simulated_prefix(
     simulated = copy.deepcopy(answer)
     simulated["simulated"] = True
     assert build_say(simulated) == SIMULATED_PREFIX + plain["say"]
+
+
+def test_voice_look_offers_the_same_names() -> None:
+    """The look folder offers every name the single module did (issue #1638)."""
+    assert set(look.__all__) == LOOK_NAMES
+    assert all(hasattr(look, name) for name in LOOK_NAMES)
