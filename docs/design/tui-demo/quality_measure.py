@@ -1,0 +1,441 @@
+"""Measure dev-org's code quality for the Quality tab demo.
+
+Reads src/dev_org (tests left out), and writes one JSON file the demo draws:
+complexity per function (radon), size, the import graph between modules and
+layers, suppressed complexity rules, and line/branch coverage when a
+coverage.py JSON report is given.
+
+Run from the repository root:
+
+    uv run --with radon python docs/design/tui-demo/quality_measure.py OUT.json [--cov cov.json] [--history N]
+
+``--history N`` also measures the last N days of the checked-out main (one commit per day,
+the last one of the day): complexity, size and suppressed rules, read from
+the commits themselves. Coverage is never back-filled.
+
+This prototype is kept as written and is not held to the repository's lint.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import re
+import statistics
+import subprocess
+import sys
+import tarfile
+import tempfile
+from collections import defaultdict
+from datetime import UTC, datetime
+from pathlib import Path
+
+SRC = Path("src/dev_org")
+BIG_FILE = 800
+LONG_FUNC = 80
+COMPLEXITY_CODES = {"C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917"}
+_NOQA_RE = re.compile(r"# noqa:?\s*([^#\n]*)")
+
+#: Layer of each top-level package or file, and its rank: an import may point
+#: to the same or a lower rank, never a higher one. The order follows
+#: tests/test_architecture.py (state <- policy/agents/gateway <- core) and the
+#: module map (service above core; commands, views and APIs on top).
+LAYER_OF_TOP = {
+    "state": "state", "policy": "policy", "schemas": "support", "knowledge": "support",
+    "_version": "support", "identity": "support", "gh_auth": "support", "issued_tokens": "support",
+    "profile": "support", "hub_facts": "support", "hub_init": "support", "hub_log": "support",
+    "hub_repo": "support", "__init__": "support",
+    "agents": "agents", "gateway": "gateway", "providers": "machines", "runtime": "machines",
+    "core": "core",
+    "service": "service", "settings": "service", "follow": "service", "loop_control": "service",
+    "reconcilers": "service",
+    "commands": "commands", "cli": "commands", "cli_shell": "commands", "cli_view": "commands",
+    "completion": "commands",
+    "tui": "tui", "voice": "voice", "rest": "api", "mcp": "api",
+}
+#: The shared core files the module map calls core-common: gateway and the
+#: adapters may use them (docs/design/module-map.md, "Proposed modules").
+CORE_COMMON = {"core.labels", "core.branches", "core.board", "core.board_states", "core.lifecycle",
+               "core.slice_parser", "core.verdicts", "core.record"}
+RANK = {"state": 0, "support": 0, "policy": 1, "core-common": 1, "agents": 2, "gateway": 2, "machines": 2, "core": 3,
+        "service": 4, "commands": 5, "tui": 5, "voice": 5, "api": 5}
+#: Rules tests/test_architecture.py enforces (rule 2 and rule 5).
+FORBIDDEN = {
+    "core": ("dev_org.providers", "dev_org.runtime", "dev_org.agents.acp_adapter",
+             "dev_org.gateway.github", "dev_org.gateway.redmine"),
+    "providers": ("dev_org.agents", "dev_org.gateway"),
+}
+
+
+#: Packages that are grab-bags of many files rather than one module: each file
+#: or sub-folder in them counts as its own module.
+SPLIT = ("core", "commands")
+
+
+def module_of(rel: Path) -> str:
+    """The module a source file belongs to: a top-level package or file; inside core, its file or folder."""
+    parts = rel.with_suffix("").parts
+    if parts[0] in SPLIT and len(parts) > 1:
+        return f"{parts[0]}.{parts[1]}"
+    return parts[0]
+
+
+def layer_of(module: str) -> str:
+    if module in CORE_COMMON:
+        return "core-common"
+    return LAYER_OF_TOP.get(module.split(".")[0], "support")
+
+
+def source_files(root: Path) -> list[Path]:
+    return sorted(p for p in root.rglob("*.py") if "tests" not in p.relative_to(root).parts
+                  and "__pycache__" not in p.parts)
+
+
+def noqa_count(text: str) -> int:
+    n = 0
+    for line in text.splitlines():
+        m = _NOQA_RE.search(line)
+        if m:
+            seg = m.group(1).split("-", 1)[0]
+            n += sum(1 for t in re.split(r"[, ]+", seg) if t.strip() in COMPLEXITY_CODES)
+    return n
+
+
+def radon(root: Path) -> dict:
+    out = subprocess.run(["radon", "cc", "-j", str(root), "--exclude", "*/tests/*"],
+                         capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+def functions(blocks: list[dict]):
+    for b in blocks:
+        if b["type"] in ("function", "method"):
+            yield b
+            stack = list(b.get("closures", []))
+            while stack:
+                c = stack.pop()
+                yield c
+                stack += c.get("closures", [])
+
+
+def _type_checking(node: ast.If) -> bool:
+    t = node.test
+    return (isinstance(t, ast.Name) and t.id == "TYPE_CHECKING") or (
+        isinstance(t, ast.Attribute) and t.attr == "TYPE_CHECKING")
+
+
+def imports(path: Path, rel: Path) -> list[tuple[str, bool]]:
+    """(target dotted name, at module top level) for each dev_org import, type-only ones left out."""
+    tree = ast.parse(path.read_text())
+    pkg = ["dev_org", *rel.with_suffix("").parts]
+    pkg = pkg[:-1]  # the package a relative import starts from
+    found: list[tuple[str, bool]] = []
+
+    def walk(node, top: bool):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.If) and _type_checking(child):
+                continue
+            if isinstance(child, ast.Import):
+                found.extend((a.name, top) for a in child.names if a.name.startswith("dev_org."))
+            elif isinstance(child, ast.ImportFrom):
+                if child.level:
+                    base = pkg[: len(pkg) - (child.level - 1)] if child.level > 1 else pkg
+                    mod = ".".join(base + ([child.module] if child.module else []))
+                else:
+                    mod = child.module or ""
+                if mod == "dev_org" or mod.startswith("dev_org."):
+                    for a in child.names:
+                        found.append((f"{mod}.{a.name}", top))
+            inner = top and not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+            walk(child, inner)
+
+    walk(tree, True)
+    return found
+
+
+def target_module(name: str, known: set[str]) -> str | None:
+    parts = name.removeprefix("dev_org.").split(".")
+    if not parts or not parts[0]:
+        return None
+    if parts[0] in SPLIT and len(parts) > 1 and f"{parts[0]}.{parts[1]}" in known:
+        return f"{parts[0]}.{parts[1]}"
+    if parts[0] in SPLIT:
+        return f"{parts[0]}.__init__" if f"{parts[0]}.__init__" in known else None
+    return parts[0] if parts[0] in known else None
+
+
+def sccs(graph: dict[str, set[str]]) -> list[list[str]]:
+    index, low, on, stack, out, i = {}, {}, set(), [], [], [0]
+    sys.setrecursionlimit(10000)
+
+    def visit(v):
+        index[v] = low[v] = i[0]; i[0] += 1; stack.append(v); on.add(v)
+        for w in graph.get(v, ()):
+            if w not in index:
+                visit(w); low[v] = min(low[v], low[w])
+            elif w in on:
+                low[v] = min(low[v], index[w])
+        if low[v] == index[v]:
+            comp = []
+            while True:
+                w = stack.pop(); on.discard(w); comp.append(w)
+                if w == v:
+                    break
+            if len(comp) > 1:
+                out.append(sorted(comp))
+
+    for v in list(graph):
+        if v not in index:
+            visit(v)
+    return out
+
+
+def grade(value: float, cuts: tuple[float, float, float, float], higher_better: bool = False) -> str:
+    for letter, cut in zip("ABCD", cuts):
+        if (value >= cut) if higher_better else (value <= cut):
+            return letter
+    return "E"
+
+
+def snapshot(root: Path, rel_base: Path) -> dict:
+    """Complexity, size and suppressions for one source tree (used for history)."""
+    rad = radon(root)
+    cc, long_f, lines, big, noqa = [], 0, 0, 0, 0
+    for path in source_files(root):
+        text = path.read_text()
+        n = text.count("\n")
+        lines += n
+        big += n > BIG_FILE
+        noqa += noqa_count(text)
+        for f in functions(rad.get(str(path), [])):
+            cc.append(f["complexity"])
+            long_f += (f["endline"] - f["lineno"] + 1) > LONG_FUNC
+    return {"functions": len(cc), "cc_mean": round(statistics.mean(cc), 2), "cc_max": max(cc),
+            "over_10": sum(c > 10 for c in cc), "over_20": sum(c > 20 for c in cc),
+            "lines": lines, "files_over_800": big, "functions_over_80": long_f, "noqa": noqa}
+
+
+def history(days: int) -> list[dict]:
+    log = subprocess.run(["git", "log", "--first-parent", "--format=%H %cI", "HEAD"],
+                         capture_output=True, text=True, check=True).stdout.split("\n")
+    per_day: dict[str, str] = {}
+    for line in log:
+        if line:
+            sha, when = line.split()
+            per_day.setdefault(when[:10], sha)  # newest first: first seen is the day's last
+    out = []
+    for day in sorted(per_day)[-days:]:
+        sha = per_day[day]
+        with tempfile.TemporaryDirectory() as tmp:
+            arch = subprocess.run(["git", "archive", sha, "src/dev_org"], capture_output=True, check=True).stdout
+            tar = Path(tmp) / "a.tar"
+            tar.write_bytes(arch)
+            with tarfile.open(tar) as t:
+                t.extractall(tmp, filter="data")
+            snap = snapshot(Path(tmp) / "src/dev_org", Path(tmp))
+        out.append({"day": day, "commit": sha[:8], **snap})
+        print("history", day, sha[:8], snap, file=sys.stderr)
+    return out
+
+
+def main() -> None:
+    out_path = Path(sys.argv[1])
+    cov_path = Path(sys.argv[sys.argv.index("--cov") + 1]) if "--cov" in sys.argv else None
+    hist_days = int(sys.argv[sys.argv.index("--history") + 1]) if "--history" in sys.argv else 0
+    head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+    rad = radon(SRC)
+    cov = json.loads(cov_path.read_text())["files"] if cov_path and cov_path.exists() else None
+
+    files, funcs = [], []
+    mods: dict[str, dict] = defaultdict(lambda: {"files": 0, "lines": 0, "cc": [], "long": 0, "big_files": 0,
+                                                 "big_lines": 0, "noqa": 0, "stmts": 0, "covered": 0,
+                                                 "branches": 0, "branches_cov": 0, "cov_files": 0})
+    paths = source_files(SRC)
+    known = {module_of(p.relative_to(SRC)) for p in paths}
+    edges: dict[tuple[str, str], int] = defaultdict(int)
+    edges_top: dict[tuple[str, str], int] = defaultdict(int)
+    file_graph: dict[str, set[str]] = defaultdict(set)
+    rule_breaks: list[str] = []
+
+    for path in paths:
+        rel = path.relative_to(SRC)
+        mod = module_of(rel)
+        text = path.read_text()
+        n = text.count("\n")
+        nq = noqa_count(text)
+        m = mods[mod]
+        m["files"] += 1; m["lines"] += n; m["noqa"] += nq
+        if n > BIG_FILE:
+            m["big_files"] += 1; m["big_lines"] += n
+        fcc = []
+        for f in functions(rad.get(str(path), [])):
+            length = f["endline"] - f["lineno"] + 1
+            name = (f.get("classname") + "." if f.get("classname") else "") + f["name"]
+            funcs.append({"module": mod, "file": str(path), "line": f["lineno"], "name": name,
+                          "cc": f["complexity"], "length": length})
+            fcc.append(f["complexity"]); m["cc"].append(f["complexity"])
+            m["long"] += length > LONG_FUNC
+        c = None
+        if cov is not None:
+            c = cov.get(str(path)) or cov.get(str(path.resolve()))
+            if c:
+                s = c["summary"]
+                m["stmts"] += s["num_statements"]; m["covered"] += s["covered_lines"]
+                m["branches"] += s.get("num_branches", 0); m["branches_cov"] += s.get("covered_branches", 0)
+                m["cov_files"] += 1
+        files.append({"file": str(path), "module": mod, "lines": n, "noqa": nq,
+                      "cc_sum": sum(fcc), "cc_max": max(fcc, default=0),
+                      "coverage": round(c["summary"]["percent_covered"], 1) if c else None})
+        dotted = "dev_org." + ".".join(rel.with_suffix("").parts).removesuffix(".__init__")
+        for target, top in imports(path, rel):
+            if dotted == "dev_org.core" or mod.startswith("core"):
+                if any(target == f or target.startswith(f + ".") for f in FORBIDDEN["core"]):
+                    rule_breaks.append(f"{path}: core imports {target}")
+            if mod == "providers" and any(target == f or target.startswith(f + ".") for f in FORBIDDEN["providers"]):
+                rule_breaks.append(f"{path}: providers imports {target}")
+            tm = target_module(target, known)
+            if tm and tm != mod:
+                edges[(mod, tm)] += 1
+                if top:
+                    edges_top[(mod, tm)] += 1
+            if top:
+                file_graph[dotted].add(target)
+
+    # File-level cycles over top-level imports, as tests/test_architecture.py counts them.
+    file_nodes = set(file_graph)
+    fg = {k: {t for t in v if t in file_nodes} for k, v in file_graph.items()}
+    file_cycles = sccs(fg)
+
+    def graph_of(e):
+        g: dict[str, set[str]] = defaultdict(set)
+        for (a, b) in e:
+            g[a].add(b)
+        return g
+
+    cycles_all = sccs(graph_of(edges))
+    cycles_top = sccs(graph_of(edges_top))
+    in_cycle = {m for c in cycles_all for m in c}
+
+    fan_in: dict[str, set] = defaultdict(set)
+    fan_out: dict[str, set] = defaultdict(set)
+    for (a, b) in edges:
+        fan_out[a].add(b); fan_in[b].add(a)
+
+    upward = []
+    for (a, b), n in sorted(edges.items()):
+        la, lb = layer_of(a), layer_of(b)
+        if RANK[lb] > RANK[la]:
+            upward.append({"from": a, "to": b, "from_layer": la, "to_layer": lb, "imports": n})
+
+    layer_edges: dict[tuple[str, str], int] = defaultdict(int)
+    for (a, b), n in edges.items():
+        la, lb = layer_of(a), layer_of(b)
+        if la != lb:
+            layer_edges[(la, lb)] += n
+
+    def cov_pct(m):
+        tot = m["stmts"] + m["branches"]
+        return round(100 * (m["covered"] + m["branches_cov"]) / tot, 1) if tot and m["cov_files"] else None
+
+    modules = []
+    for name, m in sorted(mods.items()):
+        ce, ca = len(fan_out[name]), len(fan_in[name])
+        cc = m["cc"] or [0]
+        modules.append({
+            "module": name, "layer": layer_of(name), "files": m["files"], "lines": m["lines"],
+            "functions": len(m["cc"]), "cc_max": max(cc), "cc_mean": round(statistics.mean(cc), 2),
+            "cc_sum": sum(m["cc"]), "over_10": sum(c > 10 for c in m["cc"]), "over_20": sum(c > 20 for c in m["cc"]),
+            "functions_over_80": m["long"], "files_over_800": m["big_files"], "noqa": m["noqa"],
+            "fan_in": ca, "fan_out": ce, "instability": round(ce / (ca + ce), 2) if ca + ce else None,
+            "upward_imports": sum(u["imports"] for u in upward if u["from"] == name),
+            "in_cycle": name in in_cycle, "coverage": cov_pct(m),
+        })
+
+    layers = []
+    for layer in sorted(RANK, key=lambda x: (RANK[x], x)):
+        ms = [mods[x["module"]] for x in modules if x["layer"] == layer]
+        rows = [x for x in modules if x["layer"] == layer]
+        if not ms:
+            continue
+        cc = [c for m in ms for c in m["cc"]]
+        lines = sum(m["lines"] for m in ms)
+        big = sum(m["big_lines"] for m in ms)
+        agg = {k: sum(m[k] for m in ms) for k in ("stmts", "covered", "branches", "branches_cov", "cov_files")}
+        cv = cov_pct(agg)
+        ups = sum(u["imports"] for u in upward if u["from_layer"] == layer)
+        cyc = sum(1 for r in rows if r["in_cycle"])
+        share10 = 100 * sum(c > 10 for c in cc) / max(len(cc), 1)
+        g = {
+            "complexity": grade(share10, (2, 4, 7, 12)),
+            "coupling": grade(ups + cyc, (0, 2, 5, 10)),
+            "coverage": grade(cv, (90, 80, 70, 60), higher_better=True) if cv is not None else None,
+            "size": grade(100 * big / max(lines, 1), (0, 10, 25, 50)),
+        }
+        letters = [v for v in g.values() if v]
+        overall = "ABCDE"[min(4, int(statistics.mean("ABCDE".index(v) for v in letters) + 0.5))]
+        layers.append({
+            "layer": layer, "rank": RANK[layer], "modules": len(ms), "lines": lines, "functions": len(cc),
+            "cc_mean": round(statistics.mean(cc), 2) if cc else 0, "cc_max": max(cc, default=0),
+            "over_10": sum(c > 10 for c in cc), "over_20": sum(c > 20 for c in cc), "share_over_10": round(share10, 1),
+            "functions_over_80": sum(m["long"] for m in ms), "files_over_800": sum(m["big_files"] for m in ms),
+            "lines_in_big_files": big, "noqa": sum(m["noqa"] for m in ms), "upward_imports": ups,
+            "modules_in_cycles": cyc, "coverage": cv, "grades": g, "grade": overall,
+        })
+
+    allcc = [f["cc"] for f in funcs]
+    total_lines = sum(f["lines"] for f in files)
+    big_files = sorted([f for f in files if f["lines"] > BIG_FILE], key=lambda f: -f["lines"])
+    totcov = None
+    if cov is not None:
+        agg = {k: sum(mods[m][k] for m in mods) for k in ("stmts", "covered", "branches", "branches_cov", "cov_files")}
+        totcov = cov_pct(agg)
+    sys_grades = {
+        "complexity": grade(100 * sum(c > 10 for c in allcc) / len(allcc), (2, 4, 7, 12)),
+        "coupling": grade(sum(u["imports"] for u in upward) + len(in_cycle), (0, 2, 5, 10)),
+        "coverage": grade(totcov, (90, 80, 70, 60), higher_better=True) if totcov is not None else None,
+        "size": grade(100 * sum(f["lines"] for f in big_files) / total_lines, (0, 10, 25, 50)),
+    }
+    letters = [v for v in sys_grades.values() if v]
+    result = {
+        "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "commit": head,
+        "scope": "src/dev_org, tests/ folders left out",
+        "how": {
+            "complexity": "radon cc (cyclomatic), functions, methods and closures",
+            "imports": "ast over every dev_org import outside TYPE_CHECKING blocks; lazy (in-function) imports counted, and also kept apart as top-level-only",
+            "modules": "a top-level package or file of src/dev_org; inside core and commands, each file or folder",
+            "layers": "rank order state/support 0, policy/core-common 1, agents/gateway/machines 2, core 3, service 4, commands/tui/voice/api 5; an import to a higher rank is upward",
+            "coverage": "coverage.py line+branch over tests/ and src/dev_org/tui/tests" if cov is not None else "not measured",
+            "grades": "complexity: share of functions over 10 (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); overall: mean of the letters, a half rounded toward worse",
+        },
+        "system": {
+            "files": len(files), "lines": total_lines, "modules": len(modules), "functions": len(allcc),
+            "cc_mean": round(statistics.mean(allcc), 2), "cc_median": statistics.median(allcc), "cc_max": max(allcc),
+            "over_10": sum(c > 10 for c in allcc), "over_20": sum(c > 20 for c in allcc),
+            "functions_over_80": sum(f["length"] > LONG_FUNC for f in funcs),
+            "files_over_800": len(big_files), "lines_in_big_files": sum(f["lines"] for f in big_files),
+            "noqa": sum(f["noqa"] for f in files), "coverage": totcov,
+            "module_cycles_all_imports": cycles_all, "module_cycles_top_level": cycles_top,
+            "file_cycles_top_level": file_cycles,
+            "upward_imports": sum(u["imports"] for u in upward), "upward_edges": len(upward),
+            "enforced_rule_breaks": rule_breaks,
+            "grades": sys_grades,
+            "grade": "ABCDE"[min(4, int(statistics.mean("ABCDE".index(v) for v in letters) + 0.5))],
+        },
+        "layers": layers,
+        "modules": modules,
+        "upward": upward,
+        "layer_edges": [{"from": a, "to": b, "imports": n} for (a, b), n in sorted(layer_edges.items())],
+        "worst_functions": sorted(funcs, key=lambda f: -f["cc"])[:40],
+        "longest_functions": sorted(funcs, key=lambda f: -f["length"])[:20],
+        "big_files": big_files,
+        "files": sorted(files, key=lambda f: -f["lines"]),
+        "history": history(hist_days) if hist_days else [],
+    }
+    out_path.write_text(json.dumps(result, indent=1))
+    print(json.dumps(result["system"], indent=1)[:3000])
+
+
+if __name__ == "__main__":
+    main()

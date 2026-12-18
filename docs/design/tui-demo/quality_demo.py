@@ -1,0 +1,466 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["textual>=8", "textual-plotext>=1"]
+# ///
+"""dev-org top, Quality tab: a demo on dev-org's real code.
+
+A prototype for the owner to try before anything is built. It draws the
+numbers quality_measure.py measured from src/dev_org: how complex the code
+is, how well the modules and layers are kept apart, how much of it the tests
+run, how large the files are, and whether those numbers only fall (the
+ratchet). A panel under the view names the biggest quality bottleneck.
+
+Measure first, then run:
+
+    uv run --with radon python docs/design/tui-demo/quality_measure.py docs/design/tui-demo/quality-measured.json --cov cov.json --history 14
+    uv run docs/design/tui-demo/quality_demo.py
+
+Keys: 1-6 or Up/Down view, s sort the module table, Tab/Shift+Tab project
+tabs (as in the main view), q quit.
+
+This prototype is kept as written and is not held to the repository's lint.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from rich.table import Table
+from rich.text import Text
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical
+from textual.widgets import DataTable, Footer, OptionList, Static, TabbedContent, TabPane
+from textual_plotext import PlotextPlot
+
+OSLO = ZoneInfo("Europe/Oslo")
+DATA = Path(os.environ.get("DEVORG_QUALITY_JSON", Path(__file__).with_name("quality-measured.json")))
+VIEWS = (
+    ("summary", "Summary"),
+    ("modules", "Modules"),
+    ("complexity", "Complexity"),
+    ("layers", "Layers & cycles"),
+    ("coverage", "Coverage"),
+    ("trend", "Ratchet & trend"),
+)
+GRADE_COLOUR = {"A": "green", "B": "green", "C": "yellow", "D": "dark_orange", "E": "red"}
+SORTS = (
+    ("over_10", "functions over 10", True),
+    ("cc_max", "worst function", True),
+    ("lines", "lines", True),
+    ("fan_in", "fan-in", True),
+    ("fan_out", "fan-out", True),
+    ("upward_imports", "imports against the layers", True),
+    ("coverage", "coverage (lowest first)", False),
+    ("noqa", "switched-off rules", True),
+)
+
+
+def g(letter: str | None) -> Text:
+    if not letter:
+        return Text("–", style="dim")
+    return Text(f" {letter} ", style=f"bold black on {GRADE_COLOUR[letter]}")
+
+
+def pct(v: float | None) -> str:
+    return "not measured" if v is None else f"{v:.0f}%"
+
+
+def short(path: str) -> str:
+    return path.removeprefix("src/dev_org/")
+
+
+# --------------------------------------------------------------------------- bottleneck
+
+
+def _finding(d: dict, dim: str) -> str:
+    s = d["system"]
+    if dim == "coupling":
+        per = sorted(d["layers"], key=lambda l: -(l["upward_imports"] + l["modules_in_cycles"]))[:2]
+        cyc = ", ".join(" ↔ ".join(c) for c in s["module_cycles_all_imports"])
+        return (f"coupling ({s['grades']['coupling']}): {s['upward_imports']} imports point up the layers, "
+                + " and ".join(f"[b]{l['layer']}[/b] {l['upward_imports']}" for l in per)
+                + (f"; [b]{cyc}[/b] import each other (CI checks only files, which have none)" if cyc else "") + ".")
+    if dim == "complexity":
+        mods = sorted(d["modules"], key=lambda m: -m["over_10"])[:2]
+        n = sum(m["over_10"] for m in mods)
+        return (f"complexity ({s['grades']['complexity']}): {s['over_10']} functions over 10; "
+                + " and ".join(f"[b]{m['module']}[/b] {m['over_10']}" for m in mods)
+                + f" hold {100 * n / max(s['over_10'], 1):.0f}% of them.")
+    if dim == "size":
+        top2 = d["files"][:2]
+        lines2 = sum(f["lines"] for f in top2)
+        return (f"size ({s['grades']['size']}): {s['files_over_800']} files over 800 lines hold "
+                f"{100 * s['lines_in_big_files'] / s['lines']:.0f}% of the code; the two largest, "
+                + " and ".join(f"[b]{short(f['file'])}[/b] {f['lines']:,}" for f in top2)
+                + f", alone hold {100 * lines2 / s['lines']:.0f}% and {sum(f['noqa'] for f in top2)} of {s['noqa']} switched-off rules.")
+    mods = sorted([m for m in d["modules"] if m["coverage"] is not None and m["lines"] >= 500], key=lambda m: m["coverage"])[:2]
+    return (f"coverage ({s['grades']['coverage']}): the tests run {s['coverage']:.0f}%; least run: "
+            + " and ".join(f"[b]{m['module']}[/b] {m['coverage']:.0f}% of {m['lines']:,} lines" for m in mods) + ".")
+
+
+def bottleneck(d: dict) -> str:
+    s = d["system"]
+    cov = f"coverage {pct(s['coverage'])}" if s["coverage"] is not None else "coverage not measured"
+    head = (f"[b]System grade {s['grade']}:[/b] {s['lines']:,} lines, {s['functions']:,} functions, "
+            f"{s['over_10']} over complexity 10, {len(s['module_cycles_all_imports'])} module cycles, {cov}")
+    order = ["coupling", "complexity", "size", "coverage"]
+    dims = sorted((d_ for d_ in order if s["grades"][d_]), key=lambda x: ("ABCDE".index(s["grades"][x]) * -1, order.index(x)))
+    colour = GRADE_COLOUR[s["grades"][dims[0]]]
+    out = [head, f"[b]Bottleneck:[/b] [{colour}]" + _finding(d, dims[0]) + f"[/{colour}]"]
+    if len(dims) > 1:
+        out.append("[dim]Next:[/dim] " + _finding(d, dims[1]))
+    return "\n".join(out)
+
+
+# --------------------------------------------------------------------------- views
+
+
+def _k(n: int) -> str:
+    return f"{n / 1000:.1f}k" if n >= 1000 else str(n)
+
+
+def summary(d: dict) -> Table:
+    s = d["system"]
+    t = Table(box=None, pad_edge=False, header_style="bold", padding=(0, 0, 0, 2))
+    t.add_column("Layer", width=12, no_wrap=True)
+    t.add_column("", width=3)
+    t.add_column("Complexity", width=21, no_wrap=True)
+    t.add_column("Coupling", width=16, no_wrap=True)
+    t.add_column("Coverage", width=8, no_wrap=True)
+    t.add_column("Size", width=23, no_wrap=True)
+
+    def row(name, grade, gr, share, cmax, up, cyc, cov, lines, big, style=""):
+        t.add_row(Text(name, style=style), g(grade),
+                  Text.assemble(g(gr["complexity"]), f" {share:4.1f}% >10, max {cmax}"),
+                  Text.assemble(g(gr["coupling"]), f" {up} up, {cyc} cyc"),
+                  Text.assemble(g(gr["coverage"]), f" {'' if cov is None else f'{cov:.0f}%'}"),
+                  Text.assemble(g(gr["size"]), f" {_k(lines)} lines" + (f", {big} big" if big else "")))
+
+    row("whole system", s["grade"], s["grades"], 100 * s["over_10"] / s["functions"], s["cc_max"],
+        s["upward_imports"], sum(len(c) for c in s["module_cycles_all_imports"]), s["coverage"], s["lines"], s["files_over_800"], "bold")
+    t.add_row("", "", "", "", "", "")
+    rows = sorted(d["layers"], key=lambda l: ("ABCDE".index(l["grade"]), l["lines"]), reverse=True)
+    for l in rows:
+        row(l["layer"], l["grade"], l["grades"], l["share_over_10"], l["cc_max"], l["upward_imports"],
+            l["modules_in_cycles"], l["coverage"], l["lines"], l["files_over_800"])
+    return t
+
+
+def summary_legend() -> str:
+    return ("[dim]Worst layer first. 'cyc': modules in an import cycle. 'big': files over 800 lines. Complexity: share of functions over 10 (A ≤2%, E >12%). Coupling: imports that point "
+            "up the layers, plus modules in a cycle (A none, E >10). Coverage: lines and branches the tests run (A ≥90%, E <60%). "
+            "Size: share of lines in files over 800 (A none, E ≥50%). Grade: the mean of the four.[/dim]")
+
+
+def complexity(d: dict) -> Table:
+    t = Table(box=None, expand=True, header_style="bold", title_justify="left",
+              title=f"The worst functions of {d['system']['functions']:,} (cyclomatic complexity, radon)")
+    t.add_column("CC", justify="right", width=3)
+    t.add_column("lines", justify="right", width=5)
+    t.add_column("function", ratio=2, no_wrap=True, overflow="ellipsis")
+    t.add_column("where", ratio=2, no_wrap=True, overflow="ellipsis")
+    for f in d["worst_functions"][:18]:
+        colour = "red" if f["cc"] > 20 else "yellow"
+        t.add_row(Text(str(f["cc"]), style=colour), str(f["length"]), f["name"], f"{short(f['file'])}:{f['line']}")
+    return t
+
+
+def complexity_spread(d: dict) -> str:
+    s = d["system"]
+    allf = s["functions"]
+    low = allf - s["over_10"]
+    mid = s["over_10"] - s["over_20"]
+    w = 36
+    bar = lambda n, c: f"[{c}]" + "█" * max(1, round(w * n / allf)) + f"[/{c}]"  # noqa: E731
+    return (f"\n {bar(low, 'green')} {low:,} at 10 or less   {bar(mid, 'yellow')} {mid} 11-20   {bar(s['over_20'], 'red')} {s['over_20']} over 20"
+            f"\n [dim]Mean {s['cc_mean']}, median {s['cc_median']}, max {s['cc_max']}. {s['functions_over_80']} functions are longer than 80 lines.[/dim]")
+
+
+LAYER_ORDER = ("state", "support", "policy", "core-common", "agents", "gateway", "machines", "core", "service",
+               "commands", "tui", "voice", "api")
+SHORT = {"core-common": "c-com", "machines": "mach", "commands": "cmds", "support": "supp", "service": "serv",
+         "gateway": "gatew", "policy": "pol", "agents": "agnt"}
+
+
+def layers(d: dict) -> Table:
+    ranks = {l["layer"]: l["rank"] for l in d["layers"]}
+    order = [l for l in LAYER_ORDER if l in ranks]
+    cell = {(e["from"], e["to"]): e["imports"] for e in d["layer_edges"]}
+    t = Table(box=None, pad_edge=False, header_style="bold", padding=(0, 0, 0, 1),
+              title="Imports from a layer (row) into another (column). Red: points up the layers.", title_justify="left")
+    t.add_column("from \\ to", width=14, no_wrap=True)
+    for l in order:
+        t.add_column(SHORT.get(l, l), justify="right", width=5)
+    for a in order:
+        row = [Text(f"{a} {ranks[a]}")]
+        for b in order:
+            n = cell.get((a, b), 0)
+            if a == b:
+                row.append(Text("·", style="dim"))
+            elif not n:
+                row.append(Text(""))
+            elif ranks[b] > ranks[a]:
+                row.append(Text(str(n), style="bold white on red"))
+            else:
+                row.append(Text(str(n), style="green"))
+        t.add_row(*row)
+    return t
+
+
+def layers_notes(d: dict) -> str:
+    s = d["system"]
+    top = s["module_cycles_top_level"]
+    lazy = [c for c in s["module_cycles_all_imports"] if c not in top]
+    out = []
+    out.append(("[green]" if not s["file_cycles_top_level"] else "[red]")
+               + f" File cycles (what CI checks): {len(s['file_cycles_top_level'])}[/]   "
+               + ("[green]" if not s["enforced_rule_breaks"] else "[red]")
+               + f"Enforced layer rules broken: {len(s['enforced_rule_breaks'])}[/]")
+    out.append(("[red]" if top or lazy else "[green]") + f" Module cycles: {len(top) + len(lazy)}[/]  "
+               + ", ".join(" ↔ ".join(c) for c in top) + (" at import time" if top else "")
+               + (f"; {', '.join(' ↔ '.join(c) for c in lazy)} through imports inside functions" if lazy else ""))
+    worst = sorted(d["upward"], key=lambda u: -u["imports"])[:4]
+    out.append(" [b]Up the layers:[/b] " + ", ".join(f"{u['from']} → {u['to']} {u['imports']}" for u in worst)
+               + f"   [dim]({s['upward_edges']} pairs, {s['upward_imports']} imports)[/dim]")
+    return "\n".join(out)
+
+
+def coverage(d: dict) -> Table | str:
+    s = d["system"]
+    if s["coverage"] is None:
+        return "\n  Coverage: not measured. Run the tests with --cov and measure again."
+    t = Table(box=None, expand=True, header_style="bold", title_justify="left",
+              title=f"Lines and branches the tests run: {s['coverage']:.1f}% of the system")
+    t.add_column("layer", width=12)
+    t.add_column("", ratio=1)
+    t.add_column("%", justify="right", width=4)
+    for l in sorted(d["layers"], key=lambda l: l["coverage"] if l["coverage"] is not None else -1):
+        v = l["coverage"]
+        if v is None:
+            t.add_row(l["layer"], Text("not measured", style="dim"), "")
+            continue
+        colour = "green" if v >= 80 else "yellow" if v >= 70 else "red"
+        t.add_row(l["layer"], Text("█" * round(v / 2.5), style=colour) + Text("░" * (40 - round(v / 2.5)), style="dim"),
+                  f"{v:.0f}")
+    return t
+
+
+def coverage_low(d: dict) -> str:
+    mods = [m for m in d["modules"] if m["coverage"] is not None and m["lines"] >= 150]
+    mods.sort(key=lambda m: m["coverage"])
+    rows = [" [b]Least run by tests (modules of 150 lines or more):[/b]"]
+    for m in mods[:6]:
+        colour = "red" if m["coverage"] < 70 else "yellow"
+        rows.append(f"  [{colour}]{m['coverage']:5.1f}%[/{colour}]  {m['module']:<28} {m['lines']:>6,} lines  [dim]{m['layer']}[/dim]")
+    return "\n".join(rows)
+
+
+def trend_text(d: dict) -> str:
+    h = d["history"]
+    s = d["system"]
+    if len(h) < 2:
+        return " Only today's value is measured; there is no history yet."
+    first, prev, last = h[0], h[-2], h[-1]
+
+    def move(key: str, label: str) -> str:
+        a, b = prev[key], last[key]
+        colour = "green" if b < a else "red" if b > a else "dim"
+        arrow = "↓" if b < a else "↑" if b > a else "="
+        return f"{label} [{colour}]{b:,} {arrow}[/{colour}] [dim](since {first['day'][8:10]}.{first['day'][5:7]}: {first[key]:,})[/dim]"
+
+    since = len(h) - 1
+    while since > 0 and h[since]["noqa"] <= h[since - 1]["noqa"]:
+        since -= 1
+    day = lambda p: f"{p['day'][8:10]}.{p['day'][5:7]}"  # noqa: E731
+    share = lambda p: 100 * p["over_10"] / p["functions"]  # noqa: E731
+    held = (f"[green]Ratchet: switched-off rules have not risen since {day(h[since])} "
+            f"({h[since]['noqa']} → {last['noqa']}).[/green]" if since < len(h) - 1 else
+            "[red]Ratchet: switched-off rules rose on the last day.[/red]")
+    return (" " + move("noqa", "switched-off rules") + "   " + move("over_10", "functions over 10") + "\n "
+            + move("files_over_800", "files over 800") + "   "
+            + move("lines", "lines") + f"\n Share of functions over 10: {share(first):.1f}% → {share(last):.1f}%"
+            + "\n " + held
+            + f"\n [dim]Coverage: one point only, today ({pct(s['coverage'])}); it was never measured before.[/dim]")
+
+
+# --------------------------------------------------------------------------- app
+
+
+class Quality(Vertical):
+    DEFAULT_CSS = """
+    Quality { height: 1fr; }
+    #pick { width: 24; border: round $panel; }
+    #right { height: 1fr; }
+    #text { height: auto; }
+    #text2 { height: auto; }
+    #table { height: 1fr; }
+    #plot { height: 1fr; }
+    #why { height: auto; min-height: 4; padding: 0 1; border: round $warning; }
+    """
+
+    def compose(self) -> ComposeResult:
+        with Horizontal():
+            yield OptionList(*[f"{i + 1} {name}" for i, (_, name) in enumerate(VIEWS)], id="pick")
+            with Vertical(id="right"):
+                yield Static(id="text")
+                yield DataTable(id="table", zebra_stripes=True, cursor_type="row")
+                yield PlotextPlot(id="plot")
+                yield Static(id="text2")
+        yield Static(id="why")
+
+
+class QualityDemo(App):
+    TITLE = "dev-org top"
+    SUB_TITLE = "Quality demo on dev-org's real code"
+    BINDINGS = [
+        *[Binding(str(i + 1), f"view({i})", name, show=False) for i, (_, name) in enumerate(VIEWS)],
+        Binding("tab", "next_tab", "next tab", priority=True, show=False),
+        Binding("shift+tab", "next_tab(-1)", "previous tab", priority=True, show=False),
+        Binding("up", "view_step(-1)", "previous view", show=False),
+        Binding("down", "view_step(1)", "next view", show=False),
+        Binding("s", "sort", "sort modules"),
+        Binding("r", "reload", "read again"),
+        Binding("q", "quit", "quit"),
+    ]
+    CSS = "TabbedContent { height: 1fr; } TabPane { padding: 0; }"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.d = json.loads(DATA.read_text())
+        self.view = 0
+        self.sort = 0
+
+    def compose(self) -> ComposeResult:
+        when = datetime.fromisoformat(self.d["measured_at"]).astimezone(OSLO)
+        yield Static(f" [b]dev-org[/b] ▸ project [b]dev-org[/b]   [dim]Tab tabs · 1-6 ↑↓ view · s sort · "
+                     f"measured {when:%d.%m %H.%M} at {self.d['commit'][:8]}[/dim]")
+        with TabbedContent(initial="quality"):
+            for name in ("Now", "Board", "Flow", "History", "Stats"):
+                with TabPane(name, id=name.lower()):
+                    yield Static(f"\n  {name}: as in the main demo (docs/design/tui-demo/demo.py"
+                                 + (", stats_demo.py" if name == "Stats" else "") + ").")
+            with TabPane("Quality", id="quality"):
+                yield Quality()
+            for name in ("Where", "Settings"):
+                with TabPane(name, id=name.lower()):
+                    yield Static(f"\n  {name}: as in the main demo.")
+        yield Footer()
+
+    def on_mount(self) -> None:
+        pick = self.query_one("#pick", OptionList)
+        pick.can_focus = False
+        pick.highlighted = 0
+        self.draw()
+
+    def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
+        self.view = event.option_index
+        self.draw()
+
+    def action_view(self, i: int) -> None:
+        self.query_one(TabbedContent).active = "quality"
+        self.query_one("#pick", OptionList).highlighted = i
+
+    def action_next_tab(self, step: int = 1) -> None:
+        tabs = self.query_one(TabbedContent)
+        ids = ["now", "board", "flow", "history", "stats", "quality", "where", "settings"]
+        tabs.active = ids[(ids.index(tabs.active) + step) % len(ids)]
+
+    def action_view_step(self, step: int) -> None:
+        if self.query_one(TabbedContent).active == "quality" and VIEWS[self.view][0] != "modules":
+            self.action_view((self.view + step) % len(VIEWS))
+
+    def action_sort(self) -> None:
+        self.action_view(1)
+        self.sort = (self.sort + 1) % len(SORTS)
+        self.draw()
+
+    def action_reload(self) -> None:
+        self.d = json.loads(DATA.read_text())
+        self.draw()
+        self.notify("Read the measurements again")
+
+    def show(self, *ids: str) -> None:
+        for wid in ("text", "table", "plot", "text2"):
+            self.query_one(f"#{wid}").display = wid in ids
+
+    def draw(self) -> None:
+        key = VIEWS[self.view][0]
+        text, text2 = self.query_one("#text", Static), self.query_one("#text2", Static)
+        getattr(self, f"_draw_{key}")(text, text2)
+        self.query_one("#why", Static).update(bottleneck(self.d))
+
+    def _draw_summary(self, text: Static, text2: Static) -> None:
+        self.show("text", "text2")
+        text.update(summary(self.d))
+        text2.update("\n" + summary_legend())
+
+    def _draw_modules(self, text: Static, text2: Static) -> None:
+        self.show("text", "table")
+        field, label, desc = SORTS[self.sort]
+        text.update(f" [b]{len(self.d['modules'])} modules[/b], sorted by [b]{label}[/b] (s: next sort).  "
+                    "[dim]in/out: modules it is used by / uses; I = out/(in+out); up: imports up the layers[/dim]")
+        table = self.query_one("#table", DataTable)
+        table.clear(columns=True)
+        table.add_columns("module", "layer", "lines", ">10", ">20", "max", "in", "out", "I", "up", "cyc", "cov%", "noqa")
+
+        def k(m):
+            v = m[field]
+            if v is None:
+                return float("inf") if not desc else -1
+            return -v if desc else v
+
+        for m in sorted(self.d["modules"], key=k):
+            cov = m["coverage"]
+            table.add_row(
+                m["module"][:24], SHORT.get(m["layer"], m["layer"]), f"{m['lines']:,}",
+                Text(str(m["over_10"]), style="yellow" if m["over_10"] else "dim"),
+                Text(str(m["over_20"]), style="red" if m["over_20"] else "dim"),
+                Text(str(m["cc_max"]), style="red" if m["cc_max"] > 20 else ""),
+                str(m["fan_in"]), str(m["fan_out"]),
+                "–" if m["instability"] is None else f"{m['instability']:.2f}",
+                Text(str(m["upward_imports"]), style="red" if m["upward_imports"] else "dim"),
+                Text("●", style="red") if m["in_cycle"] else Text("–", style="dim"),
+                Text("–" if cov is None else f"{cov:.0f}", style="dim" if cov is None else "green" if cov >= 80 else "yellow" if cov >= 70 else "red"),
+                Text(str(m["noqa"]), style="dim" if not m["noqa"] else ""),
+            )
+
+    def _draw_complexity(self, text: Static, text2: Static) -> None:
+        self.show("text", "text2")
+        text.update(complexity(self.d))
+        text2.update(complexity_spread(self.d))
+
+    def _draw_layers(self, text: Static, text2: Static) -> None:
+        self.show("text", "text2")
+        text.update(layers(self.d))
+        text2.update(layers_notes(self.d))
+
+    def _draw_coverage(self, text: Static, text2: Static) -> None:
+        self.show("text", "text2")
+        text.update(coverage(self.d))
+        text2.update("\n" + coverage_low(self.d) if self.d["system"]["coverage"] is not None else "")
+
+    def _draw_trend(self, text: Static, text2: Static) -> None:
+        self.show("plot", "text2")
+        h = self.d["history"]
+        plot = self.query_one("#plot", PlotextPlot)
+        plt = plot.plt
+        plt.clear_figure()
+        if h:
+            xs = list(range(len(h)))
+            plt.plot(xs, [p["over_10"] for p in h], marker="braille", label="functions over complexity 10", color="yellow")
+            plt.plot(xs, [p["noqa"] for p in h], marker="braille", label="switched-off complexity rules", color="red")
+            plt.plot(xs, [p["functions_over_80"] for p in h], marker="braille", label="functions over 80 lines", color="cyan")
+            plt.xticks(xs, [f"{p['day'][8:10]}.{p['day'][5:7]}" for p in h])
+            plt.ylim(0, max(max(p["over_10"], p["noqa"]) for p in h) * 1.15)
+            plt.title(f"Last {len(h)} days on main, one commit per day (its last)")
+        plot.refresh()
+        text2.update(trend_text(self.d))
+
+
+if __name__ == "__main__":
+    QualityDemo().run()
