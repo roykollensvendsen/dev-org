@@ -8,14 +8,17 @@ from dev_org.core.board import BoardIssue
 
 def _body(*files: str) -> str:
     listed = "\n".join(f"- {name}" for name in files)
-    return f"## Why\n\nx\n\n## Expected files\n\n{listed}\n\n## Depends on\n\n- nothing\n"
+    return (
+        "## Why\n\nx\n\n## Acceptance criteria\n\n- [ ] 1. It works.\n\n"
+        f"## Expected files\n\n{listed}\n\n## Depends on\n\n- nothing\n"
+    )
 
 
 def _ready(number: str, *files: str, **extra: object) -> BoardIssue:
     return BoardIssue(number, f"issue {number}", labels=frozenset({"ready"}), body=_body(*files), **extra)  # type: ignore[arg-type]
 
 
-def _slice(title: str, *files: str, priority: int = 9) -> Candidate:
+def _slice(title: str, *files: str, priority: int = 3) -> Candidate:
     return Candidate(epic="100", title=title, body=_body(*files), priority=priority)
 
 
@@ -95,3 +98,10 @@ def test_each_refill_writes_one_event_naming_filed_and_passed_over() -> None:
     assert data["passed_over"] == [
         {"epic": "100", "title": "busy", "why": "its files overlap a delivery in flight"}
     ]
+
+
+def test_a_slice_that_fails_ready_check_is_passed_over() -> None:
+    unlabelled = Candidate(epic="100", title="bare", body="## Why\n\nno criteria\n")
+    plan = plan_refill([], [unlabelled, _slice("good", "good.py")], lanes=1)
+    assert [c.title for c in plan.chosen] == ["good"]
+    assert plan.passed_over[0][1].startswith("it fails ready-check: ")

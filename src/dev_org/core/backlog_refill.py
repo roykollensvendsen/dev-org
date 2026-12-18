@@ -18,7 +18,8 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
-from dev_org.core.board import BoardIssue, expected_files
+from dev_org.core.board import BoardIssue, expected_files, slice_reasons
+from dev_org.core.labels import TYPE_DELIVERY_LABEL
 
 #: How many free ready issues the stock holds per lane.
 STOCK_PER_LANE = 2
@@ -36,7 +37,16 @@ class Candidate:
     epic: str
     title: str
     body: str
-    priority: int = 9
+    priority: int = 3
+
+    @property
+    def labels(self) -> frozenset[str]:
+        """The labels the slice is filed with: a delivery, its priority, and ``ready``."""
+        return frozenset({TYPE_DELIVERY_LABEL, f"prio:{self.priority}", READY_LABEL})
+
+    def as_issue(self) -> BoardIssue:
+        """The slice as the board would hold it once filed, for the ready-check verdict."""
+        return BoardIssue("new", self.title, labels=self.labels, body=self.body)
 
     @property
     def files(self) -> frozenset[str]:
@@ -112,7 +122,10 @@ def plan_refill(
         if len(free) + len(chosen) >= target:
             break
         files = candidate.files
-        if files & busy:
+        unready = slice_reasons(candidate.as_issue(), issues)
+        if unready:
+            passed.append((candidate, f"it fails ready-check: {unready[0]}"))
+        elif files & busy:
             passed.append((candidate, "its files overlap a delivery in flight"))
         elif files & prs:
             passed.append((candidate, "its files overlap an open pull request"))
