@@ -38,7 +38,8 @@ def _write_big(path: pathlib.Path, lines: int) -> None:
     old = NOW - timedelta(days=10)
     body = [_line(old + timedelta(seconds=n)) for n in range(lines - 1000)]
     body.append(_line(NOW - timedelta(hours=2), "delivery.started", "GH-77"))
-    body += [_line(NOW - timedelta(minutes=n % 600)) for n in range(999)]
+    body += [_line(NOW - timedelta(minutes=n % 600)) for n in range(998)]
+    body.append(_line(NOW - timedelta(minutes=1), "session.usage", "GH-77"))  # a live delivery speaks
     path.write_text("\n".join(body) + "\n", encoding="utf-8")
 
 
@@ -66,6 +67,7 @@ def test_only_todays_records_and_running_deliveries_are_kept(tmp_path: pathlib.P
         _line(old, "work.edited", "GH-3"),
         _line(NOW - timedelta(hours=1), "delivery.ended", "GH-2"),
         _line(NOW - timedelta(hours=1), "work.edited", "GH-4"),
+        _line(NOW - timedelta(minutes=5), "work.edited", "GH-1"),  # a live delivery speaks
     ]
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     world = command.live_world(trace, now=NOW)
@@ -73,7 +75,7 @@ def test_only_todays_records_and_running_deliveries_are_kept(tmp_path: pathlib.P
         "a delivery still running is kept; a start days old with no end is not"
     )
     kept = TraceTail(trace).read(NOW)
-    assert len(kept) == 3
+    assert len(kept) == 4
 
 
 def test_a_big_trace_is_ready_quickly_and_a_refresh_of_new_lines_is_quicker(tmp_path: pathlib.Path) -> None:

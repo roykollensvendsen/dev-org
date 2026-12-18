@@ -32,6 +32,20 @@ def issue_number(external_id: object) -> int | None:
     return int(found.group(1)) if found else None
 
 
+def record_issue(record: Record) -> int | None:
+    """The issue a record names: its payload's ``external_id``, else its ``t-GH-N`` task id.
+
+    The runner writes ``delivery.ended`` with the task id only, so a reader that
+    looked at the payload alone never saw the delivery end (issue #1600).
+    """
+    payload = record.get("payload")
+    number = issue_number(payload.get("external_id") if isinstance(payload, dict) else None)
+    if number is not None:
+        return number
+    found = re.fullmatch(r"t-GH-(\d+)", str(record.get("task_id") or ""))
+    return int(found.group(1)) if found else None
+
+
 #: A start older than this with no end is a lost or leaked record, not a busy lane:
 #: a delivery has 30 minutes, and an old loop finishing its work a few more.
 STALE_START = timedelta(hours=6)
@@ -79,8 +93,7 @@ class TraceTail:
     def _keep(self, record: Record, midnight: datetime) -> None:
         kind = record.get("event_type")
         if kind in STARTS or kind in ENDS:
-            payload = record.get("payload")
-            number = issue_number(payload.get("external_id") if isinstance(payload, dict) else None)
+            number = record_issue(record)
             if number is not None:
                 if kind in STARTS:
                     self.open[number] = record
