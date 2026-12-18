@@ -338,10 +338,21 @@ dev_org.voice
   -> dev_org.state.forms [module]
 ```
 
-The same modules, and the layers they sit in, are measured for code quality
-by `dev-org quality` (issue #1609). The module `dev_org.core.quality` does the
-measuring; the command `dev_org.commands.quality` reads the checkout and
-keeps the history. Run it from the root of a checkout:
+The example above is the command's output on main of 18 Dec 2026; the
+quality command adds no `module.toml`, so the graph above is unchanged by it.
+
+## Code quality per module, layer and system
+
+`dev-org quality` (issue #1609) measures the code of the checkout and grades
+it A to E. Its unit of a module is coarser than the graph above: each
+top-level package or file of `src/dev_org` is one module, except in `core`
+and `commands`, where each file or sub-folder is its own module. Each module
+sits in a layer (`state`, `policy`, `core-common`, `core`, `service`,
+`commands` and the others, ranked from 0 to 5), and an import that points to
+a higher rank counts as upward. The module `dev_org.core.quality` does the
+measuring from source text alone; the command `dev_org.commands.quality`
+reads the checkout, its commit and coverage file, and keeps the history.
+Run it from the root of a checkout:
 
 ```console
 $ dev-org quality
