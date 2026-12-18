@@ -139,6 +139,27 @@ def bottleneck(d: dict) -> str:
     return "\n".join(out)
 
 
+def bottleneck_line(d: dict) -> str:
+    """The one line at the bottom: the grade and the worst dimension, nothing more.
+
+    The owner skipped the four-line box and the legends under the tables because
+    there was too much text (18 Dec); the full reasoning waits behind '?'.
+    """
+    s = d["system"]
+    order = ["coupling", "complexity", "size", "coverage"]
+    dims = sorted((d_ for d_ in order if s["grades"][d_]), key=lambda x: (-"ABCDE".index(s["grades"][x]), order.index(x)))
+    worst = dims[0]
+    short_why = {
+        "coupling": f"{s['upward_imports']} imports point up the layers",
+        "complexity": f"{s['over_10']} functions over complexity 10",
+        "size": f"{s['files_over_800']} files over 800 lines",
+        "coverage": f"the tests run {pct(s['coverage'])}",
+    }[worst]
+    colour = GRADE_COLOUR[s["grades"][worst]]
+    return (f" [b]System {s['grade']}[/b]  ·  bottleneck [{colour}][b]{worst} {s['grades'][worst]}[/b]: {short_why}[/{colour}]"
+            "  ·  [dim]? explains[/dim]")
+
+
 # --------------------------------------------------------------------------- views
 
 
@@ -348,7 +369,7 @@ class Quality(Vertical):
     #text2 { height: auto; }
     #table { height: 1fr; }
     #plot { height: 1fr; }
-    #why { height: auto; min-height: 4; padding: 0 1; border: round $warning; }
+    #why { height: auto; padding: 0 0; }
     """
 
     def compose(self) -> ComposeResult:
@@ -386,6 +407,7 @@ class QualityDemo(App):
         Binding("home", "table_end(0)", "first row", priority=True, show=False),
         Binding("end", "table_end(1)", "last row", priority=True, show=False),
         Binding("enter", "fold", "fold out/in", priority=True),
+        Binding("question_mark", "explain", "explain"),
         Binding("s", "sort", "sort modules"),
         Binding("r", "reload", "read again"),
         Binding("q", "quit", "quit"),
@@ -398,6 +420,7 @@ class QualityDemo(App):
         self.view = 0
         self.sort = 0
         self.open_layers: frozenset[str] = frozenset()
+        self.explain = False  # legends and the full bottleneck wait behind '?' 
         self.row_keys: list[str] = []
 
     def compose(self) -> ComposeResult:
@@ -479,6 +502,10 @@ class QualityDemo(App):
             box = self.query_one("#scroll")
             (box.scroll_end if last else box.scroll_home)(animate=False)
 
+    def action_explain(self) -> None:
+        self.explain = not self.explain
+        self.draw()
+
     def action_fold(self) -> None:
         """Enter on a layer in Summary folds its modules out, or back in."""
         if VIEWS[self.view][0] != "summary":
@@ -520,7 +547,8 @@ class QualityDemo(App):
         key = VIEWS[self.view][0]
         text, text2 = self.query_one("#text", Static), self.query_one("#text2", Static)
         getattr(self, f"_draw_{key}")(text, text2)
-        self.query_one("#why", Static).update(bottleneck(self.d))
+        self.query_one("#why", Static).update(
+            bottleneck(self.d) + "\n[dim]? hides this[/dim]" if self.explain else bottleneck_line(self.d))
 
     def fill(self, grid: Grid, notes: str = "") -> None:
         """Draw a view's table the one way every table view is drawn, with its notes below."""
@@ -539,7 +567,7 @@ class QualityDemo(App):
             table.add_row(*cells)
         self.row_keys = grid.keys
         self.query_one("#text", Static).update("")
-        self.query_one("#text2", Static).update(notes)
+        self.query_one("#text2", Static).update(notes if self.explain else "")
 
     def _draw_summary(self, text: Static, text2: Static) -> None:
         self.fill(summary(self.d, self.open_layers), summary_legend())
