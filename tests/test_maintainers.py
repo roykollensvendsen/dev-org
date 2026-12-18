@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import argparse
+import json
+from typing import TYPE_CHECKING, Any
 
+from dev_org.commands import who
 from dev_org.core import maintainers
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
 
 def _repo(tmp_path: Path) -> Path:
@@ -85,3 +90,36 @@ def test_two_modules_give_each_expert_and_skill_once(tmp_path: Path) -> None:
 
 def test_no_module_leaves_the_brief_empty(tmp_path: Path) -> None:
     assert maintainers.brief(maintainers.pick(["README.md"], _repo(tmp_path))) == ""
+
+
+def _who(capsys: pytest.CaptureFixture[str], target: str, root: Path, body: str = "") -> dict[str, Any]:
+    """Run ``dev-org who --json`` against the small repository and read its document."""
+    args = argparse.Namespace(target=target, repo="owner/repo", json=True)
+    assert who.who(args, read_body=lambda _repo, _number: body, root=root) == 0
+    return json.loads(capsys.readouterr().out)
+
+
+def test_who_names_the_module_of_a_path_inside_it(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    found = _who(capsys, "src/pkg/tui/app.py", _repo(tmp_path))
+    assert [module["module"] for module in found["modules"]] == ["pkg.tui"]
+    assert found["modules"][0]["module_expert"] == "src/pkg/tui/AGENTS.md"
+    assert found["modules"][0]["domain_experts"] == ["experts/view.md", "experts/tests.md"]
+    assert found["modules"][0]["owner"] == "someone"
+    assert found["unowned"] == []
+
+
+def test_who_names_both_modules_of_an_issue_across_two(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = "## Why\n\nx\n\n## Expected files\n\n- src/pkg/tui/a.py\n- src/pkg/agents/b.py\n- README.md\n"
+    found = _who(capsys, "#12", _repo(tmp_path), body)
+    assert [module["module"] for module in found["modules"]] == ["pkg.agents", "pkg.tui"]
+    assert found["unowned"] == ["README.md"]
+
+
+def test_who_says_a_path_in_no_module_belongs_to_none(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    found = _who(capsys, "docs/x.md", _repo(tmp_path))
+    assert found["modules"] == []
+    assert found["unowned"] == ["docs/x.md"]

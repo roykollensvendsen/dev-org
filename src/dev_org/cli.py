@@ -76,6 +76,7 @@ from dev_org.commands import top as _top
 from dev_org.commands import transcript as _transcript
 from dev_org.commands import update as _update
 from dev_org.commands import upgrade as _upgrade
+from dev_org.commands import who as _who
 from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
 from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
@@ -120,6 +121,7 @@ COMMANDS: tuple[str, ...] = (
     "message",
     "model",
     "modules",
+    "who",
     "needs",
     "next",
     "node",
@@ -183,6 +185,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "message": _message.message,
     "model": _model.model,
     "modules": _modules.modules,
+    "who": _who.who,
     "needs": _needs.needs,
     "next": _next.next_cmd,
     "node": _node.node,
@@ -391,6 +394,10 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
             "default": "bash",
             "help": "the shell to print a completion script for (default bash)",
         },
+    ),
+    "who": (
+        "target",
+        {"nargs": "?", "default": ".", "help": "a path, or an issue whose expected files to look up"},
     ),
     "knowledge": (
         "action",

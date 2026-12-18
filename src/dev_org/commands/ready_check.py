@@ -119,6 +119,10 @@ def _closed_issue_states(
     return dependency_reads.closed_dependency_states(gh, repo, depends_on - open_numbers)
 
 
+#: The one-issue read, for another command that needs the same facts (``dev-org who``).
+read_one_issue = _read_one_issue
+
+
 def ready_check(args: argparse.Namespace) -> int:
     """Report why one issue is not ready, or confirm it is (t-GH-259, #335-AC3).
 

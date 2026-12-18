@@ -312,3 +312,22 @@ dev_org.tui
   -> dev_org.settings [module]
   -> dev_org.state.forms [module]
 ```
+
+## Who looks after a module
+
+A module's `module.toml` may carry a `[maintainers]` table (issue #1458):
+its module expert (the folder's `AGENTS.md`), the domain experts under
+`experts/` that cover it, the engine it prefers and the person who owns it.
+`dev-org who` reads a path, or an issue's expected files, and names the
+modules they fall in, as Buildroot's `get-developers` does; add `--json` for
+one document. A delivery gives its engine the same experts and their skills.
+
+```console
+$ dev-org who src/dev_org/tui/app.py
+MODULES 1
+dev_org.tui (src/dev_org/tui/)
+  module expert: src/dev_org/tui/AGENTS.md
+  domain experts: experts/terminal-usability.md, experts/testing.md
+  engine: claude
+  owner: roykollensvendsen
+```
