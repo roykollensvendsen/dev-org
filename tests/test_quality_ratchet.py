@@ -19,6 +19,7 @@ import tarfile
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import quality
 
 #: The repository root: the folder above this test file.
@@ -48,7 +49,7 @@ def measure_at(root: pathlib.Path, commit: str, into: pathlib.Path) -> dict[str,
     assert archive.returncode == 0, archive.stderr.decode()
     with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
         tar.extractall(into, filter="data")
-    return quality.measure(into / SCOPE)
+    return quality.measure(into / SCOPE, adapter=PythonAdapter())
 
 
 def describe(found: list[tuple[str, str, int, int]]) -> str:
@@ -95,7 +96,7 @@ def _compare(repo: pathlib.Path, tmp_path: pathlib.Path) -> list[tuple[str, str,
     base = base_of(repo, ("main",))
     assert base
     before = measure_at(repo, base, tmp_path / "base")
-    return quality.worsenings(before, quality.measure(repo / SCOPE))
+    return quality.worsenings(before, quality.measure(repo / SCOPE, adapter=PythonAdapter()))
 
 
 def test_a_seeded_worsening_is_refused_naming_module_measure_and_values(
@@ -107,7 +108,10 @@ def test_a_seeded_worsening_is_refused_naming_module_measure_and_values(
     assert ("core.a", "over_10", 0, 1) in found
     assert ("state", "upward_imports", 0, 1) in found
     with pytest.raises(AssertionError) as refused:
-        check(measure_at(repo, "main", tmp_path / "main"), quality.measure(repo / SCOPE))
+        check(
+            measure_at(repo, "main", tmp_path / "main"),
+            quality.measure(repo / SCOPE, adapter=PythonAdapter()),
+        )
     assert "module core.a: over_10 rose from 0 to 1" in str(refused.value)
     assert "module state: upward_imports rose from 0 to 1" in str(refused.value)
 
@@ -140,4 +144,4 @@ def test_no_module_is_worse_than_on_the_main_it_started_from(tmp_path: pathlib.P
     base = base_of(ROOT)
     if base is None:
         pytest.skip("no main to find the branch's base; fetch main to run the quality ratchet")
-    check(measure_at(ROOT, base, tmp_path), quality.measure(ROOT / SCOPE))
+    check(measure_at(ROOT, base, tmp_path), quality.measure(ROOT / SCOPE, adapter=PythonAdapter()))

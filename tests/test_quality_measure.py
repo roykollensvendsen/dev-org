@@ -6,14 +6,15 @@ import argparse
 import ast
 import json
 import subprocess
+from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org.agents import quality_python
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import quality as command
 from dev_org.core import quality
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pytest
 
 CORE_A = """from dev_org.state import thing
@@ -51,14 +52,15 @@ def _git(path: Path, *args: str) -> str:
 
 
 def test_complexity_counts_branches_and_boolean_operators() -> None:
-    ((cc, length),) = quality.functions(ast.parse(CORE_A))
+    (func,) = quality_python.facts(ast.parse(CORE_A), Path("core/a.py"), "dev_org", 9).functions or ()
+    cc, length = func.complexity, func.lines
     assert (cc, length) == (4, 6)
 
 
 def test_measure_gives_modules_layers_and_system(tmp_path: Path) -> None:
     root = _checkout(tmp_path) / "src" / "dev_org"
     cov = {"src/dev_org/core/a.py": {"summary": {"num_statements": 10, "covered_lines": 8}}}
-    doc = quality.measure(root, cov)
+    doc = quality.measure(root, cov, adapter=PythonAdapter())
     mods = {m["module"]: m for m in doc["modules"]}
     assert sorted(mods) == ["cli", "core.__init__", "core.a", "state"]
     assert mods["core.a"]["layer"] == "core"

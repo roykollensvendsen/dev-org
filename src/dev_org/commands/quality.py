@@ -15,7 +15,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org import cli_shell
-from dev_org.core import quality
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core import quality, quality_profile
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -82,7 +83,8 @@ def document(checkout: Path) -> dict[str, Any]:
             why="dev-org quality measures a dev-org checkout",
             next_step="run it from the root of a dev-org checkout",
         )
-    doc = quality.measure(root, _coverage(checkout))
+    profile = quality_profile.load(checkout)
+    doc = quality.measure(root, _coverage(checkout), adapter=PythonAdapter(), profile=profile)
     return {
         "commit": commit_of(checkout),
         "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -96,6 +98,7 @@ def history_record(doc: dict[str, Any]) -> dict[str, Any]:
     return {
         "commit": doc["commit"],
         "measured_at": doc["measured_at"],
+        "profile": doc["profile"],
         "layers": layers,
         "system": doc["system"],
     }
@@ -103,7 +106,8 @@ def history_record(doc: dict[str, Any]) -> dict[str, Any]:
 
 def _line(name: str, row: dict[str, Any]) -> str:
     cov = "-" if row["coverage"] is None else f"{row['coverage']}%"
-    return f"{row['grade']}  {name:<28} lines {row['lines']:>6}  cc>10 {row['over_10']:>3}  cov {cov}"
+    over = "-" if row["over_10"] is None else row["over_10"]
+    return f"{row['grade'] or '-'}  {name:<28} lines {row['lines']:>6}  cc>10 {over:>3}  cov {cov}"
 
 
 def quality_command(args: argparse.Namespace) -> int:

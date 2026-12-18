@@ -1,10 +1,15 @@
 """Code quality of a source tree, per module, per layer and for the system (issue #1609).
 
 The method follows the Quality tab demo the owner approved (epic #1608):
-cyclomatic complexity per function counted the way radon counts it, file and
-function size, the import graph between modules, each module's layer and rank,
-cycles between modules, and line and branch coverage when a coverage.py JSON
-report exists. Every record carries its measures and a letter grade A to E.
+cyclomatic complexity per function, file and function size, the import graph
+between modules, each module's layer and rank, cycles between modules, and
+line and branch coverage when a coverage.py JSON report exists. Every record
+carries its measures and a letter grade A to E.
+
+The facts come from a language adapter (``LanguageAdapter``) and the layers,
+limits and grade cuts from a quality profile (ADR-DEV-040, issue #1686). A
+measure the adapter cannot give is ``None``, never 0, and its grade is left
+out of the overall grade.
 
 The history is a JSON-lines file with one record per main commit: appending
 the same commit twice keeps the first.
@@ -12,99 +17,31 @@ the same commit twice keeps the first.
 
 from __future__ import annotations
 
-import ast
 import json
 import statistics
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from dev_org.core.quality_profile import CLEAN, Profile
+
 if TYPE_CHECKING:
-    from collections.abc import Iterator
     from pathlib import Path
 
+    from dev_org.agents.protocol import FileFacts, LanguageAdapter
+
 SCHEMA = "dev-org.quality.v1"
-BIG_FILE = 800
-LONG_FUNC = 80
-#: A function above this complexity counts as complex; above twice it, very complex.
-COMPLEX = 10
-PACKAGE = "dev_org"
-
-#: Layer of each top-level package or file of ``src/dev_org``; others are support.
-LAYER_OF_TOP = {
-    "state": "state",
-    "policy": "policy",
-    "agents": "agents",
-    "gateway": "gateway",
-    "providers": "machines",
-    "runtime": "machines",
-    "core": "core",
-    "service": "service",
-    "settings": "service",
-    "follow": "service",
-    "loop_control": "service",
-    "reconcilers": "service",
-    "commands": "commands",
-    "cli": "commands",
-    "cli_shell": "commands",
-    "cli_view": "commands",
-    "completion": "commands",
-    "tui": "tui",
-    "voice": "voice",
-    "rest": "api",
-    "mcp": "api",
-}
-#: The shared core files the module map calls core-common.
-CORE_COMMON = frozenset(
-    {
-        "core.labels",
-        "core.branches",
-        "core.board",
-        "core.board_states",
-        "core.lifecycle",
-        "core.slice_parser",
-        "core.verdicts",
-        "core.record",
-    }
-)
-#: An import may point to the same or a lower rank; a higher one is upward.
-RANK = {
-    "state": 0,
-    "support": 0,
-    "policy": 1,
-    "core-common": 1,
-    "agents": 2,
-    "gateway": 2,
-    "machines": 2,
-    "core": 3,
-    "service": 4,
-    "commands": 5,
-    "tui": 5,
-    "voice": 5,
-    "api": 5,
-}
-#: Packages whose files or sub-folders each count as their own module.
-SPLIT = ("core", "commands")
-_BRANCHES = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.IfExp, ast.Assert, ast.ExceptHandler)
-_FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
-def module_of(rel: Path) -> str:
-    """The module a file belongs to: a top-level package or file; in core and commands, its file or folder."""
+def module_of(rel: Path, profile: Profile = CLEAN) -> str:
+    """The module a file belongs to: a top-level package or file; in a split folder, its file or folder."""
     parts = rel.with_suffix("").parts
-    if parts[0] in SPLIT and len(parts) > 1:
+    if parts[0] in profile.split and len(parts) > 1:
         return f"{parts[0]}.{parts[1]}"
     return parts[0]
 
 
-def layer_of(module: str) -> str:
-    """The layer a module sits in."""
-    if module in CORE_COMMON:
-        return "core-common"
-    return LAYER_OF_TOP.get(module.split(".", maxsplit=1)[0], "support")
-
-
-def grade(value: float, cuts: tuple[float, float, float, float], *, higher_better: bool = False) -> str:
+def grade(value: float, cuts: tuple[float, ...], *, higher_better: bool = False) -> str:
     """The letter A to E: A when ``value`` passes the first cut, E when it passes none."""
     for letter, cut in zip("ABCD", cuts, strict=True):
         if (value >= cut) if higher_better else (value <= cut):
@@ -112,79 +49,10 @@ def grade(value: float, cuts: tuple[float, float, float, float], *, higher_bette
     return "E"
 
 
-def _node_complexity(node: ast.AST) -> int:
-    if isinstance(node, _BRANCHES):
-        extra = 1 if isinstance(node, (ast.For, ast.AsyncFor, ast.While)) and node.orelse else 0
-        return 1 + extra
-    if isinstance(node, ast.Try):
-        return 1 if node.orelse else 0
-    if isinstance(node, ast.BoolOp):
-        return len(node.values) - 1
-    if isinstance(node, ast.comprehension):
-        return 1 + len(node.ifs)
-    if isinstance(node, ast.match_case):
-        return 1
-    return 0
-
-
-def complexity(func: ast.AST) -> int:
-    """Cyclomatic complexity of one function, nested functions and classes left out, as radon counts it."""
-    total = 1
-    stack = list(ast.iter_child_nodes(func))
-    while stack:
-        node = stack.pop()
-        if isinstance(node, (*_FUNCS, ast.ClassDef)):
-            continue
-        total += _node_complexity(node)
-        stack.extend(ast.iter_child_nodes(node))
-    return total
-
-
-def functions(tree: ast.AST) -> Iterator[tuple[int, int]]:
-    """(complexity, length in lines) for each function, method and closure."""
-    for node in ast.walk(tree):
-        if isinstance(node, _FUNCS):
-            yield complexity(node), (node.end_lineno or node.lineno) - node.lineno + 1
-
-
-def _type_checking(node: ast.If) -> bool:
-    test = node.test
-    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
-        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
-    )
-
-
-def _from_target(node: ast.ImportFrom, pkg: list[str]) -> str:
-    if not node.level:
-        return node.module or ""
-    base = pkg[: len(pkg) - (node.level - 1)]
-    return ".".join(base + ([node.module] if node.module else []))
-
-
-def imports(tree: ast.AST, rel: Path) -> list[str]:
-    """Each dotted ``dev_org`` name the file imports, type-only imports left out."""
-    pkg = [PACKAGE, *rel.with_suffix("").parts][:-1]
-    found: list[str] = []
-    stack = [tree]
-    while stack:
-        node = stack.pop()
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, ast.If) and _type_checking(child):
-                continue
-            if isinstance(child, ast.Import):
-                found += [a.name for a in child.names if a.name.startswith(PACKAGE + ".")]
-            elif isinstance(child, ast.ImportFrom):
-                mod = _from_target(child, pkg)
-                if mod == PACKAGE or mod.startswith(PACKAGE + "."):
-                    found += [f"{mod}.{a.name}" for a in child.names]
-            stack.append(child)
-    return found
-
-
-def target_module(name: str, known: set[str]) -> str | None:
-    """The measured module a dotted import name lands in, or None outside the tree."""
-    parts = name.removeprefix(PACKAGE + ".").split(".")
-    if parts[0] in SPLIT:
+def target_module(name: str, known: set[str], profile: Profile = CLEAN) -> str | None:
+    """The measured module a dotted import name (root package left off) lands in, or None outside."""
+    parts = name.split(".")
+    if parts[0] in profile.split:
         inner = f"{parts[0]}.{parts[1]}" if len(parts) > 1 else ""
         if inner in known:
             return inner
@@ -236,10 +104,41 @@ def _pop_component(node: str, stack: list[str], out: list[list[str]]) -> None:
         out.append(sorted(comp))
 
 
+def derived_levels(modules: set[str], graph: dict[str, set[str]]) -> dict[str, int]:
+    """Each module's level worked out from the imports: what imports nothing is 0, others one above.
+
+    Modules in one cycle share a level, so the levels always form an order.
+    """
+    group = {m: m for m in modules}
+    for comp in cycles(graph):
+        group |= dict.fromkeys(comp, comp[0])
+    down: dict[str, set[str]] = defaultdict(set)
+    for a, targets in graph.items():
+        down[group[a]] |= {group[t] for t in targets} - {group[a]}
+    level: dict[str, int] = {}
+    for start in sorted(set(group.values())):
+        _level_from(start, down, level)
+    return {m: level[group[m]] for m in modules}
+
+
+def _level_from(start: str, down: dict[str, set[str]], level: dict[str, int]) -> None:
+    """Fill ``level`` for ``start`` and all it reaches: one above the highest it imports."""
+    work = [start]
+    while work:
+        node = work[-1]
+        pending = [t for t in down[node] if t not in level]
+        if pending:
+            work.extend(pending)
+            continue
+        work.pop()
+        level[node] = 1 + max((level[t] for t in down[node]), default=-1)
+
+
 @dataclass
 class _Tally:
     """What one module or layer adds up to while files are read."""
 
+    limits: dict[str, int]
     files: int = 0
     lines: int = 0
     big_files: int = 0
@@ -251,6 +150,7 @@ class _Tally:
     branches: int = 0
     branches_cov: int = 0
     cov_files: int = 0
+    unmeasured: set[str] = field(default_factory=set)
 
     def add(self, other: _Tally) -> None:
         for name in ("files", "lines", "big_files", "big_lines", "long", "stmts", "covered", "branches"):
@@ -258,6 +158,7 @@ class _Tally:
         self.branches_cov += other.branches_cov
         self.cov_files += other.cov_files
         self.cc += other.cc
+        self.unmeasured |= other.unmeasured
 
     def coverage(self) -> float | None:
         total = self.stmts + self.branches
@@ -265,14 +166,20 @@ class _Tally:
             return None
         return round(100 * (self.covered + self.branches_cov) / total, 1)
 
-
-def source_files(root: Path) -> list[Path]:
-    """Every Python file under ``root``, test folders and caches left out."""
-    return sorted(
-        p
-        for p in root.rglob("*.py")
-        if "tests" not in p.relative_to(root).parts and "__pycache__" not in p.parts
-    )
+    def read(self, facts: FileFacts) -> None:
+        self.files += 1
+        self.lines += facts.lines
+        if facts.lines > self.limits["big_file"]:
+            self.big_files += 1
+            self.big_lines += facts.lines
+        if facts.functions is None or any(f.complexity is None for f in facts.functions):
+            self.unmeasured.add("functions")
+        else:
+            for func in facts.functions:
+                self.cc.append(func.complexity or 0)
+                self.long += func.lines > self.limits["long_function"]
+        if facts.imports is None:
+            self.unmeasured.add("imports")
 
 
 def _coverage_of(path: Path, cov: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -284,18 +191,7 @@ def _coverage_of(path: Path, cov: dict[str, Any] | None) -> dict[str, Any] | Non
     return next((dict(v["summary"]) for k, v in cov.items() if str(path).endswith(k)), None)
 
 
-def _read_file(path: Path, tally: _Tally, cov: dict[str, Any] | None) -> ast.AST:
-    text = path.read_text(encoding="utf-8")
-    lines = text.count("\n")
-    tree = ast.parse(text)
-    tally.files += 1
-    tally.lines += lines
-    if lines > BIG_FILE:
-        tally.big_files += 1
-        tally.big_lines += lines
-    for cc, length in functions(tree):
-        tally.cc.append(cc)
-        tally.long += length > LONG_FUNC
+def _read_coverage(path: Path, tally: _Tally, cov: dict[str, Any] | None) -> None:
     summary = _coverage_of(path, cov)
     if summary:
         tally.stmts += summary.get("num_statements", 0)
@@ -303,41 +199,49 @@ def _read_file(path: Path, tally: _Tally, cov: dict[str, Any] | None) -> ast.AST
         tally.branches += summary.get("num_branches", 0)
         tally.branches_cov += summary.get("covered_branches", 0)
         tally.cov_files += 1
-    return tree
 
 
-def _cc_measures(cc: list[int]) -> dict[str, Any]:
+def _cc_measures(tally: _Tally) -> dict[str, Any]:
+    cc, limit = tally.cc, tally.limits["complex"]
+    if "functions" in tally.unmeasured:
+        names = ("functions", "cc_mean", "cc_max", "over_10", "over_20", "functions_over_80")
+        return dict.fromkeys(names)
     return {
         "functions": len(cc),
         "cc_mean": round(statistics.mean(cc), 2) if cc else 0,
         "cc_max": max(cc, default=0),
-        "over_10": sum(c > COMPLEX for c in cc),
-        "over_20": sum(c > 2 * COMPLEX for c in cc),
+        "over_10": sum(c > limit for c in cc),
+        "over_20": sum(c > 2 * limit for c in cc),
+        "functions_over_80": tally.long,
     }
 
 
-def _grades(tally: _Tally, coupling: int) -> tuple[dict[str, str | None], str]:
-    share10 = 100 * sum(c > COMPLEX for c in tally.cc) / max(len(tally.cc), 1)
+def _grades(
+    tally: _Tally, coupling: int | None, profile: Profile
+) -> tuple[dict[str, str | None], str | None]:
+    cuts = profile.cuts
     cov = tally.coverage()
-    grades: dict[str, str | None] = {
-        "complexity": grade(share10, (2, 4, 7, 12)),
-        "coupling": grade(coupling, (0, 2, 5, 10)),
-        "coverage": grade(cov, (90, 80, 70, 60), higher_better=True) if cov is not None else None,
-        "size": grade(100 * tally.big_lines / max(tally.lines, 1), (0, 10, 25, 50)),
-    }
-    letters = ["ABCDE".index(v) for v in grades.values() if v]
-    overall = "ABCDE"[min(4, int(statistics.mean(letters) + 0.5))]
+    grades: dict[str, str | None] = {"complexity": None, "coupling": None, "coverage": None}
+    if "functions" not in tally.unmeasured:
+        share = 100 * sum(c > tally.limits["complex"] for c in tally.cc) / max(len(tally.cc), 1)
+        grades["complexity"] = grade(share, cuts["complexity"])
+    if coupling is not None:
+        grades["coupling"] = grade(coupling, cuts["coupling"])
+    if cov is not None:
+        grades["coverage"] = grade(cov, cuts["coverage"], higher_better=True)
+    grades["size"] = grade(100 * tally.big_lines / max(tally.lines, 1), cuts["size"])
+    letters = ["ABCDE".index(v) for k, v in grades.items() if v and k in profile.overall]
+    overall = "ABCDE"[min(4, int(statistics.mean(letters) + 0.5))] if letters else None
     return grades, overall
 
 
-def _record(tally: _Tally, coupling: int, extra: dict[str, Any]) -> dict[str, Any]:
-    grades, overall = _grades(tally, coupling)
+def _record(tally: _Tally, coupling: int | None, extra: dict[str, Any], profile: Profile) -> dict[str, Any]:
+    grades, overall = _grades(tally, coupling, profile)
     return {
         **extra,
         "files": tally.files,
         "lines": tally.lines,
-        **_cc_measures(tally.cc),
-        "functions_over_80": tally.long,
+        **_cc_measures(tally),
         "files_over_800": tally.big_files,
         "lines_in_big_files": tally.big_lines,
         "coverage": tally.coverage(),
@@ -356,92 +260,132 @@ class _Graph:
             graph[a].add(b)
         return graph
 
-    def upward(self) -> dict[str, int]:
-        """Imports per module that point to a higher-ranked layer."""
+    def upward(self, rank: dict[str, int]) -> dict[str, int]:
+        """Imports per module that point to a module of higher rank."""
         out: dict[str, int] = defaultdict(int)
         for (a, b), n in self.edges.items():
-            if RANK[layer_of(b)] > RANK[layer_of(a)]:
+            if rank[b] > rank[a]:
                 out[a] += n
         return out
 
 
-def measure(root: Path, coverage: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Measure the package at ``root`` (``src/dev_org``); ``coverage`` is coverage.py's ``files`` map."""
-    tallies: dict[str, _Tally] = defaultdict(_Tally)
-    trees: dict[str, list[tuple[ast.AST, Path]]] = defaultdict(list)
-    for path in source_files(root):
-        rel = path.relative_to(root)
-        mod = module_of(rel)
-        trees[mod].append((_read_file(path, tallies[mod], coverage), rel))
+@dataclass
+class _Placement:
+    """Each module's layer and each layer's rank, from the profile or the imports."""
+
+    layer: dict[str, str]
+    ranks: dict[str, int]
+
+    def rank(self) -> dict[str, int]:
+        return {m: self.ranks[layer] for m, layer in self.layer.items()}
+
+
+def _place(modules: set[str], graph: dict[str, set[str]], profile: Profile) -> _Placement:
+    if profile.has_layers() and profile.names_any(modules):
+        return _Placement({m: profile.layer_of(m) for m in modules}, profile.ranks)
+    levels = derived_levels(modules, graph)
+    return _Placement(
+        {m: f"level {n}" for m, n in levels.items()}, {f"level {n}": n for n in set(levels.values())}
+    )
+
+
+def measure(
+    root: Path,
+    coverage: dict[str, Any] | None = None,
+    *,
+    adapter: LanguageAdapter,
+    profile: Profile = CLEAN,
+) -> dict[str, Any]:
+    """Measure the tree at ``root`` with ``adapter``; ``coverage`` is coverage.py's ``files`` map."""
+    tallies: dict[str, _Tally] = {}
+    read: dict[str, list[FileFacts]] = defaultdict(list)
+    for path in adapter.files(root):
+        facts = adapter.read(root, path)
+        mod = module_of(path.relative_to(root), profile)
+        tally = tallies.setdefault(mod, _Tally(profile.limits))
+        tally.read(facts)
+        _read_coverage(path, tally, coverage)
+        read[mod].append(facts)
     known = set(tallies)
     graph = _Graph()
-    for mod, items in trees.items():
-        for tree, rel in items:
-            for name in imports(tree, rel):
-                target = target_module(name, known)
+    for mod, items in read.items():
+        for facts in items:
+            for name in facts.imports or ():
+                target = target_module(name, known, profile)
                 if target and target != mod:
                     graph.edges[(mod, target)] += 1
-    return _document(tallies, graph)
+    doc = _document(tallies, graph, _place(known, graph.adjacency(), profile), profile)
+    return {**doc, "adapter": adapter.name, "profile": {"name": profile.name, "version": profile.version}}
 
 
-def _document(tallies: dict[str, _Tally], graph: _Graph) -> dict[str, Any]:
+def _document(
+    tallies: dict[str, _Tally], graph: _Graph, place: _Placement, profile: Profile
+) -> dict[str, Any]:
     adjacency = graph.adjacency()
     module_cycles = cycles(adjacency)
     in_cycle = {m for c in module_cycles for m in c}
-    upward = graph.upward()
+    upward = graph.upward(place.rank())
     fan_in: dict[str, int] = defaultdict(int)
     for targets in adjacency.values():
         for t in targets:
             fan_in[t] += 1
-    modules = [
-        _record(
-            tally,
-            upward[name] + (name in in_cycle),
-            {
-                "module": name,
-                "layer": layer_of(name),
-                "fan_in": fan_in[name],
-                "fan_out": len(adjacency.get(name, ())),
-                "upward_imports": upward[name],
-                "in_cycle": name in in_cycle,
-            },
-        )
-        for name, tally in sorted(tallies.items())
-    ]
+    modules = []
+    for name, tally in sorted(tallies.items()):
+        blind = "imports" in tally.unmeasured
+        extra = {
+            "module": name,
+            "layer": place.layer[name],
+            "fan_in": fan_in[name],
+            "fan_out": None if blind else len(adjacency.get(name, ())),
+            "upward_imports": None if blind else upward[name],
+            "in_cycle": name in in_cycle,
+        }
+        modules.append(_record(tally, None if blind else upward[name] + (name in in_cycle), extra, profile))
     return {
         "schema": SCHEMA,
         "modules": modules,
-        "layers": _layers(tallies, upward, in_cycle),
-        "system": _system(tallies, upward, in_cycle, module_cycles),
+        "layers": _layers(tallies, upward, in_cycle, place, profile),
+        "system": _system(tallies, upward, in_cycle, module_cycles, profile),
     }
 
 
-def _layers(tallies: dict[str, _Tally], upward: dict[str, int], in_cycle: set[str]) -> list[dict[str, Any]]:
+def _layers(
+    tallies: dict[str, _Tally],
+    upward: dict[str, int],
+    in_cycle: set[str],
+    place: _Placement,
+    profile: Profile,
+) -> list[dict[str, Any]]:
     out = []
-    for layer in sorted(RANK, key=lambda x: (RANK[x], x)):
-        names = [n for n in sorted(tallies) if layer_of(n) == layer]
+    for layer in sorted(place.ranks, key=lambda x: (place.ranks[x], x)):
+        names = [n for n in sorted(tallies) if place.layer[n] == layer]
         if not names:
             continue
-        tally = _Tally()
+        tally = _Tally(profile.limits)
         for name in names:
             tally.add(tallies[name])
         ups = sum(upward[n] for n in names)
         cyc = sum(n in in_cycle for n in names)
-        extra = {"layer": layer, "rank": RANK[layer], "modules": len(names)}
+        extra = {"layer": layer, "rank": place.ranks[layer], "modules": len(names)}
         extra |= {"upward_imports": ups, "modules_in_cycles": cyc}
-        out.append(_record(tally, ups + cyc, extra))
+        out.append(_record(tally, None if "imports" in tally.unmeasured else ups + cyc, extra, profile))
     return out
 
 
 def _system(
-    tallies: dict[str, _Tally], upward: dict[str, int], in_cycle: set[str], module_cycles: list[list[str]]
+    tallies: dict[str, _Tally],
+    upward: dict[str, int],
+    in_cycle: set[str],
+    module_cycles: list[list[str]],
+    profile: Profile,
 ) -> dict[str, Any]:
-    tally = _Tally()
+    tally = _Tally(profile.limits)
     for item in tallies.values():
         tally.add(item)
     ups = sum(upward.values())
     extra = {"modules": len(tallies), "upward_imports": ups, "modules_in_cycles": len(in_cycle)}
-    return _record(tally, ups + len(in_cycle), {**extra, "module_cycles": module_cycles})
+    coupling = None if "imports" in tally.unmeasured else ups + len(in_cycle)
+    return _record(tally, coupling, {**extra, "module_cycles": module_cycles}, profile)
 
 
 #: The module measures that may fall but never rise (issue #1651, acceptance A87).
@@ -452,7 +396,8 @@ def worsenings(base: dict[str, Any], head: dict[str, Any]) -> list[tuple[str, st
     """(module, measure, old, new) for each ratchet measure that rose from ``base`` to ``head``.
 
     Both are :func:`measure` documents. A module absent from ``base`` is new
-    and sets its own bar, so it never counts as worse.
+    and sets its own bar, so it never counts as worse; a measure not measured
+    on either side is left out.
     """
     before = {m["module"]: m for m in base["modules"]}
     found = []
@@ -461,6 +406,8 @@ def worsenings(base: dict[str, Any], head: dict[str, Any]) -> list[tuple[str, st
         if old is None:
             continue
         for name in RATCHET_MEASURES:
+            if old[name] is None or mod[name] is None:
+                continue
             was, now = int(old[name]), int(mod[name])
             if now > was:
                 found.append((mod["module"], name, was, now))
