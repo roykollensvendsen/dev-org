@@ -1,0 +1,32 @@
+  dev-org  org › shop    1 org  2 places  3 needs you  4 follow  5 moves  6 versions   14:32
+ ● 4 of 4 hubs up  ✓ GitHub  ●13 ?7 ⇢0 ✓210 merged today
+ ● shop on cloud›srv-2 · dev-org 0.42.3 · $22.70 of $40 today · automatic; payments wait for you
+  last merge 6m ago · 1 failed in a row
+ Now  Board  Flow  History  Stats  Quality  Where  Settings
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╸━━━━━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ Grades for the whole system and, under it, each layer, worst first
+ ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │ system / layer / module              complexity                 coupling           coverage   size                 │
+ │ ● whole system                  D    C   5.6% CC>10, max 68     E  59 up, 2 cyc    –          C  103.0k lines, 9   │
+ │ ├─ ▾ service                    D    D   7.0% CC>10, max 36     C  4 up, 0 cyc     –          E  7.1k lines, 1 bi  │
+ │ │  ├─ service                          10 CC>10, max 36           1 up               –          4.6k lines, 1 big  │
+ │ │  ├─ follow                           10 CC>10, max 22           2 up               –          1.4k lines         │
+ │ │  ├─ loop_control                     0 CC>10, max 10            1 up               –          523 lines          │
+ │ │  ├─ settings                         0 CC>10, max 6             0 up               –          357 lines          │
+ │ │  └─ reconcilers                      0 CC>10, max 5             0 up               –          238 lines          │
+ │ ├─ ▸ agents                     C    B   2.0% CC>10, max 16     E  16 up, 0 cyc    –          C  5.8k lines, 1 bi  │
+ │ ├─ ▸ gateway                    C    C   4.2% CC>10, max 22     E  16 up, 1 cyc    –          A  5.4k lines        │
+ │ ├─ ▸ core-common                C    D  11.6% CC>10, max 35     C  4 up, 0 cyc     –          A  3.6k lines        │
+ │ ├─ ▸ support                    C    C   4.3% CC>10, max 14     E  16 up, 1 cyc    –          A  1.6k lines        │
+ │ ├─ ▸ core                       B    C   5.3% CC>10, max 68     A  0 up, 0 cyc     –          C  46.1k lines, 4 b  │
+ │ ├─ ▸ commands                   B    C   6.6% CC>10, max 30     A  0 up, 0 cyc     –          C  14.8k lines, 3 b  │
+ │ ├─ ▸ tui                        B    C   6.5% CC>10, max 54     A  0 up, 0 cyc     –          A  5.8k lines        │
+ │ ├─ ▸ voice                      B    E  13.2% CC>10, max 52     A  0 up, 0 cyc     –          A  5.3k lines        │
+ │ ├─ ▸ policy                     B    D  11.1% CC>10, max 13     A  0 up, 0 cyc     –          A  243 lines         │
+ │ ├─ ▸ machines                   A    A   1.9% CC>10, max 16     B  2 up, 0 cyc     –          A  3.2k lines        │
+ │ ├─ ▸ state                      A    A   0.0% CC>10, max 10     B  1 up, 0 cyc     –          A  2.9k lines      ▇▇│
+ │                                                                                                            ▍       │
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ System D  ·  bottleneck coupling E: 59 imports point up the layers  ·  ? explains
+  = dev-org quality --json   (the same as text, --json, or the MCP tool)
+ ↑↓ row  Home/End first/last  PgUp/PgDn screen  ⏎ fold out/in  tab shift+tab tabs  esc back  M move  ? explain  q quit

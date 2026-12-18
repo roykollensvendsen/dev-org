@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import operator
+import os
 import time
 from pathlib import Path
 from typing import Any
 
+import pytest
 from textual.widgets import DataTable, TabbedContent
 
 from dev_org.core import quality as core_quality
@@ -142,6 +145,50 @@ def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_o
             break
     slow = {f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT}
     assert not slow, f"keys over {LIMIT} s: {slow}"
+
+
+SNAPSHOTS = Path(__file__).parent / "snapshots" / "top"
+
+
+def _quality_screen(width: int, height: int) -> str:
+    """The Quality tab drawn on a frozen real document, its worst layer folded out."""
+    doc: dict[str, Any] = json.loads((SNAPSHOTS / "quality-measured.json").read_text(encoding="utf-8"))
+
+    async def reader() -> dict[str, Any]:
+        return doc
+
+    async def go() -> str:
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(width, height)) as pilot:
+            view.speed = 0
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            for _ in range(5):
+                await pilot.press("tab")
+            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            tab = view.screen.query_one(QualityTab)
+            table = tab.query_one("#quality_t", DataTable)
+            table.move_cursor(row=1)  # the worst layer comes first under the system
+            await pilot.press("enter")
+            await pilot.pause()
+            compositor = operator.attrgetter("_compositor")(view.screen)
+            lines = ["".join(seg.text for seg in strip).rstrip() for strip in compositor.render_strips()]
+        return "\n".join(lines) + "\n"
+
+    return asyncio.run(go())
+
+
+@pytest.mark.parametrize(("width", "height"), [(80, 24), (120, 32)])
+def test_the_quality_tab_matches_its_snapshot_on_real_data(width: int, height: int) -> None:
+    drawn = _quality_screen(width, height)
+    path = SNAPSHOTS / f"quality-{width}.txt"
+    if os.environ.get("UPDATE_SNAPSHOTS"):
+        path.write_text(drawn, encoding="utf-8")
+    assert drawn == path.read_text(encoding="utf-8")
+    assert "Quality" in drawn
+    assert "● whole system" in drawn
+    assert "bottleneck" in drawn
 
 
 def test_the_tree_draws_the_system_layers_and_open_modules() -> None:
