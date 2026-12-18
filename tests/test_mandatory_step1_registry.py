@@ -233,9 +233,10 @@ def _test_bodies_exist(symbol: str) -> bool:
 #: one. A partial step must still evidence every test it claims, and its
 #: reason must point at where the rest lives. An empty partial step is a lie.
 #
-# Every spec test for steps 1-5 now has real evidence (A84, the longest-running
-# gap from #206, was closed by issue #243), so no step is partial.
-PARTIAL_STEPS: dict[int, str] = {}
+# A86 (work is broken down just in time from a stock of ready issues) was
+# added to step 1 by specification 0.52; issue #1520 delivers it and its
+# evidence, and then removes this entry.
+PARTIAL_STEPS: dict[int, str] = {1: "A86 is delivered by issue #1520"}
 
 
 def test_evidence_keys_match_the_canonical_spec_set():
