@@ -51,7 +51,10 @@ def test_stats_counts_the_recorded_traces_merges_per_hour(tmp_path: Path) -> Non
 
 
 def test_github_merge_times_win_over_the_trace() -> None:
-    prs = [{"number": 1, "mergedAt": "2026-12-17T10:05:00Z"}, {"number": 2, "mergedAt": None}]
+    prs: list[dict[str, object]] = [
+        {"number": 1, "mergedAt": "2026-12-17T10:05:00Z"},
+        {"number": 2, "mergedAt": None},
+    ]
     doc = stats_cmd.stats_document([NOW], prs, now=NOW, window="48h")
     per_hour = doc["merges"]["per_hour"]  # type: ignore[index]
     assert len(per_hour) == 48
