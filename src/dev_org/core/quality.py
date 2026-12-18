@@ -444,6 +444,29 @@ def _system(
     return _record(tally, ups + len(in_cycle), {**extra, "module_cycles": module_cycles})
 
 
+#: The module measures that may fall but never rise (issue #1651, acceptance A87).
+RATCHET_MEASURES = ("over_10", "over_20", "files_over_800", "upward_imports", "in_cycle")
+
+
+def worsenings(base: dict[str, Any], head: dict[str, Any]) -> list[tuple[str, str, int, int]]:
+    """(module, measure, old, new) for each ratchet measure that rose from ``base`` to ``head``.
+
+    Both are :func:`measure` documents. A module absent from ``base`` is new
+    and sets its own bar, so it never counts as worse.
+    """
+    before = {m["module"]: m for m in base["modules"]}
+    found = []
+    for mod in head["modules"]:
+        old = before.get(mod["module"])
+        if old is None:
+            continue
+        for name in RATCHET_MEASURES:
+            was, now = int(old[name]), int(mod[name])
+            if now > was:
+                found.append((mod["module"], name, was, now))
+    return found
+
+
 def read_history(path: Path) -> list[dict[str, Any]]:
     """Every recorded measurement, oldest first; an absent file is an empty history."""
     if not path.exists():
