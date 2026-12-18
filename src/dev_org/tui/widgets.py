@@ -74,7 +74,9 @@ class Base(Screen):
         self.set_interval(1.0, self.refresh_all)
 
     def refresh_all(self) -> None:
-        if self.app.screen is not self and not isinstance(self.app.screen, ModalScreen):
+        # The one-second timer can fire while the app closes and its screens are already gone.
+        stack = self.app.screen_stack
+        if not stack or (stack[-1] is not self and not isinstance(stack[-1], ModalScreen)):
             return
         w = self.size.width or 120
         t = Text()
