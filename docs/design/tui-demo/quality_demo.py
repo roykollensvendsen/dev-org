@@ -311,6 +311,9 @@ def trend_text(d: dict) -> str:
 class Quality(Vertical):
     DEFAULT_CSS = """
     Quality { height: 1fr; }
+    /* The cursor marks the row with a background only: the colours of the text carry
+       meaning and must stay readable on the row being looked at (owner, 18 Dec). */
+    #table > .datatable--cursor { background: #1f4068; text-style: none; }
     #bar Tab.-active { background: #0178d4; color: #ddedf9; text-style: bold; }
     #right { height: 1fr; }
     #scroll { height: 1fr; }
@@ -385,7 +388,9 @@ class QualityDemo(App):
         yield Footer()
 
     def on_mount(self) -> None:
-        self.query_one("#table", DataTable).can_focus = False
+        table = self.query_one("#table", DataTable)
+        table.can_focus = False
+        table.cursor_foreground_priority = "renderable"  # the cell's own colour wins under the cursor
         self.query_one("#bar", Tabs).can_focus = False
         self.query_one("#scroll").can_focus = False
         self.draw()
