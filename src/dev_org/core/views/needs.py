@@ -1,6 +1,6 @@
 """What one delivery's window says it needs, and what dev-org does next.
 
-The delivery window (:mod:`dev_org.core.tmux_views`) draws a header, its
+The delivery window (:mod:`dev_org.core.views.windows`) draws a header, its
 log rows and a needs block. This module reads the facts of one delivery from
 the log's records, and from them builds the header's attempt and engine rows,
 the needs block (TMUX-R18, TMUX-R19), the next row (TMUX-R17), and the

@@ -26,7 +26,7 @@ from dev_org import cli_shell, cli_view, hub_repo, loop_control, service
 from dev_org.commands import health as _health
 from dev_org.core import board as board_core
 from dev_org.core import flow_rate, loop_handover
-from dev_org.core.tmux_views import ViewLoop, in_place_frame, render_overview
+from dev_org.core.views.windows import ViewLoop, in_place_frame, render_overview
 
 if TYPE_CHECKING:
     import argparse
