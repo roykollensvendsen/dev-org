@@ -14,6 +14,7 @@ from dev_org.commands import upgrade
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.hub_upgrade import (
+    RESTART_OWNER_ENV,
     UPGRADED_EVENT,
     CodeWatch,
     IdleUpgrade,
@@ -37,6 +38,16 @@ def _commit(repo: pathlib.Path, name: str) -> str:
     _git(repo, "add", name)
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", name)
     return _git(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture(autouse=True)
+def _no_restart_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests run as a loop that owns its own restarts.
+
+    A check run under the night watch inherits its restart owner, and the
+    loop then leaves its own upgrade off (issue #1662); clear it here.
+    """
+    monkeypatch.delenv(RESTART_OWNER_ENV, raising=False)
 
 
 @pytest.fixture
