@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.voice.look_records import LOCAL_ZONE
+from dev_org.voice.look.records import LOCAL_ZONE
 from dev_org.voice.say import parse_time
 
 if TYPE_CHECKING:

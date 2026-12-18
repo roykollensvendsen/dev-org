@@ -3,7 +3,7 @@
 A snapshot is the board, the log, the loop and the sources of one
 records folder, with one named variant laid over them. A source that
 cannot be read is masked here, before any answer is shaped: what only
-that source knows becomes ``None``. :mod:`dev_org.voice.look_snapshots`
+that source knows becomes ``None``. :mod:`dev_org.voice.look.data`
 shapes the answers from what this module reads.
 """
 
