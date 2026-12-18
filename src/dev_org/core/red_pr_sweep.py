@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 #: The event the sweep writes for each red pull request it holds.
 SWEPT_EVENT = "ci.red_swept"
 SWEEP_FAILED_EVENT = "ci.red_sweep_failed"
+PARTIAL_RELEASED_EVENT = "ci.red_partial_released"
 
 #: How often the sweep looks, in seconds, after its first look on start.
 EVERY_S = 3600.0
@@ -49,6 +50,8 @@ class RedPrSweep:
     register: WaitingDrafts = WAITING
     every_s: float = EVERY_S
     clock: Callable[[], float] = time.monotonic
+    #: Closes each red ``partial`` PR whose issue is ready, answering ``(issue, pr)`` (issue #1504).
+    release: Callable[[], Iterable[tuple[str, str]]] | None = None
     _last: float | None = field(default=None, init=False)
 
     def __call__(self) -> list[tuple[str, str]]:
@@ -71,7 +74,30 @@ class RedPrSweep:
             self.register.note_red(str(pr), WAITING_RERUN)
             self.emit(SWEPT_EVENT, {"issue": str(issue), "pr": str(pr)})
             held_now.append((str(issue), str(pr)))
+        self._release_partials()
         return held_now
+
+    def _release_partials(self) -> None:
+        """Close each red ``partial`` PR so its issue is free for a fresh pick (issue #1504)."""
+        if self.release is None:
+            return
+        try:
+            released = list(self.release())
+        except (RuntimeError, OSError) as error:
+            self.emit(SWEEP_FAILED_EVENT, {"reason": str(error)})
+            return
+        for issue, pr in released:
+            self.emit(PARTIAL_RELEASED_EVENT, {"issue": str(issue), "pr": str(pr)})
+
+
+def partial_release_comment(pr: str, checks: Iterable[str]) -> str:
+    """The comment a red ``partial`` PR, and its issue, get when the PR is closed (issue #1504)."""
+    named = ", ".join(f"`{check}`" for check in checks) or "a required check"
+    return (
+        f"PR #{pr} is `partial` and still red on its head ({named}), with nothing running. "
+        f"It is closed so its issue can be picked again; PR #{pr} is the earlier attempt, "
+        "and its work is kept under a `partial/` tag."
+    )
 
 
 def noting(
@@ -95,4 +121,13 @@ def left_reason(pr: str, register: WaitingDrafts = WAITING) -> str:
     return register.red_note(pr) or LEFT_FOR_DELIVERY
 
 
-__all__ = ["HANDED_BACK", "SWEPT_EVENT", "WAITING_RERUN", "RedPrSweep", "left_reason", "noting"]
+__all__ = [
+    "HANDED_BACK",
+    "PARTIAL_RELEASED_EVENT",
+    "SWEPT_EVENT",
+    "WAITING_RERUN",
+    "RedPrSweep",
+    "left_reason",
+    "noting",
+    "partial_release_comment",
+]
