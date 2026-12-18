@@ -338,6 +338,39 @@ dev_org.voice
   -> dev_org.state.forms [module]
 ```
 
+The same modules, and the layers they sit in, are measured for code quality
+by `dev-org quality` (issue #1609). The module `dev_org.core.quality` does the
+measuring; the command `dev_org.commands.quality` reads the checkout and
+keeps the history. Run it from the root of a checkout:
+
+```console
+$ dev-org quality
+D  system                       lines 101117  cc>10 264  cov -
+A  layer state                  lines   2910  cc>10   0  cov -
+C  layer support                lines   1337  cc>10   2  cov -
+...
+A  commands.answer              lines    204  cc>10   0  cov -
+```
+
+- `--json` prints one `dev-org.quality.v1` document: `commit`,
+  `measured_at`, and a list of `modules`, a list of `layers` and one
+  `system` record.
+- Each record has `files`, `lines`, `functions`, `cc_mean`, `cc_max`,
+  `over_10`, `over_20` (functions whose cyclomatic complexity, counted the
+  way radon counts it, is over 10 or 20), `functions_over_80`,
+  `files_over_800`, `lines_in_big_files`, `upward_imports`, `coverage`,
+  `grades` (`complexity`, `coupling`, `coverage`, `size`, each A to E) and
+  `grade`, the mean of those letters with a half rounded toward worse.
+- A module record adds `module`, `layer`, `fan_in`, `fan_out` and
+  `in_cycle`; a layer record adds `layer`, `rank`, `modules` and
+  `modules_in_cycles`; the system record adds `modules`,
+  `modules_in_cycles` and `module_cycles`.
+- Coverage is read from `coverage.json` (coverage.py's JSON report) at the
+  checkout's root when it exists, and is `null` otherwise.
+- `--record` appends `{commit, measured_at, layers, system}` as one JSON
+  line to `quality-history.jsonl` in the state folder, once per commit;
+  `--history` prints that file as a JSON list, oldest first.
+
 ## Who looks after a module
 
 A module's `module.toml` may carry a `[maintainers]` table (issue #1458):
