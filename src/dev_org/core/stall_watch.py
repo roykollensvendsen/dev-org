@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import ci_hold, merge_pass, stall_relief
+from dev_org.core import ci_hold, green_draft, merge_pass, stall_relief
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -49,6 +49,8 @@ LIMITS = {
     GREEN_NOT_ARMED: timedelta(minutes=10),
     RED_NOT_HANDED_BACK: timedelta(minutes=20),
     LANE_ON_CLOSED: timedelta(minutes=10),
+    # the draft's own last commit already measured its 30 minutes (issue #1640)
+    green_draft.GREEN_DRAFT_UNCHANGED: timedelta(0),
 }
 
 #: How many passes in a row one issue may be skipped for the same reason.
@@ -185,9 +187,12 @@ def broken_rules(
     snapshots: Sequence[Mapping[str, object]],
     lanes: Sequence[Mapping[str, object]] = (),
     skips: Mapping[str, int] | None = None,
+    now: datetime | None = None,
 ) -> list[Broken]:
     """Every rule broken in this pass's snapshots, lanes and skip counts."""
     broken: list[Broken] = _blocked_behind(snapshots) + red_ready_prs(snapshots)
+    unchanged = green_draft.unchanged_green_drafts(snapshots, now or datetime.now(UTC))
+    broken += [Broken(green_draft.GREEN_DRAFT_UNCHANGED, pr) for pr in unchanged]
     for snap in snapshots:
         pr = f"PR #{snap.get('number') or snap.get('pr')}"
         checks, draft = _checks(snap), bool(snap.get("draft") or snap.get("isDraft"))
@@ -259,8 +264,9 @@ def watch_pass(
     now: datetime | None = None,
 ) -> str:
     """The merge pass's hook: check the rules, never fail the pass, answer its reason unchanged."""
+    now = now or datetime.now(UTC)
     try:
-        tend(broken_rules(snapshots), now or datetime.now(UTC), reason, record)
+        tend(broken_rules(snapshots, now=now), now, reason, record)
     except (OSError, ValueError, LookupError, TypeError, AttributeError, RuntimeError) as error:
         # a watch failure, or a sink that raises, never stops the merge pass
         _LOG.warning("stall watch failed: %s", error)
