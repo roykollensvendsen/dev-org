@@ -8,10 +8,15 @@ work start before its prerequisite existed.
 from __future__ import annotations
 
 import json
+import subprocess
+from pathlib import Path
 
 from dev_org import service as cli
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import BoardIssue, dependency_states, pick, slice_reasons
+from dev_org.gateway import dependency_reads
+from dev_org.gateway.scenario_watch import _ISSUE_FIELDS as ISSUE_FIELDS
+from dev_org.gateway.scenario_watch import GhCaseWatch
 
 BODY_HEAD = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
@@ -122,3 +127,43 @@ def test_a_mix_waits_until_every_prerequisite_closed_as_completed() -> None:
     released = _issue(body, dependency_states(body, open_numbers=set(), closed=done))
     assert slice_reasons(released, [released]) == []
     assert pick([released]) is not None
+
+
+def test_a_dependency_read_uses_the_runner_it_is_given(monkeypatch) -> None:
+    """The gateway reads run through the caller's runner, never a real ``gh`` (issue #1679)."""
+
+    def no_real_gh(*args: object, **kwargs: object) -> None:
+        message = f"a real process ran: {args} {kwargs}"
+        raise AssertionError(message)
+
+    monkeypatch.setattr(subprocess, "run", no_real_gh)
+    calls: list[tuple[list[str], str]] = []
+
+    def fake_run(command: list[str], *, repo: str) -> subprocess.CompletedProcess[str]:
+        calls.append((list(command), repo))
+        if command[1:3] == ["issue", "list"]:
+            closed = [{"number": 3, "stateReason": "COMPLETED"}]
+            return subprocess.CompletedProcess(command, 0, json.dumps(closed), "")
+        if command[1:3] == ["pr", "view"]:
+            return subprocess.CompletedProcess(command, 0, json.dumps({"state": "MERGED"}), "")
+        return subprocess.CompletedProcess(command, 0, json.dumps({"state": "OPEN"}), "")
+
+    states = dependency_reads.closed_dependency_states("gh", "o/r", {"3", "4"}, run=fake_run)
+    assert states == {"3": "completed", "4": "completed"}
+    closed_list = ["gh", "issue", "list", "-R", "o/r", "--state", "closed", "--limit", "500"]
+    assert calls == [
+        ([*closed_list, "--json", "number,stateReason"], "o/r"),
+        (["gh", "pr", "view", "4", "-R", "o/r", "--json", "state"], "o/r"),
+    ]
+
+    calls.clear()
+    assert GhCaseWatch("o/r", fake_run).observe("9").outcome == "pending"
+    assert calls == [([calls[0][0][0], "issue", "view", "9", "--repo", "o/r", "--json", ISSUE_FIELDS], "o/r")]
+
+
+def test_no_gateway_file_imports_the_app_credentials() -> None:
+    """The gateway never imports ``dev_org.gh_auth``, so the two form no cycle (issue #1679)."""
+    gateway = Path(dependency_reads.__file__).parent
+    sources = sorted(gateway.glob("*.py"))
+    importers = [path.name for path in sources if "gh_auth" in path.read_text(encoding="utf-8")]
+    assert importers == []
