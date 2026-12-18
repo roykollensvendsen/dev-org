@@ -46,7 +46,7 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
-from dev_org.core import ci_hold, delivery_hooks, keep, merge_pass, spec_label, stale_review, tmux_ending
+from dev_org.core import ci_hold, delivery_hooks, keep, spec_label, stale_review, stall_watch, tmux_ending
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core import split as _split
 from dev_org.core.board import (
@@ -785,8 +785,8 @@ def _loop_merge_pass(repo: str) -> Callable[[], str]:
             snapshots = stale_review.ask_again(_loop_merge_snapshots(adapter), adapter, service.on_event)
         except Exception as error:  # noqa: BLE001 - a read failure must not arm anything or stop the loop
             return f"merge skipped: the pull requests cannot be read: {error}"
-        shaped = merge_pass.hold_for_likeness(snapshots, adapter, service.on_event)
-        return merge_pass.waiting_text(ci_hold.waiting_text(service.run_once(shaped).reason, shaped), shaped)
+        run_once, record = service.run_once, service.on_event
+        return stall_watch.watched_pass(snapshots, adapter, run_once, record)
 
     return _pass
 
