@@ -29,7 +29,7 @@ cycle, and that the slices wait only for slices named here.
 | src/dev_org/voice/say.py | 1654 | voice |
 | src/dev_org/agents/acp_adapter.py | 1517 | acp |
 | src/dev_org/core/split.py | 1508 | split |
-| src/dev_org/gateway/github.py | 1507 | github-gateway |
+| src/dev_org/gateway/github/__init__.py | 1232 | github-gateway |
 | src/dev_org/core/tmux_views.py | 1495 | views |
 | src/dev_org/voice/look.py | 1463 | voice |
 | src/dev_org/core/report.py | 1179 | report |
