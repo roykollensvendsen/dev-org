@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import ci_hold, merge_pass
+from dev_org.core import ci_hold, merge_pass, stall_relief
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -203,6 +203,8 @@ def tend(
         key = f"{item.rule}|{item.subject}"
         seen.add(key)
         entry = memory.setdefault(key, {"rule": item.rule, "subject": item.subject, "since": now.isoformat()})
+        if item.blocker:
+            entry["blocked_by"] = item.blocker
         age = now - datetime.fromisoformat(str(entry["since"]))
         due = item.count > SKIP_LIMIT if item.rule == SKIPPED_AGAIN else age >= LIMITS[item.rule]
         if due and not entry.get("stalled"):
@@ -255,8 +257,33 @@ def watched_pass(
     ``dev-org needs`` shows the stalls even when no event is written.
     """
     shaped = merge_pass.hold_for_likeness(snapshots, adapter, record)
-    reason = ci_hold.waiting_text(run_once(shaped).reason, shaped)
+    # The rules are checked on the queue's own order, so a relief never hides its own stall.
+    ordered = relieved(shaped, record or _no_record)
+    reason = ci_hold.waiting_text(run_once(ordered).reason, shaped)
     return watch_pass(shaped, merge_pass.waiting_text(reason, shaped), record or _no_record)
+
+
+def relieved(
+    snapshots: Sequence[Mapping[str, object]],
+    record: Callable[[str, dict[str, object]], None],
+    state_path: Path | None = None,
+) -> list[dict[str, object]]:
+    """The pass's order with each stalled blocker passed over; ``flow.relieved`` once per blocker."""
+    path = _path(state_path)
+    memory = _load(path)
+    blocking = [b.blocker for b in _blocked_behind(snapshots)]
+    shaped, behind = stall_relief.relieve(snapshots, list(memory.values()), blocking)
+    fresh = False
+    for blocker, greens in behind.items():
+        entries = [e for e in memory.values() if e.get("blocked_by") == blocker and e.get("stalled")]
+        if all(e.get("relieved") for e in entries):
+            continue
+        for entry in entries:
+            entry["relieved"] = fresh = True
+        record("flow.relieved", {"rule": stall_relief.RULE, "blocker": blocker, "passed_over": greens})
+    if fresh:
+        _save(path, memory)
+    return shaped
 
 
 def _no_record(_event: str, _payload: dict[str, object]) -> None:
