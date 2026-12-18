@@ -10,7 +10,10 @@ A finding names its kind (``same-test-fails``, ``engine-stops-early``,
 ``ran-out-of-time``, ``repicked-with-ready-pr``, ``guard-ended-delivery``,
 ``lanes-idle``, or ``criteria-<verdict>`` for an attempt its criteria's
 verdict refused), the issues and attempts it covers, and its evidence. The
-findings come most attempts affected first.
+merge side has its own kinds (issue #1623): ``merge-<rule>`` for each rule
+the stall watch's ``flow.stalled`` names, and ``merge-skipped-again`` for a
+PR the merge pass passed over for one reason on every pass. All findings
+come together, most lane or merge minutes lost first.
 """
 
 from __future__ import annotations
@@ -18,10 +21,17 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
-from datetime import datetime
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
 
 from dev_org.core.verdicts import VerdictKind
+
+#: The stall watch's rule for one subject skipped again and again; the merge
+#: pass's own repeated skips share it (issue #1623).
+SKIPPED_AGAIN = "skipped-again"
+
+#: A PR the merge pass passed over, as its message writes it: ``#12 (why)``.
+_SKIP = re.compile(r"#(\d+) \(([^)]+)\)")
 
 #: The engine's time for one attempt when the caller names none: 22 minutes.
 DEFAULT_BUDGET_S = 22 * 60
@@ -51,11 +61,15 @@ class Finding:
     issues: tuple[int, ...]
     attempts: tuple[str, ...]
     evidence: Mapping[str, object]
+    #: The pull requests or issues a merge-side finding covers, as ``PR #n``.
+    subjects: tuple[str, ...] = ()
+    #: The lane or merge time lost to it, in minutes; the findings rank on it.
+    minutes: int = 0
 
     @property
     def weight(self) -> int:
-        """How many attempts it covers; an issue counts when no attempt is named."""
-        return max(len(self.attempts), len(self.issues))
+        """How many attempts it covers; an issue or a subject counts when no attempt is named."""
+        return max(len(self.attempts), len(self.issues), len(self.subjects))
 
 
 @dataclass(frozen=True)
@@ -370,6 +384,88 @@ def _step_lanes(window: list[Mapping[str, object]]) -> tuple[Step, list[Finding]
     return Step(7, "lanes", "found", summary), [Finding("lanes-idle", summary, issues, (), evidence)]
 
 
+def _stall_minutes(
+    stalled: Mapping[str, object], every: list[Mapping[str, object]], until: datetime
+) -> tuple[str, str, int]:
+    """A stall record's rule, subject, and minutes stalled until it recovered or the window ended."""
+    payload = _payload(stalled)
+    rule, subject = str(payload.get("rule") or "unknown"), str(payload.get("subject") or "?")
+    at = _moment(stalled) or until
+    age = payload.get("age_seconds")
+    start = at - timedelta(seconds=int(age) if isinstance(age, int) else 0)
+    recovered = [
+        moment
+        for r in _of(every, "flow.unstalled")
+        if (moment := _moment(r)) is not None
+        and at <= moment
+        and _payload(r).get("rule") == rule
+        and _payload(r).get("subject") == subject
+    ]
+    end = min([*recovered, until])
+    return rule, subject, max(int((end - start).total_seconds() // 60), 0)
+
+
+def _passed_over(window: list[Mapping[str, object]], until: datetime) -> dict[str, tuple[str, int]]:
+    """Each PR the merge pass passed over for one reason on every pass, with that reason and the minutes."""
+    passes = sorted(
+        ((at, str(_payload(r).get("pass") or "")) for r in _of(window, "loop.merge") if (at := _moment(r))),
+        key=lambda item: item[0],
+    )
+    if len(passes) < SEVERAL:
+        return {}
+    reasons: dict[str, set[str]] = defaultdict(set)
+    seen: Counter[str] = Counter()
+    for _at, text in passes:
+        for number, why in dict(_SKIP.findall(text)).items():
+            reasons[f"PR #{number}"].add(why.strip())
+            seen[f"PR #{number}"] += 1
+    minutes = int((until - passes[0][0]).total_seconds() // 60)
+    return {
+        pr: (next(iter(why)), minutes)
+        for pr, why in sorted(reasons.items())
+        if seen[pr] == len(passes) and len(why) == 1
+    }
+
+
+def _step_merge(
+    every: list[Mapping[str, object]], window: list[Mapping[str, object]], until: datetime
+) -> tuple[Step, list[Finding]]:
+    """Step 8: the merge side, from the stall watch's records and the merge pass's skips (issue #1623)."""
+    minutes: dict[str, dict[str, int]] = defaultdict(dict)
+    for stalled in _of(window, "flow.stalled"):
+        rule, subject, lost = _stall_minutes(stalled, every, until)
+        minutes[rule][subject] = max(lost, minutes[rule].get(subject, 0))
+    skipped = _passed_over(window, until)
+    for pr, (_why, lost) in skipped.items():
+        minutes[SKIPPED_AGAIN][pr] = max(lost, minutes[SKIPPED_AGAIN].get(pr, 0))
+    if not minutes and not _of(window, "loop.merge"):
+        return Step(8, "merge", "missing", "no stall and no merge pass in the window"), []
+    findings = []
+    for rule, stalled_minutes in sorted(minutes.items()):
+        subjects = tuple(sorted(stalled_minutes))
+        evidence: dict[str, object] = {"rule": rule, "stalled_minutes": dict(sorted(stalled_minutes.items()))}
+        summary = f"{', '.join(subjects)} stalled on {rule.replace('-', ' ')}"
+        if rule == SKIPPED_AGAIN and skipped:
+            evidence["reasons"] = {pr: why for pr, (why, _lost) in skipped.items()}
+            summary += ": " + "; ".join(f'{pr} "{why}"' for pr, (why, _lost) in skipped.items())
+        issues = tuple(sorted(int(s[7:]) for s in subjects if s.startswith("issue #") and s[7:].isdigit()))
+        findings.append(
+            Finding(f"merge-{rule}", summary, issues, (), evidence, subjects, sum(stalled_minutes.values()))
+        )
+    state = "found" if findings else "clear"
+    return Step(8, "merge", state, f"{len(findings)} merge-side causes"), findings
+
+
+def _lost(finding: Finding, durations: Mapping[str, int]) -> Finding:
+    """The finding with its lane minutes: its attempts' run time, or the restart waits for idle lanes."""
+    if finding.minutes:
+        return finding
+    seconds = sum(durations.get(attempt, 0) for attempt in finding.attempts)
+    waited = finding.evidence.get("restart_waited_s")
+    seconds += waited if isinstance(waited, int) else 0
+    return replace(finding, minutes=seconds // 60)
+
+
 def diagnose(
     records: Iterable[Mapping[str, object]],
     *,
@@ -378,7 +474,7 @@ def diagnose(
     budget_s: int = DEFAULT_BUDGET_S,
     last_words: Mapping[str, str] | None = None,
 ) -> Diagnosis:
-    """Run the seven steps over the window and return the findings, heaviest first.
+    """Run the eight steps over the window and return the findings, heaviest first.
 
     ``records`` are the trace's events (older ones too: a re-pick needs the
     ready PR that came before the window); ``last_words`` maps an attempt id,
@@ -389,7 +485,7 @@ def diagnose(
     ends = [end for end in map(_end, _of(window, "delivery.ended")) if end is not None]
     tally = dict(Counter(end.outcome for end in ends))
     if not every:
-        missing = tuple(Step(n, "trace", "missing", "the trace has no events") for n in range(1, 8))
+        missing = tuple(Step(n, "trace", "missing", "the trace has no events") for n in range(1, 9))
         return Diagnosis(since, until, tally, missing)
     step1 = Step(
         1,
@@ -402,9 +498,12 @@ def diagnose(
     repicks, repick_findings = _step_repicks(every, since, until)
     guard, guard_findings = _step_guard(ends)
     lanes, lane_findings = _step_lanes(window)
-    findings = [*test_findings, *timed_findings, *repick_findings, *guard_findings, *lane_findings]
-    findings.sort(key=lambda finding: -finding.weight)
-    steps = sorted([step1, *timed, tests, repicks, guard, lanes], key=lambda step: step.number)
+    merge, merge_findings = _step_merge(every, window, until)
+    delivery = [*test_findings, *timed_findings, *repick_findings, *guard_findings, *lane_findings]
+    durations = _durations(every, ends)
+    findings = [*(_lost(finding, durations) for finding in delivery), *merge_findings]
+    findings.sort(key=lambda finding: (-finding.minutes, -finding.weight))
+    steps = sorted([step1, *timed, tests, repicks, guard, lanes, merge], key=lambda step: step.number)
     return Diagnosis(since, until, tally, tuple(steps), tuple(findings))
 
 

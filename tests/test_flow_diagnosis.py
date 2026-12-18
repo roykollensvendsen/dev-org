@@ -110,14 +110,80 @@ def test_guard_refusal_that_ended_a_delivery_is_found() -> None:
     assert "guard-ended-delivery" in _kinds(records)
 
 
-def test_findings_come_most_attempts_first_and_steps_say_what_is_missing() -> None:
+def test_findings_come_most_minutes_first_and_steps_say_what_is_missing() -> None:
     result = diagnose(_sixteenth(), since=SINCE, until=NOW)
-    weights = [finding.weight for finding in result.findings]
-    assert weights == sorted(weights, reverse=True)
-    assert result.findings[0].kind == "engine-stops-early"
+    minutes = [finding.minutes for finding in result.findings]
+    assert minutes == sorted(minutes, reverse=True)
+    assert result.findings[0].kind == "same-test-fails"  # 3 attempts of 15 minutes
+    assert {f.kind: f.minutes for f in result.findings}["engine-stops-early"] == 12
     states = {step.number: step.state for step in result.steps}
     assert states[4] == "missing"  # no transcript given for the early stops
     assert states[7] == "clear"
+    assert states[8] == "missing"  # no stall and no merge pass in the window
+
+
+def _record(kind: str, at: datetime, **payload: object) -> dict[str, object]:
+    return {"event_type": kind, "occurred_at": at.isoformat(), "payload": payload}
+
+
+def _stalled(rule: str, subject: str, at: datetime, minutes: int) -> dict[str, object]:
+    return _record("flow.stalled", at, rule=rule, subject=subject, age_seconds=minutes * 60, reason="")
+
+
+def test_stalls_in_the_window_become_merge_findings() -> None:
+    records = [
+        _stalled("green-not-armed", "PR #1597", SINCE + timedelta(minutes=30), 10),
+        _stalled("green-not-armed", "PR #1573", SINCE + timedelta(minutes=60), 10),
+        _record("flow.unstalled", SINCE + timedelta(minutes=80), rule="green-not-armed", subject="PR #1573"),
+        _stalled("lane-on-closed-issue", "issue #1583", SINCE + timedelta(minutes=100), 0),
+    ]
+    found = _kinds(records)
+    armed = found["merge-green-not-armed"]
+    assert armed.subjects == ("PR #1573", "PR #1597")  # type: ignore[attr-defined]
+    # PR #1597 from 20 minutes in until the window ends; PR #1573 from 50 until it recovered at 80
+    assert armed.evidence["stalled_minutes"] == {"PR #1573": 30, "PR #1597": 100}  # type: ignore[attr-defined]
+    assert armed.minutes == 130  # type: ignore[attr-defined]
+    lane = found["merge-lane-on-closed-issue"]
+    assert lane.issues == (1583,)  # type: ignore[attr-defined]
+    assert lane.evidence["stalled_minutes"] == {"issue #1583": 20}  # type: ignore[attr-defined]
+    assert [k for k in found if k.startswith("merge-")] == [
+        "merge-green-not-armed",
+        "merge-lane-on-closed-issue",
+    ]
+
+
+def test_a_pr_skipped_on_every_pass_is_a_merge_finding() -> None:
+    why = "a PR the operator holds back; protected"
+    records = [
+        _record(
+            "loop.merge",
+            SINCE + timedelta(minutes=m),
+            **{
+                "pass": f"no mergeable PR; passed over #1187 ({why})"
+                + ("; #1600 (checks running)" if m == 10 else "")
+            },
+        )
+        for m in (10, 20, 30)
+    ]
+    finding = _kinds(records)["merge-skipped-again"]
+    assert finding.subjects == ("PR #1187",)  # type: ignore[attr-defined]
+    assert finding.evidence["reasons"] == {"PR #1187": why}  # type: ignore[attr-defined]
+    assert why in finding.summary  # type: ignore[attr-defined]
+    assert finding.minutes == 110  # type: ignore[attr-defined]
+
+
+def test_merge_and_delivery_findings_rank_together() -> None:
+    records = [
+        *_sixteenth(),
+        _stalled("green-not-armed", "PR #1597", SINCE + timedelta(minutes=20), 10),
+    ]
+    result = diagnose(records, since=SINCE, until=NOW)
+    kinds = [finding.kind for finding in result.findings]
+    # the stall cost 110 minutes of merge time, more than any delivery-side cause
+    assert kinds[0] == "merge-green-not-armed"
+    assert {"same-test-fails", "engine-stops-early", "repicked-with-ready-pr"} <= set(kinds)
+    minutes = [finding.minutes for finding in result.findings]
+    assert minutes == sorted(minutes, reverse=True)
 
 
 def test_empty_trace_says_every_step_is_missing() -> None:

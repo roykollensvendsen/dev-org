@@ -116,6 +116,8 @@ def document(result: Diagnosis, *, now: datetime) -> dict[str, object]:
                 "summary": f.summary,
                 "issues": list(f.issues),
                 "attempts": list(f.attempts),
+                "subjects": list(f.subjects),
+                "minutes": f.minutes,
                 "evidence": dict(f.evidence),
             }
             for f in result.findings
@@ -133,7 +135,10 @@ def lines(result: Diagnosis) -> list[str]:
         out.append("no cause found; take what was measured to the owner as an issue")
     for finding in result.findings:
         issues = ", ".join(f"#{n}" for n in finding.issues) or "-"
-        out.append(f"{finding.kind}: {finding.summary} (issues {issues}; {len(finding.attempts)} attempts)")
+        out.append(
+            f"{finding.kind}: {finding.summary} "
+            f"(issues {issues}; {len(finding.attempts)} attempts; {finding.minutes} min lost)"
+        )
         out.append(f"  evidence: {json.dumps(dict(finding.evidence), sort_keys=True)}")
     out.extend(f"step {s.number} {s.name}: {s.state} - {s.note}" for s in result.steps)
     return out
