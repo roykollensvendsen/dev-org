@@ -19,6 +19,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service
+from dev_org import steer as steer_checks
 from dev_org.commands import show as _show
 
 if TYPE_CHECKING:
@@ -91,7 +92,7 @@ def _session_of(store: Store | None, number: str, attempt: Attempt) -> str | Non
         return None
     task = _show._task_of(store, number)
     if task is not None:
-        record = service._session_record_for_task(task.id, attempt.id)
+        record = steer_checks.session_record_for_task(task.id, attempt.id)
         if record and record.get("session_id"):
             return str(record["session_id"])
     return attempt.engine_session_id

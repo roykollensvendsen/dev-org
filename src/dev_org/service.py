@@ -1698,15 +1698,6 @@ def _steer_events() -> list[Event] | None:
 
 _steer.wire(durable_store=_steer_store, durable_events=_steer_events, may_work=_role_may_work)
 
-# The steer checks live in dev_org.steer (issue #1586); the commands reach
-# them through the service facade under their old names.
-_can_steer = _steer.can_steer
-_in_task_scope = _steer.in_task_scope
-_operator_scope = _steer.operator_scope
-_record_steer_evidence = _steer.record_steer_evidence
-_session_caller_scope = _steer.session_caller_scope
-_session_record_for_task = _steer.session_record_for_task
-
 
 def _gh() -> str:
     """The gh executable's absolute path (S607: no partial path)."""

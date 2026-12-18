@@ -17,7 +17,7 @@ def _scope(*, project_id: str = "p-1", role: str = "operator") -> PrincipalConte
 
 
 def test_the_service_keeps_no_copy_of_the_steer_checks() -> None:
-    """The service's names are the steer module's own functions."""
+    """The checks live only in the steer module; the service holds none of them."""
     names = (
         "can_steer",
         "in_task_scope",
@@ -27,7 +27,8 @@ def test_the_service_keeps_no_copy_of_the_steer_checks() -> None:
         "session_record_for_task",
     )
     for name in names:
-        assert getattr(service, f"_{name}") is getattr(steer, name)
+        assert callable(getattr(steer, name))
+        assert not hasattr(service, f"_{name}")
 
 
 def test_the_wired_role_check_lets_only_work_roles_steer() -> None:
