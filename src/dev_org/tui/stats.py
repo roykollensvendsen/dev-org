@@ -21,6 +21,8 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import OptionList, Static
 from textual_plotext import PlotextPlot
 
+from dev_org.tui.stats_charts import DRAWERS
+
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
@@ -204,12 +206,20 @@ class StatsTab(Vertical, can_focus=True):
         plt.clear_figure()
         span = f"last {window[:-1]} h" if window != "7d" else "last 7 days"
         plt.title(f"{CHARTS[self.chart]} - {span}, Oslo time")
-        if not doc or self.chart != 0:
+        draw = DRAWERS.get(self.chart)
+        if not doc or (draw is None and self.chart != 0):
             note.update(
                 "No stats document could be read." if not doc else "This chart comes in a later slice."
             )
-        else:
+        elif self.chart == 0:
             self._draw_merges(plot, doc)
+            note.update("v bars / curve · w window · 1-6 or Up/Down chart")
+        elif draw is not None:
+            draw(plot, doc, curve=self.curve)
+            hours = int(str(doc.get("hours", 24)))
+            xs_t, labels = ticks(_when(doc.get("start")) or datetime.now(UTC), hours)
+            plt.xticks(xs_t, labels)
+            plt.xlim(0, hours)
             note.update("v bars / curve · w window · 1-6 or Up/Down chart")
         plot.refresh()
 
