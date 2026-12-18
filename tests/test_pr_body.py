@@ -77,6 +77,20 @@ NAMED = "tests/test_cart.py::test_cart_total_includes_shipping"
                 "test_changed": True,
                 "local_checks_passed": True,
             },
+            "Skipped here: `test_cart_total_includes_shipping` was skipped: "
+            "the local run did not report it; CI decides.",
+            False,
+            id="changed-test-not-in-results-ci-decides",
+        ),
+        pytest.param(
+            {
+                "report_present": True,
+                "named_test": NAMED,
+                "junit_present": True,
+                "test_result": None,
+                "test_changed": False,
+                "local_checks_passed": True,
+            },
             "Not met: `test_cart_total_includes_shipping` was not found.",
             False,
             id="not-met-not-in-results",
