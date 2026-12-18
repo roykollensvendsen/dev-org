@@ -147,7 +147,7 @@ def lines(result: Diagnosis) -> list[str]:
 def diagnose_cmd(args: argparse.Namespace) -> int:
     """Find why merges fell over the window, from the trace and the transcripts.
 
-    ``dev-org diagnose flow [--since 2h] [--json]`` runs the seven steps of the
+    ``dev-org diagnose flow [--since 2h] [--json]`` runs the eight steps of the
     flow-diagnosis playbook and prints each finding with its kind, its issues
     and attempts, and its evidence. A step whose data is missing says so.
     """
