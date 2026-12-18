@@ -65,8 +65,59 @@ def test_held_draft_or_conflicting_prs_are_not_stalls() -> None:
 
 def test_lane_on_closed_issue_and_repeated_skip(tmp_path: Path) -> None:
     lanes = [{"issue": 1500, "state": "running", "issue_state": "closed"}]
-    events = _replay([(0, [])], tmp_path / "s.json", lanes=lanes, skips={"issue #1400": 11, "issue #1401": 3})
+    skips = {"issue #1400": 11, "issue #1401": 3}
+    events = _replay([(0, []), (10, [])], tmp_path / "s.json", lanes=lanes, skips=skips)
     assert sorted(p["rule"] for _, p in events) == ["lane-on-closed-issue", "skipped-again"]
+
+
+def _issue_1600_lane(issue_state: str) -> dict[str, object]:
+    """The lane of issue #1600 on 18 Dec: its attempt started at 09.00 and kept running."""
+    return {
+        "issue": 1600,
+        "attempt": "att-1600-1",
+        "state": "running",
+        "issue_state": issue_state,
+        "started_at": T0.isoformat(),
+    }
+
+
+def test_closed_issue_with_a_running_attempt_names_issue_attempt_and_age(tmp_path: Path) -> None:
+    """A running attempt on a closed issue stalls once its limit has passed, naming all three."""
+    lanes = [_issue_1600_lane("closed")]
+    events = _replay([(m, []) for m in range(30, 45, 5)], tmp_path / "s.json", lanes=lanes)
+    assert len(events) == 1
+    event, payload = events[0]
+    assert event == "flow.stalled"
+    assert payload["rule"] == stall_watch.LANE_ON_CLOSED
+    assert payload["subject"] == "issue #1600"
+    assert payload["attempt"] == "att-1600-1"
+    assert payload["age_seconds"] == 600
+    assert payload["attempt_age_seconds"] == 40 * 60
+
+
+def test_issue_1600_trace_is_caught_within_fifteen_minutes(tmp_path: Path) -> None:
+    """Replay issue #1600: open for 20 minutes, then closed while its attempt ran on for 514 minutes."""
+    closed_at = 20
+    passes = [(m, [_issue_1600_lane("open" if m < closed_at else "closed")]) for m in range(0, 534, 2)]
+    events: list[tuple[int, str, dict]] = []
+    path = tmp_path / "s.json"
+    for minute, lanes in passes:
+        stall_watch.tend(
+            stall_watch.broken_rules([], lanes=lanes),
+            T0 + timedelta(minutes=minute),
+            "nothing to merge",
+            lambda e, p, m=minute: events.append((m, e, p)),
+            path,
+        )
+    assert [(e, p["subject"]) for _, e, p in events] == [("flow.stalled", "issue #1600")]
+    assert events[0][0] - closed_at <= 15
+
+
+def test_running_attempt_on_an_open_issue_never_breaks_the_rule(tmp_path: Path) -> None:
+    """An attempt that runs for hours on an open issue is ordinary work, not a stall."""
+    lanes = [_issue_1600_lane("open"), {**_issue_1600_lane("OPEN"), "issue": 1601}]
+    assert stall_watch.broken_rules([], lanes=lanes) == []
+    assert _replay([(m, []) for m in range(0, 600, 30)], tmp_path / "s.json", lanes=lanes) == []
 
 
 def test_merge_pass_runs_the_watch(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
