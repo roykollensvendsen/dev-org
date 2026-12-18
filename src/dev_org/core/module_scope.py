@@ -18,8 +18,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from dev_org.core import maintainers
+from dev_org.core.slice_parser import parse_issue
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from pathlib import Path
 
 MODULE_LABEL_PREFIX = "module:"
 """The label prefix that gives an issue to one module's agent."""
@@ -82,16 +86,22 @@ def scope_of(issue: dict[str, object]) -> ModuleScope | None:
     return ModuleScope(name=modules.pop())
 
 
-def module_brief(issue: dict[str, object]) -> str:
-    """The brief's part that names the module's folder and agent file.
+def module_brief(issue: dict[str, object], root: Path | None = None) -> str:
+    """The brief's part that names the module's folder, its agent file and the experts to read.
 
-    Empty for an issue without one module label, so the mandate of any
-    other delivery is unchanged.
+    With ``root`` (the delivery's checkout), the experts and skills of every
+    module the issue's expected files touch are named too (issue #1458).
+    Empty for an issue without one module label and without such files, so
+    the mandate of any other delivery is unchanged.
     """
+    experts = ""
+    if root is not None:
+        files = parse_issue(str(issue.get("body") or "")).expected_files
+        experts = maintainers.brief(maintainers.pick(files, root))
     scope = scope_of(issue)
     if scope is None:
-        return ""
-    return (
+        return experts
+    return experts + (
         f"\n\nThis issue belongs to the module `{scope.name}`. Read its agent "
         f"file `{scope.agent_file}` first. Change only files inside the folder "
         f"`{scope.folder}`: a delivery that changes any file outside it is "

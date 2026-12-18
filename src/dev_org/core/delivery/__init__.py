@@ -1351,7 +1351,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         partial_reason = ""
         try:
             body = str(issue.get("body") or "")
-            directive = self.architecture_directive() + module_brief(issue)
+            directive = self.architecture_directive() + module_brief(issue, self._active_dir())
             # A continued draft's prompt names what failed last time (issue #944).
             mandate = f"{body}{directive}{retry_failures.note(self._git, branch, self._continued_pr)}"
             if review_amendment:
