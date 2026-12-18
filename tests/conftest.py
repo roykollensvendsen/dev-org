@@ -34,9 +34,9 @@ import _tree_guard
 import pytest
 
 from dev_org import loop_control, service, settings
-from dev_org.core.merge import model as merge_model
 from dev_org.core import tmux_ending
 from dev_org.core.log import LOG_DIR_ENV, operator_place
+from dev_org.core.merge import model as merge_model
 from dev_org.follow import watch as follow_watch
 from dev_org.state import forms
 
