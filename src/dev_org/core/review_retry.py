@@ -16,10 +16,12 @@ the review's text under :data:`REVIEW_HEADING`, so the retry reads what to fix.
 
 from __future__ import annotations
 
+import time
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
+from dev_org.core.burst_limit import burst_wait
 from dev_org.core.ready_pr_guard import holds_ready_pr, ready_withheld
 
 if TYPE_CHECKING:
@@ -43,6 +45,8 @@ READY_RELEASES = frozenset({REVIEW_EVENT, CONFLICT_EVENT, "ci.handback", "ci.han
 UNREADABLE_EVENT = "delivery.pr_unreadable"
 #: How many looks in a row a pull request may be unreadable before a person is told.
 UNREADABLE_LOOKS = 3
+#: The event written when GitHub's burst limit refuses a read and the loop waits (issue #1715).
+LIMITED_EVENT = "delivery.pr_read_limited"
 
 
 @dataclass(frozen=True)
@@ -114,7 +118,37 @@ class ReviewRetry:
     hold: Callable[[str, str], None] | None = None
     #: How many looks in a row each issue's open pull request could not be read.
     unreadable: dict[str, int] = field(default_factory=dict)
+    #: When, on ``clock``, each issue GitHub's burst limit refused may be read again (issue #1715).
+    waiting: dict[str, float] = field(default_factory=dict)
+    clock: Callable[[], float] = time.monotonic
     _seen: set[tuple[str, str, str]] = field(default_factory=set)
+
+    def _read(
+        self, issue: BoardIssue, emit: Callable[[str, dict[str, object]], None]
+    ) -> tuple[bool, SentBack | None]:
+        """Ask the source about one issue; False when it could not be read this look.
+
+        A burst refusal (a 403 or 429 with GitHub's secondary-limit signs) is a wait:
+        the issue is not read again until GitHub's ``retry-after`` (at least 60 s) has
+        passed, and it never counts toward :data:`UNREADABLE_LOOKS` (issue #1715).
+        """
+        key = issue.external_id
+        until = self.waiting.get(key)
+        if until is not None and self.clock() < until:
+            self.withheld[key] = "GitHub's burst limit asked the loop to wait before reading its PR again"
+            return False, None
+        self.waiting.pop(key, None)
+        try:
+            return True, self.source(issue)
+        except (OSError, RuntimeError, ValueError) as error:
+            wait = burst_wait(error)
+            if wait is None:
+                self._unreadable(issue, error, emit)
+                return False, None
+            self.waiting[key] = self.clock() + wait
+            self.withheld[key] = f"GitHub's burst limit refused the read of its PR; it waits {wait:.0f} s"
+            emit(LIMITED_EVENT, {"external_id": key, "title": issue.title, "wait": wait, "error": str(error)})
+            return False, None
 
     def _unreadable(
         self, issue: BoardIssue, error: Exception, emit: Callable[[str, dict[str, object]], None]
@@ -161,11 +195,9 @@ class ReviewRetry:
                 self.unreadable.pop(key, None)
                 holds_ready_pr(issue, self.answered)
                 continue
-            try:
-                sent = self.source(issue)
-            except (OSError, RuntimeError, ValueError) as error:
-                self._unreadable(issue, error, emit)
-                continue  # an unreadable pull request leaves the issue waiting, as before
+            read, sent = self._read(issue, emit)
+            if not read:
+                continue  # an unreadable or rate-limited pull request leaves the issue waiting
             self.unreadable.pop(key, None)
             if issue.has_ready_pr and (sent is None or sent.event not in READY_RELEASES):
                 holds_ready_pr(issue, self.answered)  # a change request or a red run releases a ready PR
