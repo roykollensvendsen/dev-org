@@ -84,7 +84,9 @@ class ArmEvery:
             if pr.number in stuck:
                 continue
             if not decision.ok:
-                passed_over += [f"#{pr.number} ({decision.reason})"] if decision.action == "skip" else []
+                # Every PR the pass looked at is named, not only a skipped one (issue #1604).
+                in_flight_pr = waiting is not None and waiting.pr == pr.number
+                passed_over += [] if in_flight_pr else [f"#{pr.number} ({decision.reason})"]
                 continue
             status = self._merge_status(pr)
             if status is not None and status.stuck:
@@ -101,9 +103,7 @@ class ArmEvery:
             self._arm_one(pr, decision)
             armed.append((pr, decision))
         if not armed:
-            if waiting is not None and not refused:
-                return waiting
-            return self._no_candidate(decisions, stuck, passed_over, refused)
+            return self._none_armed(decisions, (waiting, stuck), passed_over, refused)
         first, first_decision = armed[0]
         if waiting is None:  # the PR in flight stays the one whose merge is written down
             self.state.armed_pr = first.number
@@ -113,6 +113,23 @@ class ArmEvery:
         message = _pass_message(in_flight_reason, armed, passed_over, refused)
         self.state.last_action = message
         return replace(first_decision, action="arm", reason=message, pr=first.number)
+
+    def _none_armed(
+        self,
+        decisions: Sequence[tuple[PullRequest, MergeDecision]],
+        tended: tuple[MergeDecision | None, set[str]],
+        passed_over: list[str],
+        refused: Mapping[str, str],
+    ) -> MergeDecision:
+        """The pass's answer when it armed nothing; a handed-back PR never hides the others (issue #1604)."""
+        waiting, stuck = tended
+        if waiting is not None and not refused:
+            return waiting
+        decision = self._no_candidate(decisions, stuck, passed_over, refused)
+        if waiting is None:
+            return decision
+        self.state.last_action = f"{waiting.reason}; {self.state.last_action}"
+        return replace(decision, reason=f"{waiting.reason}; {decision.reason}")
 
     def _stuck(self, pr: PullRequest, stuck: str, main_sha: str, refused: dict[str, str]) -> list[str]:
         """Hand a PR in conflict on once per main head; else name it as passed over.
@@ -159,6 +176,19 @@ def _pass_message(
     if refused:
         message += "; " + handed_text(refused)
     return message
+
+
+def no_candidate_reason(
+    decisions: Sequence[tuple[PullRequest, MergeDecision]],
+    passed_over: Sequence[str],
+    refused: Mapping[str, str],
+) -> str:
+    """Why nothing was armed: each PR passed over and each handed back, never one alone (issue #1604)."""
+    parts = ["passed over " + "; ".join(passed_over)] if passed_over else []
+    parts += [handed_text(refused)] if refused else []
+    if parts:
+        return "no mergeable PR; " + "; ".join(parts)
+    return decisions[0][1].reason if decisions else "no open PR"
 
 
 def handed_text(refused: Mapping[str, str]) -> str:
