@@ -2,7 +2,7 @@
 
 t-GH-407 owns the merge decision's "what holds a PR back" rules: dev-org
 merges, one at a time, only a pull request its own record opened and only
-when nothing holds it back. Two gates decide it in ``core/merge.py`` and are
+when nothing holds it back. Two gates decide it in ``core/merge/`` and are
 proven here without any live GitHub:
 
 - **GIT-R29** — a pull request labelled ``needs:human`` is the operator's
@@ -23,6 +23,7 @@ from __future__ import annotations
 import dataclasses
 from datetime import UTC, datetime, timedelta
 
+from dev_org import core
 from dev_org.core.merge import (
     MergeGateway,
     MergePolicy,
@@ -31,6 +32,7 @@ from dev_org.core.merge import (
     MergeStateStore,
     PullRequest,
     autonomous_classes_from_env,
+    classify_conflict,
     default_merge_policy,
     pull_request_from_mapping,
 )
@@ -917,3 +919,16 @@ def test_a_pr_is_armed_without_the_up_to_date_rule() -> None:
     refused = service.evaluate(_pr(required_checks=False, strict_up_to_date=False))
     assert not refused.ok
     assert "required checks" in refused.reason
+
+
+def test_core_does_not_re_export_merge() -> None:
+    """The merge step is its own folder, so a merge change leaves the core package alone.
+
+    Callers import from ``dev_org.core.merge``; the core package names none
+    of the merge step's values (issue #1637).
+    """
+    assert MergeService.__module__ == "dev_org.core.merge.service"
+    assert PullRequest.__module__ == "dev_org.core.merge.model"
+    assert classify_conflict.__module__ == "dev_org.core.merge.conflicts"
+    for name in ("MergeService", "MergeState", "PullRequest", "make_merge_policy", "review_summary"):
+        assert name not in core.__all__
