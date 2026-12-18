@@ -91,34 +91,48 @@ def configured_lanes() -> int:
         return 0
 
 
-def read_pull_requests() -> list[dict[str, object]]:
-    """The pull requests on GitHub with their merge times; empty when ``gh`` cannot answer."""
+def _gh_list(args: list[str]) -> list[dict[str, object]]:
+    """What a ``gh ... list --json`` prints for the hub's repository; empty when ``gh`` cannot answer."""
     repo = hub_repo.hub_repository()
     gh = shutil.which("gh")
     if gh is None:
         return []
     try:
-        done = gh_auth.run_gh(
-            [
-                gh,
-                "pr",
-                "list",
-                "-R",
-                repo,
-                "--state",
-                "all",
-                "--limit",
-                "700",
-                "--json",
-                "number,createdAt,mergedAt,closedAt",
-            ],
-            repo=repo,
-            timeout=60,
-        )
+        done = gh_auth.run_gh([gh, *args, "-R", repo], repo=repo, timeout=60)
         got = json.loads(done.stdout) if done.returncode == 0 else []
     except OSError, ValueError, subprocess.SubprocessError:
         return []
     return got if isinstance(got, list) else []
+
+
+def read_pull_requests() -> list[dict[str, object]]:
+    """The pull requests on GitHub with their merge times and branches."""
+    return _gh_list(
+        [
+            "pr",
+            "list",
+            "--state",
+            "all",
+            "--limit",
+            "700",
+            "--json",
+            "number,createdAt,mergedAt,closedAt,headRefName",
+        ]
+    )
+
+
+def read_ci_runs() -> list[dict[str, object]]:
+    """The CI runs on GitHub with their branch, start, end and conclusion (issue #1456)."""
+    return _gh_list(
+        [
+            "run",
+            "list",
+            "--limit",
+            "1000",
+            "--json",
+            "headBranch,status,conclusion,createdAt,startedAt,updatedAt",
+        ]
+    )
 
 
 def merge_times(trace_merges: list[datetime], prs: Iterable[dict[str, object]]) -> list[datetime]:
@@ -182,7 +196,9 @@ def read_stats_document(window: str, *, now: datetime | None = None) -> dict[str
         read_pull_requests(),
         now=moment,
         window=window,
-        recorded=stats_series.Recorded(read_events(trace, since - timedelta(days=1)), configured_lanes()),
+        recorded=stats_series.Recorded(
+            read_events(trace, since - timedelta(days=1)), configured_lanes(), tuple(read_ci_runs())
+        ),
     )
 
 

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.tui import stats_bottleneck
+from dev_org.tui import stats_bottleneck, stats_checks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -31,6 +31,7 @@ WANTED = (
     "merge.rebase_blocked",
     "loop.merge",
     "loop.skipped",
+    stats_checks.CHECKS_EVENT,
 )
 STATES = ("open", "waiting on CI", "in conflict", "held for you")
 OUTCOMES = ("PR opened", "draft or partial", "failed")
@@ -161,6 +162,8 @@ class Passage:
     picked: datetime
     opened: datetime
     merged: datetime
+    task: str = ""
+    pr: str = ""
 
 
 def passages(events: list[Event], prs: list[dict[str, object]]) -> list[Passage]:
@@ -184,7 +187,7 @@ def passages(events: list[Event], prs: list[dict[str, object]]) -> list[Passage]
         if when is not None:
             merged[str(p.get("number"))] = when
     return [
-        Passage(picked[task], t_open, merged[pr])
+        Passage(picked[task], t_open, merged[pr], task, pr)
         for pr, (task, t_open) in opened.items()
         if pr in merged and merged[pr] >= t_open
     ]
@@ -195,22 +198,40 @@ def stage_block(hours: int) -> int:
     return next((size for most, size in BLOCKS if hours <= most), BLOCKS[-1][1])
 
 
+def splits(
+    events: list[Event], prs: list[dict[str, object]], runs: list[stats_checks.Run]
+) -> list[tuple[Passage, stats_checks.Split]]:
+    """Every merged PR's passage, split into the engine writing, local checks, CI and the wait after."""
+    branch = {str(p.get("number")): str(p.get("headRefName", "")) for p in prs}
+    out = []
+    for p in passages(events, prs):
+        local = stats_checks.local_minutes(events, p.task, p.picked, p.opened)
+        mine = [r for r in runs if branch.get(p.pr) and r.branch == branch.get(p.pr)]
+        out.append((p, stats_checks.split(p.picked, p.opened, p.merged, local, mine)))
+    return out
+
+
 def stages(
-    events: list[Event], prs: list[dict[str, object]], start: datetime, hours: int
+    events: list[Event],
+    prs: list[dict[str, object]],
+    start: datetime,
+    hours: int,
+    runs: list[stats_checks.Run] | None = None,
 ) -> dict[str, object]:
-    """Per time block the median minutes the engine worked and the PR waited, and how many merged."""
+    """Per time block the median minutes of each part of a delivery, and how many merged."""
     block = stage_block(hours)
-    done = passages(events, prs)
-    engine: list[float] = []
-    wait: list[float] = []
+    done = splits(events, prs, runs or [])
+    parts: dict[str, list[float]] = {"engine_min": [], "local_min": [], "ci_min": [], "wait_min": []}
     merged: list[int] = []
     for b in range(0, hours, block):
         lo, hi = start + timedelta(hours=b), start + timedelta(hours=b + block)
-        inside = [p for p in done if lo <= p.merged < hi]
-        engine.append(_median([(p.opened - p.picked).total_seconds() / 60 for p in inside]))
-        wait.append(_median([(p.merged - p.opened).total_seconds() / 60 for p in inside]))
+        inside = [s for p, s in done if lo <= p.merged < hi]
+        parts["engine_min"].append(_median([s.engine for s in inside]))
+        parts["local_min"].append(_median([s.local for s in inside]))
+        parts["ci_min"].append(_median([s.ci for s in inside]))
+        parts["wait_min"].append(_median([s.wait for s in inside]))
         merged.append(len(inside))
-    return {"block": block, "engine_min": engine, "wait_min": wait, "merged": merged}
+    return {"block": block, **parts, "merged": merged}
 
 
 def _median(values: list[float]) -> float:
@@ -223,6 +244,7 @@ class Recorded:
 
     events: list[Event]
     configured_lanes: int = 0
+    runs: tuple[dict[str, object], ...] = ()
 
 
 def series(
@@ -230,11 +252,14 @@ def series(
 ) -> dict[str, object]:
     """The four charts' series of one window, as the stats document carries them."""
     events = recorded.events
+    runs = stats_checks.ci_runs(recorded.runs)
+    block = stage_block(hours)
     return {
         "states": pr_states(events, prs, start, hours),
         "lanes": lanes(events, start, hours, now, recorded.configured_lanes),
         "outcomes": outcomes(events, start, hours),
-        "stages": stages(events, prs, start, hours),
+        "stages": stages(events, prs, start, hours, runs),
+        "checks": stats_checks.checks(events, runs, start, hours, block),
         "skips": stats_bottleneck.skips(events, start, hours),
         "summary": summary(events, prs, start),
     }
