@@ -8,8 +8,14 @@ next code advance restarted the loop at once.
 
 from __future__ import annotations
 
+import os
 import pathlib
 import subprocess
+import sys
+
+from dev_org.core import loop_handover
+from dev_org.core.board import BoardIssue
+from dev_org.core.board_loop import BoardLoop
 
 ROOT = pathlib.Path(__file__).parent.parent
 T0 = 1_000_000
@@ -120,3 +126,43 @@ def test_a_documentation_only_advance_does_not_reset_the_period(tmp_path: pathli
 
     assert rig.requests() == [60]
     assert "asked_at=1000060" in rig.state.read_text()
+
+
+def _ready(number: str) -> BoardIssue:
+    return BoardIssue(
+        external_id=number,
+        title=f"issue {number}",
+        labels=frozenset({"ready", "type:delivery", "prio:2"}),
+        body=(
+            "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"
+            f"## Expected files\n\n- src/x{number}.py\n\n## Depends on\n\n- nothing\n"
+        ),
+    )
+
+
+def test_a_restarted_loop_picks_work_in_its_first_cycle(tmp_path: pathlib.Path) -> None:
+    """Beside the draining loop, the fresh loop takes the picking lease and picks the free issue at once."""
+    draining = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        assert loop_handover.claim(tmp_path, pid=draining.pid) is None
+        loop_handover.release(tmp_path, pid=draining.pid)  # the restart marker made it give the lease up
+        assert loop_handover.claim(tmp_path, pid=os.getpid()) is None
+        picked: list[str] = []
+        events: list[str] = []
+        fresh = BoardLoop(
+            fetch=lambda: [_ready("1"), _ready("2")],
+            deliver=lambda issue: picked.append(issue.external_id),
+            on_event=lambda kind, _payload: events.append(kind),
+            stop_requested=loop_handover.guarded_stop(lambda: None, tmp_path, pid=os.getpid()),
+            held_issues=lambda: {"1": "devorg-t-GH-1"},  # the draining loop still finishes issue 1
+            max_concurrent=2,
+        )
+
+        started = fresh.run(max_cycles=1, interval_s=0, sleep=lambda _s: None)
+    finally:
+        draining.kill()
+        draining.wait()
+
+    assert started == 1
+    assert picked == ["2"]
+    assert "loop.stopping" not in events
