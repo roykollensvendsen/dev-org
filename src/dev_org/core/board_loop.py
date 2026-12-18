@@ -98,6 +98,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.core import maintainers
 from dev_org.core.attempt_count import failures_after, follow_line
 from dev_org.core.backlog_groom import Propose, groom_idle_lane
 from dev_org.core.board import (
@@ -813,11 +814,10 @@ class BoardLoop:
     ) -> tuple[int | None, frozenset[str]]:
         """Record one picked issue as in flight; return (number, declared files).
 
-        The issue joins the ``_started`` set, its declared files join
-        ``_running_files`` so the interference gate holds them until the
-        delivery finishes (issue #335), and the choice lands on the audit
-        trail. ``lane`` names the delivery's lane (AC4): the lone synchronous
-        deliverer of :meth:`run_once` has no lane, so its pick is unlabelled.
+        The issue joins the ``_started`` set, its declared files join ``_running_files`` so the
+        interference gate holds them until the delivery finishes (issue #335), and the choice lands on
+        the audit trail with the experts its files call for (issue #1458). ``lane`` names the delivery's
+        lane (AC4): the lone synchronous deliverer of :meth:`run_once` has no lane, so it is unlabelled.
         """
         self._started.add(chosen.external_id)
         files = declared_files(chosen)
@@ -831,11 +831,11 @@ class BoardLoop:
         if number is not None:
             self._running_issues.append(number)
         payload: dict[str, object] = {"external_id": chosen.external_id, "title": chosen.title}
-        # The pick names the attempt's ordinal and how the previous attempt
-        # ended this run, so the watch and ``dev-org status`` tell a retry from
-        # a new start (t-GH-851 AC3). ``attempt`` is the failed-requests count
-        # plus one; ``previous_ended`` is the last failure reason when the issue
-        # was tried earlier this run, or ``new`` for a first pick.
+        payload["experts"] = maintainers.pick(files, maintainers.default_root()).as_payload()
+        # The pick names the attempt's ordinal and how the previous attempt ended this run, so the
+        # watch and ``dev-org status`` tell a retry from a new start (t-GH-851 AC3). ``attempt`` is
+        # the failed-requests count plus one; ``previous_ended`` is the last failure reason when the
+        # issue was tried earlier this run, or ``new`` for a first pick.
         previous = self._failure_reasons.get(chosen.external_id, [])
         payload["attempt"] = self._failed_attempts.get(chosen.external_id, 0) + 1
         payload["previous_ended"] = previous[-1] if previous else "new"

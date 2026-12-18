@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import argparse
 import json
-from typing import TYPE_CHECKING, Any
+import subprocess
+from typing import TYPE_CHECKING, Any, cast
+
+import pytest
 
 from dev_org.commands import who
 from dev_org.core import maintainers
+from dev_org.core.delivery import DeliveryRunner
+from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 
 def _repo(tmp_path: Path) -> Path:
@@ -123,3 +126,97 @@ def test_who_says_a_path_in_no_module_belongs_to_none(
     found = _who(capsys, "docs/x.md", _repo(tmp_path))
     assert found["modules"] == []
     assert found["unowned"] == ["docs/x.md"]
+
+
+# -- the delivery's engine is started with the experts ---------------------------
+
+
+class _ReachedError(Exception):
+    """Raised by the step after the engine, so the attempt stops once the brief is read."""
+
+
+class _Engine:
+    """An engine double that commits one file and records the mandate it was given."""
+
+    def __init__(self, workspace: Path) -> None:
+        self.workspace = workspace
+        self.mandate = ""
+
+    def deliver_issue(
+        self, *, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str
+    ) -> str:
+        del task, attempt, budget, workspace
+        self.mandate = mandate
+        (self.workspace / "src" / "pkg" / "tui" / "app.py").write_text("changed = True\n")
+        _git(self.workspace, "add", ".")
+        _git(self.workspace, "commit", "-m", "feat: Change the view")
+        return _git(self.workspace, "rev-parse", "HEAD").strip()
+
+
+def _git(where: Path, *args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=where, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+def _mandate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: list[str]) -> str:
+    """The mandate a delivery gives its engine for an issue whose expected files are ``files``."""
+    root = _repo(tmp_path)
+    for setting in (["init", "-b", "main"], ["config", "user.email", "t@x"], ["config", "user.name", "t"]):
+        _git(root, *setting)
+    _git(root, "add", ".")
+    _git(root, "commit", "-m", "init")
+    _git(root, "checkout", "-b", "devorg-t-GH-7-x")
+    body = "## Why\n\nx\n\n## Expected files\n\n" + "".join(f"- {name}\n" for name in files)
+    issue: dict[str, object] = {"title": "t", "body": body, "labels": ["ready"]}
+    engine = _Engine(root)
+    runner = DeliveryRunner(workspace=root, gateway=cast("Any", object()), engine=cast("Any", engine))
+    for name in ("_record_checks_time_reserve", "_record_session_usage", "_rebase_onto_main"):
+        monkeypatch.setattr(runner, name, lambda **_: None)
+    monkeypatch.setattr(runner, "_engine_work_budget_s", lambda: 30)
+    monkeypatch.setattr(runner, "_read_engine_report", lambda: None)
+
+    def reached(_branch: str) -> None:
+        raise _ReachedError
+
+    monkeypatch.setattr(runner, "_ensure_delivery_trailers", reached)
+    task = Task(id="t-GH-7", organization_id="o", project_id="p", external_id="GH-7", title="t")
+    run_attempt = vars(DeliveryRunner)["_run_attempt"]
+    with pytest.raises(_ReachedError):
+        run_attempt(
+            runner,
+            external_id="GH-7",
+            title="t",
+            issue=issue,
+            task=task,
+            attempt=Attempt(id="a-1", task_id=task.id),
+            branch="devorg-t-GH-7-x",
+        )
+    return engine.mandate
+
+
+def test_a_delivery_on_one_module_gives_its_engine_that_modules_experts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mandate = _mandate(tmp_path, monkeypatch, ["src/pkg/tui/app.py"])
+    assert "src/pkg/tui/AGENTS.md" in mandate
+    assert "src/pkg/agents/AGENTS.md" not in mandate
+    assert "experts/view.md, experts/tests.md" in mandate
+    assert "Load these skills, each once: tui-keys, arch, verify." in mandate
+
+
+def test_a_delivery_on_two_modules_names_both_experts_and_each_skill_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mandate = _mandate(tmp_path, monkeypatch, ["src/pkg/tui/app.py", "src/pkg/agents/b.py"])
+    assert "src/pkg/tui/AGENTS.md" in mandate
+    assert "src/pkg/agents/AGENTS.md" in mandate
+    assert mandate.count("experts/tests.md") == 1
+    assert "Load these skills, each once: verify, arch, tui-keys." in mandate
+
+
+def test_the_pick_event_names_the_experts_of_the_terminal_view() -> None:
+    picked = maintainers.pick(["src/dev_org/tui/app.py"], maintainers.default_root()).as_payload()
+    assert picked["module_experts"] == ["src/dev_org/tui/AGENTS.md"]
+    assert "experts/terminal-usability.md" in picked["domain_experts"]
+    assert len(picked["skills"]) == len(set(picked["skills"]))
