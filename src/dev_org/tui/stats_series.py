@@ -1,0 +1,235 @@
+"""The Stats tab's series beyond merges, worked out from recorded events (issue #1450).
+
+Each function takes the events the stats command already read, as plain
+dictionaries, and the pull requests GitHub listed, and returns the series of
+one chart of ``docs/design/tui-demo/stats_demo.py``: PRs by state, lanes in
+use, how deliveries end, and time in each stage. Nothing here reads a file
+or asks GitHub; the command does that and puts the result in its document.
+"""
+
+from __future__ import annotations
+
+import re
+import statistics
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+
+#: The event types the four charts are drawn from.
+WANTED = (
+    "loop.picked",
+    "delivery.ended",
+    "pr.opened",
+    "pr.merged",
+    "loop.failed",
+    "delivery.waiting_on_ci",
+    "merge.rebase_blocked",
+    "loop.merge",
+)
+STATES = ("open", "waiting on CI", "in conflict", "held for you")
+OUTCOMES = ("PR opened", "draft or partial", "failed")
+LANE_STEPS_PER_HOUR = 12
+#: (window hours up to, block hours) for the Time in each stage chart.
+BLOCKS = ((24, 2), (48, 4), (168, 12))
+_HELD = re.compile(r"#(\d+) \(a PR the operator holds back")
+
+Event = dict[str, object]
+
+
+def _when(text: object) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(text))
+    except ValueError:
+        return None
+
+
+def _payload(event: Event) -> dict[str, object]:
+    got = event.get("payload")
+    return got if isinstance(got, dict) else {}
+
+
+def _hour(when: datetime | None, start: datetime, hours: int) -> int | None:
+    if when is None:
+        return None
+    i = int((when - start).total_seconds() // 3600)
+    return i if 0 <= i < hours else None
+
+
+def _distinct(
+    events: Iterable[Event], start: datetime, hours: int, pick: Callable[[Event], list[str]]
+) -> list[int]:
+    sets: list[set[str]] = [set() for _ in range(hours)]
+    for e in events:
+        i = _hour(_when(e.get("occurred_at")), start, hours)
+        if i is not None:
+            sets[i].update(pick(e))
+    return [len(s) for s in sets]
+
+
+def _pr_of(kind: str) -> Callable[[Event], list[str]]:
+    def pick(e: Event) -> list[str]:
+        pr = _payload(e).get("pr")
+        return [str(pr)] if e.get("event_type") == kind and pr is not None else []
+
+    return pick
+
+
+def _held(e: Event) -> list[str]:
+    if e.get("event_type") != "loop.merge":
+        return []
+    return _HELD.findall(str(_payload(e).get("pass", "")))
+
+
+def pr_states(
+    events: list[Event], prs: list[dict[str, object]], start: datetime, hours: int
+) -> dict[str, list[int]]:
+    """Per hour: PRs open at its end, and PRs waiting on CI, in conflict or held for the owner in it."""
+    spans = []
+    for p in prs:
+        opened = _when(p.get("createdAt"))
+        if opened is not None:
+            spans.append((opened, _when(p.get("mergedAt") or p.get("closedAt") or "")))
+    open_ = []
+    for i in range(hours):
+        t = start + timedelta(hours=i + 1)
+        open_.append(sum(1 for a, b in spans if a <= t and (b is None or b > t)))
+    return {
+        "open": open_,
+        "waiting on CI": _distinct(events, start, hours, _pr_of("delivery.waiting_on_ci")),
+        "in conflict": _distinct(events, start, hours, _pr_of("merge.rebase_blocked")),
+        "held for you": _distinct(events, start, hours, _held),
+    }
+
+
+def busy_spans(events: list[Event], now: datetime) -> list[tuple[datetime, datetime]]:
+    """From each pick to the end of its delivery; a delivery still running counts up to an hour."""
+    started: dict[str, datetime] = {}
+    spans = []
+    for e in sorted(events, key=lambda e: str(e.get("occurred_at"))):
+        t = _when(e.get("occurred_at"))
+        task = str(e.get("task_id"))
+        if t is None:
+            continue
+        if e.get("event_type") == "loop.picked":
+            started[task] = t
+        elif e.get("event_type") in ("delivery.ended", "loop.failed") and task in started:
+            spans.append((started.pop(task), t))
+    spans.extend((s, min(now, s + timedelta(hours=1))) for s in started.values())
+    return spans
+
+
+def lanes(
+    events: list[Event], start: datetime, hours: int, now: datetime, configured: int
+) -> dict[str, object]:
+    """Lanes working every five minutes, never above the configured number of lanes."""
+    spans = busy_spans(events, now)
+    seen = {_payload(e).get("lane") for e in events if e.get("event_type") == "loop.picked"} - {None}
+    capacity = configured or len(seen) or 1
+    in_use = []
+    for s in range(hours * LANE_STEPS_PER_HOUR + 1):
+        t = start + timedelta(hours=s / LANE_STEPS_PER_HOUR)
+        in_use.append(min(capacity, sum(1 for a, b in spans if a <= t < b)))
+    return {"capacity": capacity, "per_hour_steps": LANE_STEPS_PER_HOUR, "in_use": in_use}
+
+
+def outcomes(events: list[Event], start: datetime, hours: int) -> dict[str, list[int]]:
+    """Per hour: deliveries that opened a PR, opened a draft or partial one, or failed."""
+    out = {name: [0] * hours for name in OUTCOMES}
+    for e in events:
+        kind = e.get("event_type")
+        i = _hour(_when(e.get("occurred_at")), start, hours)
+        if i is None or kind not in ("delivery.ended", "loop.failed"):
+            continue
+        p = _payload(e)
+        if kind == "delivery.ended" and p.get("pr_opened"):
+            out["draft or partial" if p.get("draft") or p.get("partial") else "PR opened"][i] += 1
+        else:
+            out["failed"][i] += 1
+    return out
+
+
+@dataclass(frozen=True)
+class Passage:
+    """One pull request's way from the pick to the merge."""
+
+    picked: datetime
+    opened: datetime
+    merged: datetime
+
+
+def passages(events: list[Event], prs: list[dict[str, object]]) -> list[Passage]:
+    """Every merged PR whose pick and opening are in the events."""
+    picked: dict[str, datetime] = {}
+    opened: dict[str, tuple[str, datetime]] = {}
+    merged: dict[str, datetime] = {}
+    for e in sorted(events, key=lambda e: str(e.get("occurred_at"))):
+        t = _when(e.get("occurred_at"))
+        task, pr = str(e.get("task_id")), str(_payload(e).get("pr"))
+        if t is None:
+            continue
+        if e.get("event_type") == "loop.picked":
+            picked.setdefault(task, t)
+        elif e.get("event_type") == "pr.opened" and task in picked:
+            opened.setdefault(pr, (task, t))
+        elif e.get("event_type") == "pr.merged":
+            merged.setdefault(pr, t)
+    for p in prs:
+        when = _when(p.get("mergedAt") or "")
+        if when is not None:
+            merged[str(p.get("number"))] = when
+    return [
+        Passage(picked[task], t_open, merged[pr])
+        for pr, (task, t_open) in opened.items()
+        if pr in merged and merged[pr] >= t_open
+    ]
+
+
+def stage_block(hours: int) -> int:
+    """Hours per time block: 2 in a day's window, 4 in two days', 12 in a week's."""
+    return next((size for most, size in BLOCKS if hours <= most), BLOCKS[-1][1])
+
+
+def stages(
+    events: list[Event], prs: list[dict[str, object]], start: datetime, hours: int
+) -> dict[str, object]:
+    """Per time block the median minutes the engine worked and the PR waited, and how many merged."""
+    block = stage_block(hours)
+    done = passages(events, prs)
+    engine: list[float] = []
+    wait: list[float] = []
+    merged: list[int] = []
+    for b in range(0, hours, block):
+        lo, hi = start + timedelta(hours=b), start + timedelta(hours=b + block)
+        inside = [p for p in done if lo <= p.merged < hi]
+        engine.append(_median([(p.opened - p.picked).total_seconds() / 60 for p in inside]))
+        wait.append(_median([(p.merged - p.opened).total_seconds() / 60 for p in inside]))
+        merged.append(len(inside))
+    return {"block": block, "engine_min": engine, "wait_min": wait, "merged": merged}
+
+
+def _median(values: list[float]) -> float:
+    return round(statistics.median(values), 1) if values else 0.0
+
+
+@dataclass(frozen=True)
+class Recorded:
+    """What the stats command read besides merges: the trace's events and the configured lanes."""
+
+    events: list[Event]
+    configured_lanes: int = 0
+
+
+def series(
+    recorded: Recorded, prs: list[dict[str, object]], *, start: datetime, hours: int, now: datetime
+) -> dict[str, object]:
+    """The four charts' series of one window, as the stats document carries them."""
+    events = recorded.events
+    return {
+        "states": pr_states(events, prs, start, hours),
+        "lanes": lanes(events, start, hours, now, recorded.configured_lanes),
+        "outcomes": outcomes(events, start, hours),
+        "stages": stages(events, prs, start, hours),
+    }
