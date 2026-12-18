@@ -142,10 +142,11 @@ divergence     none
 dev-org audit: 1 inconsistency.
 ```
 
-`dev-org diagnose flow` asks why the merge rate fell. It runs the seven steps
+`dev-org diagnose flow` asks why the merge rate fell. It runs the eight steps
 of the flow-diagnosis playbook over the trace and the engine transcripts of a
 window (`--since 2h` by default) and prints each finding with its kind, the
-issues and attempts it covers, and its evidence, most attempts affected first.
+issues, attempts or pull requests it covers, and its evidence, delivery-side
+and merge-side causes together, most minutes lost first.
 It only reads; `--json` prints the same as a `dev-org.view.v1` document. A
 step whose data is missing says so instead of guessing, as on a fresh machine:
 
@@ -160,6 +161,7 @@ step 4 trace: missing - the trace has no events
 step 5 trace: missing - the trace has no events
 step 6 trace: missing - the trace has no events
 step 7 trace: missing - the trace has no events
+step 8 trace: missing - the trace has no events
 ```
 
 `dev-org show <issue>` shows one issue in full: its state, its attempts,
