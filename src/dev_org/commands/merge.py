@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -13,15 +12,12 @@ from dev_org.core.merge import (
     MergeDecision,
     MergeService,
     MergeStateStore,
-    higher_risk,
     make_merge_policy,
     review_summary,
-    risk_from_declaration,
-    risk_from_labels,
 )
 from dev_org.core.merge_pass import hold_for_likeness
+from dev_org.core.pr_risk import decided_risk
 from dev_org.core.protected_paths import any_protected
-from dev_org.core.risk import RiskClassifier
 
 if TYPE_CHECKING:
     import argparse
@@ -142,19 +138,6 @@ def _merge_event_sink() -> Callable[[str, dict[str, object]], None]:
     return sink
 
 
-def _decided_risk(paths: list[str], labels: list[str], body: str) -> str:
-    """The change's risk class, using the risk classifier when it is present.
-
-    t-GH-262 owns the classifier; this caller uses it directly. A declaration
-    in the PR body may raise the class but never lower it.
-    """
-    decided: str = risk_from_labels(labels)
-    with contextlib.suppress(TypeError, ValueError):
-        decided = str(RiskClassifier().classify(paths=paths, labels=labels))
-    declared = risk_from_declaration(body)
-    return higher_risk(decided, declared or "low")
-
-
 def _merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
     """Read the open PRs and enrich them with risk and review gate facts."""
     protection = adapter.branch_protection()
@@ -175,7 +158,7 @@ def _merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
         snapshots.append(
             {
                 **raw,
-                "risk": _decided_risk(paths, labels, str(raw.get("body") or "")),
+                "risk": decided_risk(paths, labels, str(raw.get("body") or "")),
                 "protected": bool(any_protected(paths)),
                 "review_present": review_present,
                 "approvals": approvals,
