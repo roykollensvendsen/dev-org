@@ -251,12 +251,16 @@ def test_no_command_and_status_agree_when_status_is_built(
 
 
 def test_an_unknown_command_names_the_nearest(capsys: pytest.CaptureFixture[str]) -> None:
-    """CLI-E13: statsu is a wrong form (2), with status suggested."""
-    assert cli.main(["statsu"]) == Exit.USAGE
+    """CLI-E13: statux is a wrong form (2), with status suggested.
+
+    The spec's example typo, statsu, now lies nearer the stats command
+    (issue #1449), so the test types one that only status is near.
+    """
+    assert cli.main(["statux"]) == Exit.USAGE
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err.splitlines() == [
-        'error: there is no command "statsu"',
+        'error: there is no command "statux"',
         '  why:  the nearest command is "status"',
         "  next: dev-org status",
     ]
