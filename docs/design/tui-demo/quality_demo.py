@@ -34,7 +34,7 @@ from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical
-from textual.widgets import DataTable, Footer, Static, TabbedContent, TabPane
+from textual.widgets import DataTable, Footer, Static, Tab, Tabs, TabbedContent, TabPane
 from textual_plotext import PlotextPlot
 
 OSLO = ZoneInfo("Europe/Oslo")
@@ -294,7 +294,7 @@ def trend_text(d: dict) -> str:
 class Quality(Vertical):
     DEFAULT_CSS = """
     Quality { height: 1fr; }
-    #bar { height: 1; padding: 0 1; }
+    #bar Tab.-active { background: #0178d4; color: #ddedf9; text-style: bold; }
     #right { height: 1fr; }
     #text { height: auto; }
     #text2 { height: auto; }
@@ -304,8 +304,9 @@ class Quality(Vertical):
     """
 
     def compose(self) -> ComposeResult:
-        # The views lie side by side, so Left/Right move the way the eye reads them.
-        yield Static(id="bar")
+        # The views lie side by side, so Left/Right move the way the eye reads them, and the
+        # chosen one is marked blue like the active tab above it.
+        yield Tabs(*[Tab(name, id=f"v-{key}") for key, name in VIEWS], id="bar")
         with Vertical(id="right"):
             yield Static(id="text")
             yield DataTable(id="table", zebra_stripes=True, cursor_type="row")
@@ -362,7 +363,17 @@ class QualityDemo(App):
 
     def on_mount(self) -> None:
         self.query_one("#table", DataTable).can_focus = False
+        self.query_one("#bar", Tabs).can_focus = False
         self.draw()
+
+    def on_tabs_tab_activated(self, event: Tabs.TabActivated) -> None:
+        if event.tabs.id != "bar":
+            return
+        event.stop()
+        i = next(i for i, (key, _) in enumerate(VIEWS) if f"v-{key}" == event.tab.id)
+        if i != self.view:
+            self.view = i
+            self.draw()
 
     def action_view(self, i: int) -> None:
         self.query_one(TabbedContent).active = "quality"
@@ -408,10 +419,10 @@ class QualityDemo(App):
             self.query_one(f"#{wid}").display = wid in ids
 
     def draw(self) -> None:
-        self.query_one("#bar", Static).update(
-            "  ".join(f"[reverse b] {name} [/]" if i == self.view else f"[dim] {name} [/]" for i, (_, name) in enumerate(VIEWS))
-            + "   [dim]← →[/dim]"
-        )
+        # The same widget as the tab row above, so both rows look and mark alike.
+        bar = self.query_one("#bar", Tabs)
+        if bar.active != f"v-{VIEWS[self.view][0]}":
+            bar.active = f"v-{VIEWS[self.view][0]}"
         key = VIEWS[self.view][0]
         text, text2 = self.query_one("#text", Static), self.query_one("#text2", Static)
         getattr(self, f"_draw_{key}")(text, text2)
