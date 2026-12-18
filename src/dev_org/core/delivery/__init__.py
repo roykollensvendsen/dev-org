@@ -1511,7 +1511,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         if kept and not ended:
             self._draft_kept = True
             draft_retry.keep_open(self._emit, ids=ids, branch=branch, pr=pr_number, head_sha=verified_head)
-            retry_failures.save(self._git, branch, verification)
+            retry_failures.save(self._git, branch, verification, outcome)
         elif not draft and self._continued_pr:  # turned ready above, before ``pr.opened`` (issue #1158)
             retry_failures.clear(self._git, branch)
         elif draft:

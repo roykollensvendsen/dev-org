@@ -24,7 +24,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
-from dev_org.core.verdicts import VerdictKind
+from dev_org.core.verdicts import SKIPPED_HERE, VerdictKind
 
 #: The stall watch's rule for one subject skipped again and again; the merge
 #: pass's own repeated skips share it (issue #1623).
@@ -122,10 +122,8 @@ def _verdict(payload: Mapping[str, object]) -> tuple[str, tuple[str, ...]]:
     )
     if not reasons:
         return "", ()
-    kinds = Counter(
-        next((kind.value for kind in VerdictKind if why.startswith(kind.label)), "unchecked")
-        for why in reasons
-    )
+    labels = [(kind.label, kind.value) for kind in VerdictKind] + [(SKIPPED_HERE, "skipped-here")]  # #1647
+    kinds = Counter(next((v for label, v in labels if why.startswith(label)), "unchecked") for why in reasons)
     return kinds.most_common(1)[0][0].replace("_", "-"), reasons
 
 
