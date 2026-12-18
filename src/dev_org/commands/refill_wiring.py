@@ -1,7 +1,7 @@
 """Wire the idle lane's refill into ``dev-org work`` (issue #1531).
 
-The loop's selection is wrapped: when a look picks nothing, the refill step
-sees the same board and tops up the ready stock. Choosing the engine and the
+The loop's selection is wrapped: on every pick the refill step sees the same
+board and tops up the ready stock when it is short (issue #1544). Choosing the engine and the
 GitHub gateway is this seam's job; the core only knows callables
 (ADR-DEV-012).
 """
@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.agents import groom_proposer
 from dev_org.agents.refill_source import RefillSource, RefillStep
+from dev_org.core.board import lane_files
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -29,18 +30,20 @@ def refilling(
     select: Callable[..., BoardIssue | None],
     step: Callable[[list[BoardIssue], list[str]], object],
 ) -> Callable[..., BoardIssue | None]:
-    """The loop's selection, refilling the ready stock whenever it picks nothing."""
+    """The loop's selection, letting the refill look at the same board on every pick.
+
+    Issue #1544: the refill ran only when the select picked nothing, but the
+    stock should be topped up whenever fewer than twice the lanes are free.
+    The step itself checks that count and keeps its own pause between drafts.
+    """
 
     def _select(issues: list[BoardIssue], **kwargs: object) -> BoardIssue | None:
         chosen = select(issues, **kwargs)
-        if chosen is None:
-            running = kwargs.get("running_files", ())
-            files = (
-                sorted({name for group in running for name in group})
-                if isinstance(running, list | tuple)
-                else []
-            )
-            step(issues, files)
+        running = kwargs.get("running_files", ())
+        groups = list(running) if isinstance(running, list | tuple) else []
+        if chosen is not None:
+            groups.append(lane_files(chosen))  # the pick is about to run, so it is no longer free
+        step(issues, sorted({name for group in groups for name in group}))
         return chosen
 
     return _select
