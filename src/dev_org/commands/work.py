@@ -20,6 +20,7 @@ from dev_org.core.ci_handback import (
     releasing,
     review_or_ci,
 )
+from dev_org.core.ci_unreachable import UnreachableReruns
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import LimitsError, lanes_line
@@ -399,6 +400,9 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
         main_failures=main_failures_on(board),
         emit=noting(loop.on_event),
         released=same_failure.MEMORY.record,
+        # A run that never reached GitHub is rerun up to three times, then asked about (issue #1677).
+        unreachable=UnreachableReruns(),
+        stuck=asking_on(board),
     )
     # An issue whose drafts keep failing the same test names it, then is held (issue #1560).
     loop.fetch = same_failure.remembering(
