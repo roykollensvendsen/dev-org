@@ -38,6 +38,10 @@ def hand_on(gateway: ConflictHandOff, pr: str, record: Record) -> str:
         record("merge.conflict_handed", {"pr": pr, "step": "conflict"}, f"PR #{pr} handed to {CONFLICT_STEP}")
         return CONFLICT_STEP
     hunks = tuple(gateway.conflict_hunks(pr=pr))
+    if not hunks:  # a send-back with nothing to resolve only sends the engine round again (issue #1498)
+        message = f"PR #{pr} could not be updated and no hunks were found to send back"
+        record("merge.conflict_unplaced", {"pr": pr, "reason": "no hunks found"}, message)
+        return NO_STEP
     if gateway.return_to_engine(pr=pr, hunks=hunks):
         message = f"PR #{pr} sent back to {ENGINE_STEP} with {len(hunks)} conflicting hunk(s)"
         record("merge.conflict_returned", {"pr": pr, "step": "engine", "hunks": list(hunks)}, message)
