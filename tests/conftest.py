@@ -34,7 +34,7 @@ import _tree_guard
 import pytest
 
 from dev_org import loop_control, service, settings
-from dev_org.core import merge as merge_core
+from dev_org.core.merge import model as merge_model
 from dev_org.core import tmux_ending
 from dev_org.core.log import LOG_DIR_ENV, operator_place
 from dev_org.follow import watch as follow_watch
@@ -320,7 +320,7 @@ def the_operators_loop_is_left_alone(
     # read the operator's live merge state ("shadow rounds 3/3", merging
     # armed), so the suite failed on the operator's machine and passed in CI,
     # and every delivery's local check failed with it.
-    monkeypatch.setattr(merge_core, "DEFAULT_STATE_PATH", config / "merge-state.json")
+    monkeypatch.setattr(merge_model, "DEFAULT_STATE_PATH", config / "merge-state.json")
     monkeypatch.delenv("DEVORG_MERGE_STATE", raising=False)
     # The night watch names itself the loop's restart owner, and a delivery's
     # checks inherit that. Left alone, the hub upgrade test saw no scheduled
