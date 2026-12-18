@@ -249,4 +249,3 @@ def _last_sign(records: Sequence[LogRecord], tz: tzinfo | None) -> datetime | No
         if local is not None:
             last_sign = local
     return last_sign
-
