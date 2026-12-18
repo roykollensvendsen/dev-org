@@ -544,13 +544,13 @@ def test_the_service_factory_reads_the_one_setting(tmp_path, monkeypatch) -> Non
 def test_a_writer_appends_each_line_in_one_write(tmp_path, monkeypatch) -> None:
     """A record lands as one whole write, so a kill cannot tear a line (LOG-R32, AC1)."""
     writes: list[bytes] = []
-    original_write = log_core.os.write
+    original_write = log_core.store.os.write
 
     def _spy(fd, chunk) -> int:  # type: ignore[no-untyped-def]
         writes.append(bytes(chunk))
         return original_write(fd, chunk)
 
-    monkeypatch.setattr(log_core.os, "write", _spy)
+    monkeypatch.setattr(log_core.store.os, "write", _spy)
     store = FileLogStore(tmp_path)
     store.append(_picked())
     store.append(_merged())
