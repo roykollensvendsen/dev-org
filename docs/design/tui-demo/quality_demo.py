@@ -65,6 +65,7 @@ class Grid:
         # not sort (a tree, a matrix), where 's' does nothing.
         self.sort_on = sort_on
         self.orders: list[str | None] = []  # per column: "desc", "asc" or None (not sortable)
+        self.padding = 1  # spaces either side of a cell; 0 lets lines join into a grid
 
     def add_column(self, label: str, width: int | None = None, right: bool = False, order: str | None = "") -> None:
         self.columns.append((label, width, right))
@@ -325,56 +326,60 @@ def layers(d: dict) -> Grid:
     cell = {(e["from"], e["to"]): e["imports"] for e in d["layer_edges"]}
     t = Grid("Imports from a layer (row) into another (column). Red: points up the layers.")
     levels = sorted(set(ranks.values()))
-    # A tree like the summary: each level of the stack is a node, and its layers hang
-    # under it, so layers on the same level read as siblings (owner, 18 Dec). The
-    # columns are grouped the same way: a thin line between levels, and a first row
-    # naming each group's level, so a row's level and a column's level meet in a block.
-    t.add_column("level / layer", 18)
+    # Levels are marked the same way in both directions: lines between the groups of
+    # rows and of columns, crossing in a grid, with the level number at the start of
+    # each group (owner, 18 Dec). A cell with no padding lets the lines join.
+    t.padding = 0
+    W = 7  # a layer column: up to four digits and room either side
+    t.add_column("", 10)
+    t.add_column(" from \\ to", 14)
     columns: list[str | None] = []  # a layer, or None for a line between levels
     for lv in levels:
         if columns:
             columns.append(None)
-            t.add_column("│", 1)
+            t.add_column(" │ ", 3)
         for l in order:
             if ranks[l] == lv:
                 columns.append(l)
-                t.add_column(SHORT.get(l, l), 5, right=True)
+                t.add_column(f"{SHORT.get(l, l)} ", W, right=True)
 
-    def line() -> Text:
-        return Text("│", style="dim")
+    dim = "grey42"
 
-    head = [Text("level", style="dim")]
+    def rule() -> list[Text]:
+        return [Text("─" * 10, style=dim), Text("─" * 14, style=dim)] + [
+            Text("─┼─" if c is None else "─" * W, style=dim) for c in columns]
+
+    head = [Text(" level", style="dim"), Text("")]
     shown = set()
     for c in columns:
         if c is None:
-            head.append(line())
+            head.append(Text(" │ ", style=dim))
         elif ranks[c] not in shown:
             shown.add(ranks[c])
-            head.append(Text(str(ranks[c]), style="bold dim"))
+            head.append(Text(f"{ranks[c]} ", style="bold dim"))
         else:
             head.append(Text(""))
     t.add_row(*head, key="levels")
     for lv in levels:
+        t.add_row(*rule(), key=f"rule {lv}")
         mine = [l for l in order if ranks[l] == lv]
-        where = " (bottom)" if lv == levels[0] else " (top)" if lv == levels[-1] else ""
-        t.add_row(Text(f"● level {lv}{where}", style="bold"),
-                  *[line() if c is None else Text("") for c in columns], key=f"level {lv}")
+        where = "bottom" if lv == levels[0] else "top" if lv == levels[-1] else ""
         for i, a in enumerate(mine):
-            branch = "└─ " if i == len(mine) - 1 else "├─ "
-            row = [Text.assemble((branch, "dim"), a)]
+            label = Text.assemble((f" {lv}", "bold"), (f" {where}" if i == 0 and where else "", "dim")) if i == 0 else Text("")
+            row = [label, Text(f" {a}")]
             for b in columns:
                 if b is None:
-                    row.append(line())
+                    row.append(Text(" │ ", style=dim))
                     continue
                 n = cell.get((a, b), 0)
                 if a == b:
-                    row.append(Text("·", style="dim"))
+                    row.append(Text("· ", style="dim"))
                 elif not n:
                     row.append(Text(""))
                 elif ranks[b] > ranks[a]:
-                    row.append(Text(str(n), style="bold red"))
+                    row.append(Text(f"{n} ", style="bold red"))
                 else:
-                    row.append(Text(str(n), style="green"))
+                    row.append(Text(f"{n} ", style="green"))
             t.add_row(*row, key=a)
     return t
 
@@ -693,6 +698,7 @@ class QualityDemo(App):
         self.query_one("#head", Static).update(f" [b]{grid.title}[/b]")
         table = self.query_one("#table", DataTable)
         table.clear(columns=True)
+        table.cell_padding = grid.padding
         self.grid = grid
         on = self.sort_col.get(VIEWS[self.view][0], grid.sort_on) if grid.sort_on is not None else None
         rows, keys = grid.rows, grid.keys
