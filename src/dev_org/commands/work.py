@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, loop_control, service, settings
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
-from dev_org.commands import evidence_split, flow_lessons, loop_drain, upgrade
+from dev_org.commands import evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade
 from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff
 from dev_org.core.board import pick
 from dev_org.core.ci_handback import CiHandback, holding_red_drafts, releasing, review_or_ci
@@ -365,6 +365,9 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     # (issues #1236, #1326, #1350).
     def board() -> GitHubAdapter:
         return _groom_board(repo)
+
+    # A look that picks nothing refills the ready stock from the open epics (issue #1531).
+    loop.select_fn = refill_wiring.refilling(loop.select_fn, refill_wiring.idle_refill_step(loop, board))
 
     # A red run is rerun once, and a failure main shares stays out of the hand-back (issue #1383).
     red_ci = CiHandback(
