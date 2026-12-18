@@ -19,7 +19,7 @@ answers with a :class:`SentBack` carrying its own event and heading.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from dev_org.core.review_retry import Review, SentBack
@@ -197,6 +197,37 @@ def review_or_ci(
         return review(issue) or ci(issue)
 
     return source
+
+
+def holding_red_drafts(
+    fetch: Callable[[], list[BoardIssue]], held: Callable[[], Iterable[str]]
+) -> Callable[[], list[BoardIssue]]:
+    """The loop's board with each issue whose kept draft went red marked as held by it (issue #1485).
+
+    The red look rewrites a kept draft's body without its closing line, and a
+    draft labelled only ``partial`` holds nothing by its branch, so the issue
+    lost its open pull request and the step above never asked about it. On
+    18 December four such drafts sat red for an hour.
+    """
+
+    def _fetch() -> list[BoardIssue]:
+        numbers = set(held())
+        return [
+            replace(issue, has_open_pr=True) if issue.external_id.removeprefix("GH-") in numbers else issue
+            for issue in fetch()
+        ]
+
+    return _fetch
+
+
+def releasing(give_up: Callable[[RedRun], None], release: Callable[[str], None]) -> Callable[[RedRun], None]:
+    """A give-up that also lets the issue go, so a fresh attempt may pick it (issue #1485)."""
+
+    def _give_up(red: RedRun) -> None:
+        give_up(red)
+        release(red.pr)
+
+    return _give_up
 
 
 #: Events that start a continuation of an open pull request (issue #1377).
