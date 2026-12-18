@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view
 from dev_org.commands import status as _status
+from dev_org.core import stall_watch
 from dev_org.follow import needs as _held
 
 if TYPE_CHECKING:
@@ -62,10 +63,23 @@ def held_lines(items: list[dict[str, object]]) -> list[str]:
     return lines
 
 
+def stall_lines(stalls: list[dict[str, object]]) -> list[str]:
+    """The STALLED block: each open stall the stall watch named, its rule and age (issue #1606)."""
+    if not stalls:
+        return []
+    lines = [f"STALLED {len(stalls)}"]
+    for stall in stalls:
+        minutes = stall["age_minutes"]
+        age = _waited(minutes if isinstance(minutes, int) else 0)
+        lines.append(f"{stall['subject']}  {stall['rule']}, stalled {age}")
+    return lines
+
+
 def needs_lines(overview: _status.Overview, items: list[dict[str, object]]) -> list[str]:
     """The text of the view: the NEEDS YOU block, the held pull requests, or that nothing waits."""
-    lines = [*_status.needs_you_lines(overview), *held_lines(items)]
-    if not overview.blocks["needs_you"] and not items:
+    stalls = stall_watch.open_stalls(overview.now)
+    lines = [*_status.needs_you_lines(overview), *held_lines(items), *stall_lines(stalls)]
+    if not overview.blocks["needs_you"] and not items and not stalls:
         lines.append(NOTHING_WAITS)
     return lines
 
@@ -96,4 +110,12 @@ def needs(args: argparse.Namespace) -> int:
     return 0
 
 
-__all__ = ["NOTHING_WAITS", "held_items", "held_lines", "needs", "needs_document", "needs_lines"]
+__all__ = [
+    "NOTHING_WAITS",
+    "held_items",
+    "held_lines",
+    "needs",
+    "needs_document",
+    "needs_lines",
+    "stall_lines",
+]
