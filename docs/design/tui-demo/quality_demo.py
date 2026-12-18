@@ -283,7 +283,9 @@ def summary_legend() -> Group:
     grades.add_row("grade", "the mean of the four", "", "")
     words = kv("Words", [("CC", "cyclomatic complexity: the number of paths through a function,\n"
                                 "1 plus one per if, elif, for, while, except, and/or, case; over 10 is hard to test"),
-                         ("cyc", "modules in an import cycle"), ("big", "files over 800 lines"),
+                         ("cyc", "modules in an import cycle"),
+                         ("level", "a layer's place in the stack, 0 at the bottom; a layer may import only\n"
+                                   "from lower levels, and an import to a higher level is red"), ("big", "files over 800 lines"),
                          ("▸ ▾", "a closed or open layer; Enter folds its modules out or in")])
     return Group(grades, Text(""), words)
 
@@ -322,11 +324,13 @@ def layers(d: dict) -> Grid:
     order = [l for l in LAYER_ORDER if l in ranks]
     cell = {(e["from"], e["to"]): e["imports"] for e in d["layer_edges"]}
     t = Grid("Imports from a layer (row) into another (column). Red: points up the layers.")
-    t.add_column("from \\ to", 14)
+    # The level is its own column: a number glued to the name read like part of it (owner, 18 Dec).
+    t.add_column("from \\ to", 13)
+    t.add_column("level", 6, right=True)
     for l in order:
         t.add_column(SHORT.get(l, l), 5, right=True)
     for a in order:
-        row = [Text(f"{a} {ranks[a]}")]
+        row = [Text(a), Text(str(ranks[a]), style="dim")]
         for b in order:
             n = cell.get((a, b), 0)
             if a == b:
