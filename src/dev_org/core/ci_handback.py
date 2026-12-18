@@ -22,6 +22,14 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
+from dev_org.core.ci_unreachable import (
+    NEEDS_YOU,
+    UNREACHABLE_EVENT,
+    UNREACHABLE_RERUN_EVENT,
+    UnreachableReruns,
+    stuck_comment,
+    unreachable,
+)
 from dev_org.core.review_retry import Review, SentBack
 
 if TYPE_CHECKING:
@@ -126,6 +134,10 @@ class CiHandback:
     emit: Callable[[str, dict[str, object]], None] | None = None
     #: Told ``(issue, pr, failing tests)`` when a draft is released red (issue #1560).
     released: Callable[[str, str, tuple[str, ...]], None] | None = None
+    #: A run that never reached GitHub is rerun apart from the turns (issue #1677);
+    #: ``stuck`` is told ``(pr, comment)`` to put it in Needs you once its reruns are spent.
+    unreachable: UnreachableReruns | None = None
+    stuck: Callable[[str, str], None] | None = None
     turns: dict[str, int] = field(default_factory=dict)
     gave_up: set[str] = field(default_factory=set)
     _handled: set[tuple[str, str, str, str]] = field(default_factory=set)
@@ -138,6 +150,10 @@ class CiHandback:
             return None
         key = (red.pr, red.head_sha, red.run_id, red.attempt)
         if key in self._handled:
+            return None
+        if self.unreachable is not None and unreachable(red.log):
+            if self._network(red, self.unreachable) != "wait":
+                self._handled.add(key)
             return None
         if self._mains(red):
             self._handled.add(key)
@@ -157,6 +173,18 @@ class CiHandback:
         names = ", ".join(tests)
         self._trace(MAIN_FAILURE_EVENT, red, reason=f"main's failure: {names} also failed on main")
         return True
+
+    def _network(self, red: RedRun, reruns: UnreachableReruns) -> str:
+        """Rerun a run that never reached GitHub, or name it in Needs you (issue #1677)."""
+        decision = reruns.decide(red.pr, red.head_sha)
+        if decision == "rerun" and self.rerun is not None:
+            self.rerun(red)
+            self._trace(UNREACHABLE_RERUN_EVENT, red, reruns=reruns.record(red.pr, red.head_sha))
+        elif decision == "stuck":
+            self._trace(UNREACHABLE_EVENT, red, reason=NEEDS_YOU)
+            if self.stuck is not None:
+                self.stuck(red.pr, stuck_comment(red.check, red.pr))
+        return decision
 
     def _reran(self, red: RedRun) -> bool:
         """Rerun a head's failed jobs the first time it is red; say whether it was rerun now."""
