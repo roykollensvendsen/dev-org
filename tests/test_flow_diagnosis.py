@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import ast
+import inspect
 import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org import attempt_time
 from dev_org.agents.session_history import claude_code_folder
 from dev_org.commands import diagnose as command
 from dev_org.core.flow_diagnosis import diagnose
+from dev_org.follow import trace as follow_trace
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -226,3 +230,15 @@ def test_json_is_a_view_document_with_kinds(
     assert {"same-test-fails", "engine-stops-early", "repicked-with-ready-pr"} <= kinds
     early = next(f for f in doc["findings"] if f["kind"] == "engine-stops-early")
     assert any("partly done" in words for words in early["evidence"]["last_words"].values())
+
+
+def test_trace_is_read_from_the_follow_layer_not_a_command(tmp_path: Path) -> None:
+    """Issue #1660: the trace reader lives with the trace, and attempt time leans on no command."""
+    assert command.read_trace is follow_trace.read_trace
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text('{"event_type": "a"}\nnot json\n[1]\n{"event_type": "b"}\n', encoding="utf-8")
+    assert [record["event_type"] for record in follow_trace.read_trace(trace)] == ["a", "b"]
+    assert follow_trace.read_trace(tmp_path / "missing.jsonl") == []
+    tree = ast.parse(inspect.getsource(attempt_time))
+    imported = {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+    assert not any(name.startswith("dev_org.commands") for name in imported)
