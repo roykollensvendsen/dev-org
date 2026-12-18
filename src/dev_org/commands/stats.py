@@ -24,6 +24,11 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 WINDOWS = {"24h": 24, "48h": 48, "7d": 168}
+# The Stats tab estimates merges per hour with a kernel of this half-life
+# (``dev_org.tui.stats.HALF_LIFE_H``). ``merges.at`` reaches five half-lives
+# back before the window, so the estimate starts at its real level (issue #1490).
+RATE_HALF_LIFE_H = 1.4
+LEAD_IN = timedelta(hours=5 * RATE_HALF_LIFE_H)
 
 
 def _when(text: str) -> datetime | None:
@@ -145,11 +150,15 @@ def stats_document(
     window: str,
     recorded: stats_series.Recorded | None = None,
 ) -> dict[str, object]:
-    """The per-hour series of one window as a ``dev-org.view.v1`` stats document."""
+    """The per-hour series of one window as a ``dev-org.view.v1`` stats document.
+
+    ``per_hour`` counts only the window's hours; ``at`` also holds the merges
+    of the lead-in before it, which the estimated rate needs as history.
+    """
     hours = WINDOWS[window]
     start = window_start(now, hours)
     prs = list(prs)
-    times = [t for t in merge_times(trace_merges, prs) if start <= t <= now]
+    times = [t for t in merge_times(trace_merges, prs) if start - LEAD_IN <= t <= now]
     body = {
         "window": window,
         "hours": hours,
@@ -166,7 +175,7 @@ def stats_document(
 def read_stats_document(window: str, *, now: datetime | None = None) -> dict[str, object]:
     """The stats document of one window, read from the trace and GitHub, as ``--json`` prints it."""
     moment = now or datetime.now(UTC)
-    since = window_start(moment, WINDOWS[window])
+    since = window_start(moment, WINDOWS[window]) - LEAD_IN
     trace = service.CONFIG_DIR / "follow.jsonl"
     return stats_document(
         read_merge_events(trace, since),
