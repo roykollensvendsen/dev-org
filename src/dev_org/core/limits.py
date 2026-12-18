@@ -391,8 +391,14 @@ def keeps_running_to_time(
 
     ``durations_s`` are the issue's attempt durations, oldest first. One late
     attempt is chance; ``times`` in a row says the issue needs more time or a split.
+    An attempt that ran past its whole time was stopped by the engine, so the
+    last one doing so is enough on its own (issue #1570: issue #1542, 1475 s of 1320 s).
     """
-    if budget_s <= 0 or times <= 0 or len(durations_s) < times:
+    if budget_s <= 0 or times <= 0 or not durations_s:
+        return False
+    if durations_s[-1] >= budget_s:
+        return True
+    if len(durations_s) < times:
         return False
     return all(d >= budget_s * RAN_TO_TIME_SHARE for d in durations_s[-times:])
 

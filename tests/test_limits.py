@@ -341,6 +341,26 @@ def test_the_delivery_start_gives_an_issue_that_keeps_running_out_more_time(tmp_
     assert attempt_time.for_issue(base, tmp_path / "absent.jsonl", "GH-1512") == 1320
 
 
+def test_the_loop_notices_one_attempt_that_ran_past_its_whole_time() -> None:
+    """Issue #1542's single attempt (1475 s of 1320 s) is enough; a near miss alone is not."""
+    assert limits.keeps_running_to_time([1475], 1320)
+    assert limits.keeps_running_to_time([300, 1320], 1320)
+    assert not limits.keeps_running_to_time([1300], 1320)
+    assert not limits.keeps_running_to_time([1475, 300], 1320)
+    assert not limits.keeps_running_to_time([], 1320)
+
+
+def test_the_delivery_start_gives_an_issue_that_ran_past_its_time_more_time(tmp_path: pathlib.Path) -> None:
+    """Issue #1542 ran one attempt 1475 s against 1320 s; its next attempt gets twice the time."""
+    trace = tmp_path / "follow.jsonl"
+    start, end = "2026-12-18T08:30:00+00:00", "2026-12-18T08:54:35+00:00"
+    lines = _attempt_events(1542, "a-t-GH-1542", start, end, pr=True)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1542) == [1475]
+    assert attempt_time.for_issue(base, trace, "GH-1542") == 2 * 1320
+
+
 # -- issue #1479: lanes idle because each delivery claimed four cores ---------
 
 
