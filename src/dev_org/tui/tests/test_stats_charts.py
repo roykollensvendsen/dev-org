@@ -1,0 +1,164 @@
+"""The Stats tab's PRs by state, Lanes in use, How deliveries end and Time in each stage (issue #1450).
+
+A small trace is written to disk and read back through the stats command, so
+each test checks what the real document carries, and the tab draws it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import pathlib
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from textual.widgets import TabbedContent
+
+from dev_org.commands import stats as stats_cmd
+from dev_org.tui import screens, stats_series
+from dev_org.tui import stats as stats_tab
+from dev_org.tui.top import DevOrgTop
+from dev_org.tui.world import World
+
+ROOT = pathlib.Path(__file__).resolve().parents[4]
+SHOTS = ROOT / "docs" / "design" / "tui-demo" / "shots" / "real"
+NOW = datetime(2026, 12, 17, 14, 32, tzinfo=UTC)
+START = stats_cmd.window_start(NOW, 24)  # 15:00 the day before
+
+
+def at(minutes_ago: int) -> str:
+    return (NOW - timedelta(minutes=minutes_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def ev(kind: str, minutes_ago: int, task: str = "", **payload: object) -> dict[str, object]:
+    return {"event_type": kind, "occurred_at": at(minutes_ago), "task_id": task, "payload": payload}
+
+
+ROWS = [
+    # Task a: picked 14:00 yesterday-relative, PR 10 opened 30 min later, merged 60 min after that.
+    ev("loop.picked", 150, "a", lane=1),
+    ev("pr.opened", 120, "a", pr=10),
+    ev("delivery.ended", 120, "a", pr_opened=True),
+    ev("pr.merged", 60, "a", pr=10),
+    # Task b: a draft, on lane 2.
+    ev("loop.picked", 140, "b", lane=2),
+    ev("delivery.ended", 100, "b", pr_opened=True, draft=True),
+    # Task c: fails.
+    ev("loop.picked", 90, "c", lane=1),
+    ev("loop.failed", 80, "c"),
+    # PR states in the hour 13:00-14:00 (60..92 minutes ago).
+    ev("delivery.waiting_on_ci", 85, pr=10),
+    ev("delivery.waiting_on_ci", 84, pr=10),
+    ev("delivery.waiting_on_ci", 70, pr=11),
+    ev("merge.rebase_blocked", 75, pr=12),
+    ev("loop.merge", 65, **{"pass": "#13 (a PR the operator holds back; protected)"}),
+    ev("pr.opened", 5000, "old", pr=99),  # far outside the window
+]
+PRS: list[dict[str, object]] = [
+    {"number": 10, "createdAt": at(120), "mergedAt": at(60), "closedAt": at(60)},
+    {"number": 11, "createdAt": at(30 * 60), "mergedAt": None, "closedAt": None},
+    {"number": 12, "createdAt": at(100), "mergedAt": None, "closedAt": at(10)},
+]
+
+
+def _doc(tmp_path: pathlib.Path, window: str = "24h", lanes: int = 2) -> dict[str, Any]:
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text("".join(json.dumps(r) + "\n" for r in ROWS) + "not json\n")
+    since = stats_cmd.window_start(NOW, stats_cmd.WINDOWS[window])
+    events = stats_cmd.read_events(trace, since - timedelta(days=1))
+    recorded = stats_series.Recorded(events, lanes)
+    return stats_cmd.stats_document([], PRS, now=NOW, window=window, recorded=recorded)
+
+
+def test_prs_by_state_counts_each_line_per_hour(tmp_path: pathlib.Path) -> None:
+    states = _doc(tmp_path)["states"]
+    assert list(states) == ["open", "waiting on CI", "in conflict", "held for you"]
+    hour = 22  # 13:00-14:00, the hour before the current one
+    assert states["waiting on CI"][hour] == 2  # PRs 10 and 11, PR 10 counted once
+    assert states["in conflict"][hour] == 1
+    assert states["held for you"][hour] == 1
+    assert sum(states["waiting on CI"]) == 2
+    # At 14:00 PRs 10 (merged 13:32) is gone; 11 and 12 are open.
+    assert states["open"][hour] == 2
+    assert states["open"][-1] == 1  # PR 12 closed at 14:22
+    assert states["open"][0] == 1  # only PR 11, opened 30 h ago
+
+
+def test_lanes_in_use_never_rise_above_the_configured_lanes(tmp_path: pathlib.Path) -> None:
+    lanes = _doc(tmp_path, lanes=1)["lanes"]
+    assert lanes["capacity"] == 1
+    assert max(lanes["in_use"]) == 1
+    two = _doc(tmp_path, lanes=2)["lanes"]
+    assert max(two["in_use"]) == 2  # tasks a and b overlap
+    step = two["per_hour_steps"]
+    # 12:10 (140 min ago): a and b both working.
+    assert two["in_use"][(22 - 1) * step + 2 + 2] == 2  # 12:20
+    assert two["in_use"][-1] == 0
+
+
+def test_how_deliveries_end_counts_prs_drafts_and_failures(tmp_path: pathlib.Path) -> None:
+    ends = _doc(tmp_path)["outcomes"]
+    assert sum(ends["PR opened"]) == 1
+    assert sum(ends["draft or partial"]) == 1
+    assert sum(ends["failed"]) == 1
+    assert ends["PR opened"][21] == 1  # 12:32
+
+
+def test_time_in_each_stage_gives_median_minutes_and_merges_per_block(tmp_path: pathlib.Path) -> None:
+    stages = _doc(tmp_path)["stages"]
+    assert stages["block"] == 2
+    assert len(stages["engine_min"]) == 12
+    assert sum(stages["merged"]) == 1
+    i = stages["merged"].index(1)
+    assert stages["engine_min"][i] == 30.0
+    assert stages["wait_min"][i] == 60.0
+    assert _doc(tmp_path, "48h")["stages"]["block"] == 4
+    assert _doc(tmp_path, "7d")["stages"]["block"] == 12
+
+
+def test_the_tab_draws_all_four_charts_as_bars_and_curves(tmp_path: pathlib.Path) -> None:
+    doc = _doc(tmp_path)
+
+    async def reader(window: str) -> dict[str, object]:
+        del window
+        return doc
+
+    async def go() -> dict[str, str]:
+        view: Any = DevOrgTop(World())
+        view.stats_reader = reader
+        shots: dict[str, str] = {}
+        async with view.run_test(size=(120, 38)) as pilot:
+            view.speed = 0
+            view.animation_level = "none"
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            view.screen.query_one("#tabs", TabbedContent).active = "stats"
+            await pilot.pause(stats_tab.READ_AFTER_S + 0.3)
+            for key, name in (("2", "states"), ("3", "lanes"), ("4", "outcomes"), ("5", "stages")):
+                await pilot.press(key)
+                await pilot.pause(0.1)
+                shots[f"{key}-{name}-bars"] = view.export_screenshot(title=f"dev-org top: stats, {name}")
+                await pilot.press("v")
+                await pilot.pause(0.1)
+                shots[f"{key}-{name}-curve"] = view.export_screenshot(title=f"dev-org top: stats, {name}")
+                await pilot.press("v")
+        return shots
+
+    shots = asyncio.run(go())
+    assert "later slice" not in "".join(shots.values())
+    assert "held" in shots["2-states-bars"]
+    assert "of 2" in shots["3-lanes-bars"].replace("&#160;", " ")
+    assert "failed" in shots["4-outcomes-bars"]
+    assert shots["4-outcomes-bars"] != shots["4-outcomes-curve"]
+    assert "engine" in shots["5-stages-bars"]
+    assert shots["5-stages-bars"] != shots["5-stages-curve"]
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    for name in (
+        "2-states-bars",
+        "3-lanes-bars",
+        "4-outcomes-bars",
+        "4-outcomes-curve",
+        "5-stages-bars",
+        "5-stages-curve",
+    ):
+        (SHOTS / f"stats-{name}.svg").write_text(shots[name])
