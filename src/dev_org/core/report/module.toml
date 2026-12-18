@@ -1,0 +1,23 @@
+# The iteration report (issue #1541): its shape, its printed page and its files.
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed here; the module's own parts are always allowed.
+
+[module]
+name = "dev_org.core.report"
+uses = [
+    "dev_org.core.defects",
+    "dev_org.core.log",
+    "dev_org.core.proposals",
+]
+# What the report offers others (MOD-R9); written down under contracts/.
+# dev_org.core.report_text is the old address of the printer, kept for its callers.
+provides = [
+    { contract = "iteration-report", version = 1, form = "library", names = ["dev_org.core.report", "dev_org.core.report_text"], file = "contracts/iteration-report.md" },
+]
+
+# Who looks after the report: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
+experts = ["experts/testing.md"]
+engine = "claude"
+owner = "roykollensvendsen"
