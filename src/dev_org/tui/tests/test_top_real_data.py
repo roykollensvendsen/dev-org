@@ -425,6 +425,12 @@ def _empty_line(section: str, line_id: str) -> tuple[bool, str]:
         async with app.run_test(size=(120, 40)) as pilot:
             app.speed = 0
             app.action_go(section)
+            # Until the first read has finished the screen says it is reading (issue #1566).
+            for _ in range(100):
+                await pilot.pause(0.05)
+                if app.read_done:
+                    break
+            app.screen.update_body(120)
             await pilot.pause()
             line = app.screen.query_one(line_id, Static)
             return line.display, str(line.content)
