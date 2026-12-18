@@ -58,7 +58,7 @@ violation is a red test, not a review comment.
   define adapter *protocols*.
 - **The core depends on contracts, never on concrete adapters**
   (ADR-DEV-012): `core/` may import `agents.protocol` or `gateway.protocol`,
-  never `agents.acp_adapter` or `gateway.github`. Choosing which engine or
+  never `agents.acp` or `gateway.github`. Choosing which engine or
   adapter to run is the caller's job (the CLI, a config, a factory). The
   module graph has no import cycles.
 - **A new abstraction needs a documented need and real consumers**
