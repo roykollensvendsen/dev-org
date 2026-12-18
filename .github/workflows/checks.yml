@@ -443,7 +443,7 @@ jobs:
     name: checks (3.14)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [changes, groups, checks, architecture]
+    needs: [changes, groups, checks, architecture, contracts]
     # Downloading the coverage artifacts each group uploaded needs read on
     # actions; the top-level permission grants only contents read.
     permissions:
@@ -458,10 +458,11 @@ jobs:
         # The planning job that hands the groups their matrix is watched too,
         # so a failure there cannot slip through under a skipped `checks`
         # matrix. The docs-only skip of the planning job is the one accepted
-        # skip, exactly as it is for the group jobs.
-        if: needs.checks.result == 'failure' || needs.checks.result == 'cancelled' || needs.groups.result == 'failure' || needs.groups.result == 'cancelled' || needs.architecture.result != 'success'
+        # skip, exactly as it is for the group jobs. The contract job runs only
+        # on a pull request, so its skip on a push to main is accepted too.
+        if: needs.checks.result == 'failure' || needs.checks.result == 'cancelled' || needs.groups.result == 'failure' || needs.groups.result == 'cancelled' || needs.architecture.result != 'success' || needs.contracts.result == 'failure' || needs.contracts.result == 'cancelled'
         run: |
-          echo "::error::a test group or the group planner failed or was cancelled; this aggregate gate is red so the change cannot merge"
+          echo "::error::a test group, the group planner, or a contract test failed or was cancelled; this aggregate gate is red so the change cannot merge"
           exit 1
       # A docs-only change still must not smuggle in a letter English never
       # uses, and the few tests that read documents (README, AGENTS.md, the

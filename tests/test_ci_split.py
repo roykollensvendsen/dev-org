@@ -106,7 +106,8 @@ def test_one_aggregate_job_carries_the_check_name_branch_protection_waits_on() -
 def test_the_aggregate_depends_on_the_whole_group_job() -> None:
     """The gate waits on every group, so no group can silently stay missing."""
     aggregate = _job("checks-final")
-    assert re.search(r"^    needs: \[changes, groups, checks, architecture\]$", aggregate, re.MULTILINE)
+    needs = r"^    needs: \[changes, groups, checks, architecture, contracts\]$"
+    assert re.search(needs, aggregate, re.MULTILINE)
 
 
 def test_the_aggregate_yields_to_no_group_except_a_clean_or_docs_skip() -> None:

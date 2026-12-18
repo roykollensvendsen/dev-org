@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -10,6 +11,7 @@ from pathlib import Path
 from dev_org.commands import check
 from dev_org.core.contracts import (
     CONTRACT_CHANGE_LABEL,
+    Declared,
     consumer_tests,
     contract_change,
     declared,
@@ -63,7 +65,7 @@ def _repo(root: Path, greeting: str) -> None:
     )
 
 
-def _modules(provider_version: int = 1, minor: int = 0, consumer_version: int = 1) -> list:
+def _modules(provider_version: int = 1, minor: int = 0, consumer_version: int = 1) -> list[Declared]:
     return [
         declared("shop/engine", PROVIDER_TOML.format(version=provider_version, minor=minor)),
         declared("shop/view", CONSUMER_TOML.format(version=consumer_version)),
@@ -136,6 +138,16 @@ def test_the_local_check_refuses_an_unraised_contract_against_the_base_ref() -> 
         ["bash", "-c", check.CONTRACT_GATE], cwd=root, capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_the_aggregate_gate_turns_red_when_a_contract_test_fails() -> None:
+    """Branch protection waits on the aggregate job, so it must wait on the contract job too."""
+    workflow = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "checks.yml").read_text()
+    gate = re.search(r"^  checks-final:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow, re.MULTILINE | re.DOTALL)
+    assert gate, "no aggregate job in the workflow"
+    assert re.search(r"needs: \[[^\]]*\bcontracts\b", gate.group(1))
+    assert "needs.contracts.result == 'failure'" in gate.group(1)
+    assert "needs.contracts.result == 'cancelled'" in gate.group(1)
 
 
 def test_a_change_without_a_contract_file_is_no_contract_change(tmp_path: Path) -> None:
