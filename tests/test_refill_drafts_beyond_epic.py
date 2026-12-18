@@ -1,0 +1,173 @@
+"""Issue #1544: the refill drafts new slices when an epic's own list is done.
+
+On 18 December the refill's engine drafted only slices an epic already
+listed, all done on main, so nothing was filed. These tests show the source
+asking again beyond the epic's list, the refill counting as free exactly
+what the select could pick, and the refill running even when a pick is made.
+"""
+
+from __future__ import annotations
+
+import json
+
+from dev_org.agents.refill_source import RefillSource, RefillStep, remaining_modules
+from dev_org.commands.refill_wiring import refilling
+from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, free_ready
+from dev_org.core.board import BoardIssue, select
+
+MODULE_MAP = """| Module | Folder | Responsibility | May use | Tests |
+|---|---|---|---|---|
+| log | src/dev_org/core/log/ | Stores the journal's records. | state | test_log.py |
+| views | src/dev_org/core/views/ | Renders the log and the tmux windows. | log | test_tmux.py |
+| report | src/dev_org/core/report/ | Builds the iteration report. | log | test_report.py |
+"""
+ON_MAIN = {"src/dev_org/core/log/", "src/dev_org/core/log", "src/dev_org/core/branches.py"}
+
+
+def body(path: str, depends: str = "- nothing") -> str:
+    return (
+        "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n\n"
+        f"## Expected files\n\n- {path}\n\n## Depends on\n\n{depends}\n"
+    )
+
+
+def draft(title: str, creates: str) -> dict[str, object]:
+    return {"epic": 7, "title": title, "priority": 2, "creates": [creates], "body": body(creates)}
+
+
+def answer(*drafts: dict[str, object]) -> str:
+    return "```json\n" + json.dumps(list(drafts)) + "\n```"
+
+
+class Engine:
+    """A fake engine: the first answer redrafts the epic's done list, the next goes beyond it."""
+
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def __call__(self, prompt: str) -> str:
+        self.prompts.append(prompt)
+        if len(self.prompts) == 1:
+            return answer(
+                draft("S0 branch names", "src/dev_org/core/branches.py"),
+                draft("L1 log", "src/dev_org/core/log/"),
+            )
+        return answer(
+            draft("S0 branch names", "src/dev_org/core/branches.py"),
+            draft("V1 views into a folder", "src/dev_org/core/views/"),
+            draft("R1 report into a folder", "src/dev_org/core/report/"),
+        )
+
+
+def epic() -> BoardIssue:
+    listed = "Split the large files.\n\n- [x] #10 S0 branch names\n- [x] #11 L1 log\n"
+    return BoardIssue("7", "Module split", labels=frozenset({"type:epic"}), body=listed)
+
+
+def ready(
+    number: str,
+    path: str,
+    *,
+    extra_labels: frozenset[str] = frozenset(),
+    has_open_pr: bool = False,
+    dependencies: dict[str, str] | None = None,
+) -> BoardIssue:
+    return BoardIssue(
+        number,
+        f"issue {number}",
+        labels=frozenset({"ready", "type:delivery", "prio:2"}) | extra_labels,
+        has_open_pr=has_open_pr,
+        body=body(path),
+        dependencies=dependencies or {},
+    )
+
+
+def test_remaining_modules_names_only_the_folders_main_lacks() -> None:
+    lines = remaining_modules(MODULE_MAP, ON_MAIN.__contains__)
+    assert [line.split(" ")[1] for line in lines] == ["views", "report"]
+
+
+def test_a_done_epic_list_still_files_new_slices_beyond_it() -> None:
+    engine = Engine()
+    source = RefillSource(ask=engine, module_map=lambda: MODULE_MAP, exists_on_main=ON_MAIN.__contains__)
+    filed: list[Candidate] = []
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def file_issue(candidate: Candidate) -> str:
+        filed.append(candidate)
+        return str(200 + len(filed))
+
+    step = RefillStep(
+        source=source, file_issue=file_issue, emit=lambda k, p: events.append((k, p)), lanes=lambda: 2
+    )
+    numbers = step([epic()])
+
+    assert numbers == ["201", "202"]
+    assert [c.title for c in filed] == ["V1 views into a folder", "R1 report into a folder"]
+    beyond = engine.prompts[1]
+    assert "S0 branch names" in beyond
+    assert "views (src/dev_org/core/views/)" in beyond
+    assert "log (src/dev_org/core/log/)" not in beyond
+    kind, payload = events[-1]
+    assert kind == REFILL_EVENT
+    done = payload["already_done"]
+    assert isinstance(done, list)
+    assert {d["title"] for d in done} == {"S0 branch names", "L1 log"}
+
+
+def test_the_engine_is_asked_once_when_the_first_draft_holds_new_work() -> None:
+    prompts: list[str] = []
+
+    def ask(prompt: str) -> str:
+        prompts.append(prompt)
+        return answer(draft("V1 views into a folder", "src/dev_org/core/views/"))
+
+    drafted = RefillSource(ask=ask, module_map=lambda: MODULE_MAP, exists_on_main=ON_MAIN.__contains__)(
+        [epic()]
+    )
+    assert len(prompts) == 1
+    assert [c.title for c in drafted.candidates] == ["V1 views into a folder"]
+
+
+def board() -> list[BoardIssue]:
+    return [
+        epic(),
+        ready("1", "src/a.py"),
+        ready("2", "src/b.py", has_open_pr=True),
+        ready("3", "src/c.py", dependencies={"1": "open"}),
+        ready("4", "src/busy.py"),
+        ready("5", "src/e.py", extra_labels=frozenset({"needs:human"})),
+        BoardIssue("6", "not ready", labels=frozenset({"type:delivery", "prio:2"}), body=body("src/f.py")),
+        ready("8", "src/g.py"),
+    ]
+
+
+def selectable(issues: list[BoardIssue], running: list[frozenset[str]]) -> set[str]:
+    """Every issue the select would pick, one after another, on this board."""
+    left, picked = list(issues), set()
+    while (chosen := select(left, running_files=running)) is not None:
+        picked.add(chosen.external_id)
+        left = [issue for issue in left if issue is not chosen]
+    return picked
+
+
+def test_the_refill_counts_as_free_exactly_what_the_select_could_pick() -> None:
+    running = [frozenset({"src/busy.py"})]
+    free = {issue.external_id for issue in free_ready(board(), {"src/busy.py"})}
+    assert free == selectable(board(), running)
+    assert free == {"1", "8"}
+
+
+def test_the_refill_looks_even_when_the_select_picks_something() -> None:
+    seen: list[tuple[list[str], list[str]]] = []
+
+    def step(issues: list[BoardIssue], files: list[str]) -> None:
+        seen.append(([i.external_id for i in issues], files))
+
+    chosen = refilling(select, step)(board(), running_files=[frozenset({"src/busy.py"})])
+
+    assert chosen is not None
+    assert chosen.external_id == "1"
+    assert seen == [([i.external_id for i in board()], ["src/a.py", "src/busy.py"])]
+    # The pick is about to run, so the refill no longer counts it as free.
+    assert {i.external_id for i in free_ready(board(), seen[0][1])} == {"8"}

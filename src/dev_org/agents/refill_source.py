@@ -8,7 +8,8 @@ where candidates come from and how an issue is filed to its caller
 - :class:`RefillSource` asks an engine to read the open epics and the
   module map and draft the next slices as issue bodies. A slice whose
   expected new folder or file already exists on main is dropped as
-  already done.
+  already done. When all it drafted is done, it asks once more for the
+  next parts beyond the epics' lists (issue #1544).
 - :class:`RefillStep` is the loop's idle step: it counts the free ready
   issues and, only when they number fewer than the target, asks the
   source, runs ``plan_refill``, and files the chosen slices.
@@ -53,6 +54,37 @@ Open epics:
 
 {epics}
 """
+
+
+BEYOND_BRIEF = """Every slice you drafted is already done on main:
+
+{done}
+
+The epics' own lists are used up. Draft the next parts instead, from each
+epic's goal and from the module map's entries that main does not hold yet:
+
+{remaining}
+
+Do not draft a slice whose title or new files are listed above as done.
+Answer in the same ```json form as before.
+
+Open epics:
+
+{epics}
+"""
+
+_ROW = re.compile(r"^\|\s*([^|]+?)\s*\|\s*(src/[^|\s]+/)\s*\|\s*([^|]*?)\s*\|")
+
+
+def remaining_modules(module_map: str, exists: Callable[[str], bool]) -> list[str]:
+    """The module map's proposed folders that main does not hold yet, one line each (issue #1544)."""
+    lines = []
+    for row in module_map.splitlines():
+        match = _ROW.match(row)
+        if match and not exists(match.group(2)):
+            name, folder, why = match.groups()
+            lines.append(f"- {name} ({folder}): {why}")
+    return lines
 
 
 @dataclass(frozen=True)
@@ -103,15 +135,35 @@ class RefillSource:
     exists_on_main: Callable[[str], bool] | None = None  # None reads origin/main
 
     def __call__(self, epics: Sequence[BoardIssue]) -> Drafted:
-        """Draft slices for the epics, dropping one whose new target main already has."""
+        """Draft slices for the epics, dropping one whose new target main already has.
+
+        When every drafted slice is already done, the epics' own lists are
+        used up: the engine is asked once more for the next parts, from the
+        epics' goals and the module map's entries main lacks (issue #1544).
+        """
         listed = "\n\n".join(f"Epic #{e.external_id}: {e.title}\n\n{e.body}" for e in epics)
-        answer = self.ask(REFILL_BRIEF.format(module_map=self.module_map(), epics=listed))
+        module_map = self.module_map()
+        kept, done = self._sort(self.ask(REFILL_BRIEF.format(module_map=module_map, epics=listed)))
+        if done and not kept:
+            remaining = remaining_modules(module_map, self.exists_on_main or on_main)
+            brief = BEYOND_BRIEF.format(
+                done="\n".join(f"- {c.title} (epic #{c.epic})" for c in done),
+                remaining="\n".join(remaining) or "- (the module map names no missing folder)",
+                epics=listed,
+            )
+            done_titles = {c.title for c in done}
+            more, more_done = self._sort(self.ask(brief))
+            kept = [c for c in more if c.title not in done_titles]
+            done += more_done
+        return Drafted(tuple(kept), tuple(done))
+
+    def _sort(self, answer: str) -> tuple[list[Candidate], list[Candidate]]:
         kept: list[Candidate] = []
         done: list[Candidate] = []
         exists = self.exists_on_main or on_main
         for candidate, creates in parse_drafts(answer):
             (done if any(exists(path) for path in creates) else kept).append(candidate)
-        return Drafted(tuple(kept), tuple(done))
+        return kept, done
 
 
 @dataclass
