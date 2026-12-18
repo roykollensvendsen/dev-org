@@ -514,6 +514,13 @@ green, and merges after `dev-org approve <issue>`. The approval holds for the
 changes seen: a rebase that changes none of them keeps it, any other push
 needs a new one. Today: no such check. See DEL-E6.
 
+**DEL-R67** `built` A pull request that changes a file of CI's own workflows,
+under `.github/workflows/`, waits for the operator: the merge pass never arms
+or merges it, whatever its checks and reviews say. The pass names it as
+waiting for the operator, labels it `needs:human`, and `dev-org needs` lists
+it. Its risk is taken from its changed paths, so it is `high`. Proof:
+`tests/test_loop_holds_ci_changes.py::test_a_green_approved_workflow_change_stays_unarmed`.
+
 The protected classes are: the specification and its examples; rules for
 merging and autonomy; permissions and policy; secrets and identity; CI and
 branch protection; supervision and clean-up code. A project names the paths

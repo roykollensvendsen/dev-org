@@ -172,7 +172,7 @@ by hand.
 | Page | Rules built | Rules target | Examples built | Examples target | Open decisions | Settled decisions |
 |---|---|---|---|---|---|---|
 | [black-box.md](black-box.md) | 0 | 7 | 0 | 2 | 1 | 1 |
-| [delivery.md](delivery.md) | 4 | 62 | 0 | 20 | 11 | 2 |
+| [delivery.md](delivery.md) | 5 | 62 | 0 | 20 | 11 | 2 |
 | [generations.md](generations.md) | 0 | 55 | 0 | 19 | 9 | 5 |
 | [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 3 | 49 | 0 | 16 | 8 | 5 |
 | [surfaces/command-line.md](surfaces/command-line.md) | 14 | 36 | 2 | 30 | 6 | 1 |
@@ -180,7 +180,7 @@ by hand.
 | [surfaces/log.md](surfaces/log.md) | 20 | 14 | 3 | 16 | 3 | 1 |
 | [surfaces/tmux.md](surfaces/tmux.md) | 1 | 31 | 0 | 22 | 6 | 1 |
 | [surfaces/voice.md](surfaces/voice.md) | 0 | 36 | 0 | 27 | 3 | 5 |
-| **All pages** | **43** | **323** | **5** | **172** | **53** | **24** |
+| **All pages** | **44** | **323** | **5** | **172** | **53** | **24** |
 <!-- counts:end -->
 
 ## The principles every page follows
