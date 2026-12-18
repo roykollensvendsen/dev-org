@@ -16,6 +16,7 @@ import pytest
 from dev_org import service as cli
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import BoardIssue, pick, slice_reasons
+from dev_org.gateway import gh_run
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
@@ -58,7 +59,7 @@ def _loop_issue(monkeypatch, pr_view: tuple[int, str, str]) -> BoardIssue:
 
 def _ready_check_issue(monkeypatch, pr_view: tuple[int, str, str]) -> BoardIssue:
     monkeypatch.setattr(ready_check_module, "_gh", lambda: "gh")
-    monkeypatch.setattr(ready_check_module.gh_auth.subprocess, "run", _fake_gh(pr_view))
+    monkeypatch.setattr(gh_run.subprocess, "run", _fake_gh(pr_view))
     issue = vars(ready_check_module)["_read_one_issue"]("owner/repo", "7")
     assert issue is not None
     return issue

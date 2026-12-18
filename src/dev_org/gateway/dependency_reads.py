@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.gh_auth import run_gh
+from dev_org.gateway.gh_run import run_gh
 
 if TYPE_CHECKING:
     import collections.abc
