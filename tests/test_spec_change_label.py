@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib.util
+import pathlib
 from typing import Any
 
 from dev_org import service
@@ -67,3 +69,26 @@ def test_a_failing_label_call_never_stops_the_pass() -> None:
     snapshots: list[dict[str, object]] = [{"number": "7", "labels": [], "changed_paths": ["spec/a.md"]}]
     assert spec_label.mark(snapshots, Refusing({})) == snapshots
 
+
+def _check_pr_body() -> Any:
+    path = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "check_pr_body.py"
+    spec = importlib.util.spec_from_file_location("check_pr_body_spec", path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_body_check_refuses_a_spec_change_without_its_new_version() -> None:
+    check = _check_pr_body()
+    faults = check.spec_version_faults("## Intent\n\nA rule.\n", ["spec/surfaces/board-and-issues.md"])
+    assert faults
+    assert "Specification version" in faults[0]
+
+
+def test_body_check_accepts_a_spec_change_naming_its_new_version() -> None:
+    check = _check_pr_body()
+    body = "## Intent\n\nA rule.\n\n- Specification version: 0.53\n"
+    assert check.spec_version_faults(body, ["dev-org-specification.md"]) == []
+    assert check.spec_version_faults("## Intent\n", ["src/dev_org/x.py"]) == []
