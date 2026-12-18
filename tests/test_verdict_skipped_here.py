@@ -46,7 +46,7 @@ def _evidence(n: int, named: str, results: dict[str, str]) -> CriterionEvidence:
 def test_a_skipped_test_says_ci_decides() -> None:
     """AC1: the skip reason from pytest's report stands in the line, never "not found"."""
     line = _evidence(1, "tests/test_db.py::test_store", _results(_SKIPPED))
-    assert line.evidence == "Skipped here: `test_store` (no PostgreSQL here); CI decides."
+    assert line.evidence == "Skipped here: `test_store` was skipped: no PostgreSQL here; CI decides."
     assert not line.ticked
 
 
@@ -54,7 +54,7 @@ def test_a_parametrized_test_skipped_in_every_run_says_ci_decides() -> None:
     """AC1: runs stored as ``name[value]`` that were all skipped keep the skip reason."""
     results = {"test_store[a]": "skipped: no PostgreSQL here", "test_store[b]": "skipped: no PostgreSQL here"}
     line = _evidence(1, "tests/test_db.py::test_store", results)
-    assert line.evidence.startswith("Skipped here: `test_store` (no PostgreSQL here)")
+    assert line.evidence.startswith("Skipped here: `test_store` was skipped: no PostgreSQL here")
 
 
 def test_a_test_absent_from_the_branch_still_says_not_found() -> None:
