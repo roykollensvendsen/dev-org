@@ -56,7 +56,7 @@ from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.core.merge_pass import StallWatch, retry_superseded
-from dev_org.core.merge_service import ArmEvery, handed_text
+from dev_org.core.merge_service import ArmEvery, no_candidate_reason
 from dev_org.core.red_pr_sweep import left_reason
 from dev_org.core.review_facts import review_summary
 from dev_org.core.stale_review import STALE_REASON
@@ -979,18 +979,11 @@ class MergeService(ArmEvery):
         passed_over: list[str],
         refused: Mapping[str, str],
     ) -> MergeDecision:
-        """The pass's answer when no PR is left to arm."""
-        if refused:
-            reason = "no merge: " + handed_text(refused)
-            self.state.last_action = reason
-            return MergeDecision("skip", reason)
-        if stuck and not passed_over:
+        """The pass's answer when no PR is left to arm: every PR it looked at, with why (issue #1604)."""
+        if stuck and not passed_over and not refused:
             # This pass disarmed a stuck PR; say so rather than a gate reason.
             return MergeDecision("skip", self.state.last_action)
-        if passed_over:
-            reason = "no mergeable PR; passed over " + "; ".join(passed_over)
-        else:
-            reason = decisions[0][1].reason if decisions else "no open PR"
+        reason = no_candidate_reason(decisions, passed_over, refused)
         self.state.last_action = f"no merge: {reason}"
         return MergeDecision("skip", reason)
 
