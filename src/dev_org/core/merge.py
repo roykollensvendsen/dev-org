@@ -50,6 +50,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
 
+from dev_org.core import green_draft
 from dev_org.core.branches import GENERATED_FILES
 from dev_org.core.branches import issue_number_from_branch as _issue_number_from_branch
 from dev_org.core.ci_rerun import rerun_setup_failure
@@ -1294,22 +1295,13 @@ class MergeService(ArmEvery):
     def _is_stale_for_release(self, pr: PullRequest) -> bool:
         """Whether a partial draft has shown no advancement for the stale bound.
 
-        "No advancement" is measured from the PR's ``updated_at`` (t-GH-829):
-        that instant moves on every commit to the head, an un-draft, and a
-        fresh pick's push, so an ``updated_at`` older than the bound means
-        nothing has advanced it for that long. An unknown or unreadable
-        ``updated_at`` is treated as not stale, so a caller that cannot answer
-        staleness never releases a live draft on a guess.
+        "No advancement" is measured from the PR's last commit (issue #1640),
+        which ``updated_at`` holds when the snapshot names it: a later label
+        or comment never makes a draft look advanced. An unknown instant is
+        never stale, so a live draft is never released on a guess.
         """
-        if not pr.updated_at:
-            return False
-        try:
-            updated = datetime.fromisoformat(pr.updated_at)
-        except TypeError, ValueError:
-            return False
-        if updated.tzinfo is None:
-            updated = updated.replace(tzinfo=UTC)
-        return (self._now_fn() - updated) >= timedelta(seconds=self.policy.stale_draft_bound_s)
+        bound = timedelta(seconds=self.policy.stale_draft_bound_s)
+        return green_draft.is_stale(pr.updated_at, self._now_fn(), bound)
 
     def _perform_release(self, pr: PullRequest, decision: MergeDecision) -> MergeDecision:
         """Tag a partial PR's work on origin, close its draft, and release the issue.
@@ -1538,12 +1530,7 @@ def _updated_at_from(data: object) -> str:
     An absent value is empty and a caller that cannot answer staleness must
     treat the PR as still live rather than guess.
     """
-    value = None
-    if isinstance(data, Mapping):
-        value = data.get("updated_at") or data.get("updatedAt")
-    else:
-        value = getattr(data, "updated_at", None)
-    return str(value or "")
+    return green_draft.last_commit_at(dict(data) if isinstance(data, Mapping) else data)
 
 
 def _call_supported(method: Callable[..., object], **kwargs: object) -> object:
