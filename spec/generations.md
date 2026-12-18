@@ -637,9 +637,14 @@ class `specification` covers `dev-org-specification.md`, `spec/**`,
 held-out project lie outside the candidate's repository. Before a build
 starts, the parent enforces DEL-R22 on these paths, in its own repository
 and in the new one. The record line `Kept apart` says whether that
-holds by force or only by telling the engine (GEN-R16).
+holds by force or only by telling the engine (GEN-R16). Generation 1 is an
+experiment, and its rig may let the loop merge its own specification with
+the switch `DEV_ORG_AUTONOMOUS_MERGE=specification`. From generation 2 the
+specification is locked: the parent refuses to start a build, or to switch
+to a generation, whose settings grant the class `specification`, and the
+record line `Kept apart` names the switch's value.
 Today: code that checks a protected path exists, but no command reaches it
-(DEL-R22).
+(DEL-R22). Generation 1's rig grants the switch, since 12 December 2026.
 
 **GEN-R19** `target` A part of the suite is held out: the built examples,
 played on a second project with other names, numbers and times, kept as
