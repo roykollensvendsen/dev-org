@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.agents.refill_source import Drafted, RefillStep
+from dev_org.agents.refill_source import Drafted, RefillSource, RefillStep
 from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, triage_holds
 from dev_org.core.board import BoardIssue
 from dev_org.core.labels import TYPE_EPIC_LABEL
@@ -50,3 +50,19 @@ def test_a_long_title_or_no_depends_list_is_held_too() -> None:
     assert triage_holds(_draft(files=9)) == "9 expected files, at most 8"
     assert triage_holds(_draft("x" * 60, criteria=3, files=8)) is None
 
+
+def test_the_drafting_prompt_names_the_triage_limits() -> None:
+    asked: list[str] = []
+
+    def ask(prompt: str) -> str:
+        asked.append(prompt)
+        return "[]"
+
+    epic = BoardIssue("100", "An epic", labels=frozenset({TYPE_EPIC_LABEL}), body="")
+    RefillSource(ask=ask, module_map=lambda: "", exists_on_main=lambda _path: False)([epic])
+    brief = asked[0].lower()
+    assert "at most 3 acceptance criteria" in brief
+    assert "at most 60 characters" in brief
+    assert "at most 8" in brief
+    assert '"## depends on"' in brief
+    assert "- nothing" in brief
