@@ -33,7 +33,7 @@ state (lowest)  <- policy, agents, gateway, runtime  <- core (highest)
    lifecycle and policy services and may define adapter *protocols*.
 2. **The core depends on contracts, never on concrete adapters**
    (ADR-DEV-012): `core/` may import `agents.protocol` or `gateway.protocol`,
-   never `agents.acp_adapter`, `gateway.github`, etc. Choosing which engine
+   never `agents.acp`, `gateway.github`, etc. Choosing which engine
    or adapter to run is a caller's job (the CLI, a config, a factory). The
    module graph has no import cycles.
 3. **A new abstraction needs documented need and real consumers**
