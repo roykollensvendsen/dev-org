@@ -8,6 +8,7 @@ conflicted region where the rebase stops, as ``path:first-last``.
 
 from __future__ import annotations
 
+import shutil
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -21,8 +22,24 @@ if TYPE_CHECKING:
 _STEP_LIMIT = 200
 
 
+#: Git settings for the scratch clone: no editor, and no background upkeep, so
+#: nothing writes into the folder while it is removed (issue #1616).
+QUIET_GIT = (
+    "-c",
+    "core.editor=true",
+    "-c",
+    "gc.auto=0",
+    "-c",
+    "maintenance.auto=false",
+    "-c",
+    "fetch.writeCommitGraph=false",
+    "-c",
+    "core.commitGraph=false",
+)
+
+
 def _git(folder: str, *args: str) -> subprocess.CompletedProcess[str]:
-    return _run(["-c", "core.editor=true", "-C", folder, *args], cwd=None)
+    return _run([*QUIET_GIT, "-C", folder, *args], cwd=None)
 
 
 def marked_regions(text: str) -> list[tuple[int, int]]:
@@ -50,26 +67,37 @@ def _stopped_hunks(folder: str) -> list[str]:
 
 
 def trial_rebase_hunks(remote: str, branch: str, base: str = "main") -> list[str]:
-    """The conflicting hunks of ``branch`` rebased onto ``base``, in a scratch clone of ``remote``."""
-    with tempfile.TemporaryDirectory(prefix="dev-org-conflict-hunks-") as folder:
-        if _git(folder, "clone", "--quiet", remote, ".").returncode != 0:
-            return []
-        _git(folder, "config", "user.name", "dev-org")
-        _git(folder, "config", "user.email", "dev-org@localhost")
-        if _git(folder, "checkout", "--quiet", "-B", branch, f"origin/{branch}").returncode != 0:
-            return []
-        if _git(folder, "rebase", f"origin/{base}").returncode == 0:
-            return []
-        hunks: list[str] = []
-        for _ in range(_STEP_LIMIT):
-            found = _stopped_hunks(folder)
-            if not found:
-                break
-            hunks += found
-            # Take the branch's side of this step and walk on, so later steps show their conflicts too.
-            _git(folder, "checkout", "--theirs", "--", ".")
-            _git(folder, "add", "-A")
-            if _git(folder, "rebase", "--continue").returncode == 0:
-                break
-        _git(folder, "rebase", "--abort")
-        return hunks
+    """The conflicting hunks of ``branch`` rebased onto ``base``, in a scratch clone of ``remote``.
+
+    The clone's removal never raises: a file git writes late must not end the
+    merge pass that asked (issue #1616).
+    """
+    folder = tempfile.mkdtemp(prefix="dev-org-conflict-hunks-")
+    try:
+        return _hunks_in(folder, remote, branch, base)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _hunks_in(folder: str, remote: str, branch: str, base: str) -> list[str]:
+    if _git(folder, "clone", "--quiet", remote, ".").returncode != 0:
+        return []
+    _git(folder, "config", "user.name", "dev-org")
+    _git(folder, "config", "user.email", "dev-org@localhost")
+    if _git(folder, "checkout", "--quiet", "-B", branch, f"origin/{branch}").returncode != 0:
+        return []
+    if _git(folder, "rebase", f"origin/{base}").returncode == 0:
+        return []
+    hunks: list[str] = []
+    for _ in range(_STEP_LIMIT):
+        found = _stopped_hunks(folder)
+        if not found:
+            break
+        hunks += found
+        # Take the branch's side of this step and walk on, so later steps show their conflicts too.
+        _git(folder, "checkout", "--theirs", "--", ".")
+        _git(folder, "add", "-A")
+        if _git(folder, "rebase", "--continue").returncode == 0:
+            break
+    _git(folder, "rebase", "--abort")
+    return hunks
