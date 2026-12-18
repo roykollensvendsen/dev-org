@@ -64,6 +64,7 @@ from dev_org.core.delivery import git_auth
 from dev_org.core.delivery.claim import AttemptClaimMixin
 from dev_org.core.delivery.engine_report import EngineReport, parse_engine_report, unread_record
 from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.delivery.open_pr import Opening, open_reviewed_pr
 from dev_org.core.delivery.pr_body import PrBodyMixin
 from dev_org.core.delivery.publish_check import authorize_push
 from dev_org.core.delivery.session_model import read_session_usage, session_model
@@ -1443,7 +1444,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             verified_head=verified_head,
             outcome=outcome,
             budget_s=self.engine_budget_s,
-            issue_body=str(issue.get("body") or ""),
+            issue_body=(issue_text := str(issue.get("body") or "")),
         )
         # GIT-R13: a body failing CI's ``pr-body`` check never reaches GitHub, save as a draft (#1426).
         body = self._mended_pr_body(
@@ -1456,18 +1457,16 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             outcome=outcome,
             task=task,
             attempt=attempt,
-            issue_body=str(issue.get("body") or ""),
+            issue_body=issue_text,
         )
         draft = self._opens_as_draft(draft=draft)  # only a path in the intent was left (issue #1426)
         stop_after_merge(self.gateway, external_id, emit=self._emit, error=DeliveryError)  # issue #1409
-        pr_number = self.gateway.open_pr(
-            actor=DEV_ORG_ACTOR,
-            task_id=task.id,
-            branch=branch,
-            title=self._pr_title(branch, fallback=title),
-            body=body,
-            draft=draft,
-            labels=tuple(labels),
+        opening = Opening(self.gateway, self.engine, self._git, self._emit, self._active_dir())  # #1453
+        fields = {"actor": DEV_ORG_ACTOR, "branch": branch, "body": body, "draft": draft, "labels": labels}
+        pr_number, body = open_reviewed_pr(
+            opening,
+            {"task_id": task.id, "attempt_id": attempt.id, "external_id": external_id},
+            {**fields, "title": self._pr_title(branch, fallback=title), "issue": f"{title}\n\n{issue_text}"},
         )
         record_actual_files(self.gateway, external_id, self._changed_paths(branch))  # issue #544
         # A passing retry turns its kept draft ready before ``pr.opened``, or ends here (issue #1158).
