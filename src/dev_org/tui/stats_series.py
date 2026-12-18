@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org.tui import stats_bottleneck
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
@@ -28,6 +30,7 @@ WANTED = (
     "delivery.waiting_on_ci",
     "merge.rebase_blocked",
     "loop.merge",
+    "loop.skipped",
 )
 STATES = ("open", "waiting on CI", "in conflict", "held for you")
 OUTCOMES = ("PR opened", "draft or partial", "failed")
@@ -232,4 +235,16 @@ def series(
         "lanes": lanes(events, start, hours, now, recorded.configured_lanes),
         "outcomes": outcomes(events, start, hours),
         "stages": stages(events, prs, start, hours),
+        "skips": stats_bottleneck.skips(events, start, hours),
+        "summary": summary(events, prs, start),
     }
+
+
+def summary(events: list[Event], prs: list[dict[str, object]], start: datetime) -> dict[str, object]:
+    """The bottleneck panel's medians in hours and the merge passes of the window."""
+    done = [p for p in passages(events, prs) if p.merged >= start]
+    out = stats_bottleneck.merge_passes(events, start)
+    if done:
+        out["engine_h"] = statistics.median((p.opened - p.picked).total_seconds() / 3600 for p in done)
+        out["wait_h"] = statistics.median((p.merged - p.opened).total_seconds() / 3600 for p in done)
+    return out
