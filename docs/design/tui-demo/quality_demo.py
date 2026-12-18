@@ -136,7 +136,7 @@ def _finding(d: dict, dim: str) -> str:
     if dim == "responsibility":
         many = sorted(d["modules"], key=lambda m: -m["parts"])[:2]
         return (f"responsibility ({s['grades']['responsibility']}): {s['one_job_share']:.0f}% of the lines are in modules that do one job and say which; "
-                + " and ".join(f"[b]{m['module']}[/b] falls into {m['parts']} parts" for m in many) + ".")
+                + " and ".join(f"[b]{m['module']}[/b] seems to do {m['parts']} jobs" for m in many) + ".")
     mods = sorted([m for m in d["modules"] if m["coverage"] is not None and m["lines"] >= 500], key=lambda m: m["coverage"])[:2]
     return (f"coverage ({s['grades']['coverage']}): the tests run {s['coverage']:.0f}%; least run: "
             + " and ".join(f"[b]{m['module']}[/b] {m['coverage']:.0f}% of {m['lines']:,} lines" for m in mods) + ".")
@@ -165,9 +165,9 @@ def _parts(d: dict, dim: str) -> list[tuple[str, str]]:
     if dim == "responsibility":
         many = sorted(d["modules"], key=lambda m: -m["parts"])[:3]
         return [("why", f"{s['one_job_share']:.0f}% of the lines are in modules that do one job and say which"),
-                ("split", f"{s['many_parts']} modules fall into separate parts"),
-                ("unstated", f"{s['modules'] - s['stated']} modules do not say their job"),
-                ("most", "  ·  ".join(f"{m['module']} {m['parts']} parts" for m in many))]
+                ("split", f"{s['many_parts']} modules seem to do more than one job"),
+                ("unsaid", f"{s['modules'] - s['stated']} modules do not write their job down"),
+                ("most", "  ·  ".join(f"{m['module']} {m['parts']} jobs" for m in many))]
     mods = sorted([m for m in d["modules"] if m["coverage"] is not None and m["lines"] >= 500], key=lambda m: m["coverage"])[:2]
     return [("why", f"the tests run {s['coverage']:.0f}%"),
             ("least", "  ·  ".join(f"{m['module']} {m['coverage']:.0f}%" for m in mods))]
@@ -267,8 +267,8 @@ def summary(d: dict, open_layers: frozenset[str] = frozenset()) -> Grid:
                          style="dim" if cov is None else "green" if cov >= 80 else "yellow" if cov >= 70 else "red"),
                     Text(f"  {_k(m['lines'])} lines" + (f", {m['files_over_800']} big" if m["files_over_800"] else "")),
                     Text.assemble((f"  {m['parts']}", "red" if m["parts"] > 1 else "dim"),
-                                  " part" if m["parts"] == 1 else " parts",
-                                  ("" if m["stated"] else ", job unsaid", "yellow")),
+                                  " job" if m["parts"] == 1 else " jobs",
+                                  ("" if m["stated"] else ", not said", "yellow")),
                     key=f"{l['layer']}/{m['module']}",
                 )
     return t
@@ -300,15 +300,15 @@ def summary_legend() -> Group:
     grades.add_row("coupling", "imports up the layers, plus modules in a cycle", "none", "> 10")
     grades.add_row("coverage", "lines and branches the tests run", "≥ 90%", "< 60%")
     grades.add_row("size", "share of lines in files over 800 lines", "none", "≥ 50%")
-    grades.add_row("responsibility", "share of the lines in modules with one part and a stated job", "≥ 95%", "< 50%")
+    grades.add_row("responsibility", "share of the lines in modules that do one job and write it down", "≥ 95%", "< 50%")
     grades.add_row("grade", "the mean of the five", "", "")
     words = kv("Words", [("CC", "cyclomatic complexity: the number of paths through a function,\n"
                                 "1 plus one per if, elif, for, while, except, and/or, case; over 10 is hard to test"),
                          ("cyc", "modules in an import cycle"),
-                         ("part", "a group of a module's files that import each other, directly or through\n"
-                                  "another file of the module; two parts that never meet are most likely two jobs"),
-                         ("job", "the one sentence saying what a module is for: a line starting\n"
-                                 "'Responsibility' in its folder's AGENTS.md, or a one-file module's docstring"),
+                         ("jobs", "how many jobs a module seems to do: its files grouped by the imports\n"
+                                  "between them; groups that never use each other are separate jobs; 1 is the aim"),
+                         ("says job", "● the module writes its one job down: a line starting 'Responsibility'\n"
+                                      "in its folder's AGENTS.md, or a one-file module's opening docstring"),
                          ("level", "a layer's place in the stack, 0 at the bottom; a layer may import only\n"
                                    "from lower levels, and an import to a higher level is red"), ("big", "files over 800 lines"),
                          ("▸ ▾", "a closed or open layer; Enter folds its modules out or in")])
@@ -788,7 +788,7 @@ class QualityDemo(App):
         for name, width, right in (("module", 26, False), ("layer", 11, False), ("lines", 7, True), ("CC>10", 6, True),
                                    ("CC>20", 6, True), ("CC max", 7, True), ("in", 4, True), ("out", 4, True),
                                    ("I", 5, True), ("up", 4, True), ("cyc", 4, True), ("cov%", 5, True), ("noqa", 5, True),
-                                   ("parts", 6, True), ("job", 4, False)):
+                                   ("jobs", 5, True), ("says job", 9, False)):
             grid.add_column(name, width, right, order="asc" if name == "cov%" else "")
 
         for m in self.d["modules"]:
@@ -807,7 +807,7 @@ class QualityDemo(App):
                 Text(str(m["parts"]), style="bold red" if m["parts"] > 1 else "dim"),
                 Text("●", style="green") if m["stated"] else Text("–", style="yellow"),
             )
-        self.fill(grid, " [dim]in/out: modules it is used by / uses; I = out/(in+out); up: imports up the layers; parts: separate groups of files; job: ● the module says its job[/dim]")
+        self.fill(grid, " [dim]in/out: modules it is used by / uses; I = out/(in+out); up: imports up the layers; jobs: how many jobs the module seems to do (1 is the aim); says job: ● it writes its job down[/dim]")
 
     def _draw_complexity(self, text: Static, text2: Static) -> None:
         self.fill(complexity(self.d), complexity_spread(self.d))
