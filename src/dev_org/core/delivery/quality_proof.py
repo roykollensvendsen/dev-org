@@ -126,12 +126,9 @@ def touched(base: dict[str, Any], head: dict[str, Any], named: str) -> list[str]
 def table(proof: Proof, base: dict[str, Any], head: dict[str, Any]) -> str:
     """A Markdown before/after table: the named measure first, then every measure of the touched modules."""
     named = proof.target
-    rows = [
-        "| Module | Measure | Before | After | Target |",
-        "| --- | --- | --- | --- | --- |",
-        f"| {named.module} | **{named.measure}** | {_cell(proof.before)} | {_cell(proof.after)} "
-        f"| {_cell(named.target)} |",
-    ]
+    first = f"| {named.module} | **{named.measure}** | {_cell(proof.before)} | {_cell(proof.after)} "
+    first += f"| {_cell(named.target)} |"
+    rows = ["| Module | Measure | Before | After | Target |", "| --- | --- | --- | --- | --- |", first]
     for module in touched(base, head, named.module):
         old, new = _module(base, module), _module(head, module)
         for measure in dict.fromkeys(_measures(old) + _measures(new)):
