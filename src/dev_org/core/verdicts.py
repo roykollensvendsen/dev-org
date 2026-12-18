@@ -137,8 +137,13 @@ def skipped_here_line(shown: str, reason: str) -> str:
 
     A test that needs something this machine lacks (a database, a scanner)
     has no local result, which is not the same as a test that is missing.
+    The line names the skip as a skip, with its reason (issue #1589).
     """
-    return f"{SKIPPED_HERE} `{shown}` ({reason}); CI decides."
+    return f"{SKIPPED_HERE} `{shown}` was skipped: {reason}; CI decides."
+
+
+#: The skip reason for a test the branch changes that the local run never reported (issue #1589).
+NOT_RUN_HERE = "the local run did not report it"
 
 
 _NAMED_DOCUMENT = re.compile(
