@@ -1,0 +1,13 @@
+# Driving an engine over the agent client protocol (MOD-R9, issue #1587).
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed here; the module's own parts are always allowed.
+# It may use only the engine contracts (agents-contract in the module map) and
+# the stored state; the registry, never this folder, chooses which engine runs.
+
+[module]
+name = "dev_org.agents.acp"
+uses = [
+    "dev_org.agents:engine@1",
+    "dev_org.agents:engine-brief@1",
+    "dev_org.state",
+]
