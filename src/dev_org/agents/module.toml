@@ -4,5 +4,13 @@
 [module]
 name = "dev_org.agents"
 provides = [
-    { contract = "engine", version = 1, form = "protocol", names = ["dev_org.agents.protocol"], file = "contracts/engine.md" },
+    { contract = "engine", version = 1, form = "protocol", names = [
+        "dev_org.agents.protocol",
+        "dev_org.agents.brief",
+        "dev_org.agents.python_env",
+        "dev_org.agents.report_shape",
+        "dev_org.agents.retry_count",
+        "dev_org.agents.session_steer",
+        "dev_org.agents.test_scope",
+    ], file = "contracts/engine.md" },
 ]

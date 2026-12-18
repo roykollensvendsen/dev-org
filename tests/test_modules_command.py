@@ -35,7 +35,8 @@ def test_the_plain_graph_names_each_module_its_contracts_and_labelled_uses(
     assert cli.main(["modules"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert "dev_org.tui" in lines
-    assert "  provides engine@1 (protocol): dev_org.agents.protocol" in lines
+    assert any(line.startswith("  provides engine@1 (protocol): dev_org.agents.protocol") for line in lines)
+    assert "  -> dev_org.agents [engine@1]" in lines
     assert "  provides gateway@1 (protocol): dev_org.gateway.protocol" in lines
     assert "  -> dev_org.cli_view [module]" in lines
 
