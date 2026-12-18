@@ -11,6 +11,7 @@ from textual.widgets import OptionList, TabbedContent
 
 from dev_org.commands import stats as stats_cmd
 from dev_org.tui import screens
+from dev_org.tui import stats as stats_tab
 from dev_org.tui.stats import StatsTab
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
@@ -83,7 +84,7 @@ def test_stats_tab_keys_pick_charts_and_change_tabs_not_focus() -> None:
             assert tabs.active == "stats"
             stats = view.screen.query_one(StatsTab)
             assert view.focused is stats
-            await pilot.pause(0.2)
+            await pilot.pause(stats_tab.READ_AFTER_S + 0.2)
             assert asked == ["24h"]
             await pilot.press("3")
             assert stats.chart == 2
@@ -94,7 +95,7 @@ def test_stats_tab_keys_pick_charts_and_change_tabs_not_focus() -> None:
             await pilot.press("v")
             assert stats.curve
             await pilot.press("w")
-            await pilot.pause(0.2)
+            await pilot.pause(stats_tab.READ_AFTER_S + 0.2)
             assert asked == ["24h", "48h"]
             await pilot.press("tab")
             assert tabs.active == "where"

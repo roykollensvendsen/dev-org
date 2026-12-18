@@ -31,6 +31,7 @@ WINDOWS = ("24h", "48h", "7d")
 HALF_LIFE_H = 1.4
 DAY = 24
 TAU_H = HALF_LIFE_H / math.log(2)
+READ_AFTER_S = 0.3
 CHARTS = (
     "Merges",
     "PRs by state",
@@ -136,6 +137,9 @@ class StatsTab(Vertical, can_focus=True):
         pick = self.query_one("#pick", OptionList)
         pick.can_focus = False
         pick.highlighted = 0
+        # Drawing a chart is the slow part of showing the tab, so the chart
+        # appears only once there is something to draw.
+        self.query_one("#plot", PlotextPlot).display = False
 
     def shown(self) -> None:
         """The tab came into view: read its window once, in the background."""
@@ -149,7 +153,11 @@ class StatsTab(Vertical, can_focus=True):
         if window in self.reading:
             return
         self.reading.add(window)
-        self.run_worker(self._read(window), group="stats", exclusive=False)
+        # Starting a process costs a few hundredths of a second, so it starts
+        # after the key that showed the tab is drawn, never inside it (TUI-9).
+        self.set_timer(
+            READ_AFTER_S, lambda: self.run_worker(self._read(window), group="stats", exclusive=False)
+        )
 
     async def _read(self, window: str) -> None:
         self._got(window, await self.reader(window))
@@ -187,14 +195,16 @@ class StatsTab(Vertical, can_focus=True):
         window = WINDOWS[self.window]
         doc = self.docs.get(window)
         note = self.query_one("#stats_note", Static)
+        if doc is None:
+            note.update("Reading the stats...")
+            return
         plot = self.query_one("#plot", PlotextPlot)
+        plot.display = True
         plt = plot.plt
         plt.clear_figure()
         span = f"last {window[:-1]} h" if window != "7d" else "last 7 days"
         plt.title(f"{CHARTS[self.chart]} - {span}, Oslo time")
-        if doc is None:
-            note.update("Reading the stats...")
-        elif not doc or self.chart != 0:
+        if not doc or self.chart != 0:
             note.update(
                 "No stats document could be read." if not doc else "This chart comes in a later slice."
             )
