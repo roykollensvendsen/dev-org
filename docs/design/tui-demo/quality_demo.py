@@ -316,23 +316,27 @@ def complexity_spread(d: dict) -> str:
 
 LAYER_ORDER = ("state", "support", "policy", "core-common", "agents", "gateway", "machines", "core", "service",
                "commands", "tui", "voice", "api")
-SHORT = {"core-common": "c-com", "machines": "mach", "commands": "cmds", "support": "supp", "service": "serv",
-         "gateway": "gatew", "policy": "pol", "agents": "agnt"}
 
 
 def layers(d: dict) -> Grid:
     ranks = {l["layer"]: l["rank"] for l in d["layers"]}
-    order = [l for l in LAYER_ORDER if l in ranks]
-    cell = {(e["from"], e["to"]): e["imports"] for e in d["layer_edges"]}
-    t = Grid("Imports from a layer (row) into another (column). Red: points up the layers.")
     levels = sorted(set(ranks.values()))
+    # Each layer gets a number, and the columns are headed by the same numbers, so a
+    # layer's full name is written once, in its row, and no project needs short names
+    # made up for its layers: the usual way of a dependency matrix (owner, 18 Dec).
+    order = [l for lv in levels for l in [*LAYER_ORDER, *sorted(ranks)] if l in ranks and ranks[l] == lv]
+    order = list(dict.fromkeys(order))
+    num = {l: i + 1 for i, l in enumerate(order)}
+    name_w = max(len(l) for l in order) + 5
+    cell = {(e["from"], e["to"]): e["imports"] for e in d["layer_edges"]}
+    t = Grid("Imports from a layer (row) into another (column, by the row's number). Red: points up the layers.")
     # Levels are marked the same way in both directions: lines between the groups of
-    # rows and of columns, crossing in a grid, with the level number at the start of
-    # each group (owner, 18 Dec). A cell with no padding lets the lines join.
+    # rows and of columns, crossing in a grid, with the level at the start of each
+    # group (owner, 18 Dec). A cell with no padding lets the lines join.
     t.padding = 0
-    W = 7  # a layer column: up to four digits and room either side
-    t.add_column("", 10)
-    t.add_column(" from \\ to", 14)
+    W = 8  # a layer column: an import count, or the group's "level n" above it
+    t.add_column("", 9)
+    t.add_column("    from \\ to", name_w)
     columns: list[str | None] = []  # a layer, or None for a line between levels
     for lv in levels:
         if columns:
@@ -341,32 +345,31 @@ def layers(d: dict) -> Grid:
         for l in order:
             if ranks[l] == lv:
                 columns.append(l)
-                t.add_column(f"{SHORT.get(l, l)} ", W, right=True)
+                t.add_column(f"{num[l]} ", W, right=True)
 
     dim = "grey42"
 
     def rule() -> list[Text]:
-        return [Text("─" * 10, style=dim), Text("─" * 14, style=dim)] + [
+        return [Text("─" * 9, style=dim), Text("─" * name_w, style=dim)] + [
             Text("─┼─" if c is None else "─" * W, style=dim) for c in columns]
 
-    head = [Text(" level", style="dim"), Text("")]
+    head = [Text(""), Text("")]
     shown = set()
     for c in columns:
         if c is None:
             head.append(Text(" │ ", style=dim))
         elif ranks[c] not in shown:
             shown.add(ranks[c])
-            head.append(Text(f"{ranks[c]} ", style="bold dim"))
+            head.append(Text(f"level {ranks[c]} ", style="dim"))
         else:
             head.append(Text(""))
     t.add_row(*head, key="levels")
     for lv in levels:
         t.add_row(*rule(), key=f"rule {lv}")
         mine = [l for l in order if ranks[l] == lv]
-        where = "bottom" if lv == levels[0] else "top" if lv == levels[-1] else ""
         for i, a in enumerate(mine):
-            label = Text.assemble((f" {lv}", "bold"), (f" {where}" if i == 0 and where else "", "dim")) if i == 0 else Text("")
-            row = [label, Text(f" {a}")]
+            label = Text(f" level {lv}", style="bold") if i == 0 else Text("")
+            row = [label, Text.assemble((f" {num[a]:>2} ", "dim"), a)]
             for b in columns:
                 if b is None:
                     row.append(Text(" │ ", style=dim))
@@ -758,7 +761,7 @@ class QualityDemo(App):
 
     def _draw_modules(self, text: Static, text2: Static) -> None:
         grid = Grid(f"{len(self.d['modules'])} modules", sort_on=3)  # opens on '>10'
-        for name, width, right in (("module", 26, False), ("layer", 6, False), ("lines", 7, True), ("CC>10", 6, True),
+        for name, width, right in (("module", 26, False), ("layer", 11, False), ("lines", 7, True), ("CC>10", 6, True),
                                    ("CC>20", 6, True), ("CC max", 7, True), ("in", 4, True), ("out", 4, True),
                                    ("I", 5, True), ("up", 4, True), ("cyc", 4, True), ("cov%", 5, True), ("noqa", 5, True)):
             grid.add_column(name, width, right, order="asc" if name == "cov%" else "")
@@ -766,7 +769,7 @@ class QualityDemo(App):
         for m in self.d["modules"]:
             cov = m["coverage"]
             grid.add_row(
-                m["module"][:26], SHORT.get(m["layer"], m["layer"]), f"{m['lines']:,}",
+                m["module"][:26], m["layer"], f"{m['lines']:,}",
                 Text(str(m["over_10"]), style="yellow" if m["over_10"] else "dim"),
                 Text(str(m["over_20"]), style="red" if m["over_20"] else "dim"),
                 Text(str(m["cc_max"]), style="red" if m["cc_max"] > 20 else ""),
