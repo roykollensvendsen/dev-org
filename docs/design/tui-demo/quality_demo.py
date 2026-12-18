@@ -49,6 +49,8 @@ VIEWS = (
     ("trend", "Ratchet & trend"),
 )
 GRADE_COLOUR = {"A": "green", "B": "green", "C": "yellow", "D": "dark_orange", "E": "red"}
+SORT_COLUMN = {"over_10": ">10", "cc_max": "max", "lines": "lines", "fan_in": "in", "fan_out": "out",
+               "upward_imports": "up", "coverage": "cov%", "noqa": "noqa"}
 SORTS = (
     ("over_10", "functions over 10", True),
     ("cc_max", "worst function", True),
@@ -71,6 +73,7 @@ class Grid:
 
     def __init__(self, title: str) -> None:
         self.title, self.columns, self.rows, self.keys = title, [], [], []
+        self.sorted_by: tuple[str, bool] | None = None  # (column label, descending)
 
     def add_column(self, label: str, width: int | None = None, right: bool = False) -> None:
         self.columns.append((label, width, right))
@@ -607,7 +610,11 @@ class QualityDemo(App):
         table = self.query_one("#table", DataTable)
         table.clear(columns=True)
         for label, width, right in grid.columns:
-            table.add_column(Text(label, justify="right" if right else "left"), width=width)
+            head = Text(label, justify="right" if right else "left")
+            if grid.sorted_by and grid.sorted_by[0] == label:
+                head = Text(("▼" if grid.sorted_by[1] else "▲") + label, style="bold #0178d4",
+                            justify="right" if right else "left")
+            table.add_column(head, width=width)
         for row in grid.rows:
             cells = []
             for (_, _, right), cell in zip(grid.columns, row):
@@ -624,7 +631,9 @@ class QualityDemo(App):
 
     def _draw_modules(self, text: Static, text2: Static) -> None:
         field, label, desc = SORTS[self.sort]
-        grid = Grid(f"{len(self.d['modules'])} modules, sorted by {label} (s: next sort)")
+        # The sorted column is marked in its header instead of named in a sentence (owner, 18 Dec).
+        grid = Grid(f"{len(self.d['modules'])} modules")
+        grid.sorted_by = (SORT_COLUMN[field], desc)
         for name, width, right in (("module", 26, False), ("layer", 6, False), ("lines", 7, True), (">10", 4, True),
                                    (">20", 4, True), ("max", 4, True), ("in", 4, True), ("out", 4, True),
                                    ("I", 5, True), ("up", 4, True), ("cyc", 4, True), ("cov%", 5, True), ("noqa", 5, True)):
