@@ -596,12 +596,31 @@ class QualityDemo(App):
         if self.query_one(TabbedContent).active == "quality":
             self.action_view((self.view + step) % len(VIEWS))
 
+    # The cursor lands only on rows that hold data: never on a line between groups or
+    # on the row naming the column groups' levels (owner, 18 Dec). It steps on in the
+    # direction it was moving, and back the other way at either end.
+    def _selectable(self, row: int) -> bool:
+        key = self.row_keys[row] if row < len(self.row_keys) else ""
+        return not (key.startswith("rule ") or key == "levels")
+
+    def _land(self, table: DataTable, row: int, step: int) -> None:
+        last = table.row_count - 1
+        row = max(0, min(last, row))
+        direction = 1 if step > 0 else -1
+        for d in (direction, -direction):
+            r = row
+            while 0 <= r <= last:
+                if self._selectable(r):
+                    table.move_cursor(row=r)
+                    return
+                r += d
+
     # Up/Down and the page keys move the table's rows where there is a table, and
     # scroll the text everywhere else, so no view ever cuts lines off out of reach.
     def action_table_row(self, step: int) -> None:
         table = self.query_one("#table", DataTable)
         if table.display and table.row_count:
-            table.move_cursor(row=max(0, min(table.row_count - 1, table.cursor_row + step)))
+            self._land(table, table.cursor_row + step, step)
         else:
             self.query_one("#scroll").scroll_relative(y=step, animate=False)
 
@@ -611,7 +630,7 @@ class QualityDemo(App):
         table = self.query_one("#table", DataTable)
         if table.display and table.row_count:
             page = max(1, table.scrollable_content_region.height - 1)
-            table.move_cursor(row=max(0, min(table.row_count - 1, table.cursor_row + step * page)))
+            self._land(table, table.cursor_row + step * page, step)
         else:
             box = self.query_one("#scroll")
             box.scroll_relative(y=step * max(1, box.size.height - 2), animate=False)
@@ -619,7 +638,7 @@ class QualityDemo(App):
     def action_table_end(self, last: int) -> None:
         table = self.query_one("#table", DataTable)
         if table.display and table.row_count:
-            table.move_cursor(row=table.row_count - 1 if last else 0)
+            self._land(table, table.row_count - 1 if last else 0, -1 if last else 1)
         else:
             box = self.query_one("#scroll")
             (box.scroll_end if last else box.scroll_home)(animate=False)
@@ -729,6 +748,8 @@ class QualityDemo(App):
                 cells.append(cell)
             table.add_row(*cells)
         self.row_keys = grid.keys
+        if table.row_count:
+            self._land(table, table.cursor_row, 1)
         self.query_one("#text", Static).update("")
         self.query_one("#text2", Static).update(notes if self.explain else "")
 
