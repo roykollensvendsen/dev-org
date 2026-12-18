@@ -51,9 +51,5 @@ def relieve(
     greens = {green for names in behind.values() for green in names}
     first = [dict(s) for s in snapshots if _name(s) in greens]
     middle = [dict(s) for s in snapshots if _name(s) not in greens and _name(s) not in behind]
-    last = [
-        {**s, "needs_human": True, "relief_hold": True}
-        for s in snapshots
-        if _name(s) in behind
-    ]
+    last = [{**s, "needs_human": True, "relief_hold": True} for s in snapshots if _name(s) in behind]
     return first + middle + last, behind
