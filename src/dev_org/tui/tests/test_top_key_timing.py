@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
     from dev_org.tui.top import DevOrgTop
 
-TABS = ("board", "flow", "history", "where", "settings", "now")
+TABS = ("board", "flow", "history", "stats", "where", "settings", "now")
 
 
 def _shown(app: DevOrgTop) -> list[tuple[str, int, tuple[str, ...], tuple[int, ...]]]:
