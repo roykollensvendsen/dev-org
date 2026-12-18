@@ -419,6 +419,16 @@ def attempt_time_for(limits: Limits, durations_s: Sequence[int], *, judged_s: in
     return base
 
 
+def needs_split(durations_s: Sequence[int], budget_s: int) -> bool:
+    """Whether more time already failed, so the issue should be split instead.
+
+    The pattern was seen before the last attempt, so that attempt had more
+    time, and it ran to its time again (issue #1723: issue #1668 ran 1359 s,
+    then 1337 s and 2216 s against 1320 s with twice the time).
+    """
+    return keeps_running_to_time(durations_s[:-1], budget_s) and keeps_running_to_time(durations_s, budget_s)
+
+
 def lanes_line(places: Places | None, running_at_once: int) -> str:
     """Name the lane count and what set it, for the loop's start line and ``dev-org flow``."""
     lanes = lanes_for(places, running_at_once)

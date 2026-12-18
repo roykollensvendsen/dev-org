@@ -439,6 +439,40 @@ def test_the_loop_gives_issue_1586_more_time_after_it_ran_past_1320_s(tmp_path: 
     assert attempt_time.for_issue(base, trace, "GH-1586") == 2 * 1800
 
 
+# -- issue #1723: issue #1668 ran to its time three times, more time no help --
+
+
+def test_the_loop_notices_issue_1668_keeps_running_to_its_time(tmp_path: pathlib.Path) -> None:
+    """Issue #1668's first attempt doubles the time; the third says more time did not help."""
+    trace = tmp_path / "follow.jsonl"
+    base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
+    runs = [
+        ("a-t-GH-1668-f1cc73af6dbc", "2026-12-18T20:44:52+00:00", "2026-12-18T21:07:31+00:00"),
+        ("a-t-GH-1668-c505943fbae6", "2026-12-18T21:21:57+00:00", "2026-12-18T21:44:14+00:00"),
+        ("a-t-GH-1668-944018b19521", "2026-12-18T22:08:36+00:00", "2026-12-18T22:45:32+00:00"),
+    ]
+    lines = _attempt_events(1668, *runs[0], pr=True)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1668) == [1359]
+    assert attempt_time.for_issue(base, trace, "GH-1668") == 2 * 1320
+    assert not limits.needs_split([1359], 1320)
+    for run in runs[1:]:
+        lines += _attempt_events(1668, *run, pr=True)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    durations = flow_diagnosis.issue_durations(read_trace(trace), 1668)
+    assert durations == [1359, 1337, 2216]
+    assert attempt_time.for_issue(base, trace, "GH-1668") == 2 * 1320
+    assert limits.needs_split(durations, 1320)
+
+
+def test_an_issue_that_stops_running_to_its_time_needs_no_split() -> None:
+    """A short attempt after the extra time, or one late attempt alone, is no reason to split."""
+    assert not limits.needs_split([1359, 600], 1320)
+    assert not limits.needs_split([600, 1359], 1320)
+    assert not limits.needs_split([], 1320)
+    assert not limits.needs_split([1359, 1337], 0)
+
+
 # -- issue #1479: lanes idle because each delivery claimed four cores ---------
 
 
