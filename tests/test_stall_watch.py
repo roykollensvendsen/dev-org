@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
 
 from dev_org.commands import needs
 from dev_org.core import merge_pass, stall_watch
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 T0 = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
 
@@ -128,6 +126,58 @@ def test_queue_without_blocker_records_nothing(tmp_path: Path) -> None:
     """Green PRs with nothing in conflict ahead of them are no stall."""
     snaps = [{"number": n, "checks": "SUCCESS", "auto_merge_armed": True} for n in (1, 2)]
     assert _replay([(m, snaps) for m in range(0, 40, 5)], tmp_path / "s.json") == []
+
+
+FIXTURE = Path(__file__).parent / "fixtures" / "stall_red_ready_pr.jsonl"
+
+
+def _fixture_passes() -> list[tuple[int, list[dict[str, object]]]]:
+    lines = FIXTURE.read_text(encoding="utf-8").splitlines()
+    return [(int(row["minute"]), row["snapshots"]) for row in map(json.loads, lines) if row]
+
+
+def _red_stalls(events: list[tuple[str, dict]]) -> list[dict]:
+    return [p for e, p in events if e == "flow.stalled" and p["rule"] == stall_watch.RED_READY_PR]
+
+
+def test_stall_watch_catches_red_ready_pr_replay(tmp_path: Path) -> None:
+    """PR #1573's trace of 18 Dec: one red-ready-pr stall naming the check and its error (issue #1629)."""
+    stalls = _red_stalls(_replay(_fixture_passes(), tmp_path / "s.json"))
+    assert len(stalls) == 1
+    stall = stalls[0]
+    assert stall["subject"] == "PR #1573"
+    assert stall["check"] == "test"
+    assert stall["error"] == (
+        "FAILED tests/test_merge_pass.py::test_hold_names_reason - AssertionError: reason hidden"
+    )
+    limit = stall_watch.RED_READY_PR_LIMIT.total_seconds()
+    assert limit <= int(stall["age_seconds"]) <= limit + 15 * 60
+
+
+def test_stall_watch_ignores_cancelled_and_running_checks(tmp_path: Path) -> None:
+    """A cancelled, queued or running check, or one not required, is never red."""
+    runs = [
+        {"name": "test", "status": "completed", "conclusion": "cancelled"},
+        {"name": "lint", "status": "in_progress", "conclusion": None},
+        {"name": "build", "status": "queued"},
+        {"name": "extra", "status": "completed", "conclusion": "failure", "required": False},
+    ]
+    snaps = [{"number": 1573, "check_runs": runs}]
+    assert stall_watch.red_ready_prs(snaps) == []
+    assert _red_stalls(_replay([(m, snaps) for m in range(0, 200, 10)], tmp_path / "s.json")) == []
+
+
+def test_red_ready_pr_younger_than_limit_gives_no_record(tmp_path: Path) -> None:
+    """The limit is a named setting with a default; a red PR younger than it is no stall."""
+    assert stall_watch.LIMITS[stall_watch.RED_READY_PR] == stall_watch.RED_READY_PR_LIMIT
+    assert timedelta(minutes=30) == stall_watch.RED_READY_PR_LIMIT
+    young = [(m, snaps) for m, snaps in _fixture_passes() if m <= 30]
+    assert _red_stalls(_replay(young, tmp_path / "s.json")) == []
+
+
+def test_red_draft_pr_is_not_a_red_ready_pr() -> None:
+    runs = [{"name": "test", "status": "completed", "conclusion": "failure"}]
+    assert stall_watch.red_ready_prs([{"number": 1, "draft": True, "check_runs": runs}]) == []
 
 
 def test_watch_error_never_stops_the_pass(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]

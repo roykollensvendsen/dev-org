@@ -34,9 +34,16 @@ LANE_ON_CLOSED = "lane-on-closed-issue"
 #: A green, mergeable PR waits behind one that cannot merge (issue #1621):
 #: on 18 Dec PR #1597 waited behind PR #1187, which conflicted with main.
 GREEN_BEHIND_BLOCKER = "green-behind-blocker"
+#: A ready PR whose required check failed stays open (issue #1629): on 18 Dec
+#: PR #1573 sat red for three hours and nothing named the failing check.
+RED_READY_PR = "red-ready-pr"
+
+#: How long a ready PR may keep a failed required check before it is a stall.
+RED_READY_PR_LIMIT = timedelta(minutes=30)
 
 #: How long each time rule may stay broken before it is a stall.
 LIMITS = {
+    RED_READY_PR: RED_READY_PR_LIMIT,
     GREEN_BEHIND_BLOCKER: timedelta(minutes=15),
     GREEN_NOT_ARMED: timedelta(minutes=10),
     RED_NOT_HANDED_BACK: timedelta(minutes=20),
@@ -62,12 +69,14 @@ _RED = {"FAILURE", "FAILED", "RED", "ERROR"}
 
 @dataclass(frozen=True)
 class Broken:
-    """One rule broken now: the rule, the PR or issue, a count for the skip rule, and the PR blocking it."""
+    """One broken rule: its subject, skip count, blocker, and failed check with its error."""
 
     rule: str
     subject: str
     count: int = 0
     blocker: str = ""
+    check: str = ""
+    error: str = ""
 
 
 def _checks(snapshot: Mapping[str, object]) -> str:
@@ -105,13 +114,56 @@ def _blocked_behind(snapshots: Sequence[Mapping[str, object]]) -> list[Broken]:
     return broken
 
 
+_FAILED_RUNS = {"FAILURE", "FAILED", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"}
+
+
+def _first_line(text: object) -> str:
+    """The first non-empty line of an error text, stripped."""
+    return next((line.strip() for line in str(text or "").splitlines() if line.strip()), "")
+
+
+def _run_error(run: Mapping[str, object]) -> str:
+    """The first line of a check run's error, from its own field or its output."""
+    output = run.get("output")
+    parts = [run.get("error"), run.get("summary"), run.get("text")]
+    if isinstance(output, dict):
+        parts += [output.get("summary"), output.get("text"), output.get("title")]
+    return next((line for line in map(_first_line, parts) if line), "")
+
+
+def _failed_required(snapshot: Mapping[str, object]) -> Mapping[str, object] | None:
+    """The first completed, required check run that failed; cancelled or running runs never count."""
+    runs = snapshot.get("check_runs") or snapshot.get("statusCheckRollup") or []
+    for run in runs if isinstance(runs, list) else []:
+        if not isinstance(run, dict) or run.get("required", run.get("isRequired", True)) is False:
+            continue
+        status = str(run.get("status") or "COMPLETED").upper()
+        if status == "COMPLETED" and str(run.get("conclusion") or "").upper() in _FAILED_RUNS:
+            return run
+    return None
+
+
+def red_ready_prs(snapshots: Sequence[Mapping[str, object]]) -> list[Broken]:
+    """Each ready (not draft) PR with a failed required check, naming that check and its error."""
+    broken: list[Broken] = []
+    for snap in snapshots:
+        if snap.get("draft") or snap.get("isDraft"):
+            continue
+        run = _failed_required(snap)
+        if run is not None:
+            pr = f"PR #{snap.get('number') or snap.get('pr')}"
+            name = str(run.get("name") or run.get("context") or "")
+            broken.append(Broken(RED_READY_PR, pr, check=name, error=_run_error(run)))
+    return broken
+
+
 def broken_rules(
     snapshots: Sequence[Mapping[str, object]],
     lanes: Sequence[Mapping[str, object]] = (),
     skips: Mapping[str, int] | None = None,
 ) -> list[Broken]:
     """Every rule broken in this pass's snapshots, lanes and skip counts."""
-    broken: list[Broken] = _blocked_behind(snapshots)
+    broken: list[Broken] = _blocked_behind(snapshots) + red_ready_prs(snapshots)
     for snap in snapshots:
         pr = f"PR #{snap.get('number') or snap.get('pr')}"
         checks, draft = _checks(snap), bool(snap.get("draft") or snap.get("isDraft"))
@@ -163,6 +215,9 @@ def tend(
             }
             if item.blocker:
                 payload["blocked_by"] = item.blocker
+            if item.check:
+                payload["check"] = item.check
+                payload["error"] = item.error
             record("flow.stalled", payload)
     for key in [k for k in memory if k not in seen]:
         entry = memory.pop(key)
