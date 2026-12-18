@@ -29,6 +29,13 @@ _REAL_ENGINES_ENV = "DEVORG_REAL_ENGINES"
 #: `.devorg`) still passes.
 _JUNIT_XML = ".devorg/junit.xml"
 
+#: Compare this branch's contracts with main's; skipped where main is not fetched.
+CONTRACT_GATE = (
+    "if git rev-parse -q --verify origin/main >/dev/null; then "
+    'base=$(mktemp -d) && git archive origin/main src | tar -x -C "$base" && '
+    'git diff --name-only origin/main...HEAD | uv run python scripts/contract_check.py "$base"; fi'
+)
+
 
 def check(args: argparse.Namespace) -> int:
     """Run the repository's fast checks: the same lines CI runs.
@@ -42,6 +49,10 @@ def check(args: argparse.Namespace) -> int:
     del args
     service._install_hooks()
     gates = ["uv run ruff check . && uv run ruff format --check .", "uv run mypy src"]
+    # A contract changed without a raised version, or a raised major a consumer
+    # still names, is refused here as in CI (MOD-R4, issue #1463); the
+    # consumers' contract tests run in the suite below.
+    gates.append(CONTRACT_GATE)
     # When this command runs inside pytest (a documented-command test calls
     # it), running pytest again would recurse into the very test that called
     # us. So the pytest gate is added only outside a test run.
