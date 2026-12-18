@@ -35,6 +35,7 @@ from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
+from textual.screen import ModalScreen
 from textual.widgets import DataTable, Footer, Static, Tab, Tabs, TabbedContent, TabPane
 from textual_plotext import PlotextPlot
 
@@ -499,6 +500,90 @@ def trend_text(d: dict, explain: bool = False) -> object:
     return Group(*parts)
 
 
+# --------------------------------------------------------------------------- the '?' dialog
+
+#: What each column means, by its header. '?' opens a dialog listing the columns of
+#: the view in view, left to right (owner, 18 Dec: notes under the table were missed).
+COLUMN_HELP = {
+    "system / layer / module": "the whole system at the top, its layers under it; Enter on a layer folds its modules out",
+    "complexity": "grade, then the share of functions with CC over 10, and the highest CC of one function",
+    "coupling": "grade, then imports that point up the layers, and modules caught in an import cycle (cyc)",
+    "coverage": "grade, then the share of lines and branches the tests run",
+    "size": "grade, then lines of code, and how many files are over 800 lines (big)",
+    "responsibility": "grade, then the share of the lines in modules that do one job and write it down",
+    "module": "a top-level package or file of the code; inside core and commands, each file or folder",
+    "layer": "the layer the module belongs to",
+    "lines": "lines of code, tests left out",
+    "CC>10": "functions with CC over 10: hard to test",
+    "CC>20": "functions with CC over 20: very hard to test",
+    "CC max": "the highest CC of one function",
+    "in": "how many modules import this one",
+    "out": "how many modules this one imports",
+    "I": "instability, out / (in + out): 0 means others lean on it, 1 means it leans on others",
+    "up": "imports from this module into a higher layer; each breaks the layer rule",
+    "cyc": "● the module is in an import cycle with another module",
+    "cov%": "share of the lines and branches the tests run",
+    "noqa": "places where a complexity rule is switched off by hand",
+    "jobs": "how many jobs the module seems to do: its files grouped by the imports between them;\n"
+            "groups that never use each other are separate jobs; 1 is the aim",
+    "says job": "● the module writes its one job down: a line starting 'Responsibility' in its\n"
+                "folder's AGENTS.md, or a one-file module's opening docstring",
+    "CC": "cyclomatic complexity: the paths through the function, 1 plus one per if, elif,\n"
+          "for, while, except, and/or, case",
+    "function": "the function or method, with its class",
+    "where": "the file and line it starts on",
+    "from \\ to": "the importing layer, with its number; the level it stands on is to its left",
+    "%": "share of the layer's lines and branches the tests run",
+}
+#: The views without a table explain their parts here instead.
+VIEW_HELP = {
+    "layers": [("level n", "a layer's place in the stack, 0 at the bottom; a layer may import only from lower levels"),
+               ("1 … 13", "the columns: the layer with that number in the rows; a count is how many imports go\n"
+                          "from the row's layer into it; green points down the layers, red up; · is the layer itself")],
+    "trend": [("now", "today's value on main"), ("last day", "↓ fell, ↑ rose, = unchanged since the day before"),
+              ("first date", "the value on the first day the history covers"),
+              ("ratchet", "switched-off complexity rules may never rise; it holds while they do not")],
+}
+
+
+def column_rows(view: str, grid: "Grid | None") -> list[tuple[str, str]]:
+    """The labelled rows the dialog shows for the columns of one view, left to right."""
+    rows: list[tuple[str, str]] = []
+    for label, _, _ in (grid.columns if grid else []):
+        name = (label or "").strip()
+        if name in COLUMN_HELP and all(name != r[0] for r in rows):
+            rows.append((name, COLUMN_HELP[name]))
+    return rows + VIEW_HELP.get(view, [])
+
+
+class Explain(ModalScreen):
+    """A dialog that explains the columns of the view in view; Esc, ? or q closes it."""
+
+    DEFAULT_CSS = """
+    Explain { align: center middle; }
+    Explain > VerticalScroll { width: 90%; max-width: 120; height: 85%; border: round #0178d4;
+                               background: $panel; padding: 0 1; }
+    """
+    BINDINGS = [Binding("escape", "dismiss", "close"), Binding("question_mark", "dismiss", "close"),
+                Binding("q", "dismiss", "close")]
+
+    def __init__(self, title: str, body: object) -> None:
+        super().__init__()
+        self.title_text, self.body = title, body
+
+    def compose(self) -> ComposeResult:
+        with VerticalScroll(id="explain"):
+            yield Static(Text(self.title_text, style="bold"))
+            yield Static(self.body)
+            yield Static(Text("↑↓ scroll · Esc or ? closes", style="dim"))
+
+    def on_mount(self) -> None:
+        self.query_one("#explain").focus()
+
+    async def action_dismiss(self, result: object = None) -> None:
+        self.dismiss(result)
+
+
 # --------------------------------------------------------------------------- app
 
 
@@ -569,7 +654,7 @@ class QualityDemo(App):
         self.sort_col: dict[str, int] = {}  # per view, the column chosen with 's'
         self.grid: Grid | None = None
         self.open_layers: frozenset[str] = frozenset()
-        self.explain = False  # legends and the full bottleneck wait behind '?' 
+        self.notes: object = ""  # the view's notes; they wait in the '?' dialog
         self.row_keys: list[str] = []
 
     def compose(self) -> ComposeResult:
@@ -671,8 +756,16 @@ class QualityDemo(App):
             (box.scroll_end if last else box.scroll_home)(animate=False)
 
     def action_explain(self) -> None:
-        self.explain = not self.explain
-        self.draw()
+        """'?' opens a dialog over the view: its columns left to right, then its notes."""
+        key, name = VIEWS[self.view]
+        cols = column_rows(key, self.grid if self.query_one("#table").display else None)
+        parts: list[object] = []
+        if cols:
+            parts += [kv("The columns, left to right", cols), Text("")]
+        if self.notes:
+            parts += [self.notes, Text("")]
+        parts.append(bottleneck(self.d))
+        self.push_screen(Explain(f"{name}: what you see", Group(*parts)))
 
     def action_fold(self) -> None:
         """Enter on a layer in Summary folds its modules out, or back in."""
@@ -702,6 +795,8 @@ class QualityDemo(App):
         self.draw()
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        if isinstance(self.screen, Explain) and action not in ("quit",):
+            return False  # the dialog has the keys: arrows scroll it, Esc closes it
         if action == "sort":
             grid = self.grid
             return bool(grid is not None and grid.sort_on is not None and self.query_one("#table").display)
@@ -721,7 +816,7 @@ class QualityDemo(App):
         box = self.query_one("#scroll")
         under = "plot" in ids or "table" in ids  # under a table or plot, the notes take what they need
         box.styles.height = "auto" if under else "1fr"
-        box.styles.max_height = ("60%" if self.explain else "40%") if under else None
+        box.styles.max_height = "40%" if under else None
         box.scroll_home(animate=False)
 
     def draw(self) -> None:
@@ -735,8 +830,7 @@ class QualityDemo(App):
         if not self.query_one("#table").display:
             self.grid = None
         self.refresh_bindings()
-        self.query_one("#why", Static).update(
-            Group(Text(""), bottleneck(self.d), Text("? hides this", style="dim")) if self.explain else bottleneck_line(self.d))
+        self.query_one("#why", Static).update(bottleneck_line(self.d))
 
     def fill(self, grid: Grid, notes: object = "") -> None:
         """Draw a view's table the one way every table view is drawn, with its notes below."""
@@ -778,7 +872,8 @@ class QualityDemo(App):
         if table.row_count:
             self._land(table, table.cursor_row, 1)
         self.query_one("#text", Static).update("")
-        self.query_one("#text2", Static).update(notes if self.explain else "")
+        self.notes = notes
+        self.query_one("#text2", Static).update("")
 
     def _draw_summary(self, text: Static, text2: Static) -> None:
         self.fill(summary(self.d, self.open_layers), summary_legend())
@@ -807,7 +902,7 @@ class QualityDemo(App):
                 Text(str(m["parts"]), style="bold red" if m["parts"] > 1 else "dim"),
                 Text("●", style="green") if m["stated"] else Text("–", style="yellow"),
             )
-        self.fill(grid, " [dim]in/out: modules it is used by / uses; I = out/(in+out); up: imports up the layers; jobs: how many jobs the module seems to do (1 is the aim); says job: ● it writes its job down[/dim]")
+        self.fill(grid)  # the '?' dialog explains every column
 
     def _draw_complexity(self, text: Static, text2: Static) -> None:
         self.fill(complexity(self.d), complexity_spread(self.d))
@@ -818,6 +913,7 @@ class QualityDemo(App):
     def _draw_coverage(self, text: Static, text2: Static) -> None:
         grid = coverage(self.d)
         if isinstance(grid, str):
+            self.notes = ""
             self.show("text")
             text.update(grid)
             return
@@ -826,6 +922,8 @@ class QualityDemo(App):
     def _draw_trend(self, text: Static, text2: Static) -> None:
         self.show("plot", "text2")
         text.update("")
+        self.notes = Text(f"Coverage: one point only, today ({pct(self.d['system']['coverage'])}); "
+                          "it was never measured before.", style="dim")
         h = self.d["history"]
         plot = self.query_one("#plot", PlotextPlot)
         plt = plot.plt
@@ -839,7 +937,7 @@ class QualityDemo(App):
             plt.ylim(0, max(max(p["over_10"], p["noqa"]) for p in h) * 1.15)
             plt.title(f"Last {len(h)} days on main, one commit per day (its last)")
         plot.refresh()
-        text2.update(trend_text(self.d, self.explain))
+        text2.update(trend_text(self.d))
 
 
 if __name__ == "__main__":
