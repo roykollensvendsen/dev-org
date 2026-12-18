@@ -155,15 +155,6 @@ from dev_org.state import PostgresOperationJournal, forms, generations
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
-from dev_org.steer import (
-    _can_steer,
-    _in_task_scope,
-    _operator_scope,
-    _record_steer_evidence,
-    _session_caller_scope,
-    _session_id_for_attempt,
-    _session_record_for_task,
-)
 
 if TYPE_CHECKING:
     import argparse
@@ -4599,16 +4590,9 @@ __all__ = [
     "UnknownRoleError",
     "WorkView",
     "_TraceTail",
-    "_can_steer",
     "_durable_events",
-    "_in_task_scope",
     "_load_trace",
-    "_operator_scope",
     "_read_trace_records",
-    "_record_steer_evidence",
-    "_session_caller_scope",
-    "_session_id_for_attempt",
-    "_session_record_for_task",
     "board_stamp",
     "eligible",
     "hub_credentialed",
