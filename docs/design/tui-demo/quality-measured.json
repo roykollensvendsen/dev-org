@@ -8,7 +8,7 @@
   "modules": "a top-level package or file of src/dev_org; inside core and commands, each file or folder",
   "layers": "rank order state/support 0, policy/core-common 1, agents/gateway/machines 2, core 3, service 4, commands/tui/voice/api 5; an import to a higher rank is upward",
   "coverage": "coverage.py line+branch over tests/ and src/dev_org/tui/tests",
-  "grades": "complexity: share of functions over 10 (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); overall: mean of the letters, a half rounded toward worse"
+  "grades": "complexity: share of functions over 10 (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); responsibility: extra jobs, the jobs modules do beyond one each (A 0,B<=2,C<=5,D<=10,E); shown, not graded: function body over 20 lines and over 3 arguments, flag arguments (Clean Code ch. 3); abstractness A, distance D=|A+I-1| and stable-dependency breaks (Clean Architecture ch. 14); overall: mean of the letters, a half rounded toward worse"
  },
  "system": {
   "files": 387,
@@ -48,7 +48,32 @@
   "file_cycles_top_level": [],
   "upward_imports": 45,
   "upward_edges": 26,
+  "one_job": 226,
+  "one_job_share": 51.6,
+  "extra_jobs": 53,
+  "modules_with_extra": 17,
+  "many_parts": 9,
+  "stated": 229,
   "enforced_rule_breaks": [],
+  "functions_over_20_lines": 504,
+  "many_args": 433,
+  "flag_args": 208,
+  "sdp_breaks": 35,
+  "zone_of_pain": [
+   "commands.help",
+   "core.board",
+   "core.ci_handback",
+   "core.lifecycle",
+   "core.limits",
+   "core.log",
+   "core.review_retry",
+   "core.tmux_sessions",
+   "core.work_view",
+   "policy",
+   "profile",
+   "state"
+  ],
+  "mean_distance": 0.53,
   "grades": {
    "complexity": "C",
    "coupling": "E",
@@ -57,15 +82,9 @@
    "responsibility": "E"
   },
   "grade": "D",
-  "one_job": 226,
-  "many_parts": 9,
-  "stated": 229,
-  "one_job_share": 51.6,
   "many_reasons": 11,
   "mixed": 61,
-  "split_files": 4,
-  "extra_jobs": 53,
-  "modules_with_extra": 17
+  "split_files": 4
  },
  "layers": [
   {
@@ -95,14 +114,14 @@
    },
    "grade": "B",
    "one_job": 0,
+   "one_job_share": 0.0,
+   "extra_jobs": 5,
+   "modules_with_extra": 1,
    "many_parts": 1,
    "stated": 0,
-   "one_job_share": 0.0,
    "many_reasons": 1,
    "mixed": 0,
-   "split_files": 0,
-   "extra_jobs": 5,
-   "modules_with_extra": 1
+   "split_files": 0
   },
   {
    "layer": "support",
@@ -131,14 +150,14 @@
    },
    "grade": "B",
    "one_job": 9,
+   "one_job_share": 76.7,
+   "extra_jobs": 0,
+   "modules_with_extra": 0,
    "many_parts": 0,
    "stated": 9,
-   "one_job_share": 76.7,
    "many_reasons": 0,
    "mixed": 2,
-   "split_files": 0,
-   "extra_jobs": 0,
-   "modules_with_extra": 0
+   "split_files": 0
   },
   {
    "layer": "core-common",
@@ -167,14 +186,14 @@
    },
    "grade": "B",
    "one_job": 8,
+   "one_job_share": 100.0,
+   "extra_jobs": 0,
+   "modules_with_extra": 0,
    "many_parts": 0,
    "stated": 8,
-   "one_job_share": 100.0,
    "many_reasons": 0,
    "mixed": 4,
-   "split_files": 0,
-   "extra_jobs": 0,
-   "modules_with_extra": 0
+   "split_files": 0
   },
   {
    "layer": "policy",
@@ -203,14 +222,14 @@
    },
    "grade": "B",
    "one_job": 0,
+   "one_job_share": 0.0,
+   "extra_jobs": 1,
+   "modules_with_extra": 1,
    "many_parts": 1,
    "stated": 0,
-   "one_job_share": 0.0,
    "many_reasons": 1,
    "mixed": 0,
-   "split_files": 0,
-   "extra_jobs": 1,
-   "modules_with_extra": 1
+   "split_files": 0
   },
   {
    "layer": "agents",
@@ -239,14 +258,14 @@
    },
    "grade": "C",
    "one_job": 0,
+   "one_job_share": 0.0,
+   "extra_jobs": 7,
+   "modules_with_extra": 1,
    "many_parts": 1,
    "stated": 0,
-   "one_job_share": 0.0,
    "many_reasons": 1,
    "mixed": 0,
-   "split_files": 0,
-   "extra_jobs": 7,
-   "modules_with_extra": 1
+   "split_files": 0
   },
   {
    "layer": "gateway",
@@ -275,14 +294,14 @@
    },
    "grade": "D",
    "one_job": 0,
+   "one_job_share": 0.0,
+   "extra_jobs": 7,
+   "modules_with_extra": 1,
    "many_parts": 1,
    "stated": 0,
-   "one_job_share": 0.0,
    "many_reasons": 1,
    "mixed": 0,
-   "split_files": 0,
-   "extra_jobs": 7,
-   "modules_with_extra": 1
+   "split_files": 0
   },
   {
    "layer": "machines",
@@ -311,14 +330,14 @@
    },
    "grade": "B",
    "one_job": 0,
+   "one_job_share": 0.0,
+   "extra_jobs": 7,
+   "modules_with_extra": 2,
    "many_parts": 2,
    "stated": 0,
-   "one_job_share": 0.0,
    "many_reasons": 2,
    "mixed": 0,
-   "split_files": 0,
-   "extra_jobs": 7,
-   "modules_with_extra": 2
+   "split_files": 0
   },
   {
    "layer": "core",
@@ -347,14 +366,14 @@
    },
    "grade": "C",
    "one_job": 136,
+   "one_job_share": 72.7,
+   "extra_jobs": 9,
+   "modules_with_extra": 5,
    "many_parts": 1,
    "stated": 138,
-   "one_job_share": 72.7,
    "many_reasons": 2,
    "mixed": 43,
-   "split_files": 3,
-   "extra_jobs": 9,
-   "modules_with_extra": 5
+   "split_files": 3
   },
   {
    "layer": "service",
@@ -383,14 +402,14 @@
    },
    "grade": "D",
    "one_job": 1,
+   "one_job_share": 3.3,
+   "extra_jobs": 8,
+   "modules_with_extra": 2,
    "many_parts": 1,
    "stated": 2,
-   "one_job_share": 3.3,
    "many_reasons": 0,
    "mixed": 1,
-   "split_files": 1,
-   "extra_jobs": 8,
-   "modules_with_extra": 2
+   "split_files": 1
   },
   {
    "layer": "api",
@@ -419,14 +438,14 @@
    },
    "grade": "A",
    "one_job": 0,
+   "one_job_share": 0.0,
+   "extra_jobs": 2,
+   "modules_with_extra": 2,
    "many_parts": 1,
    "stated": 0,
-   "one_job_share": 0.0,
    "many_reasons": 1,
    "mixed": 0,
-   "split_files": 0,
-   "extra_jobs": 2,
-   "modules_with_extra": 2
+   "split_files": 0
   },
   {
    "layer": "commands",
@@ -455,14 +474,14 @@
    },
    "grade": "B",
    "one_job": 72,
+   "one_job_share": 100.0,
+   "extra_jobs": 0,
+   "modules_with_extra": 0,
    "many_parts": 0,
    "stated": 72,
-   "one_job_share": 100.0,
    "many_reasons": 0,
    "mixed": 11,
-   "split_files": 0,
-   "extra_jobs": 0,
-   "modules_with_extra": 0
+   "split_files": 0
   },
   {
    "layer": "tui",
@@ -491,14 +510,14 @@
    },
    "grade": "B",
    "one_job": 0,
+   "one_job_share": 0.0,
+   "extra_jobs": 6,
+   "modules_with_extra": 1,
    "many_parts": 0,
    "stated": 0,
-   "one_job_share": 0.0,
    "many_reasons": 1,
    "mixed": 0,
-   "split_files": 0,
-   "extra_jobs": 6,
-   "modules_with_extra": 1
+   "split_files": 0
   },
   {
    "layer": "voice",
@@ -527,14 +546,14 @@
    },
    "grade": "C",
    "one_job": 0,
+   "one_job_share": 0.0,
+   "extra_jobs": 1,
+   "modules_with_extra": 1,
    "many_parts": 0,
    "stated": 0,
-   "one_job_share": 0.0,
    "many_reasons": 1,
    "mixed": 0,
-   "split_files": 0,
-   "extra_jobs": 1,
-   "modules_with_extra": 1
+   "split_files": 0
   }
  ],
  "modules": [
@@ -572,7 +591,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": null,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "_version",
@@ -596,7 +624,11 @@
    "coverage": null,
    "parts": 1,
    "stated": false,
-   "part_files": [],
+   "part_files": [
+    [
+     "_version"
+    ]
+   ],
    "sentence": "",
    "mixed_words": [],
    "reasons": 0,
@@ -604,7 +636,16 @@
    "changes": 0,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "agents",
@@ -717,7 +758,16 @@
      ]
     }
    ],
-   "extra_jobs": 7
+   "extra_jobs": 7,
+   "functions_over_20_lines": 27,
+   "many_args": 36,
+   "flag_args": 9,
+   "classes": 38,
+   "abstract_classes": 5,
+   "abstractness": 0.13,
+   "distance": 0.49,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "cli",
@@ -757,7 +807,16 @@
    "changes": 99,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 2,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "cli_shell",
@@ -797,7 +856,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 4,
+   "flag_args": 3,
+   "classes": 4,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.96,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "cli_view",
@@ -837,7 +905,16 @@
    "changes": 3,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 4,
+   "flag_args": 10,
+   "classes": 4,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.__init__",
@@ -875,7 +952,16 @@
    "changes": 0,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": null,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.answer",
@@ -915,7 +1001,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.2,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.api",
@@ -951,7 +1046,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.17,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.approve",
@@ -991,7 +1095,16 @@
    "changes": 5,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.14,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.attach",
@@ -1027,7 +1140,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.audit",
@@ -1069,7 +1191,16 @@
    "changes": 3,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 5,
+   "many_args": 1,
+   "flag_args": 1,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.12,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.backup",
@@ -1109,7 +1240,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.2,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.check",
@@ -1149,7 +1289,16 @@
    "changes": 9,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.25,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.commands",
@@ -1185,7 +1334,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.compare",
@@ -1221,7 +1379,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 2,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.completion",
@@ -1257,7 +1424,16 @@
    "changes": 0,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.cooperate",
@@ -1293,7 +1469,16 @@
    "changes": 0,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.deliver",
@@ -1333,7 +1518,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.deploy",
@@ -1373,7 +1567,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.diagnose",
@@ -1413,7 +1616,16 @@
    "changes": 3,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.25,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.doctor",
@@ -1453,7 +1665,16 @@
    "changes": 15,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 4,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.07,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.evidence_split",
@@ -1493,7 +1714,16 @@
    "changes": 3,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.17,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.flow",
@@ -1533,7 +1763,16 @@
    "changes": 7,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 2,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.09,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.flow_hourly",
@@ -1573,7 +1812,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.17,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.flow_lessons",
@@ -1613,7 +1861,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.11,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.follow",
@@ -1653,7 +1910,16 @@
    "changes": 7,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.18,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.graph",
@@ -1693,7 +1959,16 @@
    "changes": 3,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 2,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.14,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.graph_detail",
@@ -1729,7 +2004,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.health",
@@ -1789,7 +2073,16 @@
      ]
     }
    ],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 10,
+   "many_args": 4,
+   "flag_args": 9,
+   "classes": 7,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.25,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.help",
@@ -1829,7 +2122,16 @@
    "changes": 13,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": true
   },
   {
    "module": "commands.inbox",
@@ -1865,7 +2167,16 @@
    "changes": 0,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.init",
@@ -1905,7 +2216,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.interrupt",
@@ -1945,7 +2265,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.issue_check",
@@ -1981,7 +2310,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 2,
+   "many_args": 0,
+   "flag_args": 4,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.17,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.iteration",
@@ -2017,7 +2355,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.11,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.knowledge",
@@ -2053,7 +2400,16 @@
    "changes": 0,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.log",
@@ -2095,7 +2451,16 @@
    "changes": 6,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 4,
+   "many_args": 3,
+   "flag_args": 4,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.56,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "commands.login",
@@ -2131,7 +2496,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.25,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.loop_drain",
@@ -2167,7 +2541,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.merge",
@@ -2207,7 +2590,16 @@
    "changes": 7,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 4,
+   "many_args": 0,
+   "flag_args": 1,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.1,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.message",
@@ -2243,7 +2635,16 @@
    "changes": 0,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.model",
@@ -2279,7 +2680,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.modules",
@@ -2317,7 +2727,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.needs",
@@ -2357,7 +2776,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.2,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.next",
@@ -2399,7 +2827,16 @@
    "changes": 5,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 1,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.14,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.node",
@@ -2437,7 +2874,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.places",
@@ -2479,7 +2925,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.ready_check",
@@ -2519,7 +2974,16 @@
    "changes": 12,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 3,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.23,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.reconstruct",
@@ -2559,7 +3023,16 @@
    "changes": 6,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.17,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.restart",
@@ -2595,7 +3068,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.roles",
@@ -2631,7 +3113,16 @@
    "changes": 0,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.sandbox",
@@ -2669,7 +3160,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.scenario",
@@ -2709,7 +3209,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.25,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "commands.scenario_run",
@@ -2745,7 +3254,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.2,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.send",
@@ -2781,7 +3299,16 @@
    "changes": 0,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.session",
@@ -2817,7 +3344,16 @@
    "changes": 0,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.sessions",
@@ -2857,7 +3393,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.2,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.show",
@@ -2917,7 +3462,16 @@
      ]
     }
    ],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 6,
+   "many_args": 6,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.13,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.start",
@@ -2957,7 +3511,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.stats",
@@ -2997,7 +3560,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.12,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.status",
@@ -3057,7 +3629,16 @@
      ]
     }
    ],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 6,
+   "many_args": 7,
+   "flag_args": 6,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.44,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "commands.steer",
@@ -3093,7 +3674,16 @@
    "changes": 0,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.stop",
@@ -3133,7 +3723,16 @@
    "changes": 3,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.25,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.stop_continuation",
@@ -3169,7 +3768,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.25,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.thread",
@@ -3205,7 +3813,16 @@
    "changes": 0,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.tmux",
@@ -3245,7 +3862,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.2,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.top",
@@ -3285,7 +3911,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "commands.transcript",
@@ -3323,7 +3958,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 1,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.2,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "commands.update",
@@ -3359,7 +4003,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.upgrade",
@@ -3399,7 +4052,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.who",
@@ -3435,7 +4097,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.14,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.work",
@@ -3477,7 +4148,16 @@
    "changes": 43,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 3,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.04,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "commands.workload",
@@ -3519,7 +4199,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "completion",
@@ -3559,7 +4248,16 @@
    "changes": 64,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 2,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.67,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.__init__",
@@ -3601,7 +4299,16 @@
    "changes": 35,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.aborted_work",
@@ -3637,7 +4344,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.activation",
@@ -3675,7 +4391,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 4,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.actual_files",
@@ -3711,7 +4436,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 1,
+   "abstractness": 1.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.attempt_claim",
@@ -3747,7 +4481,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.attempt_count",
@@ -3787,7 +4530,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 1,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.6,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.audit",
@@ -3827,7 +4579,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 4,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 5,
+   "abstract_classes": 2,
+   "abstractness": 0.4,
+   "distance": 0.07,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.backlog_groom",
@@ -3867,7 +4628,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 1,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.75,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.blind_judge",
@@ -3903,7 +4673,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.blind_questions",
@@ -3941,7 +4720,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.blind_test",
@@ -3979,7 +4767,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 2,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 5,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.board",
@@ -4019,7 +4816,16 @@
    "changes": 24,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 3,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.82,
+   "sdp_breaks": 2,
+   "in_pain": true
   },
   {
    "module": "core.board_loop",
@@ -4081,7 +4887,16 @@
      ]
     }
    ],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 13,
+   "many_args": 3,
+   "flag_args": 1,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.17,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.board_review",
@@ -4117,7 +4932,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 3,
+   "flag_args": 1,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.board_states",
@@ -4157,7 +4981,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 5,
+   "many_args": 2,
+   "flag_args": 1,
+   "classes": 9,
+   "abstract_classes": 1,
+   "abstractness": 0.11,
+   "distance": 0.89,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.branches",
@@ -4199,7 +5032,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.budget",
@@ -4237,7 +5079,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 1,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": null,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.build",
@@ -4273,7 +5124,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 1,
+   "abstractness": 0.33,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.builder_test",
@@ -4309,7 +5169,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 1,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.candidate",
@@ -4345,7 +5214,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.carry_over",
@@ -4381,7 +5259,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.change_frame",
@@ -4419,7 +5306,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 5,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.checks_handback",
@@ -4455,7 +5351,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.ci_budget",
@@ -4491,7 +5396,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 2,
+   "flag_args": 1,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.4,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.ci_handback",
@@ -4531,7 +5445,16 @@
    "changes": 6,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 2,
+   "flag_args": 1,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.83,
+   "sdp_breaks": 1,
+   "in_pain": true
   },
   {
    "module": "core.ci_hold",
@@ -4567,7 +5490,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.25,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.ci_rerun",
@@ -4603,7 +5535,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.ci_waiting",
@@ -4645,7 +5586,16 @@
    "changes": 3,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 4,
+   "many_args": 3,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 2,
+   "abstractness": 0.67,
+   "distance": 0.17,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.comm",
@@ -4683,7 +5633,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 3,
+   "many_args": 2,
+   "flag_args": 1,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.4,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.comments",
@@ -4749,7 +5708,16 @@
      ]
     }
    ],
-   "extra_jobs": 1
+   "extra_jobs": 1,
+   "functions_over_20_lines": 4,
+   "many_args": 13,
+   "flag_args": 5,
+   "classes": 4,
+   "abstract_classes": 2,
+   "abstractness": 0.5,
+   "distance": 0.07,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.conflict_end",
@@ -4785,7 +5753,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 1,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.conflict_release",
@@ -4821,7 +5798,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.conflict_resolve",
@@ -4861,7 +5847,16 @@
    "changes": 3,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.contract_talk",
@@ -4901,7 +5896,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 6,
+   "flag_args": 0,
+   "classes": 4,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.dead_draft",
@@ -4937,7 +5941,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 1,
+   "abstractness": 1.0,
+   "distance": 0.67,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.decisions_carried",
@@ -4977,7 +5990,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.defects",
@@ -5017,7 +6039,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 5,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.delivery",
@@ -5139,7 +6170,16 @@
      ]
     }
    ],
-   "extra_jobs": 5
+   "extra_jobs": 5,
+   "functions_over_20_lines": 38,
+   "many_args": 34,
+   "flag_args": 11,
+   "classes": 24,
+   "abstract_classes": 11,
+   "abstractness": 0.46,
+   "distance": 0.23,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "core.delivery_hooks",
@@ -5175,7 +6215,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 2,
+   "abstractness": 1.0,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.dependency_graph",
@@ -5217,7 +6266,16 @@
    "changes": 3,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.8,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.doc_criteria",
@@ -5257,7 +6315,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 2,
+   "flag_args": 2,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.draft_body",
@@ -5299,7 +6366,16 @@
    "changes": 5,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 2,
+   "flag_args": 1,
+   "classes": 1,
+   "abstract_classes": 1,
+   "abstractness": 1.0,
+   "distance": 0.8,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.draft_end",
@@ -5335,7 +6411,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 1,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.75,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "core.draft_promote",
@@ -5371,7 +6456,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 1,
+   "abstractness": 1.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.draft_retry",
@@ -5411,7 +6505,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 3,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 1,
+   "abstractness": 1.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.engine_error",
@@ -5447,7 +6550,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 1,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.epic",
@@ -5483,7 +6595,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 2,
+   "many_args": 3,
+   "flag_args": 2,
+   "classes": 2,
+   "abstract_classes": 1,
+   "abstractness": 0.5,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.epic_bootstrap",
@@ -5519,7 +6640,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 1,
+   "abstractness": 0.33,
+   "distance": 0.67,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.escalation",
@@ -5559,7 +6689,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 3,
+   "flag_args": 3,
+   "classes": 7,
+   "abstract_classes": 1,
+   "abstractness": 0.14,
+   "distance": 0.86,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.evaluation",
@@ -5597,7 +6736,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 5,
+   "abstract_classes": 1,
+   "abstractness": 0.2,
+   "distance": 0.05,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.extensions",
@@ -5639,7 +6787,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.fetch_retry",
@@ -5679,7 +6836,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.flow",
@@ -5719,7 +6885,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 5,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.flow_diagnosis",
@@ -5759,7 +6934,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 3,
+   "many_args": 3,
+   "flag_args": 0,
+   "classes": 4,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.75,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.flow_hourly",
@@ -5801,7 +6985,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.flow_rate",
@@ -5841,7 +7034,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.flow_response",
@@ -5881,7 +7083,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 3,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 1,
+   "abstractness": 0.33,
+   "distance": 0.07,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.generation_switch",
@@ -5917,7 +7128,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.handover",
@@ -5957,7 +7177,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.held_out",
@@ -5993,7 +7222,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": null,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.hub_checks",
@@ -6031,7 +7269,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.hub_upgrade",
@@ -6067,7 +7314,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 4,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.issue_diagnosis",
@@ -6103,7 +7359,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 2,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 1,
+   "abstractness": 0.33,
+   "distance": 0.08,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.iteration",
@@ -6141,7 +7406,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": null,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.iteration_close",
@@ -6179,7 +7453,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 3,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 7,
+   "abstract_classes": 1,
+   "abstractness": 0.14,
+   "distance": 0.19,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.iteration_report",
@@ -6215,7 +7498,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.junit_results",
@@ -6255,7 +7547,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.keep",
@@ -6295,7 +7596,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.labels",
@@ -6337,7 +7647,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.lead_session",
@@ -6375,7 +7694,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 5,
+   "abstract_classes": 1,
+   "abstractness": 0.2,
+   "distance": 0.8,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.left_out",
@@ -6411,7 +7739,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": null,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.lifecycle",
@@ -6451,7 +7788,16 @@
    "changes": 8,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 4,
+   "many_args": 4,
+   "flag_args": 6,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.71,
+   "sdp_breaks": 0,
+   "in_pain": true
   },
   {
    "module": "core.limits",
@@ -6493,7 +7839,16 @@
    "changes": 5,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 6,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": true
   },
   {
    "module": "core.live_sessions",
@@ -6529,7 +7884,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.log",
@@ -6575,7 +7939,16 @@
    "changes": 7,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 1
+   "extra_jobs": 1,
+   "functions_over_20_lines": 16,
+   "many_args": 9,
+   "flag_args": 1,
+   "classes": 9,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.86,
+   "sdp_breaks": 0,
+   "in_pain": true
   },
   {
    "module": "core.log_catalogue",
@@ -6615,7 +7988,16 @@
    "changes": 5,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.log_copy",
@@ -6651,7 +8033,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.67,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.log_view",
@@ -6711,7 +8102,16 @@
      ]
     }
    ],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 3,
+   "many_args": 7,
+   "flag_args": 13,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.75,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.loop_cycle",
@@ -6751,7 +8151,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 3,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.loop_handover",
@@ -6789,7 +8198,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.loop_lock",
@@ -6831,7 +8249,16 @@
    "changes": 3,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 3,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.67,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.main_watch",
@@ -6873,7 +8300,16 @@
    "changes": 3,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 2,
+   "classes": 5,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.main_watch_step",
@@ -6913,7 +8349,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 1,
+   "abstractness": 0.5,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.maintainers",
@@ -6951,7 +8396,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.manifest",
@@ -6989,7 +8443,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 2,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 5,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.merge",
@@ -7049,7 +8512,16 @@
      ]
     }
    ],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 10,
+   "many_args": 5,
+   "flag_args": 1,
+   "classes": 11,
+   "abstract_classes": 2,
+   "abstractness": 0.18,
+   "distance": 0.09,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "core.merge_pass",
@@ -7089,7 +8561,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 3,
+   "many_args": 4,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.75,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.merge_service",
@@ -7129,7 +8610,16 @@
    "changes": 5,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 3,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.25,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.message_channel",
@@ -7171,7 +8661,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 4,
+   "many_args": 7,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 1,
+   "abstractness": 0.5,
+   "distance": 0.17,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.model_failures",
@@ -7209,7 +8708,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.module_experts",
@@ -7247,7 +8755,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 1,
+   "abstractness": 0.33,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.module_learning",
@@ -7287,7 +8804,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 2,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": null,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.module_scope",
@@ -7327,7 +8853,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.6,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.node_lease",
@@ -7365,7 +8900,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.node_status",
@@ -7403,7 +8947,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.nodes",
@@ -7441,7 +8994,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.parallel",
@@ -7477,7 +9039,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 4,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.partial_end",
@@ -7513,7 +9084,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 3,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": null,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.pr_risk",
@@ -7549,7 +9129,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.6,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "core.processes",
@@ -7587,7 +9176,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.67,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "core.proposals",
@@ -7625,7 +9223,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 4,
+   "flag_args": 1,
+   "classes": 4,
+   "abstract_classes": 1,
+   "abstractness": 0.25,
+   "distance": 0.75,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.protected_paths",
@@ -7665,7 +9272,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 1,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.pull_request",
@@ -7701,7 +9317,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 3,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.queue_insight",
@@ -7737,7 +9362,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.ready_on_ci",
@@ -7777,7 +9411,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 1,
+   "classes": 3,
+   "abstract_classes": 2,
+   "abstractness": 0.67,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.ready_on_ci_round",
@@ -7817,7 +9460,16 @@
    "changes": 7,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 2,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.44,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.ready_pr_guard",
@@ -7857,7 +9509,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 1,
+   "abstractness": 1.0,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.rebase_handback",
@@ -7893,7 +9554,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.reconcile",
@@ -7929,7 +9599,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 1,
+   "classes": 3,
+   "abstract_classes": 1,
+   "abstractness": 0.33,
+   "distance": 0.67,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.record",
@@ -7971,7 +9650,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 3,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.red_pr_sweep",
@@ -8011,7 +9699,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.6,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "core.refactor_evidence",
@@ -8047,7 +9744,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.released_split",
@@ -8083,7 +9789,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 1,
+   "abstractness": 1.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.report",
@@ -8141,7 +9856,16 @@
      ]
     }
    ],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 5,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 18,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.4,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.report_text",
@@ -8179,7 +9903,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 3,
+   "many_args": 2,
+   "flag_args": 3,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.75,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "core.restart_handoff",
@@ -8221,7 +9954,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.67,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.retry_failures",
@@ -8261,7 +10003,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.4,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.review_facts",
@@ -8297,7 +10048,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.review_retry",
@@ -8337,7 +10097,16 @@
    "changes": 5,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 3,
+   "flag_args": 2,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.8,
+   "sdp_breaks": 0,
+   "in_pain": true
   },
   {
    "module": "core.risk",
@@ -8375,7 +10144,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 1,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.67,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.runner",
@@ -8411,7 +10189,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.scenario",
@@ -8449,7 +10236,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 5,
+   "abstract_classes": 1,
+   "abstractness": 0.2,
+   "distance": 0.8,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.scenario_run",
@@ -8487,7 +10283,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 4,
+   "abstract_classes": 2,
+   "abstractness": 0.5,
+   "distance": 0.17,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.scheduler",
@@ -8523,7 +10328,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.scorecard",
@@ -8559,7 +10373,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.session_registry",
@@ -8595,7 +10418,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.show",
@@ -8631,7 +10463,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 2,
+   "flag_args": 2,
+   "classes": 2,
+   "abstract_classes": 1,
+   "abstractness": 0.5,
+   "distance": 0.17,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.slice_merge",
@@ -8667,7 +10508,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.slice_parser",
@@ -8709,7 +10559,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 3,
+   "many_args": 2,
+   "flag_args": 1,
+   "classes": 4,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.slicing",
@@ -8747,7 +10606,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 2,
+   "flag_args": 2,
+   "classes": 4,
+   "abstract_classes": 1,
+   "abstractness": 0.25,
+   "distance": 0.25,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.snapshot",
@@ -8785,7 +10653,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 1,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.spec_surface",
@@ -8825,7 +10702,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": null,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.split",
@@ -8870,7 +10756,16 @@
    "changes": 7,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 1
+   "extra_jobs": 1,
+   "functions_over_20_lines": 10,
+   "many_args": 17,
+   "flag_args": 1,
+   "classes": 8,
+   "abstract_classes": 1,
+   "abstractness": 0.12,
+   "distance": 0.43,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.split_evidence",
@@ -8910,7 +10805,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 3,
+   "many_args": 3,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.2,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.stale_review",
@@ -8946,7 +10850,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.67,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.startup",
@@ -8982,7 +10895,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 2,
+   "classes": 4,
+   "abstract_classes": 1,
+   "abstractness": 0.25,
+   "distance": 0.75,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.step_ins",
@@ -9018,7 +10940,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.task_set",
@@ -9054,7 +10985,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 2,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 4,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.test_planner",
@@ -9092,7 +11032,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 6,
+   "abstract_classes": 1,
+   "abstractness": 0.17,
+   "distance": 0.83,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.tmux_ending",
@@ -9128,7 +11077,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.tmux_sessions",
@@ -9168,7 +11126,16 @@
    "changes": 14,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 4,
+   "many_args": 3,
+   "flag_args": 1,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.86,
+   "sdp_breaks": 1,
+   "in_pain": true
   },
   {
    "module": "core.tmux_views",
@@ -9241,7 +11208,16 @@
      ]
     }
    ],
-   "extra_jobs": 1
+   "extra_jobs": 1,
+   "functions_over_20_lines": 8,
+   "many_args": 17,
+   "flag_args": 19,
+   "classes": 6,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.tolerance",
@@ -9277,7 +11253,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.unpicked_reason",
@@ -9313,7 +11298,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 1,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.verdicts",
@@ -9353,7 +11347,16 @@
    "changes": 3,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 1,
+   "classes": 4,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.version",
@@ -9391,7 +11394,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": null,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.work_view",
@@ -9433,7 +11445,16 @@
    "changes": 7,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 3,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": true
   },
   {
    "module": "core.workspace_prepare",
@@ -9469,7 +11490,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "core.workspace_prune",
@@ -9505,7 +11535,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "follow",
@@ -9549,7 +11588,16 @@
    "changes": 6,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 2
+   "extra_jobs": 2,
+   "functions_over_20_lines": 13,
+   "many_args": 3,
+   "flag_args": 5,
+   "classes": 4,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.47,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "gateway",
@@ -9670,7 +11718,16 @@
      ]
     }
    ],
-   "extra_jobs": 7
+   "extra_jobs": 7,
+   "functions_over_20_lines": 23,
+   "many_args": 23,
+   "flag_args": 5,
+   "classes": 52,
+   "abstract_classes": 14,
+   "abstractness": 0.27,
+   "distance": 0.25,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "gh_auth",
@@ -9710,7 +11767,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.78,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "hub_facts",
@@ -9752,7 +11818,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 1,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.5,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "hub_init",
@@ -9788,7 +11863,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "hub_log",
@@ -9824,7 +11908,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.4,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "hub_repo",
@@ -9860,7 +11953,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.92,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "identity",
@@ -9902,7 +12004,16 @@
    "changes": 3,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 2,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.86,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "issued_tokens",
@@ -9938,7 +12049,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 2,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.8,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "knowledge",
@@ -9974,7 +12094,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 1,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 5,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.67,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "loop_control",
@@ -10014,7 +12143,16 @@
    "changes": 3,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 2,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 0,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.55,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "mcp",
@@ -10065,7 +12203,16 @@
    "changes": 21,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 1
+   "extra_jobs": 1,
+   "functions_over_20_lines": 0,
+   "many_args": 5,
+   "flag_args": 2,
+   "classes": 12,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.25,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "policy",
@@ -10111,7 +12258,16 @@
    "changes": 6,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 1
+   "extra_jobs": 1,
+   "functions_over_20_lines": 1,
+   "many_args": 3,
+   "flag_args": 0,
+   "classes": 4,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 1.0,
+   "sdp_breaks": 0,
+   "in_pain": true
   },
   {
    "module": "profile",
@@ -10151,7 +12307,16 @@
    "changes": 7,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.75,
+   "sdp_breaks": 0,
+   "in_pain": true
   },
   {
    "module": "providers",
@@ -10224,7 +12389,16 @@
    "changes": 29,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 5
+   "extra_jobs": 5,
+   "functions_over_20_lines": 10,
+   "many_args": 11,
+   "flag_args": 5,
+   "classes": 38,
+   "abstract_classes": 4,
+   "abstractness": 0.11,
+   "distance": 0.64,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "reconcilers",
@@ -10264,7 +12438,16 @@
    "changes": 2,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 5,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.33,
+   "sdp_breaks": 1,
+   "in_pain": false
   },
   {
    "module": "rest",
@@ -10307,7 +12490,16 @@
    "changes": 4,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 1
+   "extra_jobs": 1,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 3,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.2,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "runtime",
@@ -10356,7 +12548,16 @@
    "changes": 8,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 2
+   "extra_jobs": 2,
+   "functions_over_20_lines": 0,
+   "many_args": 1,
+   "flag_args": 0,
+   "classes": 7,
+   "abstract_classes": 1,
+   "abstractness": 0.14,
+   "distance": 0.53,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "service",
@@ -10471,7 +12672,16 @@
      ]
     }
    ],
-   "extra_jobs": 6
+   "extra_jobs": 6,
+   "functions_over_20_lines": 38,
+   "many_args": 20,
+   "flag_args": 5,
+   "classes": 4,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.52,
+   "sdp_breaks": 13,
+   "in_pain": false
   },
   {
    "module": "settings",
@@ -10507,7 +12717,16 @@
    "changes": 1,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 0
+   "extra_jobs": 0,
+   "functions_over_20_lines": 0,
+   "many_args": 0,
+   "flag_args": 0,
+   "classes": 1,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.89,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "state",
@@ -10581,7 +12800,16 @@
    "changes": 79,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 5
+   "extra_jobs": 5,
+   "functions_over_20_lines": 6,
+   "many_args": 2,
+   "flag_args": 4,
+   "classes": 27,
+   "abstract_classes": 3,
+   "abstractness": 0.11,
+   "distance": 0.87,
+   "sdp_breaks": 0,
+   "in_pain": true
   },
   {
    "module": "tui",
@@ -10668,7 +12896,16 @@
    "changes": 85,
    "file_jobs": 0,
    "big_files": [],
-   "extra_jobs": 6
+   "extra_jobs": 6,
+   "functions_over_20_lines": 33,
+   "many_args": 9,
+   "flag_args": 13,
+   "classes": 32,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.18,
+   "sdp_breaks": 0,
+   "in_pain": false
   },
   {
    "module": "voice",
@@ -10743,7 +12980,16 @@
      ]
     }
    ],
-   "extra_jobs": 1
+   "extra_jobs": 1,
+   "functions_over_20_lines": 42,
+   "many_args": 22,
+   "flag_args": 13,
+   "classes": 14,
+   "abstract_classes": 0,
+   "abstractness": 0.0,
+   "distance": 0.0,
+   "sdp_breaks": 0,
+   "in_pain": false
   }
  ],
  "upward": [
@@ -11204,7 +13450,10 @@
    "line": 638,
    "name": "delivery_totals",
    "cc": 68,
-   "length": 122
+   "length": 122,
+   "args": 1,
+   "flags": 0,
+   "body": 114
   },
   {
    "module": "core.split",
@@ -11212,7 +13461,10 @@
    "line": 528,
    "name": "carry_out_split",
    "cc": 66,
-   "length": 192
+   "length": 192,
+   "args": 4,
+   "flags": 1,
+   "body": 169
   },
   {
    "module": "tui",
@@ -11220,7 +13472,10 @@
    "line": 69,
    "name": "OrgScreen.update_body",
    "cc": 54,
-   "length": 112
+   "length": 112,
+   "args": 1,
+   "flags": 0,
+   "body": 111
   },
   {
    "module": "voice",
@@ -11228,7 +13483,10 @@
    "line": 516,
    "name": "_status_data",
    "cc": 52,
-   "length": 99
+   "length": 99,
+   "args": 2,
+   "flags": 0,
+   "body": 98
   },
   {
    "module": "tui",
@@ -11236,7 +13494,10 @@
    "line": 272,
    "name": "ProjectScreen.update_body",
    "cc": 48,
-   "length": 185
+   "length": 185,
+   "args": 1,
+   "flags": 0,
+   "body": 186
   },
   {
    "module": "tui",
@@ -11244,7 +13505,10 @@
    "line": 366,
    "name": "World.tick",
    "cc": 48,
-   "length": 69
+   "length": 69,
+   "args": 1,
+   "flags": 1,
+   "body": 68
   },
   {
    "module": "voice",
@@ -11252,7 +13516,10 @@
    "line": 723,
    "name": "_next_data",
    "cc": 46,
-   "length": 76
+   "length": 76,
+   "args": 2,
+   "flags": 0,
+   "body": 75
   },
   {
    "module": "core.split",
@@ -11260,7 +13527,10 @@
    "line": 269,
    "name": "validate_proposal",
    "cc": 45,
-   "length": 89
+   "length": 89,
+   "args": 6,
+   "flags": 0,
+   "body": 67
   },
   {
    "module": "voice",
@@ -11268,7 +13538,10 @@
    "line": 56,
    "name": "_steer_step1_say",
    "cc": 41,
-   "length": 90
+   "length": 90,
+   "args": 3,
+   "flags": 0,
+   "body": 86
   },
   {
    "module": "voice",
@@ -11276,7 +13549,10 @@
    "line": 222,
    "name": "_steer_refusal_say",
    "cc": 40,
-   "length": 114
+   "length": 114,
+   "args": 3,
+   "flags": 0,
+   "body": 110
   },
   {
    "module": "core.log",
@@ -11284,7 +13560,10 @@
    "line": 397,
    "name": "_check_field_type",
    "cc": 36,
-   "length": 57
+   "length": 57,
+   "args": 3,
+   "flags": 0,
+   "body": 49
   },
   {
    "module": "service",
@@ -11292,7 +13571,10 @@
    "line": 510,
    "name": "_log_record_for",
    "cc": 36,
-   "length": 166
+   "length": 166,
+   "args": 1,
+   "flags": 0,
+   "body": 154
   },
   {
    "module": "core.log",
@@ -11300,7 +13582,10 @@
    "line": 609,
    "name": "LogRecord.from_dict",
    "cc": 35,
-   "length": 68
+   "length": 68,
+   "args": 1,
+   "flags": 0,
+   "body": 62
   },
   {
    "module": "core.slice_parser",
@@ -11308,7 +13593,10 @@
    "line": 470,
    "name": "parse_issue",
    "cc": 35,
-   "length": 96
+   "length": 96,
+   "args": 7,
+   "flags": 1,
+   "body": 76
   },
   {
    "module": "service",
@@ -11316,7 +13604,10 @@
    "line": 3112,
    "name": "_run_delivery",
    "cc": 35,
-   "length": 312
+   "length": 312,
+   "args": 3,
+   "flags": 0,
+   "body": 302
   },
   {
    "module": "voice",
@@ -11324,7 +13615,10 @@
    "line": 1348,
    "name": "LookService._recap",
    "cc": 35,
-   "length": 104
+   "length": 104,
+   "args": 3,
+   "flags": 0,
+   "body": 100
   },
   {
    "module": "core.board_states",
@@ -11332,7 +13626,10 @@
    "line": 222,
    "name": "now_of",
    "cc": 31,
-   "length": 49
+   "length": 49,
+   "args": 4,
+   "flags": 1,
+   "body": 45
   },
   {
    "module": "commands.log",
@@ -11340,7 +13637,10 @@
    "line": 365,
    "name": "_follow_view",
    "cc": 30,
-   "length": 172
+   "length": 172,
+   "args": 12,
+   "flags": 3,
+   "body": 148
   },
   {
    "module": "core.tmux_views",
@@ -11348,7 +13648,10 @@
    "line": 407,
    "name": "_facts",
    "cc": 27,
-   "length": 50
+   "length": 50,
+   "args": 3,
+   "flags": 0,
+   "body": 49
   },
   {
    "module": "core.log",
@@ -11356,7 +13659,10 @@
    "line": 508,
    "name": "_validate_envelope",
    "cc": 26,
-   "length": 32
+   "length": 32,
+   "args": 1,
+   "flags": 0,
+   "body": 30
   },
   {
    "module": "service",
@@ -11364,7 +13670,10 @@
    "line": 4181,
    "name": "_advance_engine",
    "cc": 26,
-   "length": 126
+   "length": 126,
+   "args": 9,
+   "flags": 0,
+   "body": 113
   },
   {
    "module": "core.merge",
@@ -11372,7 +13681,10 @@
    "line": 738,
    "name": "pull_request_from_mapping",
    "cc": 25,
-   "length": 31
+   "length": 31,
+   "args": 1,
+   "flags": 0,
+   "body": 30
   },
   {
    "module": "core.tmux_views",
@@ -11380,7 +13692,10 @@
    "line": 767,
    "name": "_needs_you",
    "cc": 25,
-   "length": 60
+   "length": 60,
+   "args": 2,
+   "flags": 0,
+   "body": 58
   },
   {
    "module": "tui",
@@ -11388,7 +13703,10 @@
    "line": 157,
    "name": "panel",
    "cc": 25,
-   "length": 59
+   "length": 59,
+   "args": 1,
+   "flags": 0,
+   "body": 57
   },
   {
    "module": "core.delivery",
@@ -11396,7 +13714,10 @@
    "line": 1324,
    "name": "DeliveryRunner._run_attempt",
    "cc": 24,
-   "length": 209
+   "length": 209,
+   "args": 7,
+   "flags": 0,
+   "body": 183
   },
   {
    "module": "core.merge",
@@ -11404,7 +13725,10 @@
    "line": 812,
    "name": "MergeService.evaluate",
    "cc": 24,
-   "length": 93
+   "length": 93,
+   "args": 1,
+   "flags": 0,
+   "body": 92
   },
   {
    "module": "service",
@@ -11412,7 +13736,10 @@
    "line": 4361,
    "name": "_advance_checking",
    "cc": 24,
-   "length": 76
+   "length": 76,
+   "args": 9,
+   "flags": 0,
+   "body": 63
   },
   {
    "module": "tui",
@@ -11420,7 +13747,10 @@
    "line": 74,
    "name": "MoveDialog.draw",
    "cc": 24,
-   "length": 56
+   "length": 56,
+   "args": 0,
+   "flags": 0,
+   "body": 55
   },
   {
    "module": "tui",
@@ -11428,7 +13758,10 @@
    "line": 199,
    "name": "World.__init__",
    "cc": 24,
-   "length": 97
+   "length": 97,
+   "args": 1,
+   "flags": 0,
+   "body": 96
   },
   {
    "module": "core.flow_diagnosis",
@@ -11436,7 +13769,10 @@
    "line": 195,
    "name": "_step_durations",
    "cc": 23,
-   "length": 47
+   "length": 47,
+   "args": 4,
+   "flags": 0,
+   "body": 40
   },
   {
    "module": "core.tmux_views",
@@ -11444,7 +13780,10 @@
    "line": 860,
    "name": "_next_row",
    "cc": 23,
-   "length": 41
+   "length": 41,
+   "args": 4,
+   "flags": 0,
+   "body": 37
   },
   {
    "module": "tui",
@@ -11452,7 +13791,10 @@
    "line": 155,
    "name": "MachinesScreen.update_body",
    "cc": 23,
-   "length": 64
+   "length": 64,
+   "args": 1,
+   "flags": 0,
+   "body": 63
   },
   {
    "module": "voice",
@@ -11460,7 +13802,10 @@
    "line": 282,
    "name": "_whats_new_say",
    "cc": 23,
-   "length": 48
+   "length": 48,
+   "args": 3,
+   "flags": 0,
+   "body": 46
   },
   {
    "module": "commands.health",
@@ -11468,7 +13813,10 @@
    "line": 393,
    "name": "_session_rows",
    "cc": 22,
-   "length": 62
+   "length": 62,
+   "args": 4,
+   "flags": 0,
+   "body": 48
   },
   {
    "module": "follow",
@@ -11476,7 +13824,10 @@
    "line": 282,
    "name": "_render_follow_lines",
    "cc": 22,
-   "length": 55
+   "length": 55,
+   "args": 2,
+   "flags": 0,
+   "body": 40
   },
   {
    "module": "gateway",
@@ -11484,7 +13835,10 @@
    "line": 65,
    "name": "GitHubCiMixin.failed_check_jobs",
    "cc": 22,
-   "length": 32
+   "length": 32,
+   "args": 1,
+   "flags": 0,
+   "body": 30
   },
   {
    "module": "voice",
@@ -11492,7 +13846,10 @@
    "line": 557,
    "name": "SteerService._carry_out",
    "cc": 22,
-   "length": 44
+   "length": 44,
+   "args": 4,
+   "flags": 0,
+   "body": 40
   },
   {
    "module": "commands.doctor",
@@ -11500,7 +13857,10 @@
    "line": 570,
    "name": "doctor",
    "cc": 21,
-   "length": 67
+   "length": 67,
+   "args": 1,
+   "flags": 0,
+   "body": 58
   },
   {
    "module": "core.delivery",
@@ -11508,7 +13868,10 @@
    "line": 3732,
    "name": "review_mandate_amendment",
    "cc": 21,
-   "length": 39
+   "length": 39,
+   "args": 2,
+   "flags": 0,
+   "body": 24
   },
   {
    "module": "follow",
@@ -11516,7 +13879,10 @@
    "line": 93,
    "name": "TraceTail.read",
    "cc": 21,
-   "length": 42
+   "length": 42,
+   "args": 1,
+   "flags": 0,
+   "body": 40
   }
  ],
  "longest_functions": [
@@ -11526,7 +13892,10 @@
    "line": 3112,
    "name": "_run_delivery",
    "cc": 35,
-   "length": 312
+   "length": 312,
+   "args": 3,
+   "flags": 0,
+   "body": 302
   },
   {
    "module": "core.board_loop",
@@ -11534,7 +13903,10 @@
    "line": 266,
    "name": "BoardLoop.__init__",
    "cc": 4,
-   "length": 283
+   "length": 283,
+   "args": 23,
+   "flags": 0,
+   "body": 115
   },
   {
    "module": "core.delivery",
@@ -11542,7 +13914,10 @@
    "line": 1324,
    "name": "DeliveryRunner._run_attempt",
    "cc": 24,
-   "length": 209
+   "length": 209,
+   "args": 7,
+   "flags": 0,
+   "body": 183
   },
   {
    "module": "core.split",
@@ -11550,7 +13925,10 @@
    "line": 528,
    "name": "carry_out_split",
    "cc": 66,
-   "length": 192
+   "length": 192,
+   "args": 4,
+   "flags": 1,
+   "body": 169
   },
   {
    "module": "tui",
@@ -11558,7 +13936,10 @@
    "line": 272,
    "name": "ProjectScreen.update_body",
    "cc": 48,
-   "length": 185
+   "length": 185,
+   "args": 1,
+   "flags": 0,
+   "body": 186
   },
   {
    "module": "commands.log",
@@ -11566,7 +13947,10 @@
    "line": 365,
    "name": "_follow_view",
    "cc": 30,
-   "length": 172
+   "length": 172,
+   "args": 12,
+   "flags": 3,
+   "body": 148
   },
   {
    "module": "service",
@@ -11574,7 +13958,10 @@
    "line": 510,
    "name": "_log_record_for",
    "cc": 36,
-   "length": 166
+   "length": 166,
+   "args": 1,
+   "flags": 0,
+   "body": 154
   },
   {
    "module": "commands.work",
@@ -11582,7 +13969,10 @@
    "line": 201,
    "name": "work",
    "cc": 12,
-   "length": 156
+   "length": 156,
+   "args": 1,
+   "flags": 0,
+   "body": 136
   },
   {
    "module": "core.delivery",
@@ -11590,7 +13980,10 @@
    "line": 817,
    "name": "DeliveryRunner.__init__",
    "cc": 6,
-   "length": 134
+   "length": 134,
+   "args": 16,
+   "flags": 0,
+   "body": 53
   },
   {
    "module": "service",
@@ -11598,7 +13991,10 @@
    "line": 4181,
    "name": "_advance_engine",
    "cc": 26,
-   "length": 126
+   "length": 126,
+   "args": 9,
+   "flags": 0,
+   "body": 113
   },
   {
    "module": "core.report",
@@ -11606,7 +14002,10 @@
    "line": 638,
    "name": "delivery_totals",
    "cc": 68,
-   "length": 122
+   "length": 122,
+   "args": 1,
+   "flags": 0,
+   "body": 114
   },
   {
    "module": "core.delivery",
@@ -11614,7 +14013,10 @@
    "line": 1202,
    "name": "DeliveryRunner._deliver_claimed",
    "cc": 13,
-   "length": 121
+   "length": 121,
+   "args": 3,
+   "flags": 0,
+   "body": 88
   },
   {
    "module": "voice",
@@ -11622,7 +14024,10 @@
    "line": 222,
    "name": "_steer_refusal_say",
    "cc": 40,
-   "length": 114
+   "length": 114,
+   "args": 3,
+   "flags": 0,
+   "body": 110
   },
   {
    "module": "tui",
@@ -11630,7 +14035,10 @@
    "line": 69,
    "name": "OrgScreen.update_body",
    "cc": 54,
-   "length": 112
+   "length": 112,
+   "args": 1,
+   "flags": 0,
+   "body": 111
   },
   {
    "module": "voice",
@@ -11638,7 +14046,10 @@
    "line": 336,
    "name": "SteerService._issue_step_one",
    "cc": 21,
-   "length": 111
+   "length": 111,
+   "args": 5,
+   "flags": 0,
+   "body": 103
   },
   {
    "module": "core.delivery",
@@ -11646,7 +14057,10 @@
    "line": 1555,
    "name": "DeliveryRunner._release_partial_if_capable",
    "cc": 7,
-   "length": 109
+   "length": 109,
+   "args": 6,
+   "flags": 0,
+   "body": 78
   },
   {
    "module": "voice",
@@ -11654,7 +14068,10 @@
    "line": 1348,
    "name": "LookService._recap",
    "cc": 35,
-   "length": 104
+   "length": 104,
+   "args": 3,
+   "flags": 0,
+   "body": 100
   },
   {
    "module": "service",
@@ -11662,7 +14079,10 @@
    "line": 3938,
    "name": "_start_once_seamed",
    "cc": 7,
-   "length": 101
+   "length": 101,
+   "args": 5,
+   "flags": 0,
+   "body": 93
   },
   {
    "module": "voice",
@@ -11670,7 +14090,10 @@
    "line": 516,
    "name": "_status_data",
    "cc": 52,
-   "length": 99
+   "length": 99,
+   "args": 2,
+   "flags": 0,
+   "body": 98
   },
   {
    "module": "service",
@@ -11678,7 +14101,514 @@
    "line": 4041,
    "name": "_start_attempt",
    "cc": 9,
-   "length": 97
+   "length": 97,
+   "args": 9,
+   "flags": 0,
+   "body": 84
+  }
+ ],
+ "most_args": [
+  {
+   "module": "core.board_loop",
+   "file": "src/dev_org/core/board_loop.py",
+   "line": 266,
+   "name": "BoardLoop.__init__",
+   "cc": 4,
+   "length": 283,
+   "args": 23,
+   "flags": 0,
+   "body": 115
+  },
+  {
+   "module": "core.pull_request",
+   "file": "src/dev_org/core/pull_request.py",
+   "line": 39,
+   "name": "pull_request_object",
+   "cc": 1,
+   "length": 53,
+   "args": 20,
+   "flags": 0,
+   "body": 23
+  },
+  {
+   "module": "core.delivery",
+   "file": "src/dev_org/core/delivery/__init__.py",
+   "line": 817,
+   "name": "DeliveryRunner.__init__",
+   "cc": 6,
+   "length": 134,
+   "args": 16,
+   "flags": 0,
+   "body": 53
+  },
+  {
+   "module": "core.log",
+   "file": "src/dev_org/core/log/schema.py",
+   "line": 685,
+   "name": "make_record",
+   "cc": 8,
+   "length": 57,
+   "args": 14,
+   "flags": 0,
+   "body": 33
+  },
+  {
+   "module": "providers",
+   "file": "src/dev_org/providers/jobs.py",
+   "line": 138,
+   "name": "run_job",
+   "cc": 8,
+   "length": 63,
+   "args": 14,
+   "flags": 0,
+   "body": 36
+  },
+  {
+   "module": "service",
+   "file": "src/dev_org/service.py",
+   "line": 4439,
+   "name": "_merge_and_close",
+   "cc": 4,
+   "length": 75,
+   "args": 13,
+   "flags": 0,
+   "body": 58
+  },
+  {
+   "module": "commands.log",
+   "file": "src/dev_org/commands/log.py",
+   "line": 365,
+   "name": "_follow_view",
+   "cc": 30,
+   "length": 172,
+   "args": 12,
+   "flags": 3,
+   "body": 148
+  },
+  {
+   "module": "commands.health",
+   "file": "src/dev_org/commands/health.py",
+   "line": 787,
+   "name": "render",
+   "cc": 16,
+   "length": 89,
+   "args": 11,
+   "flags": 2,
+   "body": 74
+  },
+  {
+   "module": "core.comm",
+   "file": "src/dev_org/core/comm.py",
+   "line": 271,
+   "name": "SessionComms.cooperate",
+   "cc": 2,
+   "length": 67,
+   "args": 11,
+   "flags": 0,
+   "body": 45
+  },
+  {
+   "module": "core.log",
+   "file": "src/dev_org/core/log/usage.py",
+   "line": 203,
+   "name": "journal_session_usage",
+   "cc": 9,
+   "length": 65,
+   "args": 11,
+   "flags": 0,
+   "body": 40
+  },
+  {
+   "module": "core.log_view",
+   "file": "src/dev_org/core/log_view.py",
+   "line": 184,
+   "name": "render",
+   "cc": 10,
+   "length": 63,
+   "args": 10,
+   "flags": 3,
+   "body": 40
+  },
+  {
+   "module": "core.tmux_views",
+   "file": "src/dev_org/core/tmux_views.py",
+   "line": 1081,
+   "name": "render_delivery_window",
+   "cc": 11,
+   "length": 73,
+   "args": 10,
+   "flags": 2,
+   "body": 50
+  },
+  {
+   "module": "core.delivery",
+   "file": "src/dev_org/core/delivery/__init__.py",
+   "line": 1721,
+   "name": "DeliveryRunner.finish_merged",
+   "cc": 10,
+   "length": 73,
+   "args": 10,
+   "flags": 1,
+   "body": 49
+  },
+  {
+   "module": "core.delivery",
+   "file": "src/dev_org/core/delivery/pr_body.py",
+   "line": 129,
+   "name": "PrBodyMixin._mended_pr_body",
+   "cc": 6,
+   "length": 59,
+   "args": 10,
+   "flags": 0,
+   "body": 38
+  },
+  {
+   "module": "core.message_channel",
+   "file": "src/dev_org/core/message_channel.py",
+   "line": 185,
+   "name": "MessageChannel.hand_over",
+   "cc": 4,
+   "length": 53,
+   "args": 10,
+   "flags": 0,
+   "body": 31
+  },
+  {
+   "module": "providers",
+   "file": "src/dev_org/providers/jobs.py",
+   "line": 204,
+   "name": "_in_room",
+   "cc": 4,
+   "length": 54,
+   "args": 10,
+   "flags": 0,
+   "body": 40
+  },
+  {
+   "module": "service",
+   "file": "src/dev_org/service.py",
+   "line": 3959,
+   "name": "emit",
+   "cc": 2,
+   "length": 27,
+   "args": 10,
+   "flags": 0,
+   "body": 14
+  },
+  {
+   "module": "service",
+   "file": "src/dev_org/service.py",
+   "line": 4140,
+   "name": "_advance_attempt",
+   "cc": 3,
+   "length": 38,
+   "args": 10,
+   "flags": 0,
+   "body": 25
+  },
+  {
+   "module": "core.lifecycle",
+   "file": "src/dev_org/core/lifecycle.py",
+   "line": 179,
+   "name": "criterion_evidence",
+   "cc": 13,
+   "length": 54,
+   "args": 9,
+   "flags": 4,
+   "body": 27
+  },
+  {
+   "module": "core.comm",
+   "file": "src/dev_org/core/comm.py",
+   "line": 114,
+   "name": "SessionComms.send",
+   "cc": 4,
+   "length": 48,
+   "args": 9,
+   "flags": 0,
+   "body": 27
+  }
+ ],
+ "sdp": [
+  {
+   "from": "core.tmux_sessions",
+   "to": "core.tmux_views",
+   "imports": 1,
+   "from_I": 0.14,
+   "to_I": 0.5,
+   "gap": 0.36
+  },
+  {
+   "from": "service",
+   "to": "core.board_loop",
+   "imports": 3,
+   "from_I": 0.48,
+   "to_I": 0.83,
+   "gap": 0.35
+  },
+  {
+   "from": "core.report_text",
+   "to": "core.report",
+   "imports": 1,
+   "from_I": 0.25,
+   "to_I": 0.6,
+   "gap": 0.35
+  },
+  {
+   "from": "cli_shell",
+   "to": "agents",
+   "imports": 1,
+   "from_I": 0.04,
+   "to_I": 0.38,
+   "gap": 0.34
+  },
+  {
+   "from": "core.pr_risk",
+   "to": "core.merge",
+   "imports": 3,
+   "from_I": 0.4,
+   "to_I": 0.73,
+   "gap": 0.33
+  },
+  {
+   "from": "commands.top",
+   "to": "tui",
+   "imports": 1,
+   "from_I": 0.5,
+   "to_I": 0.82,
+   "gap": 0.32
+  },
+  {
+   "from": "service",
+   "to": "core.delivery",
+   "imports": 17,
+   "from_I": 0.48,
+   "to_I": 0.77,
+   "gap": 0.29
+  },
+  {
+   "from": "service",
+   "to": "mcp",
+   "imports": 2,
+   "from_I": 0.48,
+   "to_I": 0.75,
+   "gap": 0.27
+  },
+  {
+   "from": "hub_facts",
+   "to": "core.delivery",
+   "imports": 1,
+   "from_I": 0.5,
+   "to_I": 0.77,
+   "gap": 0.27
+  },
+  {
+   "from": "service",
+   "to": "core.ci_hold",
+   "imports": 1,
+   "from_I": 0.48,
+   "to_I": 0.75,
+   "gap": 0.27
+  },
+  {
+   "from": "gh_auth",
+   "to": "gateway",
+   "imports": 1,
+   "from_I": 0.22,
+   "to_I": 0.48,
+   "gap": 0.26
+  },
+  {
+   "from": "service",
+   "to": "core.merge",
+   "imports": 3,
+   "from_I": 0.48,
+   "to_I": 0.73,
+   "gap": 0.25
+  },
+  {
+   "from": "service",
+   "to": "reconcilers",
+   "imports": 5,
+   "from_I": 0.48,
+   "to_I": 0.67,
+   "gap": 0.19
+  },
+  {
+   "from": "commands.status",
+   "to": "commands.health",
+   "imports": 1,
+   "from_I": 0.56,
+   "to_I": 0.75,
+   "gap": 0.19
+  },
+  {
+   "from": "service",
+   "to": "core.session_registry",
+   "imports": 1,
+   "from_I": 0.48,
+   "to_I": 0.67,
+   "gap": 0.19
+  },
+  {
+   "from": "core.red_pr_sweep",
+   "to": "core.ready_on_ci_round",
+   "imports": 2,
+   "from_I": 0.4,
+   "to_I": 0.56,
+   "gap": 0.16
+  },
+  {
+   "from": "core.board",
+   "to": "core.actual_files",
+   "imports": 1,
+   "from_I": 0.18,
+   "to_I": 0.33,
+   "gap": 0.15
+  },
+  {
+   "from": "service",
+   "to": "core.comm",
+   "imports": 2,
+   "from_I": 0.48,
+   "to_I": 0.6,
+   "gap": 0.12
+  },
+  {
+   "from": "service",
+   "to": "hub_log",
+   "imports": 1,
+   "from_I": 0.48,
+   "to_I": 0.6,
+   "gap": 0.12
+  },
+  {
+   "from": "reconcilers",
+   "to": "core.delivery",
+   "imports": 1,
+   "from_I": 0.67,
+   "to_I": 0.77,
+   "gap": 0.1
+  },
+  {
+   "from": "agents",
+   "to": "core.split",
+   "imports": 4,
+   "from_I": 0.38,
+   "to_I": 0.45,
+   "gap": 0.07
+  },
+  {
+   "from": "commands.transcript",
+   "to": "commands.show",
+   "imports": 1,
+   "from_I": 0.8,
+   "to_I": 0.87,
+   "gap": 0.07
+  },
+  {
+   "from": "service",
+   "to": "follow",
+   "imports": 6,
+   "from_I": 0.48,
+   "to_I": 0.53,
+   "gap": 0.05
+  },
+  {
+   "from": "commands.scenario",
+   "to": "commands.scenario_run",
+   "imports": 1,
+   "from_I": 0.75,
+   "to_I": 0.8,
+   "gap": 0.05
+  },
+  {
+   "from": "core.processes",
+   "to": "agents",
+   "imports": 1,
+   "from_I": 0.33,
+   "to_I": 0.38,
+   "gap": 0.05
+  },
+  {
+   "from": "loop_control",
+   "to": "hub_facts",
+   "imports": 1,
+   "from_I": 0.45,
+   "to_I": 0.5,
+   "gap": 0.05
+  },
+  {
+   "from": "commands.log",
+   "to": "service",
+   "imports": 1,
+   "from_I": 0.44,
+   "to_I": 0.48,
+   "gap": 0.04
+  },
+  {
+   "from": "core.draft_end",
+   "to": "core.lifecycle",
+   "imports": 1,
+   "from_I": 0.25,
+   "to_I": 0.29,
+   "gap": 0.04
+  },
+  {
+   "from": "core.ci_handback",
+   "to": "core.review_retry",
+   "imports": 2,
+   "from_I": 0.17,
+   "to_I": 0.2,
+   "gap": 0.03
+  },
+  {
+   "from": "core.delivery",
+   "to": "core.draft_body",
+   "imports": 1,
+   "from_I": 0.77,
+   "to_I": 0.8,
+   "gap": 0.03
+  },
+  {
+   "from": "core.merge",
+   "to": "core.merge_service",
+   "imports": 2,
+   "from_I": 0.73,
+   "to_I": 0.75,
+   "gap": 0.02
+  },
+  {
+   "from": "core.board",
+   "to": "core.dependency_graph",
+   "imports": 1,
+   "from_I": 0.18,
+   "to_I": 0.2,
+   "gap": 0.02
+  },
+  {
+   "from": "service",
+   "to": "core.queue_insight",
+   "imports": 1,
+   "from_I": 0.48,
+   "to_I": 0.5,
+   "gap": 0.02
+  },
+  {
+   "from": "service",
+   "to": "core.tmux_ending",
+   "imports": 1,
+   "from_I": 0.48,
+   "to_I": 0.5,
+   "gap": 0.02
+  },
+  {
+   "from": "service",
+   "to": "hub_facts",
+   "imports": 1,
+   "from_I": 0.48,
+   "to_I": 0.5,
+   "gap": 0.02
   }
  ],
  "big_files": [
@@ -11689,7 +14619,7 @@
    "noqa": 15,
    "cc_sum": 818,
    "cc_max": 36,
-   "coverage": 71.9
+   "coverage": null
   },
   {
    "file": "src/dev_org/core/delivery/__init__.py",
@@ -11698,7 +14628,7 @@
    "noqa": 8,
    "cc_sum": 580,
    "cc_max": 24,
-   "coverage": 88.5
+   "coverage": null
   },
   {
    "file": "src/dev_org/core/board_loop.py",
@@ -11707,7 +14637,7 @@
    "noqa": 1,
    "cc_sum": 244,
    "cc_max": 17,
-   "coverage": 94.3
+   "coverage": null
   },
   {
    "file": "src/dev_org/core/merge.py",
@@ -11716,7 +14646,7 @@
    "noqa": 4,
    "cc_sum": 314,
    "cc_max": 25,
-   "coverage": 84.1
+   "coverage": null
   },
   {
    "file": "src/dev_org/gateway/github.py",
@@ -11725,7 +14655,7 @@
    "noqa": 1,
    "cc_sum": 387,
    "cc_max": 18,
-   "coverage": 50.9
+   "coverage": null
   },
   {
    "file": "src/dev_org/agents/acp_adapter.py",
@@ -11734,7 +14664,7 @@
    "noqa": 0,
    "cc_sum": 170,
    "cc_max": 10,
-   "coverage": 86.3
+   "coverage": null
   },
   {
    "file": "src/dev_org/core/tmux_views.py",
@@ -11743,7 +14673,7 @@
    "noqa": 8,
    "cc_sum": 433,
    "cc_max": 27,
-   "coverage": 89.2
+   "coverage": null
   },
   {
    "file": "src/dev_org/voice/look.py",
@@ -11752,7 +14682,7 @@
    "noqa": 1,
    "cc_sum": 450,
    "cc_max": 52,
-   "coverage": 57.2
+   "coverage": null
   },
   {
    "file": "src/dev_org/core/report.py",
@@ -11761,7 +14691,7 @@
    "noqa": 3,
    "cc_sum": 245,
    "cc_max": 68,
-   "coverage": 73.8
+   "coverage": null
   },
   {
    "file": "src/dev_org/core/comments.py",
@@ -11770,7 +14700,7 @@
    "noqa": 5,
    "cc_sum": 224,
    "cc_max": 14,
-   "coverage": 91.7
+   "coverage": null
   },
   {
    "file": "src/dev_org/commands/health.py",
@@ -11779,7 +14709,7 @@
    "noqa": 1,
    "cc_sum": 187,
    "cc_max": 22,
-   "coverage": 76.4
+   "coverage": null
   },
   {
    "file": "src/dev_org/commands/show.py",
@@ -11788,7 +14718,7 @@
    "noqa": 0,
    "cc_sum": 254,
    "cc_max": 17,
-   "coverage": 62.9
+   "coverage": null
   },
   {
    "file": "src/dev_org/commands/status.py",
@@ -11797,7 +14727,7 @@
    "noqa": 2,
    "cc_sum": 231,
    "cc_max": 17,
-   "coverage": 86.0
+   "coverage": null
   },
   {
    "file": "src/dev_org/core/log_view.py",
@@ -11806,7 +14736,7 @@
    "noqa": 3,
    "cc_sum": 220,
    "cc_max": 18,
-   "coverage": 92.8
+   "coverage": null
   }
  ],
  "files": [

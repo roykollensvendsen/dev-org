@@ -319,14 +319,24 @@ def summary_legend() -> Group:
 
 
 def complexity(d: dict) -> Grid:
-    t = Grid(f"The worst functions of {d['system']['functions']:,} (cyclomatic complexity, radon)", sort_on=0)
+    t = Grid(f"The worst functions of {d['system']['functions']:,}: most paths, longest, most arguments", sort_on=0)
     t.add_column("CC", 4, right=True)
-    t.add_column("lines", 6, right=True)
-    t.add_column("function", 40)
-    t.add_column("where", 40)
-    for f in d["worst_functions"]:
-        colour = "red" if f["cc"] > 20 else "yellow"
-        t.add_row(Text(str(f["cc"]), style=colour), str(f["length"]), f["name"][:40], f"{short(f['file'])}:{f['line']}"[:40])
+    t.add_column("body", 5, right=True)
+    t.add_column("args", 5, right=True)
+    t.add_column("flags", 6, right=True)
+    t.add_column("function", 36)
+    t.add_column("where", 36)
+    seen = set()
+    for f in [*d["worst_functions"], *d["longest_functions"], *d.get("most_args", [])]:
+        if (f["file"], f["line"]) in seen:
+            continue
+        seen.add((f["file"], f["line"]))
+        body, args, flags = f.get("body", f["length"]), f.get("args", 0), f.get("flags", 0)
+        t.add_row(Text(str(f["cc"]), style="red" if f["cc"] > 20 else "yellow" if f["cc"] > 10 else ""),
+                  Text(str(body), style="red" if body > 80 else "yellow" if body > 20 else ""),
+                  Text(str(args), style="red" if args > 6 else "yellow" if args > 3 else ""),
+                  Text(str(flags), style="yellow" if flags else "dim"),
+                  f["name"][:36], f"{short(f['file'])}:{f['line']}"[:36])
     return t
 
 
@@ -384,7 +394,9 @@ def complexity_spread(d: dict) -> str:
     w = 36
     bar = lambda n, c: f"[{c}]" + "█" * max(1, round(w * n / allf)) + f"[/{c}]"  # noqa: E731
     return (f"\n {bar(low, 'green')} {low:,} at 10 or less   {bar(mid, 'yellow')} {mid} 11-20   {bar(s['over_20'], 'red')} {s['over_20']} over 20"
-            f"\n [dim]Mean {s['cc_mean']}, median {s['cc_median']}, max {s['cc_max']}. {s['functions_over_80']} functions are longer than 80 lines.[/dim]")
+            f"\n [dim]Mean {s['cc_mean']}, median {s['cc_median']}, max {s['cc_max']}.[/dim]"
+            f"\n {s.get('functions_over_20_lines', 0)} functions have a body over 20 lines, {s.get('many_args', 0)} take more than 3 arguments,"
+            f" and {s.get('flag_args', 0)} arguments are flags.  [dim]Clean Code: under 20 lines, at most 3 arguments, no flags.[/dim]")
 
 
 LAYER_ORDER = ("state", "support", "policy", "core-common", "agents", "gateway", "machines", "core", "service",
@@ -473,7 +485,13 @@ def layers_notes(d: dict) -> Table:
     worst = sorted(d["upward"], key=lambda u: -u["imports"])[:4]
     rows.append(("up the layers", f"{s['upward_imports']} imports in {s['upward_edges']} pairs"))
     rows += [("", f"{u['from']} → {u['to']}  {u['imports']}") for u in worst]
-    return kv("Cycles and imports up the layers", rows)
+    sdp = d.get("sdp", [])
+    rows.append(("stable on unstable", f"{s.get('sdp_breaks', 0)} module pairs   [dim](a module leans on one less stable than itself)[/dim]"))
+    rows += [("", f"{b['from']} ({b['from_I']:.2f}) → {b['to']} ({b['to_I']:.2f})") for b in sdp[:4]]
+    pain = s.get("zone_of_pain", [])
+    rows.append(("zone of pain", f"{len(pain)} modules   [dim](many lean on them, all concrete, and they keep changing)[/dim]"))
+    rows += [("", ", ".join(pain[i:i + 4])) for i in range(0, min(len(pain), 12), 4)]
+    return kv("Cycles, imports up the layers, and stability", rows)
 
 
 def coverage(d: dict) -> Grid | str:
@@ -568,6 +586,15 @@ COLUMN_HELP = {
     "in": "how many modules import this one",
     "out": "how many modules this one imports",
     "I": "instability, out / (in + out): 0 means others lean on it, 1 means it leans on others",
+    "A": "abstractness: the share of its classes that are protocols or abstract; 0 is all concrete",
+    "D": "distance from the main sequence, |A + I - 1| (Clean Architecture ch. 14): 0 is balanced;\n"
+         "red is the zone of pain: stable, concrete, leaned on by 3 or more, and changed 5 or more\n"
+         "times in 30 days, so every change ripples out",
+    "SDP": "imports into a module less stable than this one (a higher I); each breaks the\n"
+           "stable-dependencies principle: depend on what changes less than you do",
+    "body": "lines in the function's body, docstring left out; Clean Code: hardly ever over 20",
+    "args": "arguments, self and cls left out; Clean Code: more than 3 needs a very good reason",
+    "flags": "arguments that are a true/false switch; Clean Code: a flag says the function does two things",
     "up": "imports from this module into a higher layer; each breaks the layer rule",
     "cyc": "● the module is in an import cycle with another module",
     "cov%": "share of the lines and branches the tests run",
@@ -956,7 +983,8 @@ class QualityDemo(App):
         grid = Grid(f"{len(self.d['modules'])} modules", sort_on=3)  # opens on '>10'
         for name, width, right in (("module", 26, False), ("layer", 11, False), ("lines", 7, True), ("CC>10", 6, True),
                                    ("CC>20", 6, True), ("CC max", 7, True), ("in", 4, True), ("out", 4, True),
-                                   ("I", 5, True), ("up", 4, True), ("cyc", 4, True), ("cov%", 5, True), ("noqa", 5, True)):
+                                   ("I", 5, True), ("A", 5, True), ("D", 5, True), ("SDP", 4, True),
+                                   ("up", 4, True), ("cyc", 4, True), ("cov%", 5, True), ("noqa", 5, True)):
             grid.add_column(name, width, right, order="asc" if name == "cov%" else "")
 
         for m in self.d["modules"]:
@@ -968,6 +996,10 @@ class QualityDemo(App):
                 Text(str(m["cc_max"]), style="red" if m["cc_max"] > 20 else ""),
                 str(m["fan_in"]), str(m["fan_out"]),
                 "–" if m["instability"] is None else f"{m['instability']:.2f}",
+                Text(f"{m.get('abstractness', 0):.2f}", style="dim" if not m.get("abstractness") else ""),
+                Text("–" if m.get("distance") is None else f"{m['distance']:.2f}",
+                     style="red" if m.get("in_pain") else "dim"),
+                Text(str(m.get("sdp_breaks", 0)), style="yellow" if m.get("sdp_breaks") else "dim"),
                 Text(str(m["upward_imports"]), style="red" if m["upward_imports"] else "dim"),
                 Text("●", style="red") if m["in_cycle"] else Text("–", style="dim"),
                 Text("–" if cov is None else f"{cov:.0f}", style="dim" if cov is None else "green" if cov >= 80 else "yellow" if cov >= 70 else "red"),

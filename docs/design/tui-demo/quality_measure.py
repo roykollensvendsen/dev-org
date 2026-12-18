@@ -405,6 +405,55 @@ def one_job_share(rows: list[dict]) -> float:
     return round(100 * sum(r["lines"] for r in rows if does_one_job(r)) / max(total, 1), 1)
 
 
+SHORT_FUNC = 20  # Clean Code ch. 3: functions "hardly ever 20 lines long"
+MANY_ARGS = 3  # Clean Code ch. 3: more than three arguments needs a very special reason
+_ABSTRACT_BASES = {"Protocol", "ABC", "ABCMeta"}
+
+
+def function_shape(path: Path) -> tuple[dict[int, dict], int, int]:
+    """Per function start line: its body length, arguments and flag arguments; and the file's
+    classes, all and abstract (a Protocol, an ABC, or one with an abstract method)."""
+    tree = ast.parse(path.read_text())
+    shapes: dict[int, dict] = {}
+    classes = abstract = 0
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef):
+            classes += 1
+            bases = {b.id if isinstance(b, ast.Name) else b.attr if isinstance(b, ast.Attribute) else "" for b in node.bases}
+            marked = any(isinstance(dd, (ast.Name, ast.Attribute)) and getattr(dd, "id", getattr(dd, "attr", "")) == "abstractmethod"
+                         for f in node.body if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) for dd in f.decorator_list)
+            abstract += bool(bases & _ABSTRACT_BASES or marked)
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        a = node.args
+        params = [*a.posonlyargs, *a.args, *a.kwonlyargs]
+        if params and params[0].arg in ("self", "cls"):
+            params = params[1:]
+        defaults = [*([None] * (len(a.posonlyargs) + len(a.args) - len(a.defaults))), *a.defaults, *a.kw_defaults]
+        allp = [*a.posonlyargs, *a.args, *a.kwonlyargs]
+        flags = sum(1 for prm, dv in zip(allp, defaults)
+                    if (isinstance(dv, ast.Constant) and isinstance(dv.value, bool))
+                    or (isinstance(prm.annotation, ast.Name) and prm.annotation.id == "bool"))
+        body = node.body
+        if body and isinstance(body[0], ast.Expr) and isinstance(getattr(body[0], "value", None), ast.Constant) \
+                and isinstance(body[0].value.value, str):
+            body = body[1:] or body
+        shapes[node.lineno] = {"args": len(params), "flags": flags,
+                               "body": node.end_lineno - body[0].lineno + 1 if body else 0}
+    return shapes, classes, abstract
+
+
+def stability_breaks(edges: dict[tuple[str, str], int], inst: dict[str, float | None]) -> list[dict]:
+    """Imports that break the stable-dependencies principle (Clean Architecture ch. 14): a module
+    leaning on one less stable than itself, so the stable one must change when the other does."""
+    out = []
+    for (a, b), n in sorted(edges.items()):
+        ia, ib = inst.get(a), inst.get(b)
+        if ia is not None and ib is not None and ib > ia:
+            out.append({"from": a, "to": b, "imports": n, "from_I": ia, "to_I": ib, "gap": round(ib - ia, 2)})
+    return out
+
+
 def grade(value: float, cuts: tuple[float, float, float, float], higher_better: bool = False) -> str:
     for letter, cut in zip("ABCD", cuts):
         if (value >= cut) if higher_better else (value <= cut):
@@ -465,7 +514,9 @@ def main() -> None:
     files, funcs = [], []
     mods: dict[str, dict] = defaultdict(lambda: {"files": 0, "lines": 0, "cc": [], "long": 0, "big_files": 0,
                                                  "big_lines": 0, "noqa": 0, "stmts": 0, "covered": 0,
-                                                 "branches": 0, "branches_cov": 0, "cov_files": 0})
+                                                 "branches": 0, "branches_cov": 0, "cov_files": 0,
+                                                 "classes": 0, "abstract": 0, "over_short": 0, "many_args": 0,
+                                                 "flag_args": 0})
     paths = source_files(SRC)
     known = {module_of(p.relative_to(SRC)) for p in paths}
     edges: dict[tuple[str, str], int] = defaultdict(int)
@@ -484,11 +535,17 @@ def main() -> None:
         if n > BIG_FILE:
             m["big_files"] += 1; m["big_lines"] += n
         fcc = []
+        shapes, ncls, nabs = function_shape(path)
+        m["classes"] += ncls; m["abstract"] += nabs
         for f in functions(rad.get(str(path), [])):
             length = f["endline"] - f["lineno"] + 1
             name = (f.get("classname") + "." if f.get("classname") else "") + f["name"]
+            shape = shapes.get(f["lineno"], {"args": 0, "flags": 0, "body": length})
             funcs.append({"module": mod, "file": str(path), "line": f["lineno"], "name": name,
-                          "cc": f["complexity"], "length": length})
+                          "cc": f["complexity"], "length": length, **shape})
+            m["over_short"] += shape["body"] > SHORT_FUNC
+            m["many_args"] += shape["args"] > MANY_ARGS
+            m["flag_args"] += shape["flags"]
             fcc.append(f["complexity"]); m["cc"].append(f["complexity"])
             m["long"] += length > LONG_FUNC
         c = None
@@ -573,6 +630,19 @@ def main() -> None:
 
     for x in modules:
         x["extra_jobs"] = extra_jobs(x)
+        m = mods[x["module"]]
+        x["functions_over_20_lines"], x["many_args"], x["flag_args"] = m["over_short"], m["many_args"], m["flag_args"]
+        x["classes"], x["abstract_classes"] = m["classes"], m["abstract"]
+        x["abstractness"] = round(m["abstract"] / m["classes"], 2) if m["classes"] else 0.0
+        x["distance"] = (round(abs(x["abstractness"] + x["instability"] - 1), 2)
+                         if x["instability"] is not None else None)
+    sdp = stability_breaks(edges, {x["module"]: x["instability"] for x in modules})
+    for x in modules:
+        x["sdp_breaks"] = sum(1 for b in sdp if b["from"] == x["module"])
+        # The zone of pain (Clean Architecture ch. 14): stable and concrete, so hard to change, and
+        # it matters only where the module does change. A plain leaf that never changes is fine.
+        x["in_pain"] = bool(x["distance"] is not None and x["distance"] > 0.7 and x["instability"] < 0.3
+                            and x["fan_in"] >= 3 and x["changes"] >= 5)
 
     layers = []
     for layer in sorted(RANK, key=lambda x: (RANK[x], x)):
@@ -607,6 +677,8 @@ def main() -> None:
             "one_job": sum(does_one_job(r) for r in rows), "one_job_share": one_job_share(rows),
             "extra_jobs": sum(extra_jobs(r) for r in rows), "modules_with_extra": sum(extra_jobs(r) > 0 for r in rows),
             "many_parts": sum(r["parts"] > 1 for r in rows), "stated": sum(r["stated"] for r in rows),
+            "many_reasons": sum(r["reasons"] > 1 for r in rows), "mixed": sum(bool(r["mixed_words"]) for r in rows),
+            "split_files": sum(b["file_jobs"] > 1 for r in rows for b in r["big_files"]),
         })
 
     allcc = [f["cc"] for f in funcs]
@@ -634,7 +706,7 @@ def main() -> None:
             "modules": "a top-level package or file of src/dev_org; inside core and commands, each file or folder",
             "layers": "rank order state/support 0, policy/core-common 1, agents/gateway/machines 2, core 3, service 4, commands/tui/voice/api 5; an import to a higher rank is upward",
             "coverage": "coverage.py line+branch over tests/ and src/dev_org/tui/tests" if cov is not None else "not measured",
-            "grades": "complexity: share of functions over 10 (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); responsibility: extra jobs, the jobs modules do beyond one each (A 0,B<=2,C<=5,D<=10,E); overall: mean of the letters, a half rounded toward worse",
+            "grades": "complexity: share of functions over 10 (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); responsibility: extra jobs, the jobs modules do beyond one each (A 0,B<=2,C<=5,D<=10,E); shown, not graded: function body over 20 lines and over 3 arguments, flag arguments (Clean Code ch. 3); abstractness A, distance D=|A+I-1| and stable-dependency breaks (Clean Architecture ch. 14); overall: mean of the letters, a half rounded toward worse",
         },
         "system": {
             "files": len(files), "lines": total_lines, "modules": len(modules), "functions": len(allcc),
@@ -649,7 +721,13 @@ def main() -> None:
             "one_job": sum(does_one_job(m) for m in modules), "one_job_share": one_job_share(modules),
             "extra_jobs": sum(extra_jobs(m) for m in modules), "modules_with_extra": sum(extra_jobs(m) > 0 for m in modules),
             "many_parts": sum(m["parts"] > 1 for m in modules), "stated": sum(m["stated"] for m in modules),
+            "many_reasons": sum(m["reasons"] > 1 for m in modules), "mixed": sum(bool(m["mixed_words"]) for m in modules),
+            "split_files": sum(b["file_jobs"] > 1 for m in modules for b in m["big_files"]),
             "enforced_rule_breaks": rule_breaks,
+            "functions_over_20_lines": sum(f["body"] > SHORT_FUNC for f in funcs),
+            "many_args": sum(f["args"] > MANY_ARGS for f in funcs), "flag_args": sum(f["flags"] for f in funcs),
+            "sdp_breaks": len(sdp), "zone_of_pain": [x["module"] for x in modules if x["in_pain"]],
+            "mean_distance": round(statistics.mean(x["distance"] for x in modules if x["distance"] is not None), 2),
             "grades": sys_grades,
             "grade": "ABCDE"[min(4, int(statistics.mean("ABCDE".index(v) for v in letters) + 0.5))],
         },
@@ -659,6 +737,8 @@ def main() -> None:
         "layer_edges": [{"from": a, "to": b, "imports": n} for (a, b), n in sorted(layer_edges.items())],
         "worst_functions": sorted(funcs, key=lambda f: -f["cc"])[:40],
         "longest_functions": sorted(funcs, key=lambda f: -f["length"])[:20],
+        "most_args": sorted(funcs, key=lambda f: (-f["args"], -f["flags"]))[:20],
+        "sdp": sorted(sdp, key=lambda b: (-b["gap"], -b["imports"])),
         "big_files": big_files,
         "files": sorted(files, key=lambda f: -f["lines"]),
         "history": history(hist_days) if hist_days else [],
