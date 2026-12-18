@@ -54,16 +54,18 @@
    "coupling": "E",
    "coverage": "B",
    "size": "C",
-   "responsibility": "D"
+   "responsibility": "E"
   },
-  "grade": "C",
+  "grade": "D",
   "one_job": 226,
   "many_parts": 9,
   "stated": 229,
   "one_job_share": 51.6,
   "many_reasons": 11,
   "mixed": 61,
-  "split_files": 4
+  "split_files": 4,
+  "extra_jobs": 53,
+  "modules_with_extra": 17
  },
  "layers": [
   {
@@ -89,16 +91,18 @@
     "coupling": "B",
     "coverage": "D",
     "size": "A",
-    "responsibility": "E"
+    "responsibility": "C"
    },
-   "grade": "C",
+   "grade": "B",
    "one_job": 0,
    "many_parts": 1,
    "stated": 0,
    "one_job_share": 0.0,
    "many_reasons": 1,
    "mixed": 0,
-   "split_files": 0
+   "split_files": 0,
+   "extra_jobs": 5,
+   "modules_with_extra": 1
   },
   {
    "layer": "support",
@@ -123,7 +127,7 @@
     "coupling": "D",
     "coverage": "B",
     "size": "A",
-    "responsibility": "C"
+    "responsibility": "A"
    },
    "grade": "B",
    "one_job": 9,
@@ -132,7 +136,9 @@
    "one_job_share": 76.7,
    "many_reasons": 0,
    "mixed": 2,
-   "split_files": 0
+   "split_files": 0,
+   "extra_jobs": 0,
+   "modules_with_extra": 0
   },
   {
    "layer": "core-common",
@@ -166,7 +172,9 @@
    "one_job_share": 100.0,
    "many_reasons": 0,
    "mixed": 4,
-   "split_files": 0
+   "split_files": 0,
+   "extra_jobs": 0,
+   "modules_with_extra": 0
   },
   {
    "layer": "policy",
@@ -191,7 +199,7 @@
     "coupling": "A",
     "coverage": "A",
     "size": "A",
-    "responsibility": "E"
+    "responsibility": "B"
    },
    "grade": "B",
    "one_job": 0,
@@ -200,7 +208,9 @@
    "one_job_share": 0.0,
    "many_reasons": 1,
    "mixed": 0,
-   "split_files": 0
+   "split_files": 0,
+   "extra_jobs": 1,
+   "modules_with_extra": 1
   },
   {
    "layer": "agents",
@@ -225,16 +235,18 @@
     "coupling": "E",
     "coverage": "C",
     "size": "D",
-    "responsibility": "E"
+    "responsibility": "D"
    },
-   "grade": "D",
+   "grade": "C",
    "one_job": 0,
    "many_parts": 1,
    "stated": 0,
    "one_job_share": 0.0,
    "many_reasons": 1,
    "mixed": 0,
-   "split_files": 0
+   "split_files": 0,
+   "extra_jobs": 7,
+   "modules_with_extra": 1
   },
   {
    "layer": "gateway",
@@ -259,7 +271,7 @@
     "coupling": "E",
     "coverage": "C",
     "size": "D",
-    "responsibility": "E"
+    "responsibility": "D"
    },
    "grade": "D",
    "one_job": 0,
@@ -268,7 +280,9 @@
    "one_job_share": 0.0,
    "many_reasons": 1,
    "mixed": 0,
-   "split_files": 0
+   "split_files": 0,
+   "extra_jobs": 7,
+   "modules_with_extra": 1
   },
   {
    "layer": "machines",
@@ -293,7 +307,7 @@
     "coupling": "B",
     "coverage": "B",
     "size": "A",
-    "responsibility": "E"
+    "responsibility": "D"
    },
    "grade": "B",
    "one_job": 0,
@@ -302,7 +316,9 @@
    "one_job_share": 0.0,
    "many_reasons": 2,
    "mixed": 0,
-   "split_files": 0
+   "split_files": 0,
+   "extra_jobs": 7,
+   "modules_with_extra": 2
   },
   {
    "layer": "core",
@@ -327,7 +343,7 @@
     "coupling": "B",
     "coverage": "A",
     "size": "D",
-    "responsibility": "C"
+    "responsibility": "D"
    },
    "grade": "C",
    "one_job": 136,
@@ -336,7 +352,9 @@
    "one_job_share": 72.7,
    "many_reasons": 2,
    "mixed": 43,
-   "split_files": 3
+   "split_files": 3,
+   "extra_jobs": 9,
+   "modules_with_extra": 5
   },
   {
    "layer": "service",
@@ -361,7 +379,7 @@
     "coupling": "D",
     "coverage": "C",
     "size": "E",
-    "responsibility": "E"
+    "responsibility": "D"
    },
    "grade": "D",
    "one_job": 1,
@@ -370,7 +388,9 @@
    "one_job_share": 3.3,
    "many_reasons": 0,
    "mixed": 1,
-   "split_files": 1
+   "split_files": 1,
+   "extra_jobs": 8,
+   "modules_with_extra": 2
   },
   {
    "layer": "api",
@@ -395,16 +415,18 @@
     "coupling": "B",
     "coverage": "A",
     "size": "A",
-    "responsibility": "E"
+    "responsibility": "B"
    },
-   "grade": "B",
+   "grade": "A",
    "one_job": 0,
    "many_parts": 1,
    "stated": 0,
    "one_job_share": 0.0,
    "many_reasons": 1,
    "mixed": 0,
-   "split_files": 0
+   "split_files": 0,
+   "extra_jobs": 2,
+   "modules_with_extra": 2
   },
   {
    "layer": "commands",
@@ -438,7 +460,9 @@
    "one_job_share": 100.0,
    "many_reasons": 0,
    "mixed": 11,
-   "split_files": 0
+   "split_files": 0,
+   "extra_jobs": 0,
+   "modules_with_extra": 0
   },
   {
    "layer": "tui",
@@ -463,7 +487,7 @@
     "coupling": "A",
     "coverage": "B",
     "size": "A",
-    "responsibility": "E"
+    "responsibility": "D"
    },
    "grade": "B",
    "one_job": 0,
@@ -472,7 +496,9 @@
    "one_job_share": 0.0,
    "many_reasons": 1,
    "mixed": 0,
-   "split_files": 0
+   "split_files": 0,
+   "extra_jobs": 6,
+   "modules_with_extra": 1
   },
   {
    "layer": "voice",
@@ -497,16 +523,18 @@
     "coupling": "A",
     "coverage": "C",
     "size": "D",
-    "responsibility": "E"
+    "responsibility": "B"
    },
-   "grade": "D",
+   "grade": "C",
    "one_job": 0,
    "many_parts": 0,
    "stated": 0,
    "one_job_share": 0.0,
    "many_reasons": 1,
    "mixed": 0,
-   "split_files": 0
+   "split_files": 0,
+   "extra_jobs": 1,
+   "modules_with_extra": 1
   }
  ],
  "modules": [
@@ -543,7 +571,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "_version",
@@ -574,7 +603,8 @@
    "reason_files": [],
    "changes": 0,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "agents",
@@ -686,7 +716,8 @@
       }
      ]
     }
-   ]
+   ],
+   "extra_jobs": 7
   },
   {
    "module": "cli",
@@ -725,7 +756,8 @@
    ],
    "changes": 99,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "cli_shell",
@@ -764,7 +796,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "cli_view",
@@ -803,7 +836,8 @@
    ],
    "changes": 3,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.__init__",
@@ -840,7 +874,8 @@
    "reason_files": [],
    "changes": 0,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.answer",
@@ -879,7 +914,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.api",
@@ -914,7 +950,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.approve",
@@ -953,7 +990,8 @@
    ],
    "changes": 5,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.attach",
@@ -988,7 +1026,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.audit",
@@ -1029,7 +1068,8 @@
    ],
    "changes": 3,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.backup",
@@ -1068,7 +1108,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.check",
@@ -1107,7 +1148,8 @@
    ],
    "changes": 9,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.commands",
@@ -1142,7 +1184,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.compare",
@@ -1177,7 +1220,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.completion",
@@ -1212,7 +1256,8 @@
    "reason_files": [],
    "changes": 0,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.cooperate",
@@ -1247,7 +1292,8 @@
    "reason_files": [],
    "changes": 0,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.deliver",
@@ -1286,7 +1332,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.deploy",
@@ -1325,7 +1372,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.diagnose",
@@ -1364,7 +1412,8 @@
    ],
    "changes": 3,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.doctor",
@@ -1403,7 +1452,8 @@
    ],
    "changes": 15,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.evidence_split",
@@ -1442,7 +1492,8 @@
    ],
    "changes": 3,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.flow",
@@ -1481,7 +1532,8 @@
    ],
    "changes": 7,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.flow_hourly",
@@ -1520,7 +1572,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.flow_lessons",
@@ -1559,7 +1612,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.follow",
@@ -1598,7 +1652,8 @@
    ],
    "changes": 7,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.graph",
@@ -1637,7 +1692,8 @@
    ],
    "changes": 3,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.graph_detail",
@@ -1672,7 +1728,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.health",
@@ -1731,7 +1788,8 @@
       }
      ]
     }
-   ]
+   ],
+   "extra_jobs": 0
   },
   {
    "module": "commands.help",
@@ -1770,7 +1828,8 @@
    ],
    "changes": 13,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.inbox",
@@ -1805,7 +1864,8 @@
    "reason_files": [],
    "changes": 0,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.init",
@@ -1844,7 +1904,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.interrupt",
@@ -1883,7 +1944,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.issue_check",
@@ -1918,7 +1980,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.iteration",
@@ -1953,7 +2016,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.knowledge",
@@ -1988,7 +2052,8 @@
    "reason_files": [],
    "changes": 0,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.log",
@@ -2029,7 +2094,8 @@
    ],
    "changes": 6,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.login",
@@ -2064,7 +2130,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.loop_drain",
@@ -2099,7 +2166,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.merge",
@@ -2138,7 +2206,8 @@
    ],
    "changes": 7,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.message",
@@ -2173,7 +2242,8 @@
    "reason_files": [],
    "changes": 0,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.model",
@@ -2208,7 +2278,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.modules",
@@ -2245,7 +2316,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.needs",
@@ -2284,7 +2356,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.next",
@@ -2325,7 +2398,8 @@
    ],
    "changes": 5,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.node",
@@ -2362,7 +2436,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.places",
@@ -2403,7 +2478,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.ready_check",
@@ -2442,7 +2518,8 @@
    ],
    "changes": 12,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.reconstruct",
@@ -2481,7 +2558,8 @@
    ],
    "changes": 6,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.restart",
@@ -2516,7 +2594,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.roles",
@@ -2551,7 +2630,8 @@
    "reason_files": [],
    "changes": 0,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.sandbox",
@@ -2588,7 +2668,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.scenario",
@@ -2627,7 +2708,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.scenario_run",
@@ -2662,7 +2744,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.send",
@@ -2697,7 +2780,8 @@
    "reason_files": [],
    "changes": 0,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.session",
@@ -2732,7 +2816,8 @@
    "reason_files": [],
    "changes": 0,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.sessions",
@@ -2771,7 +2856,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.show",
@@ -2830,7 +2916,8 @@
       }
      ]
     }
-   ]
+   ],
+   "extra_jobs": 0
   },
   {
    "module": "commands.start",
@@ -2869,7 +2956,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.stats",
@@ -2908,7 +2996,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.status",
@@ -2967,7 +3056,8 @@
       }
      ]
     }
-   ]
+   ],
+   "extra_jobs": 0
   },
   {
    "module": "commands.steer",
@@ -3002,7 +3092,8 @@
    "reason_files": [],
    "changes": 0,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.stop",
@@ -3041,7 +3132,8 @@
    ],
    "changes": 3,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.stop_continuation",
@@ -3076,7 +3168,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.thread",
@@ -3111,7 +3204,8 @@
    "reason_files": [],
    "changes": 0,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.tmux",
@@ -3150,7 +3244,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.top",
@@ -3189,7 +3284,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.transcript",
@@ -3226,7 +3322,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.update",
@@ -3261,7 +3358,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.upgrade",
@@ -3300,7 +3398,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.who",
@@ -3335,7 +3434,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.work",
@@ -3376,7 +3476,8 @@
    ],
    "changes": 43,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "commands.workload",
@@ -3417,7 +3518,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "completion",
@@ -3456,7 +3558,8 @@
    ],
    "changes": 64,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.__init__",
@@ -3497,7 +3600,8 @@
    ],
    "changes": 35,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.aborted_work",
@@ -3532,7 +3636,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.activation",
@@ -3569,7 +3674,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.actual_files",
@@ -3604,7 +3710,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.attempt_claim",
@@ -3639,7 +3746,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.attempt_count",
@@ -3678,7 +3786,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.audit",
@@ -3717,7 +3826,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.backlog_groom",
@@ -3756,7 +3866,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.blind_judge",
@@ -3791,7 +3902,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.blind_questions",
@@ -3828,7 +3940,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.blind_test",
@@ -3865,7 +3978,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.board",
@@ -3904,7 +4018,8 @@
    ],
    "changes": 24,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.board_loop",
@@ -3965,7 +4080,8 @@
       }
      ]
     }
-   ]
+   ],
+   "extra_jobs": 0
   },
   {
    "module": "core.board_review",
@@ -4000,7 +4116,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.board_states",
@@ -4039,7 +4156,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.branches",
@@ -4080,7 +4198,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.budget",
@@ -4117,7 +4236,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.build",
@@ -4152,7 +4272,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.builder_test",
@@ -4187,7 +4308,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.candidate",
@@ -4222,7 +4344,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.carry_over",
@@ -4257,7 +4380,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.change_frame",
@@ -4294,7 +4418,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.checks_handback",
@@ -4329,7 +4454,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.ci_budget",
@@ -4364,7 +4490,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.ci_handback",
@@ -4403,7 +4530,8 @@
    ],
    "changes": 6,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.ci_hold",
@@ -4438,7 +4566,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.ci_rerun",
@@ -4473,7 +4602,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.ci_waiting",
@@ -4514,7 +4644,8 @@
    ],
    "changes": 3,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.comm",
@@ -4551,7 +4682,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.comments",
@@ -4616,7 +4748,8 @@
       }
      ]
     }
-   ]
+   ],
+   "extra_jobs": 1
   },
   {
    "module": "core.conflict_end",
@@ -4651,7 +4784,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.conflict_release",
@@ -4686,7 +4820,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.conflict_resolve",
@@ -4725,7 +4860,8 @@
    ],
    "changes": 3,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.contract_talk",
@@ -4764,7 +4900,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.dead_draft",
@@ -4799,7 +4936,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.decisions_carried",
@@ -4838,7 +4976,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.defects",
@@ -4877,7 +5016,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.delivery",
@@ -4998,7 +5138,8 @@
       }
      ]
     }
-   ]
+   ],
+   "extra_jobs": 5
   },
   {
    "module": "core.delivery_hooks",
@@ -5033,7 +5174,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.dependency_graph",
@@ -5074,7 +5216,8 @@
    ],
    "changes": 3,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.doc_criteria",
@@ -5113,7 +5256,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.draft_body",
@@ -5154,7 +5298,8 @@
    ],
    "changes": 5,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.draft_end",
@@ -5189,7 +5334,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.draft_promote",
@@ -5224,7 +5370,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.draft_retry",
@@ -5263,7 +5410,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.engine_error",
@@ -5298,7 +5446,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.epic",
@@ -5333,7 +5482,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.epic_bootstrap",
@@ -5368,7 +5518,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.escalation",
@@ -5407,7 +5558,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.evaluation",
@@ -5444,7 +5596,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.extensions",
@@ -5485,7 +5638,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.fetch_retry",
@@ -5524,7 +5678,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.flow",
@@ -5563,7 +5718,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.flow_diagnosis",
@@ -5602,7 +5758,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.flow_hourly",
@@ -5643,7 +5800,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.flow_rate",
@@ -5682,7 +5840,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.flow_response",
@@ -5721,7 +5880,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.generation_switch",
@@ -5756,7 +5916,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.handover",
@@ -5795,7 +5956,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.held_out",
@@ -5830,7 +5992,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.hub_checks",
@@ -5867,7 +6030,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.hub_upgrade",
@@ -5902,7 +6066,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.issue_diagnosis",
@@ -5937,7 +6102,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.iteration",
@@ -5974,7 +6140,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.iteration_close",
@@ -6011,7 +6178,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.iteration_report",
@@ -6046,7 +6214,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.junit_results",
@@ -6085,7 +6254,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.keep",
@@ -6124,7 +6294,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.labels",
@@ -6165,7 +6336,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.lead_session",
@@ -6202,7 +6374,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.left_out",
@@ -6237,7 +6410,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.lifecycle",
@@ -6276,7 +6450,8 @@
    ],
    "changes": 8,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.limits",
@@ -6317,7 +6492,8 @@
    ],
    "changes": 5,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.live_sessions",
@@ -6352,7 +6528,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.log",
@@ -6397,7 +6574,8 @@
    ],
    "changes": 7,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 1
   },
   {
    "module": "core.log_catalogue",
@@ -6436,7 +6614,8 @@
    ],
    "changes": 5,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.log_copy",
@@ -6471,7 +6650,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.log_view",
@@ -6530,7 +6710,8 @@
       }
      ]
     }
-   ]
+   ],
+   "extra_jobs": 0
   },
   {
    "module": "core.loop_cycle",
@@ -6569,7 +6750,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.loop_handover",
@@ -6606,7 +6788,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.loop_lock",
@@ -6647,7 +6830,8 @@
    ],
    "changes": 3,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.main_watch",
@@ -6688,7 +6872,8 @@
    ],
    "changes": 3,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.main_watch_step",
@@ -6727,7 +6912,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.maintainers",
@@ -6764,7 +6950,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.manifest",
@@ -6801,7 +6988,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.merge",
@@ -6860,7 +7048,8 @@
       }
      ]
     }
-   ]
+   ],
+   "extra_jobs": 0
   },
   {
    "module": "core.merge_pass",
@@ -6899,7 +7088,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.merge_service",
@@ -6938,7 +7128,8 @@
    ],
    "changes": 5,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.message_channel",
@@ -6979,7 +7170,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.model_failures",
@@ -7016,7 +7208,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.module_experts",
@@ -7053,7 +7246,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.module_learning",
@@ -7092,7 +7286,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.module_scope",
@@ -7131,7 +7326,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.node_lease",
@@ -7168,7 +7364,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.node_status",
@@ -7205,7 +7402,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.nodes",
@@ -7242,7 +7440,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.parallel",
@@ -7277,7 +7476,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.partial_end",
@@ -7312,7 +7512,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.pr_risk",
@@ -7347,7 +7548,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.processes",
@@ -7384,7 +7586,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.proposals",
@@ -7421,7 +7624,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.protected_paths",
@@ -7460,7 +7664,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.pull_request",
@@ -7495,7 +7700,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.queue_insight",
@@ -7530,7 +7736,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.ready_on_ci",
@@ -7569,7 +7776,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.ready_on_ci_round",
@@ -7608,7 +7816,8 @@
    ],
    "changes": 7,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.ready_pr_guard",
@@ -7647,7 +7856,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.rebase_handback",
@@ -7682,7 +7892,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.reconcile",
@@ -7717,7 +7928,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.record",
@@ -7758,7 +7970,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.red_pr_sweep",
@@ -7797,7 +8010,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.refactor_evidence",
@@ -7832,7 +8046,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.released_split",
@@ -7867,7 +8082,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.report",
@@ -7924,7 +8140,8 @@
       }
      ]
     }
-   ]
+   ],
+   "extra_jobs": 0
   },
   {
    "module": "core.report_text",
@@ -7961,7 +8178,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.restart_handoff",
@@ -8002,7 +8220,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.retry_failures",
@@ -8041,7 +8260,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.review_facts",
@@ -8076,7 +8296,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.review_retry",
@@ -8115,7 +8336,8 @@
    ],
    "changes": 5,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.risk",
@@ -8152,7 +8374,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.runner",
@@ -8187,7 +8410,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.scenario",
@@ -8224,7 +8448,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.scenario_run",
@@ -8261,7 +8486,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.scheduler",
@@ -8296,7 +8522,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.scorecard",
@@ -8331,7 +8558,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.session_registry",
@@ -8366,7 +8594,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.show",
@@ -8401,7 +8630,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.slice_merge",
@@ -8436,7 +8666,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.slice_parser",
@@ -8477,7 +8708,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.slicing",
@@ -8514,7 +8746,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.snapshot",
@@ -8551,7 +8784,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.spec_surface",
@@ -8590,7 +8824,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.split",
@@ -8634,7 +8869,8 @@
    ],
    "changes": 7,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 1
   },
   {
    "module": "core.split_evidence",
@@ -8673,7 +8909,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.stale_review",
@@ -8708,7 +8945,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.startup",
@@ -8743,7 +8981,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.step_ins",
@@ -8778,7 +9017,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.task_set",
@@ -8813,7 +9053,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.test_planner",
@@ -8850,7 +9091,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.tmux_ending",
@@ -8885,7 +9127,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.tmux_sessions",
@@ -8924,7 +9167,8 @@
    ],
    "changes": 14,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.tmux_views",
@@ -8996,7 +9240,8 @@
       }
      ]
     }
-   ]
+   ],
+   "extra_jobs": 1
   },
   {
    "module": "core.tolerance",
@@ -9031,7 +9276,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.unpicked_reason",
@@ -9066,7 +9312,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.verdicts",
@@ -9105,7 +9352,8 @@
    ],
    "changes": 3,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.version",
@@ -9142,7 +9390,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.work_view",
@@ -9183,7 +9432,8 @@
    ],
    "changes": 7,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.workspace_prepare",
@@ -9218,7 +9468,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "core.workspace_prune",
@@ -9253,7 +9504,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "follow",
@@ -9296,7 +9548,8 @@
    "reason_files": [],
    "changes": 6,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 2
   },
   {
    "module": "gateway",
@@ -9416,7 +9669,8 @@
       }
      ]
     }
-   ]
+   ],
+   "extra_jobs": 7
   },
   {
    "module": "gh_auth",
@@ -9455,7 +9709,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "hub_facts",
@@ -9496,7 +9751,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "hub_init",
@@ -9531,7 +9787,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "hub_log",
@@ -9566,7 +9823,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "hub_repo",
@@ -9601,7 +9859,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "identity",
@@ -9642,7 +9901,8 @@
    ],
    "changes": 3,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "issued_tokens",
@@ -9677,7 +9937,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "knowledge",
@@ -9712,7 +9973,8 @@
    "reason_files": [],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "loop_control",
@@ -9751,7 +10013,8 @@
    ],
    "changes": 3,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "mcp",
@@ -9801,7 +10064,8 @@
    ],
    "changes": 21,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 1
   },
   {
    "module": "policy",
@@ -9846,7 +10110,8 @@
    ],
    "changes": 6,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 1
   },
   {
    "module": "profile",
@@ -9885,7 +10150,8 @@
    ],
    "changes": 7,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "providers",
@@ -9957,7 +10223,8 @@
    ],
    "changes": 29,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 5
   },
   {
    "module": "reconcilers",
@@ -9996,7 +10263,8 @@
    ],
    "changes": 2,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "rest",
@@ -10038,7 +10306,8 @@
    ],
    "changes": 4,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 1
   },
   {
    "module": "runtime",
@@ -10086,7 +10355,8 @@
    ],
    "changes": 8,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 2
   },
   {
    "module": "service",
@@ -10200,7 +10470,8 @@
       }
      ]
     }
-   ]
+   ],
+   "extra_jobs": 6
   },
   {
    "module": "settings",
@@ -10235,7 +10506,8 @@
    "reason_files": [],
    "changes": 1,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 0
   },
   {
    "module": "state",
@@ -10308,7 +10580,8 @@
    ],
    "changes": 79,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 5
   },
   {
    "module": "tui",
@@ -10394,7 +10667,8 @@
    ],
    "changes": 85,
    "file_jobs": 0,
-   "big_files": []
+   "big_files": [],
+   "extra_jobs": 6
   },
   {
    "module": "voice",
@@ -10468,7 +10742,8 @@
       }
      ]
     }
-   ]
+   ],
+   "extra_jobs": 1
   }
  ],
  "upward": [

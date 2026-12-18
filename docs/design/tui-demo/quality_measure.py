@@ -386,6 +386,15 @@ def does_one_job(r: dict) -> bool:
             and r.get("reasons", 0) <= 1 and r.get("file_jobs", 0) <= 1)
 
 
+def extra_jobs(r: dict) -> int:
+    """The jobs a module does beyond its one: the most groups any of the three signs finds, less one.
+
+    The total of all jobs says nothing: ten one-job modules and one ten-job module
+    both have ten. What breaks the rule is a job beyond the first (owner, 18 Dec).
+    """
+    return max(r["parts"], r.get("reasons", 0), r.get("file_jobs", 0), 1) - 1
+
+
 def one_job_share(rows: list[dict]) -> float:
     """The share of the code, by lines, in modules that do one job and say which.
 
@@ -562,6 +571,9 @@ def main() -> None:
             **job_signals(name, reasons, paths),
         })
 
+    for x in modules:
+        x["extra_jobs"] = extra_jobs(x)
+
     layers = []
     for layer in sorted(RANK, key=lambda x: (RANK[x], x)):
         ms = [mods[x["module"]] for x in modules if x["layer"] == layer]
@@ -581,7 +593,7 @@ def main() -> None:
             "coupling": grade(ups + cyc, (0, 2, 5, 10)),
             "coverage": grade(cv, (90, 80, 70, 60), higher_better=True) if cv is not None else None,
             "size": grade(100 * big / max(lines, 1), (0, 10, 25, 50)),
-            "responsibility": grade(one_job_share(rows), (95, 85, 70, 50), higher_better=True),
+            "responsibility": grade(sum(extra_jobs(r) for r in rows), (0, 2, 5, 10)),
         }
         letters = [v for v in g.values() if v]
         overall = "ABCDE"[min(4, int(statistics.mean("ABCDE".index(v) for v in letters) + 0.5))]
@@ -593,6 +605,7 @@ def main() -> None:
             "lines_in_big_files": big, "noqa": sum(m["noqa"] for m in ms), "upward_imports": ups,
             "modules_in_cycles": cyc, "coverage": cv, "grades": g, "grade": overall,
             "one_job": sum(does_one_job(r) for r in rows), "one_job_share": one_job_share(rows),
+            "extra_jobs": sum(extra_jobs(r) for r in rows), "modules_with_extra": sum(extra_jobs(r) > 0 for r in rows),
             "many_parts": sum(r["parts"] > 1 for r in rows), "stated": sum(r["stated"] for r in rows),
         })
 
@@ -608,7 +621,7 @@ def main() -> None:
         "coupling": grade(sum(u["imports"] for u in upward) + len(in_cycle), (0, 2, 5, 10)),
         "coverage": grade(totcov, (90, 80, 70, 60), higher_better=True) if totcov is not None else None,
         "size": grade(100 * sum(f["lines"] for f in big_files) / total_lines, (0, 10, 25, 50)),
-        "responsibility": grade(one_job_share(modules), (95, 85, 70, 50), higher_better=True),
+        "responsibility": grade(sum(extra_jobs(x) for x in modules), (0, 2, 5, 10)),
     }
     letters = [v for v in sys_grades.values() if v]
     result = {
@@ -621,7 +634,7 @@ def main() -> None:
             "modules": "a top-level package or file of src/dev_org; inside core and commands, each file or folder",
             "layers": "rank order state/support 0, policy/core-common 1, agents/gateway/machines 2, core 3, service 4, commands/tui/voice/api 5; an import to a higher rank is upward",
             "coverage": "coverage.py line+branch over tests/ and src/dev_org/tui/tests" if cov is not None else "not measured",
-            "grades": "complexity: share of functions over 10 (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); responsibility: share of the lines in modules with one part and a stated responsibility (A>=95%,B>=85,C>=70,D>=50,E); overall: mean of the letters, a half rounded toward worse",
+            "grades": "complexity: share of functions over 10 (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); responsibility: extra jobs, the jobs modules do beyond one each (A 0,B<=2,C<=5,D<=10,E); overall: mean of the letters, a half rounded toward worse",
         },
         "system": {
             "files": len(files), "lines": total_lines, "modules": len(modules), "functions": len(allcc),
@@ -634,6 +647,7 @@ def main() -> None:
             "file_cycles_top_level": file_cycles,
             "upward_imports": sum(u["imports"] for u in upward), "upward_edges": len(upward),
             "one_job": sum(does_one_job(m) for m in modules), "one_job_share": one_job_share(modules),
+            "extra_jobs": sum(extra_jobs(m) for m in modules), "modules_with_extra": sum(extra_jobs(m) > 0 for m in modules),
             "many_parts": sum(m["parts"] > 1 for m in modules), "stated": sum(m["stated"] for m in modules),
             "enforced_rule_breaks": rule_breaks,
             "grades": sys_grades,

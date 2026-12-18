@@ -136,9 +136,9 @@ def _finding(d: dict, dim: str) -> str:
                 + " and ".join(f"[b]{short(f['file'])}[/b] {f['lines']:,}" for f in top2)
                 + f", alone hold {100 * lines2 / s['lines']:.0f}% and {sum(f['noqa'] for f in top2)} of {s['noqa']} switched-off rules.")
     if dim == "responsibility":
-        many = sorted(d["modules"], key=lambda m: -m["parts"])[:2]
-        return (f"responsibility ({s['grades']['responsibility']}): {s['one_job_share']:.0f}% of the lines are in modules that do one job and say which; "
-                + " and ".join(f"[b]{m['module']}[/b] seems to do {m['parts']} jobs" for m in many) + ".")
+        many = sorted(d["modules"], key=lambda m: -m["extra_jobs"])[:2]
+        return (f"responsibility ({s['grades']['responsibility']}): {s['extra_jobs']} extra jobs in {s['modules_with_extra']} modules; "
+                + " and ".join(f"[b]{m['module']}[/b] {m['extra_jobs']}" for m in many) + ".")
     mods = sorted([m for m in d["modules"] if m["coverage"] is not None and m["lines"] >= 500], key=lambda m: m["coverage"])[:2]
     return (f"coverage ({s['grades']['coverage']}): the tests run {s['coverage']:.0f}%; least run: "
             + " and ".join(f"[b]{m['module']}[/b] {m['coverage']:.0f}% of {m['lines']:,} lines" for m in mods) + ".")
@@ -165,12 +165,12 @@ def _parts(d: dict, dim: str) -> list[tuple[str, str]]:
         return [("why", f"{s['files_over_800']} files over 800 lines hold {100 * s['lines_in_big_files'] / s['lines']:.0f}% of the code"),
                 ("most", "  ·  ".join(f"{short(f['file'])} {f['lines']:,}" for f in top2))]
     if dim == "responsibility":
-        many = sorted(d["modules"], key=lambda m: -m["parts"])[:3]
-        return [("why", f"{s['one_job_share']:.0f}% of the lines are in modules that do one job and say which"),
+        many = sorted(d["modules"], key=lambda m: -m["extra_jobs"])[:3]
+        return [("why", f"{s['extra_jobs']} extra jobs: jobs modules do beyond one each, in {s['modules_with_extra']} modules"),
                 ("split", f"{s['many_parts']} modules fall into groups by imports, {s['many_reasons']} by changes, "
                           f"{s['split_files']} large files into groups inside"),
                 ("unsaid", f"{s['modules'] - s['stated']} modules do not write their job down"),
-                ("most", "  ·  ".join(f"{m['module']} {m['parts']} jobs" for m in many))]
+                ("most", "  ·  ".join(f"{m['module']} {m['extra_jobs']}" for m in many))]
     mods = sorted([m for m in d["modules"] if m["coverage"] is not None and m["lines"] >= 500], key=lambda m: m["coverage"])[:2]
     return [("why", f"the tests run {s['coverage']:.0f}%"),
             ("least", "  ·  ".join(f"{m['module']} {m['coverage']:.0f}%" for m in mods))]
@@ -204,7 +204,7 @@ def bottleneck_line(d: dict) -> str:
         "complexity": f"{s['over_10']} functions with CC > 10",
         "size": f"{s['files_over_800']} files over 800 lines",
         "coverage": f"the tests run {pct(s['coverage'])}",
-        "responsibility": f"{s['many_parts']} modules do more than one job",
+        "responsibility": f"{s['extra_jobs']} extra jobs in {s['modules_with_extra']} modules",
     }[worst]
     colour = GRADE_COLOUR[s["grades"][worst]]
     return (f" [b]System {s['grade']}[/b]  ·  bottleneck [{colour}][b]{worst} {s['grades'][worst]}[/b]: {short_why}[/{colour}]"
@@ -232,7 +232,7 @@ def summary(d: dict, open_layers: frozenset[str] = frozenset()) -> Grid:
     t.add_column("responsibility", 22)
 
     def resp(x) -> Text:
-        return Text.assemble(g(x["grades"]["responsibility"]), f" {x['one_job_share']:.0f}% of lines")
+        return Text.assemble(g(x["grades"]["responsibility"]), f" {x['extra_jobs']} extra jobs")
 
     def row(name, grade, gr, share, cmax, up, cyc, cov, lines, big, style="", key="", job=None):
         t.add_row(name if isinstance(name, Text) else Text(name, style=style), g(grade),
@@ -303,7 +303,7 @@ def summary_legend() -> Group:
     grades.add_row("coupling", "imports up the layers, plus modules in a cycle", "none", "> 10")
     grades.add_row("coverage", "lines and branches the tests run", "≥ 90%", "< 60%")
     grades.add_row("size", "share of lines in files over 800 lines", "none", "≥ 50%")
-    grades.add_row("responsibility", "share of the lines in modules that do one job and write it down", "≥ 95%", "< 50%")
+    grades.add_row("responsibility", "extra jobs: jobs modules do beyond one each", "none", "> 10")
     grades.add_row("grade", "the mean of the five", "", "")
     words = kv("Words", [("CC", "cyclomatic complexity: the number of paths through a function,\n"
                                 "1 plus one per if, elif, for, while, except, and/or, case; over 10 is hard to test"),
@@ -339,17 +339,18 @@ def jobs(d: dict, open_mods: frozenset[str] = frozenset()) -> Grid:
     A fourth, the sentence the module writes its job in, is shown and warned on.
     """
     s = d["system"]
-    t = Grid(f"Signs of more than one job per module: {s['one_job_share']:.0f}% of the lines do one job", sort_on=3)
+    t = Grid(f"Jobs per module: {s['extra_jobs']} extra jobs in {s['modules_with_extra']} modules, worst first", sort_on=3)
     t.add_column("module", 26)
     t.add_column("layer", 11)
     t.add_column("lines", 7, right=True)
+    t.add_column("extra", 6, right=True)
     t.add_column("jobs", 5, right=True)
     t.add_column("reasons", 8, right=True)
     t.add_column("in file", 8, right=True)
     t.add_column("says job", 9)
     t.add_column("its job, as written", 60)
     n = lambda v, bad: Text(str(v) if v else "–", style="bold red" if v > bad else "dim")  # noqa: E731
-    mods = sorted(d["modules"], key=lambda m: (-(m["parts"] + m["reasons"] + m["file_jobs"]), -m["lines"]))
+    mods = sorted(d["modules"], key=lambda m: (-m["extra_jobs"], -m["lines"]))
     for m in mods:
         said = (Text("◐", style="yellow") if m["mixed_words"] else Text("●", style="green")) if m["stated"] else Text("–", style="yellow")
         words = Text(m["sentence"][:60] or "not written down", style="" if m["sentence"] else "dim")
@@ -357,21 +358,21 @@ def jobs(d: dict, open_mods: frozenset[str] = frozenset()) -> Grid:
             words.highlight_regex(rf"\b{w}\b", "bold yellow")
         is_open = m["module"] in open_mods
         name = Text.assemble(("▾ " if is_open else "▸ ", "dim"), m["module"][:24])
-        t.add_row(name, m["layer"], f"{m['lines']:,}", n(m["parts"], 1), n(m["reasons"], 1), n(m["file_jobs"], 1),
-                  said, words, key=m["module"])
+        t.add_row(name, m["layer"], f"{m['lines']:,}", n(m["extra_jobs"], 0), n(m["parts"], 1), n(m["reasons"], 1),
+                  n(m["file_jobs"], 1), said, words, key=m["module"])
         if not is_open:
             continue
         # The module folded out: each sign's groups, so the split it suggests can be read.
-        blank = ["", "", "", "", "", "", ""]
+        blank = ["", "", "", "", "", "", "", ""]
         for i, files in enumerate(m["part_files"]):
-            t.add_row(Text(f"   imports {i + 1}", style="cyan"), *blank[:6], Text(", ".join(files)[:60]), key=f"{m['module']}/p{i}")
+            t.add_row(Text(f"   imports {i + 1}", style="cyan"), *blank[:7], Text(", ".join(files)[:60]), key=f"{m['module']}/p{i}")
         for i, files in enumerate(m["reason_files"]):
             short_files = [f.rsplit("/", 1)[-1] for f in files]
-            t.add_row(Text(f"   changes {i + 1}", style="magenta"), *blank[:6], Text(", ".join(short_files)[:60]), key=f"{m['module']}/r{i}")
+            t.add_row(Text(f"   changes {i + 1}", style="magenta"), *blank[:7], Text(", ".join(short_files)[:60]), key=f"{m['module']}/r{i}")
         for b in m["big_files"]:
             for i, g in enumerate(b["job_groups"]):
                 label = f"   {b['file'].rsplit('/', 1)[-1][:14]} {i + 1}"
-                t.add_row(Text(label, style="yellow"), "", f"{g['lines']:,}", *blank[:4], Text(", ".join(g["names"])[:60]), key=f"{m['module']}/f{b['file']}{i}")
+                t.add_row(Text(label, style="yellow"), "", f"{g['lines']:,}", *blank[:5], Text(", ".join(g["names"])[:60]), key=f"{m['module']}/f{b['file']}{i}")
     return t
 
 
@@ -581,6 +582,8 @@ COLUMN_HELP = {
     "where": "the file and line it starts on",
     "from \\ to": "the importing layer, with its number; the level it stands on is to its left",
     "%": "share of the layer's lines and branches the tests run",
+    "extra": "extra jobs: the jobs it does beyond one, the most groups any sign finds less one;\n"
+             "0 is the aim, and the system's total is what the responsibility grade counts",
     "reasons": "how many separate reasons to change it showed on main in 30 days: its files grouped by\n"
                "the deliveries that changed them together (twice or more); 1 is the aim",
     "in file": "the most jobs found inside one of its files over 800 lines: the file's functions and\n"
