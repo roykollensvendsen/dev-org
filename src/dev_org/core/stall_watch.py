@@ -12,6 +12,7 @@ JSON memory that ``dev-org needs`` reads.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 from dataclasses import dataclass
@@ -47,7 +48,7 @@ LIMITS = {
     GREEN_BEHIND_BLOCKER: timedelta(minutes=15),
     GREEN_NOT_ARMED: timedelta(minutes=10),
     RED_NOT_HANDED_BACK: timedelta(minutes=20),
-    LANE_ON_CLOSED: timedelta(0),
+    LANE_ON_CLOSED: timedelta(minutes=10),
 }
 
 #: How many passes in a row one issue may be skipped for the same reason.
@@ -77,6 +78,29 @@ class Broken:
     blocker: str = ""
     check: str = ""
     error: str = ""
+    attempt: str = ""
+    started: str = ""
+
+
+def _closed_running(lane: Mapping[str, object]) -> Broken | None:
+    """An attempt dev-org still records as running on an issue the board has closed (issue #1657).
+
+    On 18 Dec issue #1600 showed as running for 514 minutes after it closed.
+    """
+    running = str(lane.get("state") or lane.get("status") or "").lower() == "running"
+    if not running or str(lane.get("issue_state") or "").lower() != "closed":
+        return None
+    attempt = str(lane.get("attempt") or lane.get("attempt_id") or "")
+    started = str(lane.get("started_at") or "")
+    return Broken(LANE_ON_CLOSED, f"issue #{lane.get('issue')}", attempt=attempt, started=started)
+
+
+def _attempt_facts(item: Broken, now: datetime) -> dict[str, object]:
+    """The attempt's id and its age in seconds, for a stall that names an attempt."""
+    facts: dict[str, object] = {"attempt": item.attempt}
+    with contextlib.suppress(ValueError, TypeError):
+        facts["attempt_age_seconds"] = int((now - datetime.fromisoformat(item.started)).total_seconds())
+    return facts
 
 
 def _checks(snapshot: Mapping[str, object]) -> str:
@@ -178,10 +202,7 @@ def broken_rules(
             broken.append(Broken(GREEN_NOT_ARMED, pr))
         if checks in _RED and not draft:
             broken.append(Broken(RED_NOT_HANDED_BACK, pr))
-    for lane in lanes:
-        running = str(lane.get("state") or "").lower() == "running"
-        if running and str(lane.get("issue_state") or "").lower() == "closed":
-            broken.append(Broken(LANE_ON_CLOSED, f"issue #{lane.get('issue')}"))
+    broken += [b for b in map(_closed_running, lanes) if b is not None]
     for key, count in (skips or {}).items():
         if count > SKIP_LIMIT:
             broken.append(Broken(SKIPPED_AGAIN, key, count))
@@ -220,6 +241,8 @@ def tend(
             if item.check:
                 payload["check"] = item.check
                 payload["error"] = item.error
+            if item.attempt:
+                payload.update(_attempt_facts(item, now))
             record("flow.stalled", payload)
     for key in [k for k in memory if k not in seen]:
         entry = memory.pop(key)
