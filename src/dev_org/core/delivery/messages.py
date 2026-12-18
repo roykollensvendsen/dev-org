@@ -138,6 +138,17 @@ _BODY_LINES = 30  # a change this large must carry a body
 _NUMSTAT_PARTS = 3  # git show --numstat prints "added\tdeleted\tpath"
 
 
+def node_trailers(trailers: str, node: str | None) -> str:
+    """The delivery trailers with a ``Node:`` line for a second machine (issue #1729).
+
+    A delivery built on the loop's own machine (``local`` or none) keeps the
+    trailers as they are.
+    """
+    if not node or node == "local":
+        return trailers
+    return f"{trailers}\nNode: {node}"
+
+
 def delivery_trailers(*, issue: str, attempt: str, engine: str, model: str, session: str) -> str:
     """The delivery trailers, in order, each once (GIT-R7).
 

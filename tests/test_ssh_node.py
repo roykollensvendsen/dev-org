@@ -9,6 +9,7 @@ import pytest
 
 from dev_org.agents import ssh_node
 from dev_org.agents.ssh_node import SshNode, SshNodeError
+from dev_org.core.delivery.messages import delivery_trailers, node_trailers
 
 HOME = SshNode(name="home", host="home", lanes=1, checkout="~/dev-org")
 
@@ -68,3 +69,10 @@ def test_trailer_and_top_rows_name_the_node() -> None:
     rows = ssh_node.lane_rows(local_lanes=2, busy={"home": 1}, nodes=[HOME])
     assert rows[0].startswith("local")
     assert "1/1 lanes" in rows[1]
+
+
+def test_delivery_trailers_name_the_node_that_built_it() -> None:
+    base = delivery_trailers(issue="1729", attempt="a", engine="e", model="m", session="s")
+    assert node_trailers(base, "home") == base + "\nNode: home"
+    assert node_trailers(base, None) == base
+    assert node_trailers(base, "local") == base
