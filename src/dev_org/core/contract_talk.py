@@ -186,6 +186,7 @@ def _label_for(module: str) -> str:
 def _issue_body(outcome: Outcome, module: str, parent: int, depends: int | None) -> str:
     p = outcome.parties
     side = "provides" if module == p.provider else "uses"
+    follows = f"{module} follows {p.provider}:{p.contract}@{outcome.version}"
     lines = [
         "## Why",
         "",
@@ -193,8 +194,7 @@ def _issue_body(outcome: Outcome, module: str, parent: int, depends: int | None)
         "",
         "## Acceptance criteria",
         "",
-        f"- [ ] 1. {module} follows {p.provider}:{p.contract}@{outcome.version} "
-        f"as the agreed proposal on issue #{parent} states.",
+        f"- [ ] 1. {follows} as the agreed proposal on issue #{parent} states.",
         "- [ ] 2. The contract tests the proposal names pass for this module.",
         "",
         f"Contract version: {p.provider}:{p.contract}@{outcome.version}",
