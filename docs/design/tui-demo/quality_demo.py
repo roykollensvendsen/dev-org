@@ -68,12 +68,13 @@ class Grid:
     """
 
     def __init__(self, title: str) -> None:
-        self.title, self.columns, self.rows = title, [], []
+        self.title, self.columns, self.rows, self.keys = title, [], [], []
 
     def add_column(self, label: str, width: int | None = None, right: bool = False) -> None:
         self.columns.append((label, width, right))
 
-    def add_row(self, *cells) -> None:
+    def add_row(self, *cells, key: str = "") -> None:
+        self.keys.append(key)
         self.rows.append([
             (c if isinstance(c, Text) else Text(str(c))) for c in cells
         ])
@@ -145,32 +146,54 @@ def _k(n: int) -> str:
     return f"{n / 1000:.1f}k" if n >= 1000 else str(n)
 
 
-def summary(d: dict) -> Grid:
+def summary(d: dict, open_layers: frozenset[str] = frozenset()) -> Grid:
     s = d["system"]
     # A tree: the whole system is the root and its layers hang under it, so the
     # system row never reads as one more layer (owner, 18 Dec).
     t = Grid("Grades for the whole system and, under it, each layer, worst first")
-    t.add_column("system / layer", 18)
+    t.add_column("system / layer / module", 30)
     t.add_column("", 3)
     t.add_column("complexity", 22)
     t.add_column("coupling", 17)
     t.add_column("coverage", 9)
     t.add_column("size", 24)
 
-    def row(name, grade, gr, share, cmax, up, cyc, cov, lines, big, style=""):
+    def row(name, grade, gr, share, cmax, up, cyc, cov, lines, big, style="", key=""):
         t.add_row(name if isinstance(name, Text) else Text(name, style=style), g(grade),
                   Text.assemble(g(gr["complexity"]), f" {share:4.1f}% >10, max {cmax}"),
                   Text.assemble(g(gr["coupling"]), f" {up} up, {cyc} cyc"),
                   Text.assemble(g(gr["coverage"]), f" {'' if cov is None else f'{cov:.0f}%'}"),
-                  Text.assemble(g(gr["size"]), f" {_k(lines)} lines" + (f", {big} big" if big else "")))
+                  Text.assemble(g(gr["size"]), f" {_k(lines)} lines" + (f", {big} big" if big else "")), key=key)
 
     row("● whole system", s["grade"], s["grades"], 100 * s["over_10"] / s["functions"], s["cc_max"],
-        s["upward_imports"], sum(len(c) for c in s["module_cycles_all_imports"]), s["coverage"], s["lines"], s["files_over_800"], "bold")
+        s["upward_imports"], sum(len(c) for c in s["module_cycles_all_imports"]), s["coverage"], s["lines"], s["files_over_800"], "bold", key="system")
     rows = sorted(d["layers"], key=lambda l: ("ABCDE".index(l["grade"]), l["lines"]), reverse=True)
     for i, l in enumerate(rows):
-        branch = "└─ " if i == len(rows) - 1 else "├─ "
+        last = i == len(rows) - 1
+        is_open = l["layer"] in open_layers
+        branch = ("└─ " if last else "├─ ") + ("▾ " if is_open else "▸ ")
         row(Text.assemble((branch, "dim"), l["layer"]), l["grade"], l["grades"], l["share_over_10"], l["cc_max"], l["upward_imports"],
-            l["modules_in_cycles"], l["coverage"], l["lines"], l["files_over_800"])
+            l["modules_in_cycles"], l["coverage"], l["lines"], l["files_over_800"], key=l["layer"])
+        if is_open:
+            # Enter folds a layer's modules out as one more level of the tree (owner, 18 Dec).
+            mods = sorted((m for m in d["modules"] if m["layer"] == l["layer"]),
+                          key=lambda m: (-m["over_10"], -m["cc_max"], -m["lines"]))
+            stem = "   " if last else "│  "
+            for j, m in enumerate(mods):
+                twig = "└─ " if j == len(mods) - 1 else "├─ "
+                cov = m["coverage"]
+                t.add_row(
+                    Text.assemble((stem + twig, "dim"), m["module"][:22]),
+                    "",
+                    Text.assemble((f"  {m['over_10']}", "yellow" if m["over_10"] else "dim"), " >10, max ",
+                                  (str(m["cc_max"]), "red" if m["cc_max"] > 20 else "")),
+                    Text.assemble((f"  {m['upward_imports']}", "red" if m["upward_imports"] else "dim"), " up",
+                                  (", cycle", "red") if m["in_cycle"] else ""),
+                    Text("  –" if cov is None else f"  {cov:.0f}%",
+                         style="dim" if cov is None else "green" if cov >= 80 else "yellow" if cov >= 70 else "red"),
+                    Text(f"  {_k(m['lines'])} lines" + (f", {m['files_over_800']} big" if m["files_over_800"] else "")),
+                    key=f"{l['layer']}/{m['module']}",
+                )
     return t
 
 
@@ -362,6 +385,7 @@ class QualityDemo(App):
         Binding("pagedown", "table_page(1)", "page down", priority=True, show=False),
         Binding("home", "table_end(0)", "first row", priority=True, show=False),
         Binding("end", "table_end(1)", "last row", priority=True, show=False),
+        Binding("enter", "fold", "fold out/in", priority=True),
         Binding("s", "sort", "sort modules"),
         Binding("r", "reload", "read again"),
         Binding("q", "quit", "quit"),
@@ -373,6 +397,8 @@ class QualityDemo(App):
         self.d = json.loads(DATA.read_text())
         self.view = 0
         self.sort = 0
+        self.open_layers: frozenset[str] = frozenset()
+        self.row_keys: list[str] = []
 
     def compose(self) -> ComposeResult:
         when = datetime.fromisoformat(self.d["measured_at"]).astimezone(OSLO)
@@ -444,6 +470,19 @@ class QualityDemo(App):
         box = table if table.display else self.query_one("#scroll")
         (box.scroll_end if last else box.scroll_home)(animate=False)
 
+    def action_fold(self) -> None:
+        """Enter on a layer in Summary folds its modules out, or back in."""
+        if VIEWS[self.view][0] != "summary":
+            return
+        table = self.query_one("#table", DataTable)
+        key = self.row_keys[table.cursor_row] if table.cursor_row < len(self.row_keys) else ""
+        layer = key.split("/")[0]
+        if not layer or layer == "system":
+            return
+        self.open_layers = self.open_layers ^ {layer}
+        self.draw()
+        table.move_cursor(row=self.row_keys.index(layer))
+
     def action_sort(self) -> None:
         self.action_view(1)
         self.sort = (self.sort + 1) % len(SORTS)
@@ -489,11 +528,12 @@ class QualityDemo(App):
                 cell.justify = "right" if right else "left"
                 cells.append(cell)
             table.add_row(*cells)
+        self.row_keys = grid.keys
         self.query_one("#text", Static).update("")
         self.query_one("#text2", Static).update(notes)
 
     def _draw_summary(self, text: Static, text2: Static) -> None:
-        self.fill(summary(self.d), summary_legend())
+        self.fill(summary(self.d, self.open_layers), summary_legend())
 
     def _draw_modules(self, text: Static, text2: Static) -> None:
         field, label, desc = SORTS[self.sort]
