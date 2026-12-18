@@ -128,5 +128,5 @@ def test_the_engine_prompt_says_a_criterion_is_met_only_in_the_real_flow() -> No
     assert "not yet wired in" in WIRED_RULE
     assert WIRED_RULE in REPORT_SHAPE
     assert WIRED_RULE in REPORT_REMINDER
-    for adapter in ("claude_code.py", "acp_adapter.py"):
+    for adapter in ("claude_code.py", "acp/adapter.py"):
         assert "{REPORT_SHAPE}" in (ROOT / "src" / "dev_org" / "agents" / adapter).read_text()

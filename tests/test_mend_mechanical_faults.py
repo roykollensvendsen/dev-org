@@ -15,7 +15,7 @@ import pathlib
 import pytest
 from tests.test_delivery import FakeBoard, FakeGateway, FakeGit, _git, _git_out
 
-from dev_org.agents.acp_adapter import AcpAdapter
+from dev_org.agents.acp import AcpAdapter
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.protocol import EngineError
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, delivery_branch

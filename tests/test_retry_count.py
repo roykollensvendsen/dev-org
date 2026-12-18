@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_delivery import FakeBoard, FakeEngine, FakeGateway, FakeGit, _git
 
-from dev_org.agents.acp_adapter import _Client
+from dev_org.agents.acp.client import _Client
 from dev_org.agents.protocol import SessionUsage
 from dev_org.agents.retry_count import RetryCount, is_retry_notice
 from dev_org.core.delivery import DeliveryRunner
