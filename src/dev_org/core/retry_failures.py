@@ -20,9 +20,12 @@ from typing import TYPE_CHECKING
 from dev_org.core import ready_on_ci_round
 from dev_org.core.carry_over import MAX_FAILING_TESTS
 from dev_org.core.junit_results import JUNIT_FAILED
+from dev_org.core.verdicts import SKIPPED_HERE
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from dev_org.core.lifecycle import AttemptOutcome
 
 #: A pytest summary line naming one failed test and its error.
 _FAILED_TEST = re.compile(r"^(?:FAILED|ERROR)\s+(\S+)(?:\s+-\s+(.*))?$")
@@ -87,11 +90,31 @@ def _record_path(git: Callable[..., str], branch: str) -> pathlib.Path:
     return common / "dev-org-retry" / f"{branch.replace('/', '__')}.json"
 
 
-def save(git: Callable[..., str], branch: str, verification: dict[str, object]) -> None:
-    """Keep this attempt's failures for the retry that continues ``branch``."""
+def skipped_criteria(outcome: AttemptOutcome | None) -> list[dict[str, str]]:
+    """Each criterion whose named test this machine skipped, with its evidence line (issue #1647).
+
+    The retry is told the test was skipped, not missing, so it does not
+    hunt for a test that exists.
+    """
+    evidence = outcome.evidence if outcome is not None else ()
+    return [
+        {"kind": "skipped", "name": str(item.n), "error": item.evidence}
+        for item in evidence
+        if item.evidence.startswith(SKIPPED_HERE)
+    ]
+
+
+def save(
+    git: Callable[..., str],
+    branch: str,
+    verification: dict[str, object],
+    outcome: AttemptOutcome | None = None,
+) -> None:
+    """Keep this attempt's failures, and its skipped criteria, for the retry that continues ``branch``."""
     path = _record_path(git, branch)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(failures(verification), indent=2) + "\n")
+    kept = failures(verification) + skipped_criteria(outcome)
+    path.write_text(json.dumps(kept, indent=2) + "\n")
 
 
 def load(git: Callable[..., str], branch: str) -> list[dict[str, str]]:
@@ -126,9 +149,13 @@ def prompt(found: list[dict[str, str]]) -> str:
         "",
     ]
     named = [item for item in found if "name" in item]
+    skipped = [item for item in named if item.get("kind") == "skipped"]
     tests = [item for item in named if item.get("kind") == "test"][:MAX_FAILING_TESTS]
-    shown = [item for item in named if item.get("kind") != "test"] + tests
+    shown = [item for item in named if item.get("kind") not in {"test", "skipped"}] + tests
     lines += [f"- {item['kind']} `{item['name']}`: {item['error']}" for item in shown]
+    if skipped:
+        lines += ["", "These criteria's tests exist; this machine skipped them, and CI decides them:", ""]
+        lines += [f"- criterion {item['name']}: {item.get('error', '')}" for item in skipped]
     return "\n".join(lines) + "\n"
 
 
