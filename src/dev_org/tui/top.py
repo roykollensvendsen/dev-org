@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from textual.app import App
@@ -75,6 +76,9 @@ class DevOrgTop(App):
         super().__init__()
         self.world = world
         self.refresh_world = refresh
+        # Until the first read of real data has finished, the empty world is no answer (issue #1566).
+        self.read_done = refresh is None
+        self.read_started = datetime.now().astimezone()
         # A sliding tab underline redrew the whole screen for 0.3 s after each Tab,
         # so a key waited on it; the view moves at once instead (issue #1375).
         self.animation_level = "none"
@@ -105,6 +109,7 @@ class DevOrgTop(App):
         try:
             if self.refresh_world is not None:
                 self.world = self.refresh_world()
+                self.read_done = True
         finally:
             self.refreshing = False
 

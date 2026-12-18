@@ -15,6 +15,15 @@ from dev_org.tui.world import GREEN, MAG, MARK, RED, bar, mk, ref
 
 #: The line an empty Needs you screen shows, so nothing reads as loading or broken (issue #1386).
 NO_NEEDS = " Nothing waits for you: no approval, decision or failed attempt is open right now."
+
+
+def reading_line(app: object) -> str:
+    """What Needs you says before the first read has finished, with when it began (issue #1566)."""
+    started = getattr(app, "read_started", None)
+    since = f" since {started:%H.%M.%S}" if started else ""
+    return f" Reading what waits for you{since}…"
+
+
 #: The line an empty Places table shows, with the command that brings a place in (issue #1386).
 NO_PLACES = (
     " No place is known yet: one appears when a delivery runs on a machine elsewhere,"
@@ -352,7 +361,9 @@ class NeedsScreen(Base):
             [("", 2), ("project", 9), ("what", 10), ("why you", 50), ("waiting", 8)],
             rows,
         )
-        self.query_one("#no-needs", Static).display = not rows
+        empty = self.query_one("#no-needs", Static)
+        empty.update(NO_NEEDS if getattr(self.app, "read_done", True) else reading_line(self.app))
+        empty.display = not rows
         self.query_one("#sel", Static).display = bool(rows)
         k = self.sel()
         if k is not None:
