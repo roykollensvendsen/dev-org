@@ -170,6 +170,36 @@ class WaitingDrafts:
             kept = {issue: number for issue, number in held.items() if number != str(pr)}
             if kept != held:
                 self._write_handback(kept)
+            notes = self._read_notes()
+            if notes.pop(str(pr), None) is not None:
+                self._write_notes(notes)
+
+    def _notes_file(self) -> Path:
+        return self._file().with_name(self._file().stem + "-red-notes.json")
+
+    def _read_notes(self) -> dict[str, str]:
+        try:
+            raw = json.loads(self._notes_file().read_text(encoding="utf-8"))
+        except OSError, ValueError:
+            return {}
+        return {str(k): str(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+
+    def _write_notes(self, notes: dict[str, str]) -> None:
+        path = self._notes_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(notes, indent=1), encoding="utf-8")
+
+    def note_red(self, pr: str, note: str) -> None:
+        """Say where pull request ``pr``'s red CI stands, for the merge pass's text (issue #1493)."""
+        with self._lock:
+            notes = self._read_notes()
+            notes[str(pr)] = note
+            self._write_notes(notes)
+
+    def red_note(self, pr: str) -> str:
+        """Where pull request ``pr``'s red CI stands, or ``""`` when it is not known to be red."""
+        with self._lock:
+            return self._read_notes().get(str(pr), "")
 
     def handback_issues(self) -> frozenset[str]:
         """The issues whose kept draft went red and waits for the CI hand-back."""
@@ -324,10 +354,17 @@ def with_ready_on_ci(
     gateway: Callable[[], object],
     emit: Callable[[str, dict[str, object]], None],
     register: WaitingDrafts = WAITING,
+    sweep: Callable[[], object] | None = None,
 ) -> Callable[[], object]:
-    """The loop's merge step with the ready-on-CI look run first, so a draft turned ready may merge."""
+    """The loop's merge step with the ready-on-CI look run first, so a draft turned ready may merge.
+
+    ``sweep`` runs before both, so a red pull request found on start is held
+    for the CI hand-back before the merge pass names it (issue #1493).
+    """
 
     def _step() -> object:
+        if sweep is not None:
+            sweep()
         if register.all():
             look_round(gateway(), emit, register)
         return None if merge_pass is None else merge_pass()
