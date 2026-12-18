@@ -1,0 +1,18 @@
+# Who may steer a session and the evidence a steer leaves (slice S5, issue #1652).
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed here; the module's own parts are always allowed.
+# The module map names log, state and policy; the identity check, the issued
+# tokens, the CLI refusal, the role levels and the durable-log read are the
+# moved code's own further needs, kept as they were on the service facade.
+
+[module]
+name = "dev_org.steer"
+uses = [
+    "dev_org.cli_shell",
+    "dev_org.follow.watch",
+    "dev_org.identity",
+    "dev_org.issued_tokens",
+    "dev_org.mcp.registry",
+    "dev_org.profile",
+    "dev_org.state",
+]
