@@ -104,7 +104,7 @@ NAMED = "tests/test_cart.py::test_cart_total_includes_shipping"
                 "test_changed": False,
                 "local_checks_passed": True,
             },
-            "Checked: `test_cart_total_includes_shipping` passed (already on main).",
+            "Checked: `test_cart_total_includes_shipping` passed; this branch did not change it.",
             True,
             id="checked-already-on-main",
         ),

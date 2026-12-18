@@ -31,7 +31,7 @@ def _evidence(*, test_result: str | None, local_checks_passed: bool = True) -> t
 
 def test_an_unchanged_test_that_passed_ticks_its_criterion() -> None:
     assert _evidence(test_result="passed") == (
-        "Checked: `test_cart_total_includes_shipping` passed (already on main).",
+        "Checked: `test_cart_total_includes_shipping` passed; this branch did not change it.",
         True,
     )
 
