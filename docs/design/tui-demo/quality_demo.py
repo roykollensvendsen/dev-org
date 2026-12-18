@@ -82,7 +82,9 @@ class Grid:
 def g(letter: str | None) -> Text:
     if not letter:
         return Text("–", style="dim")
-    return Text(f" {letter} ", style=f"bold black on {GRADE_COLOUR[letter]}")
+    # A coloured letter on the plain background, like the coloured numbers in Modules:
+    # a light letter on a coloured cell was hard to read (owner, 18 Dec).
+    return Text(f"{letter} ", style=f"bold {GRADE_COLOUR[letter]}")
 
 
 def pct(v: float | None) -> str:
@@ -221,7 +223,7 @@ def layers(d: dict) -> Grid:
             elif not n:
                 row.append(Text(""))
             elif ranks[b] > ranks[a]:
-                row.append(Text(str(n), style="bold white on red"))
+                row.append(Text(str(n), style="bold red"))
             else:
                 row.append(Text(str(n), style="green"))
         t.add_row(*row)
