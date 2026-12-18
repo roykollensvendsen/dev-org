@@ -163,15 +163,21 @@ def watched_pass(
     snapshots: Sequence[Mapping[str, object]],
     adapter: object,
     run_once: Callable[[Sequence[Mapping[str, object]]], Any],
-    record: Callable[[str, dict[str, object]], None],
+    record: Callable[[str, dict[str, object]], None] | None,
 ) -> str:
     """Hold terminal-view PRs, run one merge pass, then check the rules on its snapshots.
 
     The answer is the pass's reason with the held PRs named after it, as before.
+    A merge service without an event sink still keeps the stall memory, so
+    ``dev-org needs`` shows the stalls even when no event is written.
     """
     shaped = merge_pass.hold_for_likeness(snapshots, adapter, record)
     reason = ci_hold.waiting_text(run_once(shaped).reason, shaped)
-    return watch_pass(shaped, merge_pass.waiting_text(reason, shaped), record)
+    return watch_pass(shaped, merge_pass.waiting_text(reason, shaped), record or _no_record)
+
+
+def _no_record(_event: str, _payload: dict[str, object]) -> None:
+    """Drop an event when the merge service was given no sink."""
 
 
 def open_stalls(now: datetime, state_path: Path | None = None) -> list[dict[str, object]]:
