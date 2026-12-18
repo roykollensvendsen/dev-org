@@ -23,6 +23,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from dev_org.core.generation_lock import switch_text
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -260,7 +262,7 @@ def _tier_text(tier: str, scorecard: list[Mapping[str, object]]) -> str:
     return fewer[0] if fewer else "kept"
 
 
-def _body(twin: Mapping[str, object]) -> list[str]:  # noqa: C901, PLR0912, PLR0915 - the middle block is one fixed sequence of writes
+def _body(twin: Mapping[str, object]) -> list[str]:  # noqa: C901, PLR0912 - the middle block is one fixed sequence of writes
     """The middle block: what was built, by whom, under what budget, judged by what."""
     lines: list[str] = []
 
@@ -327,12 +329,7 @@ def _body(twin: Mapping[str, object]) -> list[str]:  # noqa: C901, PLR0912, PLR0
         runner = f"run by generation {judged_by.get('runner_generation')}'s runner"
         lines.append(_label("Judged by", f"{judged}, {runner}"))
 
-    kept_apart = twin.get("kept_apart")
-    if kept_apart == "told_only":
-        lines.append(_label("Kept apart", "told only, not enforced: the old source, the runner,"))
-        lines.append(_continuation("and the held-out project, brought in after the build"))
-    elif kept_apart == "enforced":
-        lines.append(_label("Kept apart", "enforced"))
+    lines.extend(_kept_apart(twin))
 
     left_out = as_list(twin.get("left_out"))
     if left_out:
@@ -345,6 +342,21 @@ def _body(twin: Mapping[str, object]) -> list[str]:  # noqa: C901, PLR0912, PLR0
         lines.extend(_wrapped("Left out", f"{one}: {joined}"))
     else:
         lines.append(_label("Left out", "nothing on purpose"))
+    return lines
+
+
+def _kept_apart(twin: Mapping[str, object]) -> list[str]:
+    """The ``Kept apart`` lines, and the switch's value when the twin names it (GEN-R46)."""
+    kept_apart = twin.get("kept_apart")
+    lines: list[str] = []
+    if kept_apart == "told_only":
+        lines.append(_label("Kept apart", "told only, not enforced: the old source, the runner,"))
+        lines.append(_continuation("and the held-out project, brought in after the build"))
+    elif kept_apart == "enforced":
+        lines.append(_label("Kept apart", "enforced"))
+    switch = twin.get("autonomous_merge")
+    if lines and isinstance(switch, str):
+        lines.append(_continuation(switch_text(switch)))
     return lines
 
 
