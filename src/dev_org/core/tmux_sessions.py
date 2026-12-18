@@ -22,7 +22,7 @@ import subprocess
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core import tmux_views
+from dev_org.core.views import windows
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -306,8 +306,8 @@ class TmuxSessions:
         moment = drawn_at if drawn_at is not None else int(time.time())
         diagnostics: list[str] = []
         values = {
-            "@devorg_state": tmux_views.clean_text(state),
-            "@devorg_mark": tmux_views.clean_text(mark),
+            "@devorg_state": windows.clean_text(state),
+            "@devorg_mark": windows.clean_text(mark),
             "@devorg_drawn": str(moment),
         }
         for key, value in values.items():
@@ -326,7 +326,7 @@ class TmuxSessions:
         (TMUX-R7). dev-org writes only its own session's option, never a global
         one and never the operator's. A failure is a diagnostic, never raised.
         """
-        value = tmux_views.doubled(tmux_views.clean_text(head))
+        value = windows.doubled(windows.clean_text(head))
         code, out = self.run(["tmux", "set-option", "-t", DEVORG, "@devorg_head", value])
         if code != 0:
             return [f"{DEVORG}: cannot set @devorg_head: {out.strip()}"]
@@ -356,8 +356,8 @@ class TmuxSessions:
         if read_failed:
             return []
         options = (
-            tmux_views.window_options(records, issue, read_at=read_at)
-            if tmux_views.opens_window(records, issue)
+            windows.window_options(records, issue, read_at=read_at)
+            if windows.opens_window(records, issue)
             else {}
         )
         diagnostics: list[str] = []
