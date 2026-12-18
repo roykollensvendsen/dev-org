@@ -70,8 +70,10 @@ branch housekeeping is written twice: once in `service.py` (listing,
 discarding and removing worktrees, about 220 lines) and once inside
 `DeliveryRunner` (creating, preserving and rebasing them, about 700 lines).
 The map gives both one owner, `core/workspace/`. And the engine choice is
-spread over `service.py` (`choose_engine`, the daily cap, the keys); issue
-#1020 already plans its one owner, the engine registry.
+spread over `service.py` (the daily cap, the keys) and
+`src/dev_org/engine_choice.py`, which holds `choose_engine` and
+`loop_engine_choice` since issue #1713 moved them out; issue #1020 already
+plans its one owner, the engine registry.
 
 ## Proposed modules
 
