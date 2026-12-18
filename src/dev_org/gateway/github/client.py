@@ -1,0 +1,328 @@
+"""The GitHub client: how dev-org reaches GitHub, with no board or pull request logic.
+
+Holds the GitHub App credentials and the calls every GitHub operation is made
+of: the JWT and the short-lived installation token (section 10.3), REST and
+GraphQL requests, and the ``git`` and ``gh`` commands. ``GitHubAdapter``
+inherits it and builds the board, pull request and conflict operations on top.
+The token stays in the gateway; it is never sent to the agent process.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import jwt
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping, Sequence
+
+#: GitHub's REST API returns dynamically shaped JSON; internally we treat it
+#: as Any and shape it into the contract's dict[str, object] at the edge.
+JSON = dict[str, Any]
+
+#: How many rebase steps a conflict repair walks before it gives up.
+_REBASE_STEP_LIMIT = 500
+
+
+def _git_in(folder: str, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run one git command in a checkout and return the finished process."""
+    git = shutil.which("git")
+    if git is None:
+        msg = "git is not installed"
+        raise RuntimeError(msg)
+    env = {**os.environ, "GIT_EDITOR": "true"}
+    return subprocess.run(  # noqa: S603 - git with our own arguments
+        [git, "-C", folder, *args],
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+        env=env,
+    )
+
+
+def rebase_taking_main(folder: str, generated: frozenset[str], base: str = "origin/main") -> None:
+    """Rebase the checked-out branch onto ``base``, taking main's generated files.
+
+    Each step that stops on a conflict is resolved only when every conflicted
+    path is in ``generated``: those take the side already on ``base`` (the
+    script rewrites them afterwards). A stop in any other path aborts the
+    rebase and raises, so hand-written code is never resolved here (t-GH-868).
+    """
+    if _git_in(folder, "rebase", base).returncode == 0:
+        return
+    for _step in range(_REBASE_STEP_LIMIT):
+        listed = _git_in(folder, "diff", "--name-only", "--diff-filter=U")
+        conflicted = {line.strip() for line in listed.stdout.splitlines() if line.strip()}
+        if not conflicted or not conflicted <= generated:
+            _git_in(folder, "rebase", "--abort")
+            hand = ", ".join(sorted(conflicted - generated)) or "an unreadable step"
+            msg = f"the rebase stopped in a file no script writes: {hand}"
+            raise RuntimeError(msg)
+        for path in sorted(conflicted):
+            _git_in(folder, "checkout", "--ours", "--", path)
+            _git_in(folder, "add", "--", path)
+        if _git_in(folder, "diff", "--cached", "--quiet").returncode == 0:
+            done = _git_in(folder, "rebase", "--skip")
+        else:
+            done = _git_in(folder, "rebase", "--continue")
+        if done.returncode == 0:
+            return
+    _git_in(folder, "rebase", "--abort")
+    msg = "the rebase did not finish within its step limit"
+    raise RuntimeError(msg)
+
+
+class GitHubClient:
+    """The credentials and the raw calls of the dev-org-app installation."""
+
+    def __init__(
+        self,
+        *,
+        app_id: int,
+        private_key_path: str | Path,
+        repo: str,
+        host: str = "api.github.com",
+        gh_runner: Callable[[Sequence[str], Mapping[str, str]], tuple[int, str, str]] | None = None,
+    ) -> None:
+        """Bind the client to the app credentials and the target repository.
+
+        The private key is read lazily on first use, so constructing the
+        client does not require the file to exist yet. ``gh_runner`` is an
+        injectable ``gh`` command runner for tests; production uses the real
+        ``gh`` binary with an installation token.
+        """
+        self.app_id = app_id
+        self.private_key_path = Path(private_key_path)
+        self._private_key: str | None = None
+        self.repo = repo
+        self.host = host
+        self._gh_runner = gh_runner
+
+    def _key(self) -> str:
+        """Read the private key once and cache it."""
+        if self._private_key is None:
+            self._private_key = self.private_key_path.read_text()
+        return self._private_key
+
+    # -- auth --------------------------------------------------------------
+
+    def make_jwt(self) -> str:
+        """A short-lived JWT signed with the app's private key.
+
+        Public so tests and diagnostics can inspect the token format without
+        triggering an installation-token exchange.
+        """
+        now = int(time.time())
+        return jwt.encode(
+            {"iat": now - 60, "exp": now + 540, "iss": str(self.app_id)},
+            self._key(),
+            algorithm="RS256",
+        )
+
+    def installation_token(self) -> str:
+        """Exchange the JWT for a short-lived installation access token.
+
+        Public for the loop's own ``gh`` calls (issue #1335). Find this repo's
+        installation ID, then POST to the app's access-tokens endpoint.
+        """
+        install = self._api_authed("GET", f"/repos/{self.repo}/installation", token=self.make_jwt())
+        install_id = install["id"]
+        if not isinstance(install_id, int):
+            msg = "installation endpoint returned no numeric id"
+            raise TypeError(msg)
+        result = self._api_authed(
+            "POST",
+            f"/app/installations/{install_id}/access_tokens",
+            token=self.make_jwt(),
+        )
+        token = result["token"]
+        if not isinstance(token, str):
+            msg = "installation token endpoint returned no token string"
+            raise TypeError(msg)
+        return token
+
+    # -- REST and GraphQL ----------------------------------------------------
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        headers: dict[str, str],
+        body: JSON | None = None,
+        accept: str = "application/vnd.github+json",
+    ) -> urllib.request.Request:
+        url = f"https://{self.host}{path}"
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(url, data=data, method=method)
+        req.add_header("Accept", accept)
+        req.add_header("X-GitHub-Api-Version", "2022-11-28")
+        for key, value in headers.items():
+            req.add_header(key, value)
+        return req
+
+    def _api_authed(self, method: str, path: str, *, token: str, body: JSON | None = None) -> JSON:
+        """Call the GitHub API with an explicit bearer token (JWT or install)."""
+        req = self._request(method, path, headers={"Authorization": f"Bearer {token}"}, body=body)
+        return self._call(req)
+
+    def _api(self, method: str, path: str, *, body: JSON | None = None) -> JSON:
+        """Call the GitHub API with an installation token."""
+        token = self.installation_token()
+        return self._api_authed(method, path, token=token, body=body)
+
+    def _api_list(self, method: str, path: str, *, body: JSON | None = None) -> list[JSON]:
+        """Call the GitHub API and require the result to be a JSON list."""
+        token = self.installation_token()
+        req = self._request(method, path, headers={"Authorization": f"Bearer {token}"}, body=body)
+        result = self._call_raw(req)
+        if not isinstance(result, list):
+            msg = f"expected a JSON list from {path}, got {type(result).__name__}"
+            raise TypeError(msg)
+        return result
+
+    def _call_raw(self, req: urllib.request.Request) -> Any:
+        """Perform the HTTP call and return the decoded JSON of any shape."""
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 - host is fixed to api.github.com
+                return json.loads(resp.read().decode())
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode(errors="replace")
+            msg = f"github api {req.get_method()} {req.full_url} -> {exc.code}: {body[:200]}"
+            raise RuntimeError(msg) from exc
+
+    def _call(self, req: urllib.request.Request) -> JSON:
+        """Perform the HTTP call and require a JSON object result."""
+        parsed = self._call_raw(req)
+        if not isinstance(parsed, dict):
+            msg = f"expected a JSON object from {req.full_url}, got {type(parsed).__name__}"
+            raise TypeError(msg)
+        return parsed
+
+    def _graphql(self, query: str, variables: dict[str, object] | None = None) -> JSON:
+        """POST one GraphQL query as the installation.
+
+        GitHub Projects v2 has no REST surface, so the board is read and
+        written here. A GraphQL answer with ``errors`` is a concrete
+        failure, never a silently empty board.
+        """
+        token = self.installation_token()
+        req = self._request(
+            "POST",
+            "/graphql",
+            headers={"Authorization": f"Bearer {token}"},
+            body={"query": query, "variables": variables or {}},
+        )
+        answer = self._call(req)
+        if answer.get("errors"):
+            msg = f"github graphql: {answer['errors']}"
+            raise RuntimeError(msg)
+        data = answer.get("data")
+        return data if isinstance(data, dict) else {}
+
+    # -- git and gh ------------------------------------------------------------
+
+    def _authed_remote(self) -> str:
+        """The repository's remote URL carrying dev-org's installation identity.
+
+        A plain https URL gains the ``x-access-token`` part dev-org's app token
+        authenticates with; a local path or ssh URL (a test's local bare origin)
+        is used as it is, because the installation token is only for https.
+        """
+        if self.repo.startswith("/") or self.repo.startswith("file:") or self.repo.startswith("ssh"):
+            return self.repo
+        token = self.installation_token()
+        return f"https://x-access-token:{token}@github.com/{self.repo}.git"
+
+    @staticmethod
+    def _run_git_in(folder: str, *args: str) -> None:
+        """Run one git command inside a checked-out clone, on failure raise."""
+        GitHubClient._run_git("--git-dir", str(Path(folder) / ".git"), "-C", folder, *args)
+
+    @staticmethod
+    def _run_git(*args: str) -> None:
+        """Run one git command against a clone, on failure raise the message."""
+        git = shutil.which("git")
+        if git is None:
+            msg = "git is not installed"
+            raise RuntimeError(msg)
+        done = subprocess.run(  # noqa: S603 - git with our own arguments
+            [git, *args],
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+        if done.returncode != 0:
+            msg = f"git {' '.join(args)} failed: {done.stderr.strip()[-300:]}"
+            raise RuntimeError(msg)
+
+    @staticmethod
+    def _run_shell_in(folder: str, command: str) -> None:
+        """Run one regenerating command inside the clone, on failure raise."""
+        done = subprocess.run(  # noqa: S602 - the caller's own regenerating command
+            command,
+            shell=True,
+            cwd=folder,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+        if done.returncode != 0:
+            msg = f"the regenerating command failed: {done.stderr.strip()[-300:]}"
+            raise RuntimeError(msg)
+
+    @staticmethod
+    def _git_dirty_in(folder: str) -> bool:
+        """Whether the clone's working tree has changes after regeneration."""
+        git = shutil.which("git")
+        if git is None:
+            return False
+        done = subprocess.run(  # noqa: S603 - git with our own arguments
+            [git, "-C", folder, "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        return bool(done.returncode == 0 and done.stdout.strip())
+
+    def _run_gh(self, args: Sequence[str]) -> str:
+        """Run one gh command with a token; return stdout or raise.
+
+        ``GH_TOKEN``/``GITHUB_TOKEN`` from the environment wins (an operator
+        shell); otherwise the app's short-lived installation token is used.
+        """
+        gh = shutil.which("gh")
+        if gh is None:
+            msg = "gh is not installed"
+            raise RuntimeError(msg)
+        env = dict(os.environ)
+        token = env.get("GH_TOKEN") or env.get("GITHUB_TOKEN") or self.installation_token()
+        env["GH_TOKEN"] = token
+        if self._gh_runner is not None:
+            returncode, stdout, stderr = self._gh_runner([gh, *args], env)
+        else:
+            done = subprocess.run(  # noqa: S603 - gh with our own arguments
+                [gh, *args],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=120,
+                check=False,
+            )
+            returncode, stdout, stderr = done.returncode, done.stdout, done.stderr
+        if returncode != 0:
+            msg = f"gh {' '.join(args)} failed: {stderr.strip()[-300:]}"
+            raise RuntimeError(msg)
+        return stdout
