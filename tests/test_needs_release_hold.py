@@ -100,6 +100,20 @@ def test_any_other_key_leaves_it_held() -> None:
     assert released == []
 
 
+def test_the_footer_hides_approve_when_no_held_pull_request_is_selected() -> None:
+    async def go() -> str:
+        world = world_from({}, NOW, HELD)
+        world.real = True
+        world.needs = [("dev-org", "#12 fix it", "waits on your answer", 5)]
+        top = DevOrgTop(world, repo=REPO, release=bool)
+        async with top.run_test(size=(140, 40)) as pilot:
+            await pilot.press("3")
+            await pilot.pause()
+            return top.screen.query_one(KeyBar).line().plain
+
+    assert "a approve" not in asyncio.run(go())
+
+
 def test_a_released_hold_is_read_again_at_once() -> None:
     reads = []
 
