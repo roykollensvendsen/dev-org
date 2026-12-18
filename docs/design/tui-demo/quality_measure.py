@@ -243,6 +243,149 @@ def responsibility(paths: list[Path]) -> dict[str, dict]:
     return out
 
 
+#: Words that, in a module's one job sentence, say it has more than one job, or none in
+#: particular (Clean Code's test: describe it in about 25 words without "and"; a vague
+#: verb such as "manage" names no job at all). "or" and "if" are left out: in a
+#: docstring they mostly qualify the one job ("a PR or an issue"), not add a second.
+MIXED_WORDS = re.compile(r"\b(and|also|as well as|manage[sd]?|handles?|various|misc|utilities|helpers?)\b", re.I)
+
+
+def job_sentence(mod: str) -> str:
+    """The sentence a module writes its job in: AGENTS.md 'Responsibility' line, or the docstring's first line."""
+    folder = SRC / Path(*mod.split("."))
+    if folder.is_dir():
+        agents = folder / "AGENTS.md"
+        if not agents.is_file():
+            return ""
+        for line in agents.read_text().splitlines():
+            text = line.lstrip("#*- ")
+            if text.lower().startswith("responsibility"):
+                return text.split(":", 1)[-1].strip()
+        return ""
+    file = folder.with_suffix(".py")
+    if not file.is_file():  # a generated file, such as _version.py, that is not in the checkout
+        return ""
+    doc = ast.get_docstring(ast.parse(file.read_text())) or ""
+    return doc.strip().splitlines()[0] if doc.strip() else ""
+
+
+def mixed_words(sentence: str) -> list[str]:
+    """The words in a job sentence that point to more than one job, each once, lower case."""
+    return sorted({m.group(0).lower() for m in MIXED_WORDS.finditer(sentence)})
+
+
+def change_reasons(paths: list[Path], days: int = 30, bulk: int = 25, together: int = 2) -> dict[str, dict]:
+    """How many separate reasons to change each module showed on main in the last ``days`` days.
+
+    Clean Architecture's form of the rule: a module answers to one reason to change.
+    Each commit on main is one delivered issue (pull requests are squashed), so the
+    files of a module that changed in the same commits change for the same reason.
+    Two files are joined when they changed together in at least ``together``
+    commits; commits that touched more than ``bulk`` source files (renames, sweeps)
+    say nothing about reasons and are left out. Files that did not change at all
+    are left out too. The groups left are the module's reasons to change.
+    """
+    by_file = {str(p.relative_to(SRC)): module_of(p.relative_to(SRC)) for p in paths}
+    out = subprocess.run(["git", "log", "--first-parent", f"--since={days} days ago", "--name-only",
+                          "--format=format:@@", "--", str(SRC)], capture_output=True, text=True).stdout
+    commits: list[set[str]] = []
+    for block in out.split("@@"):
+        files = {f.strip().removeprefix(str(SRC) + "/") for f in block.splitlines() if f.strip().endswith(".py")}
+        files = {f for f in files if f in by_file}
+        if files and len(files) <= bulk:
+            commits.append(files)
+    pairs: dict[tuple[str, str], int] = defaultdict(int)
+    changed: dict[str, int] = defaultdict(int)
+    for files in commits:
+        for f in files:
+            changed[f] += 1
+        fs = sorted(files)
+        for i, a in enumerate(fs):
+            for b in fs[i + 1:]:
+                if by_file[a] == by_file[b]:
+                    pairs[(a, b)] += 1
+    parent = {f: f for f in changed}
+
+    def find(x: str) -> str:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for (a, b), n in pairs.items():
+        if n >= together:
+            parent[find(a)] = find(b)
+    groups: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+    for f in changed:
+        groups[by_file[f]][find(f)].append(f)
+    out: dict[str, dict] = {}
+    for mod, g in groups.items():
+        # A group that changed only once is one delivery, not yet a reason that recurs.
+        real = [sorted(x) for x in g.values() if sum(changed[f] for f in x) >= 2]
+        out[mod] = {"reasons": len(real), "reason_files": sorted(real, key=len, reverse=True),
+                    "changes": sum(changed[f] for x in g.values() for f in x)}
+    return out
+
+
+def file_cohesion(path: Path, small: int = 40) -> dict:
+    """How many separate jobs one large file seems to hold (Clean Code's cohesion test).
+
+    The file's top-level functions, classes and names are joined when one uses
+    another. Groups that never use each other are separate jobs; groups under
+    ``small`` lines (a lone constant, a tiny helper) are not counted as jobs.
+    """
+    tree = ast.parse(path.read_text())
+    defs: dict[str, ast.AST] = {}
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            defs[node.name] = node
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            for t in (node.targets if isinstance(node, ast.Assign) else [node.target]):
+                if isinstance(t, ast.Name):
+                    defs[t.id] = node
+    parent = {n: n for n in defs}
+
+    def find(x: str) -> str:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for name, node in defs.items():
+        for sub in ast.walk(node):
+            used = sub.id if isinstance(sub, ast.Name) else sub.attr if isinstance(sub, ast.Attribute) else None
+            if used in defs and used != name:
+                parent[find(used)] = find(name)
+    groups: dict[str, list[str]] = defaultdict(list)
+    for n in defs:
+        groups[find(n)].append(n)
+    size = lambda names: sum((defs[n].end_lineno or defs[n].lineno) - defs[n].lineno + 1 for n in names)  # noqa: E731
+    jobs = sorted((g for g in groups.values() if size(g) >= small), key=size, reverse=True)
+    return {"file_jobs": len(jobs), "job_groups": [{"lines": size(g), "names": sorted(g)[:8]} for g in jobs]}
+
+
+def job_signals(mod: str, reasons: dict[str, dict], paths: list[Path]) -> dict:
+    """The three further signs of more than one job: the sentence, the history, the big files."""
+    sentence = job_sentence(mod)
+    r = reasons.get(mod, {"reasons": 0, "reason_files": [], "changes": 0})
+    big = []
+    for path in paths:
+        rel = path.relative_to(SRC)
+        if module_of(rel) == mod and path.read_text().count("\n") > BIG_FILE:
+            big.append({"file": str(rel), **file_cohesion(path)})
+    return {"sentence": sentence, "mixed_words": mixed_words(sentence), "reasons": r["reasons"],
+            "reason_files": r["reason_files"], "changes": r["changes"],
+            "file_jobs": max((b["file_jobs"] for b in big), default=0), "big_files": big}
+
+
+def does_one_job(r: dict) -> bool:
+    """A module does one job when the signs agree: one part, a stated job, at most one
+    reason to change, and no large file holding several jobs. An "and" in the sentence
+    is shown as a warning only: many a command "reads its arguments and runs"."""
+    return (r["parts"] == 1 and r["stated"]
+            and r.get("reasons", 0) <= 1 and r.get("file_jobs", 0) <= 1)
+
+
 def one_job_share(rows: list[dict]) -> float:
     """The share of the code, by lines, in modules that do one job and say which.
 
@@ -250,7 +393,7 @@ def one_job_share(rows: list[dict]) -> float:
     must not hide one large package that does eight (owner, 18 Dec).
     """
     total = sum(r["lines"] for r in rows)
-    return round(100 * sum(r["lines"] for r in rows if r["parts"] == 1 and r["stated"]) / max(total, 1), 1)
+    return round(100 * sum(r["lines"] for r in rows if does_one_job(r)) / max(total, 1), 1)
 
 
 def grade(value: float, cuts: tuple[float, float, float, float], higher_better: bool = False) -> str:
@@ -402,6 +545,7 @@ def main() -> None:
         return round(100 * (m["covered"] + m["branches_cov"]) / tot, 1) if tot and m["cov_files"] else None
 
     resp = responsibility(paths)
+    reasons = change_reasons(paths)
     modules = []
     for name, m in sorted(mods.items()):
         ce, ca = len(fan_out[name]), len(fan_in[name])
@@ -415,6 +559,7 @@ def main() -> None:
             "upward_imports": sum(u["imports"] for u in upward if u["from"] == name),
             "in_cycle": name in in_cycle, "coverage": cov_pct(m),
             "parts": resp[name]["parts"], "stated": resp[name]["stated"], "part_files": resp[name]["part_files"],
+            **job_signals(name, reasons, paths),
         })
 
     layers = []
@@ -447,7 +592,7 @@ def main() -> None:
             "functions_over_80": sum(m["long"] for m in ms), "files_over_800": sum(m["big_files"] for m in ms),
             "lines_in_big_files": big, "noqa": sum(m["noqa"] for m in ms), "upward_imports": ups,
             "modules_in_cycles": cyc, "coverage": cv, "grades": g, "grade": overall,
-            "one_job": sum(r["parts"] == 1 and r["stated"] for r in rows), "one_job_share": one_job_share(rows),
+            "one_job": sum(does_one_job(r) for r in rows), "one_job_share": one_job_share(rows),
             "many_parts": sum(r["parts"] > 1 for r in rows), "stated": sum(r["stated"] for r in rows),
         })
 
@@ -488,7 +633,7 @@ def main() -> None:
             "module_cycles_all_imports": cycles_all, "module_cycles_top_level": cycles_top,
             "file_cycles_top_level": file_cycles,
             "upward_imports": sum(u["imports"] for u in upward), "upward_edges": len(upward),
-            "one_job": sum(m["parts"] == 1 and m["stated"] for m in modules), "one_job_share": one_job_share(modules),
+            "one_job": sum(does_one_job(m) for m in modules), "one_job_share": one_job_share(modules),
             "many_parts": sum(m["parts"] > 1 for m in modules), "stated": sum(m["stated"] for m in modules),
             "enforced_rule_breaks": rule_breaks,
             "grades": sys_grades,

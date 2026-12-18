@@ -46,6 +46,7 @@ VIEWS = (
     ("modules", "Modules"),
     ("complexity", "Complexity"),
     ("layers", "Layers & cycles"),
+    ("jobs", "Responsibility"),
     ("coverage", "Coverage"),
     ("trend", "Ratchet & trend"),
 )
@@ -166,7 +167,8 @@ def _parts(d: dict, dim: str) -> list[tuple[str, str]]:
     if dim == "responsibility":
         many = sorted(d["modules"], key=lambda m: -m["parts"])[:3]
         return [("why", f"{s['one_job_share']:.0f}% of the lines are in modules that do one job and say which"),
-                ("split", f"{s['many_parts']} modules seem to do more than one job"),
+                ("split", f"{s['many_parts']} modules fall into groups by imports, {s['many_reasons']} by changes, "
+                          f"{s['split_files']} large files into groups inside"),
                 ("unsaid", f"{s['modules'] - s['stated']} modules do not write their job down"),
                 ("most", "  ·  ".join(f"{m['module']} {m['parts']} jobs" for m in many))]
     mods = sorted([m for m in d["modules"] if m["coverage"] is not None and m["lines"] >= 500], key=lambda m: m["coverage"])[:2]
@@ -325,6 +327,51 @@ def complexity(d: dict) -> Grid:
     for f in d["worst_functions"]:
         colour = "red" if f["cc"] > 20 else "yellow"
         t.add_row(Text(str(f["cc"]), style=colour), str(f["length"]), f["name"][:40], f"{short(f['file'])}:{f['line']}"[:40])
+    return t
+
+
+def jobs(d: dict, open_mods: frozenset[str] = frozenset()) -> Grid:
+    """Each module's signs of doing more than one job, worst first; Enter shows how it splits.
+
+    Three signs from Clean Code and Clean Architecture (owner, 18 Dec): the files
+    grouped by their imports (cohesion), the files grouped by the deliveries that
+    changed them together (reasons to change), and the parts inside one large file.
+    A fourth, the sentence the module writes its job in, is shown and warned on.
+    """
+    s = d["system"]
+    t = Grid(f"Signs of more than one job per module: {s['one_job_share']:.0f}% of the lines do one job", sort_on=3)
+    t.add_column("module", 26)
+    t.add_column("layer", 11)
+    t.add_column("lines", 7, right=True)
+    t.add_column("jobs", 5, right=True)
+    t.add_column("reasons", 8, right=True)
+    t.add_column("in file", 8, right=True)
+    t.add_column("says job", 9)
+    t.add_column("its job, as written", 60)
+    n = lambda v, bad: Text(str(v) if v else "–", style="bold red" if v > bad else "dim")  # noqa: E731
+    mods = sorted(d["modules"], key=lambda m: (-(m["parts"] + m["reasons"] + m["file_jobs"]), -m["lines"]))
+    for m in mods:
+        said = (Text("◐", style="yellow") if m["mixed_words"] else Text("●", style="green")) if m["stated"] else Text("–", style="yellow")
+        words = Text(m["sentence"][:60] or "not written down", style="" if m["sentence"] else "dim")
+        for w in m["mixed_words"]:
+            words.highlight_regex(rf"\b{w}\b", "bold yellow")
+        is_open = m["module"] in open_mods
+        name = Text.assemble(("▾ " if is_open else "▸ ", "dim"), m["module"][:24])
+        t.add_row(name, m["layer"], f"{m['lines']:,}", n(m["parts"], 1), n(m["reasons"], 1), n(m["file_jobs"], 1),
+                  said, words, key=m["module"])
+        if not is_open:
+            continue
+        # The module folded out: each sign's groups, so the split it suggests can be read.
+        blank = ["", "", "", "", "", "", ""]
+        for i, files in enumerate(m["part_files"]):
+            t.add_row(Text(f"   imports {i + 1}", style="cyan"), *blank[:6], Text(", ".join(files)[:60]), key=f"{m['module']}/p{i}")
+        for i, files in enumerate(m["reason_files"]):
+            short_files = [f.rsplit("/", 1)[-1] for f in files]
+            t.add_row(Text(f"   changes {i + 1}", style="magenta"), *blank[:6], Text(", ".join(short_files)[:60]), key=f"{m['module']}/r{i}")
+        for b in m["big_files"]:
+            for i, g in enumerate(b["job_groups"]):
+                label = f"   {b['file'].rsplit('/', 1)[-1][:14]} {i + 1}"
+                t.add_row(Text(label, style="yellow"), "", f"{g['lines']:,}", *blank[:4], Text(", ".join(g["names"])[:60]), key=f"{m['module']}/f{b['file']}{i}")
     return t
 
 
@@ -534,12 +581,21 @@ COLUMN_HELP = {
     "where": "the file and line it starts on",
     "from \\ to": "the importing layer, with its number; the level it stands on is to its left",
     "%": "share of the layer's lines and branches the tests run",
+    "reasons": "how many separate reasons to change it showed on main in 30 days: its files grouped by\n"
+               "the deliveries that changed them together (twice or more); 1 is the aim",
+    "in file": "the most jobs found inside one of its files over 800 lines: the file's functions and\n"
+               "classes grouped by which use which; groups under 40 lines are not counted",
+    "its job, as written": "the sentence the module writes its job in; an 'and' in it is marked, since\n"
+                           "a job that needs 'and' to describe may be two (Clean Code)",
 }
 #: The views without a table explain their parts here instead.
 VIEW_HELP = {
     "layers": [("level n", "a layer's place in the stack, 0 at the bottom; a layer may import only from lower levels"),
                ("1 … 13", "the columns: the layer with that number in the rows; a count is how many imports go\n"
                           "from the row's layer into it; green points down the layers, red up; · is the layer itself")],
+    "jobs": [("says job", "● written down plainly  ◐ written with an 'and'  – not written down"),
+             ("▸ ▾", "Enter folds a module out: its groups by imports (cyan), by changes\n"
+                     "(magenta) and inside large files (yellow), which together suggest how to split it")],
     "trend": [("now", "today's value on main"), ("last day", "↓ fell, ↑ rose, = unchanged since the day before"),
               ("first date", "the value on the first day the history covers"),
               ("ratchet", "switched-off complexity rules may never rise; it holds while they do not")],
@@ -654,6 +710,7 @@ class QualityDemo(App):
         self.sort_col: dict[str, int] = {}  # per view, the column chosen with 's'
         self.grid: Grid | None = None
         self.open_layers: frozenset[str] = frozenset()
+        self.open_mods: frozenset[str] = frozenset()  # modules folded out in Responsibility
         self.notes: object = ""  # the view's notes; they wait in the '?' dialog
         self.row_keys: list[str] = []
 
@@ -768,11 +825,18 @@ class QualityDemo(App):
         self.push_screen(Explain(f"{name}: what you see", Group(*parts)))
 
     def action_fold(self) -> None:
-        """Enter on a layer in Summary folds its modules out, or back in."""
-        if VIEWS[self.view][0] != "summary":
-            return
+        """Enter folds out a layer's modules in Summary, or a module's groups in Responsibility."""
         table = self.query_one("#table", DataTable)
         key = self.row_keys[table.cursor_row] if table.cursor_row < len(self.row_keys) else ""
+        if VIEWS[self.view][0] == "jobs":
+            mod = key.split("/")[0]
+            if mod:
+                self.open_mods = self.open_mods ^ {mod}
+                self.draw()
+                table.move_cursor(row=self.row_keys.index(mod))
+            return
+        if VIEWS[self.view][0] != "summary":
+            return
         layer = key.split("/")[0]
         if not layer or layer == "system":
             return
@@ -801,7 +865,7 @@ class QualityDemo(App):
             grid = self.grid
             return bool(grid is not None and grid.sort_on is not None and self.query_one("#table").display)
         if action == "fold":
-            return VIEWS[self.view][0] == "summary"
+            return VIEWS[self.view][0] in ("summary", "jobs")
         return True
 
     def action_reload(self) -> None:
@@ -851,7 +915,14 @@ class QualityDemo(App):
                     v = -v
                 return (missing, isinstance(v, str), v)
 
-            order = sorted(range(len(rows)), key=key)
+            # A row folded out under another (key "parent/child") moves with its parent.
+            under: dict[str, list[int]] = {}
+            for i, k in enumerate(keys):
+                if "/" in k:
+                    under.setdefault(k.split("/")[0], []).append(i)
+            order = []
+            for i in sorted((i for i, k in enumerate(keys) if "/" not in k), key=key):
+                order += [i, *under.get(keys[i], [])]
             rows, keys = [rows[i] for i in order], [keys[i] for i in order]
         for i, (label, width, right) in enumerate(grid.columns):
             head = Text(label, justify="right" if right else "left")
@@ -900,7 +971,7 @@ class QualityDemo(App):
                 Text("–" if cov is None else f"{cov:.0f}", style="dim" if cov is None else "green" if cov >= 80 else "yellow" if cov >= 70 else "red"),
                 Text(str(m["noqa"]), style="dim" if not m["noqa"] else ""),
                 Text(str(m["parts"]), style="bold red" if m["parts"] > 1 else "dim"),
-                Text("●", style="green") if m["stated"] else Text("–", style="yellow"),
+                (Text("◐", style="yellow") if m.get("mixed_words") else Text("●", style="green")) if m["stated"] else Text("–", style="yellow"),
             )
         self.fill(grid)  # the '?' dialog explains every column
 
@@ -909,6 +980,9 @@ class QualityDemo(App):
 
     def _draw_layers(self, text: Static, text2: Static) -> None:
         self.fill(layers(self.d), layers_notes(self.d))
+
+    def _draw_jobs(self, text: Static, text2: Static) -> None:
+        self.fill(jobs(self.d, self.open_mods))
 
     def _draw_coverage(self, text: Static, text2: Static) -> None:
         grid = coverage(self.d)

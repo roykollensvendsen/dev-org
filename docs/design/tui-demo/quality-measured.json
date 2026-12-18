@@ -57,10 +57,13 @@
    "responsibility": "D"
   },
   "grade": "C",
-  "one_job": 229,
+  "one_job": 226,
   "many_parts": 9,
   "stated": 229,
-  "one_job_share": 59.1
+  "one_job_share": 51.6,
+  "many_reasons": 11,
+  "mixed": 61,
+  "split_files": 4
  },
  "layers": [
   {
@@ -92,7 +95,10 @@
    "one_job": 0,
    "many_parts": 1,
    "stated": 0,
-   "one_job_share": 0.0
+   "one_job_share": 0.0,
+   "many_reasons": 1,
+   "mixed": 0,
+   "split_files": 0
   },
   {
    "layer": "support",
@@ -123,7 +129,10 @@
    "one_job": 9,
    "many_parts": 0,
    "stated": 9,
-   "one_job_share": 76.7
+   "one_job_share": 76.7,
+   "many_reasons": 0,
+   "mixed": 2,
+   "split_files": 0
   },
   {
    "layer": "core-common",
@@ -154,7 +163,10 @@
    "one_job": 8,
    "many_parts": 0,
    "stated": 8,
-   "one_job_share": 100.0
+   "one_job_share": 100.0,
+   "many_reasons": 0,
+   "mixed": 4,
+   "split_files": 0
   },
   {
    "layer": "policy",
@@ -185,7 +197,10 @@
    "one_job": 0,
    "many_parts": 1,
    "stated": 0,
-   "one_job_share": 0.0
+   "one_job_share": 0.0,
+   "many_reasons": 1,
+   "mixed": 0,
+   "split_files": 0
   },
   {
    "layer": "agents",
@@ -216,7 +231,10 @@
    "one_job": 0,
    "many_parts": 1,
    "stated": 0,
-   "one_job_share": 0.0
+   "one_job_share": 0.0,
+   "many_reasons": 1,
+   "mixed": 0,
+   "split_files": 0
   },
   {
    "layer": "gateway",
@@ -247,7 +265,10 @@
    "one_job": 0,
    "many_parts": 1,
    "stated": 0,
-   "one_job_share": 0.0
+   "one_job_share": 0.0,
+   "many_reasons": 1,
+   "mixed": 0,
+   "split_files": 0
   },
   {
    "layer": "machines",
@@ -278,7 +299,10 @@
    "one_job": 0,
    "many_parts": 2,
    "stated": 0,
-   "one_job_share": 0.0
+   "one_job_share": 0.0,
+   "many_reasons": 2,
+   "mixed": 0,
+   "split_files": 0
   },
   {
    "layer": "core",
@@ -306,10 +330,13 @@
     "responsibility": "C"
    },
    "grade": "C",
-   "one_job": 138,
+   "one_job": 136,
    "many_parts": 1,
    "stated": 138,
-   "one_job_share": 78.7
+   "one_job_share": 72.7,
+   "many_reasons": 2,
+   "mixed": 43,
+   "split_files": 3
   },
   {
    "layer": "service",
@@ -334,13 +361,16 @@
     "coupling": "D",
     "coverage": "C",
     "size": "E",
-    "responsibility": "C"
+    "responsibility": "E"
    },
    "grade": "D",
-   "one_job": 2,
+   "one_job": 1,
    "many_parts": 1,
    "stated": 2,
-   "one_job_share": 70.0
+   "one_job_share": 3.3,
+   "many_reasons": 0,
+   "mixed": 1,
+   "split_files": 1
   },
   {
    "layer": "api",
@@ -371,7 +401,10 @@
    "one_job": 0,
    "many_parts": 1,
    "stated": 0,
-   "one_job_share": 0.0
+   "one_job_share": 0.0,
+   "many_reasons": 1,
+   "mixed": 0,
+   "split_files": 0
   },
   {
    "layer": "commands",
@@ -402,7 +435,10 @@
    "one_job": 72,
    "many_parts": 0,
    "stated": 72,
-   "one_job_share": 100.0
+   "one_job_share": 100.0,
+   "many_reasons": 0,
+   "mixed": 11,
+   "split_files": 0
   },
   {
    "layer": "tui",
@@ -433,7 +469,10 @@
    "one_job": 0,
    "many_parts": 0,
    "stated": 0,
-   "one_job_share": 0.0
+   "one_job_share": 0.0,
+   "many_reasons": 1,
+   "mixed": 0,
+   "split_files": 0
   },
   {
    "layer": "voice",
@@ -464,7 +503,10 @@
    "one_job": 0,
    "many_parts": 0,
    "stated": 0,
-   "one_job_share": 0.0
+   "one_job_share": 0.0,
+   "many_reasons": 1,
+   "mixed": 0,
+   "split_files": 0
   }
  ],
  "modules": [
@@ -494,7 +536,14 @@
     [
      "__init__"
     ]
-   ]
+   ],
+   "sentence": "The dev-org package.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "_version",
@@ -518,7 +567,14 @@
    "coverage": null,
    "parts": 1,
    "stated": false,
-   "part_files": []
+   "part_files": [],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 0,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "agents",
@@ -574,6 +630,62 @@
     [
      "trajrl_adapter"
     ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 8,
+   "reason_files": [
+    [
+     "agents/__init__.py",
+     "agents/acp_adapter.py",
+     "agents/brief.py",
+     "agents/claude_code.py",
+     "agents/protocol.py"
+    ],
+    [
+     "agents/stop_guard.py"
+    ],
+    [
+     "agents/remote_engine.py"
+    ],
+    [
+     "agents/report_shape.py"
+    ],
+    [
+     "agents/registry.py"
+    ],
+    [
+     "agents/groom_proposer.py"
+    ],
+    [
+     "agents/session_history.py"
+    ],
+    [
+     "agents/codex_adapter.py"
+    ]
+   ],
+   "changes": 125,
+   "file_jobs": 1,
+   "big_files": [
+    {
+     "file": "agents/acp_adapter.py",
+     "file_jobs": 1,
+     "job_groups": [
+      {
+       "lines": 1398,
+       "names": [
+        "AcpAdapter",
+        "HERMES_VERSION",
+        "HermesApcAdapter",
+        "OPENCODE_VERSION",
+        "OpenCodeApcAdapter",
+        "_Client",
+        "_MODEL_UNKNOWN_MARKERS",
+        "_SUBJECT_LIMIT"
+       ]
+      }
+     ]
+    }
    ]
   },
   {
@@ -602,7 +714,18 @@
     [
      "cli"
     ]
-   ]
+   ],
+   "sentence": "Command line for dev-org.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "cli.py"
+    ]
+   ],
+   "changes": 99,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "cli_shell",
@@ -630,7 +753,18 @@
     [
      "cli_shell"
     ]
-   ]
+   ],
+   "sentence": "The shell every dev-org command prints through (CLI-R1, CLI-R5-CLI-R8).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "cli_shell.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "cli_view",
@@ -658,7 +792,18 @@
     [
      "cli_view"
     ]
-   ]
+   ],
+   "sentence": "The shared vocabulary of every command-line view (CLI-R14 to CLI-R20).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "cli_view.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.__init__",
@@ -686,7 +831,16 @@
     [
      "commands"
     ]
-   ]
+   ],
+   "sentence": "One module per CLI command; the parser and dispatch live in :mod:`dev_org.cli`.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 0,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.answer",
@@ -714,7 +868,18 @@
     [
      "commands.answer"
     ]
-   ]
+   ],
+   "sentence": "The ``answer`` command: answer a question that waits on the operator.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/answer.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.api",
@@ -742,7 +907,14 @@
     [
      "commands.api"
     ]
-   ]
+   ],
+   "sentence": "The ``api`` command: serve the local API a session outside the hub calls.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.approve",
@@ -770,7 +942,18 @@
     [
      "commands.approve"
     ]
-   ]
+   ],
+   "sentence": "The ``approve`` command: carry out an issue's newest split proposal.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/approve.py"
+    ]
+   ],
+   "changes": 5,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.attach",
@@ -798,7 +981,14 @@
     [
      "commands.attach"
     ]
-   ]
+   ],
+   "sentence": "The ``attach`` command: go to dev-org's tmux session, or to one delivery.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.audit",
@@ -826,7 +1016,20 @@
     [
      "commands.audit"
     ]
-   ]
+   ],
+   "sentence": "The ``audit`` command: one always-on detect-and-repair pass over the board (GH-578).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/audit.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.backup",
@@ -854,7 +1057,18 @@
     [
      "commands.backup"
     ]
-   ]
+   ],
+   "sentence": "The ``backup`` command: store the durable log's history for a week (t-GH-276).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/backup.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.check",
@@ -882,7 +1096,18 @@
     [
      "commands.check"
     ]
-   ]
+   ],
+   "sentence": "The ``check`` command: run the same fast gates as CI.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/check.py"
+    ]
+   ],
+   "changes": 9,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.commands",
@@ -910,7 +1135,14 @@
     [
      "commands.commands"
     ]
-   ]
+   ],
+   "sentence": "The ``commands`` command: the command line describes itself (CLI-R29, issue #280).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.compare",
@@ -938,7 +1170,14 @@
     [
      "commands.compare"
     ]
-   ]
+   ],
+   "sentence": "The ``compare`` command: compare actors by workload measures.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.completion",
@@ -966,7 +1205,14 @@
     [
      "commands.completion"
     ]
-   ]
+   ],
+   "sentence": "The ``completion`` command: print a generated bash or zsh completion script.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 0,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.cooperate",
@@ -994,7 +1240,14 @@
     [
      "commands.cooperate"
     ]
-   ]
+   ],
+   "sentence": "The ``cooperate`` command: run one composed cooperation recipe.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 0,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.deliver",
@@ -1022,7 +1275,18 @@
     [
      "commands.deliver"
     ]
-   ]
+   ],
+   "sentence": "The ``deliver`` command: run one live delivery to a PR.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/deliver.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.deploy",
@@ -1050,7 +1314,18 @@
     [
      "commands.deploy"
     ]
-   ]
+   ],
+   "sentence": "The ``deploy`` command: set up or upgrade a hub on another machine over SSH (issue #1433).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/deploy.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.diagnose",
@@ -1078,7 +1353,18 @@
     [
      "commands.diagnose"
     ]
-   ]
+   ],
+   "sentence": "``dev-org diagnose flow``: why the merge rate fell, from what dev-org keeps.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/diagnose.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.doctor",
@@ -1106,7 +1392,18 @@
     [
      "commands.doctor"
     ]
-   ]
+   ],
+   "sentence": "The ``doctor`` command: is everything this program needs in place? (CLI-R24).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/doctor.py"
+    ]
+   ],
+   "changes": 15,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.evidence_split",
@@ -1134,7 +1431,18 @@
     [
      "commands.evidence_split"
     ]
-   ]
+   ],
+   "sentence": "Wire the evidence split step into the work loop (t-GH-909).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/evidence_split.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.flow",
@@ -1162,7 +1470,18 @@
     [
      "commands.flow"
     ]
-   ]
+   ],
+   "sentence": "The ``flow`` command: show how the work flows, from the log alone.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/flow.py"
+    ]
+   ],
+   "changes": 7,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.flow_hourly",
@@ -1190,7 +1509,18 @@
     [
      "commands.flow_hourly"
     ]
-   ]
+   ],
+   "sentence": "``dev-org flow --hourly``: the flow drawn bucket by bucket (t-GH-1157).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/flow_hourly.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.flow_lessons",
@@ -1218,7 +1548,18 @@
     [
      "commands.flow_lessons"
     ]
-   ]
+   ],
+   "sentence": "Wire the flow response into the loop (issue #1149).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/flow_lessons.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.follow",
@@ -1246,7 +1587,18 @@
     [
      "commands.follow"
     ]
-   ]
+   ],
+   "sentence": "The ``follow`` command: the old name of the log page (OD-CLI-2, CLI-R33).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/follow.py"
+    ]
+   ],
+   "changes": 7,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.graph",
@@ -1274,7 +1626,18 @@
     [
      "commands.graph"
     ]
-   ]
+   ],
+   "sentence": "The ``graph`` command: the backlog's dependency graph, one state per issue.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/graph.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.graph_detail",
@@ -1302,7 +1665,14 @@
     [
      "commands.graph_detail"
     ]
-   ]
+   ],
+   "sentence": "The detail card of one node of the dependency graph: why one issue waits.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.health",
@@ -1330,6 +1700,37 @@
     [
      "commands.health"
     ]
+   ],
+   "sentence": "The ``health`` command: one screen answers the tilsyn's agenda (CLI-R24).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/health.py"
+    ]
+   ],
+   "changes": 5,
+   "file_jobs": 1,
+   "big_files": [
+    {
+     "file": "commands/health.py",
+     "file_jobs": 1,
+     "job_groups": [
+      {
+       "lines": 776,
+       "names": [
+        "ChainStatus",
+        "HoldingClaim",
+        "MAX_CLAIMS",
+        "MAX_SESSIONS",
+        "MERGE_PASS_HEARTBEAT",
+        "MergePass",
+        "NextPick",
+        "REPO"
+       ]
+      }
+     ]
+    }
    ]
   },
   {
@@ -1358,7 +1759,18 @@
     [
      "commands.help"
     ]
-   ]
+   ],
+   "sentence": "The fixed shape of every help text (CLI-R29, CLI-R32).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/help.py"
+    ]
+   ],
+   "changes": 13,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.inbox",
@@ -1386,7 +1798,14 @@
     [
      "commands.inbox"
     ]
-   ]
+   ],
+   "sentence": "The ``inbox`` command: read a session's durable message inbox.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 0,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.init",
@@ -1414,7 +1833,18 @@
     [
      "commands.init"
     ]
-   ]
+   ],
+   "sentence": "The ``init`` command: set a project hub up in one folder.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/init.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.interrupt",
@@ -1442,7 +1872,18 @@
     [
      "commands.interrupt"
     ]
-   ]
+   ],
+   "sentence": "The ``interrupt`` command: ask a running work loop to stop at a boundary.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/interrupt.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.issue_check",
@@ -1470,7 +1911,14 @@
     [
      "commands.issue_check"
     ]
-   ]
+   ],
+   "sentence": "The ``issue-check`` command: validate one issue body against the slice grammar (GH-566).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.iteration",
@@ -1498,7 +1946,14 @@
     [
      "commands.iteration"
     ]
-   ]
+   ],
+   "sentence": "The ``iteration`` command: print one iteration's report (GEN-R6).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.knowledge",
@@ -1526,7 +1981,14 @@
     [
      "commands.knowledge"
     ]
-   ]
+   ],
+   "sentence": "The ``knowledge`` command: share or query durable knowledge.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 0,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.log",
@@ -1554,7 +2016,20 @@
     [
      "commands.log"
     ]
-   ]
+   ],
+   "sentence": "The ``log`` command: the log page, its filters, its follow and its JSON.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/log.py"
+    ]
+   ],
+   "changes": 6,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.login",
@@ -1582,7 +2057,14 @@
     [
      "commands.login"
     ]
-   ]
+   ],
+   "sentence": "The ``login`` command: give the voice client its token, or take it back.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.loop_drain",
@@ -1610,7 +2092,14 @@
     [
      "commands.loop_drain"
     ]
-   ]
+   ],
+   "sentence": "What a loop asked to stop does as it starts draining (t-GH-1098, t-GH-1297).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.merge",
@@ -1638,7 +2127,18 @@
     [
      "commands.merge"
     ]
-   ]
+   ],
+   "sentence": "The ``merge`` command: arm gated auto-merge for every PR that clears the gates (t-GH-266).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/merge.py"
+    ]
+   ],
+   "changes": 7,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.message",
@@ -1666,7 +2166,14 @@
     [
      "commands.message"
     ]
-   ]
+   ],
+   "sentence": "The ``message`` command: send a question, answer, or handover through the worker channel.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 0,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.model",
@@ -1694,7 +2201,14 @@
     [
      "commands.model"
     ]
-   ]
+   ],
+   "sentence": "The ``model`` command: show how a delivery engine model is chosen.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.modules",
@@ -1722,7 +2236,16 @@
     [
      "commands.modules"
     ]
-   ]
+   ],
+   "sentence": "``dev-org modules``: the module graph, each module's contracts and each use (MOD-R9, issue #1462).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.needs",
@@ -1750,7 +2273,18 @@
     [
      "commands.needs"
     ]
-   ]
+   ],
+   "sentence": "``dev-org needs``: what waits on the operator, alone (P14).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/needs.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.next",
@@ -1778,7 +2312,20 @@
     [
      "commands.next"
     ]
-   ]
+   ],
+   "sentence": "The ``next`` command: what would be picked next, and why (CLI-R21).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/next.py"
+    ]
+   ],
+   "changes": 5,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.node",
@@ -1806,7 +2353,16 @@
     [
      "commands.node"
     ]
-   ]
+   ],
+   "sentence": "The ``node`` command: list dispatch nodes and how a delivery runs on each.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.places",
@@ -1834,7 +2390,20 @@
     [
      "commands.places"
     ]
-   ]
+   ],
+   "sentence": "``dev-org places``: where work runs, how busy each place is, and its spend (P14).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/places.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.ready_check",
@@ -1862,7 +2431,18 @@
     [
      "commands.ready_check"
     ]
-   ]
+   ],
+   "sentence": "The ``ready-check`` command: report why an issue is not ready to deliver.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/ready_check.py"
+    ]
+   ],
+   "changes": 12,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.reconstruct",
@@ -1890,7 +2470,18 @@
     [
      "commands.reconstruct"
     ]
-   ]
+   ],
+   "sentence": "The ``reconstruct`` command: re-append trace events into the durable log.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/reconstruct.py"
+    ]
+   ],
+   "changes": 6,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.restart",
@@ -1918,7 +2509,14 @@
     [
      "commands.restart"
     ]
-   ]
+   ],
+   "sentence": "The ``restart`` command: stop, then start (``--update`` between them).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.roles",
@@ -1946,7 +2544,14 @@
     [
      "commands.roles"
     ]
-   ]
+   ],
+   "sentence": "The ``roles`` command: resolve a role address to its live sessions.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 0,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.sandbox",
@@ -1974,7 +2579,16 @@
     [
      "commands.sandbox"
     ]
-   ]
+   ],
+   "sentence": "The ``sandbox`` command: run one job in a rented room and bring the result home.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.scenario",
@@ -2002,7 +2616,18 @@
     [
      "commands.scenario"
     ]
-   ]
+   ],
+   "sentence": "The ``scenario`` command: reset a test project (issue #1347), or run its scenario (issue #1348).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/scenario.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.scenario_run",
@@ -2030,7 +2655,14 @@
     [
      "commands.scenario_run"
     ]
-   ]
+   ],
+   "sentence": "``dev-org scenario run``: reset, drive the scripted loop, print the report (issue #1348).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.send",
@@ -2058,7 +2690,14 @@
     [
      "commands.send"
     ]
-   ]
+   ],
+   "sentence": "The ``send`` command: send a low-level message to a session or role.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 0,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.session",
@@ -2086,7 +2725,14 @@
     [
      "commands.session"
     ]
-   ]
+   ],
+   "sentence": "The ``session`` command: read one delivery's engine transcript.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 0,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.sessions",
@@ -2114,7 +2760,18 @@
     [
      "commands.sessions"
     ]
-   ]
+   ],
+   "sentence": "The ``sessions`` command: register, revoke, or list client sessions.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/sessions.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.show",
@@ -2142,6 +2799,37 @@
     [
      "commands.show"
     ]
+   ],
+   "sentence": "The ``show`` command: one issue in full (CLI-R22).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/show.py"
+    ]
+   ],
+   "changes": 8,
+   "file_jobs": 1,
+   "big_files": [
+    {
+     "file": "commands/show.py",
+     "file_jobs": 1,
+     "job_groups": [
+      {
+       "lines": 778,
+       "names": [
+        "ATTEMPT_LIMIT",
+        "Facts",
+        "REPO",
+        "_ENDED_WORDS",
+        "_NEEDS_YOU_INTRO",
+        "_Page",
+        "_as_decimal",
+        "_as_int"
+       ]
+      }
+     ]
+    }
    ]
   },
   {
@@ -2170,7 +2858,18 @@
     [
      "commands.start"
     ]
-   ]
+   ],
+   "sentence": "The ``start`` command: start the loop, or one look with ``--once``.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/start.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.stats",
@@ -2198,7 +2897,18 @@
     [
      "commands.stats"
     ]
-   ]
+   ],
+   "sentence": "``dev-org stats``: how development goes over time, hour by hour (t-GH-1449).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/stats.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.status",
@@ -2226,6 +2936,37 @@
     [
      "commands.status"
     ]
+   ],
+   "sentence": "The ``status`` command: what runs, what is next, what needs you (CLI-R9-CLI-R13).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/status.py"
+    ]
+   ],
+   "changes": 16,
+   "file_jobs": 1,
+   "big_files": [
+    {
+     "file": "commands/status.py",
+     "file_jobs": 1,
+     "job_groups": [
+      {
+       "lines": 764,
+       "names": [
+        "ATTEMPT_BUDGET",
+        "AT_ONCE",
+        "MAX_SHOWN",
+        "Overview",
+        "_LIVE_CLOSE",
+        "_LIVE_MARKERS",
+        "_LIVE_OPEN",
+        "_View"
+       ]
+      }
+     ]
+    }
    ]
   },
   {
@@ -2254,7 +2995,14 @@
     [
      "commands.steer"
     ]
-   ]
+   ],
+   "sentence": "The ``steer`` command: send a prompt into a running delivery session.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 0,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.stop",
@@ -2282,7 +3030,18 @@
     [
      "commands.stop"
     ]
-   ]
+   ],
+   "sentence": "The ``stop`` command: stop the loop, or one running attempt with an issue.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/stop.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.stop_continuation",
@@ -2310,7 +3069,14 @@
     [
      "commands.stop_continuation"
     ]
-   ]
+   ],
+   "sentence": "Let ``dev-org stop <issue>`` reach a hand-back continuation (issue #1377).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.thread",
@@ -2338,7 +3104,14 @@
     [
      "commands.thread"
     ]
-   ]
+   ],
+   "sentence": "The ``thread`` command: list an inspectable message thread by id.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 0,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.tmux",
@@ -2366,7 +3139,18 @@
     [
      "commands.tmux"
     ]
-   ]
+   ],
+   "sentence": "The ``tmux`` command: show deliveries as a tmux group with status colours.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/tmux.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.top",
@@ -2394,7 +3178,18 @@
     [
      "commands.top"
     ]
-   ]
+   ],
+   "sentence": "``dev-org top``: the command's entry, kept beside the other commands (issue #1027).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/top.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.transcript",
@@ -2422,7 +3217,16 @@
     [
      "commands.transcript"
     ]
-   ]
+   ],
+   "sentence": "The ``transcript`` command: what the engine said and did (CLI-R23).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.update",
@@ -2450,7 +3254,14 @@
     [
      "commands.update"
     ]
-   ]
+   ],
+   "sentence": "The ``update`` command: upgrade OpenCode while dev-org is stopped (CLI-R47).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.upgrade",
@@ -2478,7 +3289,18 @@
     [
      "commands.upgrade"
     ]
-   ]
+   ],
+   "sentence": "The ``upgrade`` command: bring the hub's own dev-org code up to date (issue #1432).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/upgrade.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.who",
@@ -2506,7 +3328,14 @@
     [
      "commands.who"
     ]
-   ]
+   ],
+   "sentence": "``dev-org who <path or issue>``: whom to ask about a change (issue #1458).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.work",
@@ -2534,7 +3363,20 @@
     [
      "commands.work"
     ]
-   ]
+   ],
+   "sentence": "The ``work`` command: pick the next clear issue and deliver it.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/work.py"
+    ]
+   ],
+   "changes": 43,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "commands.workload",
@@ -2562,7 +3404,20 @@
     [
      "commands.workload"
     ]
-   ]
+   ],
+   "sentence": "The ``workload`` command: show workload by role and agent.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "commands/workload.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "completion",
@@ -2590,7 +3445,18 @@
     [
      "completion"
     ]
-   ]
+   ],
+   "sentence": "Shell completion for the dev-org command line (t-GH-202).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "completion.py"
+    ]
+   ],
+   "changes": 64,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.__init__",
@@ -2618,7 +3484,20 @@
     [
      "core"
     ]
-   ]
+   ],
+   "sentence": "Core module: plans from the board, distributes work, manages reservations.",
+   "mixed_words": [
+    "manages"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/__init__.py"
+    ]
+   ],
+   "changes": 35,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.aborted_work",
@@ -2646,7 +3525,14 @@
     [
      "core.aborted_work"
     ]
-   ]
+   ],
+   "sentence": "Keep the uncommitted work an aborted delivery left, so the next one goes on.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.activation",
@@ -2674,7 +3560,16 @@
     [
      "core.activation"
     ]
-   ]
+   ],
+   "sentence": "Controlled activation, rollback, and blue/green upgrade.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.actual_files",
@@ -2702,7 +3597,14 @@
     [
      "core.actual_files"
     ]
-   ]
+   ],
+   "sentence": "The files a delivery's branch really changed, written back onto its issue.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.attempt_claim",
@@ -2730,7 +3632,14 @@
     [
      "core.attempt_claim"
     ]
-   ]
+   ],
+   "sentence": "Only one live attempt may hold an issue at a time (issue #1178).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.attempt_count",
@@ -2758,7 +3667,18 @@
     [
      "core.attempt_count"
     ]
-   ]
+   ],
+   "sentence": "How failed attempts on one issue are counted (DEL-R14).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/attempt_count.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.audit",
@@ -2786,7 +3706,18 @@
     [
      "core.audit"
     ]
-   ]
+   ],
+   "sentence": "One always-on audit of the whole board (GH-578).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/audit.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.backlog_groom",
@@ -2814,7 +3745,18 @@
     [
      "core.backlog_groom"
     ]
-   ]
+   ],
+   "sentence": "Backlog grooming: an idle lane prepares a stuck issue instead of waiting.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/backlog_groom.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.blind_judge",
@@ -2842,7 +3784,14 @@
     [
      "core.blind_judge"
     ]
-   ]
+   ],
+   "sentence": "The blind test's judge: the three scores a set of answers earns (GEN-R40).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.blind_questions",
@@ -2870,7 +3819,16 @@
     [
      "core.blind_questions"
     ]
-   ]
+   ],
+   "sentence": "The blind-builder question sets, the set ``blind-1`` first and stable (GEN-R41).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.blind_test",
@@ -2898,7 +3856,16 @@
     [
      "core.blind_test"
     ]
-   ]
+   ],
+   "sentence": "The blind test: three builders, a judge, and the scores that compare (GEN-R40).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.board",
@@ -2926,7 +3893,18 @@
     [
      "core.board"
     ]
-   ]
+   ],
+   "sentence": "Board selection: choose the next clear, eligible issue for the loop.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/board.py"
+    ]
+   ],
+   "changes": 24,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.board_loop",
@@ -2954,6 +3932,39 @@
     [
      "core.board_loop"
     ]
+   ],
+   "sentence": "Board loop: periodically pick clear eligible issues and deliver them, in parallel lanes.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/board_loop.py"
+    ]
+   ],
+   "changes": 47,
+   "file_jobs": 1,
+   "big_files": [
+    {
+     "file": "core/board_loop.py",
+     "file_jobs": 1,
+     "job_groups": [
+      {
+       "lines": 1498,
+       "names": [
+        "BoardLoop",
+        "CHECKS_BROKEN_AFTER",
+        "CHECKS_BROKEN_RECOVERY_S",
+        "CheckoutStaleError",
+        "CheckoutStatus",
+        "DEFAULT_INTERVAL_S",
+        "DEFAULT_TICK_S",
+        "DETERMINISTIC_FAILURE_REASONS"
+       ]
+      }
+     ]
+    }
    ]
   },
   {
@@ -2982,7 +3993,14 @@
     [
      "core.board_review"
     ]
-   ]
+   ],
+   "sentence": "Board review: a free lane improves text already on the board (issue #1444).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.board_states",
@@ -3010,7 +4028,18 @@
     [
      "core.board_states"
     ]
-   ]
+   ],
+   "sentence": "Board states: one state per issue, one Now line, one column (BOARD-R17-R22).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/board_states.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.branches",
@@ -3038,7 +4067,20 @@
     [
      "core.branches"
     ]
-   ]
+   ],
+   "sentence": "The names dev-org gives its branches and the files a script writes.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/branches.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.budget",
@@ -3066,7 +4108,16 @@
     [
      "core.budget"
     ]
-   ]
+   ],
+   "sentence": "A build's budget: what the owner writes in the epic, and when it is used up.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.build",
@@ -3094,7 +4145,14 @@
     [
      "core.build"
     ]
-   ]
+   ],
+   "sentence": "Build: the candidate repository of generation N+1 is built on a new board.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.builder_test",
@@ -3122,7 +4180,14 @@
     [
      "core.builder_test"
     ]
-   ]
+   ],
+   "sentence": "The builder test: five slices of the build, named before it starts (GEN-R28).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.candidate",
@@ -3150,7 +4215,14 @@
     [
      "core.candidate"
     ]
-   ]
+   ],
+   "sentence": "Candidate environment: a self-improvement candidate is fully isolated.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.carry_over",
@@ -3178,7 +4250,14 @@
     [
      "core.carry_over"
     ]
-   ]
+   ],
+   "sentence": "What the next attempt is told about the one before (DEL-R37, DEL-R40).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.change_frame",
@@ -3206,7 +4285,16 @@
     [
      "core.change_frame"
     ]
-   ]
+   ],
+   "sentence": "Change frame, policy controller, and promotion service.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.checks_handback",
@@ -3234,7 +4322,14 @@
     [
      "core.checks_handback"
     ]
-   ]
+   ],
+   "sentence": "Hand a red local check back to the engine while time is left (t-GH-1330).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.ci_budget",
@@ -3262,7 +4357,14 @@
     [
      "core.ci_budget"
     ]
-   ]
+   ],
+   "sentence": "The attempt budget spares a draft that waits on CI (issue #1308).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.ci_handback",
@@ -3290,7 +4392,18 @@
     [
      "core.ci_handback"
     ]
-   ]
+   ],
+   "sentence": "Hand a red CI run on an open pull request back to the engine (issue #1350).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/ci_handback.py"
+    ]
+   ],
+   "changes": 6,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.ci_hold",
@@ -3318,7 +4431,14 @@
     [
      "core.ci_hold"
     ]
-   ]
+   ],
+   "sentence": "A change to CI's own workflow files waits for the operator (issue #1471).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.ci_rerun",
@@ -3346,7 +4466,14 @@
     [
      "core.ci_rerun"
     ]
-   ]
+   ],
+   "sentence": "Rerun a CI run once when it failed while setting up, not in a test.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.ci_waiting",
@@ -3374,7 +4501,20 @@
     [
      "core.ci_waiting"
     ]
-   ]
+   ],
+   "sentence": "CI waiting: hold a task at a concrete CI wait condition and wake it once.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/ci_waiting.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.comm",
@@ -3402,7 +4542,16 @@
     [
      "core.comm"
     ]
-   ]
+   ],
+   "sentence": "Low-level session-to-session communication and knowledge-share primitives.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.comments",
@@ -3430,6 +4579,43 @@
     [
      "core.comments"
     ]
+   ],
+   "sentence": "Issue comments: dev-org's voice on a board, on seven occasions only.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/comments.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 2,
+   "big_files": [
+    {
+     "file": "core/comments.py",
+     "file_jobs": 2,
+     "job_groups": [
+      {
+       "lines": 830,
+       "names": [
+        "ADDED_LABEL",
+        "ANSWERED",
+        "COMMENT_KINDS",
+        "CommentBoard",
+        "CommentFormatError",
+        "DIRECT_OCCASIONS",
+        "DONE",
+        "FAULT_ORDER"
+       ]
+      },
+      {
+       "lines": 42,
+       "names": [
+        "__all__"
+       ]
+      }
+     ]
+    }
    ]
   },
   {
@@ -3458,7 +4644,14 @@
     [
      "core.conflict_end"
     ]
-   ]
+   ],
+   "sentence": "How a rebase that conflicts ends its attempt (DEL-R2, DEL-R25).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.conflict_release",
@@ -3486,7 +4679,14 @@
     [
      "core.conflict_release"
     ]
-   ]
+   ],
+   "sentence": "Release a PR in conflict that holds files a ready issue needs (issue #1411).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.conflict_resolve",
@@ -3514,7 +4714,18 @@
     [
      "core.conflict_resolve"
     ]
-   ]
+   ],
+   "sentence": "Hand a PR the merge pass cannot update on to a step that resolves it (issue #1397).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/conflict_resolve.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.contract_talk",
@@ -3542,7 +4753,18 @@
     [
      "core.contract_talk"
     ]
-   ]
+   ],
+   "sentence": "Experts on every side agree a contract change before coding (MOD-R10).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/contract_talk.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.dead_draft",
@@ -3570,7 +4792,14 @@
     [
      "core.dead_draft"
     ]
-   ]
+   ],
+   "sentence": "Close a draft whose issue is already closed, on the merge pass (issue #830).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.decisions_carried",
@@ -3598,7 +4827,18 @@
     [
      "core.decisions_carried"
     ]
-   ]
+   ],
+   "sentence": "An epic's decisions travel down to every slice split from it (issue #1135).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/decisions_carried.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.defects",
@@ -3626,7 +4866,18 @@
     [
      "core.defects"
     ]
-   ]
+   ],
+   "sentence": "Specification defects: the running record of what the text did not give.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/defects.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.delivery",
@@ -3672,6 +4923,81 @@
     [
      "session_model"
     ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/delivery/__init__.py",
+     "core/delivery/pr_body.py"
+    ]
+   ],
+   "changes": 47,
+   "file_jobs": 6,
+   "big_files": [
+    {
+     "file": "core/delivery/__init__.py",
+     "file_jobs": 6,
+     "job_groups": [
+      {
+       "lines": 3287,
+       "names": [
+        "BRANCH_RETRY_HOLD_S",
+        "CHECKS_MEASURED_EVENT",
+        "CHECK_MARGIN_S",
+        "CHECK_RESERVE_FALLBACK_S",
+        "DELIVERY_AUTHOR_EMAIL",
+        "DELIVERY_AUTHOR_NAME",
+        "DEV_ORG_ACTOR",
+        "DeliveryGateway"
+       ]
+      },
+      {
+       "lines": 70,
+       "names": [
+        "SCRATCH_MIN_FREE_BYTES",
+        "SCRATCH_WARN_FRACTION",
+        "directory_usage",
+        "scratch_pause_reason",
+        "scratch_warning"
+       ]
+      },
+      {
+       "lines": 64,
+       "names": [
+        "_is_section",
+        "_real_why_text",
+        "_strip_comments",
+        "_why"
+       ]
+      },
+      {
+       "lines": 57,
+       "names": [
+        "_SESSION_CLOSE_MARKERS",
+        "_SESSION_MARKERS",
+        "_SESSION_OPEN_MARKERS",
+        "_occurred_epoch",
+        "_trace_tail_bytes",
+        "live_engine_session_from_trace"
+       ]
+      },
+      {
+       "lines": 49,
+       "names": [
+        "ensure_delivery_workspace"
+       ]
+      },
+      {
+       "lines": 45,
+       "names": [
+        "DeliveryRefusal",
+        "DeliveryRefusedError"
+       ]
+      }
+     ]
+    }
    ]
   },
   {
@@ -3700,7 +5026,14 @@
     [
      "core.delivery_hooks"
     ]
-   ]
+   ],
+   "sentence": "What runs after a delivery opened or updated its pull request (issue #1428).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.dependency_graph",
@@ -3728,7 +5061,20 @@
     [
      "core.dependency_graph"
     ]
-   ]
+   ],
+   "sentence": "The backlog's dependency graph: one place that builds, orders and checks it.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/dependency_graph.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.doc_criteria",
@@ -3756,7 +5102,18 @@
     [
      "core.doc_criteria"
     ]
-   ]
+   ],
+   "sentence": "Check a documentation criterion by the text the branch adds (t-GH-989).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/doc_criteria.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.draft_body",
@@ -3784,7 +5141,20 @@
     [
      "core.draft_body"
     ]
-   ]
+   ],
+   "sentence": "A kept draft's body and trace show its latest failure (issue #1117).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/draft_body.py"
+    ]
+   ],
+   "changes": 5,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.draft_end",
@@ -3812,7 +5182,14 @@
     [
      "core.draft_end"
     ]
-   ]
+   ],
+   "sentence": "A draft kept open for retries still ends (issue #945).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.draft_promote",
@@ -3840,7 +5217,14 @@
     [
      "core.draft_promote"
     ]
-   ]
+   ],
+   "sentence": "A passing retry turns its kept draft ready for review (issue #1158).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.draft_retry",
@@ -3868,7 +5252,18 @@
     [
      "core.draft_retry"
     ]
-   ]
+   ],
+   "sentence": "A draft whose checks failed stays open for the retry (issue #942).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/draft_retry.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.engine_error",
@@ -3896,7 +5291,14 @@
     [
      "core.engine_error"
     ]
-   ]
+   ],
+   "sentence": "One trace record per failed model call: the ``session.engine_error`` event.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.epic",
@@ -3924,7 +5326,14 @@
     [
      "core.epic"
     ]
-   ]
+   ],
+   "sentence": "Epic progress: keep an epic's progress block true (BOARD-R33 to R35).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.epic_bootstrap",
@@ -3952,7 +5361,14 @@
     [
      "core.epic_bootstrap"
     ]
-   ]
+   ],
+   "sentence": "Epic bootstrap: create an epic only if its marker does not already exist.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.escalation",
@@ -3980,7 +5396,18 @@
     [
      "core.escalation"
     ]
-   ]
+   ],
+   "sentence": "When dev-org is stuck, it calls in a stronger engine (DEL-R59).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/escalation.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.evaluation",
@@ -4008,7 +5435,16 @@
     [
      "core.evaluation"
     ]
-   ]
+   ],
+   "sentence": "Replay evaluation: compare a baseline and candidates on the same events.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.extensions",
@@ -4036,7 +5472,20 @@
     [
      "core.extensions"
     ]
-   ]
+   ],
+   "sentence": "Extension lifecycle: ownership and maturation of dev-org's own extensions.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/extensions.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.fetch_retry",
@@ -4064,7 +5513,18 @@
     [
      "core.fetch_retry"
     ]
-   ]
+   ],
+   "sentence": "Retry a fetch into the shared clone that lost a ref-lock race (issue #1110).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/fetch_retry.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.flow",
@@ -4092,7 +5552,18 @@
     [
      "core.flow"
     ]
-   ]
+   ],
+   "sentence": "Flow measurement from the durable event log (epic #198).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/flow.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.flow_diagnosis",
@@ -4120,7 +5591,18 @@
     [
      "core.flow_diagnosis"
     ]
-   ]
+   ],
+   "sentence": "Why the merge rate fell: the flow-diagnosis playbook as queries (issue #1148).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/flow_diagnosis.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.flow_hourly",
@@ -4148,7 +5630,20 @@
     [
      "core.flow_hourly"
     ]
-   ]
+   ],
+   "sentence": "The flow, bucket by bucket: merges and attempt ends per hour (t-GH-1157).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/flow_hourly.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.flow_rate",
@@ -4176,7 +5671,18 @@
     [
      "core.flow_rate"
     ]
-   ]
+   ],
+   "sentence": "The loop notices when its merge rate falls (t-GH-1147).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/flow_rate.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.flow_response",
@@ -4204,7 +5710,18 @@
     [
      "core.flow_response"
     ]
-   ]
+   ],
+   "sentence": "A merge-rate fall files its own lesson issues (issue #1149, epic #1146).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/flow_response.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.generation_switch",
@@ -4232,7 +5749,14 @@
     [
      "core.generation_switch"
     ]
-   ]
+   ],
+   "sentence": "The switch: install the candidate, judge it in a temporary home, write the record.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.handover",
@@ -4260,7 +5784,18 @@
     [
      "core.handover"
     ]
-   ]
+   ],
+   "sentence": "Handover: another engine continues from the organization's checkpoint.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/handover.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.held_out",
@@ -4288,7 +5823,14 @@
     [
      "core.held_out"
     ]
-   ]
+   ],
+   "sentence": "The held-out part of the suite: kept off the hub, run after the last slice.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.hub_checks",
@@ -4316,7 +5858,16 @@
     [
      "core.hub_checks"
     ]
-   ]
+   ],
+   "sentence": "The hub checks a delivery needs, decided once for doctor and the loop (DEL-R33).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.hub_upgrade",
@@ -4344,7 +5895,14 @@
     [
      "core.hub_upgrade"
     ]
-   ]
+   ],
+   "sentence": "When a hub brings its own dev-org code up to date (issue #1432).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.issue_diagnosis",
@@ -4372,7 +5930,14 @@
     [
      "core.issue_diagnosis"
     ]
-   ]
+   ],
+   "sentence": "An issue that fails three times gets its own diagnosis (issue #1152, epic #1146).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.iteration",
@@ -4400,7 +5965,16 @@
     [
      "core.iteration"
     ]
-   ]
+   ],
+   "sentence": "One iteration: a frozen version, its decisions, and its slices.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.iteration_close",
@@ -4428,7 +6002,16 @@
     [
      "core.iteration_close"
     ]
-   ]
+   ],
+   "sentence": "Closing an iteration: its gate, its report, its pull request and its tag.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.iteration_report",
@@ -4456,7 +6039,14 @@
     [
      "core.iteration_report"
     ]
-   ]
+   ],
+   "sentence": "Iteration report: the share of deliveries that end ``partial``.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.junit_results",
@@ -4484,7 +6074,18 @@
     [
      "core.junit_results"
     ]
-   ]
+   ],
+   "sentence": "A test's result in the checks' JUnit names, across a parametrized test's runs (t-GH-976).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/junit_results.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.keep",
@@ -4512,7 +6113,18 @@
     [
      "core.keep"
     ]
-   ]
+   ],
+   "sentence": "Keep before destroy: nothing dev-org removes is lost for good (t-GH-873).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/keep.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.labels",
@@ -4540,7 +6152,20 @@
     [
      "core.labels"
     ]
-   ]
+   ],
+   "sentence": "The labels that steer the loop, and only those (BOARD-R9).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/labels.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.lead_session",
@@ -4568,7 +6193,16 @@
     [
      "core.lead_session"
     ]
-   ]
+   ],
+   "sentence": "The words lane: one lead session, its address, and the operator's words.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.left_out",
@@ -4596,7 +6230,14 @@
     [
      "core.left_out"
     ]
-   ]
+   ],
+   "sentence": "What the candidate for generation 2 leaves out: capabilities that stay text.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.lifecycle",
@@ -4624,7 +6265,18 @@
     [
      "core.lifecycle"
     ]
-   ]
+   ],
+   "sentence": "Task lifecycle: the authoritative state machine for one issue.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/lifecycle.py"
+    ]
+   ],
+   "changes": 8,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.limits",
@@ -4652,7 +6304,20 @@
     [
      "core.limits"
     ]
-   ]
+   ],
+   "sentence": "The loop's limits, read as one ``[limits]`` table and parsed to concrete values.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/limits.py"
+    ]
+   ],
+   "changes": 5,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.live_sessions",
@@ -4680,7 +6345,14 @@
     [
      "core.live_sessions"
     ]
-   ]
+   ],
+   "sentence": "Which engine sessions a trace still shows as running, lane by lane.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.log",
@@ -4711,7 +6383,21 @@
      "store",
      "usage"
     ]
-   ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 2,
+   "reason_files": [
+    [
+     "core/log/__init__.py"
+    ],
+    [
+     "core/log/schema.py"
+    ]
+   ],
+   "changes": 7,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.log_catalogue",
@@ -4739,7 +6425,18 @@
     [
      "core.log_catalogue"
     ]
-   ]
+   ],
+   "sentence": "The log event catalogue, generated from the log page. Do not edit.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/log_catalogue.py"
+    ]
+   ],
+   "changes": 5,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.log_copy",
@@ -4767,7 +6464,14 @@
     [
      "core.log_copy"
     ]
-   ]
+   ],
+   "sentence": "A hub's log copied to a second folder as it is written (DEL-R60, t-GH-913).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.log_view",
@@ -4795,6 +6499,37 @@
     [
      "core.log_view"
     ]
+   ],
+   "sentence": "The printed log page: one event, one line, four columns, at any width.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/log_view.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 1,
+   "big_files": [
+    {
+     "file": "core/log_view.py",
+     "file_jobs": 1,
+     "job_groups": [
+      {
+       "lines": 656,
+       "names": [
+        "CLAIMED_MARK",
+        "GAP",
+        "ISSUE_MIN_WIDTH",
+        "MARKS",
+        "NARROW_INDENT",
+        "NARROW_WIDTH",
+        "NEXT_LABEL",
+        "NOT_A_SIGN_OF_LIFE"
+       ]
+      }
+     ]
+    }
    ]
   },
   {
@@ -4823,7 +6558,18 @@
     [
      "core.loop_cycle"
     ]
-   ]
+   ],
+   "sentence": "The pacing parts of one board-loop cycle (t-GH-1070).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/loop_cycle.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.loop_handover",
@@ -4851,7 +6597,16 @@
     [
      "core.loop_handover"
     ]
-   ]
+   ],
+   "sentence": "One picking loop at a time: the picking lease and the loops register (t-GH-1200).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.loop_lock",
@@ -4879,7 +6634,20 @@
     [
      "core.loop_lock"
     ]
-   ]
+   ],
+   "sentence": "The one loop lock: which loop runs, and who may start (GEN-R36, DEL-R28).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/loop_lock.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.main_watch",
@@ -4907,7 +6675,20 @@
     [
      "core.main_watch"
     ]
-   ]
+   ],
+   "sentence": "Catch a red main and mend it within the hour (t-GH-1044).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/main_watch.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.main_watch_step",
@@ -4935,7 +6716,18 @@
     [
      "core.main_watch_step"
     ]
-   ]
+   ],
+   "sentence": "Run the main watch once per look of the running loop (t-GH-1310).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/main_watch_step.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.maintainers",
@@ -4963,7 +6755,16 @@
     [
      "core.maintainers"
     ]
-   ]
+   ],
+   "sentence": "Who looks after each module, and whom a change should be given to (issue #1458).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.manifest",
@@ -4991,7 +6792,16 @@
     [
      "core.manifest"
     ]
-   ]
+   ],
+   "sentence": "Extension and pack manifests: their machine-readable format and loading.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.merge",
@@ -5019,6 +6829,37 @@
     [
      "core.merge"
     ]
+   ],
+   "sentence": "Automatic PR merging behind gates, one at a time (t-GH-266).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/merge.py"
+    ]
+   ],
+   "changes": 26,
+   "file_jobs": 1,
+   "big_files": [
+    {
+     "file": "core/merge.py",
+     "file_jobs": 1,
+     "job_groups": [
+      {
+       "lines": 1426,
+       "names": [
+        "ConflictKind",
+        "ConflictResolutionGateway",
+        "DEFAULT_SHADOW_ROUNDS",
+        "DEFAULT_STATE_PATH",
+        "DecisionAction",
+        "HIGH_RISK_LABELS",
+        "IMPLEMENTER_IDENTITIES",
+        "MERGE_IDENTITY"
+       ]
+      }
+     ]
+    }
    ]
   },
   {
@@ -5047,7 +6888,18 @@
     [
      "core.merge_pass"
     ]
-   ]
+   ],
+   "sentence": "Merge an armed PR directly when GitHub's auto-merge stalls (issue #1217).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/merge_pass.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.merge_service",
@@ -5075,7 +6927,18 @@
     [
      "core.merge_service"
     ]
-   ]
+   ],
+   "sentence": "Arm every PR that clears the gates in one merge pass (issue #1376).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/merge_service.py"
+    ]
+   ],
+   "changes": 5,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.message_channel",
@@ -5103,7 +6966,20 @@
     [
      "core.message_channel"
     ]
-   ]
+   ],
+   "sentence": "Worker message channel: questions, answers, and handover on the event log.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/message_channel.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.model_failures",
@@ -5131,7 +7007,16 @@
     [
      "core.model_failures"
     ]
-   ]
+   ],
+   "sentence": "Last night's model-call failures and retries, counted per model (t-GH-835).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.module_experts",
@@ -5159,7 +7044,16 @@
     [
      "core.module_experts"
     ]
-   ]
+   ],
+   "sentence": "Experts on other modules, started on demand and stopped when idle.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.module_learning",
@@ -5187,7 +7081,18 @@
     [
      "core.module_learning"
     ]
-   ]
+   ],
+   "sentence": "After a merge, ask what the next agent on the module needs to know (MOD-R7, issue #1459).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/module_learning.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.module_scope",
@@ -5215,7 +7120,18 @@
     [
      "core.module_scope"
     ]
-   ]
+   ],
+   "sentence": "The one folder a module agent may change (ADR-DEV-036, issue #1029).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/module_scope.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.node_lease",
@@ -5243,7 +7159,16 @@
     [
      "core.node_lease"
     ]
-   ]
+   ],
+   "sentence": "Node-level lease and take-over: only the active owner may publish.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.node_status",
@@ -5271,7 +7196,16 @@
     [
      "core.node_status"
     ]
-   ]
+   ],
+   "sentence": "Node status aggregation and recovery rights.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.nodes",
@@ -5299,7 +7233,16 @@
     [
      "core.nodes"
     ]
-   ]
+   ],
+   "sentence": "Worker nodes: registration, capability matching, and status.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.parallel",
@@ -5327,7 +7270,14 @@
     [
      "core.parallel"
     ]
-   ]
+   ],
+   "sentence": "Parallel work on isolated nodes: no shared writable state, one owner per contract.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.partial_end",
@@ -5355,7 +7305,14 @@
     [
      "core.partial_end"
     ]
-   ]
+   ],
+   "sentence": "How an attempt that used its engine time ends (DEL-R6, DEL-R12).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.pr_risk",
@@ -5383,7 +7340,14 @@
     [
      "core.pr_risk"
     ]
-   ]
+   ],
+   "sentence": "A pull request's risk class, decided once for every merge pass (issue #1471).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.processes",
@@ -5411,7 +7375,16 @@
     [
      "core.processes"
     ]
-   ]
+   ],
+   "sentence": "Folder-scoped process discovery the delivery and the doctor both read (t-GH-879).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.proposals",
@@ -5439,7 +7412,16 @@
     [
      "core.proposals"
     ]
-   ]
+   ],
+   "sentence": "Proposals: the one issue and pull request a round's changes travel through.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.protected_paths",
@@ -5467,7 +7449,18 @@
     [
      "core.protected_paths"
     ]
-   ]
+   ],
+   "sentence": "What a candidate never changes: the protected class, matched by its paths.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/protected_paths.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.pull_request",
@@ -5495,7 +7488,14 @@
     [
      "core.pull_request"
     ]
-   ]
+   ],
+   "sentence": "The ``dev-org.pull-request.v1`` object that ``show --json`` carries (GIT-R26).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.queue_insight",
@@ -5523,7 +7523,14 @@
     [
      "core.queue_insight"
     ]
-   ]
+   ],
+   "sentence": "Queue delay insight: explain why a task has not advanced, read-only.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.ready_on_ci",
@@ -5551,7 +7558,18 @@
     [
      "core.ready_on_ci"
     ]
-   ]
+   ],
+   "sentence": "A draft that only the local run failed turns ready on a green CI (issue #1199).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/ready_on_ci.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.ready_on_ci_round",
@@ -5579,7 +7597,18 @@
     [
      "core.ready_on_ci_round"
     ]
-   ]
+   ],
+   "sentence": "The loop's round turns waiting drafts ready on a green CI (issue #1264).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/ready_on_ci_round.py"
+    ]
+   ],
+   "changes": 7,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.ready_pr_guard",
@@ -5607,7 +7636,18 @@
     [
      "core.ready_pr_guard"
     ]
-   ]
+   ],
+   "sentence": "A delivery never restarts a branch that a ready pull request holds (issue #1116).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/ready_pr_guard.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.rebase_handback",
@@ -5635,7 +7675,14 @@
     [
      "core.rebase_handback"
     ]
-   ]
+   ],
+   "sentence": "The engine's one turn at its own branch's rebase conflict (issue #1075).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.reconcile",
@@ -5663,7 +7710,14 @@
     [
      "core.reconcile"
     ]
-   ]
+   ],
+   "sentence": "Leftover-state reconciliation at loop start (t-GH-255, epic #198).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.record",
@@ -5691,7 +7745,20 @@
     [
      "core.record"
     ]
-   ]
+   ],
+   "sentence": "The generation record: one record per generation, a twin and its text (GEN-R39).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/record.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.red_pr_sweep",
@@ -5719,7 +7786,18 @@
     [
      "core.red_pr_sweep"
     ]
-   ]
+   ],
+   "sentence": "Hold every red delivery pull request for the CI hand-back, even after a restart (issue #1493).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/red_pr_sweep.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.refactor_evidence",
@@ -5747,7 +7825,14 @@
     [
      "core.refactor_evidence"
     ]
-   ]
+   ],
+   "sentence": "A pure move proves itself with unchanged passing tests (t-GH-1086).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.released_split",
@@ -5775,7 +7860,14 @@
     [
      "core.released_split"
     ]
-   ]
+   ],
+   "sentence": "An issue whose delivery was released as partial leaves the queue for a split.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.report",
@@ -5803,6 +7895,35 @@
     [
      "core.report"
     ]
+   ],
+   "sentence": "The iteration report: one JSON document and the numbers it carries.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 1,
+   "big_files": [
+    {
+     "file": "core/report.py",
+     "file_jobs": 1,
+     "job_groups": [
+      {
+       "lines": 920,
+       "names": [
+        "BlindTest",
+        "Count",
+        "Decisions",
+        "Defects",
+        "Deliveries",
+        "DeliveryTotals",
+        "Examples",
+        "ITERATIONS_DIR"
+       ]
+      }
+     ]
+    }
    ]
   },
   {
@@ -5831,7 +7952,16 @@
     [
      "core.report_text"
     ]
-   ]
+   ],
+   "sentence": "Print an iteration report: the head, the blocks and the NEEDS YOU list.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.restart_handoff",
@@ -5859,7 +7989,20 @@
     [
      "core.restart_handoff"
     ]
-   ]
+   ],
+   "sentence": "The hand-off between a restarting loop and the fresh loop beside it (t-GH-1098).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/restart_handoff.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.retry_failures",
@@ -5887,7 +8030,18 @@
     [
      "core.retry_failures"
     ]
-   ]
+   ],
+   "sentence": "A retry is told which checks failed last time (issue #944).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/retry_failures.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.review_facts",
@@ -5915,7 +8069,14 @@
     [
      "core.review_facts"
     ]
-   ]
+   ],
+   "sentence": "The review facts the merge gate decides on, from each reviewer's latest review (issue #1334).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.review_retry",
@@ -5943,7 +8104,18 @@
     [
      "core.review_retry"
     ]
-   ]
+   ],
+   "sentence": "Retry an issue whose pull request a person sent back with a review (issue #1236).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/review_retry.py"
+    ]
+   ],
+   "changes": 5,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.risk",
@@ -5971,7 +8143,16 @@
     [
      "core.risk"
     ]
-   ]
+   ],
+   "sentence": "Risk classes are decided from paths and labels (t-GH-262).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.runner",
@@ -5999,7 +8180,14 @@
     [
      "core.runner"
     ]
-   ]
+   ],
+   "sentence": "The suite runner: it reaches a program only from outside (GEN-R21).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.scenario",
@@ -6027,7 +8215,16 @@
     [
      "core.scenario"
     ]
-   ]
+   ],
+   "sentence": "A synthetic scenario: a test project's backlog of known rig faults, and its reset (issue #1347).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.scenario_run",
@@ -6055,7 +8252,16 @@
     [
      "core.scenario_run"
     ]
-   ]
+   ],
+   "sentence": "A scenario run: reset, drive the loop until every case ends, report expected and actual (issue #1348).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.scheduler",
@@ -6083,7 +8289,14 @@
     [
      "core.scheduler"
     ]
-   ]
+   ],
+   "sentence": "Scheduler: production work, then improvement candidates, then idle.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.scorecard",
@@ -6111,7 +8324,14 @@
     [
      "core.scorecard"
     ]
-   ]
+   ],
+   "sentence": "The scorecard: the tiers composed, the verdicts computed (GEN-R26 to GEN-R30).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.session_registry",
@@ -6139,7 +8359,14 @@
     [
      "core.session_registry"
     ]
-   ]
+   ],
+   "sentence": "Session registry: one actor's separate, individually revocable sessions.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.show",
@@ -6167,7 +8394,14 @@
     [
      "core.show"
     ]
-   ]
+   ],
+   "sentence": "``dev-org show``: one issue, every board-owned field (BOARD-R41).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.slice_merge",
@@ -6195,7 +8429,14 @@
     [
      "core.slice_merge"
     ]
-   ]
+   ],
+   "sentence": "Slice merge: decide whether a build slice's pull request may merge.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.slice_parser",
@@ -6223,7 +8464,20 @@
     [
      "core.slice_parser"
     ]
-   ]
+   ],
+   "sentence": "Slice parser: read and rewrite one issue body in the BOARD-R4 grammar.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/slice_parser.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.slicing",
@@ -6251,7 +8505,16 @@
     [
      "core.slicing"
     ]
-   ]
+   ],
+   "sentence": "Slicing: write a build's slices as issues on a new board, and keep the record.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.snapshot",
@@ -6279,7 +8542,16 @@
     [
      "core.snapshot"
     ]
-   ]
+   ],
+   "sentence": "Snapshot and restore: move secured work and pending CI between machines.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.spec_surface",
@@ -6307,7 +8579,18 @@
     [
      "core.spec_surface"
     ]
-   ]
+   ],
+   "sentence": "Spec surface reader: the rule inventory of one specification page.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/spec_surface.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.split",
@@ -6336,7 +8619,22 @@
      "proposal",
      "render"
     ]
-   ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 2,
+   "reason_files": [
+    [
+     "core/split/__init__.py",
+     "core/split/render.py"
+    ],
+    [
+     "core/split/proposal.py"
+    ]
+   ],
+   "changes": 7,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.split_evidence",
@@ -6364,7 +8662,18 @@
     [
      "core.split_evidence"
     ]
-   ]
+   ],
+   "sentence": "Ask for a split on delivery evidence: an issue that ends unfinished twice.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/split_evidence.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.stale_review",
@@ -6392,7 +8701,14 @@
     [
      "core.stale_review"
     ]
-   ]
+   ],
+   "sentence": "Ask a reviewer to look again once a retry has answered their review (issue #1333).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.startup",
@@ -6420,7 +8736,14 @@
     [
      "core.startup"
     ]
-   ]
+   ],
+   "sentence": "Engine-independent startup: map a repo once, rerunnable without doubling.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.step_ins",
@@ -6448,7 +8771,14 @@
     [
      "core.step_ins"
     ]
-   ]
+   ],
+   "sentence": "Step-ins: every time the operator entered a delivery (GEN-R25).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.task_set",
@@ -6476,7 +8806,14 @@
     [
      "core.task_set"
     ]
-   ]
+   ],
+   "sentence": "The task set: the story's seven issues, three passes, one number.",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.test_planner",
@@ -6504,7 +8841,16 @@
     [
      "core.test_planner"
     ]
-   ]
+   ],
+   "sentence": "Test planner: one selection for local agent and CI, reuse per check.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.tmux_ending",
@@ -6532,7 +8878,14 @@
     [
      "core.tmux_ending"
     ]
-   ]
+   ],
+   "sentence": "Remove an ended delivery's view session at its own end (issue #1302).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.tmux_sessions",
@@ -6560,7 +8913,18 @@
     [
      "core.tmux_sessions"
     ]
-   ]
+   ],
+   "sentence": "Real devorg- tmux sessions over the work view (issue #139).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/tmux_sessions.py"
+    ]
+   ],
+   "changes": 14,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.tmux_views",
@@ -6588,6 +8952,50 @@
     [
      "core.tmux_views"
     ]
+   ],
+   "sentence": "The delivery window: one issue's own log, drawn in place (TMUX-R10 to R19).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/tmux_views.py"
+    ]
+   ],
+   "changes": 6,
+   "file_jobs": 2,
+   "big_files": [
+    {
+     "file": "core/tmux_views.py",
+     "file_jobs": 2,
+     "job_groups": [
+      {
+       "lines": 972,
+       "names": [
+        "CHECKED_EVENTS",
+        "CLAIMED_MARK",
+        "GIVE_WAY_ORDER",
+        "LABEL_WIDTH",
+        "LOG_STALE_AFTER_S",
+        "NARROW_DROPPED_WORDS",
+        "PAUSE_NEEDS_OPERATOR",
+        "SEEN_EVENTS"
+       ]
+      },
+      {
+       "lines": 164,
+       "names": [
+        "NEEDS_HEADING",
+        "OVERVIEW_BLOCK_ORDER",
+        "OVERVIEW_MORE",
+        "OVERVIEW_SHRINK_ORDER",
+        "_needs_items",
+        "_overview_pad",
+        "_overview_sections",
+        "_overview_show"
+       ]
+      }
+     ]
+    }
    ]
   },
   {
@@ -6616,7 +9024,14 @@
     [
      "core.tolerance"
     ]
-   ]
+   ],
+   "sentence": "The tolerance: how much worse still counts as at least as good (GEN-R26).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.unpicked_reason",
@@ -6644,7 +9059,14 @@
     [
      "core.unpicked_reason"
     ]
-   ]
+   ],
+   "sentence": "Why the loop leaves an open issue it has already touched this run (issue #1213).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.verdicts",
@@ -6672,7 +9094,18 @@
     [
      "core.verdicts"
     ]
-   ]
+   ],
+   "sentence": "Per-criterion verdicts: what dev-org saw, what only the engine claims.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/verdicts.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.version",
@@ -6700,7 +9133,16 @@
     [
      "core.version"
     ]
-   ]
+   ],
+   "sentence": "A specification version: one number and one commit, in one text form.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.work_view",
@@ -6728,7 +9170,20 @@
     [
      "core.work_view"
     ]
-   ]
+   ],
+   "sentence": "Work view: read the event log and show who is doing what.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "core/work_view.py"
+    ]
+   ],
+   "changes": 7,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.workspace_prepare",
@@ -6756,7 +9211,14 @@
     [
      "core.workspace_prepare"
     ]
-   ]
+   ],
+   "sentence": "A leftover folder at a delivery's workspace path never blocks it (issue #1210).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "core.workspace_prune",
@@ -6784,7 +9246,14 @@
     [
      "core.workspace_prune"
     ]
-   ]
+   ],
+   "sentence": "A merged delivery's workspace is removed, freeing room (issue #1225).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "follow",
@@ -6820,7 +9289,14 @@
     [
      "trace_tail"
     ]
-   ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 6,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "gateway",
@@ -6886,6 +9362,60 @@
     [
      "ssh_host"
     ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 6,
+   "reason_files": [
+    [
+     "gateway/__init__.py",
+     "gateway/github.py",
+     "gateway/github_ci.py",
+     "gateway/github_ci_handback.py",
+     "gateway/github_dir.py",
+     "gateway/github_sent_back.py",
+     "gateway/protocol.py",
+     "gateway/service.py"
+    ],
+    [
+     "gateway/migration.py",
+     "gateway/redmine.py"
+    ],
+    [
+     "gateway/pr_shots.py"
+    ],
+    [
+     "gateway/scenario_watch.py"
+    ],
+    [
+     "gateway/scenario_board.py"
+    ],
+    [
+     "gateway/github_main_watch.py"
+    ]
+   ],
+   "changes": 117,
+   "file_jobs": 1,
+   "big_files": [
+    {
+     "file": "gateway/github.py",
+     "file_jobs": 1,
+     "job_groups": [
+      {
+       "lines": 1449,
+       "names": [
+        "GitHubAdapter",
+        "JSON",
+        "_ALREADY_UPDATED",
+        "_COMPARE_FILE_CAP",
+        "_FAILED_CONCLUSIONS",
+        "_REBASE_STEP_LIMIT",
+        "_REGENERATE_COMMIT",
+        "_card_column"
+       ]
+      }
+     ]
+    }
    ]
   },
   {
@@ -6914,7 +9444,18 @@
     [
      "gh_auth"
     ]
-   ]
+   ],
+   "sentence": "Run the loop's own ``gh`` calls as the GitHub App, not as whoever is logged in.",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "gh_auth.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "hub_facts",
@@ -6942,7 +9483,20 @@
     [
      "hub_facts"
     ]
-   ]
+   ],
+   "sentence": "Read the hub's facts for the shared hub checks, and refuse an attempt on one missing.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "hub_facts.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "hub_init",
@@ -6970,7 +9524,14 @@
     [
      "hub_init"
     ]
-   ]
+   ],
+   "sentence": "Set up one project hub in a folder the owner chooses (t-GH-911).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "hub_log",
@@ -6998,7 +9559,14 @@
     [
      "hub_log"
     ]
-   ]
+   ],
+   "sentence": "Which log store a hub writes: the plain one, or one copied as written (t-GH-913).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "hub_repo",
@@ -7026,7 +9594,14 @@
     [
      "hub_repo"
     ]
-   ]
+   ],
+   "sentence": "The one repository a hub's live loop works on (t-GH-912).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "identity",
@@ -7054,7 +9629,20 @@
     [
      "identity"
     ]
-   ]
+   ],
+   "sentence": "Identity verification shared by the REST and MCP entries (specification 3.2).",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "identity.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "issued_tokens",
@@ -7082,7 +9670,14 @@
     [
      "issued_tokens"
     ]
-   ]
+   ],
+   "sentence": "Issued tokens: identity proven by a token dev-org gave out (CLI-R3, issue #271).",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "knowledge",
@@ -7110,7 +9705,14 @@
     [
      "memory"
     ]
-   ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "loop_control",
@@ -7138,7 +9740,18 @@
     [
      "restart"
     ]
-   ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "loop_control/__init__.py"
+    ]
+   ],
+   "changes": 3,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "mcp",
@@ -7171,7 +9784,24 @@
      "service",
      "views"
     ]
-   ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 2,
+   "reason_files": [
+    [
+     "mcp/__init__.py",
+     "mcp/identity.py",
+     "mcp/server.py",
+     "mcp/service.py"
+    ],
+    [
+     "mcp/views.py"
+    ]
+   ],
+   "changes": 21,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "policy",
@@ -7202,7 +9832,21 @@
     [
      "owner_only"
     ]
-   ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 2,
+   "reason_files": [
+    [
+     "policy/__init__.py"
+    ],
+    [
+     "policy/engine.py"
+    ]
+   ],
+   "changes": 6,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "profile",
@@ -7230,7 +9874,18 @@
     [
      "profile"
     ]
-   ]
+   ],
+   "sentence": "Context profiles: one program, one contract, three scopes (specification #210).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "profile.py"
+    ]
+   ],
+   "changes": 7,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "providers",
@@ -7281,7 +9936,28 @@
     [
      "worker_pool"
     ]
-   ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 3,
+   "reason_files": [
+    [
+     "providers/__init__.py",
+     "providers/contracts.py",
+     "providers/decentralized.py",
+     "providers/worker_pool.py"
+    ],
+    [
+     "providers/attestation/intel_tdx.py",
+     "providers/attestation/nvidia.py"
+    ],
+    [
+     "providers/attestation/amd.py"
+    ]
+   ],
+   "changes": 29,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "reconcilers",
@@ -7309,7 +9985,18 @@
     [
      "reconcilers"
     ]
-   ]
+   ],
+   "sentence": "Concrete leftover-state reconcilers for the loop's startup step (t-GH-255).",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "reconcilers.py"
+    ]
+   ],
+   "changes": 2,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "rest",
@@ -7340,7 +10027,18 @@
     [
      "socket_server"
     ]
-   ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "rest/service.py"
+    ]
+   ],
+   "changes": 4,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "runtime",
@@ -7371,7 +10069,24 @@
     [
      "podman"
     ]
-   ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 3,
+   "reason_files": [
+    [
+     "runtime/capacity.py"
+    ],
+    [
+     "runtime/podman.py"
+    ],
+    [
+     "runtime/__init__.py"
+    ]
+   ],
+   "changes": 8,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "service",
@@ -7399,6 +10114,92 @@
     [
      "service"
     ]
+   ],
+   "sentence": "Application use cases shared by the command, REST, and MCP entries.",
+   "mixed_words": [
+    "and"
+   ],
+   "reasons": 1,
+   "reason_files": [
+    [
+     "service.py"
+    ]
+   ],
+   "changes": 102,
+   "file_jobs": 7,
+   "big_files": [
+    {
+     "file": "service.py",
+     "file_jobs": 7,
+     "job_groups": [
+      {
+       "lines": 3510,
+       "names": [
+        "CONFIG_DIR",
+        "CREATED_FILENAME",
+        "DELIVERY_VERIFY_COMMAND",
+        "DISPATCH_NODES",
+        "REMOTE_DISPATCH_SWITCH",
+        "_ATTEMPT_MINUTES",
+        "_CHECK_TIME_TAIL_BYTES",
+        "_CreatedStore"
+       ]
+      },
+      {
+       "lines": 126,
+       "names": [
+        "EntryService"
+       ]
+      },
+      {
+       "lines": 114,
+       "names": [
+        "_MAIN_REF",
+        "_checkout_root",
+        "_git_root",
+        "_is_behind",
+        "_pin_startup_line",
+        "_short_sha",
+        "checkout_staleness"
+       ]
+      },
+      {
+       "lines": 91,
+       "names": [
+        "EngineChoice",
+        "_UNFINISHED_OUTCOMES",
+        "_read_engine_attempts",
+        "attempt_ending",
+        "choose_engine",
+        "loop_engine_choice"
+       ]
+      },
+      {
+       "lines": 57,
+       "names": [
+        "_loop_blockage_check",
+        "_repo_scripts"
+       ]
+      },
+      {
+       "lines": 53,
+       "names": [
+        "CLAIM_TTL",
+        "DIED_NO_ENDING",
+        "attempt_answers",
+        "attempt_claim_live",
+        "attempt_running",
+        "settle_dead_attempt"
+       ]
+      },
+      {
+       "lines": 41,
+       "names": [
+        "__all__"
+       ]
+      }
+     ]
+    }
    ]
   },
   {
@@ -7427,7 +10228,14 @@
     [
      "settings"
     ]
-   ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 0,
+   "reason_files": [],
+   "changes": 1,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "state",
@@ -7475,7 +10283,32 @@
     [
      "store"
     ]
-   ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 4,
+   "reason_files": [
+    [
+     "state/__init__.py",
+     "state/backup.py",
+     "state/models.py",
+     "state/operation_journal.py",
+     "state/pg_store.py",
+     "state/store.py"
+    ],
+    [
+     "state/forms.py"
+    ],
+    [
+     "state/generations.py"
+    ],
+    [
+     "state/messages.py"
+    ]
+   ],
+   "changes": 79,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "tui",
@@ -7522,7 +10355,46 @@
      "widgets",
      "world"
     ]
-   ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 7,
+   "reason_files": [
+    [
+     "tui/command.py",
+     "tui/detail.py",
+     "tui/dialogs.py",
+     "tui/keybar.py",
+     "tui/screens.py",
+     "tui/sections.py",
+     "tui/top.py",
+     "tui/widgets.py",
+     "tui/world.py"
+    ],
+    [
+     "tui/stats.py",
+     "tui/stats_charts.py"
+    ],
+    [
+     "tui/model.py",
+     "tui/real_world.py"
+    ],
+    [
+     "tui/stats_series.py"
+    ],
+    [
+     "tui/shots.py"
+    ],
+    [
+     "tui/real_events.py"
+    ],
+    [
+     "tui/app.py"
+    ]
+   ],
+   "changes": 85,
+   "file_jobs": 0,
+   "big_files": []
   },
   {
    "module": "voice",
@@ -7560,6 +10432,42 @@
      "say.steer",
      "steer"
     ]
+   ],
+   "sentence": "",
+   "mixed_words": [],
+   "reasons": 2,
+   "reason_files": [
+    [
+     "voice/__init__.py",
+     "voice/look.py",
+     "voice/plugin.py"
+    ],
+    [
+     "voice/say/__init__.py"
+    ]
+   ],
+   "changes": 21,
+   "file_jobs": 1,
+   "big_files": [
+    {
+     "file": "voice/look.py",
+     "file_jobs": 1,
+     "job_groups": [
+      {
+       "lines": 1319,
+       "names": [
+        "FIRST_COVERAGE",
+        "GROUP_PRIORITY",
+        "LOCAL_ZONE",
+        "LookService",
+        "REPEAT_WINDOW",
+        "SOURCE_ORDER",
+        "WhatsNewStore",
+        "_HOUR_SECONDS"
+       ]
+      }
+     ]
+    }
    ]
   }
  ],
