@@ -33,7 +33,7 @@ from rich.table import Table
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Vertical
+from textual.containers import Vertical, VerticalScroll
 from textual.widgets import DataTable, Footer, Static, Tab, Tabs, TabbedContent, TabPane
 from textual_plotext import PlotextPlot
 
@@ -296,6 +296,8 @@ class Quality(Vertical):
     Quality { height: 1fr; }
     #bar Tab.-active { background: #0178d4; color: #ddedf9; text-style: bold; }
     #right { height: 1fr; }
+    #scroll { height: 1fr; }
+    #head { height: auto; }
     #text { height: auto; }
     #text2 { height: auto; }
     #table { height: 1fr; }
@@ -307,11 +309,15 @@ class Quality(Vertical):
         # The views lie side by side, so Left/Right move the way the eye reads them, and the
         # chosen one is marked blue like the active tab above it.
         yield Tabs(*[Tab(name, id=f"v-{key}") for key, name in VIEWS], id="bar")
+        # The text views scroll when they outgrow the window; the table and the plot
+        # sit outside the scroll box, since they scroll or fit on their own.
         with Vertical(id="right"):
-            yield Static(id="text")
+            yield Static(id="head")
             yield DataTable(id="table", zebra_stripes=True, cursor_type="row")
             yield PlotextPlot(id="plot")
-            yield Static(id="text2")
+            with VerticalScroll(id="scroll"):
+                yield Static(id="text")
+                yield Static(id="text2")
         yield Static(id="why")
 
 
@@ -364,12 +370,17 @@ class QualityDemo(App):
     def on_mount(self) -> None:
         self.query_one("#table", DataTable).can_focus = False
         self.query_one("#bar", Tabs).can_focus = False
+        self.query_one("#scroll").can_focus = False
         self.draw()
 
     def on_tabs_tab_activated(self, event: Tabs.TabActivated) -> None:
         if event.tabs.id != "bar":
             return
         event.stop()
+        # A key press sets the bar itself and its message arrives late; only a click
+        # (the bar's active tab differing from the view) changes the view here.
+        if event.tab.id != event.tabs.active:
+            return
         i = next(i for i, (key, _) in enumerate(VIEWS) if f"v-{key}" == event.tab.id)
         if i != self.view:
             self.view = i
@@ -389,20 +400,24 @@ class QualityDemo(App):
         if self.query_one(TabbedContent).active == "quality":
             self.action_view((self.view + step) % len(VIEWS))
 
+    # Up/Down and the page keys move the table's rows where there is a table, and
+    # scroll the text everywhere else, so no view ever cuts lines off out of reach.
     def action_table_row(self, step: int) -> None:
         table = self.query_one("#table", DataTable)
         if table.display and table.row_count:
             table.move_cursor(row=max(0, min(table.row_count - 1, table.cursor_row + step)))
+        else:
+            self.query_one("#scroll").scroll_relative(y=step, animate=False)
 
     def action_table_page(self, step: int) -> None:
         table = self.query_one("#table", DataTable)
-        if table.display:
-            table.scroll_relative(y=step * max(1, table.size.height - 2), animate=False)
+        box = table if table.display else self.query_one("#scroll")
+        box.scroll_relative(y=step * max(1, box.size.height - 2), animate=False)
 
     def action_table_end(self, last: int) -> None:
         table = self.query_one("#table", DataTable)
-        if table.display:
-            (table.scroll_end if last else table.scroll_home)(animate=False)
+        box = table if table.display else self.query_one("#scroll")
+        (box.scroll_end if last else box.scroll_home)(animate=False)
 
     def action_sort(self) -> None:
         self.action_view(1)
@@ -415,8 +430,12 @@ class QualityDemo(App):
         self.notify("Read the measurements again")
 
     def show(self, *ids: str) -> None:
-        for wid in ("text", "table", "plot", "text2"):
+        for wid in ("head", "table", "plot"):
             self.query_one(f"#{wid}").display = wid in ids
+        self.query_one("#scroll").display = "text" in ids or "text2" in ids
+        box = self.query_one("#scroll")
+        box.styles.height = "auto" if "plot" in ids else "1fr"  # under the plot, the notes take what they need
+        box.scroll_home(animate=False)
 
     def draw(self) -> None:
         # The same widget as the tab row above, so both rows look and mark alike.
@@ -434,9 +453,9 @@ class QualityDemo(App):
         text2.update("\n" + summary_legend())
 
     def _draw_modules(self, text: Static, text2: Static) -> None:
-        self.show("text", "table")
+        self.show("head", "table")
         field, label, desc = SORTS[self.sort]
-        text.update(f" [b]{len(self.d['modules'])} modules[/b], sorted by [b]{label}[/b] (s: next sort).  "
+        self.query_one("#head", Static).update(f" [b]{len(self.d['modules'])} modules[/b], sorted by [b]{label}[/b] (s: next sort).  "
                     "[dim]in/out: modules it is used by / uses; I = out/(in+out); up: imports up the layers[/dim]")
         table = self.query_one("#table", DataTable)
         table.clear(columns=True)
@@ -480,6 +499,7 @@ class QualityDemo(App):
 
     def _draw_trend(self, text: Static, text2: Static) -> None:
         self.show("plot", "text2")
+        text.update("")
         h = self.d["history"]
         plot = self.query_one("#plot", PlotextPlot)
         plt = plot.plt
