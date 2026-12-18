@@ -29,6 +29,8 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from rich.console import Group
+from rich.table import Table
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -125,18 +127,42 @@ def _finding(d: dict, dim: str) -> str:
             + " and ".join(f"[b]{m['module']}[/b] {m['coverage']:.0f}% of {m['lines']:,} lines" for m in mods) + ".")
 
 
-def bottleneck(d: dict) -> str:
+def _parts(d: dict, dim: str) -> list[tuple[str, str]]:
+    """One dimension's finding as labelled facts, one per row."""
     s = d["system"]
-    cov = f"coverage {pct(s['coverage'])}" if s["coverage"] is not None else "coverage not measured"
-    head = (f"[b]System grade {s['grade']}:[/b] {s['lines']:,} lines, {s['functions']:,} functions, "
-            f"{s['over_10']} over complexity 10, {len(s['module_cycles_all_imports'])} module cycles, {cov}")
+    if dim == "coupling":
+        per = sorted(d["layers"], key=lambda l: -(l["upward_imports"] + l["modules_in_cycles"]))[:2]
+        rows = [("why", f"{s['upward_imports']} imports point up the layers"),
+                ("most", "  ·  ".join(f"{l['layer']} {l['upward_imports']}" for l in per))]
+        if s["module_cycles_all_imports"]:
+            rows.append(("cycles", "\n".join(" ↔ ".join(c) for c in s["module_cycles_all_imports"])))
+            rows.append(("note", "CI checks cycles between files only, and there are none"))
+        return rows
+    if dim == "complexity":
+        mods = sorted(d["modules"], key=lambda m: -m["over_10"])[:2]
+        n = sum(m["over_10"] for m in mods)
+        return [("why", f"{s['over_10']} functions over complexity 10"),
+                ("most", "  ·  ".join(f"{m['module']} {m['over_10']}" for m in mods) + f"   ({100 * n / max(s['over_10'], 1):.0f}% of them)")]
+    if dim == "size":
+        top2 = d["files"][:2]
+        return [("why", f"{s['files_over_800']} files over 800 lines hold {100 * s['lines_in_big_files'] / s['lines']:.0f}% of the code"),
+                ("most", "  ·  ".join(f"{short(f['file'])} {f['lines']:,}" for f in top2))]
+    mods = sorted([m for m in d["modules"] if m["coverage"] is not None and m["lines"] >= 500], key=lambda m: m["coverage"])[:2]
+    return [("why", f"the tests run {s['coverage']:.0f}%"),
+            ("least", "  ·  ".join(f"{m['module']} {m['coverage']:.0f}%" for m in mods))]
+
+
+def bottleneck(d: dict) -> Table:
+    s = d["system"]
     order = ["coupling", "complexity", "size", "coverage"]
-    dims = sorted((d_ for d_ in order if s["grades"][d_]), key=lambda x: ("ABCDE".index(s["grades"][x]) * -1, order.index(x)))
-    colour = GRADE_COLOUR[s["grades"][dims[0]]]
-    out = [head, f"[b]Bottleneck:[/b] [{colour}]" + _finding(d, dims[0]) + f"[/{colour}]"]
-    if len(dims) > 1:
-        out.append("[dim]Next:[/dim] " + _finding(d, dims[1]))
-    return "\n".join(out)
+    dims = sorted((d_ for d_ in order if s["grades"][d_]), key=lambda x: (-"ABCDE".index(s["grades"][x]), order.index(x)))
+    cov = pct(s["coverage"]) if s["coverage"] is not None else "not measured"
+    rows = [("system", f"{s['grade']}  ·  {s['lines']:,} lines  ·  {s['functions']:,} functions  ·  coverage {cov}")]
+    for label, dim in zip(("bottleneck", "next"), dims[:2]):
+        colour = GRADE_COLOUR[s["grades"][dim]]
+        rows.append((label, f"[{colour}][b]{dim} {s['grades'][dim]}[/b][/{colour}]"))
+        rows += [(f"  {k}", v) for k, v in _parts(d, dim)]
+    return kv("Where the system stands", rows)
 
 
 def bottleneck_line(d: dict) -> str:
@@ -218,10 +244,36 @@ def summary(d: dict, open_layers: frozenset[str] = frozenset()) -> Grid:
     return t
 
 
-def summary_legend() -> str:
-    return ("[dim]Worst layer first. 'cyc': modules in an import cycle. 'big': files over 800 lines. Complexity: share of functions over 10 (A ≤2%, E >12%). Coupling: imports that point "
-            "up the layers, plus modules in a cycle (A none, E >10). Coverage: lines and branches the tests run (A ≥90%, E <60%). "
-            "Size: share of lines in files over 800 (A none, E ≥50%). Grade: the mean of the four.[/dim]")
+def kv(title: str, rows: list[tuple[str, str]], extra_columns: int = 0) -> Table:
+    """A short labelled block: a bold label on the left, one fact per row on the right.
+
+    The owner found the notes hard to read because they were running prose with
+    limits, words and numbers mixed (18 Dec); every note is now such a block.
+    """
+    t = Table(box=None, show_header=False, padding=(0, 2, 0, 1), title=f"[b]{title}[/b]", title_justify="left")
+    t.add_column(style="bold", no_wrap=True)
+    for _ in range(1 + extra_columns):
+        t.add_column()
+    for row in rows:
+        t.add_row(*row)
+    return t
+
+
+def summary_legend() -> Group:
+    grades = Table(box=None, padding=(0, 2, 0, 1), title="[b]What the grades measure[/b]", title_justify="left",
+                   header_style="dim")
+    grades.add_column("", style="bold", no_wrap=True)
+    grades.add_column("measures")
+    grades.add_column("A", style="green", no_wrap=True)
+    grades.add_column("E", style="red", no_wrap=True)
+    grades.add_row("complexity", "share of functions over complexity 10", "≤ 2%", "> 12%")
+    grades.add_row("coupling", "imports up the layers, plus modules in a cycle", "none", "> 10")
+    grades.add_row("coverage", "lines and branches the tests run", "≥ 90%", "< 60%")
+    grades.add_row("size", "share of lines in files over 800 lines", "none", "≥ 50%")
+    grades.add_row("grade", "the mean of the four", "", "")
+    words = kv("Words", [("cyc", "modules in an import cycle"), ("big", "files over 800 lines"),
+                         ("▸ ▾", "a closed or open layer; Enter folds its modules out or in")])
+    return Group(grades, Text(""), words)
 
 
 def complexity(d: dict) -> Grid:
@@ -277,22 +329,20 @@ def layers(d: dict) -> Grid:
     return t
 
 
-def layers_notes(d: dict) -> str:
+def layers_notes(d: dict) -> Table:
     s = d["system"]
     top = s["module_cycles_top_level"]
     lazy = [c for c in s["module_cycles_all_imports"] if c not in top]
-    out = []
-    out.append(("[green]" if not s["file_cycles_top_level"] else "[red]")
-               + f" File cycles (what CI checks): {len(s['file_cycles_top_level'])}[/]   "
-               + ("[green]" if not s["enforced_rule_breaks"] else "[red]")
-               + f"Enforced layer rules broken: {len(s['enforced_rule_breaks'])}[/]")
-    out.append(("[red]" if top or lazy else "[green]") + f" Module cycles: {len(top) + len(lazy)}[/]  "
-               + ", ".join(" ↔ ".join(c) for c in top) + (" at import time" if top else "")
-               + (f"; {', '.join(' ↔ '.join(c) for c in lazy)} through imports inside functions" if lazy else ""))
+    ok = lambda n: f"[green]{n}[/green]" if not n else f"[red]{n}[/red]"  # noqa: E731
+    rows = [("file cycles", ok(len(s["file_cycles_top_level"])) + "   [dim](what CI checks)[/dim]"),
+            ("layer rules broken", ok(len(s["enforced_rule_breaks"]))),
+            ("module cycles", ok(len(top) + len(lazy)))]
+    rows += [("", " ↔ ".join(c) + "   [dim]at import time[/dim]") for c in top]
+    rows += [("", " ↔ ".join(c) + "   [dim]inside functions[/dim]") for c in lazy]
     worst = sorted(d["upward"], key=lambda u: -u["imports"])[:4]
-    out.append(" [b]Up the layers:[/b] " + ", ".join(f"{u['from']} → {u['to']} {u['imports']}" for u in worst)
-               + f"   [dim]({s['upward_edges']} pairs, {s['upward_imports']} imports)[/dim]")
-    return "\n".join(out)
+    rows.append(("up the layers", f"{s['upward_imports']} imports in {s['upward_edges']} pairs"))
+    rows += [("", f"{u['from']} → {u['to']}  {u['imports']}") for u in worst]
+    return kv("Cycles and imports up the layers", rows)
 
 
 def coverage(d: dict) -> Grid | str:
@@ -536,7 +586,7 @@ class QualityDemo(App):
         box = self.query_one("#scroll")
         under = "plot" in ids or "table" in ids  # under a table or plot, the notes take what they need
         box.styles.height = "auto" if under else "1fr"
-        box.styles.max_height = "40%" if under else None
+        box.styles.max_height = ("60%" if self.explain else "40%") if under else None
         box.scroll_home(animate=False)
 
     def draw(self) -> None:
@@ -548,9 +598,9 @@ class QualityDemo(App):
         text, text2 = self.query_one("#text", Static), self.query_one("#text2", Static)
         getattr(self, f"_draw_{key}")(text, text2)
         self.query_one("#why", Static).update(
-            bottleneck(self.d) + "\n[dim]? hides this[/dim]" if self.explain else bottleneck_line(self.d))
+            Group(Text(""), bottleneck(self.d), Text("? hides this", style="dim")) if self.explain else bottleneck_line(self.d))
 
-    def fill(self, grid: Grid, notes: str = "") -> None:
+    def fill(self, grid: Grid, notes: object = "") -> None:
         """Draw a view's table the one way every table view is drawn, with its notes below."""
         self.show("head", "table", "text2")
         self.query_one("#head", Static).update(f" [b]{grid.title}[/b]")
