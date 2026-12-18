@@ -1,6 +1,6 @@
 # dev-org – system specification
 
-**Version 0.53 · 18 December 2026 · Implementation specification for the MVP**
+**Version 0.54 · 18 December 2026 · Implementation specification for the MVP**
 
 ## How this specification is organised
 
@@ -538,6 +538,12 @@ The project overview must show milestones, acceptance requirements, delivery sta
 
 Development flow and bottlenecks must also be shown over time, not only as the present state: how fast work merges, where pull requests stand, how busy the lanes are, how deliveries end, how long work spends in each stage (the engine writing, the checks inside the delivery, CI, and the wait to merge), how long checks take and how often they fail, and why issues are not picked, over a chosen window, with the biggest bottleneck named in words and where to look next. In the terminal view this is the Stats tab, whose rules are TUI-8 to TUI-10 in [the terminal view's specification](src/dev_org/tui/SPEC.md#the-stats-tab-how-development-goes-over-time) (2026-12-17 decision, demo approved by the owner).
 
+Code quality is measured per module, per layer, and for the whole system, and it only improves. For each commit on main, dev-org measures cyclomatic complexity (the functions over 10 and the largest), file and function size (the files over 800 lines), coupling (imports per module, fan-in and fan-out), layering (imports that go up the layers), import cycles between modules, and test coverage. The layers are the source folders such as core, agents, gateway, state, tui, and commands. It keeps these measures as a history, so a trend can be shown.
+
+A ratchet holds the line. A change may not make any module's measure worse than it is on the change's merge-base. A better value becomes the new bar. Today's per-file complexity ratchet (ADR-DEV-035, `tests/test_complexity_ratchet.py`) is the start, and it extends to the other measures per module. Each import cycle and upward import found is filed as a cleanup issue.
+
+The operator sees this in a Quality tab in `dev-org top`. It shows a grade per module, layer, and system, the worst offenders, the trend, and the ratchet's state. The tab is built to the demo in `docs/design/tui-demo` (branch `devorg/quality-tab-demo`), whose pictures the owner approved on 2026-12-18. Epic #1608 delivers it.
+
 Delivery status must be traceable per issue through its life-cycle: waiting → in work → problematic → delivered, each state with its reason (the wait cause, the holding claim, or the delivery evidence), inspectable at a glance and on demand. A waiting issue names what holds it; an issue in work names the live delivery; a problematic issue names its concrete blocker (partial, conflict, hang, or cycle); a delivered issue links to its merged PR. The dashboard must render the dependency graph as maintained (acyclic, edges removed on delivery) and must never hide a cycle or a holding edge (2026-12-08 decision, post-mortem #540).
 
 The graph must be renderable in more than one surface: a web view and a terminal view (`dev-org graph`) both draw the same maintained graph with the same life-cycle states and the same per-node detail, each adapted to its medium (near-real-time push and hover/detail cards on the web; colour-coded nodes and a `--detail` command in the terminal), with the TTY/NO_COLOR contract for non-interactive output. All views are read-only clients of the graph; none of them writes board, policy, or work.
@@ -868,6 +874,7 @@ Queue, policy, and the state machine are tested deterministically with a simulat
 | A84 | Build a dev-org instance from the recorded specification version, record its specification version and baseline generation, and attempt to activate a next generation that cannot be built from its recorded version or that loses a mandatory invariant to its baseline on the same versioned task set and mandatory regression/security suite. | The instance records the specification version it was built from, the baseline generation it was compared against, and the versioned measured deltas. A generation that cannot be built from its recorded specification version, or that loses to its baseline on any mandatory invariant, is not activated; the current generation continues under the previous valid specification version. |
 | A85 | Run dev-org as one continuous process across several cadence cycles while a delivery is ongoing: one issue is picked and delivered, one waits, and a later cycle picks it after its wait clears. | All cycles run under one process with no manual restart per invocation. Eligible work is picked on the configured cadence, a waiting issue is not missed, and the cycle's `picked`, `delivered`, and `failed` events appear on the same timeline as the delivery's ordinary events, so the run is as observable as a one-pass invocation. |
 | A86 | Leave fewer free ready issues than twice the lanes, with an open epic whose next parts overlap a delivery in flight on one file and not on another. | The organization writes the non-overlapping part as a ready issue first, the stock is refilled to its target without a person, and the refill records the part it passed over and why. |
+| A87 | Propose a change that makes one module's complexity or coupling worse while it improves another module. | The ratchet refuses the worsening and names the module and the measure. It records the improvement as the new bar. The Quality tab shows both modules with their trend. |
 
 The following tests are mandatory from each step and kept in later steps. A test requiring several engines or backends runs against all that are then qualified; simulation covers ownership changes before several physical nodes are introduced.
 
@@ -875,7 +882,7 @@ The following tests are mandatory from each step and kept in later steps. A test
 |---|---|
 | 1 | A01, A02, A05, A10, A11, A12, A17, A19–A22, A25, A27–A28, A32–A33, A37–A44, A46, A52–A53, A55–A57, A61–A62, A70, A78–A86. A17 applies to the first engine (OpenCode), A80 to the OpenCode adapter, A10 and A37 to the GitHub adapters, and A25 to the pilot repo. A44 verifies that bootstrap starts in PR mode; A46 checks the independent approval boundary. A53 may use simulated workers. A81–A85 define the operator journey, the three insight capabilities, the buildable-specification generation record, and the continuous orchestration loop, and may use simulated delivery and steer surfaces. |
 | 2 | A18, A23, A34–A36, A51–A52, A54. A17, A19–A22, and A53–A54 extend to both engines. |
-| 3 | A03, A14, A16, A29, A43, A45, A47–A49, A59–A60. |
+| 3 | A03, A14, A16, A29, A43, A45, A47–A49, A59–A60, A87. |
 | 4 | A04, A08, A24, A26, A63–A65. A04 may use a simulated bench; A05 is also tried on two nodes. |
 | 5 | A06, A07, A09, A13, A15, A50, A58, A66–A69, A71. A10 applies to both board adapters, and A25 extends to both a new and an existing project through the startup operation. The common engine and mandate tests extend to all three engines. A50 applies to Codex as the third engine. An external compute or decentralized provider is qualified only after a local multi-node flow. |
 

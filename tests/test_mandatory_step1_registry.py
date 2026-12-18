@@ -242,7 +242,13 @@ def _test_bodies_exist(symbol: str) -> bool:
 # A86 (work is broken down just in time from a stock of ready issues) was
 # added to step 1 by specification 0.52; issue #1520 delivers it and its
 # evidence, and then removes this entry.
-PARTIAL_STEPS: dict[int, str] = {1: "A86 is delivered by issue #1520"}
+# A87 (code quality is measured per module and only improves) was added to
+# step 3 by specification 0.54; epic #1608 delivers it and its evidence, and
+# then removes this entry.
+PARTIAL_STEPS: dict[int, str] = {
+    1: "A86 is delivered by issue #1520",
+    3: "A87 is delivered by epic #1608",
+}
 
 
 def test_evidence_keys_match_the_canonical_spec_set():
