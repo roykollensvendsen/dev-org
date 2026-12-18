@@ -384,32 +384,47 @@ def coverage_low(d: dict) -> str:
     return "\n".join(rows)
 
 
-def trend_text(d: dict) -> str:
+def trend_text(d: dict, explain: bool = False) -> object:
+    """Under the plot: one row per measure, then one ratchet line.
+
+    The owner found five lines of running text under the plot too much (18 Dec):
+    the numbers now stand in a small table, and the rest waits behind '?'.
+    """
     h = d["history"]
     s = d["system"]
     if len(h) < 2:
-        return " Only today's value is measured; there is no history yet."
+        return Text(" Only today's value is measured; there is no history yet.")
     first, prev, last = h[0], h[-2], h[-1]
+    day = lambda p: f"{p['day'][8:10]}.{p['day'][5:7]}"  # noqa: E731
+    share = lambda p: 100 * p["over_10"] / p["functions"]  # noqa: E731
 
-    def move(key: str, label: str) -> str:
-        a, b = prev[key], last[key]
+    t = Table(box=None, padding=(0, 2, 0, 1), header_style="dim")
+    t.add_column("")
+    t.add_column("now", justify="right")
+    t.add_column("last day", justify="right")
+    t.add_column(day(first), justify="right")
+
+    def row(label: str, a: float, b: float, start: float, fmt: str = "{:,.0f}") -> None:
         colour = "green" if b < a else "red" if b > a else "dim"
         arrow = "↓" if b < a else "↑" if b > a else "="
-        return f"{label} [{colour}]{b:,} {arrow}[/{colour}] [dim](since {first['day'][8:10]}.{first['day'][5:7]}: {first[key]:,})[/dim]"
+        t.add_row(label, fmt.format(b), Text(arrow, style=colour), Text(fmt.format(start), style="dim"))
+
+    row("switched-off rules", prev["noqa"], last["noqa"], first["noqa"])
+    row("functions over 10", prev["over_10"], last["over_10"], first["over_10"])
+    row("  share of all", share(prev), share(last), share(first), "{:.1f}%")
+    row("files over 800 lines", prev["files_over_800"], last["files_over_800"], first["files_over_800"])
+    row("lines", prev["lines"], last["lines"], first["lines"])
 
     since = len(h) - 1
     while since > 0 and h[since]["noqa"] <= h[since - 1]["noqa"]:
         since -= 1
-    day = lambda p: f"{p['day'][8:10]}.{p['day'][5:7]}"  # noqa: E731
-    share = lambda p: 100 * p["over_10"] / p["functions"]  # noqa: E731
-    held = (f"[green]Ratchet: switched-off rules have not risen since {day(h[since])} "
-            f"({h[since]['noqa']} → {last['noqa']}).[/green]" if since < len(h) - 1 else
-            "[red]Ratchet: switched-off rules rose on the last day.[/red]")
-    return (" " + move("noqa", "switched-off rules") + "   " + move("over_10", "functions over 10") + "\n "
-            + move("files_over_800", "files over 800") + "   "
-            + move("lines", "lines") + f"\n Share of functions over 10: {share(first):.1f}% → {share(last):.1f}%"
-            + "\n " + held
-            + f"\n [dim]Coverage: one point only, today ({pct(s['coverage'])}); it was never measured before.[/dim]")
+    held = (Text(f" Ratchet held: switched-off rules have not risen since {day(h[since])} "
+                 f"({h[since]['noqa']} → {last['noqa']})", style="green") if since < len(h) - 1 else
+            Text(" Ratchet broken: switched-off rules rose on the last day", style="red"))
+    parts: list[object] = [t, held]
+    if explain:
+        parts.append(Text(f" Coverage: one point only, today ({pct(s['coverage'])}); it was never measured before.", style="dim"))
+    return Group(*parts)
 
 
 # --------------------------------------------------------------------------- app
@@ -727,7 +742,7 @@ class QualityDemo(App):
             plt.ylim(0, max(max(p["over_10"], p["noqa"]) for p in h) * 1.15)
             plt.title(f"Last {len(h)} days on main, one commit per day (its last)")
         plot.refresh()
-        text2.update(trend_text(self.d))
+        text2.update(trend_text(self.d, self.explain))
 
 
 if __name__ == "__main__":
