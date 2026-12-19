@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import psycopg
 
-from dev_org import attempt_time, cli_shell, gh_auth, hub_facts, hub_log, hub_repo, settings
+from dev_org import attempt_time, cli_shell, gh_auth, hub_facts, hub_log, hub_repo, settings, workspace_wiring
 from dev_org import loop_control as _loop_control
 from dev_org.agents import registry as engine_registry
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
@@ -1369,7 +1369,7 @@ def _compose_reconcilers(repo: str) -> list[Reconciler]:
         StoreLockReconciler(store=store, clock=datetime.now),
         BranchWithoutPrReconciler(
             branches=lambda: workspace.delivery_branches(repo),
-            has_pr=workspace.branch_has_pr,
+            has_pr=workspace_wiring.branch_has_pr,
             discard=lambda branch: workspace.discard_branch(repo, branch),
         ),
         WorktreeWithoutDeliveryReconciler(
@@ -1378,7 +1378,7 @@ def _compose_reconcilers(repo: str) -> list[Reconciler]:
             remove=lambda path: workspace.remove_worktree(repo, path),
         ),
         EngineWithoutOwnerReconciler(
-            processes=workspace.engine_processes,
+            processes=workspace_wiring.engine_processes,
             kill=workspace.kill_process,
         ),
         StaleStopMarkerReconciler(
@@ -3771,7 +3771,7 @@ def live_session_count() -> int:
     """
     count = 0
     with contextlib.suppress(Exception):  # an unreadable process table is no session
-        count += len(workspace.engine_processes())
+        count += len(workspace_wiring.engine_processes())
     with contextlib.suppress(Exception):  # an unreadable trace is no live session
         session = live_engine_session_from_trace(CONFIG_DIR / "follow.jsonl")
         if session is not None:
@@ -3808,7 +3808,7 @@ def _live_drain_detail() -> str:
         if running is not None:
             return f"{running} still runs"
     with contextlib.suppress(Exception):  # an unreadable process table is no detail
-        processes = workspace.engine_processes()
+        processes = workspace_wiring.engine_processes()
         if processes:
             word = "process" if len(processes) == 1 else "processes"
             return f"{len(processes)} engine {word} still live"

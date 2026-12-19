@@ -29,7 +29,7 @@ import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, gh_auth, service
+from dev_org import cli_shell, gh_auth, service, workspace_wiring
 from dev_org.cli_shell import unreachable
 from dev_org.core import audit as audit_core
 from dev_org.core import workspace
@@ -208,7 +208,7 @@ class _GhAuditSource:
         # A delivery branch with no open PR is also a hold: it takes files but
         # nobody can merge it.
         for branch in branches:
-            if branch in seen_branches or workspace.branch_has_pr(branch):
+            if branch in seen_branches or workspace_wiring.branch_has_pr(branch):
                 continue
             issue = service._branch_issue_number(branch)
             if issue:
