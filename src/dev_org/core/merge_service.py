@@ -17,8 +17,9 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from dev_org.core.conflict_give_up import RETURN_LIMIT, count_return, give_up_if_returned
 from dev_org.core.conflict_release import release_if_blocking
-from dev_org.core.conflict_resolve import NO_STEP, hand_on_any
+from dev_org.core.conflict_resolve import ENGINE_STEP, NO_STEP, hand_on_any
 from dev_org.gateway.protocol import ConflictHandOff
 
 if TYPE_CHECKING:
@@ -147,8 +148,17 @@ class ArmEvery:
         return []
 
     def _place_refused(self, pr: PullRequest) -> str:
-        """Hand a PR that cannot be updated on; release it when it holds ready work (issue #1411)."""
+        """Hand a PR that cannot be updated on; release it when it holds ready work (issue #1411).
+
+        A PR already returned three times on its head is closed instead (issue #1956).
+        """
+        returns = self.state.conflict_returns
+        given_up = give_up_if_returned(returns, self.gateway, pr, self._record)
+        if given_up:
+            return f"no step after {RETURN_LIMIT} returns, so closed as {given_up}"
         step = hand_on_any(self.gateway, pr.number, self._record)
+        if step == ENGINE_STEP:
+            count_return(returns, pr)
         if step != NO_STEP:
             return step
         tag = release_if_blocking(self.gateway, pr, self.ready_wanting, self._record)
