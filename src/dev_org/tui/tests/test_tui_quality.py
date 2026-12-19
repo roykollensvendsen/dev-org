@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import gc
 import json
 import time
 from pathlib import Path
@@ -158,7 +159,14 @@ def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_o
     # Processor time, best of five rounds per key, as test_top_key_speed measures (issue #1624).
     best: list[float] = []
     for _ in range(ROUNDS):
-        took = asyncio.run(run())
+        # Late in the whole suite the heap is large, and one garbage collection landing in a
+        # timed key costs more than the view's own work: collect first, then hold it off.
+        gc.collect()
+        gc.disable()
+        try:
+            took = asyncio.run(run())
+        finally:
+            gc.enable()
         best = [min(a, b) for a, b in zip(best, took, strict=True)] if best else took
         if all(t < LIMIT for t, step in zip(best, steps, strict=True) if step != "shift+tab"):
             break
