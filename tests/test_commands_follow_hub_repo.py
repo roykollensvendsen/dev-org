@@ -43,8 +43,8 @@ def boards_read(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> list
 
     monkeypatch.setattr(next_module, "_board", board)
     monkeypatch.setattr(next_module, "_store", lambda: None)
-    monkeypatch.setattr(status_module, "_board", board)
-    monkeypatch.setattr(status_module, "_store", lambda: None)
+    monkeypatch.setattr(status_module.gather, "_board", board)
+    monkeypatch.setattr(status_module.gather, "_store", lambda: None)
     monkeypatch.setattr(loop_control, "STOP_MARKER", SimpleNamespace(exists=lambda: False))
     return seen
 

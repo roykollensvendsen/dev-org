@@ -44,10 +44,10 @@ def _stand_ins(monkeypatch: pytest.MonkeyPatch, edges: dict[int, tuple[int, ...]
         del now
         return {"next": [(issue, None, _STATUS[int(issue.external_id)]) for issue in given]}
 
-    monkeypatch.setattr(status_module, "_board", lambda _repo: issues)
-    monkeypatch.setattr(status_module, "_store", lambda: store)
-    monkeypatch.setattr(status_module, "_classify", classify)
-    monkeypatch.setattr(status_module, "_now", lambda: datetime(2026, 12, 17, 9, 0, tzinfo=UTC))
+    monkeypatch.setattr(status_module.gather, "_board", lambda _repo: issues)
+    monkeypatch.setattr(status_module.gather, "_store", lambda: store)
+    monkeypatch.setattr(status_module.gather, "_classify", classify)
+    monkeypatch.setattr(status_module.gather, "_now", lambda: datetime(2026, 12, 17, 9, 0, tzinfo=UTC))
 
 
 #: 3 waits on 2, 2 on 1; 5 and 6 wait on each other: a circle.
@@ -184,7 +184,7 @@ def _detail(
 ) -> tuple[int, str, str]:
     _stand_ins(monkeypatch, _EDGES)
     store = _detail_store()
-    monkeypatch.setattr(status_module, "_store", lambda: store)
+    monkeypatch.setattr(status_module.gather, "_store", lambda: store)
     code = cli.main(["graph", "--detail", number])
     captured = capsys.readouterr()
     return code, captured.out, captured.err
@@ -246,7 +246,7 @@ def test_detail_says_unknown_when_there_is_no_log(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _stand_ins(monkeypatch, _EDGES)
-    monkeypatch.setattr(status_module, "_store", lambda: None)
+    monkeypatch.setattr(status_module.gather, "_store", lambda: None)
     assert cli.main(["graph", "--detail", "#3"]) == 0
     out = capsys.readouterr().out
     assert "delivery:     unknown" in out

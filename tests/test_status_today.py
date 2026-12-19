@@ -82,9 +82,9 @@ def store() -> InMemoryStore:
 def overview(monkeypatch: pytest.MonkeyPatch, store: InMemoryStore) -> status_module.Overview:
     """The overview read with the board holding only the failed #3 open."""
     open_issue = BoardIssue(external_id="3", title="Failed today", labels=frozenset({"ready"}))
-    monkeypatch.setattr(status_module, "_now", lambda: NOW)
-    monkeypatch.setattr(status_module, "_board", lambda _repo: [open_issue])
-    monkeypatch.setattr(status_module, "_store", lambda: store)
+    monkeypatch.setattr(status_module.gather, "_now", lambda: NOW)
+    monkeypatch.setattr(status_module.gather, "_board", lambda _repo: [open_issue])
+    monkeypatch.setattr(status_module.gather, "_store", lambda: store)
     return status_module.read_overview([])
 
 
@@ -123,8 +123,8 @@ def test_a_completed_attempt_on_a_closed_issue_counts_without_a_merge_event(
     """A merge the log missed still counts when the issue closed after a completed attempt today."""
     closed = _task(store, "4")
     _attempt(store, closed, "completed", NOW - timedelta(minutes=5))
-    monkeypatch.setattr(status_module, "_now", lambda: NOW)
-    monkeypatch.setattr(status_module, "_board", lambda _repo: [])
-    monkeypatch.setattr(status_module, "_store", lambda: store)
+    monkeypatch.setattr(status_module.gather, "_now", lambda: NOW)
+    monkeypatch.setattr(status_module.gather, "_board", lambda _repo: [])
+    monkeypatch.setattr(status_module.gather, "_store", lambda: store)
     overview = status_module.read_overview([])
     assert overview.endings["merged"] == {"1", "4"}

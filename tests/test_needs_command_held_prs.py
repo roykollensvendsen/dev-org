@@ -95,7 +95,7 @@ def test_needs_json_gives_the_held_prs_as_objects(
 def test_needs_says_nothing_waits_when_nothing_does(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(status_module, "_board", lambda _repo: [])
+    monkeypatch.setattr(status_module.gather, "_board", lambda _repo: [])
     _board_with(monkeypatch, [NOT_HELD])
     lines = _run(capsys).splitlines()
     assert lines[-1] == needs_module.NOTHING_WAITS
