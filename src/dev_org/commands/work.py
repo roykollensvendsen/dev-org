@@ -11,7 +11,14 @@ from typing import TYPE_CHECKING
 from dev_org import checkout_staleness, cli_shell, engine_choice, loop_control, service, settings
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade
-from dev_org.core import flow_rate, loop_handover, ready_on_ci_round, restart_handoff, same_failure
+from dev_org.core import (
+    flow_rate,
+    loop_handover,
+    ready_on_ci_round,
+    ready_pr_guard,
+    restart_handoff,
+    same_failure,
+)
 from dev_org.core.board import pick
 from dev_org.core.ci_handback import (
     CiHandback,
@@ -410,7 +417,10 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     )
     # A PR unreadable on three looks in a row puts its issue in Needs you (issue #1593).
     loop.review_retry = ReviewRetry(
-        source=review_or_ci(sent_back_source(board), red_ci), hold=asking_on(board)
+        source=review_or_ci(sent_back_source(board), red_ci),
+        hold=asking_on(board),
+        # A ready PR's conflict at one head is tried once per process (issue #1770).
+        conflicts_tried=ready_pr_guard.CONFLICTS_TRIED,
     )
 
 

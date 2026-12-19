@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from dev_org.core.burst_limit import burst_wait
-from dev_org.core.ready_pr_guard import holds_ready_pr, ready_withheld
+from dev_org.core.ready_pr_guard import conflict_already_tried, holds_ready_pr, ready_withheld
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -121,6 +121,8 @@ class ReviewRetry:
     #: When, on ``clock``, each issue GitHub's burst limit refused may be read again (issue #1715).
     waiting: dict[str, float] = field(default_factory=dict)
     clock: Callable[[], float] = time.monotonic
+    #: Each ready PR's conflict head already handed to the engine (issue #1770).
+    conflicts_tried: set[tuple[str, str, str]] = field(default_factory=set)
     _seen: set[tuple[str, str, str]] = field(default_factory=set)
 
     def _read(
@@ -206,6 +208,12 @@ class ReviewRetry:
                 continue
             if sent is None:
                 continue
+            if issue.has_ready_pr and _conflict_tried(self.conflicts_tried, key, sent):
+                holds_ready_pr(issue, self.answered)
+                self.withheld[key] = (
+                    f"PR #{sent.pr} is ready and its conflict was already tried; it awaits a push"
+                )
+                continue
             if (key, sent.pr, _review_key(sent.review)) in self._seen:
                 self.withheld[key] = f"PR #{sent.pr}'s review was already sent back; it awaits a push"
                 continue
@@ -238,6 +246,13 @@ def skipped_payload(retry: ReviewRetry | None, issue: BoardIssue, reasons: list[
     """
     withheld = None if retry is None else retry.withheld.get(issue.external_id)
     return {"external_id": issue.external_id, "title": issue.title, "reason": withheld or reasons[0]}
+
+
+def _conflict_tried(tried: set[tuple[str, str, str]], key: str, sent: SentBack) -> bool:
+    """Whether a ready PR's conflict send-back was already released once at its head."""
+    if sent.event != CONFLICT_EVENT:
+        return False
+    return conflict_already_tried(tried, issue=key, pr=sent.pr, head=_review_key(sent.review))
 
 
 def _review_key(review: Review) -> str:

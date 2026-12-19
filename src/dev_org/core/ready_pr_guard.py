@@ -21,6 +21,9 @@ if TYPE_CHECKING:
 
 #: The ``delivery.ended`` reason when a ready pull request holds the branch.
 READY_PR_HOLDS_BRANCH = "a ready PR already holds this branch"
+#: Each ``(issue, pr, head)`` whose conflict was handed to the engine, kept for the
+#: process so a fresh loop run does not release it again (issue #1770).
+CONFLICTS_TRIED: set[tuple[str, str, str]] = set()
 
 
 @runtime_checkable
@@ -74,6 +77,22 @@ def ready_withheld(pr: str, state: str) -> str:
     gives the conflict to the engine (:func:`resolve_held_conflict`).
     """
     return f"PR #{pr} is ready, so its {state.lower()} send-back waits for a person"
+
+
+def conflict_already_tried(tried: set[tuple[str, str, str]], *, issue: str, pr: str, head: str) -> bool:
+    """Whether a ready PR's conflict at ``head`` was already handed to the engine once.
+
+    On 19 December issue #1550 was picked four times in an hour with PR #1633
+    ready (issue #1770): the conflict send-back stayed unanswered at the same
+    head, so every look released the issue again. A conflict on one head is
+    released once; only a new push (a new head) may release the issue again.
+    The first ask records the release in ``tried``.
+    """
+    key = (issue, pr, head)
+    if key in tried:
+        return True
+    tried.add(key)
+    return False
 
 
 def resolve_held_conflict(
