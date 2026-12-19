@@ -18,7 +18,7 @@ import pytest
 
 from dev_org import cli
 from dev_org.commands import graph as graph_module
-from dev_org.commands import status as status_module
+from dev_org.commands.status import gather as status_module
 from dev_org.core.board import BoardIssue
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.store import InMemoryStore

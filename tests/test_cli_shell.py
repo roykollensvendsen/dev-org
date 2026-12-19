@@ -44,7 +44,7 @@ from dev_org.cli_shell import (
     usage,
     warning,
 )
-from dev_org.commands import status as status_module
+from dev_org.commands.status import gather as status_gather
 
 if TYPE_CHECKING:
     import argparse
@@ -236,9 +236,9 @@ def test_no_command_and_status_agree_when_status_is_built(
     compare the same deterministic view: an empty board and a lost log read
     ``LOG DOWN: 0 need you`` and every block stands at its zero count.
     """
-    monkeypatch.setattr(status_module, "_board", lambda _repo: [])
-    monkeypatch.setattr(status_module, "_store", lambda: None)
-    monkeypatch.setattr(status_module, "_now", lambda: datetime(2026, 12, 2, 9, 31, tzinfo=UTC))
+    monkeypatch.setattr(status_gather, "_board", lambda _repo: [])
+    monkeypatch.setattr(status_gather, "_store", lambda: None)
+    monkeypatch.setattr(status_gather, "_now", lambda: datetime(2026, 12, 2, 9, 31, tzinfo=UTC))
     alone = cli.main([])
     alone_output = capsys.readouterr()
     typed = cli.main(["status"])

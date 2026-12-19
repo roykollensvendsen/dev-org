@@ -23,6 +23,7 @@ from dev_org import cli, cli_view, settings
 from dev_org.commands import places as places_module
 from dev_org.commands import show as show_module
 from dev_org.commands import status as status_module
+from dev_org.commands.status import gather as status_gather
 from dev_org.follow import needs as follow_needs
 from dev_org.gateway.local import LocalBoard
 
@@ -176,10 +177,10 @@ def test_places_names_the_hub_and_a_machine_elsewhere_with_lanes_and_spend(
     monkeypatch.setattr(places_module, "hub_spend", _spend_at_story_time(places_module.hub_spend))
     # #13 runs on a rented machine at the place "targon"; a second running
     # issue, #17, runs on the hub.
-    monkeypatch.setattr(status_module, "_attempt_of", _with_running_17)
+    monkeypatch.setattr(status_gather, "_attempt_of", _with_running_17)
     nodes = {"13": "targon›tdx-1", "17": None}
     monkeypatch.setattr(
-        status_module,
+        status_gather,
         "_lane_facts",
         lambda _store, attempt: (True, "lane-1", "claude-code", nodes[attempt.issue], None, None),
     )

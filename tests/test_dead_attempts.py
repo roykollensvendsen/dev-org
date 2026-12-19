@@ -12,7 +12,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from dev_org import service
-from dev_org.commands import status as status_module
+from dev_org.commands.status import gather as status_module
+from dev_org.commands.status import render as status_render
 from dev_org.core.board import BoardIssue
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.store import InMemoryStore
@@ -151,4 +152,4 @@ def test_the_overview_counts_only_the_live_attempt_as_running() -> None:
     assert _status(store, live.id) == "running"
     entry = next(entry for entry in blocks["next"] if entry[0].external_id == "3")
     view = status_module._View(now=NOW, width=80, ascii_marks=True, store=store)  # noqa: SLF001 - the overview's own classification
-    assert status_module._state_line(entry[0], entry[1], "died", view) == "died, no ending recorded"  # noqa: SLF001 - the overview's own classification
+    assert status_render._state_line(entry[0], entry[1], "died", view) == "died, no ending recorded"  # noqa: SLF001 - the overview's own classification

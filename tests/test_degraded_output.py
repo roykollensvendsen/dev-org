@@ -32,6 +32,7 @@ import pytest
 from dev_org import cli_shell, cli_view, service
 from dev_org.commands import flow as flow_cmd
 from dev_org.commands import status as status_cmd
+from dev_org.commands.status import gather as status_gather
 from dev_org.follow import watch as follow_watch
 from dev_org.state.models import Event
 
@@ -162,10 +163,10 @@ def test_status_with_the_log_down_carries_the_banner_and_names_the_check(monkeyp
     def no_store():
         return None
 
-    monkeypatch.setattr(status_cmd, "_board", broken_board)
-    monkeypatch.setattr(status_cmd, "_store", no_store)
+    monkeypatch.setattr(status_gather, "_board", broken_board)
+    monkeypatch.setattr(status_gather, "_store", no_store)
     now = datetime.now().astimezone()
-    monkeypatch.setattr(status_cmd, "_now", lambda: now)
+    monkeypatch.setattr(status_gather, "_now", lambda: now)
 
     rc = status_cmd.status(type("A", (), {"__getitem__": (lambda *_: None)}))
     lines = capsys.readouterr().out.splitlines()
