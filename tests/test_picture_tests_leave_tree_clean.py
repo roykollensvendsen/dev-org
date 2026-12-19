@@ -45,6 +45,11 @@ def test_a_plain_run_writes_into_a_temporary_folder(monkeypatch: pytest.MonkeyPa
     assert shots.folder() == shots.COMMITTED
 
 
+def test_the_refresh_page_names_the_setting() -> None:
+    page = (ROOT / "docs" / "design" / "tui-demo" / "README.md").read_text(encoding="utf-8")
+    assert f"{shots.UPDATE_SETTING}=1" in page
+
+
 @pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 def test_picture_tests_leave_the_tree_clean() -> None:
     watched = [str(shots.COMMITTED.relative_to(ROOT)), *PICTURE_TESTS]
