@@ -62,6 +62,7 @@ from dev_org.core.delivery import evidence as evidence_reading
 from dev_org.core.delivery.claim import AttemptClaimMixin
 from dev_org.core.delivery.dirty_rewrite import rewrite_keeping_uncommitted, set_aside_record
 from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.delivery.filter_branch import quiet_filter_branch_env
 from dev_org.core.delivery.messages import (
     _CHANGELOG_EXPUNGE_SUBJECT,
     _CHANGELOG_RE,
@@ -111,6 +112,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from dev_org.core.delivery.engine_report import EngineReport
+
 
 #: The default durable root for per-delivery worktrees (ADR-DEV-020).
 #: Outside /tmp and outside any repository checkout, so a delivery survives a
@@ -2265,20 +2267,13 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         tree_filter = "git checkout " + base + " -- " + " ".join(repr(path) for path in changelogs)
         git_bin = self._git_bin()
         done = subprocess.run(  # noqa: S603 - git with our own arguments
-            [
-                git_bin,
-                "filter-branch",
-                "-f",
-                "--tree-filter",
-                tree_filter,
-                "--",
-                f"{base}..{branch}",
-            ],
+            [git_bin, "filter-branch", "-f", "--tree-filter", tree_filter, "--", f"{base}..{branch}"],
             cwd=self._active_dir(),
             capture_output=True,
             text=True,
             timeout=120,
             check=False,
+            env=quiet_filter_branch_env(),
         )
         if done.returncode != 0:
             detail = done.stderr.strip()[-200:]
@@ -2315,7 +2310,8 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         # around the rewrite and put back, so it never blocks it (issue #1680).
         argv = [git_bin, "filter-branch", "-f", "--prune-empty", "--index-filter", _CACHE_FILTER]
         argv += ["--msg-filter", f"{sys.executable} {script}", "--", f"{base}..{branch}"]
-        run = partial(subprocess.run, argv, cwd=cwd, capture_output=True, text=True, timeout=120, check=False)
+        quiet = {"env": quiet_filter_branch_env(), "capture_output": True, "text": True, "check": False}
+        run = partial(subprocess.run, argv, cwd=cwd, timeout=120, **quiet)
         try:
             done, kept = rewrite_keeping_uncommitted(self._git, branch, run)
         finally:
