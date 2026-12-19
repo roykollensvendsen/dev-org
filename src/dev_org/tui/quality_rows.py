@@ -18,15 +18,19 @@ from rich.text import Text
 GRADE_COLOUR = {"A": "green", "B": "green", "C": "yellow", "D": "#ff8700", "E": "red"}
 #: The grade dimensions, in the order a tie between equal grades is broken.
 DIMENSIONS = ("coupling", "complexity", "size", "coverage")
-#: The columns, left to right, with their widths, as in the demo's Summary.
+#: The columns, left to right, with their widths, as in the demo's Summary; with a cell's
+#: padding, the tab's margin and the scroll bar they fill 120 columns exactly, so none is cut.
 COLUMNS = (
-    ("system / layer / module", 30),
-    ("", 3),
-    ("complexity", 25),
-    ("coupling", 17),
-    ("coverage", 9),
-    ("size", 24),
+    ("system / layer / module", 23),
+    ("", 1),
+    ("complexity", 21),
+    ("coupling", 14),
+    ("coverage", 8),
+    ("size", 19),
+    ("responsibility", 14),
 )
+#: The longest module name the tree shows after its branch, so the first column is never cut.
+NAME_ROOM = 17
 #: What each column means, by its header; '?' lists them left to right.
 COLUMN_HELP = (
     (
@@ -44,6 +48,10 @@ COLUMN_HELP = (
     ),
     ("coverage", "grade, then the share of lines and branches the tests run; blank when not measured"),
     ("size", "grade, then lines of code, and how many files are over 800 lines (big)"),
+    (
+        "responsibility",
+        "extra jobs: the jobs modules do beyond one each, as dev-org quality finds them",
+    ),
 )
 WORDS = (
     (
@@ -74,6 +82,8 @@ def grade(letter: str | None) -> Text:
 
 
 def _k(n: int) -> str:
+    if n >= 10 * THOUSAND:
+        return f"{n / THOUSAND:.0f}k"
     return f"{n / THOUSAND:.1f}k" if n >= THOUSAND else str(n)
 
 
@@ -81,23 +91,35 @@ def _share(record: dict[str, Any]) -> float:
     return 100 * int(record.get("over_10", 0)) / max(int(record.get("functions", 0)), 1)
 
 
-def _graded(name: Text, record: dict[str, Any], cycles: int) -> list[Text]:
+def extra_jobs(record: dict[str, Any]) -> int:
+    """A module's extra jobs from ``dev-org quality``: the jobs it does beyond one; 0 when not measured."""
+    jobs = record.get("jobs")
+    return int(jobs.get("extra_jobs", 0)) if isinstance(jobs, dict) else 0
+
+
+def _jobs_total(doc: dict[str, Any], layer: str | None = None) -> Text:
+    total = sum(extra_jobs(m) for m in doc.get("modules", []) if layer is None or m.get("layer") == layer)
+    return Text.assemble((str(total), "red" if total else "dim"), " extra jobs")
+
+
+def _graded(name: Text, record: dict[str, Any], cycles: int, jobs: Text) -> list[Text]:
     grades = record.get("grades", {})
     cov = record.get("coverage")
     big = int(record.get("files_over_800", 0))
     return [
         name,
-        grade(record.get("grade")),
+        grade(record.get("grade"))[:1],  # the letter alone: its column is one wide
         Text.assemble(
             grade(grades.get("complexity")),
-            f" {_share(record):4.1f}% CC>10, max {record.get('cc_max', 0)}",
+            f"{_share(record):4.1f}% CC>10, max {record.get('cc_max', 0)}",
         ),
-        Text.assemble(grade(grades.get("coupling")), f" {record.get('upward_imports', 0)} up, {cycles} cyc"),
-        Text.assemble(grade(grades.get("coverage")), "" if cov is None else f" {float(cov):.0f}%"),
+        Text.assemble(grade(grades.get("coupling")), f"{record.get('upward_imports', 0)} up, {cycles} cyc"),
+        Text.assemble(grade(grades.get("coverage")), "" if cov is None else f"{float(cov):.0f}%"),
         Text.assemble(
             grade(grades.get("size")),
-            f" {_k(int(record.get('lines', 0)))} lines" + (f", {big} big" if big else ""),
+            f"{_k(int(record.get('lines', 0)))} lines" + (f", {big} big" if big else ""),
         ),
+        jobs,
     ]
 
 
@@ -112,7 +134,7 @@ def _module(stem: str, record: dict[str, Any]) -> list[Text]:
     over, top, up = int(record["over_10"]), int(record["cc_max"]), int(record["upward_imports"])
     big = int(record.get("files_over_800", 0))
     return [
-        Text.assemble((stem, "dim"), str(record["module"])[:22]),
+        Text.assemble((stem, "dim"), str(record["module"])[:NAME_ROOM]),
         Text(""),
         Text.assemble(
             (f"  {over}", "yellow" if over else "dim"),
@@ -126,7 +148,13 @@ def _module(stem: str, record: dict[str, Any]) -> list[Text]:
         ),
         _coverage_cell(record.get("coverage")),
         Text(f"  {_k(int(record['lines']))} lines" + (f", {big} big" if big else "")),
+        _module_jobs(extra_jobs(record)),
     ]
+
+
+def _module_jobs(n: int) -> Text:
+    # Right-aligned in three places: a module with 32 extra jobs still fits its column (issue #1668).
+    return Text.assemble((f"{n:>3}", "red" if n else "dim"), " extra jobs")
 
 
 def worst_first(doc: dict[str, Any]) -> list[dict[str, Any]]:
@@ -141,7 +169,12 @@ def tree(doc: dict[str, Any], open_layers: frozenset[str] = frozenset()) -> list
         return []
     s = doc["system"]
     out: list[Row] = [
-        ("system", _graded(Text("● whole system", style="bold"), s, int(s.get("modules_in_cycles", 0))))
+        (
+            "system",
+            _graded(
+                Text("● whole system", style="bold"), s, int(s.get("modules_in_cycles", 0)), _jobs_total(doc)
+            ),
+        )
     ]
     layers = worst_first(doc)
     for i, layer in enumerate(layers):
@@ -151,7 +184,12 @@ def tree(doc: dict[str, Any], open_layers: frozenset[str] = frozenset()) -> list
         out.append(
             (
                 name,
-                _graded(Text.assemble((branch, "dim"), name), layer, int(layer.get("modules_in_cycles", 0))),
+                _graded(
+                    Text.assemble((branch, "dim"), name),
+                    layer,
+                    int(layer.get("modules_in_cycles", 0)),
+                    _jobs_total(doc, name),
+                ),
             )
         )
         if is_open:
