@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from dev_org.commands import work
 from dev_org.core.already_on_main import AlreadyOnMain, MergedWork
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
+from dev_org.gateway.github import GitHubAdapter
+from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin, already_on_main
 
 _422 = "GitHub 422: No commits between main and devorg/1586-the-log-page"
 _BODY = (
@@ -92,3 +95,44 @@ def test_a_different_failure_breaks_the_streak() -> None:
     assert stop.consider("GH-1", "timeout", "", ()) is None
     assert stop.consider("GH-1", _422, "", ()) is None
     assert board.calls == []
+
+
+class _GitHub:
+    """A double of the GitHub adapter's transport, recording its calls."""
+
+    repo = "o/r"
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, object]] = []
+
+    def _api(self, method: str, path: str, *, body: object = None) -> object:
+        self.calls.append((method, path, body))
+        return {}
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        self.calls.append(("comment", external_id, body))
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        self.calls.append(("remove_label", external_id, label))
+
+    def _api_list(self, method: str, path: str, *, body: object = None) -> list[object]:
+        self.calls.append((method, path, body))
+        if path.startswith("/repos/o/r/pulls?"):
+            return [
+                {"number": 1660, "merged_at": "2026-12-18", "body": "Closes #1652"},
+                {"number": 1661, "merged_at": None, "body": "Closes #1653"},
+            ]
+        return [{"filename": "src/dev_org/log/page.py"}]
+
+
+def test_the_running_loop_wires_the_stop_to_github() -> None:
+    assert "already_on_main" in work.wire_steps.__code__.co_names
+    assert issubclass(GitHubAdapter, GitHubAlreadyOnMainMixin)
+    github = type("G", (_GitHub, GitHubAlreadyOnMainMixin), {})()
+    stop = already_on_main(github)
+    verdict = stop.consider("GH-1586", _422, _NOTE, ["src/dev_org/log/page.py"])
+    assert verdict is not None
+    assert verdict.duplicate is not None
+    assert verdict.duplicate.issue == 1652
+    closed = {"state": "closed", "state_reason": "duplicate"}
+    assert ("PATCH", "/repos/o/r/issues/1586", closed) in github.calls

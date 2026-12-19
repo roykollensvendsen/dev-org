@@ -44,6 +44,7 @@ from dev_org.core.merge_timer import MergeTimer
 from dev_org.core.red_pr_sweep import RedPrSweep, noting
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.gateway.github import GitHubAdapter
+from dev_org.gateway.github.already_on_main import already_on_main
 from dev_org.gateway.github_ci_handback import (
     give_up_on,
     holding_on,
@@ -431,6 +432,11 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
         hold=asking_on(board),
         # A ready PR's conflict at one head is tried once per process (issue #1770).
         conflicts_tried=ready_pr_guard.CONFLICTS_TRIED,
+    )
+    # An issue whose branch adds nothing to main stops being picked (issue #1801).
+    app_id = int(settings.read_key("GITHUB_APP_ID") or 0)
+    loop.already_on_main = already_on_main(
+        GitHubAdapter(app_id=app_id, private_key_path=settings.PEM_FILE, repo=repo)
     )
 
 
