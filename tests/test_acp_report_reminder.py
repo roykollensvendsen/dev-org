@@ -19,6 +19,7 @@ import pathlib
 
 import pytest
 
+from dev_org.agents.acp import subjects
 from dev_org.agents.acp.adapter import REPORT_REMINDER, AcpAdapter
 from dev_org.agents.protocol import DeliveryPartialError
 from dev_org.state.models import Attempt, Task
@@ -103,7 +104,7 @@ def test_a_turn_without_a_report_is_asked_once_more(monkeypatch: pytest.MonkeyPa
         return "deadbeef"
 
     monkeypatch.setattr(adapter, "_wait_and_commit", fake_wait)
-    monkeypatch.setattr(adapter, "_normalize_engine_subjects", lambda _workspace: "deadbeef")
+    monkeypatch.setattr(subjects, "normalize_engine_subjects", lambda _workspace, _git: "deadbeef")
 
     adapter.deliver_issue(task=_task(), attempt=_attempt(), mandate="m", budget="5s", workspace=str(tmp_path))
 
@@ -134,7 +135,7 @@ def test_a_turn_that_left_its_report_is_not_asked_again(monkeypatch: pytest.Monk
         return "deadbeef"
 
     monkeypatch.setattr(adapter, "_wait_and_commit", fake_wait)
-    monkeypatch.setattr(adapter, "_normalize_engine_subjects", lambda _workspace: "deadbeef")
+    monkeypatch.setattr(subjects, "normalize_engine_subjects", lambda _workspace, _git: "deadbeef")
 
     adapter.deliver_issue(task=_task(), attempt=_attempt(), mandate="m", budget="5s", workspace=str(tmp_path))
 
